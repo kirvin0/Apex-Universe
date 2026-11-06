@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f1f2f0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="APEX Grand Prix">
+<title>APEX Grand Prix — гонки от первого и третьего лица</title>
+<link rel="icon" href="/assets/apex-grand-prix.ico" sizes="any">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="ui-refresh.css">
+<link rel="stylesheet" href="interface.css">
+<link rel="stylesheet" href="workshop.css">
+<link rel="stylesheet" href="apex-ui.css">
+<link rel="stylesheet" href="factory-studio.css">
+<link rel="stylesheet" href="arcade-visual.css">
+<link rel="stylesheet" href="apex-universe.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+<div id="speedveil"></div>
+
+<!-- ================= HUD ================= -->
+<div id="hud" class="race-hud hidden">
+  <output id="audio-diagnostics" class="audio-diagnostics" hidden></output>
+  <div class="race-session">
+    <div class="race-stat"><span>Место</span><b id="pos">1 / 6</b></div>
+    <div class="race-stat"><span id="race-lap-label">Круг</span><b id="lap">1 / 3</b></div>
+  </div>
+  <div class="race-meta"><span id="gap"></span><span id="net-chip"></span></div>
+  <div class="race-timing">
+    <span class="race-label" id="race-current-label">Текущий круг</span>
+    <b id="lap-current">0:00.000</b>
+    <div class="race-best"><span id="race-best-label">Лучший</span><b id="lap-best">—</b></div>
+  </div>
+  <div class="race-map"><canvas id="minimap" width="176" height="176" aria-label="Карта трассы"></canvas></div>
+  <div class="race-drive">
+    <div class="race-rpm" id="rpm-strip" aria-hidden="true"></div>
+    <div class="race-speedline">
+      <div class="race-speed"><b id="speed-num">0</b><span>км/ч</span></div>
+      <b id="gear" aria-label="Передача">N</b>
+    </div>
+  </div>
+  <div class="race-shifts" role="group" aria-label="Механическая коробка">
+    <button class="race-icon-button" type="button" data-race-action="shiftDown" aria-label="Передача вниз">−</button>
+    <button class="race-icon-button" type="button" data-race-action="shiftUp" aria-label="Передача вверх">+</button>
+  </div>
+  <div class="race-actions">
+    <button class="race-icon-button" data-race-action="pause" type="button" aria-label="Пауза" title="Пауза · Esc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+    <button class="race-icon-button" id="hud-menu-toggle" type="button" aria-label="Меню гонки" aria-expanded="false" aria-controls="hud-menu" title="Меню гонки"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+    <div id="hud-menu" class="race-menu" role="group" aria-label="Меню гонки" hidden>
+      <div class="race-menu-heading">Заезд <span id="ai-class"></span></div>
+      <div class="race-menu-stats"><span id="race-last-label">Последний круг<b id="lap-last">—</b></span><span id="race-total-label">Время гонки<b id="race-total">0:00.0</b></span></div>
+      <button type="button" data-race-action="camera"><span>Сменить камеру<small id="camera-name"></small></span><kbd>C</kbd></button>
+      <button type="button" id="hud-aux-lights" data-race-action="auxLights" aria-pressed="false" hidden><span>Раллийный свет</span><kbd>L</kbd></button>
+      <button type="button" data-race-action="reset"><span>Вернуться на трассу</span><kbd>R</kbd></button>
+      <button type="button" data-race-action="standings"><span>Позиции пилотов</span><kbd>Tab</kbd></button>
+      <button type="button" data-race-action="fullscreen"><span>Полный экран</span><span aria-hidden="true">↗</span></button>
+      <button type="button" data-race-action="pause"><span>Пауза и настройки</span><kbd>Esc</kbd></button>
+    </div>
+  </div>
+
+  <div id="lights">
+    <div class="lights-circuit"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="lights-drag" aria-label="Стартовый светофор драг-заезда">
+      <div class="light-pair"><i data-light="pre"></i><i data-light="stage"></i></div>
+      <i data-light="amber-1"></i><i data-light="amber-2"></i><i data-light="amber-3"></i>
+      <i data-light="green"></i><i data-light="red"></i>
+    </div>
+  </div>
+  <div id="center-msg"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <div id="offtrack-warn">ВНЕ ТРАССЫ</div>
+
+  <div id="standings" class="hidden">
+    <div class="race-standings-head"><b>Позиции пилотов</b><button type="button" data-race-action="standings" aria-label="Закрыть позиции">✕</button></div>
+    <div class="race-standings-scroll">
+    <table>
+      <thead><tr><th aria-label="Место">№</th><th>Пилот</th><th id="standing-lap-head">Круг</th><th>Отрыв</th><th id="standing-best-head">Лучший</th></tr></thead>
+      <tbody id="standings-body"></tbody>
+    </table>
+    </div>
+  </div>
+
+  <!-- Built by src/touch.js; empty on a keyboard machine. -->
+  <div id="touch-controls"></div>
+</div>
+
+<!-- Shared navigation is shown only for paddock screens. -->
+<header id="apex-chrome" class="apex-chrome" hidden>
+  <button class="apex-brand" data-action="paddock" aria-label="APEX Grand Prix, главная"><img class="apex-game-logo" src="/assets/brand/apex-grand-prix-logo.png" alt=""></button>
+  <nav id="apex-nav" aria-label="Основные разделы">
+    <button data-action="paddock" data-route="menu">Главная</button>
+    <button data-action="race" data-route="tracks">Гонки</button>
+    <button data-action="garage" data-route="garage">Гараж</button>
+    <button data-action="career" data-route="career">Карьера</button>
+    <button data-action="settings" data-route="settings">Настройки</button>
+  </nav>
+  <div class="apex-wallet" aria-label="Профиль пилота"><span id="apex-rank">УР. 1</span><b id="apex-credits">900 CR</b></div>
+</header>
+
+<div id="screen-menu" class="screen home-screen hidden">
+  <main class="apex-home">
+    <section class="apex-launch" aria-labelledby="home-heading">
+      <div class="apex-launch-copy">
+        <p class="screen-kicker"><i class="apex-live-dot"></i> ARCADE RACING <span> / </span> ПАДДОК</p>
+        <h1 id="home-heading">APEX<br><em>GRAND PRIX</em></h1>
+        <p>Выберите машину и трассу. Увидимся на старте.</p>
+        <button class="btn primary apex-start" data-action="race"><span aria-hidden="true">▶</span><span><b>Начать гонку</b><small id="menu-race-summary">5 соперников на старте</small></span><span aria-hidden="true">↗</span></button>
+        <div class="apex-launch-links">
+          <button class="btn ghost" data-action="drag">¼ &nbsp; Драг-дуэль</button>
+          <button class="btn ghost" data-action="career">★ &nbsp; Карьера</button>
+        </div>
+      </div>
+      <section class="apex-hero-stage" aria-label="Текущий автомобиль">
+        <div class="brief-visual" id="home-preview-stage">
+          <canvas id="preview" class="home-car-preview" width="720" height="430" aria-label="Текущий болид в 3D"></canvas>
+          <svg class="hero-car-art" viewBox="0 0 400 200" role="img" aria-label="Стилизованный силуэт гоночного болида">
+          <defs><linearGradient id="hero-car-paint" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#e4ebca"/><stop offset=".48" stop-color="#b9d17a"/><stop offset="1" stop-color="#84955d"/></linearGradient><linearGradient id="hero-car-glass" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#33423b"/><stop offset="1" stop-color="#101714"/></linearGradient></defs>
+          <ellipse cx="202" cy="111" rx="158" ry="61" fill="#b9d17a" opacity=".09"/>
+          <g fill="#080b0a"><rect x="100" y="35" width="58" height="20" rx="8"/><rect x="100" y="145" width="58" height="20" rx="8"/><rect x="250" y="35" width="58" height="20" rx="8"/><rect x="250" y="145" width="58" height="20" rx="8"/></g>
+          <path d="M36 99 72 85 108 60 139 46Q193 31 253 47L285 62 328 79 363 90 374 100 363 112 329 122 286 139 255 154Q194 169 139 154L107 140 72 115 36 107Z" fill="url(#hero-car-paint)" stroke="#e1e9cf" stroke-width="2"/>
+          <path d="M140 52Q193 38 249 52L279 75 278 126 248 148Q194 161 140 147L122 124 122 76Z" fill="url(#hero-car-glass)" stroke="#e1e9cf" stroke-opacity=".4" stroke-width="2"/>
+          <path d="M199 42v116M72 85l34 3v24l-34 3M325 81l26 7v24l-26 8" fill="none" stroke="#fff" stroke-opacity=".42" stroke-width="3"/>
+          <path d="M42 96h30m-30 10h30M355 91h16m-16 17h16" stroke="#ff6348" stroke-width="4" stroke-linecap="round"/>
+          <path d="M132 59h9m-9 82h9M258 59h9m-9 82h9" stroke="#fff" stroke-opacity=".75" stroke-width="3"/>
+        </svg>
+        </div>
+        <span class="apex-stage-tag">01 <i></i> ВАШ АВТОМОБИЛЬ</span>
+        <div class="apex-stage-caption">
+          <div><span id="menu-car-class">Street Hatch</span><b id="menu-car-name">Aurora S1</b></div>
+          <button class="btn ghost" data-action="garage">Гараж ↗</button>
+        </div>
+      </section>
+    </section>
+    <section class="apex-home-dock" aria-label="Подготовка и прогресс">
+      <button class="apex-dock-card" data-action="tracks"><span class="screen-kicker">01 / ТРАССА</span><b id="menu-track-name">APEX PARK</b><small><span id="menu-track-length">2,66 км</span> · <span id="menu-track-description">Клубный автодром</span></small></button>
+      <button class="apex-dock-card" data-action="race-setup"><span class="screen-kicker">02 / УСЛОВИЯ</span><b>Стартовая решётка</b><small id="menu-settings-summary">3 круга · 5 ИИ</small></button>
+      <button class="apex-dock-card" data-action="career"><span class="screen-kicker">03 / КАРЬЕРА</span><b id="menu-next-goal">Путь пилота</b><small id="menu-career-summary">Уровень 1 · 900 CR</small></button>
+    </section>
+    <footer class="apex-home-footer"><img class="apex-universe-footer-logo" src="/assets/brand/apex-universe-logo.png" alt="APEX Universe"><button class="apex-text-button" data-action="controls">Справочник управления ↗</button></footer>
+  </main>
+</div>
+
+<!-- ================= CAREER ================= -->
+<div id="screen-tracks" class="screen panel-screen hidden">
+  <header class="screen-head"><div><p class="screen-kicker">ПЕРЕД СТАРТОМ</p><h2>Подготовка к гонке</h2><p class="screen-desc">Выбери маршрут и условия. Награды пересчитаются сразу.</p></div><button class="btn ghost" data-action="tracks-back">← Назад</button></header>
+  <nav class="prep-steps" aria-label="Подготовка к гонке"><button type="button" data-action="prep-stage" data-stage="track">1 · Трасса</button><button type="button" data-action="prep-stage" data-stage="setup">2 · Условия и награды</button></nav>
+  <div id="track-picker" class="track-picker"></div>
+  <div id="race-preparation" class="race-preparation hidden"><section class="prep-conditions"><div id="prep-venue" class="prep-venue"></div><div id="prep-controls"></div></section><section class="prep-rewards"><p class="screen-kicker">ЗА ЗАВЕРШЁННЫЙ ЗАЕЗД</p><h3>Награды по местам</h3><p id="prep-reward-factors"></p><div class="prep-reward-table-wrap"><table class="prep-reward-table"><thead><tr><th>Место</th><th>Кредиты</th><th>Опыт</th></tr></thead><tbody id="prep-reward-rows"></tbody></table></div><div id="prep-reward-bonuses" class="prep-reward-bonuses"></div></section></div>
+  <footer class="track-picker-footer"><div><b id="track-picker-name"></b><p id="track-picker-summary"></p></div><button class="btn primary" data-action="tracks-confirm" id="track-picker-confirm">Выбрать трассу</button></footer>
+</div>
+
+<div id="screen-career" class="screen panel-screen hidden">
+  <header class="screen-head">
+    <div><p class="screen-kicker">ПУТЬ ПИЛОТА / 02</p><h2>Карьера</h2><p class="screen-desc">Соревнуйся, выполняй контракты и собирай собственную команду.</p></div>
+    <button class="btn ghost" data-action="back">← Назад</button>
+  </header>
+  <nav class="apex-tabs" id="career-tabs" aria-label="Разделы карьеры"><button data-action="career-tab" data-view="events" aria-pressed="true">Соревнования</button><button data-action="career-tab" data-view="contracts" aria-pressed="false">Контракты</button><button data-action="career-tab" data-view="profile" aria-pressed="false">Профиль</button></nav>
+  <section id="career-overview" class="career-overview"></section>
+  <div id="career-records" class="apex-records" hidden></div>
+  <div class="career-columns">
+    <section class="career-panel" id="career-event-panel">
+      <header class="career-panel-head"><div><p>СЕРИИ APEX</p><h3>Выбери вызов</h3></div><span>НАГРАДЫ ЗА РЕЗУЛЬТАТ</span></header>
+      <div id="career-events" class="career-event-list"></div>
+    </section>
+    <section class="career-panel" id="career-contract-panel" hidden>
+      <header class="career-panel-head"><div><p>ОБНОВЛЯЕТСЯ РАЗ В ДЕНЬ</p><h3>Контракты</h3></div><span>БОНУСЫ К ЗАРАБОТКУ</span></header>
+      <div id="career-contracts" class="career-contract-list"></div>
+    </section>
+  </div>
+  <p class="career-local-note">Карьера хранится в этом браузере без регистрации и не синхронизируется между устройствами. Прогресс, кредиты и улучшения начисляются за одиночные заезды.</p>
+</div>
+
+<!-- ================= GARAGE ================= -->
+<div id="screen-garage" class="screen panel-screen hidden">
+  <header class="screen-head">
+    <div><p class="screen-kicker">АРКАДНЫЙ ГАРАЖ / 01</p><h2>Гараж</h2></div>
+    <button class="btn ghost" data-action="back">← Назад</button>
+  </header>
+  <nav class="apex-tabs" id="garage-tabs" aria-label="Разделы гаража">
+    <button data-action="garage-tab" data-view="showroom" aria-pressed="true">Мои машины</button>
+    <button data-action="garage-tab" data-view="market" aria-pressed="false">Автосалон</button>
+    <button data-action="garage-tab" data-view="parts" aria-pressed="false">Улучшения</button>
+  </nav>
+  <div class="garage-grid apex-garage">
+    <aside class="apex-catalog">
+      <div class="apex-rail-head"><p class="screen-kicker">КАТАЛОГ</p><b id="garage-count"></b></div>
+      <details class="apex-garage-filter">
+        <summary>Фильтры и порядок</summary>
+        <div class="apex-filters">
+          <label>Класс<select id="garage-class-filter"><option value="">Все классы</option></select></label>
+          <label>Порядок<select id="garage-sort"><option value="default">По порядку</option><option value="price">По цене</option><option value="speed">По заводской скорости</option></select></label>
+          <label class="apex-check"><input type="checkbox" id="garage-eligible"> Доступные по рангу и CR</label>
+        </div>
+      </details>
+      <div class="car-list" id="car-list" aria-label="Автомобили"></div>
+      <p id="garage-empty" class="apex-empty" hidden>По этим фильтрам машин нет.</p>
+    </aside>
+    <section class="car-stage">
+      <div class="stage-canvas-wrap" id="garage-preview-stage">
+        <span class="apex-stage-tag">ВЫСТАВОЧНЫЙ БОКС <i></i> 01</span>
+        <div class="stage-hint">Перетащите для поворота</div>
+      </div>
+      <div class="apex-viewbar" aria-label="Ракурс автомобиля">
+        <button data-action="preview-view" data-view="front">Спереди</button><button data-action="preview-view" data-view="rear">Сзади</button><button data-action="preview-view" data-view="side">Сбоку</button><button data-action="preview-view" data-view="top">Сверху</button><button data-action="preview-view" data-view="cockpit">Салон</button>
+        <div role="group" aria-label="Масштаб"><button data-action="preview-view" data-view="out" aria-label="Отдалить">−</button><button data-action="preview-view" data-view="in" aria-label="Приблизить">+</button><button data-action="preview-view" data-view="reset" aria-label="Сбросить камеру">↺</button></div>
+      </div>
+      <div id="upgrade-panel" class="upgrade-panel" hidden></div>
+    </section>
+    <section class="car-info">
+      <p class="screen-kicker">ТВОЙ БОЛИД</p>
+      <h3 id="car-name">—</h3>
+      <p class="car-class" id="car-class">—</p>
+      <p class="car-blurb" id="car-blurb">—</p>
+      <div class="car-actions">
+        <button class="btn primary" id="car-primary-action" data-action="select-car">Выбрать</button>
+        <button class="btn primary" data-action="race-now">На старт</button>
+        <button class="btn ghost" id="open-workshop" data-action="workshop">Тюнинг</button>
+        <button class="btn ghost" data-action="paint">Цвет</button>
+        <button class="btn ghost" id="car-engine-preview" data-action="preview-engine" type="button">▶ Слушать двигатель</button>
+      </div>
+      <div class="stat-list" id="car-stats"></div>
+      <div class="car-nums" id="car-nums"></div>
+      <details id="garage-compare"><summary>Сравнить с выбранной машиной</summary><div id="car-compare"></div></details>
+      <div id="car-career-note" class="car-career-note"></div>
+
+    </section>
+  </div>
+</div>
+
+<!-- ================= SETTINGS ================= -->
+<div id="screen-settings" class="screen panel-screen hidden">
+  <header class="screen-head">
+    <div><p class="screen-kicker">НАСТРОЙКИ ИГРЫ</p><h2>Управление, графика и звук</h2><p class="screen-desc">Условия гонки и награды доступны на экране подготовки перед стартом.</p></div>
+    <button class="btn ghost" data-action="back">← Назад</button>
+  </header>
+  <div class="apex-settings"><nav id="settings-nav" class="apex-tabs" aria-label="Категории настроек"></nav><div class="settings-grid" id="settings-grid"></div></div>
+</div>
+
+<!-- ================= CONTROLS ================= -->
+<div id="screen-controls" class="screen panel-screen hidden">
+  <header class="screen-head">
+    <div><p class="screen-kicker">ТВОЯ КОКПИТ / 04</p><h2>Управление</h2><p class="screen-desc">Клавиатура на компьютере, сенсорные кнопки на телефоне.</p></div>
+    <button class="btn ghost" data-action="back">← Назад</button>
+  </header>
+  <div class="controls-grid">
+    <div class="keys-card">
+      <h4>Педаль и руль</h4>
+      <table class="keys">
+        <tr><td>W / ↑</td><td>газ</td></tr>
+        <tr><td>S / ↓</td><td>тормоз, затем задний ход</td></tr>
+        <tr><td>A D / ← →</td><td>руль</td></tr>
+        <tr><td>Space</td><td>ручной тормоз — управляемый занос</td></tr>
+        <tr><td>Shift</td><td>передача вверх (в режиме «Механика»)</td></tr>
+        <tr><td>Ctrl</td><td>передача вниз (в режиме «Механика»)</td></tr>
+      </table>
+    </div>
+    <div class="keys-card">
+      <h4>Гонка</h4>
+      <table class="keys">
+        <tr><td>C</td><td>сменить камеру: 3-й вид → кокпит → капот → ТВ</td></tr>
+        <tr><td>ПКМ + мышь</td><td>осмотреться; отпустите кнопку, чтобы вернуть камеру</td></tr>
+        <tr><td>R</td><td>вернуть машину на трассу</td></tr>
+        <tr><td>Tab</td><td>протокол гонки с отрывами</td></tr>
+        <tr><td>H</td><td>гудок</td></tr>
+        <tr><td>M</td><td>звук вкл/выкл</td></tr>
+        <tr><td>Esc / P</td><td>пауза</td></tr>
+      </table>
+    </div>
+    <div class="keys-card wide">
+      <h4>Как быстрее</h4>
+      <ul class="tips">
+        <li>Тормозите <b>до</b> поворота, поворачивайте плавно, газ добавляйте на выходе — так работает максимальная скорость в повороте.</li>
+        <li><b>Space</b> коротким нажатием срывает заднюю ось, дальше занос держат газ и контрруление: полезно в шпильках и на выходе из медленных поворотов.</li>
+        <li>На <b>механике</b> низкие передачи дают резкий подхват со старта, а длинные — максимальную скорость: переключайся по тахометру, красная зона — отсечка.</li>
+        <li>Светлая линия на миникарте показывает гоночную траекторию, а точки — позиции пилотов.</li>
+        <li>Кербы и газон цепляют меньше: чем дальше от асфальта, тем хуже сцепление, кроме Rally Spec.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ================= LOADING ================= -->
+<div id="screen-loading" class="screen">
+  <div class="loading-box">
+    <p class="screen-kicker">APEX / НА СТАРТ</p>
+    <h2 id="loading-label">Подготовка трассы…</h2>
+    <div class="progress" id="loading-progress" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress-bar"></i></div>
+    <p class="loading-note">Полная сборка сцены занимает пару секунд.</p>
+  </div>
+</div>
+
+<!-- ================= PAUSE ================= -->
+<div id="screen-pause" class="screen modal hidden">
+  <div class="modal-box">
+    <p class="screen-kicker">RACE CONTROL / ЗАЕЗД ПРИОСТАНОВЛЕН</p><h2>Пауза</h2>
+    <div class="menu-buttons">
+      <button class="btn primary" data-action="resume">Продолжить</button>
+      <button class="btn" data-action="restart">Перезапустить</button>
+      <button class="btn" data-action="settings">Настройки</button>
+      <button class="btn" data-action="controls">Управление</button>
+      <button class="btn apex-danger" data-action="confirm-quit">Выйти в меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= RESULTS ================= -->
+<div id="screen-results" class="screen modal hidden">
+  <div class="modal-box wide">
+    <div class="result-hero">
+      <div id="result-position" class="result-position" aria-hidden="true">—</div>
+      <div class="result-hero-copy">
+        <p class="screen-kicker">APEX / ФИНИШНЫЙ ПРОТОКОЛ</p>
+        <h2 id="results-title">Финиш</h2><p id="result-context"></p>
+        <div id="results-summary" class="results-summary"></div>
+      </div>
+      <div id="results-career" class="results-career hidden"></div>
+    </div>
+    <div class="results-table-wrap">
+      <table class="results-table">
+        <thead><tr><th aria-label="Место">№</th><th>Пилот</th><th>Машина</th><th>Итог</th><th>Лучший круг</th></tr></thead>
+        <tbody id="results-body"></tbody>
+      </table>
+    </div>
+    <div class="menu-buttons row">
+      <button class="btn primary" data-action="restart">Ещё раз</button>
+      <button class="btn" data-action="garage">Гараж</button>
+      <button class="btn" data-action="quit">В меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= FATAL ================= -->
+<div id="screen-error" class="screen hidden">
+  <div class="loading-box">
+    <p class="screen-kicker">APEX / ЗАПУСК ИГРЫ</p>
+    <h2>Не запустилось</h2>
+    <p id="error-text" class="error-text"></p>
+    <p class="loading-note">Нужен браузер с WebGL2 (Chrome, Edge, Firefox, Safari 15+). Запустите ярлык APEX Grand Prix и проверьте поддержку WebGL2.</p>
+    <button class="btn primary" data-action="retry-load">Повторить загрузку</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+<div id="apex-notices" role="status" aria-live="polite"></div>
+</body>
+</html>

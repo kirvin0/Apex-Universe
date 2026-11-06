@@ -1,0 +1,768 @@
+/* Factory Studio — shared graphic system above the existing layout and input styles. */
+:root {
+  --apex-bg: #090e11;
+  --apex-surface: #131c21;
+  --apex-raised: #1c282e;
+  --apex-edge: #2b3a40;
+  --apex-text: #f4f7f6;
+  --apex-muted: #acb9be;
+  --apex-lime: #c4ea88;
+  --apex-teal: #76dcd6;
+  --apex-warn: #f0ba64;
+  --apex-danger: #f18b89;
+  --apex-r: 9px;
+  --studio-display: "Bahnschrift", "Arial Narrow", system-ui, sans-serif;
+  --studio-data: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --studio-ink: #0b1115;
+  --studio-panel: linear-gradient(145deg, #1a252a, #11191e 72%);
+  --studio-cut: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+  --studio-stripes: repeating-linear-gradient(130deg, currentColor 0 3px, transparent 3px 8px);
+}
+:is(.panel-screen,#screen-workshop,#screen-competition,#screen-menu) {
+  background: radial-gradient(ellipse at 83% 0, #19252a 0, #0e151a 34%, var(--apex-bg) 68%);
+}
+.apex-chrome {
+  background: #0b1216;
+  border-bottom-color: #314047;
+}
+.apex-brand { font-family: var(--studio-display); font-size: 25px; font-weight: 760; font-style: italic; letter-spacing: .02em; }
+.apex-brand small { font-size: 9px; font-style: normal; letter-spacing: .2em; }
+.apex-wallet b { font: 650 13px var(--studio-data); }
+.apex-chrome nav button { color: #acb9be; }
+.apex-chrome nav button[aria-current] {
+  background: linear-gradient(0deg,#c4ea8815,transparent 72%);
+  color: #f6f9f5;
+}
+.apex-chrome nav button[aria-current]::after {
+  inset-inline: 14%;
+  background: var(--apex-lime);
+  transform: skewX(-25deg);
+}
+.apex-chrome nav button:hover { color: var(--apex-text); }
+.screen-head :is(h2), .modal-box h2, .apex-dialog h2 {
+  font-family: var(--studio-display);
+  font-weight: 720;
+  letter-spacing: -.025em;
+}
+.screen-head h2 { font-size: clamp(30px,4vw,51px); }
+.screen-kicker { color: var(--apex-teal); letter-spacing: .14em; font-size: 11px; }
+.screen-head > div > .screen-kicker::before {
+  content: "";
+  display: inline-block;
+  width: 24px;
+  height: 8px;
+  margin-right: 8px;
+  color: var(--apex-lime);
+  background: var(--studio-stripes);
+}
+.btn, .apex-tabs button, .apex-viewbar button, .setting .seg button {
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.btn.primary {
+  clip-path: var(--studio-cut);
+  border-radius: 4px 4px 0 4px;
+  background: linear-gradient(112deg,#daf5a5,var(--apex-lime) 67%,#acd979);
+  color: #101810;
+  font-weight: 750;
+}
+.btn.primary:focus-visible { outline: 0; box-shadow: inset 0 0 0 3px #2a584e, inset 0 0 0 5px #e6ffed; }
+.btn.primary:not(:disabled):hover { background: #e0f8b3; }
+.btn.ghost { background: #19252a; border-color: #3b4e54; }
+.btn.ghost:not(:disabled):hover { background: #25363e; border-color: #7b9c9c; }
+.btn.primary:disabled { background: #344239; border-color: #516358; color: #b3c1b5; opacity: .78; }
+.apex-tabs { gap: 3px; border-bottom: 1px solid var(--apex-edge); }
+.apex-tabs button {
+  border-radius: 4px 4px 0 0;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--apex-muted);
+}
+.apex-tabs button[aria-pressed=true] {
+  background: linear-gradient(0deg,#c4ea8812,transparent);
+  border-color: transparent transparent var(--apex-lime);
+  color: var(--apex-lime);
+}
+.apex-tabs button:hover { color: var(--apex-text); background-color: #1a262b; }
+
+/* One car, one stage. The same canvas moves between the garage and the paddock. */
+.apex-home { padding-top: clamp(12px,2.9vh,30px); }
+.apex-launch {
+  position: relative;
+  isolation: isolate;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: clamp(440px,68dvh,740px);
+  overflow: hidden;
+  border: 1px solid #35454b;
+  border-radius: var(--apex-r);
+  background: #0a1115;
+}
+.apex-hero-stage {
+  position: absolute;
+  inset: 0 0 0 22%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.apex-hero-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg,#0a1115,rgba(10,17,21,.91) 10%,transparent 45%),
+    linear-gradient(0deg,#0a1115 1%,transparent 24%,transparent 81%,#101a2066);
+}
+#screen-menu #home-preview-stage { background: radial-gradient(ellipse at 62% 60%,#233841,#101a20 74%); }
+.touch-layout #home-preview-stage.has-live-car #preview { display: block; }
+.apex-launch-copy {
+  z-index: 3;
+  width: min(42%, 535px);
+  padding: clamp(18px,4.15vw,70px);
+  padding-right: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.apex-launch-copy button { pointer-events: auto; }
+.apex-launch-copy .screen-kicker { color: #d1e4e1; }
+.apex-launch-copy .screen-kicker span { color: var(--apex-teal); margin-inline: 4px; }
+.apex-live-dot { border-radius: 0; width: 19px; height: 8px; color: var(--apex-lime); background: var(--studio-stripes); }
+.apex-launch-copy h1 {
+  font: italic 820 clamp(76px,10.2vw,170px)/.82 var(--studio-display);
+  letter-spacing: -.074em;
+  margin: 20px 0 23px;
+  color: #f5f8f5;
+  text-shadow: 0 8px 30px #03060888;
+}
+.apex-launch-copy h1 em {
+  display: block;
+  margin-top: 10px;
+  font-size: .425em;
+  font-style: inherit;
+  letter-spacing: .015em;
+  white-space: nowrap;
+  color: var(--apex-lime);
+}
+.apex-launch-copy h1 br { display: none; }
+.apex-launch-copy h1 em::before { content: none; }
+.apex-launch-copy > p:not(.screen-kicker) { max-width: 31ch; color: #b6c6c8; }
+.apex-launch-copy .apex-start, .apex-launch-links { max-width: 334px; }
+.apex-start { min-height: 57px; }
+.apex-launch-links .btn { background: #152126eb; }
+.apex-stage-tag { border: 0; border-left: 2px solid var(--apex-teal); border-radius: 0; padding: 6px 9px; color: #bde5e2; background: #0b141acf; }
+.apex-hero-stage .apex-stage-tag { top: 18px; right: 18px; left: auto; }
+.apex-stage-caption {
+  z-index: 2;
+  left: auto;
+  width: min(47%, 410px);
+  background: transparent;
+  padding: 12px 20px 18px 0;
+}
+.apex-stage-caption b { font: 680 clamp(22px,3vw,42px)/1 var(--studio-display); letter-spacing: -.035em; }
+.apex-stage-caption span { font-size: 12px; letter-spacing: .07em; }
+.apex-home-dock {
+  gap: 0;
+  margin-top: 10px;
+  border-block: 1px solid #32434a;
+  background: linear-gradient(90deg,#142128,#11191e 75%);
+}
+.apex-dock-card {
+  border: 0;
+  border-radius: 0;
+  border-inline-end: 1px solid #314149;
+  padding: 13px 36px 13px 17px;
+  background: transparent;
+}
+.apex-dock-card:last-child { border-inline-end: 0; }
+.apex-dock-card:hover { background: #1e2c32; }
+.apex-dock-card b { font: 690 19px var(--studio-display); }
+.apex-dock-card::after { top: 19px; right: 16px; }
+
+/* Garage: narrow catalog and specification rails leave room for the studio. */
+#screen-garage .screen-head { min-height: 0; padding-bottom: 10px; }
+#screen-garage #garage-tabs { margin-top: -9px; }
+#screen-garage .apex-garage {
+  grid-template-columns: minmax(158px,.24fr) minmax(0,1fr) minmax(245px,.42fr);
+  gap: clamp(10px,1.55vw,24px);
+}
+#screen-garage .apex-catalog {
+  border: 0;
+  border-radius: 0;
+  border-block: 1px solid var(--apex-edge);
+  background: transparent;
+  padding: 10px 0;
+}
+#screen-garage .apex-garage-filter summary { color: var(--apex-muted); cursor: pointer; font-size: 12px; min-height: 32px; padding-block: 7px; }
+#screen-garage:not([data-garage-view=market]) .apex-check { display: none; }
+#screen-garage .apex-filters select { background: #152127; }
+#screen-garage .car-list { gap: 0; max-height: 47vh; padding: 3px 3px 3px 0; }
+#screen-garage .car-card {
+  position: relative;
+  gap: 2px;
+  min-height: 65px;
+  border: 0;
+  border-left: 2px solid var(--sw);
+  border-bottom: 1px solid #28373d;
+  border-radius: 0;
+  padding: 9px 9px 7px 12px;
+  background: #10191e;
+  transition: background-color 140ms ease;
+}
+#screen-garage .car-card b { font: 680 16px/1.15 var(--studio-display); color: var(--apex-text); }
+#screen-garage .car-card small, #screen-garage .car-card .pick { font-size: 11px; }
+#screen-garage .car-card .pick { color: #afc0c1; }
+#screen-garage .car-card:hover { background: #1c2d34; }
+#screen-garage .car-card.active {
+  background: linear-gradient(104deg,#2a3f35,#172329);
+  border-left-color: var(--apex-lime);
+}
+#screen-garage .car-card.active::after {
+  content: "";
+  position: absolute;
+  top: 7px; right: 8px;
+  width: 15px; height: 7px;
+  color: #c4ea8888;
+  background: var(--studio-stripes);
+}
+#screen-garage .car-card.active .pick { color: var(--apex-lime); }
+#screen-garage .stage-canvas-wrap {
+  height: clamp(300px,57dvh,680px);
+  border: 1px solid #435459;
+  background: radial-gradient(ellipse at 50% 55%,#283a43,#11191e 70%);
+  border-radius: 8px 8px 2px 2px;
+  isolation: isolate;
+}
+#garage-preview-stage::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 11px;
+  z-index: 1;
+  background: linear-gradient(var(--apex-teal),var(--apex-teal)) right top/22px 1px no-repeat,
+    linear-gradient(var(--apex-teal),var(--apex-teal)) right top/1px 14px no-repeat,
+    linear-gradient(#8aa8ad,#8aa8ad) left bottom/22px 1px no-repeat,
+    linear-gradient(#8aa8ad,#8aa8ad) left bottom/1px 14px no-repeat;
+  opacity: .6;
+}
+#screen-garage .stage-hint { left: auto; right: 12px; bottom: 11px; background: #0b1419d9; }
+#screen-garage .apex-viewbar { border-bottom: 1px solid #34454a; padding-bottom: 7px; }
+.apex-viewbar button { background: #131f25; border-radius: 4px; color: #c2d1d3; }
+#screen-garage .car-info {
+  padding: 12px 0 8px 15px;
+  gap: 9px;
+  background: transparent;
+  border: 0;
+  border-left: 1px solid #34444a;
+  border-radius: 0;
+}
+#screen-garage .car-info h3 { font: 740 clamp(29px,3.05vw,48px)/1 var(--studio-display); letter-spacing: -.045em; }
+#screen-garage .car-class { color: var(--apex-teal); letter-spacing: .07em; line-height: 1.4; }
+#screen-garage .car-blurb { color: #adbdc2; line-height: 1.45; }
+#screen-garage .car-actions .btn { min-height: 42px; }
+#screen-garage .car-actions .btn[data-action=race-now] { min-height: 48px; font-size: 15px; }
+#screen-garage #car-engine-preview { min-height: 36px; background: none; border-color: transparent; text-align: left; color: var(--apex-teal); }
+#screen-garage #car-engine-preview:hover { background: #19282e; border-color: #334a50; }
+#screen-garage .stat-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: 14px; row-gap: 6px; }
+#screen-garage .stat { grid-column: 1 / -1; }
+#screen-garage .stat-major { grid-column: auto; display: grid; grid-template-columns: minmax(0,1fr); align-items: start; gap: 4px; margin-bottom: 7px; }
+#screen-garage .stat-major b { font: 710 clamp(21px,2.15vw,34px)/1 var(--studio-display); text-align: left; letter-spacing: -.045em; color: var(--apex-text); }
+#screen-garage .stat-major b small { margin-left: 4px; font: 560 11px var(--studio-data); color: var(--apex-teal); }
+#screen-garage .stat-major i { grid-row: 3; height: 2px; }
+#screen-garage .stat > i { background: #26353b; }
+#screen-garage .stat > i::after { background: repeating-linear-gradient(90deg,#91c8c3 0 6px,#91c8c37d 6px 8px); }
+#screen-garage .car-career-note { background: var(--studio-panel); border-color: #34454a; }
+#screen-garage .upgrade-card { border-radius: 4px; border-top: 2px solid #67918b; background: var(--studio-panel); }
+#screen-garage .upgrade-card-head { margin-bottom: 4px; }
+#screen-garage .upgrade-card-head b { font: 700 17px var(--studio-display); }
+#screen-garage .upgrade-card-head strong { margin-left: auto; color: var(--apex-teal); font: 660 14px var(--studio-data); }
+#screen-garage .upgrade-effect { margin-top: 7px; display: grid; gap: 3px; }
+#screen-garage .upgrade-effect span { color: var(--apex-muted); font-size: 11px; }
+#screen-garage .upgrade-effect b { color: #d9eeac; font: 690 16px var(--studio-display); }
+#screen-garage .upgrade-card .btn { align-self: start; width: 100%; }
+
+@media (max-width: 1020px) {
+  #screen-garage .apex-garage { grid-template-columns: minmax(135px,.33fr) minmax(0,1fr) minmax(205px,.55fr); }
+  .apex-launch-copy { width: min(47%, 535px); }
+}
+@media (max-width: 810px) {
+  .apex-brand { font-size: 20px; }
+  .apex-chrome nav { background: #0d171c; }
+  .apex-chrome nav button[aria-current]::after { inset-inline: 8px; }
+  #screen-garage .apex-garage { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); }
+  #screen-garage .stage-canvas-wrap { height: clamp(270px,47dvh,520px); }
+  #screen-garage .car-list { max-height: 85px; gap: 4px; }
+}
+@media (max-width: 600px) {
+  .apex-home { padding-top: 9px; }
+  .apex-launch { display: flex; flex-direction: column; align-items: stretch; min-height: 0; gap: 0; }
+  .apex-hero-stage { position: relative; inset: auto; order: -1; min-height: clamp(200px,64vw,310px); }
+  .apex-hero-stage::after { background: linear-gradient(0deg,#0a1115,transparent 42%); }
+  .apex-hero-stage .apex-stage-tag { top: 9px; left: 9px; right: auto; }
+  .apex-stage-caption { width: 100%; padding: 7px 11px; }
+  .apex-stage-caption b { font-size: 23px; }
+  .apex-launch-copy { width: 100%; padding: 12px 14px 14px; }
+  .apex-launch-copy h1 { font-size: clamp(44px,13.3vw,76px); margin: 9px 0 10px; }
+  .apex-launch-copy h1 em { display: inline; margin: 0 0 0 8px; font-size: .49em; }
+  .apex-launch-copy > p:not(.screen-kicker) { margin-bottom: 10px; }
+  .apex-launch-copy .apex-start, .apex-launch-links { max-width: none; }
+  .apex-home-dock { grid-template-columns: 1fr; }
+  .apex-dock-card { padding: 10px 36px 10px 12px; gap: 2px; border-inline-end: 0; border-bottom: 1px solid #304149; }
+  .apex-dock-card:last-child { border-bottom: 0; }
+  .apex-dock-card b { font-size: 16px; }
+  #screen-garage .apex-garage { grid-template-columns: minmax(0,1fr); }
+  #screen-garage .stage-canvas-wrap { height: clamp(194px,61vw,330px); }
+  #screen-garage .apex-catalog { padding: 7px 0; }
+  #screen-garage .car-info { border-left: 0; padding: 8px 0; }
+  #screen-garage .stat-major b { font-size: 30px; }
+  #screen-garage .stage-hint { bottom: 8px; right: 8px; }
+}
+/* Engineering bench, series timetable and circuit selection. */
+#screen-workshop .screen-head { padding-bottom: 11px; }
+#screen-workshop .ws-toolbar {
+  padding: 5px 0;
+  margin: 0 auto 10px;
+  border: 0;
+  border-bottom: 1px solid #36474d;
+  border-radius: 0;
+  background: transparent;
+}
+#screen-workshop .ws-toolbar button { background: #18242a; border-color: #35474c; border-radius: 5px; }
+#screen-workshop .ws-toolbar button[aria-pressed=true] {
+  background: #23362f; color: var(--apex-lime); border-color: #658474;
+}
+#screen-workshop .ws-layout { gap: clamp(10px,1.55vw,23px); }
+#screen-workshop .ws-layout > nav {
+  border: 0;
+  border-right: 1px solid var(--apex-edge);
+  border-radius: 0;
+  background: #0e171c;
+  padding: 5px 6px 5px 0;
+}
+#screen-workshop .ws-layout > nav button { border-radius: 0; gap: 10px; }
+#screen-workshop .ws-layout > nav button small { font-family: var(--studio-data); opacity: .82; color: #9cb4b8; }
+#screen-workshop .ws-layout > nav button[aria-current=page] { background: linear-gradient(90deg,#284033,#18272b); }
+#screen-workshop .ws-content {
+  background: linear-gradient(145deg,#162329,#11191e 48%);
+  border-color: #33474c;
+  border-radius: 6px;
+}
+#screen-workshop .ws-content h3 { font: 700 clamp(21px,2.45vw,34px)/1.1 var(--studio-display); }
+#screen-workshop .ws-content > .screen-kicker { color: var(--apex-teal); }
+#screen-workshop .ws-side {
+  background: var(--studio-panel);
+  border: 1px solid #38494f;
+  border-top: 2px solid #81b3ac;
+  border-radius: 5px;
+}
+#screen-workshop .ws-side h3 { font: 710 clamp(34px,4vw,56px)/1 var(--studio-display); }
+#screen-workshop .ws-side dd, #screen-workshop input[type=number], .ws-table-wrap td:not(:first-child) {
+  font-family: var(--studio-data);
+  font-variant-numeric: tabular-nums;
+}
+#screen-workshop .ws-param {
+  background: #152128;
+  border: 0;
+  border-bottom: 1px solid #3a4d53;
+  border-radius: 4px;
+}
+#screen-workshop .ws-param input[type=number] {
+  background: #0c151a;
+  color: var(--apex-text);
+  border: 1px solid #466067;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 14px;
+}
+.ws-field-foot { display: flex; align-items: start; gap: 6px; }
+.ws-field-foot details { flex: 1; min-width: 0; }
+.ws-field-foot details summary { min-height: 28px; display: flex; align-items: center; }
+.ws-field-foot > small { margin-left: auto; color: #9cb5b8; font: 12px/28px var(--studio-data); white-space: nowrap; }
+#screen-workshop .ws-graph {
+  border-radius: 4px;
+  background: linear-gradient(#101d23,#0b151b);
+  border-color: #41575d;
+  padding: 14px;
+}
+#ws-gear-plot .ws-graph { margin-block: 7px 6px; }
+#ws-gear-plot .ws-graph svg { max-height: 190px; }
+.ws-gearing-chart figcaption { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ws-gearing-chart figcaption strong { color: #e7f0ef; font: 680 20px var(--studio-display); }
+.ws-gearing-chart figcaption span { color: #a8bcc1; font-size: 11px; }
+.ws-gearing-chart figcaption i {
+  display: inline-block;
+  width: 12px;
+  vertical-align: middle;
+  margin: 0 3px 0 7px;
+  border-top: 2px solid var(--apex-lime);
+}
+.ws-gearing-chart figcaption i + i { border-top: 2px dashed #9ab0b5; }
+.ws-gearing-chart svg text { font: 12px var(--studio-data); fill: #b8cbd0; }
+.ws-chart-grid { stroke: #31464e; stroke-width: 1; }
+.ws-chart-axis { stroke: #70878e; stroke-width: 1; fill: none; }
+.ws-gear-trace { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.ws-trace-base { stroke-width: 1.2; stroke-dasharray: 5 4; }
+.ws-rpm-zone { fill: #91cfaa19; }
+.ws-shift-trace { stroke: #b2c5ce; stroke-dasharray: 2 4; fill: none; }
+.ws-gearing-chart svg .ws-shift-label { fill: #edf6f1; font-weight: 700; }
+#screen-workshop .ws-footer {
+  position: static;
+  border: 0;
+  border-top: 1px solid var(--apex-edge);
+  border-radius: 0;
+  background: transparent;
+  margin-top: 12px;
+  padding-inline: 0;
+}
+#screen-workshop .ws-footer .btn { width: auto; margin-left: auto; }
+#screen-workshop .ws-presets button, #screen-workshop .ws-cards article {
+  background: linear-gradient(125deg,#233238,#121e24) !important;
+  border-radius: 5px !important;
+  border-left: 2px solid #759b91 !important;
+}
+#screen-workshop .ws-presets button:hover { background: #283a3d !important; border-color: var(--apex-lime) !important; }
+#screen-workshop .ws-saved {
+  display: grid;
+  gap: 6px;
+  background: #17242a;
+  border: 0;
+  border-left: 2px solid var(--apex-teal);
+  border-radius: 4px;
+  margin-top: 10px;
+  padding: 11px 13px;
+}
+#screen-workshop .ws-saved b { font: 700 19px var(--studio-display); }
+#screen-workshop .ws-saved > div:first-child { display: block; }
+#screen-workshop .ws-saved small { display: block; }
+.ws-checks article { background: #162229; border-radius: 5px; }
+.ws-verdict { color: var(--apex-lime); }
+
+#screen-tracks > :is(.screen-head,.prep-steps,.track-picker,.race-preparation,.track-picker-footer) { width: var(--apex-frame); }
+#screen-tracks > :is(.track-picker,.race-preparation) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px 4px 8px;
+  align-content: start;
+}
+#screen-tracks .prep-steps { margin-bottom: 0; }
+#screen-tracks .track-picker { gap: 11px; grid-auto-rows: max-content; }
+.track-picker .track-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: 5px;
+  background: var(--studio-panel);
+  border-color: #3a4a50;
+  border-top: 2px solid color-mix(in srgb,var(--venue-accent) 60%,#243338);
+}
+.track-picker .track-card.selected { border-color: var(--venue-accent); box-shadow: none; }
+.track-picker .track-card:hover { transform: translateY(-2px); }
+.track-picker .track-card:disabled { transform: none; }
+.track-card-preview { isolation: isolate; flex: 0 0 auto; }
+.track-card-preview::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: repeating-linear-gradient(0deg,transparent 0 23px,#d2eee816 23px 24px),
+    repeating-linear-gradient(90deg,transparent 0 23px,#d2eee814 23px 24px);
+}
+.track-card-preview .venue-number {
+  position: absolute;
+  right: 10px;
+  top: 24px;
+  font: italic 780 86px/.9 var(--studio-display);
+  color: #eefaf111;
+  z-index: -1;
+}
+.track-card-preview > span { top: 10px; left: 12px; font-size: 11px; }
+.track-card-preview > i { bottom: 10px; right: 12px; font-size: 11px; }
+.track-card-copy { flex: 1; display: flex; flex-direction: column; padding: 13px 14px 16px; }
+.track-card-copy > b { font: 730 clamp(20px,2.45vw,34px)/1.05 var(--studio-display); }
+.track-card-copy > p { min-height: 0; font-size: 13px; margin: 7px 0 10px; line-height: 1.46; }
+.track-card-copy > small { color: #c2d2d3; font-family: var(--studio-data); line-height: 1.45; margin-top: auto; }
+#screen-tracks .track-picker-footer {
+  position: static;
+  border-radius: 4px;
+  border-color: #3b5057;
+  background: #18272c;
+  box-shadow: 0 -5px 15px #080c1099;
+}
+#screen-tracks .race-preparation :is(.prep-conditions,.prep-rewards) { border-color: #35494f; border-radius: 6px; background: var(--studio-panel); }
+#screen-tracks .prep-venue { padding: 11px 14px; border-left: 2px solid var(--apex-teal); background: #132027; }
+#screen-tracks :is(.prep-venue,.prep-rewards) h3 { font-family: var(--studio-display); }
+@media (min-width: 1080px) {
+  #screen-tracks { gap: 10px; }
+  #screen-tracks .screen-head { padding-bottom: 10px; }
+  #screen-tracks .track-picker { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .track-card-preview { height: clamp(124px,20dvh,220px); }
+  .track-card-copy > strong { margin-block: 5px; }
+  .track-card-copy > p { font-size: 12px; min-height: 52px; }
+}
+
+#screen-career .career-overview { gap: 0; border-block: 1px solid #3c4b51; }
+#screen-career :is(.career-rank-card,.career-stat-card) {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid var(--apex-edge);
+  background: #131f25;
+}
+#screen-career .career-rank-card { background: linear-gradient(115deg,#263b34,#142229); }
+#screen-career .career-stat-card:last-child { border-right: 0; }
+#screen-career .career-stat-card b { font: 720 29px var(--studio-display); }
+#screen-career .career-columns > .career-panel { border: 0; background: none; padding-inline: 0; }
+#screen-career .career-event-list { gap: 7px 15px; }
+#screen-career .career-event {
+  position: relative;
+  isolation: isolate;
+  min-height: 172px;
+  overflow: hidden;
+  border-radius: 4px;
+  border: 0;
+  border-left: 2px solid #7fa49a;
+  border-bottom: 1px solid #33464d;
+  background: linear-gradient(105deg,#1b2b2f,#10191f 77%);
+  padding: 13px 14px;
+}
+#screen-career .career-event.locked { border-left-color: #52666a; }
+.career-event-index {
+  position: absolute;
+  right: 11px;
+  top: -7px;
+  z-index: -1;
+  font: italic 760 117px/.95 var(--studio-display);
+  color: #b5dad412;
+}
+#screen-career .career-event-copy b { font: 700 clamp(20px,2.35vw,32px) var(--studio-display); }
+#screen-career .career-event .btn { min-height: 38px; }
+#screen-career .career-contract, #screen-career .apex-records { background: var(--studio-panel); border-radius: 5px; }
+#screen-competition .competition-grid {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 9px 14px;
+  margin-top: 0;
+}
+#screen-competition .competition-grid article {
+  gap: 8px;
+  padding: 12px 15px;
+  border: 0;
+  border-left: 2px solid #5f9089;
+  border-bottom: 1px solid #33484d;
+  border-radius: 4px;
+  background: var(--studio-panel);
+}
+#screen-competition .competition-grid article span { font: 670 12px var(--studio-data); color: var(--apex-teal); }
+#screen-competition .competition-grid article h3 { margin: 0; font: 730 clamp(20px,2.1vw,29px) var(--studio-display); }
+#screen-competition .competition-grid article p { margin: 0; line-height: 1.43; }
+#screen-competition .competition-grid article .btn { width: auto; margin-top: auto; min-height: 37px; }
+#screen-competition .competition-grid article:nth-child(3) { border-left-color: var(--apex-lime); }
+#screen-competition .ws-table-wrap { border-top: 2px solid #68958c; border-radius: 4px; background: #152128; }
+#screen-competition .ws-table-wrap tr:nth-child(odd) td { background: #101a20; }
+
+/* Secondary screens and overlays. */
+#screen-settings .setting-group,
+#screen-online .online-card, #screen-controls .keys-card {
+  border-radius: 5px;
+  border-color: #344950;
+  background: var(--studio-panel);
+}
+#screen-settings #settings-nav { border: 0; }
+#screen-settings #settings-nav button { border-radius: 0; border: 0; border-bottom: 1px solid #3a4a50; }
+#screen-settings #settings-nav button[aria-pressed=true] { border-left: 3px solid var(--apex-lime); background: linear-gradient(90deg,#2a4035,#162329); }
+#screen-settings .setting-group h3, #screen-online h3, #screen-controls h3 { font: 720 clamp(22px,2.8vw,38px)/1.1 var(--studio-display); }
+#screen-settings .setting .seg button { border-radius: 4px; min-height: 44px; }
+#screen-settings .setting .seg button.on { background: #294237; color: #e4ffc8; border-color: #6b9282; }
+.apex-setting-footer .btn { width: auto; margin-left: auto; }
+.apex-dialog, .screen.modal .modal-box,
+#screen-loading .loading-box, #screen-error .loading-box {
+  border-radius: 6px;
+  border-color: #4b6066;
+  border-top: 2px solid #82b7aa;
+  background: linear-gradient(140deg,#202f35,#10191f 75%);
+}
+.apex-dialog h2 { font-size: clamp(22px,3vw,34px); }
+.apex-notice { border-radius: 4px; background: #1b2b31; }
+#screen-loading, #screen-error { background: radial-gradient(ellipse at 60% 25%,#253741,#090f13 71%); }
+#screen-loading .loading-box .screen-kicker, #screen-error .loading-box .screen-kicker { margin-bottom: 9px; }
+#screen-loading .loading-box h2, #screen-error .loading-box h2 { font-family: var(--studio-display); }
+#screen-loading .progress i { background: repeating-linear-gradient(120deg,#c4ea88 0 10px,#8fc17f 10px 14px); }
+#screen-pause .modal-box h2 { font-size: clamp(32px,5vw,58px); }
+#screen-results { --finish-accent: #77dcd6; }
+#screen-results[data-finish=win] { --finish-accent: #c4ea88; }
+#screen-results[data-finish=podium] { --finish-accent: #f0cb8c; }
+#screen-results .modal-box { width: min(1080px,100%); border-top-color: var(--finish-accent); }
+#screen-results .result-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) minmax(0, .95fr);
+  gap: clamp(12px,2vw,26px);
+  align-items: center;
+  padding: 14px 0 15px;
+  border-bottom: 1px solid #516165;
+  margin-bottom: 13px;
+}
+.result-position {
+  min-width: 1.8em;
+  color: var(--finish-accent);
+  font: italic 790 clamp(52px,10vw,125px)/.9 var(--studio-display);
+  letter-spacing: -.095em;
+  border-right: 1px solid #456063;
+  padding-right: .18em;
+}
+#screen-results #results-title {
+  font: 760 clamp(30px,4.4vw,60px)/.95 var(--studio-display);
+  margin: 5px 0;
+}
+#result-context { color: #adc2c6; font-size: 13px; margin: 5px 0 0; }
+#screen-results .results-summary { gap: 3px; }
+#screen-results .result-finish-meta { color: var(--finish-accent); margin: 8px 0 4px; }
+#screen-results .result-metrics { gap: 8px; margin: 4px 0; }
+#screen-results .result-metrics b { font: 700 clamp(20px,3vw,32px) var(--studio-display); color: var(--apex-text); }
+#screen-results .result-rules { margin: 2px 0; color: #abbfc3; }
+#screen-results .results-career {
+  border: 0;
+  border-left: 2px solid var(--finish-accent);
+  border-radius: 4px;
+  background: #172822;
+  margin: 0;
+}
+#screen-results .results-career b { color: var(--finish-accent); font: 710 19px var(--studio-display); }
+#screen-results .results-table-wrap { border-radius: 4px; }
+#screen-results .results-table th { background: #18282d; color: #bfcecb; }
+#screen-results .results-table .me td { background: #263931; }
+
+@media (max-width: 810px) {
+  #screen-results .result-hero { grid-template-columns: auto minmax(0,1fr); }
+  #screen-results .results-career { grid-column: 1 / -1; }
+  #screen-workshop .ws-side { grid-column: 2; }
+}
+@media (max-width: 600px) {
+  .screen-head h2 { font-size: clamp(24px,7.6vw,34px); }
+  #screen-workshop .ws-layout > nav { border: 0; border-bottom: 1px solid #3c5158; padding: 3px 0; }
+  #screen-workshop .ws-content { padding: 12px; }
+  #screen-workshop .ws-param label { font-size: 13px; }
+  #screen-workshop .ws-graph { padding: 9px; }
+  #screen-competition .competition-grid { grid-template-columns: minmax(0,1fr); }
+  #screen-settings #settings-nav button[aria-pressed=true] { border-left: 0; border-bottom: 2px solid var(--apex-lime); }
+  #screen-career .career-stat-card b { font-size: 25px; }
+  #screen-results .result-hero { grid-template-columns: 61px minmax(0,1fr); gap: 8px; padding-top: 4px; }
+  .result-position { min-width: 0; font-size: 43px; padding-right: 6px; }
+  #screen-results .result-finish-meta { font-size: 13px; }
+  #screen-results .result-metrics b { font-size: 20px; }
+  #screen-results .result-rules { font-size: 11px; }
+}
+/* Broadcast timing and driver instruments. */
+#hud.race-hud {
+  --hud-surface: #101a20ed;
+  --hud-edge: #587078b5;
+  --hud-muted: #c2d1d3;
+}
+#hud.race-hud :is(.race-session,.race-timing,.race-drive) {
+  border-radius: 3px 3px 0 3px;
+  background: var(--hud-surface);
+  box-shadow: 0 3px 10px #080c1040;
+  text-shadow: none;
+}
+#hud.race-hud .race-session { border-top: 2px solid var(--apex-lime); }
+#hud.race-hud .race-timing { border-top: 2px solid var(--apex-teal); }
+#hud.race-hud .race-stat span, #hud.race-hud .race-label {
+  font-size: 11px;
+  font-weight: 630;
+  letter-spacing: .035em;
+  color: var(--hud-muted);
+}
+#hud.race-hud .race-stat b { font-family: var(--studio-display); font-weight: 750; font-style: italic; }
+#hud.race-hud #pos { color: #d7f2ae; }
+#hud.race-hud #lap-current, #hud.race-hud #lap-best { font-family: var(--studio-data); letter-spacing: -.025em; }
+#hud.race-hud #lap-best { color: #bce9e5; }
+#hud.race-hud .race-map {
+  background: radial-gradient(ellipse,#0a141866 10%,transparent 68%);
+}
+#hud.race-hud .race-drive {
+  clip-path: var(--studio-cut);
+  border-top-color: #75918f;
+}
+#hud.race-hud .race-speed { justify-items: start; }
+#hud.race-hud #speed-num {
+  font-family: var(--studio-display);
+  font-style: italic;
+  font-weight: 740;
+  letter-spacing: -.065em;
+}
+#hud.race-hud #gear {
+  color: var(--apex-lime);
+  font-family: var(--studio-data);
+  font-weight: 690;
+}
+#hud.race-hud #gear.manual { color: var(--apex-teal); }
+#hud.race-hud #gear:is(.flash,.limiter) { color: var(--apex-danger); }
+#hud.race-hud .race-rpm { height: 5px; transform: skewX(-14deg); }
+#hud.race-hud .race-rpm::before { background: linear-gradient(90deg,#73cfca,var(--apex-lime)); }
+#hud.race-hud .race-rpm.high::before { background: var(--apex-danger); }
+#hud.race-hud .race-icon-button { border-radius: 4px; }
+#hud.race-hud .race-icon-button:hover { background: #273e45; }
+#hud.race-hud :is(.race-menu,#standings,#net-wait) { border-radius: 5px; border-color: #647c81; }
+#hud.race-hud .race-standings-head { border-top: 2px solid var(--apex-teal); }
+#hud.race-hud #standings :is(td:first-child,td:nth-child(n+3)) { font-family: var(--studio-data); }
+#hud.race-hud #standings .me td { background: #2e4538; }
+#hud.race-hud .toast { border-left-width: 3px; border-radius: 3px; }
+#hud.race-hud #offtrack-warn { border-radius: 3px; border-left: 2px solid var(--apex-warn); }
+#engineering-session {
+  border-radius: 4px;
+  border-color: #657d84;
+  border-left: 3px solid var(--apex-teal);
+  background: #142028f5;
+  font-variant-numeric: tabular-nums;
+}
+#engineering-session button { border-radius: 4px; background: var(--apex-lime); }
+@media (min-width: 811px) and (min-height: 481px) {
+  body:not(.touch-layout) #hud.race-hud[data-density=full] .race-drive { width: 178px; }
+  body:not(.touch-layout) #hud.race-hud[data-density=full][data-camera=cockpit] .race-drive { width: 139px; }
+  body:not(.touch-layout) #hud.race-hud[data-density=full][data-camera=cockpit][data-scale=normal] #speed-num { font-size: 43px; }
+}
+@media (max-width: 810px), (max-height: 480px) {
+  #hud.race-hud .race-rpm { height: 3px; }
+  #hud.race-hud .race-speedline { gap: 7px; }
+}
+@media (max-width: 600px) {
+  #screen-garage .car-stage { position: relative; --studio-stage-height: clamp(194px,56vw,310px); }
+  #screen-garage[data-garage-view=parts] .car-stage { --studio-stage-height: clamp(182px,42vw,260px); }
+  #screen-garage .car-stage .stage-canvas-wrap { height: var(--studio-stage-height); }
+  #screen-garage .apex-viewbar div {
+    position: absolute;
+    z-index: 2;
+    top: calc(var(--studio-stage-height) - 51px);
+    left: 7px;
+    padding: 0;
+    border: 0;
+  }
+  #screen-garage .apex-viewbar div button { background: #101c23ee; }
+  #screen-garage .stage-hint { max-width: 125px; font-size: 11px; }
+  #screen-garage .car-blurb { order: 2; }
+  #screen-garage:not([data-garage-view=market]) .apex-filters { display: grid; }
+  #screen-garage .apex-garage-filter { margin-bottom: 2px; }
+  #screen-garage .apex-viewbar button { min-height: 44px; }
+  #screen-garage .apex-viewbar div button { min-width: 42px; }
+  .ws-gearing-chart svg text { font-size: 20px; }
+  .ws-gearing-chart svg .ws-shift-label { font-size: 17px; }
+}
+@media (min-width: 811px) and (max-height: 780px) {
+  #screen-results .modal-box { padding: 22px 28px; }
+  #screen-results .result-hero { padding-block: 6px 11px; }
+  #screen-results .results-table :is(th,td) { padding-block: 10px; }
+}
+@keyframes studio-arrive {
+  from { opacity: .55; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+#screen-menu:not(.hidden) .apex-launch-copy,
+#screen-results:not(.hidden) .result-hero,
+#screen-settings:not(.hidden) .setting-group:not([hidden]),
+.apex-dialog[open] { animation: studio-arrive 190ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .apex-launch *, .apex-chrome *, .screen *, #hud *, .apex-dialog * {
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+  }
+}

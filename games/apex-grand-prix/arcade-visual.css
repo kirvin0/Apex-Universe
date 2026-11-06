@@ -1,0 +1,459 @@
+/* APEX Arcade Racing — color, speed and festival energy across the existing game UI. */
+:root {
+  --arc-blue: #3688ff;
+  --arc-cyan: #08cdeb;
+  --arc-purple: #7455ff;
+  --arc-lime: #c8f36a;
+  --arc-orange: #ffb935;
+  --arc-coral: #ff567d;
+  --apex-bg: #0d1530;
+  --apex-surface: #151f43;
+  --apex-raised: #202d59;
+  --apex-edge: #394a7e;
+  --apex-text: #f5f7ff;
+  --apex-muted: #b7c2df;
+  --apex-lime: var(--arc-lime);
+  --apex-teal: var(--arc-cyan);
+  --apex-warn: var(--arc-orange);
+  --apex-danger: var(--arc-coral);
+  --accent: var(--arc-lime);
+  --accent-cool: var(--arc-cyan);
+  --line: var(--apex-edge);
+  --surface-1: var(--apex-surface);
+  --surface-2: var(--apex-raised);
+  color-scheme: dark;
+}
+
+body { background: #0c1430; color: var(--apex-text); }
+:where(button,input,select,textarea,summary,a):focus-visible { outline-color: var(--arc-cyan); }
+:where(input[type=checkbox],input[type=range]) { accent-color: var(--arc-lime); }
+
+/* Paddock chrome */
+.apex-chrome {
+  background: linear-gradient(100deg,#111a3b 0%,#171b42 58%,#102745 100%);
+  border-bottom: 1px solid #536bad;
+  box-shadow: 0 8px 26px #060a1b70;
+}
+.apex-mark {
+  background: linear-gradient(90deg,var(--arc-lime) 0 23%,transparent 23% 35%,var(--arc-cyan) 35% 60%,transparent 60% 72%,#a391ff 72%);
+}
+.apex-brand small { color: var(--arc-cyan); }
+.apex-chrome nav button { color: #d1d8f1; border-radius: 12px 12px 5px 5px; }
+.apex-chrome nav button[aria-current] {
+  color: #fff;
+  background: linear-gradient(180deg,#3688ff44,#7455ff24 74%,transparent);
+}
+.apex-chrome nav button[aria-current]::after { background: linear-gradient(90deg,var(--arc-cyan),var(--arc-lime)); border-radius: 8px; }
+.apex-chrome nav button:hover { color: #fff; background-color: #ffffff12; }
+.apex-wallet { border-color: #6075ae; background: linear-gradient(140deg,#253365,#192449); border-radius: 14px; }
+.apex-wallet span { color: var(--arc-lime); }
+
+/* Festival hero — the car stays the visual focus while color frames the scene. */
+#screen-menu, :is(.panel-screen,#screen-workshop,#screen-competition) {
+  background:
+    radial-gradient(ellipse at 92% 0%,#284e9c7d 0,transparent 36%),
+    radial-gradient(ellipse at 4% 100%,#38277662 0,transparent 39%),
+    linear-gradient(145deg,#101a39 0%,#10152e 62%,#111833 100%);
+}
+.apex-home { padding-top: clamp(12px,2.2vh,24px); }
+.apex-launch {
+  min-height: clamp(470px,66dvh,700px);
+  border: 1px solid #627bd0;
+  border-radius: 24px;
+  background: linear-gradient(112deg,#183a83 0%,#3b247f 38%,#174d8d 74%,#122c66 100%);
+  box-shadow: 0 22px 66px #03081780, inset 0 1px #ffffff35;
+}
+.apex-launch::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  opacity: .44;
+  background: repeating-linear-gradient(132deg,transparent 0 74px,#a9c8ff0a 74px 77px,transparent 77px 136px);
+}
+.apex-launch::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 46%;
+  height: 64%;
+  right: 2%;
+  top: 7%;
+  pointer-events: none;
+  background: radial-gradient(ellipse,#08cdeb30,transparent 70%);
+}
+.apex-hero-stage { inset: 0 0 0 18%; }
+.apex-hero-stage::after {
+  background: linear-gradient(90deg,#1b3179 0%,#292b76b8 12%,transparent 49%),
+    linear-gradient(0deg,#111b46 0%,transparent 23%,transparent 82%,#253e8466);
+}
+#screen-menu #home-preview-stage {
+  background:
+    radial-gradient(ellipse at 63% 53%,#08cdeb4a 0,transparent 33%),
+    radial-gradient(ellipse at 62% 62%,#967cff52 0,transparent 58%),
+    linear-gradient(135deg,#222d76 0%,#125a90 52%,#27205f 100%);
+}
+.apex-launch-copy { width: min(43%,560px); padding-left: clamp(22px,4vw,68px); }
+.apex-launch-copy .screen-kicker { color: #e6efff; }
+.apex-launch-copy .screen-kicker span { color: var(--arc-lime); }
+.apex-live-dot { color: var(--arc-lime); background: linear-gradient(90deg,var(--arc-lime),var(--arc-cyan)); }
+.apex-launch-copy h1 {
+  font-size: clamp(60px,8.3vw,138px);
+  margin-block: 16px 20px;
+  letter-spacing: -.085em;
+  text-shadow: 0 5px 28px #07122b88;
+}
+.apex-launch-copy h1 em { color: #d6fb83; text-shadow: 0 3px 24px #9fe64244; }
+.apex-launch-copy > p:not(.screen-kicker) { color: #e0e7ff; }
+.apex-launch-copy .apex-start { max-width: 360px; }
+.apex-start {
+  min-height: 64px;
+  border: 1px solid #efffbc;
+  border-radius: 14px 14px 14px 5px;
+  background: linear-gradient(105deg,#d7ff74 0%,#b8f15d 65%,#7de8bc 100%);
+  box-shadow: 0 9px 28px #a5f14345, inset 0 1px #ffffffb5;
+  transform: skewX(-3deg);
+}
+.apex-start:hover { transform: skewX(-3deg) translateY(-2px); filter: saturate(1.08) brightness(1.04); }
+.apex-start > * { transform: skewX(3deg); }
+.apex-launch-links .btn { background: #172752c9; border-color: #91b4ff75; border-radius: 11px; }
+.apex-launch-links .btn:hover { background: #32539b; border-color: #a7d8ff; }
+.apex-stage-tag { color: #f2f6ff; background: #111a38d9; border-left: 3px solid var(--arc-lime); border-radius: 0 8px 8px 0; }
+.apex-hero-stage .apex-stage-tag { top: 22px; right: 22px; }
+.apex-stage-caption { width: min(47%,440px); }
+.apex-stage-caption b { color: #fff; text-shadow: 0 3px 20px #030615; }
+.apex-stage-caption span { color: #dbf985; }
+.apex-stage-caption .btn { border-radius: 11px; background: #1a2857dc; border-color: #819add; }
+.apex-home-dock {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  border: 0;
+  background: transparent;
+}
+.apex-dock-card {
+  min-height: 96px;
+  border: 1px solid #465b98;
+  border-radius: 17px;
+  padding: 15px 38px 15px 18px;
+  background: linear-gradient(145deg,#1a2e60,#171c3b 73%);
+  box-shadow: inset 0 1px #ffffff18;
+  transition: transform 160ms ease,border-color 160ms ease,filter 160ms ease;
+}
+.apex-dock-card:nth-child(2) { background: linear-gradient(145deg,#20467a,#182247 75%); }
+.apex-dock-card:nth-child(3) { background: linear-gradient(145deg,#493378,#211f4e 78%); }
+.apex-dock-card:hover { transform: translateY(-3px); border-color: var(--arc-cyan); filter: brightness(1.12); }
+.apex-dock-card .screen-kicker { color: var(--arc-lime); }
+.apex-dock-card b { color: #fff; font-size: 20px; }
+.apex-dock-card small { color: #d0daf3; }
+.apex-dock-card::after { color: var(--arc-cyan); }
+.apex-home-footer { color: #aab8df; }
+
+/* Unified game surfaces: richer blue-violet layers, with purposeful section accents. */
+.screen-head { border-color: #354778; }
+.screen-head h2,.modal-box h2,.loading-box h2 { color: #fff; }
+.screen-head h2 { text-shadow: 0 4px 24px #4d73d544; }
+.screen-kicker { color: var(--arc-cyan); }
+.screen-desc,.card-note,.car-blurb,.career-local-note { color: var(--apex-muted); }
+.btn,.apex-tabs button,.apex-viewbar button,.setting .seg button { transition: background-color 150ms ease,border-color 150ms ease,color 150ms ease,transform 150ms ease; }
+.btn { border-radius: 11px; border-color: #52669f; background: #1a2850; color: #f4f6ff; }
+.btn:hover:not(:disabled) { border-color: #86dcff; background: #263d74; transform: translateY(-1px); }
+.btn.primary {
+  border: 1px solid #e5ffad;
+  border-radius: 12px 12px 12px 4px;
+  background: linear-gradient(108deg,#d3ff75,#afe959 70%,#79e5b8);
+  box-shadow: 0 6px 18px #a5ef4930,inset 0 1px #ffffffb5;
+  color: #142332;
+}
+.btn.primary:hover:not(:disabled) { background: linear-gradient(108deg,#e3ff9e,#cbff75 70%,#a1f2cb); }
+.btn.ghost { border-color: #5268a5; background: linear-gradient(130deg,#1c2d58,#192348); color: #edf3ff; }
+.btn.ghost:hover:not(:disabled) { border-color: var(--arc-cyan); background: #2b4277; }
+.btn.apex-danger { border-color: #ff7f9d66; color: #ffc0cf; }
+.apex-tabs { border-color: #455790; }
+.apex-tabs button { border-radius: 10px 10px 0 0; color: #bcc8e9; }
+.apex-tabs button[aria-pressed=true] { color: #fff; border-color: transparent transparent var(--arc-lime); background: linear-gradient(180deg,#3688ff32,#7455ff1e); }
+.apex-tabs button:hover { background: #ffffff10; color: #fff; }
+
+:is(.home-brief,.setting,.setting-group,.car-info,.online-card,.keys-card,.career-panel,.career-rank-card,.career-stat-card,.career-event,.career-contract,.upgrade-card,.modal-box,.loading-box,.prep-conditions,.prep-rewards,.ws-content,.ws-side,.apex-records) {
+  border-color: #41558f;
+  border-radius: 16px;
+  background: linear-gradient(145deg,#1a2850f2,#151d3cf5 74%);
+  box-shadow: inset 0 1px #ffffff10,0 8px 24px #050b2070;
+}
+
+/* Car collection */
+#screen-garage .apex-catalog {
+  padding: 13px 11px;
+  border: 1px solid #40548c;
+  border-radius: 17px;
+  background: linear-gradient(160deg,#1a2850,#121b38);
+}
+#screen-garage .car-list { gap: 5px; }
+#screen-garage .car-card {
+  min-height: 68px;
+  border: 1px solid #2b3d6d;
+  border-left: 4px solid var(--sw,var(--arc-blue));
+  border-radius: 11px;
+  background: linear-gradient(105deg,#1a2850,#17203e);
+  padding: 9px 11px;
+  transition: transform 150ms ease,border-color 150ms ease,background-color 150ms ease;
+}
+#screen-garage .car-card:hover { transform: translateX(2px); background: #25376a; border-color: #718bd0; }
+#screen-garage .car-card.active { border-color: #b7ef72; border-left-color: var(--arc-lime); background: linear-gradient(105deg,#354b77,#242b54); box-shadow: inset 0 0 0 1px #d2f89822; }
+#screen-garage .car-card.active .pick { color: var(--arc-lime); }
+#screen-garage .stage-canvas-wrap {
+  border: 1px solid #6c87d1;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 52%,#2780bc 0,#5244a0 42%,#1b2654 78%);
+  box-shadow: 0 18px 44px #03081776,inset 0 1px #ffffff2a;
+}
+#screen-garage .stage-canvas-wrap::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .24;
+  background: repeating-linear-gradient(130deg,transparent 0 52px,#d4e8ff13 52px 54px,transparent 54px 106px);
+}
+#screen-garage .apex-viewbar { border-color: #40548c; }
+.apex-viewbar button { border: 1px solid #40578f; border-radius: 9px; background: #1a2850; color: #e6edff; }
+.apex-viewbar button[aria-pressed=true] { border-color: var(--arc-cyan); color: white; background: #235889; }
+#screen-garage .car-info { padding: 17px; border: 1px solid #485d9a; border-radius: 17px; background: linear-gradient(155deg,#222e5c,#171e3f); }
+#screen-garage .car-info h3 { color: #fff; }
+#screen-garage .car-class { color: var(--arc-cyan); }
+#screen-garage .stat-major b { color: #fff; }
+#screen-garage .stat-major b small { color: var(--arc-lime); }
+#screen-garage .stat > i { background: #34416a; }
+#screen-garage .stat > i::after { background: linear-gradient(90deg,var(--arc-blue),var(--arc-cyan),var(--arc-lime)); }
+#screen-garage .upgrade-card { border-top-color: var(--arc-cyan); background: linear-gradient(145deg,#1b2e5a,#161f42); }
+#screen-garage .upgrade-card-head strong { color: var(--arc-lime); }
+#screen-garage .upgrade-effect b { color: #d9f896; }
+#screen-garage #garage-compare { border-color: #43578f; background: #172348; }
+
+/* Track selection and race preparation */
+#screen-tracks .prep-steps button { border-color: #465b98; background: #1a2850; color: #cbd7f3; }
+#screen-tracks .prep-steps button[aria-current],#screen-tracks .prep-steps button[aria-pressed=true] { background: #235993; border-color: var(--arc-cyan); color: #fff; }
+.track-picker .track-card {
+  overflow: hidden;
+  border: 1px solid #46598f;
+  border-top: 3px solid var(--venue-accent,var(--arc-blue));
+  border-radius: 17px;
+  background: linear-gradient(145deg,#1a2850,#171e40);
+  box-shadow: 0 10px 26px #070c2059;
+  transition: transform 160ms ease,border-color 160ms ease,filter 160ms ease;
+}
+.track-picker .track-card:hover { transform: translateY(-3px); filter: brightness(1.1); }
+.track-picker .track-card.selected { border-color: var(--venue-accent,var(--arc-cyan)); box-shadow: 0 0 0 2px color-mix(in srgb,var(--venue-accent,var(--arc-cyan)) 36%,transparent); }
+.track-card-preview { background: linear-gradient(145deg,#284e91,#493b85); }
+.track-card-preview::before { background: repeating-linear-gradient(0deg,transparent 0 22px,#c4ddff1b 22px 23px),repeating-linear-gradient(90deg,transparent 0 22px,#c4ddff15 22px 23px); }
+.track-card-preview .venue-number { color: #e3edff18; }
+.track-card-preview > span,.track-card-preview > i { color: #fff; }
+.track-card-copy > strong { color: var(--arc-lime); }
+.track-card-copy > p { color: #c4cee7; }
+#screen-tracks .track-picker-footer { border: 1px solid #5368a5; border-radius: 15px; background: linear-gradient(100deg,#1c3265,#202552); box-shadow: 0 -8px 24px #080d2459; }
+#screen-tracks .race-preparation :is(.prep-conditions,.prep-rewards) { border: 1px solid #465c9d; border-radius: 16px; background: linear-gradient(145deg,#1c2a52,#171e3e); }
+#screen-tracks .prep-venue { border-left: 3px solid var(--arc-cyan); border-radius: 0 12px 12px 0; background: #1a2c56; }
+
+/* Career, series and results */
+#screen-career .career-overview { gap: 9px; border: 0; background: transparent; }
+#screen-career .career-rank-card { border: 1px solid #7185c7; background: linear-gradient(112deg,#3159a0,#493681 58%,#222b5a); }
+#screen-career .career-rank-card .career-rank-line strong { color: var(--arc-lime); }
+#screen-career .career-xp-track { background: #111b3f; }
+#screen-career .career-xp-track i { background: linear-gradient(90deg,var(--arc-cyan),#8c9bff,var(--arc-lime)); }
+#screen-career .career-stat-card { border: 1px solid #41558e; background: linear-gradient(145deg,#1c2b57,#171f41); }
+#screen-career .career-stat-card:nth-child(3) b { color: var(--arc-lime); }
+#screen-career .career-stat-card:nth-child(4) b { color: var(--arc-cyan); }
+#screen-career .career-columns > .career-panel { padding: 15px; border: 1px solid #40548a; border-radius: 18px; background: linear-gradient(145deg,#18264a,#131b38); }
+#screen-career .career-panel-head p { color: var(--arc-cyan); }
+#screen-career .career-event {
+  min-height: 176px;
+  border: 1px solid #394c7e;
+  border-left: 4px solid var(--arc-blue);
+  border-radius: 14px;
+  background: linear-gradient(115deg,#22366a,#192346 78%);
+  box-shadow: inset 0 1px #ffffff12;
+  transition: transform 150ms ease,border-color 150ms ease,filter 150ms ease;
+}
+#screen-career .career-event:nth-child(3n+2) { border-left-color: var(--arc-purple); background: linear-gradient(115deg,#3a2d70,#1b2149 78%); }
+#screen-career .career-event:nth-child(3n) { border-left-color: var(--arc-cyan); background: linear-gradient(115deg,#1b4e70,#172447 78%); }
+#screen-career .career-event:hover { transform: translateY(-2px); filter: brightness(1.08); }
+#screen-career .career-event.locked { border-left-color: #687598; filter: saturate(.65); }
+#screen-career .career-event-index { color: #d7e5ff12; }
+#screen-career .career-event-copy em { color: var(--arc-lime); }
+#screen-career .career-event-copy small { color: #c2cce4; }
+#screen-career .career-contract { border: 1px solid #495c95; border-radius: 13px; background: linear-gradient(110deg,#1b2d59,#181f42); }
+#screen-career .career-contract.complete { border-color: #92c75b; background: linear-gradient(110deg,#314d38,#1a2940); }
+#screen-career .career-contract-mark { color: var(--arc-lime); border-color: #a7d96b66; }
+#screen-career .career-contract-reward { color: var(--arc-lime); }
+#screen-competition .competition-grid article {
+  border: 1px solid #455a91;
+  border-left: 4px solid var(--arc-blue);
+  border-radius: 15px;
+  background: linear-gradient(140deg,#22366a,#171f42 79%);
+  box-shadow: inset 0 1px #ffffff12,0 8px 24px #060b2050;
+}
+#screen-competition .competition-grid article:nth-child(2) { border-left-color: var(--arc-cyan); background: linear-gradient(140deg,#1c4e68,#172143 80%); }
+#screen-competition .competition-grid article:nth-child(3) { border-left-color: var(--arc-lime); background: linear-gradient(140deg,#40512c,#1d2941 80%); }
+#screen-competition .competition-grid article:nth-child(4) { border-left-color: var(--arc-coral); background: linear-gradient(140deg,#62334f,#202245 80%); }
+#screen-competition .competition-grid article span { color: var(--arc-cyan); }
+#screen-competition .competition-grid article p { color: #c6cee5; }
+#screen-competition .ws-table-wrap { border: 1px solid #44598f; border-top: 3px solid var(--arc-lime); border-radius: 14px; background: #172246; }
+#screen-competition .ws-table-wrap tr:nth-child(odd) td { background: #1c2a51; }
+
+/* Tuning stays legible and technical, with color-coded live feedback. */
+#screen-workshop .ws-toolbar { border: 1px solid #465b96; border-radius: 14px; background: linear-gradient(100deg,#1e3264,#1b2147); }
+#screen-workshop .ws-toolbar button { border-color: #5269a7; background: #202e5c; color: #e8eeff; border-radius: 9px; }
+#screen-workshop .ws-toolbar button[aria-pressed=true] { border-color: #e2ffad; background: linear-gradient(105deg,#d5ff7b,#a8e650); color: #152338; }
+#screen-workshop .ws-layout > nav { border: 1px solid #43568e; border-radius: 15px; background: linear-gradient(160deg,#19274d,#131c3b); }
+#screen-workshop .ws-layout > nav button { border-radius: 10px; color: #c1cdeb; }
+#screen-workshop .ws-layout > nav button[aria-current=page] { color: #fff; background: linear-gradient(100deg,#285fab,#443780); box-shadow: inset 3px 0 var(--arc-lime); }
+#screen-workshop .ws-content { border: 1px solid #4a5f9c; border-radius: 17px; background: linear-gradient(145deg,#1b2951,#151e3f); }
+#screen-workshop .ws-param { border-color: #40558f; border-radius: 13px; background: linear-gradient(140deg,#202f5c,#192347); }
+#screen-workshop .ws-param label { color: #f0f3ff; }
+#screen-workshop .ws-param label small,.ws-content p,.ws-side p { color: #bcc8e4; }
+#screen-workshop .ws-input input[type=range] { accent-color: var(--arc-cyan); }
+#screen-workshop .ws-content :is(input[type=number],input:not([type]),select,textarea) { border-color: #5065a0; border-radius: 9px; background: #111a38; color: #f5f7ff; }
+#screen-workshop .ws-graph { border: 1px solid #42568d; border-radius: 14px; background: linear-gradient(145deg,#101b3c,#171b3e); }
+#screen-workshop .ws-graph figcaption { color: #f0f4ff; }
+#screen-workshop .ws-graph text,#screen-workshop .ws-suspension text { fill: #c3d2f5; }
+#screen-workshop .ws-side { border: 1px solid #465b96; border-radius: 15px; background: linear-gradient(145deg,#222b58,#151e3e); padding: 18px; }
+#screen-workshop .ws-side h3 { color: var(--arc-lime); }
+#screen-workshop .ws-side dt { color: #bdc8e7; }
+#screen-workshop .ws-cards article,#screen-workshop .ws-presets button { border-color: #4a5f9c !important; border-radius: 13px !important; background: linear-gradient(140deg,#21335e,#192246) !important; }
+#screen-workshop .ws-presets button:hover { border-color: var(--arc-cyan) !important; }
+#screen-workshop .ws-table-wrap { border-color: #465b96; border-radius: 13px; }
+#screen-workshop .ws-table-wrap th { color: #dce8ff; background: #263867; }
+#screen-workshop .ws-table-wrap td { border-color: #334574; }
+#screen-workshop .ws-notice { border-color: #936a2a; border-radius: 13px; background: #42351f; color: #ffe3a0; }
+
+/* Settings, help, loading, pause and finish screens */
+#screen-settings .setting-group,#screen-online .online-card,#screen-controls .keys-card { border: 1px solid #41558e; border-radius: 16px; background: linear-gradient(145deg,#1b2952,#151e3e); }
+#screen-settings .setting .seg button { border-radius: 9px; border-color: #465b96; background: #172348; color: #dce5ff; }
+#screen-settings .setting .seg button[aria-pressed=true] { border-color: var(--arc-cyan); background: linear-gradient(120deg,#285da1,#3d3d86); color: #fff; }
+#screen-settings :is(input[type=range],select) { accent-color: var(--arc-cyan); }
+#screen-settings select,#screen-settings input:not([type=checkbox]) { border-color: #4b5f95; border-radius: 9px; background: #121c3a; color: #f5f7ff; }
+#screen-online .online-card h3,#screen-controls .keys-card h4 { color: #fff; }
+#screen-online .online-card h4 { color: var(--arc-cyan); }
+#screen-loading .loading-box,#screen-error .loading-box { border: 1px solid #7088d1; border-radius: 20px; background: radial-gradient(ellipse at 100% 0,#38498c,#1a2450 46%,#141c3e); box-shadow: 0 18px 70px #050a24b8; }
+#screen-loading .progress { background: #101936; border-radius: 20px; }
+#screen-loading .progress i { background: linear-gradient(90deg,var(--arc-blue),var(--arc-cyan),var(--arc-lime)); }
+.screen.modal { background: #071027b8; }
+.modal-box { border: 1px solid #6579b5; border-radius: 21px; background: linear-gradient(145deg,#202d5b,#151d3e 72%); box-shadow: 0 28px 90px #030718c7; }
+#screen-pause .modal-box { border-top: 3px solid var(--arc-cyan); }
+#screen-results .result-hero { border: 1px solid #667cb9; border-radius: 17px; background: radial-gradient(ellipse at 4% 30%,#5b872a88,transparent 40%),linear-gradient(112deg,#253a6d,#332a67 70%,#1c2851); }
+#screen-results .result-position { color: var(--arc-lime); text-shadow: 0 6px 28px #c6f36a4b; }
+#screen-results .result-hero-copy .screen-kicker { color: var(--arc-cyan); }
+#screen-results .result-metrics > * { border-color: #52659b; border-radius: 11px; background: #172348b5; }
+#screen-results .results-table-wrap { border-color: #42568b; border-radius: 14px; }
+#screen-results .results-table th { color: #d5e1ff; background: #263765; }
+#screen-results .results-table tr:nth-child(odd) td { background: #1b294f; }
+#screen-results .results-table td { border-color: #334573; }
+#apex-notices .apex-notice,.toast { border: 1px solid #5e75b6; border-left: 4px solid var(--arc-cyan); border-radius: 12px; background: linear-gradient(130deg,#253660,#171f40); box-shadow: 0 10px 26px #050a2080; }
+
+/* Racing HUD: bright enough to read, compact enough to keep the road clear. */
+#hud.race-hud :is(.race-session,.race-timing,.race-drive) {
+  border: 1px solid #a2bcff6e;
+  border-radius: 14px;
+  background: linear-gradient(145deg,#13234bdc,#121931e8);
+  box-shadow: 0 10px 28px #02071555,inset 0 1px #ffffff20;
+}
+#hud.race-hud .race-session { border-top: 3px solid var(--arc-lime); }
+#hud.race-hud .race-timing { border-top: 3px solid var(--arc-cyan); }
+#hud.race-hud .race-stat span,#hud.race-hud .race-label { color: #bdcae9; }
+#hud.race-hud #pos { color: var(--arc-lime); }
+#hud.race-hud #lap-current { color: #fff; }
+#hud.race-hud #lap-best { color: var(--arc-cyan); }
+#hud.race-hud .race-map { border-color: #96afff8c; border-radius: 14px; background: #111a36c9; box-shadow: 0 8px 22px #05091865; }
+#hud.race-hud .race-drive { border-top: 3px solid var(--arc-purple); }
+#hud.race-hud #speed-num { color: #fff; text-shadow: 0 2px 17px #3688ff7a; }
+#hud.race-hud .race-speed span { color: var(--arc-cyan); }
+#hud.race-hud #gear { color: var(--arc-lime); text-shadow: 0 0 18px #c8f36a55; }
+#hud.race-hud #gear.manual { color: var(--arc-cyan); }
+#hud.race-hud #gear:is(.flash,.limiter) { color: var(--arc-coral); }
+#hud.race-hud .race-rpm { height: 5px; border-radius: 8px; background: #303a5a; }
+#hud.race-hud .race-rpm::before { background: linear-gradient(90deg,var(--arc-cyan),var(--arc-blue),var(--arc-purple),var(--arc-lime)); }
+#hud.race-hud .race-rpm.high::before { background: linear-gradient(90deg,var(--arc-orange),var(--arc-coral)); }
+#hud.race-hud .race-icon-button { border-color: #5c70aa; border-radius: 10px; background: #162448dc; color: #fff; }
+#hud.race-hud .race-icon-button:hover { background: #31578b; }
+#hud.race-hud :is(.race-menu,#standings,#net-wait) { border: 1px solid #7185c0; border-radius: 16px; background: linear-gradient(145deg,#1e2d5b,#141d3d); box-shadow: 0 20px 60px #030817b8; }
+#hud.race-hud .race-standings-head { border-top: 3px solid var(--arc-cyan); }
+#hud.race-hud #standings .me td { background: #344c70; color: #e6fb9f; }
+#hud.race-hud .toast-warn { border-left-color: var(--arc-orange); }
+#hud.race-hud #offtrack-warn { color: #fff0c1; border-color: var(--arc-orange); background: #47331edb; }
+#hud.race-hud #center-msg h2 { color: #fff; text-shadow: 0 5px 25px #07122b; }
+#hud.race-hud #center-msg .win { color: var(--arc-lime); }
+#hud.race-hud #net-wait .net-wait-kicker i,#hud.race-hud #net-wait .net-wait-footer i { background: var(--arc-cyan); }
+
+/* Motion is brief and interaction-led; no continuously animated page decoration. */
+@keyframes arcade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+#screen-menu:not(.hidden) .apex-launch-copy,#screen-menu:not(.hidden) .apex-home-dock { animation: arcade-rise 360ms ease-out both; }
+.career-event,.track-card,.upgrade-card,.car-card { transition-duration: 150ms; }
+@media (prefers-reduced-motion: reduce) {
+  #screen-menu:not(.hidden) .apex-launch-copy,#screen-menu:not(.hidden) .apex-home-dock { animation: none; }
+}
+
+/* Mobile composition keeps the car, race CTA and touch navigation in reach. */
+@media (max-width: 810px) {
+  .apex-chrome nav { background: linear-gradient(100deg,#101a3b,#17224b); }
+  #screen-garage .apex-catalog { border-radius: 15px; }
+}
+@media (max-width: 600px) {
+  .apex-home { padding-top: 8px; }
+  .apex-launch {
+    position: relative;
+    min-height: clamp(500px,70dvh,620px);
+    border-radius: 19px;
+    overflow: hidden;
+  }
+  .apex-hero-stage {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 42%;
+    min-height: 200px;
+    order: initial;
+    overflow: visible;
+  }
+  .apex-hero-stage::after { background: linear-gradient(0deg,#20215a 0,transparent 35%,#1a2c6e42 100%); }
+  .apex-launch-copy {
+    position: relative;
+    z-index: 3;
+    width: 100%;
+    margin-top: auto;
+    padding: 0 18px 20px;
+    background: linear-gradient(180deg,transparent 0,#202155 12%,#1a2757 100%);
+  }
+  .apex-launch-copy h1 { font-size: clamp(43px,12vw,68px); line-height: .86; margin: 8px 0 9px; }
+  .apex-launch-copy h1 em { display: inline; font-size: .54em; margin: 0 0 0 5px; letter-spacing: .005em; }
+  .apex-launch-copy .screen-kicker { margin-bottom: 7px; font-size: 9px; }
+  .apex-launch-copy > p:not(.screen-kicker) { margin: 0 0 12px; font-size: 13px; }
+  .apex-launch-copy .apex-start,.apex-launch-links { max-width: none; }
+  .apex-start { min-height: 56px; }
+  .apex-launch-links { margin-top: 7px; }
+  .apex-launch-links .btn { min-height: 43px; }
+  .apex-hero-stage .apex-stage-tag { top: 9px; right: 9px; }
+  .apex-stage-caption { left: 12px; bottom: -42px; width: auto; max-width: 55%; padding: 6px 9px; background: #121a3cbb; border-radius: 10px; }
+  .apex-stage-caption b { font-size: 20px; }
+  .apex-stage-caption span { font-size: 9px; }
+  .apex-stage-caption .btn { min-height: 35px; }
+  .apex-home-dock { grid-template-columns: minmax(0,1fr); gap: 7px; margin-top: 9px; }
+  .apex-dock-card { min-height: 73px; border-radius: 13px; padding: 11px 38px 10px 13px; }
+  .apex-dock-card b { font-size: 17px; }
+  #screen-garage .car-info { border-radius: 15px; }
+  #screen-career .career-overview { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #screen-career .career-rank-card { grid-column: 1 / -1; }
+  #screen-career .career-columns > .career-panel { padding: 11px; }
+  #screen-career .career-event { min-height: 150px; }
+  #hud.race-hud :is(.race-session,.race-timing,.race-drive) { border-radius: 11px; }
+}
+
+@media (max-width: 600px) and (max-height: 650px) {
+  .apex-launch { min-height: 465px; }
+  .apex-hero-stage { height: 39%; min-height: 178px; }
+  .apex-launch-copy { padding-bottom: 13px; }
+  .apex-launch-copy h1 { font-size: clamp(39px,10vw,54px); margin-block: 5px 7px; }
+  .apex-launch-copy .screen-kicker { margin-bottom: 5px; }
+  .apex-launch-copy > p:not(.screen-kicker) { margin-bottom: 8px; }
+  .apex-start { min-height: 52px; }
+}
+
+@media (hover:none) {
+  .apex-dock-card:hover,.career-event:hover,.track-picker .track-card:hover { transform: none; }
+  .apex-dock-card:active,.career-event:active,.track-picker .track-card:active { filter: brightness(1.1); }
+}
