@@ -1,0 +1,24 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+*.zip
+
+# Local state, logs, caches and scratch work
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.tmp.*
+work/
+_artreview/
+artifacts/
+
+# Local editor state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
