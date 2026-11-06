@@ -16,6 +16,7 @@ __pycache__/
 work/
 _artreview/
 artifacts/
+games/apex-grand-prix/tools/cloudflared.exe
 
 # Local editor state
 .vscode/
