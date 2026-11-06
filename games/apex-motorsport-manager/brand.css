@@ -1,0 +1,149 @@
+/* APEX Universe UI identity: clean white, charcoal and a restrained sage accent. */
+:root {
+  color-scheme: light;
+  --brand-bg: #f1f2f0;
+  --brand-paper: #fff;
+  --brand-ink: #202522;
+  --brand-muted: #707873;
+  --brand-line: #d9ddda;
+  --brand-raised: #f5f6f4;
+  --brand-accent: #84936f;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: var(--brand-ink);
+  background: var(--brand-bg);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--brand-bg); color: var(--brand-ink); }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .48; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+
+.shell { min-height: 100vh; grid-template-columns: 244px minmax(0,1fr); background: var(--brand-bg); }
+.side {
+  z-index: 2;
+  background: #fbfcfa;
+  border-right: 1px solid var(--brand-line);
+  padding: 24px 16px 18px;
+  box-shadow: 5px 0 22px rgba(26,32,28,.035);
+}
+.brand { min-height: 70px; display: flex; align-items: center; padding: 2px 5px 15px; border-bottom: 1px solid #e6e9e6; }
+.brand-logo { display: block; width: min(100%,190px); height: 62px; object-fit: contain; object-position: left center; }
+.nav { gap: 4px; margin-top: 22px; }
+.nav button {
+  position: relative;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: #626b65;
+  padding: 11px 12px;
+  transition: color .16s ease, background .16s ease, border-color .16s ease;
+}
+.nav button.active, .nav button:hover {
+  border-color: #e1e5e0;
+  background: #f0f2ef;
+  color: #202522;
+}
+.nav button.active::before { content: ""; position: absolute; inset: 8px auto 8px -1px; width: 2px; border-radius: 2px; background: var(--brand-accent); }
+.side-footer { color: #747c77; line-height: 1.7; }
+.side-footer span { color: #8a928c; font-size: 9px; font-weight: 800; letter-spacing: .13em; }
+.main { max-width: 1660px; padding: 26px clamp(20px,4vw,64px) 64px; }
+.top { position: sticky; top: 0; z-index: 1; margin: -26px calc(clamp(20px,4vw,64px) * -1) 26px; padding: 16px clamp(20px,4vw,64px); border-bottom: 1px solid rgba(217,221,218,.82); background: rgba(247,248,246,.92); backdrop-filter: blur(14px); }
+.top-title { color: #202522; }
+.eyebrow, .tag { color: #78866a; }
+.balance { color: #252b27; font-size: 17px; }
+.balance small { color: #737b76; }
+
+.hero {
+  border: 1px solid #d9ddda;
+  border-radius: 14px;
+  background: linear-gradient(118deg,#fff 0%,#f9faf8 72%,#eef1ed 100%);
+  box-shadow: 0 12px 34px rgba(28,34,30,.06);
+}
+.hero:after { color: rgba(40,48,42,.035); }
+h1, h2, h3 { color: #202522; }
+h1 { letter-spacing: -.045em; }
+h2 { letter-spacing: -.03em; }
+p { color: #707873; }
+strong { color: #303733; }
+.grid { gap: 14px; }
+.card, .welcome .card {
+  border: 1px solid var(--brand-line);
+  border-radius: 12px;
+  background: var(--brand-paper);
+  box-shadow: 0 7px 22px rgba(28,34,30,.045);
+  color: #303733;
+}
+.card h2, .card h3 { color: #202522; }
+.card .value { color: #202522; font-variant-numeric: tabular-nums; }
+.muted { color: #7a827d; }
+.pill { border: 1px solid #d9dfd4; background: #f3f5f1; color: #59644f; }
+.actions { gap: 8px; }
+.btn {
+  border: 1px solid #d2d8d3;
+  border-radius: 8px;
+  background: #fff;
+  color: #303733;
+  box-shadow: none;
+  transition: background .16s ease, border-color .16s ease, transform .16s ease;
+}
+.btn:hover:not(:disabled) { filter: none; border-color: #aeb7b0; background: #f3f5f2; transform: translateY(-1px); }
+.btn.primary { border-color: #252b27; background: #252b27; color: #fff; }
+.btn.primary:hover:not(:disabled) { border-color: #414943; background: #414943; }
+.field { color: #69716c; }
+.field strong { color: #202522; }
+.field input, .field select {
+  border: 1px solid #d2d8d3;
+  border-radius: 7px;
+  background: #fff;
+  color: #202522;
+}
+.field input[type=range] { accent-color: var(--brand-accent); }
+.welcome {
+  background: radial-gradient(ellipse at 75% 0%,rgba(105,114,106,.07),transparent 38%),linear-gradient(145deg,#f6f7f5,#eceeeb);
+}
+.welcome .card { width: min(560px,100%); padding: clamp(24px,4vw,38px); }
+.welcome-brand { display: grid; justify-items: start; gap: 2px; margin-bottom: 16px; }
+.welcome-universe-logo { display: block; width: 112px; height: 64px; object-fit: contain; object-position: left center; }
+.welcome-product-logo { display: block; width: min(280px,82%); height: 82px; object-fit: contain; object-position: left center; }
+.welcome .eyebrow { margin-top: 4px; }
+.welcome h1 { color: #202522; }
+.welcome .card > p { color: #69716c; }
+.loading { color: #252b27; }
+.loading span { color: #747c77; }
+
+.section { border-color: var(--brand-line); }
+.statrow .stat {
+  border: 1px solid #dce1dc;
+  border-radius: 8px;
+  background: #f6f7f5;
+  color: #626b65;
+}
+.stat strong, .stat b { color: #202522; }
+.notice { border: 1px solid #dbe1d8; background: #f4f6f2; color: #4e594f; }
+.notice.error { border-color: #ead7d4; background: #fbf3f2; color: #80524d; }
+.row { border-color: #e5e8e5; }
+.row strong { color: #252b27; }
+.row small { color: #737b76; }
+.contract { border-color: #e3e7e3; }
+.track, .lap-chart { border: 1px solid #d9ddda; border-radius: 10px; background: #f5f6f4; }
+.strategy-note { border-left-color: var(--brand-accent); color: #59644f; background: #f5f7f2; }
+.rank .row:first-child { color: #637253; }
+.toast { background: #252b27; color: #fff; }
+details summary { color: #5f6b54; }
+a { color: #626f55; }
+
+@media (max-width: 780px) {
+  .shell { padding-bottom: 70px; }
+  .side { background: #fbfcfa; border-bottom: 1px solid var(--brand-line); box-shadow: 0 4px 14px rgba(26,32,28,.04); }
+  .brand { min-height: 42px; padding: 0 0 7px; border: 0; }
+  .brand-logo { width: 172px; height: 48px; }
+  .nav { background: rgba(251,252,250,.97); border-color: var(--brand-line); }
+  .nav button { color: #626b65; }
+  .nav button.active, .nav button:hover { color: #202522; background: #f0f2ef; }
+  .main { padding: 18px 16px 38px; }
+  .top { margin: -18px -16px 22px; padding: 12px 16px; }
+  .welcome-brand { margin-bottom: 10px; }
+  .welcome-universe-logo { width: 92px; height: 54px; }
+  .welcome-product-logo { height: 70px; }
+}

@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {initial,hire,buy,context,practice,qualify,startRace,finish,inspect,save,load,signSponsor,renew,KEY} from '../src/core.js';
+import {enterSeries,seasonTable} from '../src/series.js';
+import {runRace,setCommand} from '../src/race.js';
+const u=JSON.parse(readFileSync(new URL('../src/universe.json',import.meta.url)));
+test('career, finance, setup, qualification, pit, reward and persistence',()=>{
+ const map=new Map();globalThis.localStorage={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k)};
+ let s=initial(u,'Test','#aabbcc');assert.equal(s.garage.length,1);assert.equal(s.team.credits,5000);
+ assert.ok(hire(s,'d1'));assert.equal(s.team.credits,3900);assert.equal(hire(s,'d1'),false);
+ assert.equal(buy(s,u.cars.find(c=>c.id==='nord')),false);
+ s.driver='d1';let c=context(s,u);assert.deepEqual(inspect(c),[]);
+ c.setup.values.finalDrive*=1.1;
+ assert.ok(practice(s,u).time);assert.equal(qualify(s,u).length,6);assert.ok(startRace(s,u));
+ assert.ok(setCommand(s.race,'player','pit','hard'));runRace(s.race,20000);
+ assert.ok(s.race.finished);assert.equal(s.race.participants[0].pitCount,1);
+ assert.ok(s.race.participants[0].fuel<100);assert.ok(s.race.participants[0].history.length);
+ assert.ok(finish(s));assert.equal(finish(s),false);assert.equal(s.results.length,1);save(s);
+ assert.deepEqual(load(),s);
+});
+test('same seed and inputs give same results for different simulation batches',()=>{
+ const s=initial(u,'Test','#aaa'),c=context(s,u);
+ let a=structuredClone(s),b=structuredClone(s);qualify(a,u);qualify(b,u);startRace(a,u);startRace(b,u);
+ setCommand(a.race,'player','mode','push');setCommand(b.race,'player','mode','push');
+ while(!a.race.finished)runRace(a.race,1);
+ while(!b.race.finished)runRace(b.race,100);
+ assert.deepEqual(a.race,b.race);
+ let third=structuredClone(c);third.setup.values.finalDrive*=1.25;
+ let x=initial(u,'T','#aaa');x.garage[0].setup=third.setup;qualify(x,u);
+ assert.notEqual(x.grid.find(p=>p.id==='player').time,a.grid.find(p=>p.id==='player').time);
+});
+
+test('three rounds settle contracts and construction and open the next championship',()=>{
+ const state=initial(u,'Cascade','#abc');
+ assert.equal(enterSeries(state,'touring',u.cars),false);
+ assert.equal(hire(state,'d1',{wage:190,rounds:3}),false);
+ assert.ok(hire(state,'d1',{wage:215,rounds:3}));
+ assert.ok(hire(state,'m1',{wage:205,rounds:3}));
+ assert.ok(renew(state,'m1'));
+ assert.ok(signSponsor(state,'fuel'));
+ assert.equal(signSponsor(state,'fuel'),false);
+ state.driver='d1';
+ state.construction={id:'garage',remaining:1};
+ state.project={id:'engine',remaining:2};
+ for(let i=0;i<3;i++){
+   assert.ok(qualify(state,u).every(entry=>Number.isFinite(entry.time)));
+   assert.ok(startRace(state,u));
+   runRace(state.race,20000);
+   assert.ok(finish(state));
+ }
+ assert.equal(state.team.season,2);
+ assert.equal(state.team.round,0);
+ assert.equal(state.driver,'starter');
+ assert.equal(state.personnel.find(x=>x.id==='m1').remaining,6);
+ assert.equal(state.sponsor,null);
+ assert.equal(state.facilities.garage,2);
+ assert.equal(state.research.engine,1);
+ assert.equal(state.seasons[0].standings.length,6);
+ assert.deepEqual(state.seasons[0].standings,seasonTable(state,1));
+ assert.ok(state.seasons[0].award>0);
+ state.team.reputation=36;
+ assert.ok(!enterSeries(state,'elite',u.cars));
+ const nord=u.cars.find(c=>c.id==='nord');
+ state.team.credits=nord.price+1;
+ assert.ok(buy(state,nord));
+ assert.ok(enterSeries(state,'touring',u.cars));
+ assert.equal(context(state,u).spec.id,'nord');
+ assert.deepEqual(inspect(context(state,u)),[]);
+ assert.ok(qualify(state,u));
+ assert.equal(enterSeries(state,'rookie',u.cars),false);
+});
+test('a mid-race snapshot restores weather, strategy and finish order',()=>{
+ const map=new Map();globalThis.localStorage={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k)};
+ const state=initial(u,'Monsoon','#abc');
+ qualify(state,u);startRace(state,u);
+ state.race.forecast='showers';
+ assert.ok(setCommand(state.race,'player','pit','wet'));
+ runRace(state.race,600);
+ save(state);
+ const restored=load();
+ assert.ok(restored.race.wetness>0);
+ assert.ok(restored.race.participants[0].pitCount||restored.race.participants[0].pitRequested||restored.race.participants[0].pit);
+ assert.deepEqual(runRace(restored.race,20000),runRace(state.race,20000));
+ const old=initial(u,'Archive','#abc');delete old.team.series;
+ map.set(KEY,JSON.stringify(old));
+ assert.equal(context(load(),u).championship.id,'rookie');
+});
