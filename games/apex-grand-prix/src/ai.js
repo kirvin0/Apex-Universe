@@ -1,8 +1,8 @@
 import {drivetrain} from './tuning.js';
 import { clamp, wrapAngle, lerp, maxSteerAngle, tangentToYaw } from './utils.js';
 
-/* Skill is more than a speed multiplier: tiers set corner pace, braking, precision, mistakes,
-   reaction, aggression and AI-only grip assistance. Seeded style profiles
+/* Skill changes driving choices, braking, precision, mistakes, reaction and aggression.
+   AI cars keep their configured physics and legal setup. Seeded style profiles
    then give each opponent a repeatable preference for looking ahead, attacking, defending and braking. */
 export const DIFFICULTY = {
   easy: {
@@ -13,28 +13,22 @@ export const DIFFICULTY = {
   },
   normal: {
     corner: 0.69, brakeUse: 0.73, throttleUse: 0.9, nerve: 0.62, precision: 0.65, blunder: 0.28,
-    reaction: 0.3, aggression: 0.54, drift: 0.22, gripAssist: 1.03,
+    reaction: 0.3, aggression: 0.54, drift: 0.22, gripAssist: 1,
     powerAssist: 1, topSpeedAssist: 1, brakeAssist: 1,
     paceCommitment: 1, lookAhead: 1,
   },
   hard: {
     corner: 0.88, brakeUse: 0.95, throttleUse: 0.99, nerve: 0.95, precision: 0.96, blunder: 0.035,
-    reaction: 0.08, aggression: 0.86, drift: 0.44, gripAssist: 1.35,
-    powerAssist: 1.035, topSpeedAssist: 1.015, brakeAssist: 1.04, downAssist: 1.15,
+    reaction: 0.08, aggression: 0.86, drift: 0.44, gripAssist: 1,
+    powerAssist: 1, topSpeedAssist: 1, brakeAssist: 1, downAssist: 1,
     paceCommitment: 1, lookAhead: 1.16,
   },
   insane: {
-    // The elite field receives a full race setup as well as cleaner decisions. Match the strongest
-    // player career package (engine, brakes, aero) so a maxed car does not erase the top difficulty;
-    // the AI still has to drive the same track and can lose time in traffic or through mistakes.
+    // Elite opponents keep their own car physics. Their pace comes from cleaner, quicker decisions.
     corner: 0.985, brakeUse: 1, throttleUse: 1, nerve: 1, precision: 0.999, blunder: 0.004,
-    reaction: 0.025, aggression: 0.99, drift: 0.62, gripAssist: 1.8,
-    powerAssist: 1.16, topSpeedAssist: 1.04, brakeAssist: 1.16, downAssist: 1.52,
-    // `corner` already places the elite inside 98.5% of the tyre envelope. A second 12% speed
-    // multiplier pushed the car beyond the physics limit and made it run wide in repeatable bends.
-    // Keep only a small commitment margin; speed, reactions and traffic decisions still separate
-    // this class from Hard without asking the tyres for impossible grip.
-    paceCommitment: 1.02, lookAhead: 1.32,
+    reaction: 0.025, aggression: 0.99, drift: 0.62, gripAssist: 1,
+    powerAssist: 1, topSpeedAssist: 1, brakeAssist: 1, downAssist: 1,
+    paceCommitment: 1, lookAhead: 1.32,
   },
 };
 

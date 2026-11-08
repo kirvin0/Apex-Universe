@@ -924,7 +924,7 @@ function addTrees(group, track, quality, mobile = false, cinematic = false) {
   const rng = rand(20261028);
   const target = mobile
     ? (highTier(quality) ? 300 : quality === 'medium' ? 240 : 210)
-    : (cinematic ? 1000 : quality === 'low' ? 210 : quality === 'medium' ? 420 : 820);
+    : (cinematic ? 1000 : quality === 'low' ? 210 : quality === 'medium' ? 420 : 640);
   const treeQuality = mobile ? (highTier(quality) ? 'medium' : 'low') : cinematic ? 'cinematic' : quality;
   const n = track.n;
   const trees = [];
@@ -1004,7 +1004,7 @@ function addTrees(group, track, quality, mobile = false, cinematic = false) {
       // grounded, layered read in the directional pass; the much finer leaf cards stay out of the
       // shadow map so their thin silhouettes do not turn into noisy foliage shimmer.
       const castsShadow = quality !== 'low' && (p.kind === 'trunk'
-        || (!mobile && (highTier(quality) || cinematic) && p.kind === 'leaf'));
+        || (!mobile && cinematic && p.kind === 'leaf'));
       for (const chunk of treeChunks) {
         const list = chunk.filter((tree) => tree.pine === pine);
         if (!list.length) continue;
@@ -1029,7 +1029,7 @@ function addTrees(group, track, quality, mobile = false, cinematic = false) {
   // Keep a useful close silhouette while reserving the larger branch meshes for nearby trees.
   const leavesPerTree = mobile
     ? (highTier(quality) ? 32 : quality === 'medium' ? 20 : 14)
-    : (cinematic ? 120 : highTier(quality) ? 88 : quality === 'medium' ? 32 : 12);
+    : (cinematic ? 108 : highTier(quality) ? 56 : quality === 'medium' ? 32 : 12);
   if (trees.length && leavesPerTree > 0) {
     const leafGeometry = oakLeafGeometry();
     const leafMaterial = new THREE.MeshStandardMaterial({
@@ -1089,7 +1089,7 @@ function addTrees(group, track, quality, mobile = false, cinematic = false) {
   // Small turf clumps soften the hard edge between the safety fence, gravel and treeline. The
   // instances follow the actual sloped bank, and lower presets reduce density rather than remove
   // the verge entirely.
-  const grassStride = cinematic ? 1 : highTier(quality) ? 2 : quality === 'medium' ? 4 : 8;
+  const grassStride = cinematic ? 2 : highTier(quality) ? 3 : quality === 'medium' ? 4 : 8;
   const grassPatches = [];
   for (let i = 0; i < n; i += grassStride) {
     for (const side of [1, -1]) {
@@ -1188,7 +1188,7 @@ function addDistantForest(group, track, quality, mobile) {
   // a smaller, coarser far tree belt instead of an empty horizon; near trees retain their own LOD.
   const target = mobile
     ? (quality === 'high' ? 720 : 420)
-    : quality === 'cinematic' ? 4700 : quality === 'high' ? 3400 : 420;
+    : quality === 'cinematic' ? 4000 : quality === 'high' ? 2200 : 420;
   const rng = rand(20261102);
   const anchorStride = Math.max(1, Math.round(24 / track.ds));
   const anchors = [];

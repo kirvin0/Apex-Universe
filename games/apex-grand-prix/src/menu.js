@@ -1,4 +1,4 @@
-import { confirmAction, notify, setSelection } from './ui.js';
+import { confirmAction, notify, setSelection, showBlockingNotice } from './ui.js';
 import { AUDIO_BUSES, audioSettings } from './audio-state.js';
 import {forecast} from './tuning.js';
 import {Workshop,activeSetup,parcSignature} from './workshop.js';
@@ -15,12 +15,13 @@ import { HostRace, ClientRace } from './netrace.js';
 import { TRACKS, TrackData, trackById } from './track.js';
 import { isTouchLayout } from './touch.js';
 import {
-  CAR_CATALOG, CAR_MASTERY_REWARDS, CAREER_EVENTS, UPGRADE_PARTS,
+  CAR_CATALOG, CAR_MASTERY_REWARDS, CAREER_EVENTS, LEAGUES, UPGRADE_PARTS,
   careerLevel, carMasteryLevel, carMasteryProgress, dailyContracts, ensureDailyContracts,
   loadCareer, recordCareerRace, recordEventStart, saveCareer, calculateRaceReward,
   carPurchaseStatus, purchaseCareerCar,
-  tuneCarSpec, upgradeCost, upgradeLevel, xpIntoLevel,
+  tuneCarSpec, upgradeCost, upgradeLevel, xpIntoLevel, leaguePromotionProgress, leaguePointsForPosition,
 } from './career.js';
+import { entryReasons, inspectLeagueEntry, vehicleClassification } from './leagues.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'apex-gp-settings';
@@ -42,7 +43,7 @@ export const DEFAULT_SETTINGS = {
   transmission: 'auto',
   quality: 'high',
   frameRate: 'auto',
-  adaptiveQuality: false,
+  adaptiveQuality: true,
   hudMode: 'full',
   hudScale: 'normal',
   hudMap: true,
@@ -102,7 +103,7 @@ const SETTING_ROWS = [
     options: [{ v: 'auto', label: 'Авто' }, { v: '60', label: '60 FPS' }, { v: '30', label: '30 FPS' }],
   },
   {
-    key: 'adaptiveQuality', label: 'Чёткость в гонке', hint: 'Выбранное качество сохраняет разрешение и тени. Авто снижает нагрузку при просадках.',
+    key: 'adaptiveQuality', label: 'Чёткость в гонке', hint: 'На ПК «Авто» временно отключает динамические тени при длительной просадке FPS. Разрешение в ходе заезда остаётся постоянным.',
     options: [{ v: false, label: 'Сохранять качество' }, { v: true, label: 'Авто' }],
   },
   {
@@ -185,6 +186,10 @@ export function loadSettings() {
   if (!['auto', '30', '60'].includes(String(s.frameRate))) s.frameRate = 'auto';
   else s.frameRate = String(s.frameRate);
   s.adaptiveQuality = s.adaptiveQuality === true;
+  // Older profiles saved the opt-out default even if the player never opened this control.
+  // Move those profiles to measured auto quality once; any later explicit choice is preserved.
+  if (raw && raw.adaptiveProfileVersion !== 1 && raw.adaptiveQuality === false) s.adaptiveQuality = true;
+  s.adaptiveProfileVersion = 1;
   s.hudMode = ['full', 'compact', 'minimal'].includes(s.hudMode) ? s.hudMode : 'full';
   s.hudScale = s.hudScale === 'large' ? 'large' : 'normal';
   s.hudMap = s.hudMap !== false;
@@ -204,7 +209,8 @@ export function loadSettings() {
   if (raw === null && isTouchLayout()) {
     s.quality = 'low';
   }
-  if (raw && (raw.qualityProfileVersion !== 2 || raw.difficultyProfileVersion !== 1 || 'rubberBand' in raw)) saveSettings(s);
+  if (raw && (raw.qualityProfileVersion !== 2 || raw.difficultyProfileVersion !== 1
+    || raw.adaptiveProfileVersion !== 1 || 'rubberBand' in raw)) saveSettings(s);
   return s;
 }
 
@@ -718,9 +724,11 @@ export class Menu {
     this.settingsBack = 'menu';
     this.viewed = specById(settings.car);
     this.garageView = 'showroom';
-    this.careerView = 'events';
+    this.careerView = 'leagues';
+    this.selectedLeagueId = this.career.leagueProgress?.unlockedLeague || 'rookie';
     this.settingGroup = 'graphics';
     this.activeCareerEventId = '';
+    this.pendingLeagueEntryEventId = '';
     this.rewardedCareerSessionId = -1;
     this.lastCareerReward = null;
     this.rows = {};
@@ -841,6 +849,45 @@ export class Menu {
       const payout = calculateRaceReward({ ...quoteOptions, position: i + 1 });
       return `<tr><td><b>${i + 1}</b>${i === 0 ? ' Победа' : ''}</td><td>${formatCredits(payout.credits)}</td><td>+${payout.xp} XP</td></tr>`;
     }).join('');
+    const leagueAwards = $('prep-league-awards');
+    if (event?.leagueId && leagueAwards) {
+      const leagueState = leaguePromotionProgress(this.career, event.leagueId);
+      const league = leagueState.league;
+      const trial = CAREER_EVENTS.find((item) => item.id === league.promotionEvent);
+      const oldBestRating = Math.max(0, Number(this.career.leagueProgress?.bestEventRatingPoints?.[event.id]) || 0);
+      const oldBestPosition = Math.max(0, Number(this.career.leagueProgress?.bestPositionByEvent?.[event.id]) || 0);
+      const currentLeagueId = this.career.leagueProgress?.unlockedLeague || 'rookie';
+      const isCurrentLeague = currentLeagueId === league.id;
+      const requirement = league.id === 'apex-elite'
+        ? 'Финальная лига: рейтинг продолжает накапливаться.'
+        : `До ${LEAGUES[LEAGUES.findIndex((item) => item.id === league.id) + 1]?.name || 'следующей лиги'}: ${leagueState.points}/${league.promotionPoints} рейтинга, ${leagueState.podiums}/${league.promotionPodiums} подиума и победа в контрольном этапе${trial ? ` «${escapeHtml(trial.title)}»` : ''}.`;
+      const leagueScope = isCurrentLeague
+        ? 'Результат пойдёт в рейтинг текущей лиги.'
+        : `Это этап лиги ${escapeHtml(league.name)}. Текущий рейтинг начисляется только за этапы лиги ${escapeHtml(LEAGUES.find((item) => item.id === currentLeagueId)?.name || currentLeagueId)}.`;
+      $('prep-league-summary').innerHTML = `<b>${escapeHtml(league.name)} · ${league.title}</b><span>Сейчас: ${leagueState.points}${league.id === 'apex-elite' ? '' : ` / ${league.promotionPoints} рейтинга`} · ${leagueState.podiums}${league.id === 'apex-elite' ? '' : ` / ${league.promotionPodiums} подиума`}</span><p>${requirement} ${leagueScope}</p>`;
+      $('prep-league-reward-rows').innerHTML = Array.from({ length: fieldSize }, (_, i) => {
+        const standard = leaguePointsForPosition(event, i + 1, fieldSize, false);
+        const cleanAward = leaguePointsForPosition(event, i + 1, fieldSize, true);
+        const standardAdded = Math.max(0, standard.ratingPoints - oldBestRating);
+        const cleanAdded = Math.max(0, cleanAward.ratingPoints - oldBestRating);
+        return `<tr><td><b>${i + 1}</b>${i === 0 ? ' Победа' : ''}</td><td>${standard.points}</td><td>+${standardAdded}</td><td>+${cleanAdded}</td></tr>`;
+      }).join('');
+      const bestText = oldBestPosition
+        ? `Уже зачтено за этап: P${oldBestPosition} и ${oldBestRating} рейтинга. В таблице показано только возможное добавление поверх этого результата.`
+        : 'Первый результат этапа даст рейтинг из таблицы. Повторный заезд добавляет только разницу, если результат улучшен.';
+      const goalText = event.driftTargetSeconds
+        ? `Для начисления рейтинга нужно набрать не менее ${event.driftTargetSeconds} секунд контролируемого заноса.`
+        : 'Рейтинг начисляется только за этот официальный этап, не за свободную гонку по той же трассе.';
+      $('prep-league-note').textContent = `${bestText} Чистый финиш добавляет +1 рейтинг к очкам места. ${goalText}`;
+      leagueAwards.hidden = false;
+    } else if (leagueAwards) {
+      leagueAwards.hidden = true;
+    }
+    const freeLeagueNote = $('prep-league-free-note');
+    if (freeLeagueNote) {
+      freeLeagueNote.hidden = !!event?.leagueId;
+      freeLeagueNote.innerHTML = event?.leagueId ? '' : '<b>Свободный заезд · 0 рейтинга лиги</b><span>Он принесёт кредиты и опыт. Для перехода между лигами выбери официальный этап во вкладке «Карьера → Лиги».</span>';
+    }
     const firstClear = event?.firstWinBonus && !(this.career.eventStats[event.id]?.wins > 0);
     $('prep-reward-bonuses').innerHTML = `<b>Дополнительно к таблице</b><p>Чистый заезд: +${formatCredits(quote.cleanCredits)} и +${quote.cleanXp} XP. Без столкновений, сбросов и фальстарта; вне трассы — не более 12 секунд.</p>${firstClear ? `<p>Первая победа в этапе: +${formatCredits(event.firstWinBonus.credits)} и +${event.firstWinBonus.xp} XP.</p>` : ''}<p>Личный рекорд: +100 CR и +35 XP. Контракты и награды мастерства начисляются при выполнении их целей.</p><small>В таблице — точная основная награда за финиш на указанном месте. Дополнительные бонусы зависят от результата. Выйти до финиша — без награды.</small>`;
   }
@@ -937,6 +984,9 @@ export class Menu {
   show(name) {
     if (name === 'online') name = 'menu';
     const previous = this.current;
+    if (previous === 'garage' && name !== 'garage' && this.pendingLeagueEntryEventId) {
+      this.pendingLeagueEntryEventId = '';
+    }
     this.current = name;
     document.body.dataset.screen = name;
     const nav = $('apex-chrome');
@@ -1129,6 +1179,14 @@ export class Menu {
       case 'career-tab':
         this.setCareerView(btn.dataset.view);
         break;
+      case 'league-select':
+        if (this.career.leagueProgress && LEAGUES.findIndex((league) => league.id === btn.dataset.league)
+          <= LEAGUES.findIndex((league) => league.id === this.career.leagueProgress.unlockedLeague)) {
+          this.selectedLeagueId = btn.dataset.league;
+          this.setCareerView('events');
+          this.renderCareer();
+        }
+        break;
       case 'settings-tab':
         this.setSettingsGroup(btn.dataset.view);
         break;
@@ -1243,8 +1301,12 @@ export class Menu {
         this.previewEngine();
         break;
       case 'race-now':
-        this.pickCar(this.viewed.id);
-        this.openTracks(true);
+        if (this.pendingLeagueEntryEventId) {
+          const event = CAREER_EVENTS.find((item) => item.id === this.pendingLeagueEntryEventId);
+          if (event) this.showPendingLeagueSelectionNotice(event, this.viewed);
+          break;
+        }
+        if (this.pickCar(this.viewed.id)) this.openTracks(true);
         break;
       case 'resume':
         if (this.needsRestart) this.startRace();
@@ -1355,9 +1417,27 @@ export class Menu {
   startCareerEvent(id) {
     const event = CAREER_EVENTS.find((item) => item.id === id);
     if (!event) return;
+    const unlockedLeague = this.career.leagueProgress?.unlockedLeague || 'rookie';
+    const leagueUnlocked = LEAGUES.findIndex((league) => league.id === event.leagueId)
+      <= LEAGUES.findIndex((league) => league.id === unlockedLeague);
     const previousWon = !event.requiresWin || (this.career.eventStats[event.requiresWin]?.wins || 0) > 0;
-    if (careerLevel(this.career.xp) < event.level || !previousWon) {
+    if (!leagueUnlocked || careerLevel(this.career.xp) < event.unlockLevel || !previousWon) {
       this.renderCareer();
+      return;
+    }
+    const spec = specById(this.s.car);
+    const setup = activeSetup(this.career, spec);
+    const inspection = inspectLeagueEntry(tuneCarSpec(spec, setup.installed), setup, this.career.upgrades[spec.id], event);
+    const classFailure = this.hasLeagueClassFailure(inspection);
+    if (!inspection.ok && classFailure) {
+      this.showLeagueEntryBlocked(event, inspection, { carId: spec.id, previewCarId: event.monocupCar || spec.id });
+      return;
+    }
+    this.pendingLeagueEntryEventId = '';
+    if (!inspection.ok) {
+      this.activeCareerEventId = event.id;
+      this.workshop.open();
+      notify(`Перед стартом нужно пройти техническую инспекцию: ${entryReasons(inspection).join(' ')}`, 'warn', 5600);
       return;
     }
     this.openTracks(true, false, event.id);
@@ -1365,6 +1445,11 @@ export class Menu {
 
   async startRace({ solo = false, eventId,workshopApproved=false,sessionKind='' } = {}) {
     if (!this.race || this.startingRace) return;
+    if (this.pendingLeagueEntryEventId) {
+      const pendingEvent = CAREER_EVENTS.find((item) => item.id === this.pendingLeagueEntryEventId);
+      if (pendingEvent) this.showPendingLeagueSelectionNotice(pendingEvent, this.viewed);
+      return;
+    }
     this.startingRace = true;
     try {
       if (eventId !== undefined) this.activeCareerEventId = eventId;
@@ -1384,10 +1469,37 @@ export class Menu {
       }
       const event=CAREER_EVENTS.find(x=>x.id===this.activeCareerEventId);
       if(this.workshop.grid&&this.workshop.grid.eventId!==event?.id){this.workshop.grid=null;this.workshop.lock=null;}
+      if (event && !this.netRace) {
+        const unlockedLeague = this.career.leagueProgress?.unlockedLeague || 'rookie';
+        const leagueUnlocked = LEAGUES.findIndex((league) => league.id === event.leagueId)
+          <= LEAGUES.findIndex((league) => league.id === unlockedLeague);
+        const previousWon = !event.requiresWin || (this.career.eventStats[event.requiresWin]?.wins || 0) > 0;
+        if (!leagueUnlocked || careerLevel(this.career.xp) < event.unlockLevel || !previousWon) {
+          notify(`Чемпионат требует уровень ${event.unlockLevel}, доступ в лигу ${event.leagueId} и победу в предыдущем этапе.`, 'warn', 4800);
+          this.show('career');
+          this.renderCareer();
+          return;
+        }
+        const spec = specById(this.s.car);
+        const setup = activeSetup(this.career, spec);
+        const leagueInspection = inspectLeagueEntry(tuneCarSpec(spec, setup.installed), setup, this.career.upgrades[spec.id], event);
+        const classFailure = this.hasLeagueClassFailure(leagueInspection);
+        if (classFailure) {
+          this.showLeagueEntryBlocked(event, leagueInspection, { carId: spec.id, previewCarId: event.monocupCar || spec.id });
+          return;
+        }
+        if (event.mode === 'drag' && !leagueInspection.ok) {
+          this.activeCareerEventId = event.id;
+          notify(`Машина не прошла инспекцию: ${entryReasons(leagueInspection).join(' ')}`, 'warn', 5200);
+          this.workshop.open();
+          return;
+        }
+      }
       if(event && event.mode!=='drag' && !event.driftTargetSeconds && !this.netRace) {
         if(!workshopApproved){this.workshop.competition();return;}
         const spec=specById(this.s.car),setup=activeSetup(this.career,spec),rule=eventRegulation(event);
         if(!sessionKind&&this.workshop.grid&&this.workshop.grid.fingerprint!==setupFingerprint(spec.id,event.trackId,setup)&&(!this.workshop.lock||this.workshop.lock.signature!==parcSignature(spec.id,event.trackId,setup)))this.workshop.grid=null;
+        if(sessionKind!=='practice'&&!inspectLeagueEntry(tuneCarSpec(spec,setup.installed),setup,this.career.upgrades[spec.id],event).ok){this.workshop.competition();return;}
         if(sessionKind!=='practice'&&!inspect(tuneCarSpec(spec,setup.installed),setup,this.career.upgrades[spec.id],rule).ok){this.workshop.competition();return;}
         if(this.workshop.lock && this.workshop.lock.signature!==parcSignature(spec.id,event.trackId,setup)){this.workshop.grid=null;this.workshop.lock=null;this.workshop.competition();return;}
         if(!sessionKind&&rule.parc&&this.workshop.grid?.eventId!==event.id){this.workshop.competition();return;}
@@ -1421,6 +1533,50 @@ export class Menu {
     } finally {
       this.startingRace = false;
     }
+  }
+
+  hasLeagueClassFailure(inspection) {
+    return inspection.checks.some((check) => !check.ok && ['Спортивный класс', 'Монокубок'].includes(check.name));
+  }
+
+  inspectCarForEvent(spec, event) {
+    const setup = activeSetup(this.career, spec);
+    return inspectLeagueEntry(tuneCarSpec(spec, setup.installed), setup, this.career.upgrades[spec.id], event);
+  }
+
+  showPendingLeagueSelectionNotice(event, spec) {
+    const inspection = this.inspectCarForEvent(spec, event);
+    if (this.hasLeagueClassFailure(inspection)) {
+      this.showLeagueEntryBlocked(event, inspection, { openGarage: true, carId: spec.id });
+      return;
+    }
+    showBlockingNotice({
+      title: 'Подтверди машину для этапа',
+      message: `${spec.name} допущен к этапу «${event.title}». Нажми основную кнопку выбора машины, чтобы продолжить подготовку.`,
+      accept: 'Понятно',
+      tone: 'warning',
+    });
+  }
+
+  showLeagueEntryBlocked(event, inspection, { openGarage = true, carId = this.s.car, previewCarId = carId } = {}) {
+    this.pendingLeagueEntryEventId = event.id;
+    this.activeCareerEventId = '';
+    this.viewed = specById(previewCarId);
+    if (openGarage) this.openGarage();
+    else this.refreshGarage();
+    const eligible = event.monocupCar
+      ? `Для моносерии нужна стандартная ${specById(event.monocupCar).name}.`
+      : `Допущены автомобили ${event.allowedClasses.map((value) => `Class ${value}`).join(' / ')}.`;
+    const reasons = inspection.checks
+      .filter((check) => !check.ok && ['Спортивный класс', 'Монокубок'].includes(check.name))
+      .map((check) => `${check.name}: ${check.detail}`);
+    showBlockingNotice({
+      title: 'Автомобиль не допущен',
+      message: `${specById(carId).name} не подходит для этапа «${event.title}». Старт заблокирован. Выбери допущенную машину в гараже.`,
+      details: [eligible, ...reasons],
+      accept: 'Понятно',
+      tone: 'warning',
+    });
   }
 
   // ---------------------------------------------------------------- online
@@ -2146,8 +2302,11 @@ export class Menu {
     if ($('apex-credits')) $('apex-credits').textContent = formatCredits(this.career.credits);
     const goal = $('menu-next-goal');
     if (goal) {
-      const event = CAREER_EVENTS.find(entry => entry.level > rank);
-      goal.textContent = event ? 'Следующая серия · ур. ' + event.level : 'Контракты и рекорды';
+      const league = this.career.leagueProgress?.unlockedLeague || 'rookie';
+      const progress = leaguePromotionProgress(this.career, league);
+      goal.textContent = league === LEAGUES.at(-1).id
+        ? 'Лига APEX Elite · чемпионаты и рекорды'
+        : `${progress.league.name} · ${progress.points}/${progress.league.promotionPoints} очков до повышения`;
     }
     if (career) career.textContent = `Уровень ${careerLevel(this.career.xp)} · ${formatCredits(this.career.credits)}`;
   }
@@ -2164,36 +2323,106 @@ export class Menu {
 
   renderCareer() {
     const overview = $('career-overview');
+    const leagueList = $('career-leagues');
     const events = $('career-events');
     const contractsBox = $('career-contracts');
-    if (!overview || !events || !contractsBox) return;
+    if (!overview || !leagueList || !events || !contractsBox) return;
     if (ensureDailyContracts(this.career)) saveCareer(this.career);
     const level = xpIntoLevel(this.career.xp);
+    const unlockedLeagueId = this.career.leagueProgress?.unlockedLeague || 'rookie';
+    const unlockedLeagueIndex = Math.max(0, LEAGUES.findIndex((league) => league.id === unlockedLeagueId));
+    const currentLeague = LEAGUES[unlockedLeagueIndex];
+    const currentProgress = leaguePromotionProgress(this.career, currentLeague.id);
+    const nextLeague = LEAGUES[unlockedLeagueIndex + 1];
+    const promotionEvent = currentLeague.promotionEvent
+      ? CAREER_EVENTS.find((event) => event.id === currentLeague.promotionEvent)
+      : null;
     overview.innerHTML = `
+      <div class="career-sport-card">
+        <div class="career-rank-line"><span>ТЕКУЩАЯ СПОРТИВНАЯ ЛИГА</span><b>${currentLeague.name}</b><strong>${currentLeague.id === 'apex-elite' ? 'ФИНАЛ' : `→ ${nextLeague?.name || ''}`}</strong></div>
+        ${currentLeague.id === 'apex-elite' ? `<div class="career-promotion-finish"><b>Высшая лига открыта</b><span>Продолжай улучшать результаты в сериях APEX Elite.</span></div>` : `
+          <div class="career-league-meter"><i style="--progress:${Math.min(100, currentProgress.points / currentLeague.promotionPoints * 100)}%"></i></div>
+          <div class="career-promotion-steps" aria-label="Условия перехода в лигу ${nextLeague?.name || ''}">
+            <div class="career-promotion-step ${currentProgress.points >= currentLeague.promotionPoints ? 'complete' : ''}"><b>Рейтинг</b><span>${currentProgress.points} / ${currentLeague.promotionPoints}${currentProgress.remainingPoints ? ` · ещё ${currentProgress.remainingPoints}` : ' · готово'}</span></div>
+            <div class="career-promotion-step ${currentProgress.podiums >= currentLeague.promotionPodiums ? 'complete' : ''}"><b>Подиумы</b><span>${currentProgress.podiums} / ${currentLeague.promotionPodiums}${currentProgress.remainingPodiums ? ` · ещё ${currentProgress.remainingPodiums}` : ' · готово'}</span></div>
+            <div class="career-promotion-step ${currentProgress.trialWon ? 'complete' : ''}"><b>Контрольный этап</b><span>${currentProgress.trialWon ? 'Победа есть' : `Нужна победа: ${escapeHtml(promotionEvent?.title || 'контрольный чемпионат')}`}</span></div>
+          </div>
+          <small class="career-promotion-note">Рейтинг дают только официальные этапы этой лиги. Свободная гонка по трассе приносит обычные награды, но не лиговые очки.</small>`}
+      </div>
       <div class="career-rank-card">
         <div class="career-rank-line"><span>Ранг пилота</span><b>УР. ${level.level}</b><strong>${formatCredits(this.career.credits)}</strong></div>
         <div class="career-xp-track"><i style="--xp:${Math.round(level.progress * 100)}%"></i></div>
-        <small>${this.career.xp - level.current} / ${level.next - level.current} XP до следующего уровня · новый ранг открывает машины и серии</small>
+        <small>${this.career.xp - level.current} / ${level.next - level.current} XP до следующего уровня · уровень постепенно открывает чемпионаты и машины</small>
       </div>
       <div class="career-stat-card"><span>Заезды</span><b>${this.career.races}</b></div>
       <div class="career-stat-card"><span>Победы</span><b>${this.career.wins}</b></div>
       <div class="career-stat-card"><span>Подиумы</span><b>${this.career.podiums}</b></div>
       <div class="career-stat-card"><span>Гараж</span><b>${this.career.ownedCars.length}<small> / ${CAR_CATALOG.length}</small></b></div>`;
 
-    events.innerHTML = CAREER_EVENTS.map((event, index) => {
+    leagueList.innerHTML = LEAGUES.map((league, index) => {
+      const unlocked = index <= unlockedLeagueIndex;
+      const progress = leaguePromotionProgress(this.career, league.id);
+      const eventsInLeague = CAREER_EVENTS.filter((event) => event.leagueId === league.id);
+      const nextLeague = LEAGUES[index + 1];
+      const ratingText = league.id === 'apex-elite' ? 'Финальная категория' : `${progress.points} / ${league.promotionPoints} рейтинга`;
+      const trialName = league.promotionEvent ? CAREER_EVENTS.find((event) => event.id === league.promotionEvent)?.title : '';
+      const requirement = league.id === 'apex-elite'
+        ? 'Все заводские серии и финалы открыты.'
+        : `${progress.podiums}/${league.promotionPodiums} подиума · ${progress.trialWon ? 'контрольная победа ✓' : `победи: ${trialName}`} · далее ${nextLeague?.name || ''}`;
+      return `<article class="career-league-card ${unlocked ? 'unlocked' : 'locked'} ${league.id === unlockedLeagueId ? 'current' : ''}">
+        <div class="career-league-card-top"><span>${String(index + 1).padStart(2, '0')} / ${unlocked ? (league.id === unlockedLeagueId ? 'ТЕКУЩАЯ ЛИГА' : 'ОТКРЫТА') : 'ЗАКРЫТА'}</span><b>${unlocked ? '✓' : '⌑'}</b></div>
+        <h4>${league.name}</h4><p>${league.title}</p>
+        <div class="career-league-meter"><i style="--progress:${league.promotionPoints ? Math.min(100, progress.points / league.promotionPoints * 100) : 100}%"></i></div>
+        <strong>${ratingText}</strong><small>${requirement}</small>
+        <small>Чемпионатов: ${eventsInLeague.length} · соперники: ${DIFF_LABELS[league.ai]}</small>
+        <button class="btn ${unlocked ? (league.id === unlockedLeagueId ? 'primary' : 'ghost') : 'ghost'}" data-action="league-select" data-league="${league.id}" ${unlocked ? '' : 'disabled'}>${unlocked ? 'Открыть чемпионаты' : `Порог ${league.promotionPoints} рейтинга`}</button>
+      </article>`;
+    }).join('');
+
+    const selectedLeague = LEAGUES.find((league) => league.id === this.selectedLeagueId) || currentLeague;
+    this.selectedLeagueId = selectedLeague.id;
+    const series = CAREER_EVENTS.filter((event) => event.leagueId === selectedLeague.id);
+    const playerSpec = specById(this.s.car);
+    const playerSetup = activeSetup(this.career, playerSpec);
+    const technical = new Map(series.map((event) => [event.id,
+      inspectLeagueEntry(tuneCarSpec(playerSpec, playerSetup.installed), playerSetup, this.career.upgrades[playerSpec.id], event)]));
+    const eventKicker = $('career-event-kicker');
+    const eventHeading = $('career-event-heading');
+    if (eventKicker) eventKicker.textContent = `${selectedLeague.name.toUpperCase()} · ЧЕМПИОНАТЫ`;
+    if (eventHeading) eventHeading.textContent = selectedLeague.title;
+    events.innerHTML = series.map((event, index) => {
       const previousWon = !event.requiresWin || (this.career.eventStats[event.requiresWin]?.wins || 0) > 0;
-      const unlocked = level.level >= event.level && previousWon;
+      const eventLeagueIndex = LEAGUES.findIndex((league) => league.id === event.leagueId);
+      const leagueUnlocked = eventLeagueIndex >= 0 && eventLeagueIndex <= unlockedLeagueIndex;
+      const levelUnlocked = level.level >= event.unlockLevel;
+      const eventUnlocked = leagueUnlocked && levelUnlocked && previousWon;
       const stat = this.career.eventStats[event.id] || { starts: 0, wins: 0, bestPosition: 0 };
+      const inspection = technical.get(event.id);
+      const sportsClassFailure = inspection.checks.some((check) => !check.ok && ['Спортивный класс', 'Монокубок'].includes(check.name));
+      const failedCount = inspection.checks.filter((check) => !check.ok).length;
       const raceInfo = event.mode === 'drag'
         ? `402,336 м · дуэль 1 на 1 · ручная коробка · ${DIFF_LABELS[event.difficulty]}${event.rivalCar ? ` · соперник: ${specById(event.rivalCar).name}` : ''}`
         : `${trackById(event.trackId).name} · ${event.laps} кр. · ${event.opponents} соперн. · ${DIFF_LABELS[event.difficulty]}${event.driftTargetSeconds ? ` · цель: ${event.driftTargetSeconds} с дрифта` : ''}`;
       const firstClear = event.firstWinBonus ? ` · первый выигрыш: +${formatCredits(event.firstWinBonus.credits)} и +${event.firstWinBonus.xp} XP` : '';
-      const buttonText = unlocked ? `Начать · ×${event.rewardScale.toFixed(2)}`
-        : !previousWon ? 'Нужна победа в предыдущем этапе' : `Откроется на ур. ${event.level}`;
-      return `<article class="career-event ${unlocked ? '' : 'locked'}">
+      const creditedPosition = this.career.leagueProgress?.bestPositionByEvent?.[event.id] || 0;
+      const creditedRating = this.career.leagueProgress?.bestEventRatingPoints?.[event.id] || 0;
+      const cleanWinAward = leaguePointsForPosition(event, 1, event.opponents + 1, true);
+      const scoringSummary = creditedPosition
+        ? `<div class="career-event-scoring"><b>Уже зачтено:</b> P${creditedPosition} · ${creditedRating} рейтинга. Повтор добавит только разницу при улучшении результата.</div>`
+        : `<div class="career-event-scoring"><b>За чистую победу:</b> ${cleanWinAward.points} очков этапа и ${cleanWinAward.ratingPoints} рейтинга. Это первый результат; дальше засчитывается только улучшение.</div>`;
+      const controlStage = selectedLeague.promotionEvent === event.id ? '<span class="career-event-control">КОНТРОЛЬНЫЙ ЭТАП · ПОБЕДА НУЖНА ДЛЯ ПОВЫШЕНИЯ</span>' : '';
+      const buttonText = !leagueUnlocked ? `Нужна лига ${event.leagueId}`
+        : !levelUnlocked ? `Откроется на ур. ${event.unlockLevel}`
+          : !previousWon ? 'Нужна победа в предыдущем этапе'
+            : failedCount ? (sportsClassFailure ? 'Подобрать машину' : 'Настроить техдопуск')
+              : `Начать · ×${event.rewardScale.toFixed(2)}`;
+      const classGate = sportsClassFailure && eventUnlocked
+        ? `<div class="career-entry-gate" role="status"><b>СТАРТ ЗАБЛОКИРОВАН</b><span>${event.monocupCar ? `Нужна стандартная ${escapeHtml(specById(event.monocupCar).name)}.` : `Допуск: ${event.allowedClasses.map((id) => `Class ${escapeHtml(id)}`).join(' / ')}.`} Открой гараж и выбери подходящую машину.</span></div>`
+        : '';
+      return `<article class="career-event ${eventUnlocked ? '' : 'locked'} ${failedCount && eventUnlocked ? 'needs-inspection' : ''}">
         <span class="career-event-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
-        <div class="career-event-copy"><em>${event.badge}</em><b>${event.title}</b><small>${event.description}<br>${raceInfo}${firstClear}<br>Стартов: ${stat.starts} · побед: ${stat.wins}${stat.bestPosition ? ` · лучший финиш P${stat.bestPosition}` : ''}</small></div>
-        <button class="btn ${unlocked ? 'primary' : 'ghost'} career-event-action" data-action="career-event" data-event="${event.id}" ${unlocked ? '' : 'disabled'}>${buttonText}</button>
+        <div class="career-event-copy"><em>${event.badge} · CLASS ${event.allowedClasses.join(' / ')}${event.monocupCar ? ` · МОНО ${specById(event.monocupCar).name}` : ''}</em><b>${event.title}</b><small>${event.description}<br>${raceInfo}<br>Требование: ур. ${event.unlockLevel} пилота · до ${event.maxUpgrade}-го уровня пакетов.${firstClear}<br>Стартов: ${stat.starts} · побед: ${stat.wins}${stat.bestPosition ? ` · лучший финиш P${stat.bestPosition}` : ''}${failedCount && eventUnlocked ? `<br>Техдопуск: ${entryReasons(inspection).map(escapeHtml).join(' ')}` : ''}</small>${controlStage}${scoringSummary}${classGate}</div>
+        <button class="btn ${eventUnlocked && !failedCount ? 'primary' : 'ghost'} career-event-action" data-action="career-event" data-event="${event.id}" ${eventUnlocked ? '' : 'disabled'}>${buttonText}</button>
       </article>`;
     }).join('');
 
@@ -2224,7 +2453,7 @@ export class Menu {
   setCareerView(view) {
     this.careerView = view;
     setSelection($('career-tabs'), 'view', view);
-    for (const [id, tab] of [['career-event-panel','events'],['career-contract-panel','contracts'],['career-records','profile']]) {
+    for (const [id, tab] of [['career-league-panel','leagues'],['career-event-panel','events'],['career-contract-panel','contracts'],['career-records','profile']]) {
       if ($(id)) $(id).hidden = view !== tab;
     }
   }
@@ -2246,7 +2475,7 @@ export class Menu {
       card.dataset.car = spec.id;
       card.dataset.catalogOrder = String(CAR_CATALOG.indexOf(entry));
       card.style.setProperty('--sw', `#${playerColor(this.s, spec).toString(16).padStart(6, '0')}`);
-      card.innerHTML = `<span><b>${spec.name}</b><small>${spec.klass}</small></span><span class="pick"></span>`;
+      card.innerHTML = `<span class="car-card-copy"><b>${spec.name}</b><small>${spec.klass}</small><span class="car-card-index">FACTORY SERIES <i>${String(CAR_CATALOG.indexOf(entry) + 1).padStart(2, '0')}</i></span></span><span class="pick"></span>`;
       card.addEventListener('click', () => {
         this.unlockAudio();
         this.cancelEnginePreview();
@@ -2263,7 +2492,32 @@ export class Menu {
     const list = $('car-list');
     if (!list || !$('garage-tabs')) return;
     const view = this.garageView;
-    $('screen-garage').dataset.garageView = view;
+    const screen = $('screen-garage');
+    screen.dataset.garageView = view;
+    const market = view === 'market';
+    const title = $('garage-title');
+    const kicker = $('garage-kicker');
+    const description = $('garage-description');
+    if (title) title.textContent = market ? 'Автосалон' : view === 'parts' ? 'Мастерская' : 'Гараж';
+    if (kicker) kicker.textContent = market ? 'APEX GRAND PRIX / FACTORY SELECT' : view === 'parts' ? 'APEX FACTORY / МАСТЕРСКАЯ' : 'APEX GRAND PRIX / ГАРАЖ';
+    if (description) description.textContent = market
+      ? 'Заводская коллекция APEX — изучите модели и условия доступа.'
+      : view === 'parts' ? 'Настройте выбранную машину под свой стиль пилотирования.'
+        : 'Твоя коллекция и подготовка к следующему заезду.';
+    const banner = $('garage-market-banner');
+    if (banner) banner.hidden = !market;
+    const wallet = $('garage-market-credits');
+    if (wallet) wallet.textContent = formatCredits(this.career.credits);
+    const level = $('garage-market-level');
+    if (level) level.textContent = `УР. ${careerLevel(this.career.xp)}`;
+    const marketCount = $('garage-market-count');
+    if (marketCount) marketCount.textContent = `${CAR_CATALOG.length} МОДЕЛЕЙ В КАТАЛОГЕ`;
+    const stageLabel = $('garage-stage-label');
+    if (stageLabel) stageLabel.textContent = market ? 'APEX FACTORY SELECT' : view === 'parts' ? 'ИНЖЕНЕРНЫЙ БОКС' : 'ВЫСТАВОЧНЫЙ БОКС';
+    const stageIndex = $('garage-stage-index');
+    if (stageIndex) stageIndex.textContent = String(Math.max(0, CAR_CATALOG.findIndex((entry) => entry.id === this.viewed.id) + 1)).padStart(2, '0');
+    const hint = $('garage-stage-hint');
+    if (hint) hint.textContent = market ? 'Перетащите автомобиль для осмотра · ракурс — ниже' : 'Перетащите для поворота';
     setSelection($('garage-tabs'),'view',view);
     const filter = $('garage-class-filter').value;
     const order = $('garage-sort').value;
@@ -2282,10 +2536,12 @@ export class Menu {
       const match = (view === 'market' || owned) && (!filter || spec.klass === filter) &&
         (view !== 'market' || !eligible.checked || status.canBuy);
       card.hidden = !match;
+      card.title = owned ? `${spec.name} · уже в вашей коллекции` : `${spec.name} · ${formatCredits(status.price)} · ранг ${status.level}`;
       if (match) visible.push(card);
     }
     $('garage-empty').hidden = visible.length > 0;
     $('garage-count').textContent = visible.length + ' / ' + CAR_CATALOG.length;
+    if (stageIndex) stageIndex.textContent = String(Math.max(0, CAR_CATALOG.findIndex((entry) => entry.id === this.viewed.id) + 1)).padStart(2, '0');
     if (changeSelection && visible.length && !visible.some(card => card.dataset.car === this.viewed.id)) {
       this.cancelEnginePreview();
       this.viewed = specById(visible[0].dataset.car);
@@ -2302,6 +2558,7 @@ export class Menu {
     const spec = this.viewed;
     const color = playerColor(this.s, spec);
     const hex = `#${color.toString(16).padStart(6, '0')}`;
+    const market = this.garageView === 'market';
 
     $('car-list')?.querySelectorAll('.car-card').forEach((card) => {
       const car = specById(card.dataset.car);
@@ -2314,7 +2571,8 @@ export class Menu {
       card.classList.toggle('selected', selected);
       card.style.setProperty('--sw', `#${playerColor(this.s, car).toString(16).padStart(6, '0')}`);
       const badge = card.querySelector('.pick');
-      if (badge) badge.textContent = owned ? (selected ? 'ВЫБРАНО ✓' : 'ДОСТУПЕН') : `${formatCredits(catalog.price)} · ур. ${catalog.level}`;
+      if (badge) badge.textContent = owned ? (selected ? 'В ГАРАЖЕ ✓' : 'В КОЛЛЕКЦИИ') : `${formatCredits(catalog.price)} · ур. ${catalog.level}`;
+      card.setAttribute('aria-label', owned ? `${car.name}, ${car.klass}, в вашей коллекции` : `${car.name}, ${car.klass}, ${formatCredits(catalog.price)}, требуется уровень ${catalog.level}`);
     });
 
     const owned = this.career.ownedCars.includes(spec.id);
@@ -2323,9 +2581,21 @@ export class Menu {
     const garageSetup=activeSetup(this.career,spec);
     const tuned = tuneCarSpec(spec, garageSetup.installed);
     const predicted=forecast(tuned,garageSetup);
+    const classification = vehicleClassification(tuned, garageSetup);
     $('car-name').textContent = spec.name;
-    $('car-class').textContent = `${spec.klass} · ${PAINT_NAMES[this.s.paints[spec.id] | 0]}${owned ? ` · мастерство ${carMasteryLevel(this.career.mastery[spec.id]?.xp || 0)}` : ''}`;
+    $('car-class').textContent = `${spec.klass} · CLASS ${classification.classId} / ${classification.rating} PR · ${PAINT_NAMES[this.s.paints[spec.id] | 0]}${owned ? ` · мастерство ${carMasteryLevel(this.career.mastery[spec.id]?.xp || 0)}` : ''}`;
     $('car-blurb').textContent = spec.blurb;
+    const infoKicker = $('garage-info-kicker');
+    if (infoKicker) infoKicker.textContent = market ? `МОДЕЛЬ ${String(CAR_CATALOG.findIndex((entry) => entry.id === spec.id) + 1).padStart(2, '0')} / FACTORY SERIES` : 'ТВОЙ БОЛИД';
+    const marketStatus = $('garage-market-status');
+    if (marketStatus) {
+      marketStatus.hidden = !market;
+      marketStatus.textContent = owned ? 'В ВАШЕЙ КОЛЛЕКЦИИ'
+        : catalog.canBuy ? 'ДОСТУПЕН К ПОКУПКЕ'
+          : catalog.missingXp > 0 ? `ОТКРОЕТСЯ НА РАНГЕ ${catalog.level}`
+            : `НУЖНО ЕЩЁ ${formatCredits(catalog.missingCredits)}`;
+      marketStatus.dataset.state = owned ? 'owned' : catalog.canBuy ? 'available' : 'locked';
+    }
 
     const p = tuned.phys;
     const stats = [
@@ -2364,6 +2634,27 @@ export class Menu {
         }).join('') + '</div>';
     }
     const note = $('car-career-note');
+    const leagueIndex = Math.max(0, LEAGUES.findIndex((league) => league.id === (this.career.leagueProgress?.unlockedLeague || 'rookie')));
+    const eligibleSeries = CAREER_EVENTS.filter((event) =>
+      LEAGUES.findIndex((league) => league.id === event.leagueId) <= leagueIndex
+      && inspectLeagueEntry(tuned, garageSetup, this.career.upgrades[spec.id], event).ok)
+      .slice(0, 4).map((event) => event.title);
+    const pendingEvent = CAREER_EVENTS.find((event) => event.id === this.pendingLeagueEntryEventId);
+    const pendingInspection = pendingEvent ? this.inspectCarForEvent(spec, pendingEvent) : null;
+    const pendingClassFailure = pendingInspection ? this.hasLeagueClassFailure(pendingInspection) : false;
+    const entryStatus = $('garage-entry-status');
+    if (entryStatus) {
+      entryStatus.hidden = !pendingEvent;
+      if (pendingEvent) {
+        entryStatus.className = `garage-entry-status ${pendingClassFailure ? 'blocked' : 'allowed'}`;
+        entryStatus.setAttribute('role', pendingClassFailure ? 'alert' : 'status');
+        const reasons = pendingClassFailure
+          ? entryReasons(pendingInspection).filter((reason) => ['Спортивный класс:', 'Монокубок:'].some((name) => reason.startsWith(name))).map(escapeHtml).join('<br>')
+          : 'Нажми «Выбрать для чемпионата», чтобы продолжить подготовку заезда.';
+        entryStatus.innerHTML = `<b>${pendingClassFailure ? 'МАШИНА НЕ ДОПУЩЕНА · ВЫБОР ЗАБЛОКИРОВАН' : 'МАШИНА ДОПУЩЕНА · МОЖНО ПРОДОЛЖИТЬ'}</b><span>Этап: ${escapeHtml(pendingEvent.title)}</span><small>${reasons}</small>`;
+      }
+    }
+    const technicalSummary = `<div class="garage-league-note"><b>ЛИГОВЫЙ ДОПУСК · CLASS ${classification.classId} · ${classification.rating} PR</b><small>${eligibleSeries.length ? `Подходящие открытые серии: ${eligibleSeries.map(escapeHtml).join(' · ')}` : 'Сейчас нет открытой серии для этой конфигурации.'}</small><small>PR — игровой расчёт по характеристикам и настройкам, не замер времени круга.</small></div>`;
     const primary = $('car-primary-action');
     if (primary) {
       primary.dataset.car = spec.id;
@@ -2372,12 +2663,13 @@ export class Menu {
     const paint = document.querySelector('#screen-garage [data-action="paint"]');
     const raceNow = document.querySelector('#screen-garage [data-action="race-now"]');
     if (!owned) {
-      note.innerHTML = `<div class="garage-unlock-header"><b>${formatCredits(catalog.price)}</b><span>Нужен ранг ${catalog.level}</span></div><small>На счету: ${formatCredits(this.career.credits)}. ${catalog.missingCredits ? `До покупки не хватает ${formatCredits(catalog.missingCredits)}.` : 'Кредитов достаточно.'}</small><small>Твой ранг: ${catalog.playerLevel}. ${catalog.missingXp ? `До нужного ранга ещё ${Math.ceil(catalog.missingXp).toLocaleString('ru-RU')} XP.` : 'Требование по рангу выполнено.'}</small>`;
+      const rankText = catalog.missingXp ? `Откроется на ранге ${catalog.level}` : `Требование по рангу выполнено · ур. ${catalog.playerLevel}`;
+      note.innerHTML = technicalSummary + `<div class="garage-unlock-header"><b>${formatCredits(catalog.price)}</b><span>${rankText}</span></div><small>На счету: ${formatCredits(this.career.credits)}. ${catalog.missingCredits ? `До покупки не хватает ${formatCredits(catalog.missingCredits)}.` : 'Кредитов достаточно.'}</small>${catalog.missingXp ? `<small>До нужного ранга ещё ${Math.ceil(catalog.missingXp).toLocaleString('ru-RU')} XP.</small>` : ''}`;
       if (primary) {
         primary.hidden = false;
         primary.dataset.action = 'buy-car';
-        primary.textContent = `Открыть за ${formatCredits(catalog.price)}`;
-        primary.disabled = !catalog.canBuy;
+        primary.textContent = pendingClassFailure ? 'Не допущена к этапу' : pendingEvent && catalog.canBuy ? `Купить и выбрать · ${formatCredits(catalog.price)}` : catalog.canBuy ? `Купить · ${formatCredits(catalog.price)}` : catalog.missingXp ? `Откроется · ур. ${catalog.level}` : `Нужно ${formatCredits(catalog.missingCredits)}`;
+        primary.disabled = !catalog.canBuy || pendingClassFailure;
       }
       paint?.classList.add('hidden');
       if (raceNow) raceNow.disabled = true;
@@ -2386,27 +2678,38 @@ export class Menu {
       const masteryTrack = carMasteryProgress(mastery.xp);
       const nextMilestone = CAR_MASTERY_REWARDS.find((reward) => !mastery.claimedMilestones?.includes(reward.level));
       const dragRecord = this.career.dragRecords?.[spec.id] || 0;
-      note.innerHTML = `<div class="mastery-summary"><b>Мастерство · ур. ${masteryTrack.level}</b><span>${Math.floor(mastery.xp - masteryTrack.current)} / ${masteryTrack.next - masteryTrack.current} XP до следующего уровня</span></div>
+      note.innerHTML = technicalSummary + (market
+        ? `<div class="garage-market-owned"><span>КОЛЛЕКЦИЯ ПИЛОТА</span><b>Этот автомобиль уже ваш</b></div><small>Выберите машину, чтобы подготовить её к заезду. Настройки, улучшения и цвет доступны в гараже.</small>`
+        : `<div class="mastery-summary"><b>Мастерство · ур. ${masteryTrack.level}</b><span>${Math.floor(mastery.xp - masteryTrack.current)} / ${masteryTrack.next - masteryTrack.current} XP до следующего уровня</span></div>
         <div class="mastery-track"><i style="--mastery:${Math.round(masteryTrack.progress * 100)}%"></i></div>
         <small>${mastery.races} заездов на машине · ${nextMilestone ? `следующий рубеж: ур. ${nextMilestone.level} — ${nextMilestone.title}, +${formatCredits(nextMilestone.credits)} и +${nextMilestone.xp} XP` : 'все рубежи мастерства пройдены'}.</small>
         <small>${dragRecord ? `Лучший драг на этой машине: ${formatLapTime(dragRecord)}.` : 'Рекорд четверти мили на этой машине ещё не установлен.'}</small>
-        <small>${formatCredits(this.career.credits)} на счету. После покупки установи пакет в инженерной мастерской. Регулировки бесплатны.</small>`;
+        <small>${formatCredits(this.career.credits)} на счету. После покупки установи пакет в инженерной мастерской. Регулировки бесплатны.</small>`);
       if (primary) {
         primary.dataset.action = 'select-car';
-        primary.textContent = 'Выбрать машину';
-        primary.hidden = this.s.car === spec.id;
-        primary.disabled = this.s.car === spec.id;
+        primary.textContent = pendingClassFailure ? 'Не допущена к этапу' : pendingEvent
+          ? (this.s.car === spec.id ? 'Продолжить чемпионат' : 'Выбрать для чемпионата')
+          : market ? 'Выбрать этот автомобиль' : 'Выбрать машину';
+        primary.hidden = !pendingEvent && this.s.car === spec.id;
+        primary.disabled = pendingClassFailure || (!pendingEvent && this.s.car === spec.id);
       }
       paint?.classList.remove('hidden');
-      if (raceNow) raceNow.disabled = false;
+      if (raceNow) {
+        raceNow.disabled = Boolean(pendingEvent);
+        raceNow.title = pendingEvent ? 'Сначала подтверди подходящую машину для этапа' : '';
+      }
     }
     if ($('garage-tabs')) {
       $('upgrade-panel').hidden = this.garageView !== 'parts';
-      if (raceNow) raceNow.hidden = !owned;
+      if (raceNow) raceNow.hidden = !owned || market;
     }
     this.filterGarage();
     this.renderUpgradePanel(spec.id, owned);
-    if($('open-workshop'))$('open-workshop').disabled=!owned;
+    if($('open-workshop')) {
+      $('open-workshop').disabled=!owned;
+      $('open-workshop').hidden = market;
+    }
+    if (paint) paint.hidden = market || !owned;
 
     this.syncPreviewCar();
     this.syncSummaries();
@@ -2416,17 +2719,19 @@ export class Menu {
     const panel = $('upgrade-panel');
     if (!panel) return;
     const installedParts = activeSetup(this.career, specById(carId)).installed;
-    panel.innerHTML = UPGRADE_PARTS.map((part) => {
+    panel.innerHTML = '<p class="upgrade-price-note">Цена зависит от характеристик машины, назначения пакета и его уровня. Для более быстрых и требовательных автомобилей подготовка обходится дороже.</p>' + UPGRADE_PARTS.map((part) => {
       const level = upgradeLevel(this.career, carId, part.id);
-      const cost = upgradeCost(part, level);
+      const cost = upgradeCost(part, level, carId);
       const maxed = level >= 3;
       const canBuy = owned && !maxed && this.career.credits >= cost;
       const installed = installedParts[part.id];
       const text = !owned ? 'Сначала открой машину' : maxed ? 'Куплены все уровни' : canBuy ? `Купить уровень ${level+1} · ${formatCredits(cost)}` : `Нужно ещё ${formatCredits(cost - this.career.credits)}`;
       const effect = installed ? `Установлено · ${part.effects[installed - 1]}` : 'Установлен заводской пакет';
       const next = maxed ? 'Установка в мастерской' : part.effects[level];
+      const priceLine = maxed ? '' : '<div class="upgrade-price-line"><span>Цена следующего уровня</span><b>' + formatCredits(cost) + ' CR</b></div>';
       return `<article class="upgrade-card">
         <div class="upgrade-card-head"><span aria-hidden="true">${part.icon}</span><b>${part.name}</b><strong aria-label="Куплено ${level} из 3">${level}/3</strong></div>
+        ${priceLine}
         <small>${effect}</small>
         <div class="upgrade-effect">${maxed ? '' : '<span>Следующий уровень</span>'}<b>${next}</b></div>
         <div class="upgrade-levels" aria-label="Уровень ${level} из 3">${[1, 2, 3].map((n) => `<i class="${n <= level ? 'on' : ''}"></i>`).join('')}</div>
@@ -2448,6 +2753,17 @@ export class Menu {
 
   pickCar(id) {
     if (!this.career.ownedCars.includes(id)) return false;
+    const pendingEvent = CAREER_EVENTS.find((event) => event.id === this.pendingLeagueEntryEventId);
+    if (pendingEvent) {
+      const candidate = specById(id);
+      const inspection = this.inspectCarForEvent(candidate, pendingEvent);
+      if (this.hasLeagueClassFailure(inspection)) {
+        this.showLeagueEntryBlocked(pendingEvent, inspection, { openGarage: false, carId: id, previewCarId: id });
+        return false;
+      }
+    }
+    const continueEventId = pendingEvent?.id || '';
+    if (this.pendingLeagueEntryEventId && !pendingEvent) this.pendingLeagueEntryEventId = '';
     this.cancelEnginePreview();
     if (id !== this.s.car) {
       this.s.car = id;
@@ -2457,12 +2773,24 @@ export class Menu {
     }
     this.syncSummaries();
     this.refreshGarage();
+    if (continueEventId) {
+      this.pendingLeagueEntryEventId = '';
+      this.startCareerEvent(continueEventId);
+    }
     return true;
   }
 
   async confirmCarPurchase(id) {
     const item = carPurchaseStatus(this.career,id);
     if (!item.canBuy) return;
+    const pendingEvent = CAREER_EVENTS.find((event) => event.id === this.pendingLeagueEntryEventId);
+    if (pendingEvent) {
+      const inspection = this.inspectCarForEvent(specById(id), pendingEvent);
+      if (this.hasLeagueClassFailure(inspection)) {
+        this.showLeagueEntryBlocked(pendingEvent, inspection, { openGarage: false, carId: id, previewCarId: id });
+        return;
+      }
+    }
     const name = specById(id).name;
     const message = 'Цена ' + formatCredits(item.price) + '. После покупки останется ' +
       formatCredits(this.career.credits-item.price) + '. Машина будет выбрана в гараже.';
@@ -2475,7 +2803,7 @@ export class Menu {
     const part = UPGRADE_PARTS.find(item => item.id === partId);
     const level = upgradeLevel(this.career,carId,partId);
     if (!part || level >= 3 || !this.career.ownedCars.includes(carId)) return;
-    const cost = upgradeCost(part,level);
+    const cost = upgradeCost(part, level, carId);
     if (this.career.credits < cost) return;
     const message = 'Цена ' + formatCredits(cost) + '. Остаток ' + formatCredits(this.career.credits-cost) +
       '. Купленный пакет можно установить в мастерской.';
@@ -2485,6 +2813,15 @@ export class Menu {
   }
 
   buyCar(id) {
+    const pendingEvent = CAREER_EVENTS.find((event) => event.id === this.pendingLeagueEntryEventId);
+    if (pendingEvent) {
+      const inspection = this.inspectCarForEvent(specById(id), pendingEvent);
+      if (this.hasLeagueClassFailure(inspection)) {
+        this.showLeagueEntryBlocked(pendingEvent, inspection, { openGarage: false, carId: id, previewCarId: id });
+        return false;
+      }
+    }
+    const continueEventId = pendingEvent?.id || '';
     if (!purchaseCareerCar(this.career, id)) return false;
     saveCareer(this.career);
     this.s.car = id;
@@ -2494,6 +2831,10 @@ export class Menu {
     this.sfx('select');
     this.renderCareer();
     this.refreshGarage();
+    if (continueEventId) {
+      this.pendingLeagueEntryEventId = '';
+      this.startCareerEvent(continueEventId);
+    }
     return true;
   }
 
@@ -2502,7 +2843,7 @@ export class Menu {
     const part = UPGRADE_PARTS.find((item) => item.id === partId);
     if (!part) return false;
     const level = upgradeLevel(this.career, carId, partId);
-    const cost = upgradeCost(part, level);
+    const cost = upgradeCost(part, level, carId);
     if (level >= 3 || this.career.credits < cost) return false;
     this.career.workshop??={};
     this.career.workshop[carId]??={active:activeSetup(this.career,specById(carId)),saved:[]};
@@ -2552,6 +2893,7 @@ export class Menu {
         mode: race.settings.mode || 'circuit',
         trackId: race.track.id,
         position: p.position,
+        participants: field,
         laps: race.laps,
         difficulty: race.settings.difficulty,
         opponents: Math.min(8, Math.max(0, race.cars.length - 1)),
@@ -2605,12 +2947,39 @@ export class Menu {
           reward.newDragRecord ? 'Новый рекорд четверти мили' : '',
           reward.eventFirstClear ? 'Этап серии пройден впервые — бонус выдан' : '',
           reward.clean ? 'Чистый заезд' : '',
-          reward.eventGoalMet === false ? 'Цель дрифта не выполнена' : '',
           contractNames ? `Контракты: ${contractNames}` : '',
           ...reward.masteryRewards.map((milestone) => `Мастерство машины: ${milestone.title}`),
           reward.level > reward.previousLevel ? `Новый ранг пилота: ${reward.level}` : '',
         ].filter(Boolean).join(' · ');
-        rewardBox.innerHTML = `<b>+${formatCredits(reward.credits)} · +${reward.xp} XP</b><small>За позицию, сложность, дистанцию и чистое пилотирование.${details ? ` ${details}.` : ''}${reward.dragRecordMs ? ` Рекорд ${formatLapTime(reward.dragRecordMs)}.` : ''}</small>`;
+        const feedback = reward.leagueFeedback || { reason: reward.eventId ? 'unknown' : 'free-race', leagueId: reward.leagueAward?.leagueId || '' };
+        const currentLeagueId = this.career.leagueProgress?.unlockedLeague || 'rookie';
+        const currentProgress = leaguePromotionProgress(this.career, currentLeagueId);
+        const currentLeague = currentProgress.league;
+        const nextLeague = LEAGUES[LEAGUES.findIndex((item) => item.id === currentLeague.id) + 1];
+        const eventLeague = LEAGUES.find((item) => item.id === feedback.leagueId);
+        let ratingMessage = '';
+        let ratingState = 'zero';
+        if (feedback.reason === 'free-race') {
+          ratingMessage = 'Это свободный заезд, а не чемпионат лиги. Он даёт кредиты и опыт, но не рейтинг. Чтобы продвигаться, открой «Карьера → Лиги» и запусти этап с кнопки в карточке чемпионата.';
+        } else if (feedback.reason === 'goal-not-met') {
+          ratingMessage = `Начислено 0 рейтинга: цель этапа не выполнена. Нужно не менее ${feedback.requiredDriftSeconds} секунд контролируемого заноса; в этом заезде — ${Number(feedback.actualDriftSeconds || 0).toFixed(1).replace('.', ',')} с.`;
+        } else if (feedback.reason === 'best-not-improved') {
+          ratingMessage = `Новых очков нет: за этот этап уже зачтён лучший результат P${feedback.bestPosition || feedback.previousBestPosition} и ${feedback.previousBestRating} рейтинга. Повтор засчитывает только улучшение; одинаковый или более слабый результат не фармит рейтинг.`;
+        } else if (feedback.eligible) {
+          ratingState = 'awarded';
+          ratingMessage = `Зачислено: +${feedback.pointsAdded} очков этапа и +${feedback.ratingAdded} рейтинга ${eventLeague ? `в лигу ${eventLeague.name}` : ''}. Очки этапа и рейтинг лиги — разные счётчики; повышение зависит от рейтинга, подиумов и победы в контрольном этапе.`;
+          if (reward.leaguePromotion) ratingMessage += ` Повышение выполнено: ${reward.leaguePromotion.from} → ${reward.leaguePromotion.name}.`;
+        } else {
+          ratingMessage = 'Не удалось определить начисление рейтинга. Проверь этап в разделе карьеры.';
+        }
+        if (feedback.eligible && !reward.leaguePromotion && feedback.leagueId !== currentLeague.id) {
+          ratingMessage += ` Этот результат относится к лиге ${eventLeague?.name || feedback.leagueId}; текущий прогресс ${currentLeague.name} от него не меняется.`;
+        }
+        const promotionStatus = currentLeague.id === 'apex-elite'
+          ? `<div class="results-league-current"><b>Текущая лига: ${currentLeague.name}</b><span>Финальная серия открыта.</span></div>`
+          : `<div class="results-league-current"><b>До ${nextLeague?.name || 'следующей лиги'}</b><span>Рейтинг: ${currentProgress.points}/${currentLeague.promotionPoints}${currentProgress.remainingPoints ? ` · ещё ${currentProgress.remainingPoints}` : ' · готово'} · Подиумы: ${currentProgress.podiums}/${currentLeague.promotionPodiums}${currentProgress.remainingPodiums ? ` · ещё ${currentProgress.remainingPodiums}` : ' · готово'} · Контрольная победа: ${currentProgress.trialWon ? 'есть' : `нужна (${escapeHtml(CAREER_EVENTS.find((item) => item.id === currentLeague.promotionEvent)?.title || 'этап')})`}</span></div>`;
+        const promotionCard = `<section class="results-league-status ${ratingState}" role="status"><div class="results-league-status-head"><b>ЛИГОВЫЙ РЕЙТИНГ</b><strong>${feedback.eligible ? `+${feedback.ratingAdded || 0}` : '0'} РЕЙТИНГА</strong></div><p>${ratingMessage}</p>${promotionStatus}<button type="button" class="results-league-link" data-action="career">Открыть карьеру и выбрать чемпионат ↗</button></section>`;
+        rewardBox.innerHTML = `<b>+${formatCredits(reward.credits)} · +${reward.xp} XP</b><small>За позицию, сложность, дистанцию и чистое пилотирование.${details ? ` ${details}.` : ''}${reward.dragRecordMs ? ` Рекорд ${formatLapTime(reward.dragRecordMs)}.` : ''}</small>${promotionCard}`;
         rewardBox.insertAdjacentHTML('beforeend',
           `<small class="result-rank">Уровень ${rank.level} · ещё ${remainingXP.toLocaleString('ru-RU')} XP до уровня ${rank.level + 1}</small>` +
           `<div class="career-xp-track" aria-hidden="true"><i style="--xp:${Math.round(rank.progress * 100)}%"></i></div>`);

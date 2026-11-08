@@ -1,0 +1,255 @@
+/* Legible notification system and unmistakable league-entry gating. */
+#apex-notices {
+  position: fixed;
+  z-index: 1200;
+  inset: calc(var(--apex-chrome) + 16px) 24px auto auto;
+  width: min(430px, calc(100vw - 48px));
+  display: grid;
+  gap: 10px;
+  color: #f5f7f4;
+  pointer-events: none;
+}
+#apex-notices .apex-notice {
+  display: grid;
+  grid-template-columns: 30px minmax(0,1fr);
+  align-items: start;
+  gap: 10px;
+  margin: 0;
+  padding: 13px 15px;
+  border: 1px solid #52615b;
+  border-left: 4px solid #a7b398;
+  border-radius: 8px;
+  color: #f5f7f4 !important;
+  background: #202a26;
+  box-shadow: 0 12px 34px rgba(12,16,13,.28);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-shadow: none;
+  animation: apex-notice-in 180ms ease-out both;
+}
+#apex-notices .apex-notice .apex-notice-mark {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 1px solid #788779;
+  border-radius: 50%;
+  color: #ecf3e9 !important;
+  background: #344138;
+  font-size: 15px;
+  font-weight: 850;
+  line-height: 1;
+}
+#apex-notices .apex-notice .apex-notice-copy { color: inherit !important; }
+#apex-notices .apex-notice[data-type="success"] { border-left-color: #a8ce87; }
+#apex-notices .apex-notice[data-type="success"] .apex-notice-mark { border-color: #92b676; background: #354833; }
+#apex-notices .apex-notice[data-type="warn"] { border-left-color: #e7bc76; }
+#apex-notices .apex-notice[data-type="warn"] .apex-notice-mark { border-color: #c89d56; color: #fff0d2 !important; background: #4a3923; }
+#apex-notices .apex-notice[data-type="error"] { border-left-color: #e28c83; }
+#apex-notices .apex-notice[data-type="error"] .apex-notice-mark { border-color: #bd726b; color: #ffe5e2 !important; background: #4a2928; }
+
+dialog.apex-dialog {
+  width: min(520px, calc(100% - 40px));
+  max-width: 520px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #56645d;
+  border-top: 3px solid #e0b66f;
+  border-radius: 12px;
+  color: #f4f6f2 !important;
+  background: #202925;
+  box-shadow: 0 24px 90px rgba(0,0,0,.48);
+}
+dialog.apex-dialog::backdrop { background: rgba(11,15,13,.76); backdrop-filter: blur(3px); }
+dialog.apex-dialog:not(.apex-blocking-notice) { padding: 24px; }
+dialog.apex-dialog h2 { margin: 0; color: #fff !important; font-size: clamp(24px,3vw,31px); line-height: 1.12; letter-spacing: -.035em; text-shadow: none; }
+dialog.apex-dialog p { margin: 13px 0 0; color: #d2d9d3 !important; font-size: 15px; line-height: 1.6; text-shadow: none; }
+dialog.apex-dialog .apex-dialog-actions { gap: 9px; padding: 0 22px 22px; }
+dialog.apex-dialog:not(.apex-blocking-notice) .apex-dialog-actions { padding: 0; }
+dialog.apex-dialog .apex-dialog-actions .btn { min-height: 44px; padding-inline: 20px; font-weight: 800; }
+dialog.apex-dialog .apex-dialog-actions .btn.primary { color: #172019; background: #c5d9a1; }
+dialog.apex-dialog .apex-dialog-actions .btn.ghost { border: 1px solid #637168; color: #f1f4ef; background: #303b35; }
+.apex-blocking-content { position: relative; padding: 26px 26px 20px 76px; }
+.apex-blocking-mark {
+  position: absolute;
+  top: 27px;
+  left: 25px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid #c99f5e;
+  border-radius: 50%;
+  color: #fff0d2;
+  background: #4a3923;
+  font-size: 22px;
+  font-weight: 850;
+}
+.apex-blocking-notice.error { border-top-color: #e28c83; }
+.apex-blocking-notice.error .apex-blocking-mark { border-color: #bd726b; color: #ffe5e2; background: #4a2928; }
+.apex-blocking-eyebrow { display: block; margin: 0 0 8px; color: #e7c68e; font-size: 10px; font-weight: 850; letter-spacing: .14em; }
+.apex-blocking-details { display: grid; gap: 8px; margin: 17px 0 0; padding: 13px 14px 13px 30px; border: 1px solid #3e4a43; border-radius: 7px; color: #e3e8e3; background: #18211d; font-size: 12px; line-height: 1.5; }
+.apex-blocking-details li::marker { color: #e0b66f; }
+@keyframes apex-notice-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+
+#screen-career .career-entry-gate {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #b77d61;
+  border-left: 4px solid #d69a70;
+  border-radius: 6px;
+  color: #f2e7de;
+  background: #352824;
+}
+#screen-career .career-entry-gate b { color: #ffd6bd; font-size: 10px; letter-spacing: .1em; }
+#screen-career .career-entry-gate span { color: #f2e7de; font-size: 12px; line-height: 1.45; }
+#screen-career .career-event.needs-inspection { border-left-color: #bd8968; background: #f8f6f3; }
+#screen-career .career-event-action:disabled { color: #59615b; background: #e1e4df; border-color: #c6cbc4; opacity: 1; cursor: not-allowed; }
+#screen-garage .garage-entry-status {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+  padding: 13px 15px;
+  border: 1px solid #bb806f;
+  border-left: 5px solid #dc927f;
+  border-radius: 7px;
+  color: #f6e9e4;
+  background: #352725;
+}
+#screen-garage .garage-entry-status[hidden] { display: none; }
+#screen-garage .garage-entry-status b { color: #ffd6c9; font-size: 10px; letter-spacing: .08em; }
+#screen-garage .garage-entry-status span { color: #fff; font-size: 13px; font-weight: 750; }
+#screen-garage .garage-entry-status small { color: #ead4cc; font-size: 11px; line-height: 1.5; }
+#screen-garage .garage-entry-status.allowed { border-color: #829a78; border-left-color: #a8ce87; color: #edf3e8; background: #28332a; }
+#screen-garage .garage-entry-status.allowed b { color: #d5efbd; }
+#screen-garage .garage-entry-status.allowed small { color: #d8e2d2; }
+#screen-garage #car-primary-action:disabled { color: #f1f2ef; background: #575e58; border-color: #6c746d; opacity: 1; cursor: not-allowed; }
+#screen-garage [data-action="race-now"]:disabled { color: #c8cdc8; background: #525a54; border-color: #697169; opacity: .9; cursor: not-allowed; }
+
+#screen-tracks .prep-league-awards {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #d0d3ce;
+}
+#screen-tracks .prep-league-awards[hidden] { display: none; }
+#screen-tracks .prep-league-awards > .screen-kicker { margin: 0 0 5px; color: #687168; }
+#screen-tracks .prep-league-awards h4 { margin: 5px 0 10px; color: #20241f; font-size: 18px; }
+#screen-tracks .prep-league-summary {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 12px;
+  padding: 11px 13px;
+  border-left: 3px solid #78866f;
+  background: #f0f1ed;
+  color: #343a33;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#screen-tracks .prep-league-summary b { color: #20241f; font-size: 13px; }
+#screen-tracks .prep-league-summary p { margin: 0; color: #626a61; }
+#screen-tracks .prep-league-awards .prep-reward-table th { padding-top: 10px; padding-bottom: 10px; }
+#screen-tracks .prep-league-awards .prep-reward-table td { padding-top: 9px; padding-bottom: 9px; }
+#screen-tracks .prep-league-note { margin: 12px 0 0; color: #626a61; font-size: 11px; line-height: 1.55; }
+
+/* League progression is explained in plain language at the point of action. */
+#screen-career .career-promotion-steps {
+  display: grid;
+  gap: 5px;
+  margin: 3px 0;
+}
+#screen-career .career-promotion-step {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid #d3d7d0;
+  border-radius: 6px;
+  color: #343b34;
+  background: #f8f9f6;
+  font-size: 11px;
+}
+#screen-career .career-promotion-step b { color: #4b5548; }
+#screen-career .career-promotion-step span { text-align: right; }
+#screen-career .career-promotion-step.complete { border-color: #9aaa8e; background: #e9eee5; }
+#screen-career .career-promotion-step.complete span { color: #40543d; font-weight: 750; }
+#screen-career .career-promotion-note { display: block; margin-top: 3px; color: #51594f; font-size: 10px; line-height: 1.5; }
+#screen-career .career-promotion-finish { display: grid; gap: 3px; padding: 10px; border-left: 3px solid #7c8b72; color: #30382f; background: #eef0eb; }
+#screen-career .career-promotion-finish span { color: #51594f; font-size: 11px; }
+#screen-career .career-event-scoring {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid #d0d5cc;
+  border-left: 3px solid #78866f;
+  border-radius: 5px;
+  color: #394137;
+  background: #f0f2ed;
+  font-size: 11px;
+  line-height: 1.45;
+}
+#screen-career .career-event-scoring b { color: #202720; }
+#screen-career .career-event-control {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 5px 7px;
+  border: 1px solid #aaa17d;
+  border-radius: 4px;
+  color: #50482e;
+  background: #f4f0e3;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .06em;
+}
+#screen-tracks .prep-league-summary > p { margin-top: 2px; }
+#screen-tracks .prep-league-note { padding: 9px 11px; border: 1px solid #d7dbd4; border-radius: 5px; background: #f6f7f4; }
+#screen-tracks .prep-league-free-note {
+  display: grid;
+  gap: 5px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid #c6ccc2;
+  border-left: 4px solid #727d6d;
+  border-radius: 6px;
+  color: #30372f;
+  background: #eef0eb;
+}
+#screen-tracks .prep-league-free-note[hidden] { display: none; }
+#screen-tracks .prep-league-free-note b { color: #252d24; font-size: 12px; }
+#screen-tracks .prep-league-free-note span { color: #4c554a; font-size: 11px; line-height: 1.5; }
+
+#screen-results .results-league-status {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #c7cdc4;
+  border-left: 4px solid #9a7459;
+  border-radius: 7px;
+  color: #2c332c;
+  background: #f0f1ed;
+}
+#screen-results .results-league-status.awarded { border-left-color: #748b69; background: #edf1e9; }
+#screen-results .results-league-status-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#screen-results .results-league-status-head b { color: #5c6558; font-size: 10px; letter-spacing: .12em; }
+#screen-results .results-league-status-head strong { color: #30392f; font-size: 14px; font-variant-numeric: tabular-nums; }
+#screen-results .results-league-status p { margin: 0; color: #343b34; font-size: 12px; line-height: 1.5; }
+#screen-results .results-league-current { display: grid; gap: 4px; padding: 9px 10px; border: 1px solid #d0d5cd; border-radius: 5px; background: #fafbf9; }
+#screen-results .results-league-current b { color: #283027; font-size: 11px; }
+#screen-results .results-league-current span { color: #4d554c; font-size: 10px; line-height: 1.45; }
+#screen-results .results-league-link {
+  justify-self: start;
+  padding: 7px 10px;
+  border: 1px solid #aeb6aa;
+  border-radius: 5px;
+  color: #283027;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+#screen-results .results-league-link:hover { border-color: #697a60; background: #f4f6f1; }
+#screen-results .results-league-link:focus-visible { outline: 2px solid #435c3c; outline-offset: 2px; }
