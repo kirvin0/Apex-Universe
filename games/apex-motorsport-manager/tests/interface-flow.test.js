@@ -18,6 +18,23 @@ test('management navigation exposes complete career screens and settings retain 
   click('go:'+route);assert.match(app.innerHTML,new RegExp(title));assert.match(app.innerHTML,/Team Meridian/);
  }
  click('go:weekend');
+ const career=()=>JSON.parse(storage.get('apex-manager-career-v1'));
+ const initialBalance=career().team.credits;
+ assert.match(app.innerHTML,/Сначала — один пробный круг/);
+ click('practice');assert.match(app.innerHTML,/измеренное время круга/);
+ click('session:qualifying');click('qualify');assert.match(app.innerHTML,/Ты стартуешь с P/);
+ click('session:strategy');assert.match(app.innerHTML,/Шины, запас и остановка/);
+ const gridBefore=career().grid;
+ click('plan-default');assert.equal(career().strategy.powerMode,'balanced');
+ assert.equal(career().team.credits,initialBalance,'learning and selecting a plan do not spend credits');
+ assert.deepEqual(career().grid,gridBefore,'recommendation preserves the earned start position');
+ click('go:settings');
+ handlers.change({target:{id:'guidance-mode',value:'free',dataset:{}}});
+ assert.equal(career().settings.guidance,false);
+ handlers.change({target:{id:'theme-preference',value:'dark',dataset:{}}});
+ assert.equal(storage.get('apex-motorsport-manager.theme.v1'),'dark');
+ assert.equal(career().team.credits,initialBalance,'comfort preferences preserve career funds');
+ click('go:weekend');assert.match(app.innerHTML,/Твой план на гонку/);
  handlers.input({target:{type:'number',id:'plan-fuel',value:'75',dataset:{}}});
  assert.equal(JSON.parse(storage.get('apex-manager-career-v1')).strategy.fuel,75,'fuel plan commits before blur');
  assert.match(app.innerHTML,/План гонки/);assert.match(app.innerHTML,/Квалификация/);

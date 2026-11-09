@@ -26,7 +26,7 @@ test('interface actions complete the first event and keep exhibition progress se
  click('go:garage');assert.match(app.innerHTML,/Aurora S1/);
  click('go:staff');click('hire:d1');click('driver:d1');
  click('go:garage');click('go:tuning');click('preset:acceleration');click('save-setup');
- click('go:weekend');click('practice');click('qualify');click('start');click('pit:hard');
+ click('go:weekend');click('practice');click('session:qualifying');click('qualify');click('session:strategy');click('start');click('pit:hard');
  click('fast');
  let state=JSON.parse(storage.get(KEY));
  assert.equal(state.results.length,1);
@@ -34,7 +34,7 @@ test('interface actions complete the first event and keep exhibition progress se
  assert.ok(state.results[0].prize>0);
  assert.match(app.innerHTML,/Результат/);
  click('go:events');click('event:test');
- assert.match(app.innerHTML,/Лучший круг/);
+ assert.match(app.innerHTML,/Свободные тесты/);click('practice');assert.match(app.innerHTML,/измеренное время круга/);
  assert.equal(JSON.parse(storage.get(KEY)).garage[0].specId,'aurora');
  click('career');
  assert.equal(JSON.parse(storage.get(KEY)).results.length,1);
