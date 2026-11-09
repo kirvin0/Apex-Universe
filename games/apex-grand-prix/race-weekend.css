@@ -7,6 +7,7 @@
 @import url("factory-studio.css") layer(layout);
 @import url("arcade-visual.css") layer(layout);
 @import url("apex-universe.css") layer(layout);
+@import url("league-feedback.css") layer(layout);
 
 
 :root{
@@ -382,3 +383,35 @@ body:has(#hud-menu:not([hidden])) #engineering-session,body:has(#standings:not(.
 }
 
 #screen-tracks:not(.hidden){padding-bottom:0}
+
+@layer layout{dialog.apex-dialog,dialog.apex-dialog h2,dialog.apex-dialog p{color:inherit!important}}
+
+/* Preserve the league release in the shared interface. */
+#screen-career .career-overview{grid-template-columns:minmax(270px,2fr) minmax(200px,1.4fr) repeat(4,minmax(85px,.7fr));align-items:stretch}
+#screen-career .career-sport-card{min-width:0;padding:18px;background:white;border:1px solid var(--line);border-radius:8px}
+#screen-career .career-rank-card{min-width:0;padding:18px}
+#screen-career .career-rank-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px}
+#screen-career .career-rank-line b{white-space:nowrap}
+#screen-career .career-league-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px}
+#screen-career .career-league-card{display:flex;flex-direction:column;gap:10px;padding:20px;background:#f3f5f7;border:1px solid var(--line);border-radius:7px;min-width:0}
+#screen-career .career-league-card.current{background:#fff;border-top:3px solid var(--team)}
+#screen-career .career-league-card-top{display:flex;justify-content:space-between;gap:8px;font:600 10px var(--type);color:var(--secondary);letter-spacing:.04em}
+#screen-career .career-league-card h4{margin:7px 0 0;color:var(--ink);font:700 25px var(--type);letter-spacing:-.035em}
+#screen-career .career-league-card p{margin:0;font-size:13px;color:var(--secondary)}
+#screen-career .career-league-card>strong{font:650 15px var(--type);color:var(--ink)}
+#screen-career .career-league-card>small{display:block;color:var(--secondary);font:400 12px/1.5 var(--type)}
+#screen-career .career-league-card>.btn{margin-top:auto;font-size:13px;padding-inline:12px}
+#screen-career .career-league-meter{height:5px;margin:4px 0;background:#dce2e8;border-radius:3px;overflow:hidden}
+#screen-career .career-league-meter i{display:block;width:var(--progress,0%);height:100%;background:var(--team)}
+#screen-career .career-promotion-note{font-size:11px;line-height:1.5;color:var(--secondary)}
+#screen-career .career-promotion-step{padding:6px 8px;border-color:var(--line);background:#f3f5f7;color:var(--ink)}
+#screen-career .career-promotion-step b{color:var(--secondary)}
+#screen-career .career-promotion-step.complete{background:#eaf1ee}
+#screen-garage .garage-market-banner{box-shadow:none;border-color:var(--line);background:white}
+#screen-garage .garage-entry-status:not(.allowed){background:#fff1f2;border-color:#dcb1b9;color:#8d293a}
+#screen-garage .garage-entry-status:not(.allowed) :is(b,span,small){color:#8d293a}
+#screen-garage .garage-entry-status.allowed{background:#eaf1ee;border-color:#a9beb6}
+#screen-garage .garage-entry-status.allowed :is(b,span,small){color:#315a4c}
+#apex-confirm .apex-dialog-icon{display:inline-block;margin-right:9px}
+@media(max-width:1100px){#screen-career .career-overview{grid-template-columns:repeat(4,minmax(0,1fr))}#screen-career .career-sport-card,#screen-career .career-rank-card{grid-column:span 2}}
+@media(max-width:650px){#screen-career .career-overview{grid-template-columns:repeat(2,minmax(0,1fr))}#screen-career .career-sport-card,#screen-career .career-rank-card{grid-column:1/-1}.career-promotion-step{flex-wrap:wrap}}

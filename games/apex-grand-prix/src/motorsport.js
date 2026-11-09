@@ -6,6 +6,8 @@ export const REGULATIONS = {
   pro:{id:'pro',name:'APEX Pro · закрытый парк',classes:['club','gt'],maxPower:800,minMass:950,maxPW:750,maxUpgrade:3,tyres:['sport','soft','hard'],minRide:70,wing:true,qualiSeconds:300,attempts:3,parc:true},
 };
 export function eventRegulation(event) {
+
+  if (event?.regulationId && REGULATIONS[event.regulationId]) return REGULATIONS[event.regulationId];
   if(!event||event.mode==='drag'||event.driftTargetSeconds)return REGULATIONS.free;
   return REGULATIONS[event.level>=3?'pro':event.level>=2?'sport':'club'];
 }

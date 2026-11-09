@@ -4,6 +4,7 @@ import {specById} from './cars.js';
 import {tuneCarSpec,saveCareer,CAREER_EVENTS} from './career.js';
 import {clone,hardware,factorySetup,parameterSchema,validateSetup,preset,forecast,drivetrain,speedAt,engineer,encodeSetup,decodeSetup,SECTIONS,COMPOUNDS} from './tuning.js';
 import {inspect,eventRegulation,qualifyingGrid,setupFingerprint} from './motorsport.js';
+import {inspectLeagueEntry} from './leagues.js';
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=x=>x?`${Math.floor(x/60000)}:${(x/1000%60).toFixed(3).padStart(6,'0')}`:'Нет действительного круга';
 const fixed=x=>Number(x.toFixed(3));
@@ -271,7 +272,7 @@ export class Workshop {
     if(id==='unlock'){this.lock=null;this.grid=null;this.message='Квалификация отменена. Для стартовой решётки пройди её заново.';this.render();}
   }
   competition(){
-    const m=this.menu,event=CAREER_EVENTS.find(x=>x.id===m.activeCareerEventId),spec=specById(m.s.car),setup=activeSetup(m.career,spec),rule=eventRegulation(event),res=inspect(tuneCarSpec(spec,setup.installed),setup,m.career.upgrades[spec.id],rule);
+    const m=this.menu,event=CAREER_EVENTS.find(x=>x.id===m.activeCareerEventId),spec=specById(m.s.car),setup=activeSetup(m.career,spec),rule=eventRegulation(event),res=event?inspectLeagueEntry(tuneCarSpec(spec,setup.installed),setup,m.career.upgrades[spec.id],event):inspect(tuneCarSpec(spec,setup.installed),setup,m.career.upgrades[spec.id],rule);
     if(this.grid&&this.grid.fingerprint!==setupFingerprint(spec.id,event?.trackId,setup)&&(!this.lock||this.lock.signature!==parcSignature(spec.id,event?.trackId,setup)))this.grid=null;
     if(this.lock&&(this.lock.car!==spec.id||this.lock.track!==event?.trackId||this.lock.eventId!==event?.id)){this.lock=null;this.grid=null;}
     const qualified=!!this.grid&&this.grid.eventId===event?.id;

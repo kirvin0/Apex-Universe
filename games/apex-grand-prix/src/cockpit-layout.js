@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 // Shared driver-layout contract. New models author a layout in metres; legacy models are
 // adopted from their existing geometry without changing their seating or instruments.
-const rearDefaults={position:[0,1.04,-2.13],direction:[0,.015,-1],horizontalFov:80,near:.15,far:90,resolution:[768,256],mobileResolution:[384,128],hz:60,mobileHz:30,
+const rearDefaults={position:[0,1.04,-2.13],direction:[0,.015,-1],horizontalFov:80,near:.15,far:90,resolution:[640,192],mobileResolution:[384,128],hz:30,mobileHz:30,
   // A rear-facing camera's image-right is vehicle +X, i.e. the driver's LEFT.
   // Side views overlap the centre so a following car does not disappear between glasses.
   crops:{left:[.38,1],centre:[.18,.82],right:[0,.62]}};

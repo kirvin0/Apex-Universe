@@ -17,7 +17,8 @@ import { RearViewMirrors } from './mirrors.js';
 import { skyUniforms, skyMesh, buildEnvironment, buildRaceHdrEnvironment } from './envmap.js';
 import { setArtQuality, updateCockpitDisplay } from './carart.js';
 import { TouchControls, isTouchLayout } from './touch.js';
-import { tuneCarSpec } from './career.js';
+import { tuneCarSpec, CAREER_EVENTS } from './career.js';
+import { eligibleRoster } from './leagues.js';
 import { CinematicBloom } from './postfx.js';
 import { disposePreparedDepth } from './renderprep.js';
 import { prepareCarBatches, updateCarBatches, shareCarMaterials, disposeCarBatches } from './renderbatch.js';
@@ -141,7 +142,7 @@ function lowDetailVehicleGeometry(cabin = false) {
 export class Race {
   constructor(canvas, settings, hooks = {}) {
     this.canvas = canvas;
-    this.settings = { opponents: 5, playerLast: true, frameRate: 'auto', adaptiveQuality: false, ...settings };
+    this.settings = { opponents: 5, playerLast: true, frameRate: 'auto', adaptiveQuality: true, ...settings };
     if (this.settings.mode === 'drag') {
       this.settings.opponents = 1;
       this.settings.transmission = 'manual';
@@ -368,7 +369,7 @@ export class Race {
     if (this.sun) {
       const size = this.mobile
         ? 512
-        : (this.settings.quality === 'cinematic' ? 3072 : q === 'high' ? 2048 : q === 'medium' ? 1024 : 512);
+        : (this.settings.quality === 'cinematic' ? 2048 : q === 'high' ? 1536 : q === 'medium' ? 1024 : 512);
       if (this.sun.shadow.mapSize.width !== size) {
         this.sun.shadow.map?.dispose?.();
         this.sun.shadow.map = null;
@@ -403,8 +404,10 @@ export class Race {
   syncCinematicBloom() {
     this.postFx?.dispose();
     this.postFx = null;
-    const enhancedDesktop = !this.mobile && ['high', 'cinematic'].includes(this.settings.quality);
-    if (!enhancedDesktop) {
+    // Maximum keeps its HDR reflections, full scene detail and shadows, while the extra AO/bloom
+    // passes belong to Cinematic. Reserving those passes for the top preset preserves GPU headroom
+    // on Maximum without changing the lighting or materials used by the race itself.
+    if (this.mobile || !this.isCinematic()) {
       if (this.renderer?.info) this.renderer.info.autoReset = true;
       return;
     }
@@ -464,7 +467,7 @@ export class Race {
     this.renderInterval = 1000 / target;
   }
 
-  adaptRenderResolution(renderCostMs, updateCostMs, presentedFps = NaN) {
+  adaptRenderResolution(renderCostMs, updateCostMs, presentedFps = NaN, missedRenderSlots = 0) {
     // Quality changes are an explicit preference. A temporary CPU spike must not silently leave
     // the chosen high-quality image at a smaller resolution or without its shadows.
     if (!this.settings.adaptiveQuality) return;
@@ -499,7 +502,10 @@ export class Race {
     // Use the presented cadence on desktop too. Startup shader compilation can make one CPU-side
     // render sample exceed 11 ms even while the game is holding 60 FPS; reducing resolution then
     // was leaving capable PCs permanently blurry because the old recovery threshold was 6.5 ms.
-    const framePressure = Number.isFinite(presentedFps) && presentedFps < targetFps - 4;
+    const framePressure = (Number.isFinite(presentedFps) && presentedFps < targetFps - 1.5)
+      || missedRenderSlots >= 2;
+    const urgentFramePressure = (Number.isFinite(presentedFps) && presentedFps < targetFps - 4)
+      || missedRenderSlots >= 6;
     // On desktop, CPU submission time does not say that the GPU missed its frame deadline. It was
     // repeatedly cutting a stable 60 FPS image to 0.9x just because submission crossed 14 ms once.
     // Use actual presented cadence there; phones keep the submission guard as extra thermal cover.
@@ -507,7 +513,8 @@ export class Race {
     const slow = renderPressure;
     const fast = renderCostMs < 10
       && updateCostMs < (this.mobile ? 6 : 4)
-      && (!Number.isFinite(presentedFps) || presentedFps >= targetFps - 2);
+      && (!Number.isFinite(presentedFps) || presentedFps >= targetFps - 1)
+      && missedRenderSlots === 0;
     if (slow) {
       this.adaptiveSlowSamples++;
       this.adaptiveFastSamples = 0;
@@ -521,10 +528,12 @@ export class Race {
 
     const overloaded = renderCostMs > (this.mobile ? 24 : 18)
       || updateCostMs > (this.mobile ? 12 : 9)
-      || (Number.isFinite(presentedFps) && presentedFps < targetFps - 8);
+      || (Number.isFinite(presentedFps) && presentedFps < targetFps - 8)
+      || missedRenderSlots >= 6;
     const recovered = renderCostMs < (this.mobile ? 12 : 10)
       && updateCostMs < (this.mobile ? 6 : 4.5)
-      && (!Number.isFinite(presentedFps) || presentedFps >= targetFps - 2);
+      && (!Number.isFinite(presentedFps) || presentedFps >= targetFps - 1)
+      && missedRenderSlots === 0;
     if (overloaded) {
       this.adaptiveLowFpsSamples++;
       this.adaptiveStableSamples = 0;
@@ -548,6 +557,12 @@ export class Race {
       this.adaptiveStableSamples = 0;
     }
 
+    // Keep the desktop drawing buffer fixed during a race. Resizing the canvas and every
+    // post-processing target while the GPU is busy can briefly clear the scene (most visible
+    // on fast cars when scenery load changes quickly). Desktop performance adaptation uses
+    // shadows only; the render scale remains the one selected when the race was created.
+    if (!this.mobile) return;
+
     let next = this.renderPixelRatio;
     // Keep the road markings and car edges sharp unless the measured render workload is high.
     // Low quality retains a lower floor for weaker GPUs and phones keep their thermal budget.
@@ -558,7 +573,7 @@ export class Race {
     // cadence, allow a temporary scale floor of 0.8; the quadratic pixel reduction can relieve a
     // GPU-bound device, and the recovery path raises it again after stable frames return.
     const floor = Math.min(this.qualityPixelRatio, this.mobile ? 0.8 : desktopFloor);
-    if (this.adaptiveSlowSamples >= 2 && next > floor + 0.005) {
+    if (this.adaptiveSlowSamples >= (urgentFramePressure ? 1 : 2) && next > floor + 0.005) {
       next = Math.max(floor, next - 0.1);
       this.adaptiveSlowSamples = 0;
     } else if (this.adaptiveFastSamples >= 8 && next < this.qualityPixelRatio - 0.005) {
@@ -801,7 +816,7 @@ export class Race {
     sun.castShadow = !this.mobile && q !== 'low';
     const size = this.mobile
       ? 512
-        : (this.settings.quality === 'cinematic' ? 3072 : q === 'high' ? 2048 : q === 'medium' ? 1024 : 512);
+        : (this.settings.quality === 'cinematic' ? 2048 : q === 'high' ? 1536 : q === 'medium' ? 1024 : 512);
     sun.shadow.mapSize.set(size, size);
     const extent = this.settings.quality === 'cinematic' ? 68 : q === 'high' ? 82 : q === 'medium' ? 94 : 80;
     Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 1, far: 430 });
@@ -841,12 +856,14 @@ export class Race {
     for (const s of activeSeats) {
       racers.push({ kind: 'remote', nid: seatNid(s.id), name: s.name, spec: specById(s.car), paint: s.paint });
     }
-    // Keep a copy of the player's car in the field so choosing the quickest model cannot remove it
-    // from every AI opponent. Replace the weakest remaining model with that matching rival, which
-    // keeps the grid varied while preventing car selection alone from flattening the difficulty.
-    const otherSpecs = CAR_SPECS.filter((c) => c.id !== playerSpec.id);
-    const weakest = otherSpecs.reduce((a, b) => carPerformance(a) < carPerformance(b) ? a : b);
-    const specs = CAR_SPECS.filter((c) => c.id !== weakest.id);
+    const careerEvent = this.net ? null : CAREER_EVENTS.find((event) => event.id === this.settings.careerEventId);
+    const eventRoster = careerEvent ? eligibleRoster(careerEvent) : CAR_SPECS;
+    const raceRoster = eventRoster.length ? eventRoster : [playerSpec];
+    const otherSpecs = raceRoster.filter((c) => c.id !== playerSpec.id);
+    const weakest = otherSpecs.length
+      ? otherSpecs.reduce((a, b) => carPerformance(a) < carPerformance(b) ? a : b)
+      : raceRoster[0];
+    const specs = raceRoster.filter((c) => c.id !== weakest.id || raceRoster.length === 1);
     // Rotate the catalog around the selected model so it is represented as an AI rival too, even
     // when it appears late in the garage list. This also lets every model enter a capped grid as
     // the player's choice changes instead of permanently hiding the last few catalog entries.
@@ -1191,7 +1208,7 @@ export class Race {
     const quality = this.visualQuality();
     if (this.mobile) return quality === 'high' ? 2 : 1;
     if (this.isCinematic()) return 7;
-    if (quality === 'high') return 5;
+    if (quality === 'high') return 3;
     if (quality === 'low') return 1;
     return 3;
   }
@@ -1203,7 +1220,7 @@ export class Race {
     const quality = this.visualQuality();
     if (this.mobile) return quality === 'high' ? 26 : quality === 'medium' ? 20 : 16;
     if (this.isCinematic()) return 120;
-    if (quality === 'high') return 86;
+    if (quality === 'high') return 64;
     if (quality === 'low') return 22;
     return 40;
   }
@@ -2541,6 +2558,7 @@ export class Race {
     let renderFrames = 0;
     let updateMs = 0;
     let renderMs = 0;
+    let missedRenderSlots = 0;
     let fpsSampleStart = performance.now();
     const tick = (now) => {
       if (!this.running) return;
@@ -2593,7 +2611,10 @@ export class Race {
           renderAccumulator = Math.max(0, renderAccumulator - frameInterval);
           // A late frame already shows the newest simulation state; discard whole stale render
           // slots instead of following a hitch with a burst of unnecessary catch-up renders.
-          if (renderAccumulator >= frameInterval) renderAccumulator %= frameInterval;
+          if (renderAccumulator >= frameInterval) {
+            missedRenderSlots += Math.floor(renderAccumulator / frameInterval);
+            renderAccumulator %= frameInterval;
+          }
         } else if (document.hidden || !idleVisible) {
           renderAccumulator = 0;
         }
@@ -2606,7 +2627,8 @@ export class Race {
           this.adaptRenderResolution(
             renderMs / Math.max(1, renderFrames),
             updateMs / Math.max(1, tickFrames),
-            presentedFps
+            presentedFps,
+            missedRenderSlots
           );
           // Quiet DOM telemetry separates refresh rate, simulation cost, and scene draw load.
           const telemetry = this.canvas?.dataset;
@@ -2615,6 +2637,7 @@ export class Race {
             telemetry.apexRaf = String(Math.round((tickFrames * 1000) / sampleElapsed));
             telemetry.apexUpdateMs = (updateMs / tickFrames).toFixed(2);
             telemetry.apexRenderMs = (renderMs / Math.max(1, renderFrames)).toFixed(2);
+            telemetry.apexMissedFrames = String(missedRenderSlots);
             telemetry.apexDrawCalls = String(this.renderer?.info?.render?.calls ?? 0);
             telemetry.apexTriangles = String(this.renderer?.info?.render?.triangles ?? 0);
             telemetry.apexPixelRatio = (this.renderer?.getPixelRatio?.() ?? this.renderPixelRatio).toFixed(2);
@@ -2630,6 +2653,7 @@ export class Race {
           renderFrames = 0;
           updateMs = 0;
           renderMs = 0;
+          missedRenderSlots = 0;
           fpsSampleStart = sampleNow;
         }
       } catch (err) {

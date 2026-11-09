@@ -7,11 +7,21 @@
   --arc-orange: #ffb935;
   --arc-coral: #ff567d;
   --apex-bg: #0d1530;
+  --apex-paper: #182348;
+  --apex-soft: #131e3d;
   --apex-surface: #151f43;
   --apex-raised: #202d59;
   --apex-edge: #394a7e;
+  --apex-edge-strong: #586ba8;
+  --apex-ink: #f5f7ff;
   --apex-text: #f5f7ff;
   --apex-muted: #b7c2df;
+  --apex-subtle: #94a4cb;
+  --apex-charcoal: #1a2446;
+  --apex-deep: #101832;
+  --apex-accent: #c8f36a;
+  --apex-accent-soft: #263e42;
+  --apex-good: #a7e86e;
   --apex-lime: var(--arc-lime);
   --apex-teal: var(--arc-cyan);
   --apex-warn: var(--arc-orange);
@@ -34,10 +44,16 @@ body { background: #0c1430; color: var(--apex-text); }
   border-bottom: 1px solid #536bad;
   box-shadow: 0 8px 26px #060a1b70;
 }
+#apex-chrome.apex-chrome:not([hidden]) {
+  color: #f5f7ff;
+  background: linear-gradient(100deg,#111a3b 0%,#171b42 58%,#102745 100%);
+  border-bottom-color: #536bad;
+}
 .apex-mark {
   background: linear-gradient(90deg,var(--arc-lime) 0 23%,transparent 23% 35%,var(--arc-cyan) 35% 60%,transparent 60% 72%,#a391ff 72%);
 }
 .apex-brand small { color: var(--arc-cyan); }
+.apex-game-logo,.apex-universe-footer-logo { filter: brightness(0) invert(1); }
 .apex-chrome nav button { color: #d1d8f1; border-radius: 12px 12px 5px 5px; }
 .apex-chrome nav button[aria-current] {
   color: #fff;
@@ -58,6 +74,7 @@ body { background: #0c1430; color: var(--apex-text); }
 .apex-home { padding-top: clamp(12px,2.2vh,24px); }
 .apex-launch {
   min-height: clamp(470px,66dvh,700px);
+  grid-template-columns: minmax(300px,.78fr) minmax(0,1.65fr);
   border: 1px solid #627bd0;
   border-radius: 24px;
   background: linear-gradient(112deg,#183a83 0%,#3b247f 38%,#174d8d 74%,#122c66 100%);
@@ -83,7 +100,7 @@ body { background: #0c1430; color: var(--apex-text); }
   pointer-events: none;
   background: radial-gradient(ellipse,#08cdeb30,transparent 70%);
 }
-.apex-hero-stage { inset: 0 0 0 18%; }
+.apex-hero-stage { inset: auto; align-self: stretch; min-height: 0; }
 .apex-hero-stage::after {
   background: linear-gradient(90deg,#1b3179 0%,#292b76b8 12%,transparent 49%),
     linear-gradient(0deg,#111b46 0%,transparent 23%,transparent 82%,#253e8466);
@@ -94,19 +111,32 @@ body { background: #0c1430; color: var(--apex-text); }
     radial-gradient(ellipse at 62% 62%,#967cff52 0,transparent 58%),
     linear-gradient(135deg,#222d76 0%,#125a90 52%,#27205f 100%);
 }
-.apex-launch-copy { width: min(43%,560px); padding-left: clamp(22px,4vw,68px); }
+.apex-launch-copy {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  justify-self: stretch;
+  padding: clamp(28px,4.3vw,66px);
+}
+#screen-menu .apex-launch-copy {
+  color: #f5f7ff;
+  background: linear-gradient(145deg,#26376f 0%,#20245a 54%,#29245e 100%);
+  border-right: 1px solid #5a67a7;
+}
 .apex-launch-copy .screen-kicker { color: #e6efff; }
 .apex-launch-copy .screen-kicker span { color: var(--arc-lime); }
 .apex-live-dot { color: var(--arc-lime); background: linear-gradient(90deg,var(--arc-lime),var(--arc-cyan)); }
 .apex-launch-copy h1 {
-  font-size: clamp(60px,8.3vw,138px);
+  max-width: 100%;
+  font-size: clamp(54px,6vw,94px);
   margin-block: 16px 20px;
-  letter-spacing: -.085em;
+  line-height: .92;
+  letter-spacing: -.075em;
   text-shadow: 0 5px 28px #07122b88;
 }
-.apex-launch-copy h1 em { color: #d6fb83; text-shadow: 0 3px 24px #9fe64244; }
+.apex-launch-copy h1 em { color: #d6fb83; font-size: .58em; letter-spacing: -.045em; white-space: nowrap; text-shadow: 0 3px 24px #9fe64244; }
 .apex-launch-copy > p:not(.screen-kicker) { color: #e0e7ff; }
-.apex-launch-copy .apex-start { max-width: 360px; }
+.apex-launch-copy .apex-start { width: 100%; max-width: 360px; }
 .apex-start {
   min-height: 64px;
   border: 1px solid #efffbc;
@@ -115,16 +145,19 @@ body { background: #0c1430; color: var(--apex-text); }
   box-shadow: 0 9px 28px #a5f14345, inset 0 1px #ffffffb5;
   transform: skewX(-3deg);
 }
+.apex-start small { color: #26381a; font-weight: 650; }
+.apex-start > span:first-child,.apex-start > span:last-child { color: #24351b; }
 .apex-start:hover { transform: skewX(-3deg) translateY(-2px); filter: saturate(1.08) brightness(1.04); }
 .apex-start > * { transform: skewX(3deg); }
 .apex-launch-links .btn { background: #172752c9; border-color: #91b4ff75; border-radius: 11px; }
 .apex-launch-links .btn:hover { background: #32539b; border-color: #a7d8ff; }
 .apex-stage-tag { color: #f2f6ff; background: #111a38d9; border-left: 3px solid var(--arc-lime); border-radius: 0 8px 8px 0; }
 .apex-hero-stage .apex-stage-tag { top: 22px; right: 22px; }
-.apex-stage-caption { width: min(47%,440px); }
+.apex-stage-caption { width: auto; max-width: none; }
 .apex-stage-caption b { color: #fff; text-shadow: 0 3px 20px #030615; }
 .apex-stage-caption span { color: #dbf985; }
 .apex-stage-caption .btn { border-radius: 11px; background: #1a2857dc; border-color: #819add; }
+.apex-stage-caption > div { padding: 9px 13px; border: 1px solid #91a7df42; border-radius: 10px; background: #121b3ca8; backdrop-filter: blur(8px); }
 .apex-home-dock {
   display: grid;
   gap: 10px;
@@ -171,7 +204,8 @@ body { background: #0c1430; color: var(--apex-text); }
 .btn.ghost:hover:not(:disabled) { border-color: var(--arc-cyan); background: #2b4277; }
 .btn.apex-danger { border-color: #ff7f9d66; color: #ffc0cf; }
 .apex-tabs { border-color: #455790; }
-.apex-tabs button { border-radius: 10px 10px 0 0; color: #bcc8e9; }
+.apex-tabs { background: linear-gradient(100deg,#172449,#1b2349); }
+.apex-tabs button { border-radius: 10px 10px 0 0; border: 1px solid #394a7e; background: #19264b; color: #d7e1ff; }
 .apex-tabs button[aria-pressed=true] { color: #fff; border-color: transparent transparent var(--arc-lime); background: linear-gradient(180deg,#3688ff32,#7455ff1e); }
 .apex-tabs button:hover { background: #ffffff10; color: #fff; }
 
@@ -215,11 +249,19 @@ body { background: #0c1430; color: var(--apex-text); }
 #screen-garage .apex-viewbar { border-color: #40548c; }
 .apex-viewbar button { border: 1px solid #40578f; border-radius: 9px; background: #1a2850; color: #e6edff; }
 .apex-viewbar button[aria-pressed=true] { border-color: var(--arc-cyan); color: white; background: #235889; }
+#screen-garage .apex-tabs { border-color: #465b98; background: linear-gradient(100deg,#172449,#1b2349); }
+#screen-garage .apex-tabs button { border-color: #394a7e; background: #19264b; color: #d7e1ff; }
+#screen-garage .apex-tabs button[aria-pressed=true] { border-color: var(--arc-cyan); color: #fff; background: linear-gradient(110deg,#285da1,#3d3d86); }
+#screen-garage .apex-viewbar button { border-color: #40578f; color: #e6edff; background: #1a2850; }
+#screen-garage .apex-viewbar button[aria-pressed=true] { border-color: var(--arc-cyan); color: #fff; background: #235889; }
+#screen-garage .stat > span { color: #bdcae9; }
+#screen-garage .stat-major > span { color: #d7e1ff; }
 #screen-garage .car-info { padding: 17px; border: 1px solid #485d9a; border-radius: 17px; background: linear-gradient(155deg,#222e5c,#171e3f); }
 #screen-garage .car-info h3 { color: #fff; }
 #screen-garage .car-class { color: var(--arc-cyan); }
 #screen-garage .stat-major b { color: #fff; }
 #screen-garage .stat-major b small { color: var(--arc-lime); }
+#screen-garage .stat b { color: #e4eaff; }
 #screen-garage .stat > i { background: #34416a; }
 #screen-garage .stat > i::after { background: linear-gradient(90deg,var(--arc-blue),var(--arc-cyan),var(--arc-lime)); }
 #screen-garage .upgrade-card { border-top-color: var(--arc-cyan); background: linear-gradient(145deg,#1b2e5a,#161f42); }
@@ -273,6 +315,11 @@ body { background: #0c1430; color: var(--apex-text); }
 }
 #screen-career .career-event:nth-child(3n+2) { border-left-color: var(--arc-purple); background: linear-gradient(115deg,#3a2d70,#1b2149 78%); }
 #screen-career .career-event:nth-child(3n) { border-left-color: var(--arc-cyan); background: linear-gradient(115deg,#1b4e70,#172447 78%); }
+#screen-career .career-event:nth-child(n) { color: #f2f5ff; border-color: #394c7e; background: linear-gradient(115deg,#22366a,#192346 78%); }
+#screen-career .career-event:nth-child(3n+2) { border-left-color: var(--arc-purple); background: linear-gradient(115deg,#3a2d70,#1b2149 78%); }
+#screen-career .career-event:nth-child(3n) { border-left-color: var(--arc-cyan); background: linear-gradient(115deg,#1b4e70,#172447 78%); }
+#screen-career .career-event-copy b { color: #fff; }
+#screen-career .career-event-action:disabled { border-color: #526492; color: #c4cee7; background: #1b294f; opacity: 1; }
 #screen-career .career-event:hover { transform: translateY(-2px); filter: brightness(1.08); }
 #screen-career .career-event.locked { border-left-color: #687598; filter: saturate(.65); }
 #screen-career .career-event-index { color: #d7e5ff12; }
@@ -307,6 +354,9 @@ body { background: #0c1430; color: var(--apex-text); }
 #screen-workshop .ws-content { border: 1px solid #4a5f9c; border-radius: 17px; background: linear-gradient(145deg,#1b2951,#151e3f); }
 #screen-workshop .ws-param { border-color: #40558f; border-radius: 13px; background: linear-gradient(140deg,#202f5c,#192347); }
 #screen-workshop .ws-param label { color: #f0f3ff; }
+#screen-workshop .ws-cards article { color: #f5f7ff; }
+#screen-workshop .ws-cards article > small { color: #b9c9ee; }
+#screen-workshop .ws-cards article > b { color: #fff; }
 #screen-workshop .ws-param label small,.ws-content p,.ws-side p { color: #bcc8e4; }
 #screen-workshop .ws-input input[type=range] { accent-color: var(--arc-cyan); }
 #screen-workshop .ws-content :is(input[type=number],input:not([type]),select,textarea) { border-color: #5065a0; border-radius: 9px; background: #111a38; color: #f5f7ff; }
@@ -325,6 +375,15 @@ body { background: #0c1430; color: var(--apex-text); }
 
 /* Settings, help, loading, pause and finish screens */
 #screen-settings .setting-group,#screen-online .online-card,#screen-controls .keys-card { border: 1px solid #41558e; border-radius: 16px; background: linear-gradient(145deg,#1b2952,#151e3e); }
+#screen-settings .apex-tabs { border-color: #465b98; background: linear-gradient(100deg,#172449,#1b2349); }
+#screen-settings .apex-tabs button { border-color: #394a7e; background: #19264b; color: #d7e1ff; }
+#screen-settings .apex-tabs button[aria-pressed=true] { border-color: var(--arc-cyan); color: #fff; background: linear-gradient(110deg,#285da1,#3d3d86); }
+#screen-settings .setting { border-color: #334574; background: #172348; box-shadow: none; }
+#screen-settings .setting label { color: #e6ecff; }
+#screen-settings .setting label small { color: #aebcdd; }
+#screen-settings #settings-nav button { border-color: #394a7e; color: #d7e1ff; background: #19264b; }
+#screen-settings #settings-nav button[aria-pressed=true] { border-color: var(--arc-cyan); color: #fff; background: linear-gradient(110deg,#285da1,#3d3d86); box-shadow: 0 3px 12px #0a102b66; }
+#screen-settings #settings-nav button:hover { color: #fff; background: #263b72; }
 #screen-settings .setting .seg button { border-radius: 9px; border-color: #465b96; background: #172348; color: #dce5ff; }
 #screen-settings .setting .seg button[aria-pressed=true] { border-color: var(--arc-cyan); background: linear-gradient(120deg,#285da1,#3d3d86); color: #fff; }
 #screen-settings :is(input[type=range],select) { accent-color: var(--arc-cyan); }
@@ -335,8 +394,23 @@ body { background: #0c1430; color: var(--apex-text); }
 #screen-loading .progress { background: #101936; border-radius: 20px; }
 #screen-loading .progress i { background: linear-gradient(90deg,var(--arc-blue),var(--arc-cyan),var(--arc-lime)); }
 .screen.modal { background: #071027b8; }
+#screen-loading,#screen-error { background: radial-gradient(ellipse at 55% 20%,#1b2b5b,#071027 72%); }
+#screen-loading .loading-box,#screen-error .loading-box { color: #f2f5ff; }
 .modal-box { border: 1px solid #6579b5; border-radius: 21px; background: linear-gradient(145deg,#202d5b,#151d3e 72%); box-shadow: 0 28px 90px #030718c7; }
+#screen-pause .modal-box,#screen-results .modal-box { border: 1px solid #6579b5; color: #f2f5ff; background: linear-gradient(145deg,#202d5b,#151d3e 72%); box-shadow: 0 28px 90px #030718c7; }
 #screen-pause .modal-box { border-top: 3px solid var(--arc-cyan); }
+#screen-pause .modal-box h2,#screen-results .modal-box h2,#screen-results #results-title { color: #fff; }
+#screen-pause .modal-box h2 { width: fit-content; }
+#screen-pause .modal-box .screen-kicker { color: #bfcbeb; }
+#screen-pause .menu-buttons .btn:not(.primary):not(.apex-danger) { border-color: #52669f; color: #e3eaff; background: #1a2850; }
+#screen-pause .menu-buttons .btn.apex-danger { border-color: #a45d78; color: #ffe5ed; background: #482a48; }
+#screen-results .result-hero { color: #f2f5ff; }
+#screen-results #result-context,#screen-results .results-summary,#screen-results .result-rank { color: #c9d4ec; }
+#screen-results .results-table-wrap { background: #111a38; }
+#screen-results .results-table { color: #e5ebff; }
+#screen-results .results-table tr:nth-child(even) td { background: #18264a; }
+#screen-results .results-table tr:nth-child(odd) td { background: #1d2d55; }
+#screen-results .results-table tr.me td { color: #efffc7; background: #344c70; }
 #screen-results .result-hero { border: 1px solid #667cb9; border-radius: 17px; background: radial-gradient(ellipse at 4% 30%,#5b872a88,transparent 40%),linear-gradient(112deg,#253a6d,#332a67 70%,#1c2851); }
 #screen-results .result-position { color: var(--arc-lime); text-shadow: 0 6px 28px #c6f36a4b; }
 #screen-results .result-hero-copy .screen-kicker { color: var(--arc-cyan); }
@@ -346,6 +420,8 @@ body { background: #0c1430; color: var(--apex-text); }
 #screen-results .results-table tr:nth-child(odd) td { background: #1b294f; }
 #screen-results .results-table td { border-color: #334573; }
 #apex-notices .apex-notice,.toast { border: 1px solid #5e75b6; border-left: 4px solid var(--arc-cyan); border-radius: 12px; background: linear-gradient(130deg,#253660,#171f40); box-shadow: 0 10px 26px #050a2080; }
+
+:is(.panel-screen,#screen-workshop,#screen-competition) .screen-kicker { color: var(--arc-cyan); }
 
 /* Racing HUD: bright enough to read, compact enough to keep the road clear. */
 #hud.race-hud :is(.race-session,.race-timing,.race-drive) {
@@ -385,6 +461,15 @@ body { background: #0c1430; color: var(--apex-text); }
 @keyframes arcade-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 #screen-menu:not(.hidden) .apex-launch-copy,#screen-menu:not(.hidden) .apex-home-dock { animation: arcade-rise 360ms ease-out both; }
 .career-event,.track-card,.upgrade-card,.car-card { transition-duration: 150ms; }
+@media (min-width: 601px) {
+  .apex-stage-caption { inset: 22px auto auto 22px; width: 340px; max-width: 40%; align-items: start; }
+  .apex-stage-caption > div { flex: 1; }
+}
+@media (min-width: 601px) and (max-width: 1100px) {
+  .apex-launch-copy { padding: clamp(16px,2.7vw,24px); }
+  .apex-stage-caption { inset: 16px auto auto 16px; width: 280px; max-width: 60%; }
+  .apex-stage-caption b { font-size: clamp(18px,2.7vw,24px); }
+}
 @media (prefers-reduced-motion: reduce) {
   #screen-menu:not(.hidden) .apex-launch-copy,#screen-menu:not(.hidden) .apex-home-dock { animation: none; }
 }
@@ -415,6 +500,7 @@ body { background: #0c1430; color: var(--apex-text); }
     position: relative;
     z-index: 3;
     width: 100%;
+    max-width: none;
     margin-top: auto;
     padding: 0 18px 20px;
     background: linear-gradient(180deg,transparent 0,#202155 12%,#1a2757 100%);
@@ -428,7 +514,7 @@ body { background: #0c1430; color: var(--apex-text); }
   .apex-launch-links { margin-top: 7px; }
   .apex-launch-links .btn { min-height: 43px; }
   .apex-hero-stage .apex-stage-tag { top: 9px; right: 9px; }
-  .apex-stage-caption { left: 12px; bottom: -42px; width: auto; max-width: 55%; padding: 6px 9px; background: #121a3cbb; border-radius: 10px; }
+  .apex-stage-caption { left: 12px; bottom: -42px; width: calc(100% - 24px); max-width: none; padding: 6px 9px; background: #121a3cbb; border-radius: 10px; }
   .apex-stage-caption b { font-size: 20px; }
   .apex-stage-caption span { font-size: 9px; }
   .apex-stage-caption .btn { min-height: 35px; }
@@ -456,4 +542,244 @@ body { background: #0c1430; color: var(--apex-text); }
 @media (hover:none) {
   .apex-dock-card:hover,.career-event:hover,.track-picker .track-card:hover { transform: none; }
   .apex-dock-card:active,.career-event:active,.track-picker .track-card:active { filter: brightness(1.1); }
+}
+
+/* Factory Select: a dedicated, light editorial showroom inside the garage. */
+#screen-garage[data-garage-view="market"] {
+  --market-ink: #1d211e;
+  --market-muted: #737b74;
+  --market-edge: #dce1db;
+  --market-soft: #f6f7f4;
+  --market-accent: #77866b;
+  color: var(--market-ink);
+  background: radial-gradient(ellipse at 94% 0,#e9ece7 0,transparent 34%),#f3f4f1;
+}
+#screen-garage[data-garage-view="market"] .screen-head { align-items: center; min-height: 0; margin-bottom: 10px; padding-bottom: 11px; border-color: #d8ded7; }
+#screen-garage[data-garage-view="market"] .screen-head h2 { color: var(--market-ink); }
+#screen-garage[data-garage-view="market"] .screen-head .screen-desc { display: none; }
+#screen-garage[data-garage-view="market"] .screen-head .screen-kicker { color: #687265; }
+#screen-garage[data-garage-view="market"] .screen-head .btn.ghost { border-color: #d3d9d1; color: #40483f; background: #fff; }
+#screen-garage[data-garage-view="market"] .apex-tabs {
+  width: fit-content;
+  padding: 4px;
+  border: 1px solid var(--market-edge);
+  border-radius: 9px;
+  background: #e9ece8;
+  gap: 3px;
+}
+#screen-garage[data-garage-view="market"] .apex-tabs button {
+  min-height: 36px;
+  padding-inline: 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #606861;
+  background: transparent;
+  font-weight: 680;
+}
+#screen-garage[data-garage-view="market"] .apex-tabs button[aria-pressed="true"] {
+  border-color: #d7dcd5;
+  color: #fff;
+  background: #252a26;
+  box-shadow: 0 2px 5px #1d28191c;
+}
+#screen-garage[data-garage-view="market"] .apex-tabs button:hover:not([aria-pressed="true"]) { color: var(--market-ink); background: #fff9; }
+#screen-garage[data-garage-view="market"] .garage-market-banner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  align-items: center;
+  gap: 28px;
+  width: min(1320px,100%);
+  margin: 14px auto 16px;
+  padding: clamp(17px,2.1vw,27px) clamp(18px,2.6vw,34px);
+  overflow: hidden;
+  border: 1px solid #e1e4df;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 84% 8%,#e4e9e1 0,transparent 36%),linear-gradient(110deg,#fff,#f8f9f6);
+  box-shadow: 0 8px 24px #202b2010;
+}
+#screen-garage[data-garage-view="market"] .garage-market-banner::after {
+  content: "";
+  position: absolute;
+  top: 0; right: 0; bottom: 0;
+  width: 4px;
+  background: linear-gradient(#313731 0 45%,#879477 45% 100%);
+}
+#screen-garage[data-garage-view="market"] .garage-market-copy { min-width: 0; }
+#screen-garage[data-garage-view="market"] .garage-market-copy .screen-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: #677265;
+  font-size: 9px;
+  font-weight: 780;
+  letter-spacing: .15em;
+}
+#screen-garage[data-garage-view="market"] .garage-market-copy .screen-kicker i { width: 6px; height: 6px; border-radius: 50%; background: var(--market-accent); }
+#screen-garage[data-garage-view="market"] .garage-market-copy .screen-kicker span { color: #b2b8b1; }
+#screen-garage[data-garage-view="market"] .garage-market-copy .screen-kicker b { font-weight: 720; }
+#screen-garage[data-garage-view="market"] .garage-market-copy h3 {
+  margin: 0;
+  color: var(--market-ink);
+  font-size: clamp(21px,2.2vw,30px);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+}
+#screen-garage[data-garage-view="market"] .garage-market-copy > p:last-child { max-width: 720px; margin: 8px 0 0; color: var(--market-muted); font-size: 12px; line-height: 1.5; }
+#screen-garage[data-garage-view="market"] .garage-market-account {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-width: 270px;
+  padding: 12px 17px;
+  border: 1px solid #e1e4df;
+  border-radius: 8px;
+  background: #ffffffb8;
+}
+#screen-garage[data-garage-view="market"] .garage-market-account > div { display: grid; gap: 5px; }
+#screen-garage[data-garage-view="market"] .garage-market-account span { color: #858c85; font-size: 8px; font-weight: 750; letter-spacing: .12em; }
+#screen-garage[data-garage-view="market"] .garage-market-account b { color: #252a26; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#screen-garage[data-garage-view="market"] .garage-market-account i { width: 1px; height: 30px; background: #dce1db; }
+#screen-garage[data-garage-view="market"] .apex-garage {
+  grid-template-columns: minmax(205px,.72fr) minmax(0,1.8fr) minmax(260px,.88fr);
+  gap: clamp(12px,1.5vw,21px);
+  align-items: start;
+}
+#screen-garage[data-garage-view="market"] .apex-catalog {
+  padding: 14px;
+  border: 1px solid var(--market-edge);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 7px 22px #202b200c;
+}
+#screen-garage[data-garage-view="market"] .apex-rail-head { align-items: baseline; padding-bottom: 7px; border-bottom: 1px solid #edf0eb; }
+#screen-garage[data-garage-view="market"] .apex-rail-head .screen-kicker { color: #737b74; }
+#screen-garage[data-garage-view="market"] #garage-count { color: #848b84; font-size: 10px; font-variant-numeric: tabular-nums; }
+#screen-garage[data-garage-view="market"] .apex-garage-filter { padding-block: 5px 8px; border-bottom: 1px solid #edf0eb; }
+#screen-garage[data-garage-view="market"] .apex-garage-filter summary { color: #697169; }
+#screen-garage[data-garage-view="market"] .apex-filters select { color: #313731; border-color: #d9ded8; background: #fafbf9; }
+#screen-garage[data-garage-view="market"] .apex-filters label { color: #687168; }
+#screen-garage[data-garage-view="market"] .apex-filters .apex-check { color: #646d63; }
+#screen-garage[data-garage-view="market"] .car-list { max-height: min(49vh,520px); gap: 4px; padding: 8px 2px 3px 0; }
+#screen-garage[data-garage-view="market"] .car-card {
+  min-height: 67px;
+  gap: 8px;
+  padding: 10px 9px 9px 11px;
+  border: 1px solid transparent;
+  border-left: 3px solid var(--sw,#9aa39a);
+  border-radius: 6px;
+  color: #222722;
+  background: #fafbf9;
+}
+#screen-garage[data-garage-view="market"] .car-card:hover { transform: translateX(2px); border-color: #d9dfd8; background: #f3f5f1; }
+#screen-garage[data-garage-view="market"] .car-card.active { border-color: #cdd5c9; border-left-color: #718269; background: #eef1eb; box-shadow: inset 0 0 0 1px #75856e16; }
+#screen-garage[data-garage-view="market"] .car-card-copy { min-width: 0; display: grid; gap: 3px; }
+#screen-garage[data-garage-view="market"] .car-card b { color: #242925; font-size: 13px; }
+#screen-garage[data-garage-view="market"] .car-card small { color: #808780; font-size: 9px; }
+#screen-garage[data-garage-view="market"] .car-card-index { color: #9aa099; font-size: 7px; font-weight: 740; letter-spacing: .1em; }
+#screen-garage[data-garage-view="market"] .car-card-index i { color: #747d72; font-style: normal; }
+#screen-garage[data-garage-view="market"] .car-card .pick { max-width: 100px; color: #737d71; font-size: 9px; font-weight: 730; line-height: 1.3; text-align: right; }
+#screen-garage[data-garage-view="market"] .car-card.active .pick { color: #56664f; }
+#screen-garage[data-garage-view="market"] .car-card.locked { opacity: .82; }
+#screen-garage[data-garage-view="market"] .car-stage { min-width: 0; }
+#screen-garage[data-garage-view="market"] .stage-canvas-wrap {
+  height: clamp(325px,56vh,610px);
+  min-height: 325px;
+  border: 1px solid #343a35;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 43%,#858d86 0,#454c47 35%,#292e2b 72%,#1c201e 100%);
+  box-shadow: 0 16px 36px #1e251e20,inset 0 1px #ffffff32;
+}
+#screen-garage[data-garage-view="market"] .stage-canvas-wrap::before {
+  opacity: .34;
+  background: linear-gradient(180deg,#ffffff18,transparent 36%,#13171435),repeating-linear-gradient(105deg,transparent 0 86px,#fff8 87px,#fff0 88px 170px);
+}
+#screen-garage[data-garage-view="market"] #garage-preview-stage::after { opacity: .56; background: linear-gradient(#c1c9c0,#c1c9c0) right top/22px 1px no-repeat,linear-gradient(#c1c9c0,#c1c9c0) right top/1px 14px no-repeat,linear-gradient(#c1c9c0,#c1c9c0) left bottom/22px 1px no-repeat,linear-gradient(#c1c9c0,#c1c9c0) left bottom/1px 14px no-repeat; }
+#screen-garage[data-garage-view="market"] .apex-stage-tag { color: #f2f4f0; border-left-color: #b4c0ad; background: #222723cc; }
+#screen-garage[data-garage-view="market"] .stage-hint { color: #f0f2ef; border: 1px solid #ffffff24; border-radius: 4px; background: #202521d9; }
+#screen-garage[data-garage-view="market"] .apex-viewbar { border-color: #dce1db; }
+#screen-garage[data-garage-view="market"] .apex-viewbar button { border-color: #d9dfd8; border-radius: 5px; color: #505850; background: #fff; }
+#screen-garage[data-garage-view="market"] .apex-viewbar button:hover,#screen-garage[data-garage-view="market"] .apex-viewbar button[aria-pressed="true"] { border-color: #929e8a; color: #263027; background: #edf1e9; }
+#screen-garage[data-garage-view="market"] .car-info {
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--market-edge);
+  border-radius: 10px;
+  color: var(--market-ink);
+  background: linear-gradient(160deg,#fff,#fafbf9);
+  box-shadow: 0 7px 22px #202b200c;
+}
+#screen-garage[data-garage-view="market"] .car-info .screen-kicker { margin: 0; color: #747e71; font-size: 8px; letter-spacing: .15em; }
+#screen-garage[data-garage-view="market"] .car-info h3 { color: #202521; font-size: clamp(25px,2.25vw,35px); }
+#screen-garage[data-garage-view="market"] .car-class { margin: -5px 0 0; color: #71806a; font-size: 10px; }
+#screen-garage[data-garage-view="market"] .garage-market-status {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #dce4d8;
+  border-radius: 4px;
+  color: #586651;
+  background: #f1f4ee;
+  font-size: 8px;
+  font-weight: 780;
+  letter-spacing: .08em;
+}
+#screen-garage[data-garage-view="market"] .garage-market-status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #78896f; }
+#screen-garage[data-garage-view="market"] .garage-market-status[data-state="locked"] { border-color: #e7e4dc; color: #7a7467; background: #f7f5ef; }
+#screen-garage[data-garage-view="market"] .garage-market-status[data-state="locked"]::before { background: #a69770; }
+#screen-garage[data-garage-view="market"] .car-blurb { margin: 0; color: #6f776f; font-size: 12px; line-height: 1.5; }
+#screen-garage[data-garage-view="market"] .stat-list { padding-top: 11px; border-top: 1px solid #e9ece7; }
+#screen-garage[data-garage-view="market"] .stat > span { color: #7a827a; }
+#screen-garage[data-garage-view="market"] .stat b,#screen-garage[data-garage-view="market"] .stat-major b { color: #272d28; }
+#screen-garage[data-garage-view="market"] .stat-major b small { color: #78866f; }
+#screen-garage[data-garage-view="market"] .stat > i { background: #e9ece7; }
+#screen-garage[data-garage-view="market"] .stat > i::after { background: linear-gradient(90deg,#97a68e,#667660); }
+#screen-garage[data-garage-view="market"] .car-nums { color: #7b837b; }
+#screen-garage[data-garage-view="market"] .car-nums b { color: #343b35; }
+#screen-garage[data-garage-view="market"] .car-actions { gap: 7px; }
+#screen-garage[data-garage-view="market"] .car-actions .btn { border-radius: 6px; }
+#screen-garage[data-garage-view="market"] .car-actions .btn.primary { border-color: #242a25; color: #fff; background: #252b26; }
+#screen-garage[data-garage-view="market"] .car-actions .btn.primary:hover:not(:disabled) { border-color: #596553; background: #414b3e; }
+#screen-garage[data-garage-view="market"] .car-actions .btn.primary:disabled { color: #828980; border-color: #e1e4df; background: #edf0eb; opacity: 1; }
+#screen-garage[data-garage-view="market"] #car-engine-preview { color: #65745d; }
+#screen-garage[data-garage-view="market"] #car-engine-preview:hover { color: #384333; border-color: #e1e5de; background: #f3f5f1; }
+#screen-garage[data-garage-view="market"] .car-career-note { border-color: #e3e7e1; border-radius: 6px; color: #5f685d; background: #f5f7f3; }
+#screen-garage[data-garage-view="market"] .car-career-note small { color: #656e63; }
+#screen-garage[data-garage-view="market"] .garage-unlock-header b { color: #293128; }
+#screen-garage[data-garage-view="market"] .garage-unlock-header span { color: #737c70; }
+#screen-garage[data-garage-view="market"] .garage-market-owned { display: grid; gap: 5px; }
+#screen-garage[data-garage-view="market"] .garage-market-owned span { color: #7c8877; font-size: 8px; font-weight: 760; letter-spacing: .12em; }
+#screen-garage[data-garage-view="market"] .garage-market-owned b { color: #30382e; font-size: 13px; }
+#screen-garage[data-garage-view="market"] #garage-compare { display: none; }
+#screen-garage[data-garage-view="market"] .car-info :focus-visible,#screen-garage[data-garage-view="market"] .car-card:focus-visible,#screen-garage[data-garage-view="market"] .apex-viewbar button:focus-visible { outline: 3px solid #a9b99b; outline-offset: 2px; }
+
+@media (min-width: 811px) and (max-width: 1150px) {
+  #screen-garage[data-garage-view="market"] .apex-garage { grid-template-columns: minmax(190px,.65fr) minmax(0,1.35fr); }
+  #screen-garage[data-garage-view="market"] .car-info { grid-column: 1 / -1; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  #screen-garage[data-garage-view="market"] .car-info > :is(.screen-kicker,#car-name,#car-class,#garage-market-status,.car-blurb,.car-actions,.car-career-note) { grid-column: 1 / -1; }
+  #screen-garage[data-garage-view="market"] #garage-compare { display: none; }
+}
+@media (max-width: 810px) {
+  #screen-garage[data-garage-view="market"] .garage-market-banner { grid-template-columns: 1fr; gap: 14px; margin: 10px auto 12px; }
+  #screen-garage[data-garage-view="market"] .garage-market-account { min-width: 0; width: fit-content; }
+  #screen-garage[data-garage-view="market"] .apex-garage { grid-template-columns: minmax(0,1fr); }
+  #screen-garage[data-garage-view="market"] .car-stage { grid-row: 1; }
+  #screen-garage[data-garage-view="market"] .apex-catalog { grid-row: 2; }
+  #screen-garage[data-garage-view="market"] .car-info { grid-row: 3; }
+  #screen-garage[data-garage-view="market"] .car-list { max-height: none; }
+  #screen-garage[data-garage-view="market"] .car-card { flex: 0 0 178px; min-height: 70px; }
+  #screen-garage[data-garage-view="market"] .stage-canvas-wrap { height: clamp(235px,59vw,390px); min-height: 235px; }
+}
+@media (max-width: 600px) {
+  #screen-garage[data-garage-view="market"] .screen-head { align-items: center; margin-bottom: 8px; padding-bottom: 8px; }
+  #screen-garage[data-garage-view="market"] #garage-tabs { width: 100%; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #screen-garage[data-garage-view="market"] .apex-tabs button { padding-inline: 8px; font-size: 11px; }
+  #screen-garage[data-garage-view="market"] .garage-market-banner { padding: 16px; border-radius: 9px; }
+  #screen-garage[data-garage-view="market"] .garage-market-copy h3 { font-size: 22px; }
+  #screen-garage[data-garage-view="market"] .garage-market-account { gap: 15px; padding: 10px 12px; }
+  #screen-garage[data-garage-view="market"] .car-info { grid-template-columns: 1fr; padding: 15px; }
 }

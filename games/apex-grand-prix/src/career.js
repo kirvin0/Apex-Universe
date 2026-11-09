@@ -4,7 +4,32 @@ import { TrackData, trackById } from './track.js';
 
 /** Versioned, local-first progression data. New content should be added through these registries. */
 export const CAREER_KEY = 'apex-gp-career-v1';
-export const CAREER_VERSION = 5;
+export const CAREER_VERSION = 8;
+
+export const LEAGUES = [
+  { id: 'rookie', name: 'Rookie', title: 'Начальная гоночная школа', ai: 'easy', promotionPoints: 31, promotionPodiums: 2, promotionEvent: 'club-sprint', ratingMultiplier: 1 },
+  { id: 'bronze', name: 'Bronze', title: 'Клубные соревнования', ai: 'normal', promotionPoints: 41, promotionPodiums: 2, promotionEvent: 'apex-cup', ratingMultiplier: 1.1 },
+  { id: 'silver', name: 'Silver', title: 'Серьёзный любительский автоспорт', ai: 'hard', promotionPoints: 42, promotionPodiums: 2, promotionEvent: 'port-cup', ratingMultiplier: 1.2 },
+  { id: 'gold', name: 'Gold', title: 'Профессиональные гонки', ai: 'hard', promotionPoints: 46, promotionPodiums: 2, promotionEvent: 'endurance', ratingMultiplier: 1.3 },
+  { id: 'apex-elite', name: 'APEX Elite', title: 'Высшая лига APEX Grand Prix', ai: 'insane', promotionPoints: 0, promotionPodiums: 0, promotionEvent: '', ratingMultiplier: 1.35 },
+];
+export const CHAMPIONSHIP_POINTS = [16, 12, 10, 8, 6, 4, 3, 2];
+const LEAGUE_IDS = LEAGUES.map((league) => league.id);
+const leagueById = (id) => LEAGUES.find((league) => league.id === id) || LEAGUES[0];
+const leagueIndex = (id) => Math.max(0, LEAGUE_IDS.indexOf(id));
+
+export function createLeagueProgress(unlockedLeague = 'rookie') {
+  const unlocked = LEAGUE_IDS.includes(unlockedLeague) ? unlockedLeague : 'rookie';
+  return {
+    unlockedLeague: unlocked,
+    ratingByLeague: Object.fromEntries(LEAGUE_IDS.map((id) => [id, 0])),
+    championshipPointsByLeague: Object.fromEntries(LEAGUE_IDS.map((id) => [id, 0])),
+    podiumsByLeague: Object.fromEntries(LEAGUE_IDS.map((id) => [id, 0])),
+    bestEventPoints: {},
+    bestEventRatingPoints: {},
+    bestPositionByEvent: {},
+  };
+}
 
 export const CAR_MASTERY_REWARDS = [
   { level: 2, credits: 350, xp: 100, title: 'Пилот машины' },
@@ -14,15 +39,15 @@ export const CAR_MASTERY_REWARDS = [
 
 export const CAR_CATALOG = [
   { id: 'aurora', price: 0, level: 1, starter: true },
-  { id: 'veloce', price: 6500, level: 3 },
-  { id: 'nord', price: 11000, level: 4 },
-  { id: 'kerbside', price: 14500, level: 5 },
-  { id: 'tempest', price: 20000, level: 6 },
-  { id: 'cinder', price: 27000, level: 8 },
-  { id: 'pinnacle', price: 37000, level: 10 },
-  { id: 'volt', price: 48000, level: 11 },
-  { id: 'stratos', price: 62000, level: 13 },
-  { id: 'apex-gt', price: 80000, level: 15 },
+  { id: 'veloce', price: 6500, level: 4 },
+  { id: 'nord', price: 11000, level: 5 },
+  { id: 'kerbside', price: 14500, level: 6 },
+  { id: 'tempest', price: 20000, level: 7 },
+  { id: 'cinder', price: 27000, level: 9 },
+  { id: 'pinnacle', price: 37000, level: 11 },
+  { id: 'volt', price: 48000, level: 12 },
+  { id: 'stratos', price: 62000, level: 14 },
+  { id: 'apex-gt', price: 80000, level: 16 },
 ];
 
 export const UPGRADE_PARTS = [
@@ -72,59 +97,122 @@ export const CAREER_EVENTS = [
   {
     id: 'club-sprint', title: 'Клубный спринт', badge: 'ОТКРЫТЫЙ КЛАСС',
     description: 'Короткая дистанция, три соперника и борьба за чистый круг.',
-    trackId: 'apex-park', mode: 'circuit', laps: 2, opponents: 3, difficulty: 'normal', rewardScale: 0.9, level: 1,
+    leagueId: 'rookie', allowedClasses: ['C'], regulationId: 'club', maxUpgrade: 0, pointsScale: 1, promotionTrial: true,
+    trackId: 'apex-park', mode: 'circuit', laps: 2, opponents: 3, difficulty: 'easy', rewardScale: 0.9, level: 1,
   },
   {
     id: 'apex-cup', title: 'Кубок APEX', badge: 'ОСНОВНАЯ СЕРИЯ',
     description: 'Плотный пелотон. Победа требует точности и темпа.',
-    trackId: 'apex-park', mode: 'circuit', laps: 3, opponents: 5, difficulty: 'hard', rewardScale: 1.2, level: 2,
+    leagueId: 'bronze', allowedClasses: ['C', 'B'], regulationId: 'sport', maxUpgrade: 1, pointsScale: 1, promotionTrial: true,
+    trackId: 'apex-park', mode: 'circuit', laps: 3, opponents: 5, difficulty: 'normal', rewardScale: 1.2, level: 2,
   },
   {
     id: 'endurance', title: 'Гонка на выносливость', badge: 'ЭЛИТНЫЙ ЗАЕЗД',
     description: 'Пять кругов против полного поля на максимальном уровне ИИ.',
-    trackId: 'apex-park', mode: 'circuit', laps: 5, opponents: 7, difficulty: 'insane', rewardScale: 1.55, level: 4,
+    leagueId: 'gold', allowedClasses: ['A', 'S'], regulationId: 'pro', maxUpgrade: 3, pointsScale: 1, promotionTrial: true,
+    trackId: 'apex-park', mode: 'circuit', laps: 5, opponents: 7, difficulty: 'hard', rewardScale: 1.55, level: 4,
   },
   {
     id: 'sierra-climb', title: 'Сьерра-Альта: подъём', badge: 'ГОРНЫЙ ЭТАП',
     description: 'Три круга по узким связкам и высотным шпилькам.',
-    trackId: 'sierra-alta', mode: 'circuit', laps: 3, opponents: 4, difficulty: 'hard', rewardScale: 1.22, level: 2,
+    leagueId: 'bronze', allowedClasses: ['C', 'B'], regulationId: 'sport', maxUpgrade: 1, pointsScale: 1,
+    trackId: 'sierra-alta', mode: 'circuit', laps: 3, opponents: 4, difficulty: 'normal', rewardScale: 1.22, level: 2,
   },
   {
     id: 'port-cup', title: 'Кубок Порт Авроры', badge: 'ПРИБРЕЖНАЯ СЕРИЯ',
     description: 'Длинная прямая заканчивается тесным портовым шиканом.',
+    leagueId: 'silver', allowedClasses: ['B', 'A'], regulationId: 'sport', maxUpgrade: 2, pointsScale: 1, promotionTrial: true,
     trackId: 'port-aurora', mode: 'circuit', laps: 3, opponents: 5, difficulty: 'hard', rewardScale: 1.28, level: 3,
   },
   {
     id: 'drift-invitational', title: 'Кубок контролируемого заноса', badge: 'DRIFT CHALLENGE',
     description: 'Победи соперников и проведи в заносе не меньше 18 секунд.',
-    trackId: 'sierra-alta', mode: 'circuit', laps: 2, opponents: 3, difficulty: 'normal', rewardScale: 1.3, level: 4,
+    leagueId: 'rookie', allowedClasses: ['C'], regulationId: 'free', maxUpgrade: 1, pointsScale: 0.7,
+    trackId: 'sierra-alta', mode: 'circuit', laps: 2, opponents: 3, difficulty: 'easy', rewardScale: 1.3, level: 4,
     driftTargetSeconds: 18,
   },
   {
     id: 'drag-open-night', title: 'Ночная лига: первый старт', badge: 'ДРАГ · ВХОДНОЙ КЛАСС',
     description: 'Тебя заметил механик ночного гаража. Победи в первой дуэли — получишь место в портовой лиге и деньги на следующую машину.',
-    trackId: 'drag-strip', mode: 'drag', laps: 1, opponents: 1, difficulty: 'normal', rewardScale: 1.08, level: 1, rivalCar: 'aurora', firstWinBonus: { credits: 420, xp: 420 },
+    leagueId: 'rookie', allowedClasses: ['C'], regulationId: 'free', maxUpgrade: 0, pointsScale: 0.5,
+    trackId: 'drag-strip', mode: 'drag', laps: 1, opponents: 1, difficulty: 'easy', rewardScale: 1.08, level: 1, rivalCar: 'aurora', firstWinBonus: { credits: 420, xp: 420 },
     distanceM: 402.336,
   },
   {
     id: 'drag-city-cup', title: 'Кубок портовых кварталов', badge: 'ДРАГ · ГОРОДСКАЯ СЕРИЯ',
     description: 'Чемпион порта считает твою победу случайностью. Возьми кубок у его Veloce и докажи, что первая гонка была началом серии.',
-    trackId: 'drag-strip', mode: 'drag', laps: 1, opponents: 1, difficulty: 'hard', rewardScale: 1.38, level: 2, rivalCar: 'veloce', firstWinBonus: { credits: 650, xp: 350 },
+    leagueId: 'bronze', allowedClasses: ['C', 'B'], regulationId: 'free', maxUpgrade: 1, pointsScale: 0.5,
+    trackId: 'drag-strip', mode: 'drag', laps: 1, opponents: 1, difficulty: 'normal', rewardScale: 1.38, level: 2, rivalCar: 'veloce', firstWinBonus: { credits: 650, xp: 350 },
     distanceM: 402.336, requiresWin: 'drag-open-night',
   },
   {
     id: 'drag-sponsor-trial', title: 'Контракт производителя', badge: 'ДРАГ · ЗАВОДСКОЙ ТЕСТ',
     description: 'Производитель зовёт на закрытый тест. Его пилот на Cinder проверит старт, чистоту переключений и скорость на финише.',
+    leagueId: 'silver', allowedClasses: ['B', 'A', 'S'], regulationId: 'free', maxUpgrade: 2, pointsScale: 0.55,
     trackId: 'drag-strip', mode: 'drag', laps: 1, opponents: 1, difficulty: 'hard', rewardScale: 1.68, level: 2, rivalCar: 'cinder', firstWinBonus: { credits: 850, xp: 500 },
     distanceM: 402.336, requiresWin: 'drag-city-cup',
   },
   {
     id: 'drag-apex-final', title: 'Финал APEX Drag League', badge: 'ДРАГ · ФИНАЛЬНЫЙ ЗАЕЗД',
     description: 'Финал лиги: действующий чемпион на Apex GT-R, безумная сложность и главный приз. Победа закрепит твоё имя в таблице четверти мили.',
+    leagueId: 'apex-elite', allowedClasses: ['X'], regulationId: 'free', maxUpgrade: 3, pointsScale: 0.5,
     trackId: 'drag-strip', mode: 'drag', laps: 1, opponents: 1, difficulty: 'insane', rewardScale: 2.05, level: 3, rivalCar: 'apex-gt', firstWinBonus: { credits: 1400, xp: 800 },
+    distanceM: 402.336, requiresWin: 'drag-gold-cup',
+  },
+  {
+    id: 'silver-aurora-cup', title: 'Aurora S1 · заводской кубок', badge: 'SILVER · МОНОКУБОК',
+    description: 'Одинаковые заводские хэтчбеки. Результат решают траектория и стабильность, а не мощность пакетов.',
+    leagueId: 'silver', allowedClasses: ['C'], monocupCar: 'aurora', regulationId: 'pro', maxUpgrade: 0, pointsScale: 1,
+    trackId: 'apex-park', mode: 'circuit', laps: 3, opponents: 7, difficulty: 'hard', rewardScale: 1.35, level: 1,
+  },
+  {
+    id: 'gold-aero-cup', title: 'Aero Track Cup', badge: 'GOLD · AERO TRACK',
+    description: 'Длинный горный этап для подготовленных спортивных машин. Квалификация определяет стартовую решётку.',
+    leagueId: 'gold', allowedClasses: ['A', 'S'], regulationId: 'pro', maxUpgrade: 3, pointsScale: 1,
+    trackId: 'sierra-alta', mode: 'circuit', laps: 5, opponents: 7, difficulty: 'hard', rewardScale: 1.75, level: 1,
+  },
+  {
+    id: 'elite-apex-cup', title: 'APEX Elite Championship', badge: 'APEX ELITE · ФИНАЛЬНАЯ СЕРИЯ',
+    description: 'Полное поле сильнейших пилотов на трассе APEX Park. Темп зависит от решений пилота и фактических возможностей автомобиля.',
+    leagueId: 'apex-elite', allowedClasses: ['S', 'X'], regulationId: 'pro', maxUpgrade: 3, pointsScale: 1,
+    trackId: 'apex-park', mode: 'circuit', laps: 6, opponents: 7, difficulty: 'insane', rewardScale: 2.1, level: 1,
+  },
+  {
+    id: 'elite-aurora-cup', title: 'APEX Elite · Aurora Cup', badge: 'APEX ELITE · МОНОКУБОК',
+    description: 'Заводская Aurora S1 без пакетов. Элита возвращается к базовой машине и соревнуется мастерством.',
+    leagueId: 'apex-elite', allowedClasses: ['C'], monocupCar: 'aurora', regulationId: 'pro', maxUpgrade: 0, pointsScale: 1,
+    trackId: 'port-aurora', mode: 'circuit', laps: 4, opponents: 7, difficulty: 'insane', rewardScale: 1.9, level: 1,
+  },
+  {
+    id: 'drag-gold-cup', title: 'Золотая четверть мили', badge: 'GOLD · КВАЛИФИКАЦИОННЫЙ ФИНАЛ',
+    description: 'Квалификационная дуэль против заводской машины уровня Pinnacle. Стандарты класса и настройка решают исход старта.',
+    leagueId: 'gold', allowedClasses: ['A', 'S', 'X'], regulationId: 'free', maxUpgrade: 3, pointsScale: 0.5,
+    trackId: 'drag-strip', mode: 'drag', laps: 1, opponents: 1, difficulty: 'hard', rewardScale: 1.9, level: 1, rivalCar: 'pinnacle',
     distanceM: 402.336, requiresWin: 'drag-sponsor-trial',
   },
 ];
+
+// Championship access advances in small pilot-level steps alongside league results.
+export const CHAMPIONSHIP_UNLOCK_LEVELS = Object.freeze({
+  'club-sprint': 1,
+  'drift-invitational': 2,
+  'drag-open-night': 3,
+  'apex-cup': 3,
+  'sierra-climb': 4,
+  'drag-city-cup': 5,
+  'port-cup': 5,
+  'drag-sponsor-trial': 6,
+  'silver-aurora-cup': 7,
+  endurance: 7,
+  'gold-aero-cup': 8,
+  'drag-gold-cup': 9,
+  'elite-apex-cup': 9,
+  'elite-aurora-cup': 10,
+  'drag-apex-final': 11,
+});
+for (const event of CAREER_EVENTS) {
+  event.unlockLevel = CHAMPIONSHIP_UNLOCK_LEVELS[event.id] || event.level || 1;
+}
 
 export const DAILY_CONTRACTS = [
   { id: 'finish', title: 'До самого флага', text: 'Завершить любой заезд', credits: 220, xp: 70, condition: () => true },
@@ -213,6 +301,12 @@ const CAREER_MIGRATIONS = {
   }),
   3: (old) => ({...old,version:4}),
   4: (old) => ({...old,version:5,workshop:{}}),
+  5: (old) => ({ ...old, version: 6, leagueProgress: old.leagueProgress || null }),
+  // Start the new league season with a clean career for every browser profile.
+  // Settings are stored separately, so this resets progression without touching preferences.
+  6: () => createCareer(),
+  // Recalculate league scores on the slower scale while preserving the rest of an existing career.
+  7: (old) => ({ ...old, version: 8, leagueProgress: rebalanceLeagueProgress(old.leagueProgress, old.eventStats) }),
 };
 
 function migrateCareer(raw) {
@@ -229,8 +323,37 @@ export function upgradeLevel(profile, carId, partId) {
   return Math.max(0, Math.min(3, Number(profile?.upgrades?.[carId]?.[partId]) || 0));
 }
 
-export function upgradeCost(part, level) {
-  return part.costs[level] ?? 0;
+function clampUpgradeIndex(value) {
+  return Math.max(0, Math.min(1, Number(value) || 0));
+}
+
+function upgradeCostIndex(spec, partId) {
+  const stats = spec.stats || {};
+  const phys = spec.phys || {};
+  const marketPrice = CAR_CATALOG.find((entry) => entry.id === spec.id)?.price || 0;
+  const marketIndex = clampUpgradeIndex(marketPrice / 80000);
+  const powerIndex = clampUpgradeIndex((0.55 * Number(stats.accel || 0) + 0.45 * Number(stats.speed || 0) - 50) / 50);
+  const speedIndex = clampUpgradeIndex((Number(stats.speed || 0) - 50) / 50);
+  const gripIndex = clampUpgradeIndex((Number(stats.grip || 0) - 50) / 50);
+  const brakeIndex = clampUpgradeIndex((Number(stats.brake || 0) - 50) / 50);
+  const massIndex = clampUpgradeIndex((Number(phys.mass || 1) - 0.85) / 0.45);
+  const downforceIndex = clampUpgradeIndex((Number(phys.down || 0) - 0.00005) / 0.00022);
+
+  if (partId === 'engine') return 0.80 * powerIndex + 0.20 * marketIndex;
+  if (partId === 'tyres') return 0.50 * gripIndex + 0.35 * powerIndex + 0.15 * marketIndex;
+  if (partId === 'brakes') return 0.45 * brakeIndex + 0.30 * massIndex + 0.15 * powerIndex + 0.10 * marketIndex;
+  if (partId === 'aero') return 0.40 * speedIndex + 0.40 * downforceIndex + 0.10 * powerIndex + 0.10 * marketIndex;
+  return 0.55 * powerIndex + 0.45 * marketIndex;
+}
+
+/** Higher-performance cars and specialist packages cost more; later levels use the existing stepped base costs. */
+export function upgradeCost(part, level, carId) {
+  const baseCost = Number(part?.costs?.[level]) || 0;
+  if (!baseCost || !carId) return baseCost;
+  const spec = typeof carId === 'string' ? CAR_SPECS.find((car) => car.id === carId) : carId;
+  if (!spec?.stats) return baseCost;
+  const factor = 1 + 0.85 * upgradeCostIndex(spec, part.id);
+  return Math.round((baseCost * factor) / 25) * 25;
 }
 
 export function tuneCarSpec(specOrId, upgrades) {
@@ -266,10 +389,73 @@ export function createCareer() {
     mastery: {},
     dragRecords: {},
     eventStats: {},
+    leagueProgress: createLeagueProgress(),
     daily: { date: '', contractIds: [], claimed: [] },
   };
 }
 
+function initialLegacyLeague(raw) {
+  const wins = Math.max(0, Math.floor(Number(raw?.wins) || 0));
+  const podiums = Math.max(wins, Math.floor(Number(raw?.podiums) || 0));
+  if (wins >= 30 && podiums >= 45) return 'apex-elite';
+  if (wins >= 18 && podiums >= 27) return 'gold';
+  if (wins >= 9 && podiums >= 14) return 'silver';
+  if (wins >= 2 || podiums >= 4) return 'bronze';
+  return 'rookie';
+}
+
+function normalizeLeagueProgress(rawProgress, legacy = {}) {
+  const historyIndex = rawProgress ? 0 : leagueIndex(initialLegacyLeague(legacy));
+  const savedIndex = rawProgress && LEAGUE_IDS.includes(rawProgress.unlockedLeague)
+    ? leagueIndex(rawProgress.unlockedLeague)
+    : 0;
+  const profile = createLeagueProgress(LEAGUE_IDS[Math.max(historyIndex, savedIndex)]);
+  const safeNumber = (value) => Math.max(0, Math.min(1_000_000, Math.floor(Number(value) || 0)));
+  for (const league of LEAGUES) {
+    profile.ratingByLeague[league.id] = safeNumber(rawProgress?.ratingByLeague?.[league.id]);
+    profile.championshipPointsByLeague[league.id] = safeNumber(rawProgress?.championshipPointsByLeague?.[league.id]);
+    profile.podiumsByLeague[league.id] = safeNumber(rawProgress?.podiumsByLeague?.[league.id]);
+  }
+  for (const event of CAREER_EVENTS) {
+    const points = safeNumber(rawProgress?.bestEventPoints?.[event.id]);
+    const ratingPoints = safeNumber(rawProgress?.bestEventRatingPoints?.[event.id]);
+    const bestPosition = safeNumber(rawProgress?.bestPositionByEvent?.[event.id]);
+    if (points) profile.bestEventPoints[event.id] = points;
+    if (ratingPoints) profile.bestEventRatingPoints[event.id] = ratingPoints;
+    if (bestPosition > 0) profile.bestPositionByEvent[event.id] = Math.min(16, bestPosition);
+  }
+  return profile;
+}
+
+function rebalanceLeagueProgress(rawProgress, eventStats = {}) {
+  const progress = createLeagueProgress('rookie');
+  const oldMultipliers = { rookie: 1, bronze: 1.05, silver: 1.1, gold: 1.15, 'apex-elite': 1.2 };
+  for (const event of CAREER_EVENTS) {
+    const position = Math.max(0, Math.floor(Number(rawProgress?.bestPositionByEvent?.[event.id]) || 0));
+    if (!position) continue;
+    const participants = Math.max(2, Math.floor(Number(event.opponents) || 1) + 1);
+    const oldPoints = Math.max(0, Math.floor(Number(rawProgress?.bestEventPoints?.[event.id]) || 0));
+    const oldRating = Math.max(0, Math.floor(Number(rawProgress?.bestEventRatingPoints?.[event.id]) || 0));
+    const oldBaseRating = Math.round(oldPoints * (oldMultipliers[event.leagueId] || 1));
+    const wasClean = oldPoints > 0 && oldRating > oldBaseRating;
+    const award = leaguePointsForPosition(event, Math.min(position, participants), participants, wasClean);
+    progress.bestEventPoints[event.id] = award.points;
+    progress.bestEventRatingPoints[event.id] = award.ratingPoints;
+    progress.bestPositionByEvent[event.id] = Math.min(position, participants);
+    progress.championshipPointsByLeague[event.leagueId] += award.points;
+    progress.ratingByLeague[event.leagueId] += award.ratingPoints;
+    if (position <= 3) progress.podiumsByLeague[event.leagueId]++;
+  }
+  for (let index = 0; index < LEAGUES.length - 1; index++) {
+    const league = LEAGUES[index];
+    const trialWon = (eventStats?.[league.promotionEvent]?.wins || 0) > 0;
+    if (progress.ratingByLeague[league.id] < league.promotionPoints
+      || progress.podiumsByLeague[league.id] < league.promotionPodiums
+      || !trialWon) break;
+    progress.unlockedLeague = LEAGUES[index + 1].id;
+  }
+  return progress;
+}
 export function loadCareer() {
   let raw = null;
   try {
@@ -321,6 +507,7 @@ export function loadCareer() {
       }
     }
   }
+  profile.leagueProgress = normalizeLeagueProgress(raw.leagueProgress, raw);
   if (raw.daily && typeof raw.daily === 'object') {
     profile.daily = {
       date: typeof raw.daily.date === 'string' ? raw.daily.date : '',
@@ -468,6 +655,22 @@ export function recordCareerRace(profile, result) {
     if (isDrag && dragTimeMs && !result.falseStart) stat.bestDragMs = stat.bestDragMs ? Math.min(stat.bestDragMs, dragTimeMs) : dragTimeMs;
   }
 
+  const leagueAward = event?.leagueId ? recordLeagueResult(profile, event, {
+    position,
+    participants: Math.max(1, Math.floor(Number(result.participants) || opponents + 1)),
+    clean,
+    goalMet: eventGoalMet,
+    driftSeconds: Math.max(0, Number(result.driftSeconds) || 0),
+  }) : null;
+  const leagueFeedback = leagueAward || {
+    eventId: '',
+    leagueId: '',
+    eligible: false,
+    reason: 'free-race',
+    pointsAdded: 0,
+    ratingAdded: 0,
+  };
+
   profile.credits += creditsEarned + bonusCredits;
   profile.xp += xpEarned + bonusXp;
   ensureDailyContracts(profile);
@@ -488,8 +691,122 @@ export function recordCareerRace(profile, result) {
     eventId,
     eventGoalMet,
     eventFirstClear,
+    leagueAward,
+    leagueFeedback,
+    leaguePromotion: leagueAward?.promotion || null,
     newDragRecord,
     dragRecordMs: profile.dragRecords?.[carId] || 0,
+  };
+}
+
+export function championshipPointsForPosition(position, participants = 8, scale = 1) {
+  const field = Math.max(1, Math.min(16, Math.floor(Number(participants) || 1)));
+  const place = Math.max(1, Math.min(field, Math.floor(Number(position) || field)));
+  if (field < 2) return 0;
+  const normalizedRank = (place - 1) * (CHAMPIONSHIP_POINTS.length - 1) / (field - 1);
+  const lower = Math.floor(normalizedRank);
+  const upper = Math.min(CHAMPIONSHIP_POINTS.length - 1, lower + 1);
+  const fraction = normalizedRank - lower;
+  const base = CHAMPIONSHIP_POINTS[lower] * (1 - fraction) + CHAMPIONSHIP_POINTS[upper] * fraction;
+  return Math.round(base * Math.max(0, Math.min(1, Number(scale) || 1)));
+}
+
+export function leaguePointsForPosition(event, position, participants = 8, clean = false) {
+  if (!event?.leagueId) return { points: 0, ratingPoints: 0, cleanBonus: 0 };
+  const points = championshipPointsForPosition(position, participants, event.pointsScale);
+  const cleanBonus = points > 0 ? 1 : 0;
+  const ratingBase = Math.round(points * leagueById(event.leagueId).ratingMultiplier);
+  return { points, ratingPoints: ratingBase + (clean ? cleanBonus : 0), cleanBonus };
+}
+function recordLeagueResult(profile, event, result) {
+  const existingProgress = profile.leagueProgress || createLeagueProgress();
+  const previousBestPosition = existingProgress.bestPositionByEvent?.[event.id] || 0;
+  const previousBestRating = existingProgress.bestEventRatingPoints?.[event.id] || 0;
+  if (!result.goalMet) return {
+    eventId: event.id,
+    leagueId: event.leagueId,
+    eligible: true,
+    reason: 'goal-not-met',
+    points: 0,
+    ratingPoints: 0,
+    pointsAdded: 0,
+    ratingAdded: 0,
+    previousBestPosition,
+    previousBestRating,
+    actualDriftSeconds: result.driftSeconds || 0,
+    requiredDriftSeconds: event.driftTargetSeconds || 0,
+    goalMet: false,
+    promotion: null,
+  };
+  profile.leagueProgress ||= createLeagueProgress();
+  const progress = profile.leagueProgress;
+  const league = leagueById(event.leagueId);
+  const award = leaguePointsForPosition(event, result.position, result.participants, result.clean);
+  const points = award.points;
+  const oldPoints = progress.bestEventPoints[event.id] || 0;
+  const ratingPoints = award.ratingPoints;
+  const oldRatingPoints = progress.bestEventRatingPoints[event.id] || 0;
+  const oldBestPosition = progress.bestPositionByEvent[event.id] || 0;
+  const better = points > oldPoints
+    || (points === oldPoints && points > 0 && (!oldBestPosition || result.position < oldBestPosition))
+    || ratingPoints > oldRatingPoints;
+  const reason = !oldBestPosition ? 'first-result' : better ? 'improved-result' : 'best-not-improved';
+  if (better) {
+    progress.bestEventPoints[event.id] = Math.max(points, oldPoints);
+    progress.bestEventRatingPoints[event.id] = Math.max(ratingPoints, oldRatingPoints);
+    progress.bestPositionByEvent[event.id] = oldBestPosition ? Math.min(oldBestPosition, result.position) : result.position;
+    progress.championshipPointsByLeague[event.leagueId] += Math.max(0, points - oldPoints);
+    progress.ratingByLeague[event.leagueId] += Math.max(0, ratingPoints - oldRatingPoints);
+    if (result.position <= 3 && (!oldBestPosition || oldBestPosition > 3)) progress.podiumsByLeague[event.leagueId]++;
+  }
+
+  const current = leagueById(progress.unlockedLeague);
+  const trialWon = current.promotionEvent && (profile.eventStats[current.promotionEvent]?.wins || 0) > 0;
+  let promotion = null;
+  if (current.promotionEvent
+    && progress.ratingByLeague[current.id] >= current.promotionPoints
+    && progress.podiumsByLeague[current.id] >= current.promotionPodiums
+    && trialWon) {
+    const next = LEAGUES[leagueIndex(current.id) + 1];
+    if (next) {
+      progress.unlockedLeague = next.id;
+      promotion = { from: current.id, to: next.id, name: next.name };
+    }
+  }
+  return {
+    eventId: event.id,
+    leagueId: event.leagueId,
+    points,
+    ratingPoints,
+    eligible: true,
+    reason,
+    pointsAdded: better ? Math.max(0, points - oldPoints) : 0,
+    ratingAdded: better ? Math.max(0, ratingPoints - oldRatingPoints) : 0,
+    previousBestPosition: oldBestPosition,
+    previousBestRating: oldRatingPoints,
+    bestPosition: progress.bestPositionByEvent[event.id] || 0,
+    unlockedLeague: progress.unlockedLeague,
+    promotion,
+    goalMet: true,
+  };
+}
+
+export function leaguePromotionProgress(profile, leagueId = profile?.leagueProgress?.unlockedLeague || 'rookie') {
+  const league = leagueById(leagueId);
+  const progress = profile?.leagueProgress || createLeagueProgress();
+  const trialWon = league.promotionEvent && (profile?.eventStats?.[league.promotionEvent]?.wins || 0) > 0;
+  return {
+    league,
+    points: progress.ratingByLeague[league.id] || 0,
+    remainingPoints: league.promotionPoints ? Math.max(0, league.promotionPoints - (progress.ratingByLeague[league.id] || 0)) : 0,
+    championshipPoints: progress.championshipPointsByLeague[league.id] || 0,
+    podiums: progress.podiumsByLeague[league.id] || 0,
+    remainingPodiums: league.promotionPodiums ? Math.max(0, league.promotionPodiums - (progress.podiumsByLeague[league.id] || 0)) : 0,
+    trialWon: !!trialWon,
+    ready: league.id !== 'apex-elite'
+      && (progress.ratingByLeague[league.id] || 0) >= league.promotionPoints
+      && (progress.podiumsByLeague[league.id] || 0) >= league.promotionPodiums
+      && !!trialWon,
   };
 }
 

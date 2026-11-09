@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f1f2f0">
+<meta name="theme-color" content="#f2f2f2">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -142,6 +142,8 @@
         <div id="prep-prize" class="prep-prize" aria-live="polite"></div>
         <details class="reward-detail"><summary>Награды по всем местам</summary><div class="prep-reward-table-wrap"><table class="prep-reward-table"><thead><tr><th>Место</th><th>Кредиты</th><th>Опыт</th></tr></thead><tbody id="prep-reward-rows"></tbody></table></div></details>
         <details class="reward-extra"><summary>Бонусы и условия начисления</summary><div id="prep-reward-bonuses" class="prep-reward-bonuses"></div></details>
+        <section id="prep-league-awards" class="prep-league-awards" hidden><p class="screen-kicker">СПОРТИВНЫЙ РЕЙТИНГ</p><h4>Рейтинг за этап</h4><div id="prep-league-summary" class="prep-league-summary"></div><details class="reward-detail"><summary>Очки и рейтинг по местам</summary><div class="prep-reward-table-wrap"><table class="prep-reward-table" aria-label="Очки этапа и рейтинг лиги"><thead><tr><th>Место</th><th>Очки этапа</th><th>Рейтинг за место</th><th>Рейтинг с чистым финишем</th></tr></thead><tbody id="prep-league-reward-rows"></tbody></table></div></details><p id="prep-league-note" class="prep-league-note"></p></section>
+        <div id="prep-league-free-note" class="prep-league-free-note" role="note" hidden></div>
       </section>
     </aside>
   </div>
@@ -153,12 +155,16 @@
     <div><p class="screen-kicker">ПРОГРЕСС ПИЛОТА</p><h2>Карьера</h2><p class="screen-desc">Соревнуйся, выполняй контракты и собирай собственную команду.</p></div>
     <button class="btn ghost" data-action="back">← Назад</button>
   </header>
-  <nav class="apex-tabs" id="career-tabs" aria-label="Разделы карьеры"><button data-action="career-tab" data-view="events" aria-pressed="true">Соревнования</button><button data-action="career-tab" data-view="contracts" aria-pressed="false">Контракты</button><button data-action="career-tab" data-view="profile" aria-pressed="false">Профиль</button></nav>
+  <nav class="apex-tabs" id="career-tabs" aria-label="Разделы карьеры"><button data-action="career-tab" data-view="leagues" aria-pressed="true">Лиги</button><button data-action="career-tab" data-view="events" aria-pressed="false">Чемпионаты</button><button data-action="career-tab" data-view="contracts" aria-pressed="false">Контракты</button><button data-action="career-tab" data-view="profile" aria-pressed="false">Профиль</button></nav>
   <section id="career-overview" class="career-overview"></section>
   <div id="career-records" class="apex-records" hidden></div>
   <div class="career-columns">
+    <section class="career-panel" id="career-league-panel">
+      <header class="career-panel-head"><div><p>СПОРТИВНЫЙ ПУТЬ</p><h3>Пять лиг APEX</h3></div><span>КВАЛИФИКАЦИЯ · МАСТЕРСТВО · ДОПУСК</span></header>
+      <div id="career-leagues" class="career-league-list"></div>
+    </section>
     <section class="career-panel" id="career-event-panel">
-      <header class="career-panel-head"><div><p>СЕРИИ APEX</p><h3>Выбери вызов</h3></div><span>НАГРАДЫ ЗА РЕЗУЛЬТАТ</span></header>
+      <header class="career-panel-head"><div><p id="career-event-kicker">СЕРИИ APEX</p><h3 id="career-event-heading">Выбери вызов</h3></div><span>РЕГЛАМЕНТ · ОЧКИ · НАГРАДЫ</span></header>
       <div id="career-events" class="career-event-list"></div>
     </section>
     <section class="career-panel" id="career-contract-panel" hidden>
@@ -172,7 +178,7 @@
 <!-- ================= GARAGE ================= -->
 <div id="screen-garage" class="screen panel-screen hidden">
   <header class="screen-head">
-    <div><p class="screen-kicker">АВТОМОБИЛИ</p><h2>Гараж</h2></div>
+    <div><p class="screen-kicker" id="garage-kicker">АВТОМОБИЛИ</p><h2 id="garage-title">Гараж</h2><p class="screen-desc" id="garage-description">Твоя коллекция и подготовка к следующему заезду.</p></div>
     <button class="btn ghost" data-action="back">← Назад</button>
   </header>
   <nav class="apex-tabs" id="garage-tabs" aria-label="Разделы гаража">
@@ -180,6 +186,18 @@
     <button data-action="garage-tab" data-view="market" aria-pressed="false">Автосалон</button>
     <button data-action="garage-tab" data-view="parts" aria-pressed="false">Улучшения</button>
   </nav>
+  <section class="garage-market-banner" id="garage-market-banner" aria-label="Автосалон APEX" hidden>
+    <div class="garage-market-copy">
+      <p class="screen-kicker"><i aria-hidden="true"></i> APEX FACTORY SELECT <span>·</span> <b id="garage-market-count">10 АВТОМОБИЛЕЙ</b></p>
+      <h3>Выберите свой следующий болид</h3>
+      <p>Осмотрите каждую модель, сравните характер и характеристики. Доступность покупки зависит от вашего ранга и баланса.</p>
+    </div>
+    <div class="garage-market-account" aria-label="Профиль пилота">
+      <div><span>НА СЧЁТУ</span><b id="garage-market-credits">0 CR</b></div>
+      <i aria-hidden="true"></i>
+      <div><span>РАНГ ПИЛОТА</span><b id="garage-market-level">УР. 1</b></div>
+    </div>
+  </section>
   <div class="garage-grid apex-garage">
     <aside class="apex-catalog">
       <div class="apex-rail-head"><p class="screen-kicker">КАТАЛОГ</p><b id="garage-count"></b><button class="browse-market" data-action="garage-tab" data-view="market">Открыть автосалон →</button></div>
@@ -197,7 +215,7 @@
     <section class="car-stage">
       <div class="stage-canvas-wrap" id="garage-preview-stage">
         <div class="vehicle-identity"><p id="car-class" class="car-class"></p><h3 id="car-name">—</h3></div>
-        <div class="stage-hint">Перетащите для поворота</div>
+        <div class="stage-hint" id="garage-stage-hint">Перетащите для поворота</div>
       </div>
       <div class="apex-viewbar" aria-label="Ракурс автомобиля">
         <button data-action="preview-view" data-view="front">Спереди</button><button data-action="preview-view" data-view="rear">Сзади</button><button data-action="preview-view" data-view="side">Сбоку</button><button data-action="preview-view" data-view="top">Сверху</button><button data-action="preview-view" data-view="cockpit">Салон</button>
@@ -206,8 +224,10 @@
       <div id="upgrade-panel" class="upgrade-panel" hidden></div>
     </section>
     <section class="car-info">
-      <h3 class="spec-title">Паспорт машины</h3>
+      <h3 class="spec-title" id="garage-info-kicker">Паспорт машины</h3>
+      <p class="garage-market-status" id="garage-market-status" hidden></p>
       <p class="car-blurb" id="car-blurb">—</p>
+      <div id="garage-entry-status" class="garage-entry-status" hidden></div>
       <div class="car-actions">
         <button class="btn primary" id="car-primary-action" data-action="select-car">Выбрать</button>
         <button class="btn primary" data-action="race-now">На старт</button>
@@ -310,7 +330,7 @@
         <h2 id="results-title">Финиш</h2><p id="result-context"></p>
         <div id="results-summary" class="results-summary"></div>
       </div>
-      <div id="results-career" class="results-career hidden"></div>
+      <div id="results-career" class="results-career hidden" aria-live="polite"></div>
     </div>
     <div class="results-table-wrap">
       <table class="results-table">

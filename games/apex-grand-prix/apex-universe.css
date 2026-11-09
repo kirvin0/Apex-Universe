@@ -886,3 +886,31 @@ table tr:nth-child(even) td { background: #fafbf9; }
 .panel-screen:not(#screen-garage) .screen-head .screen-desc { color:#d0dbe2; }
 .panel-screen:not(#screen-garage) .screen-head .btn { background:#34414b; border-color:#5c6c78; color:white; }
 @media(max-width:600px){ #screen-garage .apex-viewbar { align-items:center; } }
+
+
+
+/* Clear car-specific upgrade pricing */
+#screen-garage .upgrade-price-note {
+  grid-column: 1 / -1;
+  margin: 0 0 2px;
+  color: #59635a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#screen-garage .upgrade-price-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid #dce1d9;
+  border-radius: 6px;
+  color: #5b635b;
+  background: #f4f5f1;
+  font-size: 11px;
+}
+#screen-garage .upgrade-price-line b {
+  color: #252a26;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
