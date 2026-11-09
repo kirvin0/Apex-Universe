@@ -53,6 +53,20 @@ export function prepareStaticInstances(root, cellSize = 64) {
     mesh.frustumCulled = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     if (first.instanceColor) { mesh.setColorAt(0, color);mesh.instanceColor.setUsage(THREE.DynamicDrawUsage); }
+    let distantMesh=null;
+    if (first.geometry.userData.makeDistant) {
+      distantMesh=new THREE.InstancedMesh(first.geometry.userData.makeDistant(),first.material,capacity);
+      distantMesh.receiveShadow=mesh.receiveShadow;
+      distantMesh.layers.mask=mesh.layers.mask;
+      distantMesh.renderOrder=mesh.renderOrder;
+      distantMesh.frustumCulled=false;
+      distantMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if(first.instanceColor){distantMesh.setColorAt(0,color);distantMesh.instanceColor.setUsage(THREE.DynamicDrawUsage);}
+      distantMesh.name='distant-tree-crowns';
+      distantMesh.count=0;
+      distantMesh.visible=false;
+      root.add(distantMesh);
+    }
     let shadowMesh = null;
     if (first.castShadow) {
       const material = first.material.clone();material.colorWrite = false;material.depthWrite = false;
@@ -63,7 +77,7 @@ export function prepareStaticInstances(root, cellSize = 64) {
       shadowMesh.onBeforeRender = skipColour;shadowMesh.onAfterRender = restoreRange;
       root.add(shadowMesh);
     }
-    const group = { originals: sources.map(source => ({ source, parent: source.parent })), mesh, shadowMesh, cells,
+    const group = { originals: sources.map(source => ({ source, parent: source.parent })), mesh, shadowMesh, distantMesh, cells,
       initialized: false, shadowInitialized: false };
     for (const original of group.originals) original.parent.remove(original.source);
     root.add(mesh);replacements.push(group);copyVisibleCells(group);
@@ -73,10 +87,10 @@ export function prepareStaticInstances(root, cellSize = 64) {
     projection: new THREE.Matrix4(), sphere: new THREE.Sphere() };
 }
 
-function copyVisibleCells(group, shadow = false) {
-  const mesh = shadow ? group.shadowMesh : group.mesh;
+function copyVisibleCells(group, shadow = false, distant = false) {
+  const mesh = shadow ? group.shadowMesh : distant ? group.distantMesh : group.mesh;
   let offset = 0;
-  for (const cell of group.cells) if (shadow ? cell.shadowVisible : cell.visible) {
+  for (const cell of group.cells) if (shadow ? cell.shadowVisible : cell.visible && !!cell.distant === distant) {
     mesh.instanceMatrix.array.set(cell.matrices, offset * 16);
     if (cell.colors && mesh.instanceColor) mesh.instanceColor.array.set(cell.colors, offset * 3);
     offset += cell.count;
@@ -105,10 +119,16 @@ export function updateStaticInstances(root, camera, sun) {
     for (const cell of group.cells) {
       const visible = data.view.intersectsSphere(cell.worldSphere);
       const shadowVisible = !!shadow && shadow.intersectsSphere(cell.worldSphere);
+      if (visible && group.distantMesh) {
+        // Test the nearest edge of a cell. Separate thresholds keep detail stable near a boundary.
+        const range=(cell.distant ? 112 : 138)+cell.worldSphere.radius;
+        const distant=cell.worldSphere.center.distanceToSquared(camera.position)>range*range;
+        if (!!cell.distant!==distant) {cell.distant=distant;changed=true;}
+      }
       if (cell.visible !== visible) { cell.visible = visible;changed = true; }
       if (cell.shadowVisible !== shadowVisible) { cell.shadowVisible = shadowVisible;shadowChanged = true; }
     }
-    if (changed) copyVisibleCells(group);
+    if (changed) {copyVisibleCells(group);if(group.distantMesh)copyVisibleCells(group,false,true);}
     if (group.shadowMesh && shadowChanged) copyVisibleCells(group, true);
   }
 }
@@ -118,6 +138,7 @@ export function setStaticInstancesEnabled(root, enabled) {
   if (!data) return;
   data.enabled = enabled;
   for (const group of data.replacements) {
+    if(group.distantMesh) group.distantMesh.visible=false;
     group.mesh.visible = enabled;group.initialized = false;
     if (group.shadowMesh) { group.shadowMesh.visible = enabled;group.shadowInitialized = false; }
     for (const original of group.originals) {

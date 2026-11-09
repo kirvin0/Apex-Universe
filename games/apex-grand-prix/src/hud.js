@@ -97,12 +97,28 @@ export class Hud {
     this.toastQueue = [];
     this.standingRows = 0;
     this.prevSpeed = 0;
-    this.el.menuToggle?.addEventListener('click', () => this.setMenuOpen(this.el.menu.hidden));
+    this.el.menuToggle?.addEventListener('click', () => {
+      this.setMenuOpen(this.el.menu.hidden);
+      if(!this.el.menu.hidden)this.el.menu.querySelector('button:not([hidden])')?.focus({preventScroll:true});
+    });
+    this.el.menu?.addEventListener('keydown',event=>{
+      const items=[...this.el.menu.querySelectorAll('button:not([hidden]):not(:disabled)')];
+      const index=items.indexOf(event.target);
+      if(index<0 || !['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+      event.preventDefault();
+      const next=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
+      items[next].focus({preventScroll:true});
+    });
     this.el.root?.addEventListener('click', event => {
       const button = event.target.closest('[data-race-action]');
       if (!button) return;
+      const fromMenu=this.el.menu?.contains(button);
       this.setMenuOpen(false);
       onAction(button.dataset.raceAction);
+      if(fromMenu && !this.el.root.classList.contains('hidden')){
+        const target=button.dataset.raceAction==='standings'?this.el.standings?.querySelector('button'):this.el.menuToggle;
+        target?.focus({preventScroll:true});
+      }else if(this.el.standings?.contains(button))this.el.menuToggle?.focus({preventScroll:true});
     });
     document.addEventListener('pointerdown', event => {
       if (!event.target.closest('.race-actions')) this.setMenuOpen(false);

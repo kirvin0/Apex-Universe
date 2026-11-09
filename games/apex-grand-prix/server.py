@@ -831,7 +831,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if path.endswith("/") and path != "/":
             return False                         # never expose directory listings
         return (
-            path in ("/", "/index.html", "/styles.css", "/ui.css", "/ui-refresh.css", "/interface.css", "/qr.png", "/qr.json")
+            path in ("/", "/index.html", "/styles.css", "/ui.css", "/ui-refresh.css", "/interface.css", "/race-weekend.css", "/workshop.css", "/apex-ui.css", "/factory-studio.css", "/arcade-visual.css", "/apex-universe.css", "/qr.png", "/qr.json")
             or path.startswith(("/src/", "/vendor/", "/assets/"))
         )
 

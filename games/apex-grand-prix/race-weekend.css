@@ -1,0 +1,384 @@
+@import url("styles.css") layer(layout);
+@import url("ui.css") layer(layout);
+@import url("ui-refresh.css") layer(layout);
+@import url("interface.css") layer(layout);
+@import url("workshop.css") layer(layout);
+@import url("apex-ui.css") layer(layout);
+@import url("factory-studio.css") layer(layout);
+@import url("arcade-visual.css") layer(layout);
+@import url("apex-universe.css") layer(layout);
+
+
+:root{
+ color-scheme:light;--paper:#f1f2f3;--sheet:#fff;--stone:#e8eaed;--line:#d6dbe0;
+ --ink:#161d25;--secondary:#58636f;--team:#bb2838;--team-hover:#97202d;--tint:#f9e9ec;
+ --timing:#1b232c;--gold:#896e37;--negative:#b02435;--type:"Segoe UI Variable","Segoe UI",Arial,sans-serif;
+ font-family:var(--type);color:var(--ink);background:var(--paper);
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--type)}
+button,input,select,textarea,summary{font-family:var(--type)}
+button{cursor:pointer;touch-action:manipulation}
+button,input,select{color-scheme:light}
+:where(button,summary){transition:background .16s ease,border-color .16s ease,color .16s ease}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #4288b6;outline-offset:3px}
+input[type=range],input[type=checkbox]{accent-color:var(--team)}
+[hidden]{display:none!important}
+@keyframes enter-screen{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+
+
+:root{--good:#28644e;--bg:var(--paper);--text:var(--ink);--muted:var(--secondary);--accent:var(--team);--panel:var(--sheet);--panel-solid:var(--sheet);--font:var(--type);--apex-text:var(--ink);--apex-surface:var(--sheet);--apex-raised:var(--stone);--apex-soft:var(--stone);--apex-lime:var(--team);--studio-display:var(--type);--apex-bg:var(--paper);--apex-paper:var(--sheet);--apex-ink:var(--ink);--apex-muted:var(--secondary);--apex-edge:var(--line);--apex-accent:var(--team);--apex-frame:min(1440px,100%);--apex-chrome:76px;--apex-gutter:clamp(18px,4vw,72px)}
+#apex-chrome:not([hidden]){height:var(--apex-chrome);padding:0 var(--apex-gutter);background:#ffffffed;border-bottom:1px solid var(--line);backdrop-filter:blur(16px);box-shadow:none}
+#apex-chrome .apex-game-logo{filter:none}
+#apex-nav button{font:650 14px/1 var(--type);color:var(--secondary);border-radius:0;min-width:84px}
+#apex-nav button:hover{background:#f1f3f5;color:var(--ink)}
+#apex-nav button[aria-current=page]{background:transparent;color:var(--ink)}
+#apex-nav button[aria-current=page]::after{height:3px;background:var(--team);inset:auto 20px 0}
+.apex-wallet{border:0;border-radius:0;background:none;gap:12px;color:var(--ink)}
+.apex-wallet span{border-color:var(--line);background:#f1f3f5;color:var(--secondary)}
+.btn,.apex-tabs button,.prep-steps button,.apex-viewbar button,.ws-toolbar button,.setting .seg button{font:650 14px/1.3 var(--type);min-height:44px;padding:11px 17px;color:var(--ink);background:var(--sheet);border:1px solid var(--line);border-radius:6px;clip-path:none;box-shadow:none}
+.btn.primary,.btn.primary:hover:not(:disabled){color:white;background:var(--team);border-color:var(--team)}
+.btn.primary:hover:not(:disabled){background:var(--team-hover)}
+.btn.ghost{color:var(--ink);background:white;border-color:var(--line)}
+.btn:not(.primary):hover:not(:disabled),.apex-viewbar button:hover{background:#e9edf0;transform:none}
+.btn:disabled,button:disabled{opacity:.48;cursor:default}
+.btn.apex-danger{color:var(--negative);background:#fff4f5;border-color:#e5b8bf}
+.screen:not(.modal):is(.panel-screen,.home-screen){background:var(--paper);color:var(--ink)}
+.panel-screen:not(.hidden){padding:clamp(18px,3vh,32px) var(--apex-gutter) 100px}
+.screen-head,#screen-garage .screen-head{padding:0 0 20px;margin:0 auto 20px;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:0}
+.screen-head h2,#screen-garage .screen-head h2{font:720 clamp(28px,3vw,44px)/1.08 var(--type);letter-spacing:-.045em;color:var(--ink);margin:5px 0 0;text-shadow:none}
+.screen-head .screen-desc{font:400 14px/1.5 var(--type);color:var(--secondary);max-width:70ch}
+.screen-kicker,.screen .screen-kicker{color:var(--secondary);font:650 11px/1.45 var(--type);letter-spacing:.09em}
+.screen-kicker::before,.screen-head::before{content:none}
+.apex-tabs{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0 0 8px;gap:6px}
+.apex-tabs button{color:var(--secondary);background:none;border:0}
+.apex-tabs button[aria-pressed=true]{color:white;background:var(--timing);box-shadow:none}
+/* One continuous studio, with the selected car and the next race visible together. */
+#screen-menu:not(.hidden){inset:var(--apex-chrome) 0 var(--apex-bottom);height:auto;min-height:0;padding:0;overflow:auto;background:#d9dde0}
+.driver-home{position:relative;isolation:isolate;min-height:calc(100dvh - var(--apex-chrome) - var(--apex-bottom));display:grid;grid-template-columns:minmax(280px,.85fr) minmax(0,1.3fr);grid-template-rows:minmax(160px,1fr) auto auto auto;gap:16px 24px;padding:clamp(24px,4vh,48px) var(--apex-gutter) 12px;max-width:none;margin:0}
+#screen-menu #home-preview-stage.home-studio{position:absolute;inset:0;width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#d6dadd;overflow:hidden;z-index:-2}
+#home-preview-stage.home-studio::before,#home-preview-stage.home-studio::after{content:none}
+.home-studio canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+.driver-home::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#171d26f7 0%,#28313ac4 14%,#28313a00 39%),linear-gradient(90deg,#e8ebedee 0%,#e8ebedb5 25%,#e8ebed00 58%);pointer-events:none}
+.home-title{align-self:start;max-width:600px;grid-column:1;padding-top:12px}
+.home-overline{font:650 11px/1.5 var(--type);letter-spacing:.15em;text-transform:uppercase;margin:0 0 10px;color:#4b5864}
+#screen-menu #home-heading{margin:0 0 14px;font:750 clamp(42px,5vw,80px)/.98 var(--type);letter-spacing:-.065em;color:#141d27;text-shadow:none}
+.home-garage,.home-edit{background:none;border:0;padding:7px 0;font:650 13px/1.3 var(--type);color:#3e4b58;text-align:left}
+.home-garage span{margin-left:22px}
+.home-launch{grid-column:1;align-self:end;width:100%;max-width:385px;padding:18px 22px;border-left:3px solid var(--team);background:#ffffffef;border-radius:0 8px 8px 0;box-shadow:0 4px 18px #24313a0b;margin-bottom:10px}
+.home-launch .home-overline{margin:0 0 4px}
+.home-launch h2{font:730 clamp(25px,2.2vw,36px)/1.1 var(--type);letter-spacing:-.04em;margin:0;color:var(--ink)}
+.home-launch-spec{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--secondary);margin:8px 0 0}
+.home-launch-settings{font-size:13px;color:var(--secondary);margin:4px 0 12px}
+.home-launch-actions{display:grid;gap:3px}
+.home-launch-actions .btn{display:flex;justify-content:space-between;align-items:center;min-height:50px;font-size:16px}
+.home-edit{color:#425261;text-align:center;font-weight:500}
+.home-modes{grid-column:1/-1;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-self:end}
+.mode-tile{position:relative;display:flex;flex-direction:column;justify-content:end;align-items:start;min-height:120px;text-align:left;overflow:hidden;border:1px solid #ffffff3b;border-radius:6px;padding:15px 20px;background-position:center;background-size:cover;color:white}
+.mode-tile::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#121c29e8,#121c2980);transition:background .18s}
+.mode-tile>*{position:relative;z-index:1}
+.mode-tile span{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:#cdd4dd;margin-bottom:5px}
+.mode-tile strong{font:680 clamp(17px,1.7vw,24px)/1.15 var(--type);letter-spacing:-.02em}
+.mode-tile small{font-size:12px;color:#dde1e7;margin-top:5px}
+.mode-tile b{position:absolute;top:15px;right:19px;font-weight:400}
+.mode-tile:hover{border-color:white}
+.mode-career{background-image:url(assets/venues/apex-park.webp)}
+.mode-drag{background-image:url(assets/venues/drag-strip.webp)}
+.mode-practice{background-image:url(assets/venues/sierra-alta.webp)}
+.driver-footer{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;min-height:28px;color:#c1c9d2;font-size:11px}
+.driver-footer button{border:0;background:none;color:#e8edf3;font-size:12px}
+.driver-footer kbd{color:#aebbc9;margin-left:10px}
+/* Race preparation: choices first, photo and reward second, start always accessible. */
+#screen-tracks .prep-steps{width:var(--apex-frame);margin:0 auto 20px;gap:0;display:flex;background:none;border:0}
+#screen-tracks .prep-steps button{border:0;border-bottom:2px solid var(--line);border-radius:0;background:none;color:var(--secondary);padding:8px 20px}
+#screen-tracks .prep-steps button[aria-current=step]{border-color:var(--team);background:none;color:var(--team)}
+#screen-tracks .track-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;max-width:var(--apex-frame);width:100%;margin:auto}
+.track-picker .track-card{border:1px solid var(--line);border-radius:8px;box-shadow:none;overflow:hidden;background:#fff;text-align:left}
+.track-picker .track-card.selected{border-color:var(--team);outline:2px solid var(--team);outline-offset:-2px;box-shadow:none}
+.track-card .track-card-preview{height:clamp(150px,22vh,235px);background-image:linear-gradient(#111e3290,#111e3233),var(--course-photo);background-size:cover;background-position:center}
+.track-card-preview::before{content:none}
+.track-card-preview .venue-number{display:none}
+.track-card-preview :is(span,i){font:600 11px var(--type);color:white}
+.track-card-preview .track-preview-line{stroke:white;stroke-width:3}
+.track-card-preview .track-preview-shadow{stroke:#0008;stroke-width:7}
+.track-card-copy{padding:20px}
+.track-card-copy>b{font:720 25px/1.1 var(--type);letter-spacing:-.045em;color:var(--ink)}
+.track-card-copy>strong{display:block;margin-top:10px;color:var(--team);font:650 12px var(--type)}
+.track-card-copy>p{font:400 14px/1.55 var(--type);color:var(--secondary)}
+.track-card-copy>small{color:#637180}
+#screen-tracks .race-preparation{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(290px,.78fr);gap:24px;width:var(--apex-frame);margin:auto;align-items:start}
+#screen-tracks .prep-conditions{border:1px solid var(--line);border-radius:8px;background:white;box-shadow:none;padding:22px 26px}
+.prep-controls-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.prep-controls-head h3{margin:0;font:700 19px var(--type);color:var(--ink)}
+.prep-controls-head span{font-size:12px;color:var(--secondary)}
+#prep-controls .prep-control{border:0;padding:15px 0 12px;background:none;box-shadow:none}
+#prep-controls .prep-control>b{display:block;font:650 15px/1.3 var(--type);color:var(--ink);margin-bottom:9px}
+#prep-controls .seg{display:flex;gap:6px;flex-wrap:wrap}
+#prep-controls .seg button{flex:1 1 42px;min-height:44px;padding:10px;color:#344250;background:#f1f3f5;border:1px solid #dce1e5;border-radius:5px;font:600 14px var(--type);box-shadow:none}
+#prep-controls .seg button:hover:not(:disabled){background:#e4e9ee;border-color:#99a6b4}
+#prep-controls .seg button.on,#prep-controls .seg button.on:hover:not(:disabled){background:#222f3c;border-color:#222f3c;color:white;box-shadow:inset 0 -3px var(--team)}
+#prep-controls .seg button:disabled{opacity:.62}
+#prep-controls .prep-control>small{display:block;margin-top:7px;font-size:12px;line-height:1.5;color:#687582}
+.prep-advanced{border-top:1px solid var(--line);margin:12px 0 0;padding-top:8px}
+.prep-advanced summary,.reward-detail summary{cursor:pointer;min-height:36px;padding:8px 0;color:#43515f;font:600 13px var(--type)}
+.prep-summary{display:grid;gap:12px;min-width:0}
+#screen-tracks .prep-venue{position:relative;isolation:isolate;background:linear-gradient(0deg,#172230df,#17223000),var(--venue-photo);background-size:cover;background-position:center;border:0;border-radius:8px;padding:clamp(18px,2vw,30px);min-height:164px;display:flex;flex-direction:column;justify-content:end}
+#screen-tracks .prep-venue :is(span,p,small){color:#e0e7ef;font:500 13px/1.5 var(--type)}
+#screen-tracks .prep-venue>span{text-transform:uppercase;font-size:10px;letter-spacing:.13em}
+#screen-tracks .prep-venue h3{color:white;font:730 30px/1.05 var(--type);letter-spacing:-.04em;margin:8px 0 4px}
+#screen-tracks .prep-venue p{margin:0}
+#screen-tracks .prep-rewards{border:1px solid var(--line);background:white;padding:20px 24px;border-radius:8px;box-shadow:none}
+.reward-heading>span{font:650 12px var(--type);color:var(--secondary)}
+#prep-reward-factors{margin:4px 0;font-size:12px;color:#657280}
+.prep-prize{display:flex;align-items:baseline;gap:15px;padding:10px 0 14px;font-variant-numeric:tabular-nums}
+.prep-prize strong{font:750 clamp(27px,2.7vw,39px)/1 var(--type);letter-spacing:-.04em;color:var(--ink)}
+.prep-prize span{font-weight:650;color:var(--team);font-size:14px}
+.reward-detail{border-top:1px solid var(--line);margin:0}
+#screen-tracks .prep-reward-table{background:#fff;color:var(--ink);font-variant-numeric:tabular-nums}
+.prep-reward-table :is(th,td){padding:8px;color:var(--ink);border-color:var(--line);background:none;font-size:12px}
+.prep-reward-table tbody tr:first-child td{background:#f5f6f8;color:var(--ink)}
+.prep-reward-bonuses{color:var(--secondary);font-size:12px;line-height:1.5}
+.prep-reward-bonuses :is(b,span,small,p){color:var(--secondary);font-size:12px}
+#screen-tracks .track-picker-footer{position:sticky;bottom:0;z-index:12;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:12px 18px;margin:20px auto 0;width:var(--apex-frame);border:1px solid var(--line);border-radius:8px;background:#fff;box-shadow:0 -6px 24px #1e2c3710}
+#track-picker-confirm{min-width:180px;min-height:48px}
+#track-picker-name{font-size:16px;color:var(--ink)}
+#track-picker-summary{font-size:12px;color:var(--secondary);margin:3px 0 0}
+.panel-screen:not(.hidden){height:auto;min-height:0}
+/* Shared screens */
+:is(.career-panel,.career-stat-card,.career-rank-card,.career-contract,.career-event,.car-info,.apex-catalog,.setting-group,.keys-card,.ws-content,.ws-side,.apex-records,.competition-grid article){background:white;border:1px solid var(--line);border-radius:8px;color:var(--ink);box-shadow:none}
+.career-panel-head p,.car-class{color:var(--secondary)}
+.career-panel-head h3,.career-event-copy b,.career-panel h3{color:var(--ink)}
+.career-panel-head span{color:var(--secondary)}
+.career-event-copy em{color:var(--team)}
+.career-event-copy small{font-size:13px;color:var(--secondary)}
+#screen-career .career-event.locked{opacity:1;background:#f1f3f5}
+.career-rank-card{background:#edf0f3}
+.career-xp-track{background:#d9dfe5}
+.career-xp-track i,.mastery-track i{background:var(--team)}
+#screen-garage{--apex-frame:min(1440px,100%);--apex-ink:var(--ink);--apex-muted:var(--secondary);--apex-edge:var(--line)}
+#screen-garage .apex-garage{grid-template-columns:minmax(0,1fr) minmax(290px,.36fr);width:var(--apex-frame);margin:auto}
+#screen-garage :is(.car-info,.apex-catalog,.apex-viewbar){background:white;border-color:var(--line);color:var(--ink)}
+#screen-garage .stage-canvas-wrap{border:1px solid var(--line);border-radius:8px 8px 0 0;background:#d9dde0}
+#garage-preview-stage::after{background:linear-gradient(#e7eaed80,transparent 25%)}
+#screen-garage .vehicle-identity #car-name{color:var(--ink);text-shadow:none;font:730 42px/1.05 var(--type)}
+#screen-garage .vehicle-identity #car-class{color:#435160}
+#screen-garage .car-info h3{color:var(--ink);font:720 24px var(--type)}
+#screen-garage .car-info .car-blurb{color:var(--secondary);font-size:14px}
+#screen-garage .car-info .car-actions .btn{background:white;color:var(--ink);border:1px solid var(--line)}
+#screen-garage .car-info .car-actions .btn.primary{background:var(--team);color:white;border-color:var(--team)}
+#screen-garage .stat :is(span,b),#screen-garage .car-nums,#screen-garage .car-nums b,#screen-garage .stat-major b small{color:var(--ink)}
+#screen-garage .stat i{background:#dde2e7}#screen-garage .stat i::after{background:#637d92}
+#screen-garage :is(.car-career-note,#garage-compare){background:#f1f3f5;border-color:var(--line);color:var(--ink)}
+#screen-garage :is(.car-career-note small,.mastery-summary span){color:var(--secondary)}
+#screen-garage .car-list .car-card{background:#f1f3f5;border-color:var(--line)}
+#screen-garage .car-list .car-card.active{background:#f7ecee;border-color:var(--team)}
+#screen-garage .car-list .car-card b{color:var(--ink)}
+#screen-garage :is(.pick,.browse-market,.mastery-summary b,#car-engine-preview){color:var(--team);background:transparent}
+#screen-garage .apex-rail-head :is(b,p),#screen-garage .apex-garage-filter summary{color:var(--secondary)}
+#screen-garage .apex-viewbar button{color:#394956;background:white;border-color:var(--line);border-radius:4px}
+#screen-garage .apex-viewbar button[aria-pressed=true]{background:var(--timing);color:white;box-shadow:none}
+#screen-settings .apex-settings{gap:24px}
+#screen-settings .setting{padding:18px 0;border:0;border-bottom:1px solid var(--line);background:none;border-radius:0;box-shadow:none}
+#screen-settings .setting label{font-size:15px;color:var(--ink)}
+#screen-settings .setting small{font-size:12px;color:var(--secondary)}
+#screen-settings .setting .seg button{background:#f1f3f5;color:#42505e;border:1px solid var(--line)}
+#screen-settings .setting .seg button.on{background:var(--timing);color:white;border-color:var(--timing)}
+#screen-workshop .ws-toolbar{padding:8px;background:white;border-color:var(--line)}
+#screen-workshop .ws-toolbar button{background:#f4f6f7;color:var(--ink)}
+#screen-workshop .ws-layout>nav{background:none}
+#screen-workshop .ws-layout>nav button{background:white;color:var(--secondary);border-color:var(--line);font-size:13px}
+#screen-workshop .ws-layout>nav button[aria-current=page]{color:var(--team);background:#f7e9ed;border-color:#d7aeb7}
+#screen-workshop .ws-side{border-top:3px solid var(--team)}
+#screen-workshop .ws-side :is(p,dt),.ws-muted{color:var(--secondary)}
+#screen-workshop .ws-side :is(dd,h3){color:var(--ink)}
+#screen-competition .competition-grid article{border-top:3px solid #7f8e9c;background:white}
+#screen-competition .competition-grid article span{color:var(--secondary)}
+#screen-competition .competition-grid article p{font-size:14px;color:var(--secondary)}
+.command-search,#commands-empty{display:block;width:var(--apex-frame);margin:0 auto 16px;font-size:14px;color:var(--ink)}
+.command-search input{display:block;margin-top:8px;width:min(480px,100%);padding:10px 13px;min-height:44px;border:1px solid #aebbc6;border-radius:6px;background:white}
+.keys-card h4{font:700 20px var(--type);color:var(--ink)}
+.keys-card td{font-size:14px;color:var(--secondary);padding:10px}
+.keys-card td:first-child{color:var(--ink);font-weight:650}
+.modal-box,.loading-box,.apex-dialog{background:var(--sheet);border:1px solid var(--line);color:var(--ink);box-shadow:0 20px 80px #10182040;border-radius:10px}
+.modal-box h2,.loading-box h2{color:var(--ink);text-shadow:none}
+#screen-pause,#screen-results{background:#15202cb3;backdrop-filter:blur(6px)}
+#screen-loading{background:linear-gradient(90deg,#192533eb,#19253366),var(--course-photo);background-size:cover;background-position:center}
+#screen-loading .loading-box{background:#fff;max-width:440px;text-align:left;padding:28px}
+.progress{background:#e3e7eb}.progress i{background:var(--team)}
+#screen-error{background:var(--paper)}
+#screen-menu #home-preview-stage.vehicle-poster,#screen-garage #garage-preview-stage.vehicle-poster{background:#d7dde2 var(--vehicle-poster) center/contain no-repeat}
+.vehicle-poster canvas{visibility:hidden}
+@media(min-width:900px){.screen-head,#screen-workshop .ws-layout,#screen-workshop .ws-toolbar,#screen-competition .competition-grid,#screen-settings .apex-settings,.controls-grid{width:var(--apex-frame);max-width:100%;margin-inline:auto}}
+@media(max-width:1000px){#screen-tracks .track-picker{grid-template-columns:repeat(2,minmax(0,1fr))}#screen-tracks .race-preparation{grid-template-columns:minmax(0,1.1fr) minmax(260px,.8fr);gap:16px}.home-title{max-width:390px}.driver-home{grid-template-columns:minmax(240px,1fr) 1.3fr}}
+@media(max-width:810px){:root{--apex-chrome:58px;--apex-gutter:16px}#apex-chrome:not([hidden]){height:58px;backdrop-filter:none;-webkit-backdrop-filter:none}#apex-nav{background:#fff;border-top:1px solid var(--line)}#apex-nav button{min-width:0;font-size:12px}#screen-garage .apex-garage{grid-template-columns:1fr}#screen-garage .vehicle-identity #car-name{font-size:29px}.screen-head .screen-desc{font-size:13px}.driver-home{min-height:calc(100dvh - 118px)}.mode-tile{min-height:105px;padding:12px}.mode-tile strong{font-size:16px}}
+@media(max-width:650px){
+ .driver-home{display:flex;flex-direction:column;gap:14px;padding:20px 16px 8px;min-height:0}
+ #screen-menu #home-preview-stage.home-studio{position:relative;inset:auto;order:1;z-index:0;width:calc(100% + 32px);margin:0 -16px;height:clamp(210px,62vw,300px);border-radius:0}
+ .driver-home::before{background:#eef0f2}
+ .home-title{order:0;padding:0;max-width:none}
+ #screen-menu #home-heading{font-size:42px}
+ .home-overline{font-size:10px;margin-bottom:5px}
+ .home-garage{position:static;display:inline-flex;align-items:center;gap:8px;width:auto;font-size:12px;padding:3px 0}.home-garage span{margin-left:6px}
+ .home-launch{order:2;max-width:none;width:100%;margin:0;padding:16px;border-radius:7px;border-left-width:3px}
+ .home-launch h2{font-size:25px}.home-launch-spec{font-size:13px}.home-launch-settings{display:none}.home-launch-actions{margin-top:12px}
+ .home-modes{order:3;display:grid;grid-template-columns:1fr;gap:8px}
+ .mode-tile{min-height:90px;padding:12px 16px}.mode-tile strong{font-size:20px}.mode-tile small{font-size:12px}.mode-tile span{font-size:10px}
+ .driver-footer{order:4;color:#687582}.driver-footer button{color:#435460}
+ .panel-screen:not(.hidden){padding:18px 14px 95px}.screen-head{padding-bottom:14px;margin-bottom:14px}
+ .screen-head h2{font-size:29px}.screen-head .screen-desc{margin-top:7px}
+ #screen-tracks .race-preparation{grid-template-columns:1fr}
+ #screen-tracks .prep-summary{order:0;grid-template-columns:1fr}
+ #screen-tracks .prep-conditions{order:1;padding:17px}
+ #screen-tracks .prep-venue{min-height:125px;padding:18px}
+ .prep-controls-head span{display:none}
+ #screen-tracks .prep-rewards{padding:16px}
+ #screen-tracks .track-picker{grid-template-columns:1fr;gap:12px}
+ .track-card .track-card-preview{height:170px}
+ .track-card-copy{padding:16px}.track-card-copy>p{font-size:13px;margin:8px 0}
+ #screen-tracks .track-picker-footer{bottom:0;gap:10px;padding:10px;margin-top:14px}
+ #track-picker-confirm{min-width:125px;padding-inline:12px;font-size:14px}
+ #track-picker-summary{font-size:11px}
+ #prep-controls .seg button{font-size:13px;padding-inline:8px}
+ #prep-controls .prep-control{padding-block:13px}
+}
+@media(max-height:550px) and (orientation:landscape){.driver-home{min-height:620px}.home-title{padding:0}.panel-screen:not(.hidden){padding-top:16px}.screen-head h2{font-size:28px}}
+@media(prefers-reduced-motion:no-preference){.home-title,.home-launch{animation:enter-screen .3s ease-out both}.home-launch{animation-delay:.06s}.panel-screen:not(.hidden)>.screen-head{animation:enter-screen .18s ease-out both}}
+
+#hud{--text:#f3f6fa;--muted:#c0ccda;--accent:#e7b2bb;--good:#97c3b1}
+#hud .race-session,#hud .race-timing,#hud .race-drive{background:#1b2735ed;color:white;border-color:#ffffff36;box-shadow:none}
+#hud .race-label,#hud .race-stat span,#hud .race-best span{color:#cad4df}
+#hud :is(#gear,#lap-current,#speed-num,.race-stat b){color:white}
+/* Driver overlays: the road remains visible around a compact, solid timing panel. */
+#hud .race-menu {background:#1b242e;color:#f7faf4;border:1px solid #60746a;max-height:65dvh;overflow:auto;}
+#hud .race-menu-heading,#hud .race-menu-stats,#hud .race-menu button {color:#f7faf4;}
+#hud .race-menu-stats :is(span,small),#hud .race-menu button small {color:#cfdbd2;}
+#hud .race-menu button {background:none;border-radius:4px;min-height:40px;border-color:#4a5f54;}
+#hud .race-menu button:is(:hover,:focus-visible) {background:#354454;}
+#hud .race-menu kbd {color:#e8efe6;border-color:#75897b;background:#2d4437;}
+#standings {background:#1b242e;color:#f8faf3;}
+#standings :is(td,th,.race-standings-head b) {color:#f4f7ee;}
+#standings tr.me td {background:#394b60;}
+#engineering-session:not([hidden]) {display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 18px;
+  width:max-content;max-width:95vw;background:#1c2732;color:white;border:1px solid #84958a;border-radius:7px;padding:9px 14px;
+  bottom:max(14px,env(safe-area-inset-bottom));top:auto;left:50%;transform:translateX(-50%);box-shadow:none;font:500 13px/1.35 var(--type);}
+#engineering-session > div {display:flex;align-items:baseline;gap:12px;}
+#engineering-session strong {color:white;font-size:14px;}
+#engineering-session .session-time {color:#fff;font:700 18px/1 var(--type);font-variant-numeric:tabular-nums;}
+#engineering-session .session-detail {grid-column:1;margin:0;color:#d6e3d8;font-size:12px;}
+#engineering-session button {grid-column:2;grid-row:1/3;min-height:40px;background:#eef2e6;color:#172530;border:0;border-radius:4px;padding:8px 12px;font:650 13px var(--type);}
+body:has(#hud-menu:not([hidden])) #engineering-session,body:has(#standings:not(.hidden)) #engineering-session {visibility:hidden;}
+.session-report {width:var(--apex-frame);margin:0 auto 14px;padding:12px 18px;background:var(--tint);border-left:3px solid var(--team);}
+.session-report h3,.session-report p {margin:0;color:var(--ink);} .session-report p {margin-top:5px;}
+#screen-competition .pass {color:#226047;} #screen-competition .fail {color:#963926;}
+#pause-context {margin:2px 0 18px;color:var(--secondary);font-size:14px;}
+#apex-confirm {box-sizing:border-box;border:1px solid var(--line);border-radius:12px;background:#fcfcf8;color:var(--ink);padding:clamp(18px,3vw,30px);width:min(420px,calc(100vw - 28px));opacity:1;animation:none;backdrop-filter:none;}
+#apex-confirm::backdrop {background:#101822dc;backdrop-filter:none;}
+#apex-confirm h2 {margin:0;font:700 26px/1.15 var(--type);letter-spacing:-.035em;}
+#apex-confirm p {color:var(--secondary);line-height:1.55;margin:12px 0 22px;}
+#apex-confirm .apex-dialog-actions {display:flex;flex-wrap:wrap;gap:8px;}
+#apex-confirm button {flex:1 1 145px;min-height:44px;}
+#apex-confirm button.apex-danger {background:#ad2638;color:white;border-color:#ad2638;}
+#screen-results .modal-box {width:min(900px,100%);max-height:calc(100dvh - 24px);overflow:auto;padding:clamp(12px,2.5vw,26px);}
+#screen-results .result-hero {display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 20px;background:var(--stone);padding:clamp(16px,2.4vw,30px);border-radius:7px;}
+#screen-results .result-position {align-self:start;font-size:clamp(42px,5vw,72px);padding:0;border:0;}
+#screen-results .result-hero-copy {min-width:0;}
+#screen-results .result-hero h2 {color:var(--ink);border:0;outline:0;}
+#screen-results .result-hero :is(#result-context,.result-finish-meta,.result-rules) {color:var(--secondary);font:500 13px/1.45 var(--type);}
+#screen-results .result-metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+#screen-results .result-metrics > div {padding:8px 10px;background:var(--sheet);border:1px solid var(--line);border-radius:4px;}
+#screen-results .result-metrics span {color:var(--secondary);}
+#screen-results .result-metrics b {color:var(--ink);font:700 clamp(18px,2vw,26px)/1.3 var(--type);font-variant-numeric:tabular-nums;}
+#results-career {grid-column:1/-1;background:var(--tint);color:var(--ink);border:0;border-left:3px solid var(--team);padding:12px 16px;}
+#results-career b,#results-career small {color:var(--team);}
+#screen-results .results-table {width:100%;min-width:0;border-collapse:collapse;table-layout:auto;}
+#screen-results .results-table :is(th,td) {background:var(--sheet);color:var(--ink);font:500 14px/1.35 var(--type);font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);padding:10px;}
+#screen-results .results-table th {background:var(--stone);font-weight:650;color:var(--secondary);}
+#screen-results .results-table tr.me td {background:var(--tint);color:var(--team);font-weight:650;}
+.driver-mark {font:650 11px var(--type);color:var(--team);}
+#screen-results .results-table td:not(:nth-child(2)):not(:nth-child(3)),#screen-results .results-table th:not(:nth-child(2)):not(:nth-child(3)) {text-align:right;}
+#screen-results .mobile-result-detail {color:var(--secondary);}
+@media(max-width:700px) {
+ #engineering-session:not([hidden]) {left:max(9px,env(safe-area-inset-left));top:138px;bottom:auto;transform:none;grid-template-columns:auto;max-width:calc(100% - 120px);padding:7px 11px;gap:4px;}
+ #engineering-session button {display:none;}
+ #screen-results .result-hero {gap:8px 12px;padding:13px;}
+ #screen-results .result-metrics {gap:4px;}
+ #screen-results .result-metrics > div {padding:6px;}
+ #screen-results .results-table :is(td,th) {padding:8px 5px;font-size:13px;}
+ #screen-results .results-table :is(th,td):is(:nth-child(3),:nth-child(5)){display:none;}
+ #screen-results .results-table :is(th,td):nth-child(4){display:table-cell;}
+ #screen-results .mobile-result-detail {display:block;font-size:11px;}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #engineering-session:not([hidden]) {top:88px;bottom:auto;left:max(10px,env(safe-area-inset-left));transform:none;padding:6px 10px;grid-template-columns:auto;pointer-events:none;}
+ #engineering-session button {display:none;}
+ #screen-results .modal-box {max-height:calc(100dvh - 12px);}
+}
+
+#standings table,#standings thead,#standings tbody,#standings tr:nth-child(n),#standings tr:nth-child(n) :is(th,td) {background:#202d3b;color:#f2f6ef;}
+#standings tr:nth-child(even) td {background:#293a4c;}
+#standings tr.me td {background:#384f69;color:white;font-weight:700;}
+#standings,#standings .race-standings-head {border-color:#617768;}
+#standings::before {background:#93ad99;}
+#engineering-session .session-telemetry {grid-column:1;grid-row:3;margin:0;color:#c7d6cc;font:500 12px/1.25 var(--type);font-variant-numeric:tabular-nums;}
+#engineering-session .session-telemetry:empty {display:none;}
+#engineering-session button {grid-row:1/4;}
+
+@media(max-width:700px) and (orientation:portrait){
+ #engineering-session button {display:block;grid-column:1;grid-row:auto;min-height:40px;margin-top:2px;padding:4px 9px;}
+}
+@media(min-width:630px) and (max-height:500px) and (orientation:landscape){
+ #engineering-session:not([hidden]) {grid-template-columns:auto auto;gap:2px 10px;}
+ #engineering-session button {display:block;grid-column:2;grid-row:1/4;pointer-events:auto;min-height:40px;}
+}
+
+[hidden]{display:none!important}
+
+#screen-career .career-overview{width:var(--apex-frame);max-width:100%;margin-inline:auto}
+#screen-career .career-event{display:grid;grid-template-columns:130px minmax(0,1fr);grid-template-rows:1fr auto;gap:0 18px;padding:0;overflow:hidden;position:relative;justify-items:stretch}
+.career-event-art{grid-column:1;grid-row:1/3;position:relative;width:100%;align-self:stretch;min-height:220px;background:linear-gradient(#14223333,#142233c4),var(--event-photo) center/cover}
+.career-event-art>span{position:absolute;left:15px;bottom:16px;color:white;font:550 38px/1 var(--type);letter-spacing:-.06em}
+#screen-career .career-event-copy{padding:20px 18px 10px 0}
+#screen-career .career-event-copy b{font:700 24px/1.1 var(--type);letter-spacing:-.03em}
+#screen-career .career-event-copy em{font:650 10px var(--type);letter-spacing:.08em}
+#screen-career .career-event-copy small{font:400 13px/1.5 var(--type);margin-top:10px}
+#screen-career .career-event-action{grid-column:2;grid-row:2;margin:0 18px 18px 0;justify-self:start;width:auto;max-width:calc(100% - 18px);font-size:13px}
+#screen-career .career-event.locked .career-event-art{filter:grayscale(.8);opacity:.65}
+#screen-career .career-event.locked .btn:disabled{opacity:.65;background:#e3e7eb;color:#4d5c6a;border-color:#d3dae1}
+#screen-garage .upgrade-card{background:#fff;border-color:var(--line)}
+#screen-garage .upgrade-card :is(b,strong){color:var(--ink)}
+#screen-garage .upgrade-card p{color:var(--secondary)}
+#screen-garage .upgrade-card .upgrade-card-head>span{color:var(--team);background:#f5e9ec}
+#screen-workshop .ws-toolbar button[aria-pressed=true]{background:var(--timing);color:white;border-color:var(--timing)}
+@media(max-width:1000px){#screen-career .career-event{grid-template-columns:90px minmax(0,1fr)}#screen-career .career-event-copy b{font-size:21px}}
+@media(max-width:650px){#screen-career .career-event{grid-template-columns:72px minmax(0,1fr);gap:0 14px}#screen-career .career-event-copy{padding:16px 12px 10px 0}#screen-career .career-event-copy b{font-size:23px}.career-event-art>span{font-size:30px;left:13px}.career-event-art{min-height:200px}}
+
+#screen-competition .competition-grid article h3.pass,#screen-workshop .ws-verdict.pass{color:#28644e}
+#screen-competition .competition-grid article h3.fail,#screen-workshop .ws-verdict.fail{color:#a42a3c}
+
+/* Engineering data uses the same readable surfaces as the garage. */
+#screen-controls .tips li{color:var(--secondary)}
+#screen-workshop .ws-layout>nav small{color:#5d6d7c;opacity:1}
+#screen-workshop .ws-side h3 small,#screen-workshop .ws-content small{color:var(--secondary)}
+#screen-workshop .ws-content button:not(.btn){color:var(--ink)}
+#screen-workshop .ws-content summary{color:var(--secondary)}
+#screen-workshop .ws-graph figcaption :is(strong,span){color:var(--ink)}
+#screen-workshop .ws-graph text,#screen-workshop .ws-suspension text{fill:#4f6272}
+#screen-workshop .ws-checks article{padding:16px;background:#f1f4f7;border:1px solid var(--line);margin-bottom:8px;border-radius:5px}
+#screen-workshop .ws-checks :is(b,p){color:var(--ink)}
+#screen-workshop .ws-side hr{border-color:var(--line)}
+#screen-career .career-contract-copy small{color:var(--secondary)}
+#screen-settings .setting-group-head p{color:var(--secondary)}
+.reward-extra{border-top:1px solid var(--line);margin:0}
+.reward-extra summary{padding:10px 0;cursor:pointer;font:600 13px var(--type);color:#43515f;min-height:38px}
+#prep-reward-bonuses{margin-top:4px}
+@media(max-width:650px){
+ #screen-tracks .race-preparation{display:flex;flex-direction:column;gap:12px}
+ #screen-tracks .prep-summary{display:contents}
+ #screen-tracks .prep-venue{order:0;width:100%}
+ #screen-tracks .prep-conditions{order:1;width:100%}
+ #screen-tracks .prep-rewards{order:2;width:100%}
+}
+
+#screen-tracks:not(.hidden){padding-bottom:0}

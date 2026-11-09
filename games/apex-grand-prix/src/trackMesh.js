@@ -337,6 +337,41 @@ function rollingTerrain(track, quality, mobile) {
   return geometry;
 }
 
+// Cull the three-kilometre infield by area while retaining the original vertices,
+ // border normals and colour on both sides of every tile.
+function addTerrainTiles(root, source, material, receiveShadow) {
+  const row = Math.round(Math.sqrt(source.attributes.position.count));
+  const cells = row - 1;
+  for (let z = 0; z < cells; z += 64) {
+    for (let x = 0; x < cells; x += 64) {
+      const width = Math.min(64, cells - x) + 1;
+      const height = Math.min(64, cells - z) + 1;
+      const tile = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(source.attributes)) {
+        const size = attribute.itemSize;
+        const data = new Float32Array(width * height * size);
+        for (let j = 0; j < height; j++) {
+          const from = ((z + j) * row + x) * size;
+          data.set(attribute.array.subarray(from, from + width * size), j * width * size);
+        }
+        tile.setAttribute(name, new THREE.BufferAttribute(data, size));
+      }
+      const indices = [];
+      for (let j = 0; j < height - 1; j++) for (let i = 0; i < width - 1; i++) {
+        const a = j * width + i, b = a + width;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+      tile.setIndex(indices);
+      tile.computeBoundingSphere();
+      const patch = new THREE.Mesh(tile, material);
+      patch.name = 'infield-terrain-tile';
+      patch.receiveShadow = receiveShadow;
+      root.add(patch);
+    }
+  }
+  source.dispose();
+}
+
 function rollingTerrainHeight(track, worldX, worldZ, anchors) {
   let distanceSq = Infinity;
   for (const [x, z] of anchors) {
@@ -380,7 +415,7 @@ function instancedParts(geo, mat, list, xform, colour, cast) {
     xform(d, t);
     d.updateMatrix();
     m.setMatrixAt(i, d.matrix);
-    m.setColorAt(i, colour(c, t));
+    if (colour) m.setColorAt(i, colour(c, t));
   });
   m.count = list.length;
   m.instanceMatrix.needsUpdate = true;
@@ -752,6 +787,7 @@ function coniferBoughGeometry(radius, height, quality) {
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  if (highTier(quality) || quality === 'medium') geo.userData.makeDistant = () => coniferBoughGeometry(radius,height,'low');
   return geo;
 }
 
@@ -806,6 +842,7 @@ function canopyGeometry(radius, quality, seed) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  if (highTier(quality) || quality === 'medium') geo.userData.makeDistant = () => canopyGeometry(radius,'low',seed);
   return geo;
 }
 
@@ -990,7 +1027,7 @@ function addTrees(group, track, quality, mobile = false, cinematic = false) {
   const trunkCol = (c, t) => c.setHSL(0.075 + t.tint * 0.03, 0.31, 0.2 + t.tint * 0.07);
   const leafCol = (c, t) => c.setHSL(
     t.pine ? 0.29 + t.tint * 0.035 : 0.265 + t.tint * 0.055,
-    t.pine ? 0.46 + t.tint * 0.1 : 0.43 + t.tint * 0.11,
+    t.pine ? 0.29 + t.tint * 0.07 : 0.32 + t.tint * 0.09,
     t.pine ? 0.25 + t.tint * 0.08 : 0.28 + t.tint * 0.1
   );
   const treeChunks = trackInstanceChunks(trees, track);
@@ -1308,8 +1345,8 @@ function addScenery(group, track, quality, mobile = false, cinematic = false) {
 
   // Sparse, single-height tire stacks keep tight corners legible without a continuous dark wall.
   const tyreGeo = new THREE.TorusGeometry(0.39, 0.13,
-    highTier(quality) ? 12 : quality === 'medium' ? 9 : 7,
-    highTier(quality) ? 32 : quality === 'medium' ? 24 : 18);
+    cinematic ? 10 : 6,
+    cinematic ? 24 : 16);
   const tyreMat = new THREE.MeshStandardMaterial({
     color: 0x3d4147, roughness: 0.9, metalness: 0.01, envMapIntensity: 0.2,
   });
@@ -1362,7 +1399,7 @@ function addScenery(group, track, quality, mobile = false, cinematic = false) {
   // instanced in two batches per stand and never cast shadows, so the crowd reads at speed without
   // becoming thousands of independent scene objects or a new shadow-map cost.
   const spectatorBody = new THREE.CylinderGeometry(0.105, 0.15, 0.38, 6, 1);
-  const spectatorHead = new THREE.SphereGeometry(0.092, 8, 6);
+  const spectatorHead = new THREE.IcosahedronGeometry(0.092, 0);
   const spectatorBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 });
   const spectatorHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
   const shirtPalette = [0xc64043, 0xe2e4e8, 0x356a9d, 0x4e6954, 0xd1ae48, 0x333943, 0x9256a0];
@@ -1485,6 +1522,25 @@ function addScenery(group, track, quality, mobile = false, cinematic = false) {
   addBrakeBoards(group, track);
 }
 
+function limestoneOutcrop(detail) {
+  const stone=new THREE.IcosahedronGeometry(1,detail);
+  const pos=stone.attributes.position;
+  const tones=[];
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    const fracture=Math.sin(x*11+z*6)*.08+Math.sin(y*15+x*4)*.055;
+    const radius=.86+fracture+.14*Math.cos(z*6-y*2.3);
+    // Angular shoulders, inclined bedding and a broken crest instead of a spherical cap.
+    const crest=Math.min(y,.61+.14*x-.18*z+.09*Math.sin(7*x));
+    pos.setXYZ(i,x*radius+.23*crest,crest+fracture*.33,z*(radius-.12*y));
+    const band=.74+.12*Math.sin(y*24+x*4-z*3)+.07*Math.cos(17*z+x*8);
+    tones.push(band*.99,band*.97,band*.91);
+  }
+  stone.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
+  stone.computeVertexNormals();
+  return stone;
+}
+
 function addVenueEnvironment(group, track, mobile) {
   if (track.theme === 'mountain') {
     const poses = [];
@@ -1497,12 +1553,12 @@ function addVenueEnvironment(group, track, mobile) {
       if (Math.hypot(x - track.px[nearest], z - track.pz[nearest]) < 19) continue;
       poses.push({ x, z, y: f.y, h: 14 + 14 * (0.5 + 0.5 * Math.sin(s * 0.03)), angle: s * 0.014 });
     }
-    const cliffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, mobile ? 0 : 1), new THREE.MeshStandardMaterial({ color: 0x887b69, roughness: 0.98, flatShading: true }), poses.length);
+    const cliffs = new THREE.InstancedMesh(limestoneOutcrop(mobile?1:3), new THREE.MeshStandardMaterial({ color:0xbfb9a7, vertexColors:true, map:ridgeRockTexture(), roughness:.96 }), poses.length);
     const pose = new THREE.Object3D();
     poses.forEach((p, i) => {
-      pose.position.set(p.x, p.y + p.h * 0.12, p.z);
+      pose.position.set(p.x, p.y - p.h * .16, p.z);
       pose.rotation.set(0.15, p.angle, 0.08);
-      pose.scale.set(11, p.h, 9);
+      pose.scale.set(11.5, p.h * .74, 10);
       pose.updateMatrix(); cliffs.setMatrixAt(i, pose.matrix);
     });
     cliffs.name = 'sierra-roadside-cliffs'; cliffs.castShadow = !mobile; cliffs.receiveShadow = true;
@@ -1516,12 +1572,13 @@ function addVenueEnvironment(group, track, mobile) {
     const uv = dock.geometry.attributes.uv;
     for (let i = 0; i < uv.count; i++) { uv.setXY(i, uv.getX(i) * 80, uv.getY(i) * 50); }
     dock.name = 'port-concrete-quays'; dock.receiveShadow = true; group.add(dock);
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(3500, 2200, 1, 1), new THREE.MeshStandardMaterial({ color: 0x24788c, roughness: 0.3, metalness: 0.28 }));
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(3500, 2200, 1, 1), new THREE.MeshStandardMaterial({ color: 0x48767a, roughness: 0.34, metalness: 0.18 }));
     sea.rotation.x = -Math.PI / 2; sea.position.set(b.cx, -2.2, edge + 1100); sea.name = 'port-open-sea'; group.add(sea);
     const quay = new THREE.Mesh(new THREE.BoxGeometry(3500, 3, 4), new THREE.MeshStandardMaterial({ color: 0x8e9690, roughness: 0.93 }));
     quay.position.set(b.cx, -1.6, edge); quay.name = 'port-seawall'; group.add(quay);
     const count = mobile ? 12 : 24;
-    const buildings = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x929da0, roughness: 0.78, metalness: 0.1 }), count);
+    const facade=warehouseFacade();
+    const buildings = new THREE.InstancedMesh(warehouseBox(), new THREE.MeshStandardMaterial({map:facade, color:0xc0c7c6, roughness: 0.78, metalness: 0.1 }), count);
     const pose = new THREE.Object3D();
     for (let i = 0; i < count; i++) {
       const h = 12 + (i % 5) * 7;
@@ -1529,7 +1586,7 @@ function addVenueEnvironment(group, track, mobile) {
       pose.scale.set(28 + (i % 3) * 9, h, 30); pose.updateMatrix(); buildings.setMatrixAt(i, pose.matrix);
     }
     buildings.name = 'port-industrial-skyline'; buildings.receiveShadow = true; group.add(buildings);
-    const sheds = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0.12 }), 4);
+    const sheds = new THREE.InstancedMesh(warehouseBox(), new THREE.MeshStandardMaterial({map:facade, color:0xffffff, roughness: 0.82, metalness: 0.12 }), 4);
     const palette = [0x758a91, 0xab7860, 0x889a9b, 0x8b9277];
     const color = new THREE.Color();
     for (let i = 0; i < 4; i++) {
@@ -1542,10 +1599,108 @@ function addVenueEnvironment(group, track, mobile) {
   }
 }
 
+// Shallow ribs, doors and lower corrosion are baked once into each shipping box.
+// One baked facade per industrial district. Window frames and roller-door slats
+// stay in the diffuse map, so the skyline remains two instanced draws.
+function warehouseFacade() {
+  const c=document.createElement('canvas');c.width=512;c.height=256;
+  const g=c.getContext('2d');
+  g.fillStyle='#d7d8d2';g.fillRect(0,0,512,256);
+  for(let x=0;x<512;x+=8){g.fillStyle='#bdbeb7';g.fillRect(x,10,1,219);}
+  g.fillStyle='#90948f';g.fillRect(0,227,512,29);
+  g.fillStyle='#a9aca8';g.fillRect(0,0,512,9);
+  for(let x=13;x<510;x+=32){
+    g.fillStyle='#8c9492';g.fillRect(x,53,25,34);
+    g.fillStyle='#546366';g.fillRect(x+2,55,21,28);
+    g.fillStyle='#829194';g.fillRect(x+3,55,18,9);
+    g.fillStyle='#d5d7cf';g.fillRect(x+12,55,2,28);
+  }
+  for(const x of [32,178,325]){
+    g.fillStyle='#565f60';g.fillRect(x,153,115,81);
+    for(let y=157;y<231;y+=6){g.fillStyle='#828c88';g.fillRect(x+4,y,107,4);}
+  }
+  const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;return map;
+}
+function warehouseBox() {
+  const box=new THREE.BoxGeometry(1,1,1);
+  const {normal,uv}=box.attributes;
+  for(let i=0;i<normal.count;i++)if(Math.abs(normal.getY(i))>.9)uv.setXY(i,.01,.94);
+  return box;
+}
+
+function containerCladding() {
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=128;
+  const c=canvas.getContext('2d');
+  c.fillStyle='#f5f4ee';c.fillRect(0,0,256,128);
+  for(let x=5;x<251;x+=10){
+    c.fillStyle='#bebfba';c.fillRect(x,6,3,114);
+    c.fillStyle='#ffffff';c.fillRect(x+3,6,2,114);
+  }
+  c.fillStyle='#a0a5a0';c.fillRect(2,4,252,3);c.fillRect(2,120,252,5);
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;return map;
+}
+
+// Low-cost architectural landmarks. All steelwork and painted panels at a venue
+// share a single box mesh with per-instance colours.
+function addVenueStructures(group,track) {
+  const parts=[];
+  function at(distance,offset,build) {
+    const frame=track.at(distance);
+    const x=frame.x+frame.rx*offset,z=frame.z+frame.rz*offset;
+    const nearest=track.nearest(x,z);
+    if(Math.hypot(x-track.px[nearest],z-track.pz[nearest])<track.apron+6)return;
+    const heading=Math.atan2(frame.tx,frame.tz);
+    const base=track.theme==='harbor'?-.16:besideY(track,nearest,offset);
+    build((across,up,along,w,h,l,color)=>{
+      parts.push({x:x+frame.rx*across+frame.tx*along,y:base+up,z:z+frame.rz*across+frame.tz*along,w,h,l,heading,color});
+    });
+  }
+  if(track.theme==='park'){
+    // Glazed marshal posts identify sectors without a screen-space marker.
+    for(const fraction of [.085,.39,.73])at(track.length*fraction,track.apron+11,box=>{
+      box(0,.95,0,3.5,1.9,5.1,0xcbc6ad);
+      box(0,2.55,0,3.35,1.35,4.9,0x516c70);
+      box(0,3.33,0,4.4,.24,5.9,0x48604a);
+      for(const end of [-2.2,0,2.2])box(-1.7,2.55,end,.14,1.4,.14,0xe0dfd1);
+    });
+  }else if(track.theme==='harbor'){
+    // Quayside loading booms form an identifiable silhouette beside the first straight.
+    for(const distance of [105,170,235])at(distance,track.apron+39,box=>{
+      for(const a of [-7,7])for(const z of [-4,4])box(a,9,z,.95,18,1.1,0x657e80);
+      box(-3,18.4,0,33,1.25,8.9,0xaa7653);
+      box(-11,16.9,0,4,2,3.7,0x879799);
+      box(-11,12.5,0,.1,8,.13,0x494d49);
+      box(-11,8.5,0,4.5,.5,1.4,0xb18e59);
+    });
+  }else if(track.theme==='mountain'){
+    // Short snow poles follow the edge of the pass; the bend remains legible against rock.
+    for(let d=12;d<track.length;d+=29)for(const side of [-1,1]){
+      const f=track.at(d),off=side*(track.apron+1.4);
+      const x=f.x+f.rx*off,z=f.z+f.rz*off,y=besideY(track,Math.floor(d/track.ds)%track.n,off);
+      parts.push({x,y:y+.58,z,w:.16,h:1.16,l:.16,heading:0,color:0xe7e6db});
+      parts.push({x,y:y+1.26,z,w:.17,h:.2,l:.17,heading:0,color:0xaa4832});
+    }
+  }else if(track.theme==='drag'){
+    // Low trackside timing huts look onto the staging lanes and finish.
+    for(const d of [60,402])at(d,track.apron+11,box=>{
+      box(0,1.4,0,5.8,2.8,7.8,0xc4bfb1);
+      box(-2.92,1.9,0,.1,.95,6.6,0x455d65);
+      box(0,2.94,0,6.6,.26,8.6,0x57645b);
+    });
+  }
+  if(!parts.length)return;
+  const blocks=instancedParts(new THREE.BoxGeometry(1,1,1),
+    new THREE.MeshStandardMaterial({color:0xffffff,roughness:.84}),parts,(pose,item)=>{
+      pose.position.set(item.x,item.y,item.z);pose.scale.set(item.w,item.h,item.l);pose.rotation.y=item.heading;
+    },(color,item)=>color.setHex(item.color),false);
+  blocks.name='venue-architecture';group.add(blocks);
+}
+
 function addTrackLandmarks(group, track, mobile = false) {
   if (track.theme === 'mountain') {
-    const geometry = new THREE.IcosahedronGeometry(1, 1);
-    const material = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, flatShading: true });
+    const geometry = limestoneOutcrop(mobile?1:2);
+    const material = new THREE.MeshStandardMaterial({color:0xffffff,map:ridgeRockTexture(),vertexColors:true,roughness:.97});
     const count = mobile ? 14 : 28;
     const rocks = new THREE.InstancedMesh(geometry, material, count);
     const xform = new THREE.Object3D();
@@ -1577,20 +1732,25 @@ function addTrackLandmarks(group, track, mobile = false) {
     const arch = new THREE.Group();
     arch.position.set(f.x, f.y, f.z);
     arch.rotation.y = yaw;
-    const stone = new THREE.MeshStandardMaterial({ color: 0x59625d, roughness: 0.94, flatShading: true });
-    const left = new THREE.Mesh(new THREE.BoxGeometry(9, 10, 11), stone);
-    left.position.set(-track.halfWidth - 7, 4, 0);
-    const right = left.clone();
-    right.position.x *= -1;
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(track.halfWidth * 2 + 18, 3.2, 11), stone);
-    lintel.position.y = 9;
-    arch.add(left, right, lintel);
+    const concrete=new THREE.MeshStandardMaterial({color:0xb9b8a9,roughness:.91,map:ridgeRockTexture()});
+    const span=track.halfWidth*2+11,deckLength=22;
+    const roof=new THREE.Mesh(new THREE.BoxGeometry(span,1.1,deckLength),concrete);
+    roof.position.y=8.3;arch.add(roof);
+    const posts=[];
+    for(const side of [-1,1])for(const z of [-9,-3,3,9])posts.push({x:side*(span/2-1.1),z});
+    arch.add(instancedParts(new THREE.BoxGeometry(.95,8.2,1.1),concrete,posts,(pose,post)=>{
+      pose.position.set(post.x,3.9,post.z);
+    },null,!mobile));
+    const beams=instancedParts(new THREE.BoxGeometry(span-.8,.6,.9),concrete,[-9,-3,3,9],(pose,z)=>{
+      pose.position.set(0,7.5,z);
+    },null,!mobile);
+    arch.add(beams);
     arch.name = 'sierra-alta-rock-cut';
     arch.traverse((node) => { if (node.isMesh) { node.castShadow = !mobile; node.receiveShadow = true; } });
     group.add(arch);
   } else if (track.theme === 'harbor') {
     const box = new THREE.BoxGeometry(1, 1, 1);
-    const containerMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.76, metalness: 0.08 });
+    const containerMat = new THREE.MeshStandardMaterial({ map:containerCladding(), color: 0xffffff, roughness: 0.76, metalness: 0.08 });
     const palette = [0xc75c45, 0x3d7185, 0xd3a34c, 0x566b58, 0x9a604e];
     const containers = new THREE.InstancedMesh(box, containerMat, mobile ? 10 : 20);
     const xform = new THREE.Object3D();
@@ -2020,9 +2180,9 @@ function dragStripe(track, s, color) {
 function dragStartTree(track) {
   const tree = new THREE.Group();
   tree.name = 'drag-start-tree';
-  const frame = track.at(track.dragStartS);
+  const frame = track.at(track.dragStartS+13);
   tree.position.set(frame.x, frame.y, frame.z);
-  tree.rotation.y = Math.atan2(frame.tx, frame.tz);
+  tree.rotation.y = Math.atan2(frame.tx, frame.tz) + Math.PI;
   const post = new THREE.Mesh(
     new THREE.CylinderGeometry(0.09, 0.16, 4.8, 8),
     new THREE.MeshStandardMaterial({ color: 0x303a3e, roughness: 0.52, metalness: 0.48 })
@@ -2124,25 +2284,22 @@ function addDragScenery(group, track, quality, mobile) {
   const lampGeo = new THREE.BoxGeometry(1.35, 0.2, 0.55);
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xdfffc0, toneMapped: false });
   const cadence = mobile ? 128 : 96;
-  for (let s = 56; s < 500; s += cadence) {
-    const frame = track.at(s);
-    for (const side of [-1, 1]) {
-      const x = frame.x + frame.rx * side * (track.apron + 11);
-      const z = frame.z + frame.rz * side * (track.apron + 11);
-      const pole = new THREE.Mesh(poleGeo, poleMat);
-      pole.position.set(x, frame.y + 4.3, z);
-      pole.castShadow = !mobile;
-      group.add(pole);
-      const arm = new THREE.Mesh(armGeo, armMat);
-      arm.position.set(x - frame.rx * side * 1.35, frame.y + 8.45, z - frame.rz * side * 1.35);
-      arm.rotation.y = Math.atan2(frame.tx, frame.tz);
-      group.add(arm);
-      const lamp = new THREE.Mesh(lampGeo, lampMat);
-      lamp.position.set(x - frame.rx * side * 2.8, frame.y + 8.27, z - frame.rz * side * 2.8);
-      lamp.rotation.y = Math.atan2(frame.tx, frame.tz);
-      group.add(lamp);
-    }
+  const lamps = [];
+  for (let s=56;s<500;s+=cadence) {
+    const frame=track.at(s);
+    for(const side of [-1,1]) lamps.push({frame,side});
   }
+  function mount(geometry, material, inward, height, cast) {
+    const lights = instancedParts(geometry,material,lamps,(pose,{frame,side})=>{
+      const offset=side*(track.apron+11-inward);
+      pose.position.set(frame.x+frame.rx*offset,frame.y+height,frame.z+frame.rz*offset);
+      pose.rotation.y=Math.atan2(frame.tx,frame.tz);
+    },null,cast);
+    group.add(lights);
+  }
+  mount(poleGeo,poleMat,0,4.3,!mobile);
+  mount(armGeo,armMat,1.35,8.45,false);
+  mount(lampGeo,lampMat,2.8,8.27,false);
 
   const boardGeo = new THREE.BoxGeometry(9.5, 3.8, 0.55);
   const boardBody = new THREE.MeshStandardMaterial({ color: 0x12191d, roughness: 0.4, metalness: 0.3 });
@@ -2261,13 +2418,13 @@ export function buildTrack(track, quality = 'high', mobile = false, cinematic = 
   const ds = track.ds;
   // Rendering may be simplified on a low preset; TrackData and every physics lookup stay at full
   // one-metre resolution. Two-metre visual segments are below the pixel footprint on a phone.
-  const meshStride = quality === 'low' ? 2 : 1;
+  const meshStride = cinematic ? 1 : track.mode === 'drag' ? 3 : 2;
 
   const camber = (o) => track.crown * Math.max(0, 1 - (o / hw) ** 2);
   // Finer across-road sampling preserves the camber and the two polished tyre lanes at speed.
   // Phones keep the original vertex budget; desktop high/cinematic use the extra cross-sections.
   const ACROSS = mobile || quality === 'low' ? 12
-    : cinematic ? 44 : highTier(quality) ? 34 : quality === 'medium' ? 16 : 12;
+    : cinematic ? 32 : highTier(quality) ? 18 : 14;
   const asphaltRails = [];
   for (let k = 0; k <= ACROSS; k++) asphaltRails.push(-hw + (2 * hw * k) / ACROSS);
 
@@ -2342,20 +2499,15 @@ export function buildTrack(track, quality = 'high', mobile = false, cinematic = 
 
   // run-off apron, broken into rails so the fringe where it meets the tarmac can be dirtied
   const apronMat = new THREE.MeshStandardMaterial({
-    map: gravelTexture(), roughness: 1, side: THREE.DoubleSide,
-    color: 0xb9a68a, vertexColors: true,
+    map: track.theme==='park'?grassTexture():gravelTexture(), roughness:1, side:THREE.DoubleSide,
+    color: track.theme==='park'?0xa7b399:track.theme === 'harbor' ? 0xbfc4c0 : track.theme === 'drag' ? 0xa5a39c : 0xc6b8a0, vertexColors: true,
   });
-  // Rails must be monotonic across the track. The old order doubled back around ±ap*0.6 and
-  // ±(halfWidth+2), making folded, coplanar gravel triangles that showed up as black flicker.
-  const apronRails = [-ap, -(hw + 2), -(hw + 0.3), -ap * 0.6,
-    ap * 0.6, hw + 0.3, hw + 2, ap];
-  group.add(mesh(
-    ribbonGeometry(track, apronRails, (o, i) => track.py[i] - 0.01,
-      (o, i) => [(o + ap) / 11, (i * ds) / 11], null, (o, i) => apronColor(track, o, i), meshStride),
-    apronMat
-  ));
+  for (const side of [-1,1]) {
+    const rails=[hw-.1,hw+.4,(hw+ap)/2,ap].map(offset=>side*offset).sort((a,b)=>a-b);
+    group.add(mesh(ribbonGeometry(track, rails, (o,i)=>track.py[i]-.025,
+      (o,i)=>[(o+ap)/11,(i*ds)/11], null,(o,i)=>apronColor(track,o,i),meshStride),apronMat));
+  }
 
-  // terrain skirt down to the plain on both sides
   const grassMaps = !mobile && highTier(quality) ? grassGroundMaps(quality, mobile) : null;
   // The rolling infield already uses this authored turf normal/roughness pair. Reuse its pixels
   // for the track-side banks at a separate physical scale so close grass catches light without
@@ -2465,11 +2617,11 @@ export function buildTrack(track, quality = 'high', mobile = false, cinematic = 
   }
   addVenueEnvironment(group, track, mobile);
   addTrackLandmarks(group, track, mobile);
+  addVenueStructures(group,track);
 
   if (track.theme !== 'harbor') {
   const grassPbr = grassGroundMaps(quality, mobile);
-  const ground = mesh(
-    rollingTerrain(track, quality, mobile),
+  addTerrainTiles(group, rollingTerrain(track, quality, mobile),
     new THREE.MeshStandardMaterial({
       ...grassPbr,
       normalScale: new THREE.Vector2(highTier(quality) ? 0.2 : quality === 'medium' ? 0.15 : 0.1,
@@ -2479,10 +2631,8 @@ export function buildTrack(track, quality = 'high', mobile = false, cinematic = 
       color: 0xffffff,
       vertexColors: true,
     }),
-    { receive: !mobile && quality !== 'low' },
+    !mobile && quality !== 'low'
   );
-  ground.name = 'rolling-infield-terrain';
-  group.add(ground);
   }
 
   if (track.theme !== 'harbor') group.add(distantHills(track, quality, mobile));

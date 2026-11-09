@@ -296,9 +296,9 @@ function showroomFloorTexture() {
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   const glow = ctx.createRadialGradient(size * 0.5, size * 0.48, 22, size * 0.5, size * 0.5, size * 0.72);
-  glow.addColorStop(0, '#263139');
-  glow.addColorStop(0.35, '#161f26');
-  glow.addColorStop(1, '#080e13');
+  glow.addColorStop(0, '#cccfc7');
+  glow.addColorStop(0.35, '#a6ada7');
+  glow.addColorStop(1, '#909c96');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
   // Fine, deterministic concrete grain prevents the turntable floor from reading as a flat card.
@@ -317,71 +317,27 @@ function showroomFloorTexture() {
 
 function showroomWallTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
+  canvas.width = 2048;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  gradient.addColorStop(0, '#081014');
-  gradient.addColorStop(0.34, '#111e23');
-  gradient.addColorStop(0.62, '#26353a');
-  gradient.addColorStop(0.8, '#18262b');
-  gradient.addColorStop(1, '#0b1317');
-  ctx.fillStyle = gradient;
+  const light = ctx.createLinearGradient(0, 0, 0, 512);
+  light.addColorStop(0, '#f0f0e9');
+  light.addColorStop(.63, '#e4e5df');
+  light.addColorStop(1, '#b4bab2');
+  ctx.fillStyle = light;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  const halo = ctx.createRadialGradient(512, 300, 14, 512, 300, 470);
-  halo.addColorStop(0, 'rgba(157,203,218,0.22)');
-  halo.addColorStop(1, 'rgba(10,16,20,0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  // A restrained architectural rhythm makes the cyclorama feel like a real presentation bay,
-  // while the broad central space stays quiet behind the car silhouette.
-  for (let x = 56; x < canvas.width; x += 128) {
-    ctx.fillStyle = x % 256 === 56 ? 'rgba(143,187,199,0.025)' : 'rgba(3,9,12,0.07)';
-    ctx.fillRect(x, 44, 1, 418);
-  }
-  ctx.fillStyle = 'rgba(179,211,218,0.055)';
-  ctx.fillRect(70, 450, 884, 1);
-
-  // Studio identity and a fine circuit-line motif add scale without introducing another model or
-  // draw call. Keep the lettering high on the wall so the selected car remains unobstructed.
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(230,243,245,0.46)';
-  ctx.font = '800 52px system-ui, sans-serif';
-  ctx.letterSpacing = '12px';
-  ctx.fillText('APEX', 512, 36);
-  ctx.fillStyle = 'rgba(197,223,226,0.52)';
-  ctx.font = '500 12px system-ui, sans-serif';
-  ctx.letterSpacing = '4px';
-  ctx.fillText('MOTORSPORT  /  VEHICLE COLLECTION', 512, 74);
-  ctx.restore();
-
-  ctx.save();
-  ctx.strokeStyle = 'rgba(196,223,104,0.16)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(432, 102);
-  ctx.lineTo(470, 102);
-  ctx.lineTo(484, 90);
-  ctx.lineTo(512, 90);
-  ctx.lineTo(526, 102);
-  ctx.lineTo(562, 102);
-  ctx.stroke();
-  ctx.restore();
-
-  // Soft vertical softbox reflections sit at the outer edges of the cyclorama.
-  for (const x of [116, 904]) {
-    const strip = ctx.createLinearGradient(x - 18, 0, x + 18, 0);
-    strip.addColorStop(0, 'rgba(101,183,204,0)');
-    strip.addColorStop(0.5, 'rgba(130,211,226,0.38)');
-    strip.addColorStop(1, 'rgba(101,183,204,0)');
-    ctx.fillStyle = strip;
-    ctx.fillRect(x - 18, 54, 36, 398);
+  // Tall translucent windows and real mullions give the car a quiet scale reference.
+  for (let x = 0; x < canvas.width; x += 256) {
+    ctx.fillStyle = '#edf1ed';
+    ctx.fillRect(x+8, 110, 238, 255);
+    ctx.fillStyle = '#dce2dc';
+    ctx.fillRect(x+8, 310, 238, 55);
+    ctx.fillStyle = '#aeb8b1';
+    ctx.fillRect(x+124, 110, 3, 255);
+    ctx.fillRect(x+8, 238, 238, 3);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
   return texture;
 }
 
@@ -418,8 +374,8 @@ class Preview {
     this.renderer.toneMappingExposure = 0.98;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x10191e);
-    this.scene.fog = new THREE.Fog(0x10191e, 24, 52);
+    this.scene.background = new THREE.Color(0xe1e5df);
+    this.scene.fog = new THREE.Fog(0xd3d9d1, 24, 52);
     // A dedicated studio reflection gives paint and glass long, readable highlights instead of
     // reflecting the same blue sky as the outdoor race scene.
     this.scene.environment = buildStudioEnvironment(this.renderer);
@@ -442,16 +398,16 @@ class Preview {
     this.scene.add(floor);
 
     const wall = new THREE.Mesh(
-      new THREE.CylinderGeometry(20, 20, 15, 96, 1, true),
+      new THREE.CylinderGeometry(12, 12, 8, 96, 1, true),
       new THREE.MeshBasicMaterial({ map: showroomWallTexture(), side: THREE.BackSide, toneMapped: false })
     );
-    wall.position.y = 6.8;
+    wall.position.y = 3.7;
     wall.frustumCulled = false;
     this.scene.add(wall);
 
     const plinthFoot = new THREE.Mesh(
       new THREE.CylinderGeometry(4.06, 4.06, 0.11, 96),
-      new THREE.MeshStandardMaterial({ color: 0x10191e, roughness: 0.3, metalness: 0.62 })
+      new THREE.MeshStandardMaterial({ color: 0x656d67, roughness: 0.82, metalness: 0.08 })
     );
     plinthFoot.position.y = -0.15;
     plinthFoot.castShadow = !this.mobile;
@@ -460,20 +416,12 @@ class Preview {
 
     const plinth = new THREE.Mesh(
       new THREE.CylinderGeometry(3.8, 3.96, 0.16, 96),
-      new THREE.MeshStandardMaterial({ color: 0x101920, roughness: 0.42, metalness: 0.28 })
+      new THREE.MeshStandardMaterial({ color: 0xa8aba3, roughness: 0.88, metalness: 0.02 })
     );
     plinth.position.y = -0.1;
     plinth.castShadow = !this.mobile;
     plinth.receiveShadow = !this.mobile;
     this.scene.add(plinth);
-
-    const baseLight = new THREE.Mesh(
-      new THREE.TorusGeometry(4.04, 0.018, 4, 128),
-      new THREE.MeshBasicMaterial({ color: 0x40564a, toneMapped: false })
-    );
-    baseLight.rotation.x = -Math.PI / 2;
-    baseLight.position.y = -0.104;
-    this.scene.add(baseLight);
 
     this.contactShadow = new THREE.Mesh(
       new THREE.PlaneGeometry(2.7, 4.8),
@@ -485,22 +433,6 @@ class Preview {
     this.contactShadow.visible = true;
     this.scene.add(this.contactShadow);
 
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(3.46, 3.5, 96),
-      new THREE.MeshBasicMaterial({ color: 0xbbdf7f, transparent: true, opacity: 0.62, toneMapped: false })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = -0.016;
-    this.scene.add(ring);
-
-    const rimRing = new THREE.Mesh(
-      new THREE.RingGeometry(3.78, 3.81, 96),
-      new THREE.MeshBasicMaterial({ color: 0x70b6cc, transparent: true, opacity: 0.48, toneMapped: false })
-    );
-    rimRing.rotation.x = -Math.PI / 2;
-    rimRing.position.y = -0.016;
-    this.scene.add(rimRing);
-
     this.scene.add(new THREE.HemisphereLight(0xa8c6e4, 0x1a1d22, 0.90));
     const key = new THREE.DirectionalLight(0xffffff, 2.8);
     key.position.set(4.2, 7, 4.4);
@@ -509,7 +441,7 @@ class Preview {
     Object.assign(key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 22 });
     key.shadow.bias = -0.0009;
     this.scene.add(key, key.target);
-    const rim = new THREE.DirectionalLight(0xb1eaff, 2.25);
+    const rim = new THREE.DirectionalLight(0xfff6e0, 1.4);
     rim.position.set(-5.5, 3.2, -4);
     this.scene.add(rim);
     const fill = new THREE.DirectionalLight(0xffd8a6, 0.75);
@@ -643,13 +575,17 @@ class Preview {
       this.frameHeight * 0.5 / Math.tan(verticalHalf),
       this.frameRadius / Math.tan(horizontalHalf)
     ) * 0.99;
-    const d = Math.max(6.8, fit) * this.zoom;
+    const showroom = this.canvas.parentElement?.id === 'garage-preview-stage';
+    const d = Math.max(showroom ? 6.9 : 6.8, fit * (showroom ? .95 : this.canvas.clientWidth <= 810 ? 1.08 : 1.16)) * this.zoom;
     this.camera.position.set(
       this.lookTarget.x,
       this.lookTarget.y + Math.sin(this.tilt) * d,
       this.lookTarget.z + Math.cos(this.tilt) * d
     );
     this.camera.lookAt(this.lookTarget);
+    if(this.canvas.parentElement?.id==='home-preview-stage' && this.canvas.clientWidth > 810){
+      this.camera.setViewOffset(this.canvas.clientWidth||1440,this.canvas.clientHeight||900,-(this.canvas.clientWidth||1440)*.12,(this.canvas.clientHeight||900)*.06,this.canvas.clientWidth||1440,this.canvas.clientHeight||900);
+    }else this.camera.clearViewOffset();
   }
 
   resize() {
@@ -784,7 +720,7 @@ export class Menu {
       let minY = Infinity, maxY = -Infinity;
       for (const height of track.py) { minY = Math.min(minY, height); maxY = Math.max(maxY, height); }
       const metrics = drag ? '402,336 м · 2 пилота · механика' : `${(track.length / 1000).toFixed(2).replace('.', ',')} км · ${Math.round(maxY - minY)} м перепад · ${Math.round(track.halfWidth * 2)} м ширина`;
-      return `<button type="button" class="track-card ${selected ? 'selected' : ''} venue-${config.theme}" style="--venue-accent:${accent}" data-action="track-pick" data-track="${config.id}" aria-pressed="${selected}" ${unavailable ? 'disabled' : ''}>
+      return `<button type="button" class="track-card ${selected ? 'selected' : ''} venue-${config.theme}" style="--venue-accent:${accent};--course-photo:url(assets/venues/${config.id}.webp)" data-action="track-pick" data-track="${config.id}" aria-pressed="${selected}" ${unavailable ? 'disabled' : ''}>
         <div class="track-card-preview"><span>${category}</span><b class="venue-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</b><svg viewBox="0 0 440 230" aria-hidden="true"><path class="track-preview-shadow" d="${d}"/><path class="track-preview-line" d="${d}"/>${!drag ? `<circle cx="${points[0].split(',')[0]}" cy="${points[0].split(',')[1]}" r="5" fill="white"/>` : ''}</svg><i>${selected ? '✓ ВЫБРАНА' : 'ВЫБРАТЬ'}</i></div>
         <div class="track-card-copy"><b>${config.name}</b><strong>${skill}</strong><p>${description}</p><small>${unavailable ? 'Для дуэли в комнате нужен максимум один гость' : metrics}</small></div></button>`;
     }).join('');
@@ -803,6 +739,8 @@ export class Menu {
       button.setAttribute('aria-current', button.dataset.stage === this.prepStage ? 'step' : 'false');
       button.disabled = !!this.prepEvent && button.dataset.stage === 'track';
     });
+    this.screens.tracks.querySelector('.screen-head h2').textContent=this.prepStage==='track'?'Выберите трассу':'Настройте заезд';
+    $('prep-description').textContent=this.prepStage==='track'?'Четыре маршрута. Разный характер гонки.':this.prepEvent?'Условия этапа закреплены регламентом.':'Дистанция, соперники и управление.';
     this.renderPreparation();
   }
 
@@ -819,7 +757,9 @@ export class Menu {
     const mode = drag ? 'drag' : 'circuit';
     const quoteOptions = { mode, trackId: config.id, laps, opponents: fieldSize - 1, difficulty: s.difficulty, rewardScale: event?.rewardScale || 1 };
     const quote = calculateRaceReward({ ...quoteOptions, position: 1 });
-    $('prep-venue').innerHTML = `<span>${event ? escapeHtml(event.title) : 'ТВОЙ ЗАЕЗД'}</span><h3>${config.name}</h3><p>${drag ? (electric ? '402,336 м · дуэль · электропривод' : '402,336 м · дуэль · ручная коробка') : `${laps} ${pluralRu(laps, ['круг', 'круга', 'кругов'])} · ${quote.distanceKm.toFixed(2).replace('.', ',')} км · ${fieldSize} ${pluralRu(fieldSize, ['пилот', 'пилота', 'пилотов'])}`}</p>${event ? '<small>Условия карьерного этапа закреплены. Призовой множитель включён в расчёт.</small>' : ''}`;
+    const summary=$('prep-venue');
+    summary.style.setProperty('--venue-photo','url("assets/venues/'+config.id+'.webp")');
+    summary.innerHTML = `<span>${event ? escapeHtml(event.title) : 'ТВОЙ ЗАЕЗД'}</span><h3>${config.name}</h3><p>${drag ? (electric ? '402,336 м · дуэль · электропривод' : '402,336 м · дуэль · ручная коробка') : `${laps} ${pluralRu(laps, ['круг', 'круга', 'кругов'])} · ${quote.distanceKm.toFixed(2).replace('.', ',')} км · ${fieldSize} ${pluralRu(fieldSize, ['пилот', 'пилота', 'пилотов'])}`}</p>${event ? '<small>Условия карьерного этапа закреплены. Призовой множитель включён в расчёт.</small>' : ''}`;
     const keys = ['laps', 'difficulty', 'opponents', 'transmission', 'playerLast'];
     const qualifyingPosition = !!event && event.mode !== 'drag' && !event.driftTargetSeconds
       && (eventRegulation(event).parc || this.workshop?.grid?.eventId === event.id);
@@ -832,10 +772,11 @@ export class Menu {
       const options = fixedReducer ? [{ v:'reducer',label:'1 редуктор' }] : fromQualifying ? [{ v: 'qualifying', label: 'По квалификации' }] : drag && key === 'laps' ? [{ v: 1, label: '402,336 м' }] : row.options;
       const locked = fixedReducer || fromQualifying || (!!event && ['laps', 'opponents', 'difficulty'].includes(key)) || (drag && ['laps', 'opponents', 'transmission', 'playerLast'].includes(key));
       const hint = fixedReducer ? 'Электропривод с одной ступенью. Переключение не требуется.' : fromQualifying ? 'Место на решётке определяет действительный результат квалификации.' : key === 'laps' ? 'Длиннее дистанция — больше кредитов и опыта.' : key === 'difficulty' ? 'Множитель действует и на кредиты, и на опыт за любое место.' : key === 'opponents' ? 'Больше соперников — выше призовой фонд.' : row.hint;
-      return `<div class="prep-control"><b>${row.label}</b><div class="seg" role="group" aria-label="${row.label}">${options.map((option) => `<button type="button" data-action="prep-change" data-key="${key}" data-value="${option.v}" class="${String(option.v) === String(value) ? 'on' : ''}" aria-pressed="${String(option.v) === String(value)}" ${locked ? 'disabled' : ''}>${option.label}</button>`).join('')}</div><small>${hint}</small></div>`;
+      return `<div class="prep-control" data-setting="${key}"><b>${row.label}</b><div class="seg" role="group" aria-label="${row.label}">${options.map((option) => `<button type="button" data-action="prep-change" data-key="${key}" data-value="${option.v}" class="${String(option.v) === String(value) ? 'on' : ''}" aria-pressed="${String(option.v) === String(value)}" ${locked ? 'disabled' : ''}>${option.label}</button>`).join('')}</div><small>${hint}</small></div>`;
     });
     $('prep-controls').innerHTML = controls.slice(0, 3).join('') + `<details class="prep-advanced" ${advancedOpen ? 'open' : ''}><summary>Коробка и стартовая позиция</summary>${controls.slice(3).join('')}</details>`;
     if (this.prepStage === 'setup') $('track-picker-summary').textContent = `Победа: ${formatCredits(quote.credits)} · ${quote.xp} XP`;
+    $('prep-prize').innerHTML='<strong>'+formatCredits(quote.credits)+'</strong><span>+'+quote.xp+' XP</span>';
     $('prep-reward-factors').textContent = `${quote.distanceKm.toFixed(2).replace('.', ',')} км · сложность ×${quote.difficultyMultiplier.toFixed(2).replace('.', ',')}${quote.eventMultiplier !== 1 ? ` · серия ×${quote.eventMultiplier.toFixed(2).replace('.', ',')}` : ''}`;
     $('prep-reward-rows').innerHTML = Array.from({ length: fieldSize }, (_, i) => {
       const payout = calculateRaceReward({ ...quoteOptions, position: i + 1 });
@@ -915,7 +856,6 @@ export class Menu {
   async boot() {
     this.buildSettings();
     this.bindUi();
-    this.show('loading');
     this.race = new Race($('scene'), this.raceSettings(), {
       onState: (st) => this.onRaceState(st),
       onFinish: () => { if(!this.workshop.completeSession()){this.fillResults(); this.show('results');} },
@@ -923,19 +863,28 @@ export class Menu {
       onError: (err) => this.showError(err),
       onLocalMenu: () => this.show('menu'),
     });
-    try {
-      await this.race.build((label, pct) => this.progress(label, pct));
-    } catch (err) {
-      this.showError(err);
-      return;
-    }
     this.buildCarList();
     this.show('menu');
+  }
+
+  async ensureRaceWorld() {
+    if (this.race.ready) return;
+    this.show('loading');
+    this.progress('Подготовка трассы…',0);
+    this.worldBuild ??= this.race.build((label,pct)=>this.progress(label,pct));
+    await this.worldBuild;
   }
 
   // ---------------------------------------------------------------- screens
   show(name) {
     if (name === 'online') name = 'menu';
+    if (name === 'loading') {
+      const id=this.race?.track?.id || (this.s.mode==='drag'?'drag-strip':this.s.trackId);
+      const track=trackById(id);
+      const loading=this.screens.loading;
+      loading.style.setProperty('--course-photo', 'url("assets/venues/'+track.id+'.webp")');
+      document.getElementById('loading-venue').textContent=track.name;
+    }
     const previous = this.current;
     this.current = name;
     document.body.dataset.screen = name;
@@ -957,6 +906,15 @@ export class Menu {
     for (const [key, el] of Object.entries(this.screens)) {
       el?.classList.toggle('hidden', key !== name);
     }
+    if(name==='pause'){
+      const session=!!this.sessionKind;
+      const end=this.screens.pause.querySelector('[data-action="finish-session"]');
+      end.hidden=!session;
+      end.textContent=this.sessionKind==='qualifying'?'Завершить квалификацию':'Завершить практику';
+      this.screens.pause.querySelector('[data-action="restart"]').hidden=session;
+      $('pause-context').textContent=[this.race?.track?.name,this.race?.player?.spec.name].filter(Boolean).join(' · ');
+    }
+    if(name!=='race')this.workshop.sessionBanner.hidden=true;
     const hudOn = name === 'race';
     this.race?.hud?.show(hudOn);
     this.race?.input.setKeyboardContext(hudOn);
@@ -974,7 +932,7 @@ export class Menu {
     if (needsPreview) {
       try {
         if (!this.preview) this.preview = new Preview(previewCanvas);
-        this.preview.orbit = name === 'menu' && !isTouchLayout();
+        this.preview.orbit = false;
         if (previous !== name && (previous === 'menu' || name === 'menu')) this.preview.setView('reset');
         this.syncPreviewCar();
         this.preview.start();
@@ -982,6 +940,7 @@ export class Menu {
         this.preview?.stop();
         this.preview = null;
         this.previewSpecKey = '';
+        this.syncPreviewCar();
         console.info('APEX: 3D car preview unavailable; using the static fallback.', error);
       }
     } else {
@@ -999,6 +958,10 @@ export class Menu {
     if (name !== 'race') this.race?.input.clearActions();
     if (previous && previous !== name && !['race','loading'].includes(name)) {
       const heading = this.screens[name]?.querySelector('h1,h2');
+      if(name==='results'){
+        this.screens.results.scrollTop=0;
+        this.screens.results.querySelector('.modal-box').scrollTop=0;
+      }
       if (heading) {
         heading.tabIndex = -1;
         heading.focus({ preventScroll: true });
@@ -1021,7 +984,7 @@ export class Menu {
     const webglFailure = /webgl|shader|context lost|renderer/i.test(message);
     if (t) {
       t.textContent = webglFailure
-        ? `${message}. Проверьте, что браузер поддерживает WebGL2.`
+        ? 'Графический движок не смог открыть 3D-сцену.'
         : message;
     }
     this.show('error');
@@ -1135,12 +1098,24 @@ export class Menu {
       case 'settings-reset':
         this.resetSettingsGroup();
         break;
+      case 'finish-session':
+        this.race?.endEngineeringSession();
+        break;
       case 'confirm-quit':
-        confirmAction({title:'Выйти из заезда?',message:'Незавершённый заезд не принесёт награду.',accept:'Выйти в меню',danger:true})
+        confirmAction({title:'Выйти в паддок?',message:this.sessionKind?'Результат текущей сессии будет потерян. Чтобы записать его, вернись к паузе и заверши сессию.':'Результат незавершённого заезда и награда не будут записаны.',cancel:'Остаться на паузе',accept:'Выйти в паддок',danger:true})
           .then(accepted => { if(accepted) this.act('quit'); });
         break;
       case 'retry-load':
         location.reload();
+        break;
+      case 'quick-start':
+        this.startRace({solo:true});
+        break;
+      case 'practice-setup':
+        this.openTracks(true, false, '', this.s.mode === 'drag' ? 'apex-park' : this.s.trackId);
+        this.prepSettings.opponents=0;
+        this.prepStage='setup';
+        this.renderTracks();
         break;
       case 'race':
         this.openTracks(true);
@@ -1259,7 +1234,7 @@ export class Menu {
         break;
       case 'quit':
         if (this.netRace?.role === 'client') this.show('online');
-        else this.race?.toMenu();
+        else {this.sessionKind='';this.race?.toMenu();}
         break;
       case 'online':
         this.show('online');
@@ -1408,6 +1383,7 @@ export class Menu {
       if(sessionKind && !event){sessionSettings.opponents=0;sessionSettings.mode='circuit';}
       if(sessionKind)sessionSettings.laps=rule.attempts;
       this.race.applySettings(sessionSettings);
+      await this.ensureRaceWorld();
       if (this.race.graphicsWarmupPending) {
         this.show('loading');
         this.progress('Подготовка графики', 0.92);
@@ -1595,6 +1571,11 @@ export class Menu {
     this.tunnelState = 'starting';
     this.tunnelMessage = '';
     this.tunnelNotice = '';
+    if(!this.race.ready){
+      try{await this.ensureRaceWorld();}catch(error){this.hostPending=false;this.showError(error);return;}
+      if(token!==this.hostToken)return;
+      this.show('menu');
+    }
     const hostname = location.hostname.toLowerCase();
     const publicPage = location.protocol === 'https:'
       && (hostname.endsWith('.free.pinggy.net') || hostname.endsWith('.run.pinggy-free.link'));
@@ -1638,11 +1619,15 @@ export class Menu {
     this.refreshOnline();
   }
 
-  joinRoom(code) {
+  async joinRoom(code) {
     const room = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     if (room.length < 3) {
       this.race?.hud?.toast('Введите код комнаты', 'warn', 1600);
       return;
+    }
+    if(!this.race.ready){
+      try{await this.ensureRaceWorld();}catch(error){this.showError(error);return;}
+      this.show('menu');
     }
     this.hostSearchStartedAt = 0;
     this.closeNet();
@@ -2127,7 +2112,7 @@ export class Menu {
       const track = trackById(this.s.trackId);
       sum.textContent = this.s.mode === 'drag'
         ? 'Драг-дуэль · 402 м · ручная коробка'
-        : `${track.name} · ${this.s.laps} ${pluralRu(this.s.laps, ['круг', 'круга', 'кругов'])} · ${this.s.opponents} ИИ`;
+        : `${this.s.laps} ${pluralRu(this.s.laps, ['круг', 'круга', 'кругов'])} · ${this.s.transmission === 'manual' ? 'Механика' : 'Автомат'}`;
     }
     const track = trackById(this.s.mode === 'drag' ? 'drag-strip' : this.s.trackId);
     const trackName = $('menu-track-name');
@@ -2153,8 +2138,13 @@ export class Menu {
   }
 
   syncPreviewCar() {
-    if (!this.preview) return;
     const spec = this.current === 'garage' ? this.viewed : specById(this.s.car);
+    const stage=this.current==='garage'?$('garage-preview-stage'):$('home-preview-stage');
+    if(stage){
+      stage.classList.toggle('vehicle-poster',!this.preview);
+      if(!this.preview)stage.style.setProperty('--vehicle-poster','url("assets/cars/'+spec.id+'.webp")');
+    }
+    if (!this.preview) return;
     const color = playerColor(this.s, spec);
     const key = `${spec.id}:${color}`;
     if (this.previewSpecKey === key) return;
@@ -2191,7 +2181,7 @@ export class Menu {
       const buttonText = unlocked ? `Начать · ×${event.rewardScale.toFixed(2)}`
         : !previousWon ? 'Нужна победа в предыдущем этапе' : `Откроется на ур. ${event.level}`;
       return `<article class="career-event ${unlocked ? '' : 'locked'}">
-        <span class="career-event-index" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
+        <div class="career-event-art" style="--event-photo:url(assets/venues/${event.mode==='drag'?'drag-strip':event.trackId}.webp)" aria-hidden="true"><span>${String(index + 1).padStart(2, '0')}</span></div>
         <div class="career-event-copy"><em>${event.badge}</em><b>${event.title}</b><small>${event.description}<br>${raceInfo}${firstClear}<br>Стартов: ${stat.starts} · побед: ${stat.wins}${stat.bestPosition ? ` · лучший финиш P${stat.bestPosition}` : ''}</small></div>
         <button class="btn ${unlocked ? 'primary' : 'ghost'} career-event-action" data-action="career-event" data-event="${event.id}" ${unlocked ? '' : 'disabled'}>${buttonText}</button>
       </article>`;
@@ -2246,7 +2236,7 @@ export class Menu {
       card.dataset.car = spec.id;
       card.dataset.catalogOrder = String(CAR_CATALOG.indexOf(entry));
       card.style.setProperty('--sw', `#${playerColor(this.s, spec).toString(16).padStart(6, '0')}`);
-      card.innerHTML = `<span><b>${spec.name}</b><small>${spec.klass}</small></span><span class="pick"></span>`;
+      card.innerHTML = `<img class="car-thumbnail" src="assets/cars/${spec.id}.webp" alt="" decoding="async"><span><b>${spec.name}</b><small>${spec.klass}</small></span><span class="pick"></span>`;
       card.addEventListener('click', () => {
         this.unlockAudio();
         this.cancelEnginePreview();
@@ -2265,7 +2255,7 @@ export class Menu {
     const view = this.garageView;
     $('screen-garage').dataset.garageView = view;
     setSelection($('garage-tabs'),'view',view);
-    const filter = $('garage-class-filter').value;
+    const filter = view === 'market' ? $('garage-class-filter').value : '';
     const order = $('garage-sort').value;
     const eligible = $('garage-eligible');
     eligible.disabled = view !== 'market';
@@ -2535,7 +2525,7 @@ export class Menu {
         .map(
           (r, i) => `<tr class="${r.isPlayer ? 'me' : ''}">
             <td>${i + 1}</td>
-            <td><span class="chip-color" style="background:${r.colorCss}"></span>${escapeHtml(r.name)}<small class="mobile-result-detail">${escapeHtml(r.carTxt)}</small></td>
+            <td><span class="chip-color" style="background:${r.colorCss}"></span>${escapeHtml(r.name)}${r.isPlayer && r.name!=='Вы'?' <span class="driver-mark">Вы</span>':''}<small class="mobile-result-detail">${escapeHtml(r.carTxt)}</small></td>
             <td>${escapeHtml(r.carTxt)}</td>
             <td>${escapeHtml(r.gapTxt)}<small class="mobile-result-detail">${isDrag ? 'Скорость ' : 'Лучший круг '}${escapeHtml(r.bestTxt)}</small></td>
             <td>${escapeHtml(r.bestTxt)}</td>
@@ -2573,13 +2563,13 @@ export class Menu {
         this.syncSummaries();
       }
     }
-    const podium = p?.position > 0 && p.position <= 3 && field > 1;
+    const podium = p?.position > 0 && p.position <= 3 && field >= 3;
     $('results-title').textContent = p?.position === 1 ? 'Победа' : podium ? 'Подиум' : 'Финиш';
     $('screen-results').dataset.finish = p?.position === 1 ? 'win' : podium ? 'podium' : 'finish';
     $('result-position').textContent = p?.position > 0 ? `P${p.position}` : '—';
     $('result-context').textContent = p ? `${p.spec.name} · ${race.track.name}` : '';
     const headings = document.querySelectorAll('#screen-results thead th');
-    if (headings[3]) headings[3].textContent = isDrag ? 'Время' : 'Итог';
+    if (headings[3]) headings[3].textContent = isDrag ? 'Время / отрыв' : 'Итог';
     if (headings[4]) headings[4].textContent = isDrag ? 'Скорость' : 'Лучший круг';
     const summary = $('results-summary');
     if (summary && p) {

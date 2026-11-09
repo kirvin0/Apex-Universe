@@ -4,6 +4,10 @@ import {setArtQuality} from './grand-prix/carart.js';
 
 let renderer, scene, camera, cars = [], sceneKey = '';
 
+export function ownsCanvas(canvas) {
+  return !!renderer && renderer.domElement === canvas;
+}
+
 export function dispose3d() {
   if (!renderer) return;
   const geometries = new Set(), materials = new Set(), maps = new Set();
@@ -32,7 +36,7 @@ function createScene(canvas, key) {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.35));
   sceneKey = key;
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x142526);
+  scene.background = new THREE.Color(0xd7e1de);
   scene.add(new THREE.HemisphereLight(0xdaeee8,0x425550,2.1));
   const keyLight = new THREE.DirectionalLight(0xfff3de,2.4);
   keyLight.position.set(4,8,5);
@@ -51,12 +55,12 @@ function frame(canvas) {
   renderer.render(scene,camera);
 }
 
-function roadGeometry(coords) {
+function roadGeometry(coords,edges=[-7,7],height=0) {
   const positions = [], indices = [];
   for (let i=0; i<coords.length; i++) {
     const point=coords[i], before=coords[(i+coords.length-1)%coords.length], after=coords[(i+1)%coords.length];
     const direction=new THREE.Vector2(after[0]-before[0],after[1]-before[1]).normalize();
-    for(const side of [-1,1]) positions.push(point[0]-direction.y*7*side,0,point[1]+direction.x*7*side);
+    for(const offset of edges) positions.push(point[0]-direction.y*offset,height,point[1]+direction.x*offset);
     const a=i*2, b=((i+1)%coords.length)*2;
     indices.push(a,b,a+1,a+1,b,b+1);
   }
@@ -67,6 +71,42 @@ function roadGeometry(coords) {
   return geometry;
 }
 
+function circuitScenery(track) {
+  const coastal=track.id==='port-aurora',alpine=track.id==='sierra-alta';
+  const structures=[],crowns=[];
+  for(let i=0;i<track.coords.length;i++){
+    const a=track.coords[i],b=track.coords[(i+1)%track.coords.length];
+    const dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz);
+    if(length<1)continue;
+    const yaw=Math.atan2(dx,dz);
+    for(let s=12;s<length;s+=coastal?38:21){
+      const variation=(i*13+Math.floor(s))%11;
+      const side=(i%3===0?-1:1),off=side*(coastal?32:22+variation);
+      const x=a[0]+dx*s/length+dz*off/length,z=a[1]+dz*s/length-dx*off/length;
+      if(coastal){
+        const palette=[0x828f8a,0xa47561,0x5d7683];
+        structures.push([x,2,z,9,4,4,yaw,palette[i%3]]);
+      }else{
+        const h=(alpine?8:4.5)+variation*.24;
+        structures.push([x,1.2,z,.48,2.4,.48,0,0x695b4a]);
+        crowns.push([x,2+h*.44,z,h*.43,h,h*.43,yaw,alpine?0x486654:0x6f885c]);
+      }
+    }
+  }
+  function batch(items,geometry){
+    if(!items.length){geometry.dispose();return;}
+    const m=new THREE.InstancedMesh(geometry,new THREE.MeshStandardMaterial({roughness:.95}),items.length);
+    const pose=new THREE.Object3D(),color=new THREE.Color();
+    items.forEach(([x,y,z,w,h,l,yaw,tint],i)=>{
+      pose.position.set(x,y,z);pose.scale.set(w,h,l);pose.rotation.y=yaw;pose.updateMatrix();
+      m.setMatrixAt(i,pose.matrix);m.setColorAt(i,color.setHex(tint));
+    });
+    scene.add(m);
+  }
+  batch(structures,new THREE.BoxGeometry(1,1,1));
+  batch(crowns,alpine?new THREE.ConeGeometry(.65,1,8):new THREE.IcosahedronGeometry(.68,1));
+}
+
 export function draw3d(canvas,race,angle='follow') {
   if (!canvas) return;
   const key='race:'+race.track.id;
@@ -74,10 +114,15 @@ export function draw3d(canvas,race,angle='follow') {
     createScene(canvas,key);
     const road=new THREE.Mesh(roadGeometry(race.track.coords),new THREE.MeshStandardMaterial({color:0x525c61,side:THREE.DoubleSide}));
     scene.add(road);
-    const ground=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),new THREE.MeshStandardMaterial({color:0x344f41}));
+    const paint=new THREE.MeshBasicMaterial({color:0xe3e4d7,side:THREE.DoubleSide});
+    for(const side of [-1,1])scene.add(new THREE.Mesh(roadGeometry(race.track.coords,[6.65*side,6.85*side],.035),paint));
+    scene.fog=new THREE.FogExp2(0xc3d1cc,.0015);
+    const landscape={'apex-park':0x829477,'sierra-alta':0x9a9786,'port-aurora':0x87989c};
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(2400,2400),new THREE.MeshStandardMaterial({color:landscape[race.track.id]??0x829477}));
     ground.rotation.x=-Math.PI/2;
     ground.position.y=-.3;
     scene.add(ground);
+    circuitScenery(race.track);
     setArtQuality('low',false,true);
     for (const [index,participant] of race.participants.entries()) {
       const spec=participant.player ? {...participant.spec,color:new THREE.Color(race.teamColor??'#d6f183').getHex()} : participant.spec;
@@ -112,7 +157,7 @@ export function drawGarage(canvas,spec,colour,angle,zoom) {
     setArtQuality('medium',false,canvas.clientWidth<500);
     const car=buildCarModel({...spec,color:new THREE.Color(colour).getHex()},1,{showroom:true});
     scene.add(car);
-    const platform=new THREE.Mesh(new THREE.CylinderGeometry(3.8,3.8,.14,40),new THREE.MeshStandardMaterial({color:0x203336}));
+    const platform=new THREE.Mesh(new THREE.CylinderGeometry(3.8,3.8,.14,40),new THREE.MeshStandardMaterial({color:0xb5bbb0}));
     platform.position.y=-.08;
     scene.add(platform);
   }

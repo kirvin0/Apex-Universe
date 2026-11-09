@@ -223,6 +223,7 @@ export class Race {
 
     await step('Солнце и тени', 0.58);
     this.initLights();
+    this.setVenueDaylight();
 
     await step('Отражения и материалы', 0.66);
 
@@ -758,6 +759,27 @@ export class Race {
         console.info('APEX: HDR reflections unavailable; using the procedural sky probe.', error);
       })
       .finally(() => { this.raceHdrLoadPromise = null; });
+  }
+
+  setVenueDaylight() {
+    // Choose daylight by venue, with a common neutral white balance on the cars.
+    const light = {
+      park:     {sun:[95,170,-125], key:0xfff0d4, sky:0x477fa7, haze:0xc3d5d6, near:740},
+      mountain: {sun:[-155,138,-75],key:0xffefd6, sky:0x5886a5, haze:0xb2c6cd, near:450},
+      harbor:   {sun:[65,155,155],  key:0xf2f5ef, sky:0x71929e, haze:0xc7d5d5, near:490},
+      drag:     {sun:[-145,106,90], key:0xffe5bd, sky:0x7696aa, haze:0xd1cbba, near:860},
+    }[this.track.theme];
+    if (!light) return;
+    this.sunOffset.fromArray(light.sun);
+    const direction=this.skyUniforms.sunDir.value.copy(this.sunOffset).normalize();
+    this.skyUniforms.photoSkyRotation.value=.86-(Math.atan2(direction.z,direction.x)/(Math.PI*2)+.5);
+    this.skyUniforms.topColor.value.setHex(light.sky);
+    this.skyUniforms.horizonColor.value.setHex(light.haze);
+    this.skyUniforms.sunColor.value.setHex(light.key);
+    this.scene.fog.color.setHex(light.haze);
+    this.scene.fog.near=light.near;
+    this.sun.color.setHex(light.key);
+    this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
   }
 
   initLights() {
@@ -1681,10 +1703,11 @@ export class Race {
     this.laps = this.settings.mode === 'drag' ? 1 : (this.settings.laps || 3);
     const guest = this.net?.role === 'client';
     this.setMobileRenderCadence(60);
+    if (!this.renderer) return; // Garage selections are consumed by the first race build.
     if (next.adaptiveQuality !== undefined && next.adaptiveQuality !== before.adaptiveQuality) this.applyQuality();
     if (trackChanged || qualityChanged) {
       this.applyQuality();
-      if (trackChanged) this.track = new TrackData(desiredTrack);
+      if (trackChanged) {this.track = new TrackData(desiredTrack);this.setVenueDaylight();}
       disposeNode(this.trackGroup);
       this.trackGroup = buildTrack(this.track, this.isCinematic() ? 'cinematic' : this.visualQuality(), this.mobile, this.isCinematic());
       this.graphicsWarmupPending = true;
@@ -2596,7 +2619,7 @@ export class Race {
             telemetry.apexTriangles = String(this.renderer?.info?.render?.triangles ?? 0);
             telemetry.apexPixelRatio = (this.renderer?.getPixelRatio?.() ?? this.renderPixelRatio).toFixed(2);
             telemetry.apexPostFx = this.postFx?.enabled
-              ? (this.isCinematic() ? 'cinematic-ao-bloom' : 'high-ao-bloom')
+              ? (this.isCinematic() ? 'cinematic-ao-bloom' : 'high-ao')
               : 'off';
             telemetry.apexEnvironment = this.environmentTarget === this.raceHdrTarget && this.raceHdrTarget
               ? (this.raceHdrName || 'racetrack-hdr')

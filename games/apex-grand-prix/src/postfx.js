@@ -119,8 +119,10 @@ void main() {
   vec3 base = texture2D(tScene, vUv).rgb;
   float contact = texture2D(tAO, vUv).r;
   base *= mix(1.0, contact, aoStrength);
-  vec3 glow = texture2D(tBloom, vUv).rgb;
-  vec3 color = base + glow * bloomStrength;
+  vec3 color = base;
+  #ifdef RACE_BLOOM
+    color += texture2D(tBloom, vUv).rgb * bloomStrength;
+  #endif
   float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
   // A restrained split-tone grade separates cool shadow detail from the warm race-day sun. Keeping
   // it in the linear composite means the final AgX transform rolls both back into the same display
@@ -160,12 +162,12 @@ export class CinematicBloom {
       samples: Math.min(2, renderer.capabilities.maxSamples || 0),
     });
     this.target.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
-    this.bloomTarget = this.makeBloomTarget();
-    this.blurTarget = this.makeBloomTarget();
+    this.bloomTarget = cinematic ? this.makeBloomTarget() : null;
+    this.blurTarget = cinematic ? this.makeBloomTarget() : null;
     this.aoTarget = this.makeAmbientOcclusionTarget();
     this.target.texture.colorSpace = THREE.LinearSRGBColorSpace;
-    this.bloomTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
-    this.blurTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    if (cinematic) this.bloomTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    if (cinematic) this.blurTarget.texture.colorSpace = THREE.LinearSRGBColorSpace;
 
     this.extractMaterial = new THREE.ShaderMaterial({
       uniforms: {
@@ -180,7 +182,7 @@ export class CinematicBloom {
     });
     this.blurMaterial = new THREE.ShaderMaterial({
       uniforms: {
-        tInput: { value: this.bloomTarget.texture },
+        tInput: { value: this.bloomTarget?.texture ?? null },
         texel: { value: new THREE.Vector2(1, 1) },
         axis: { value: new THREE.Vector2(1, 0) },
       },
@@ -205,9 +207,10 @@ export class CinematicBloom {
       toneMapped: false,
     });
     this.compositeMaterial = new THREE.ShaderMaterial({
+      defines: cinematic ? { RACE_BLOOM: 1 } : {},
       uniforms: {
         tScene: { value: this.target.texture },
-        tBloom: { value: this.bloomTarget.texture },
+        tBloom: { value: this.bloomTarget?.texture ?? null },
         tAO: { value: this.aoTarget.texture },
         bloomStrength: { value: cinematic ? 0.48 : 0.30 },
         aoStrength: { value: cinematic ? 0.82 : 0.62 },
@@ -266,9 +269,9 @@ export class CinematicBloom {
     const bloomWidth = Math.max(1, Math.floor(width / 2));
     const bloomHeight = Math.max(1, Math.floor(height / 2));
     if (this.target.width !== width || this.target.height !== height) this.target.setSize(width, height);
-    if (this.bloomTarget.width !== bloomWidth || this.bloomTarget.height !== bloomHeight) {
-      this.bloomTarget.setSize(bloomWidth, bloomHeight);
-      this.blurTarget.setSize(bloomWidth, bloomHeight);
+    if (this.aoTarget.width !== bloomWidth || this.aoTarget.height !== bloomHeight) {
+      this.bloomTarget?.setSize(bloomWidth, bloomHeight);
+      this.blurTarget?.setSize(bloomWidth, bloomHeight);
       this.aoTarget.setSize(bloomWidth, bloomHeight);
     }
     this.extractMaterial.uniforms.sourceTexel.value.set(1 / width, 1 / height);
@@ -303,19 +306,21 @@ export class CinematicBloom {
     renderer.setRenderTarget(this.aoTarget);
     renderer.render(this.scene, this.camera);
 
-    this.quad.material = this.extractMaterial;
-    renderer.setRenderTarget(this.bloomTarget);
-    renderer.render(this.scene, this.camera);
+    if (this.cinematic) {
+      this.quad.material = this.extractMaterial;
+      renderer.setRenderTarget(this.bloomTarget);
+      renderer.render(this.scene, this.camera);
 
-    this.quad.material = this.blurMaterial;
-    this.blurMaterial.uniforms.tInput.value = this.bloomTarget.texture;
-    this.blurMaterial.uniforms.axis.value.set(1, 0);
-    renderer.setRenderTarget(this.blurTarget);
-    renderer.render(this.scene, this.camera);
-    this.blurMaterial.uniforms.tInput.value = this.blurTarget.texture;
-    this.blurMaterial.uniforms.axis.value.set(0, 1);
-    renderer.setRenderTarget(this.bloomTarget);
-    renderer.render(this.scene, this.camera);
+      this.quad.material = this.blurMaterial;
+      this.blurMaterial.uniforms.tInput.value = this.bloomTarget.texture;
+      this.blurMaterial.uniforms.axis.value.set(1, 0);
+      renderer.setRenderTarget(this.blurTarget);
+      renderer.render(this.scene, this.camera);
+      this.blurMaterial.uniforms.tInput.value = this.blurTarget.texture;
+      this.blurMaterial.uniforms.axis.value.set(0, 1);
+      renderer.setRenderTarget(this.bloomTarget);
+      renderer.render(this.scene, this.camera);
+    }
 
     this.quad.material = this.compositeMaterial;
     renderer.setRenderTarget(null);
@@ -325,8 +330,8 @@ export class CinematicBloom {
   dispose() {
     if (!this.enabled) return;
     this.target.dispose();
-    this.bloomTarget.dispose();
-    this.blurTarget.dispose();
+    this.bloomTarget?.dispose();
+    this.blurTarget?.dispose();
     this.aoTarget.dispose();
     this.quad.geometry.dispose();
     this.extractMaterial.dispose();

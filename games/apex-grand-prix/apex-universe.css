@@ -733,3 +733,156 @@ table tr:nth-child(even) td { background: #fafbf9; }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Paddock and race preparation */
+:root { --apex-frame:min(1320px,100%); --apex-bg:#edf0f1; --apex-muted:#536068; --apex-accent:#476c38; --apex-ink:#18252b; }
+#apex-nav button[aria-current] { font-weight:750; background:#e8eee5; color:#243f25; }
+#apex-nav button:focus-visible, .screen button:focus-visible { outline:3px solid #287ac3; outline-offset:-3px; }
+#screen-menu .paddock { display:grid; grid-template-columns:minmax(280px,.77fr) minmax(0,1.23fr); overflow:hidden; border-radius:18px; background:#13232c; color:white; box-shadow:0 12px 32px #15272b21; }
+.paddock-intro { container-type:inline-size; min-width:0; display:flex; flex-direction:column; justify-content:center; align-items:flex-start; padding:clamp(24px,4vw,60px); background:linear-gradient(145deg,#233d49,#101c23); }
+.paddock-label,.paddock-caption span { color:#c7ddcb; font:700 11px/1.6 "Segoe UI",sans-serif; text-transform:uppercase; letter-spacing:.16em; }
+.paddock-label { margin:0; }
+#screen-menu #home-heading { color:#fff; font:900 clamp(24px,14cqw,72px)/.91 "Arial Black","Segoe UI",sans-serif; letter-spacing:-.065em; margin:20px 0 28px; text-shadow:none; }
+#home-heading em { color:#d2fa76; font-style:italic; white-space:nowrap; }
+.paddock-start,.paddock-links button,.paddock-caption button { font:650 14px/1.3 "Segoe UI",sans-serif; cursor:pointer; border-radius:8px; }
+.paddock-start { width:min(100%,315px); display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 18px; border:0; background:#d2fa76; color:#16250b; text-align:left; }
+.paddock-start span { font-size:17px; } .paddock-start small { display:block; font-size:12px; margin-top:3px; font-weight:500; }
+.paddock-start b { font-size:23px; } .paddock-start:hover { background:#e0ff9c; }
+.paddock-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.paddock-links button,.paddock-caption button { min-height:42px; padding:8px 14px; background:#233640; color:#fff; border:1px solid #62747b; }
+.paddock-links button:hover,.paddock-caption button:hover { background:#354d57; }
+.paddock-car { display:grid; position:relative; grid-template-rows:minmax(185px,1fr) auto; min-width:0; background:#20333e; }
+#screen-menu .paddock-car #home-preview-stage { position:relative; inset:auto; width:100%; height:100%; min-height:0; margin:0; border:0; border-radius:0; }
+#screen-menu .paddock-car #home-preview-stage::before,#screen-menu .paddock-car #home-preview-stage::after { content:none; }
+.paddock-caption { display:flex; align-items:center; justify-content:space-between; padding:14px clamp(16px,2.3vw,32px); gap:12px; border-top:1px solid #617780; }
+.paddock-caption strong { display:block; color:#fff; font:700 24px/1.2 "Segoe UI",sans-serif; }
+#screen-menu .apex-dock-card { border-radius:12px; min-width:0; text-align:left; }
+#screen-menu .apex-dock-card b { font-size:clamp(16px,1.4vw,22px); }
+#screen-menu .apex-dock-card small { font-size:13px; color:#526068; }
+.panel-screen .screen-head h2 { letter-spacing:-.045em; }
+.screen .screen-head .screen-kicker { color:#466547; }
+.screen .btn.primary,#screen-tracks .track-picker-footer .primary { background:#233c36; border-color:#233c36; color:#fff; min-height:44px; }
+.screen .apex-tabs button[aria-pressed=true],#screen-tracks .prep-steps button[aria-current=step] { background:#283a35; color:white; }
+.screen .apex-tabs button,#screen-settings .setting .seg button,#screen-garage .apex-viewbar button { min-height:42px; }
+#screen-tracks .track-picker .selected { outline:2px solid #426c43; outline-offset:-2px; }
+@media(max-width:660px) {
+  #screen-menu .paddock { grid-template-columns:1fr; }
+  .paddock-intro { padding:22px; }
+  #screen-menu #home-heading { font-size:clamp(24px,9.2cqw,46px); margin:10px 0 17px; }
+  #home-heading br { display:none; } #home-heading em::before { content:" "; }
+  .paddock-start { width:100%; }
+  .paddock-car { grid-template-rows:clamp(155px,40vw,225px) auto; }
+  .paddock-caption { padding:9px 17px; } .paddock-caption strong { font-size:18px; }
+  #screen-menu .apex-dock-card { min-height:76px; }
+  .screen .screen-desc { font-size:14px; }
+}
+
+#screen-menu .apex-home-dock { gap:12px; margin-top:16px; }
+#screen-menu .apex-dock-card { background:white; border-color:#c9d3d4; }
+#screen-menu .apex-dock-card:hover { background:#f7fbf2; filter:none; border-color:#698964; }
+#screen-menu .apex-dock-card .screen-kicker { font-size:11px; color:#526b56; }
+#screen-garage :is(.apex-catalog,.car-info),#screen-career .career-columns > .career-panel { background:white; border-color:#ced9d8; }
+#screen-garage :is(.car-info h3,.stat-major b,.car-card b),#screen-career .career-panel h3 { color:#192e35; }
+#screen-garage :is(.car-class,.stat-major b small,.car-card.active .pick),#screen-career .career-panel-head p { color:#496736; }
+#screen-garage .car-card { background:#f6f8f7; border-color:#d3ddda; color:#273d42; }
+#screen-garage .car-card.active { border-color:#6d8754; background:#eaf1e4; }
+#screen-garage .car-card:hover { background:#edf3ee; }
+#screen-garage .stat > i { background:#e0e8e4; }
+#screen-garage .stat > i::after { background:#527660; }
+#screen-tracks .prep-steps button[aria-current=false] { color:#435457; background:white; border-color:#c4d0ce; }
+#screen-tracks .prep-venue :is(span,p,small) { color:#4e6658; }
+.panel-screen .screen-head .btn,.screen.modal .btn,.paddock button { clip-path:none; transform:none; }
+#screen-garage .apex-viewbar button:focus-visible { outline-offset:-3px; }
+@media(max-width:600px) {
+ #screen-menu .apex-home-dock { gap:7px; margin-top:8px; }
+ #screen-garage .car-list { max-height:100px; }
+}
+
+/* Driver's garage: a continuous display bay, specification rail and collection. */
+:root { --race-orange:#ff894b; --bay-black:#10151b; --bay-panel:#1b232c; --bay-border:#34404b; }
+#apex-chrome:not([hidden]) { background:#10151bf7; color:white; border-bottom:1px solid #34404b; }
+#apex-chrome .apex-game-logo { filter:brightness(0) invert(1); }
+#apex-chrome .apex-wallet { background:#1c242c; color:white; border-color:#38444b; }
+#apex-chrome .apex-wallet span { color:#ffb68a; background:#272a2b; border-color:#464340; }
+#apex-nav button { color:#b9c6ce; }
+#apex-nav button:is(:hover,[aria-current=page]) { background:#242b30; color:#fff; }
+#apex-nav button[aria-current]::after { background:var(--race-orange); }
+#screen-garage:not(.hidden) {
+ --apex-frame:min(1560px,100%); --apex-muted:#b1bec7; --apex-ink:#f1f4f5; --apex-edge:#394752;
+ background:radial-gradient(ellipse at 75% 0%,#29313a,transparent 55%),#10151b;
+ color:#e9eef1; padding-top:clamp(16px,2.1vh,30px);
+}
+#screen-garage .screen-head { min-height:0; align-items:center; margin-bottom:10px; padding-bottom:10px; border-color:#38414a; }
+#screen-garage .screen-head .screen-kicker { display:none; }
+#screen-garage .screen-head h2 { margin:0; color:#fff; font-size:clamp(29px,3vw,50px); font-weight:850; }
+#screen-garage #garage-tabs { background:none; border:none; border-radius:0; padding:0; gap:6px; margin-bottom:14px; }
+#garage-tabs button { border-radius:4px; color:#c2cdd5; background:#232e38; padding:0 18px; font-size:14px; }
+#screen-garage #garage-tabs button[aria-pressed=true] { color:#191714; background:#ff955a; }
+#screen-garage .apex-garage { width:var(--apex-frame); max-width:none; margin-inline:auto; display:grid; grid-template-columns:minmax(0,1fr) clamp(300px,23vw,378px); grid-template-areas:"studio specs" "catalog specs"; align-items:start; gap:14px; }
+#screen-garage .car-stage { grid-area:studio; min-width:0; display:block; }
+#screen-garage .stage-canvas-wrap { width:100%; height:clamp(325px,48vh,590px); border:1px solid var(--bay-border); border-radius:10px 10px 0 0; overflow:hidden; }
+#garage-preview-stage::after { content:""; pointer-events:none; position:absolute; inset:0; background:linear-gradient(180deg,#071017cc,transparent 34%,transparent 87%,#0a121b88); }
+.vehicle-identity { position:absolute; z-index:3; left:clamp(16px,2.4vw,38px); top:clamp(14px,2vh,24px); pointer-events:none; }
+#screen-garage .vehicle-identity #car-name { font:italic 850 clamp(31px,4.2vw,68px)/1 "Segoe UI",sans-serif; letter-spacing:-.055em; color:white; margin:2px 0; text-shadow:0 2px 12px #10192377; }
+#screen-garage .vehicle-identity #car-class { color:#ffb58c; font:700 11px/1.4 "Segoe UI",sans-serif; letter-spacing:.12em; }
+#screen-garage .apex-viewbar { display:flex; flex-wrap:wrap; gap:4px; margin:0; padding:7px; border:1px solid var(--bay-border); border-top:0; border-radius:0 0 10px 10px; background:#19222a; }
+#screen-garage .apex-viewbar button,#screen-garage .btn.ghost { background:#26323c; color:#e5ecf0; border:1px solid #465461; border-radius:5px; font-size:13px; }
+#screen-garage .apex-viewbar button:is(:hover,[aria-pressed=true]),#screen-garage .btn.ghost:hover { background:#394650; color:white; }
+#screen-garage .car-info { grid-area:specs; min-width:0; background:linear-gradient(145deg,#27323c,#192129 68%); border:1px solid var(--bay-border); border-top:3px solid var(--race-orange); padding:clamp(16px,1.6vw,26px); border-radius:8px; box-shadow:none; }
+#screen-garage .car-info h3 { font:750 clamp(20px,1.6vw,28px)/1.12 "Segoe UI",sans-serif; color:#fff; letter-spacing:-.035em; }
+#screen-garage .car-info .car-blurb { color:#b8c5ce; font-size:14px; line-height:1.5; }
+#screen-garage .car-actions .btn { clip-path:none; min-height:44px; font-size:14px; }
+#screen-garage .btn.primary,#screen-menu .paddock-start { background:#ff9457; border-color:#ff9457; color:#191510; }
+#screen-garage .btn.primary:hover,#screen-menu .paddock-start:hover { background:#ffad7e; }
+#screen-garage .stat :is(b,span),#screen-garage .stat-major b,#screen-garage .car-nums b { color:#f5f7f9; }
+#screen-garage .stat-major b small,#screen-garage #garage-compare summary { color:#ffb48b; }
+#screen-garage .stat > i { background:#374652; } #screen-garage .stat > i::after { background:#ffa16c; }
+#screen-garage :is(.car-nums,.stat-major,.stat-list,.car-info small) { color:#b1bec8; }
+#screen-garage .car-career-note { color:#dae3eb; background:#121a22; border:1px solid var(--bay-border); }
+#screen-garage .apex-catalog { grid-area:catalog; display:block; background:#1a222a; padding:12px 16px; border:1px solid var(--bay-border); border-radius:8px; }
+#screen-garage .apex-rail-head { padding-bottom:6px; }
+#screen-garage .apex-rail-head :is(p,b),#screen-garage .apex-garage-filter summary { color:#c1cdd4; }
+#screen-garage .car-list { display:flex; flex-direction:row; max-height:none; overflow:auto hidden; gap:8px; padding:4px 1px; }
+#screen-garage .car-list .car-card { flex:0 0 175px; min-height:66px; border:1px solid #48535d; background:#232e38; }
+#screen-garage .car-list .car-card.active { background:#3d302a; border-color:#ff9c61; }
+#screen-garage .car-list .car-card b { color:white; font-size:15px; }
+#screen-garage .car-list .car-card .pick { color:#ffb185; }
+#screen-garage .apex-viewbar div { margin-left:auto; }
+#screen-menu #home-heading em { color:#ff9a61; }
+@media(max-width:810px) {
+ #apex-nav { background:#141b21; border-color:#38444b; }
+ #screen-garage .apex-garage { grid-template-columns:minmax(0,1fr); grid-template-areas:"studio" "specs" "catalog"; }
+ #screen-garage[data-garage-view=market] .apex-garage { grid-template-areas:"catalog" "studio" "specs"; }
+ #screen-garage .stage-canvas-wrap { height:clamp(220px,58vw,390px); }
+ #screen-garage .vehicle-identity #car-name { font-size:30px; }
+ #screen-garage .apex-viewbar button { padding:7px 10px; min-height:40px; }
+ #screen-garage #garage-tabs button { flex:1 0 auto; font-size:12px; padding:0 8px; }
+}
+
+#screen-garage .stage-canvas-wrap { background:#151e26; }
+#screen-garage .apex-rail-head { display:flex; align-items:center; gap:10px; }
+#screen-garage .browse-market { margin-left:auto; padding:7px 10px; font:650 13px/1.3 "Segoe UI",sans-serif; color:#ffb287; background:transparent; border:0; cursor:pointer; }
+#screen-garage[data-garage-view=market] .browse-market,#screen-garage:not([data-garage-view=market]) .apex-garage-filter { display:none; }
+#screen-garage .car-list { padding-block:8px 2px; scrollbar-width:thin; scrollbar-color:#88939c #172129; }
+#screen-garage .car-list .car-card { overflow:hidden; display:grid; grid-template-columns:70px 1fr; grid-template-rows:auto auto; align-items:center; gap:4px 10px; flex-basis:218px; text-align:left; padding:6px; }
+#screen-garage .car-thumbnail { display:block; grid-column:1; grid-row:1/3; width:70px; height:54px; object-fit:cover; border-radius:4px; }
+#screen-garage .car-card span { min-width:0; }
+#screen-garage .car-card .pick { position:static; grid-column:2; font-size:10px; }
+#screen-garage #car-nums,#screen-garage .stat-list .stat-major b small,#screen-garage .mastery-summary span { color:#bdcbd4; }
+#screen-garage .mastery-summary b { color:#ffc196; }
+#screen-garage .car-career-note small { color:#b9c8d3; font-size:12px; }
+#screen-garage .apex-viewbar button[aria-pressed=true] { box-shadow:inset 0 -2px #ff965b; }
+#screen-garage #car-engine-preview { color:#ffc196; background:#202b35; }
+#screen-menu:not(.hidden) { background:linear-gradient(135deg,#17212a,#0e141b); }
+#screen-menu .apex-dock-card { background:#202a34; border-color:#3c4854; }
+#screen-menu .apex-dock-card:hover { background:#2c3742; border-color:#ff9357; }
+#screen-menu .apex-dock-card b { color:#fff; }
+#screen-menu .apex-dock-card small { color:#c1ccd4; }
+#screen-menu .apex-dock-card .screen-kicker,#screen-menu .apex-text-button { color:#ffb085; }
+#screen-menu .apex-universe-footer-logo { filter:brightness(0) invert(1); }
+.panel-screen:not(#screen-garage) .screen-head { align-items:center; padding:clamp(14px,2vw,28px); border-radius:8px; border-left:4px solid #ff965b; background:linear-gradient(110deg,#16212b,#2e3a44); }
+.panel-screen:not(#screen-garage) .screen-head h2 { color:#fff; font-style:italic; }
+.panel-screen:not(#screen-garage) .screen-head .screen-kicker { color:#ffb48a; }
+.panel-screen:not(#screen-garage) .screen-head .screen-desc { color:#d0dbe2; }
+.panel-screen:not(#screen-garage) .screen-head .btn { background:#34414b; border-color:#5c6c78; color:white; }
+@media(max-width:600px){ #screen-garage .apex-viewbar { align-items:center; } }

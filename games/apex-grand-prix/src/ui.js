@@ -20,7 +20,7 @@ export function notify(message, type = 'info') {
   window.setTimeout(() => notice.remove(), type === 'error' ? 6500 : 3600);
 }
 
-export function confirmAction({ title, message, accept, danger = false }) {
+export function confirmAction({ title, message, accept, cancel: cancelText = 'Отмена', danger = false }) {
   if (byId('apex-confirm')) return Promise.resolve(false);
   const dialog = document.createElement('dialog');
   dialog.id = 'apex-confirm';
@@ -33,7 +33,7 @@ export function confirmAction({ title, message, accept, danger = false }) {
   const description = Object.assign(document.createElement('p'), { id: 'apex-confirm-message', textContent: message });
   const actions = document.createElement('div');
   actions.className = 'apex-dialog-actions';
-  const cancel = Object.assign(document.createElement('button'), { className: 'btn ghost', value: 'cancel', textContent: 'Отмена', autofocus: true });
+  const cancel = Object.assign(document.createElement('button'), { className: 'btn ghost', value: 'cancel', textContent: cancelText, autofocus: true });
   const ok = Object.assign(document.createElement('button'), { className: 'btn ' + (danger ? 'apex-danger' : 'primary'), value: 'accept', textContent: accept });
   actions.append(cancel, ok);
   form.append(heading, description, actions);
