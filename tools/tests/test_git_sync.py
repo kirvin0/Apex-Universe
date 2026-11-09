@@ -8,7 +8,6 @@ import unittest
 
 SOURCE = Path(__file__).resolve().parents[2]
 FILES = ['.gitattributes', 'tools/git-sync.sh', 'tools/git-setup.sh', '.githooks/post-commit', '.githooks/pre-push']
-SH = shutil.which('sh') or str(Path(shutil.which('git')).resolve().parents[1] / 'bin/sh.exe')
 
 
 class GitSyncTest(unittest.TestCase):
@@ -37,7 +36,7 @@ class GitSyncTest(unittest.TestCase):
         self.run_git(self.root, '-c', 'core.autocrlf=false', 'clone', str(self.remote), str(self.b))
         self.identity(self.b)
         for path in [self.a, self.b]:
-            setup = subprocess.run([SH, 'tools/git-setup.sh'], cwd=path, capture_output=True, text=True)
+            setup = self.git_setup(path)
             self.assertEqual(setup.returncode, 0, setup.stdout + setup.stderr)
             self.assertEqual(self.run_git(path, 'status', '--porcelain').stdout.strip(), '')
 
@@ -47,6 +46,12 @@ class GitSyncTest(unittest.TestCase):
         if ok:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
+
+    def git_setup(self, cwd, ok=True):
+        # Use Git's own POSIX-shell alias runner. This works with Git for Windows
+        # and packaged Git distributions that do not expose sh.exe on PATH.
+        return self.run_git(cwd, '-c', 'alias.apex-test-setup=!sh tools/git-setup.sh',
+                            'apex-test-setup', ok=ok)
 
     def identity(self, path):
         self.run_git(path, 'config', 'user.name', 'APEX Test')
@@ -128,7 +133,7 @@ class GitSyncTest(unittest.TestCase):
 
     def test_setup_preserves_existing_hooks(self):
         self.run_git(self.a, 'config', 'core.hooksPath', 'custom-hooks')
-        result = subprocess.run([SH, 'tools/git-setup.sh'], cwd=self.a, capture_output=True, text=True)
+        result = self.git_setup(self.a, ok=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.run_git(self.a, 'config', 'core.hooksPath').stdout.strip(), 'custom-hooks')
 
