@@ -1,0 +1,8 @@
+#!/bin/sh
+[ "$(git config --bool apex.autoPush)" = true ] || exit 0
+[ "${APEX_GIT_SYNC_ACTIVE:-}" != 1 ] || exit 0
+export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
+if ! git -c credential.interactive=never push; then
+    echo 'APEX: commit saved locally; publishing is pending. Check the error above and run git sync.' >&2
+fi
+exit 0

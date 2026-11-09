@@ -1,0 +1,13 @@
+#!/bin/sh
+[ "$(git config --bool apex.verifyPush)" = true ] || exit 0
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+    echo 'APEX: finish or commit uncommitted work before publishing, so tests check the committed version.' >&2
+    exit 1
+fi
+command -v node >/dev/null || { echo 'APEX: publishing requires Node.js 20+ for the game tests.' >&2; exit 1; }
+git show --format= --check HEAD
+echo 'APEX: checking both games before publishing...'
+node --test games/apex-grand-prix/tests/*.test.mjs
+node --test games/apex-motorsport-manager/tests/*.test.js

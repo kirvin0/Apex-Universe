@@ -1,5 +1,7 @@
 @echo off
 setlocal
+call "%~dp0Update-APEX.bat"
+if errorlevel 1 echo APEX: starting the current local version; Git updates are pending.
 cd /d "%~dp0games\apex-motorsport-manager"
 where python.exe >nul 2>&1
 if not errorlevel 1 goto use_python
