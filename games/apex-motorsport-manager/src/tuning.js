@@ -26,30 +26,31 @@ export const COMPOUNDS = {
   sport: { name: 'Спортивные', grip: 1, optimum: 65, window: 35, wear: .000014 },
   soft: { name: 'Мягкие слики', grip: 1.065, optimum: 80, window: 25, wear: .000045 },
   hard: { name: 'Жёсткие слики', grip: 1.025, optimum: 85, window: 35, wear: .000009 },
+  wet: { name: 'Дождевые', grip: .88, optimum: 50, window: 40, wear: .000020 },
 };
 export const SECTIONS = [['overview','Обзор'],['quick','Быстрая настройка'],['engine','Двигатель'],['gearing','Трансмиссия'],['diff','Дифференциал'],['suspension','Подвеска'],['tyres','Шины'],['brakes','Тормоза'],['aero','Аэродинамика'],['telemetry','Телеметрия'],['inspection','Техническая инспекция'],['saved','Сохранённые настройки']];
 export function parameterSchema(spec) {
   const h = hardware(spec), a = [];
   const add = (key, section, label, min, max, step, value, unit, help) => a.push({key,section,label,min,max,step,value,unit,help});
   add('ecu','engine','Мощность ECU',.75,1,.01,1,'×','Ограничение установленной мощности. Выше возможностей купленных деталей поднять нельзя.');
-  add('tc','engine','Контроль тяги',0,1,.05,.8,'','Снижает момент при пробуксовке ведущих колёс. Отключение помогает дрифту, но требует точного газа.');
+  add('tc','engine','Контроль тяги',0,1,.05,.8,'','При избытке тяги уменьшает пробуксовку и износ шин, немного ограничивая отдачу. Без пробуксовки система не вмешивается.');
   add('finalDrive','gearing',h.electric ? 'Редуктор' : 'Главная пара',h.finalDrive*.72,h.finalDrive*1.35,.01,h.finalDrive,':1','Большее число увеличивает момент на колёсах и обороты при той же скорости.');
   h.ratios.forEach((r,i)=> { if(!h.electric) add(`gear${i+1}`,'gearing',`Передача ${i+1}`,r*.7,r*1.35,.01,r,':1','Тяга = момент двигателя × передача × главная пара × КПД / радиус колеса.'); });
   if (!h.electric) add('shiftRpm','gearing','Автомат: переключать при',h.redline*.7,h.redline,.01*h.redline,h.redline*.94,'об/мин','Раннее переключение уменьшает обороты и тягу. Слишком позднее упирается в ограничитель.');
-  add('powerLock','diff','Блокировка под газом',0,80,1,35,'%','Возвращает часть момента, ограниченного разгруженным внутренним колесом. В двухосевой модели боковой перенос считается аналитически. Большая блокировка сопротивляется повороту под газом.');
+  add('powerLock','diff','Блокировка под газом',0,80,1,35,'%','Уменьшает потери тяги при разгрузке ведущей оси. Большая блокировка снижает доступную скорость в повороте под газом.');
   add('coastLock','diff','Блокировка на сбросе',0,80,1,20,'%','Добавляет сопротивление рысканию на входе в поворот. Преднатяг и отдельные колёса дифференциала не моделируются.');
-  if (h.drive === 'AWD') add('frontSplit','diff','Тяга на переднюю ось',20,80,1,50,'%','Реальное разделение продольной силы между передним и задним пятнами контакта.');
+  if (h.drive === 'AWD') add('frontSplit','diff','Тяга на переднюю ось',20,80,1,50,'%','Баланс привода меняет доступную тягу при разгоне. Умеренное смещение назад учитывает перенос нагрузки на заднюю ось.');
   for (const [s,n] of [['F','Передняя ось'],['R','Задняя ось']]) {
     add(`ride${s}`,'suspension',`${n}: клиренс`,spec.id==='kerbside'?90:spec.id==='volt'?85:h.classId==='club'?75:65,spec.id==='kerbside'?190:160,1,100,'мм','Меняет высоту центра масс и запас хода до пробоя на неровностях.');
     add(`spring${s}`,'suspension',`${n}: пружины`,35,130,1,70,'Н/мм','Жёсткость определяет перенос нагрузки, крен и потери контакта на поребрике.');
     add(`arb${s}`,'suspension',`${n}: стабилизатор`,0,60,1,25,'Н/мм','Усиление стабилизатора увеличивает чувствительность этой оси к боковому переносу нагрузки.');
-    add(`bump${s}`,'suspension',`${n}: сжатие`,1,10,.1,4,'кН·с/м','Сопротивление сжатию: высокая настройка усиливает ударную потерю контакта на неровности.');
+    add(`bump${s}`,'suspension',`${n}: сжатие`,1,10,.1,4,'кН·с/м','Слишком низкое или высокое сопротивление сжатию ухудшает контакт на неровностях и ускоряет износ шин.');
     add(`rebound${s}`,'suspension',`${n}: отбой`,1,14,.1,6,'кН·с/м','Определяет восстановление контакта после неровности и скорость успокоения кузова.');
     add(`camber${s}`,'suspension',`${n}: развал`,-4,0,.1,-1.5,'°','Отрицательный развал поддерживает боковое сцепление, но уменьшает прямолинейное пятно контакта.');
     add(`toe${s}`,'suspension',`${n}: схождение`,-.3,.3,.01,.05,'°','Положительное схождение стабилизирует ось, добавляя сопротивление; отрицательное ускоряет её реакцию.');
     add(`pressure${s}`,'tyres',`${n}: давление`,22,36,.1,28,'psi','Отклонение от рабочего давления уменьшает сцепление; давление меняет жёсткость и сопротивление качению.');
   }
-  add('brakeBias','brakes','Тормоза спереди',h.drive==='FWD'?54:48,h.drive==='RWD'?72:75,.1,60,'%','Сила распределяется между осями до расчёта ABS и общего круга сцепления.');
+  add('brakeBias','brakes','Тормоза спереди',h.drive==='FWD'?54:48,h.drive==='RWD'?72:75,.1,60,'%','Баланс, далёкий от распределения нагрузки между осями, ограничивает фактическое замедление. Оптимум зависит от привода.');
   add('brakeForce','brakes','Усилие тормозов',65,110,1,100,'%','Процент доступного усилия установленного тормозного пакета; сцепление ограничивает фактическое замедление.');
   if(h.wing) {
     add('wing','aero','Угол антикрыла',0,20,.5,10,'°','Рост прижима сопровождается квадратичным ростом аэродинамического сопротивления.');
@@ -79,7 +80,7 @@ export function validateSetup(spec, raw, purchased = {}) {
     out.installed[id]=clamp(Math.floor(Number(n)||0),0,owned);
   }
   out.compound=valid&&COMPOUNDS[raw.compound]?raw.compound:'sport';
-  if(['soft','hard'].includes(out.compound) && !out.installed.tyres) {out.compound='sport';errors.push('Для сликов нужен купленный шинный пакет');}
+  // Manager compound eligibility is governed by the championship, not GP shop packages.
   return {setup:out,errors};
 }
 export function preset(spec, base, id, trackId) {
@@ -95,14 +96,15 @@ export function preset(spec, base, id, trackId) {
 }
 export function drivetrain(spec,setup) {
   const h=hardware(spec),s=setup||factorySetup(spec),v=s.values,p=spec.phys;
-  const mass=h.mass, efficiency=h.electric ? .95 : .9;
-  const peakTorque=mass*p.base*.92*h.radius/(h.ratios[0]*h.finalDrive*efficiency);
+  const mass=h.mass,stockMass=Math.round((spec.stockPhys?.mass??p.mass)*1180),stockEfficiency=h.electric ? .95 : .9;
+  const efficiency=Math.min(.995,stockEfficiency*clamp(spec.managementEffects?.transmissionEfficiency??1,1,1.054));
+  const peakTorque=stockMass*p.base*.92*h.radius/(h.ratios[0]*h.finalDrive*stockEfficiency);
   const m={...h,mass,efficiency,peakTorque,ratios:h.electric?[1]:h.ratios.map((r,i)=>v[`gear${i+1}`]??r),final:v.finalDrive,ecu:v.ecu,shiftRpm:v.shiftRpm||h.redline};
   // Calibrate a factory car's drag once from factory engine/wheels; tuning cannot alter this baseline.
-  const stock={...m,ratios:h.ratios,final:h.finalDrive,ecu:1,peakTorque:peakTorque*(spec.stockPhys?.base??p.base)/p.base};
+  const stock={...m,mass:stockMass,efficiency:stockEfficiency,ratios:h.ratios,final:h.finalDrive,ecu:1,peakTorque:peakTorque*(spec.stockPhys?.base??p.base)/p.base};
   let force=0;
   for(let g=1;g<=h.gears;g++) force=Math.max(force,wheelForce(stock,(spec.stockPhys||p).top,g));
-  m.drag=Math.max(.12,(force-mass*9.81*.012)/((spec.stockPhys||p).top**2));
+  m.drag=Math.max(.12,(force-stockMass*9.81*.012)/((spec.stockPhys||p).top**2));
   m.drag*=wingDragFactor(v.wing??10);
   m.rolling=mass*9.81*.012*(1+Math.max(0,28-(v.pressureF+v.pressureR)/2)*.015+Math.abs(v.toeF)*.1+Math.abs(v.toeR)*.1);
   return m;

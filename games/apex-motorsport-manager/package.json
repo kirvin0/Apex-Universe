@@ -1,1 +1,9 @@
-{"name":"apex-motorsport-manager","version":"0.2.0","type":"module","scripts":{"test":"node --test tests/*.test.js","start":"python -m http.server 4174"}}
+{
+  "name": "apex-motorsport-manager",
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "start": "python server.py"
+  }
+}

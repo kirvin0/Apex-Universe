@@ -11,10 +11,10 @@ echo Python 3 is required. Install Python 3 once, then launch this shortcut agai
 pause
 exit /b 1
 :use_python
-start "APEX Motorsport Manager server" python.exe -m http.server 4174 --bind 127.0.0.1
+start "APEX Motorsport Manager server" python.exe server.py --port 4174
 goto open_game
 :use_launcher
-start "APEX Motorsport Manager server" py.exe -3 -m http.server 4174 --bind 127.0.0.1
+start "APEX Motorsport Manager server" py.exe -3 server.py --port 4174
 :open_game
 timeout /t 2 /nobreak >nul
 start "" http://127.0.0.1:4174/

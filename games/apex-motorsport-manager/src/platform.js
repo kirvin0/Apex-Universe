@@ -1,3 +1,5 @@
+import {cloudSnapshot} from './cloud-save.js';
+export {cloudSnapshot};
 let sdk=null,player=null,playing=false;
 export async function initSDK(onPause,onResume){
 
@@ -18,15 +20,6 @@ async function authorizedPlayer(){
    if(!player.isAuthorized())throw Error('Вход в аккаунт отменён.');
  }
  return player;
-}
-
-export function cloudSnapshot(data){
- const snapshot=structuredClone(data);
- snapshot.results=snapshot.results.filter((result,index)=>index<30||result.season===snapshot.team.season);
- snapshot.results.forEach((result,index)=>{if(index>=6)delete result.laps;});
- snapshot.seasons=snapshot.seasons?.slice(0,100);
- if(new TextEncoder().encode(JSON.stringify({manager:snapshot})).length>195000)throw Error('Облачное сохранение превышает допустимый размер.');
- return snapshot;
 }
 
 export async function connectCloud(data){

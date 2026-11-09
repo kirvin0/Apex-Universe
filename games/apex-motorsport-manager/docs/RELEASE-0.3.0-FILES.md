@@ -1,0 +1,52 @@
+# Изменённые файлы версии 0.3.0
+
+Пути относительно корня репозитория.
+
+- `Start-APEX-Motorsport-Manager.bat`
+- `games/apex-motorsport-manager/README.md`
+- `games/apex-motorsport-manager/assets/cars/apex-gt.webp`
+- `games/apex-motorsport-manager/assets/cars/aurora.webp`
+- `games/apex-motorsport-manager/assets/cars/cinder.webp`
+- `games/apex-motorsport-manager/assets/cars/kerbside.webp`
+- `games/apex-motorsport-manager/assets/cars/nord.webp`
+- `games/apex-motorsport-manager/assets/cars/pinnacle.webp`
+- `games/apex-motorsport-manager/assets/cars/stratos.webp`
+- `games/apex-motorsport-manager/assets/cars/tempest.webp`
+- `games/apex-motorsport-manager/assets/cars/veloce.webp`
+- `games/apex-motorsport-manager/assets/cars/volt.webp`
+- `games/apex-motorsport-manager/docs/RELEASE-0.3.0-FILES.md`
+- `games/apex-motorsport-manager/docs/RELEASE-0.3.0.md`
+- `games/apex-motorsport-manager/package.json`
+- `games/apex-motorsport-manager/race-weekend.css`
+- `games/apex-motorsport-manager/server.py`
+- `games/apex-motorsport-manager/src/app.js`
+- `games/apex-motorsport-manager/src/broadcast.js`
+- `games/apex-motorsport-manager/src/career-save.js`
+- `games/apex-motorsport-manager/src/cloud-save.js`
+- `games/apex-motorsport-manager/src/core.js`
+- `games/apex-motorsport-manager/src/development.js`
+- `games/apex-motorsport-manager/src/economy.js`
+- `games/apex-motorsport-manager/src/format.js`
+- `games/apex-motorsport-manager/src/management-state.js`
+- `games/apex-motorsport-manager/src/opponents.js`
+- `games/apex-motorsport-manager/src/platform.js`
+- `games/apex-motorsport-manager/src/progression.js`
+- `games/apex-motorsport-manager/src/race.js`
+- `games/apex-motorsport-manager/src/series.js`
+- `games/apex-motorsport-manager/src/sim-physics.js`
+- `games/apex-motorsport-manager/src/tuning.js`
+- `games/apex-motorsport-manager/src/ui-kit.js`
+- `games/apex-motorsport-manager/src/viewer-model.js`
+- `games/apex-motorsport-manager/src/viewer-motion.js`
+- `games/apex-motorsport-manager/src/viewer-world.js`
+- `games/apex-motorsport-manager/tests/career-integration.test.js`
+- `games/apex-motorsport-manager/tests/import-validation.test.js`
+- `games/apex-motorsport-manager/tests/interface-flow.test.js`
+- `games/apex-motorsport-manager/tests/management.test.js`
+- `games/apex-motorsport-manager/tests/recovery.test.js`
+- `games/apex-motorsport-manager/tests/simulation.test.js`
+- `games/apex-motorsport-manager/tests/viewer.test.js`
+- `games/apex-motorsport-manager/tools/balance-manager.mjs`
+- `games/apex-motorsport-manager/tools/catalog-preview-server.py`
+- `games/apex-motorsport-manager/tools/catalog-preview.html`
+- `games/apex-motorsport-manager/tools/verify-package.py`
