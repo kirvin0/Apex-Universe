@@ -1,0 +1,18 @@
+# APEX Grand Prix: browser game + WebSocket room relay on one service.
+services:
+  - type: web
+    name: apex-grand-prix
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    rootDir: games/apex-grand-prix
+    buildCommand: python -m py_compile server.py qr.py
+    startCommand: python -u server.py
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: APEX_PUBLIC_TUNNEL
+        value: "1"
+      - key: APEX_OPEN_BROWSER
+        value: "0"

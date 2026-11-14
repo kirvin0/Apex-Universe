@@ -50,6 +50,8 @@ IDLE_CLOSE = 75.0             # seconds of silence before a socket is considered
 ROOM_CAP = 8                  # clients per room
 ROOM_CODE_LEN = 8
 PUBLIC_TUNNEL = os.environ.get("APEX_PUBLIC_TUNNEL") == "1"
+# Render supplies the assigned hostname; an explicit override also supports custom domains.
+PUBLIC_HOST = (os.environ.get("APEX_PUBLIC_HOST") or os.environ.get("RENDER_EXTERNAL_HOSTNAME") or "").strip().lower()
 TUNNEL_STATUS_FILE = os.path.join(tempfile.gettempdir(), f"apex-grand-prix-{PORT}-tunnel.json")
 TUNNEL_STOP_FILE = os.path.join(tempfile.gettempdir(), f"apex-grand-prix-{PORT}-tunnel.stop")
 _tunnel_lock = threading.Lock()
@@ -781,7 +783,8 @@ def is_public_host(host):
     except ValueError:
         return False
     return (
-        name == "trycloudflare.com" or name.endswith(".trycloudflare.com")
+        (bool(PUBLIC_HOST) and name == PUBLIC_HOST)
+        or name == "trycloudflare.com" or name.endswith(".trycloudflare.com")
         or name == "lhr.life" or name.endswith(".lhr.life")
         or name == "free.pinggy.net" or name.endswith(".free.pinggy.net")
         or name == "run.pinggy-free.link" or name.endswith(".run.pinggy-free.link")
@@ -807,7 +810,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def local_control_allowed(self):
         # These endpoints can start an OS process; they are only for the game running on this PC.
         # The Host check also blocks a public tunnel request whose local TCP hop appears loopback.
-        if is_public_host(self.headers.get("Host")):
+        if self.is_public_request():
             return False
         try:
             if not ipaddress.ip_address(self.client_address[0]).is_loopback:
@@ -1121,21 +1124,18 @@ def room_origin(host, requested_origin=""):
     best address, because a symbol is only ever read by a camera pointed at this network, and a
     hostname we do not own would send a person somewhere else with no warning at all.
     """
+    # A hosted deployment has one canonical relay; legacy launcher hints must not redirect guests.
+    if PUBLIC_HOST:
+        return f"https://{PUBLIC_HOST}"
     requested_origin = (requested_origin or "").strip()
     if requested_origin:
         try:
             requested = urllib.parse.urlsplit(requested_origin)
             name = (requested.hostname or "").lower()
-            is_tunnel = (
-                name == "trycloudflare.com" or name.endswith(".trycloudflare.com")
-                or name == "lhr.life" or name.endswith(".lhr.life")
-                or
-                name == "free.pinggy.net" or name.endswith(".free.pinggy.net")
-                or name == "run.pinggy-free.link" or name.endswith(".run.pinggy-free.link")
-            )
+            is_public_origin = is_public_host(name)
             if (
                 requested.scheme == "https"
-                and is_tunnel
+                and is_public_origin
                 and not requested.username
                 and not requested.password
                 and requested.port in (None, 443)

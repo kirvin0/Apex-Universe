@@ -1734,7 +1734,8 @@ export class Menu {
     }
     const hostname = location.hostname.toLowerCase();
     const publicPage = location.protocol === 'https:'
-      && (hostname.endsWith('.free.pinggy.net') || hostname.endsWith('.run.pinggy-free.link'));
+      && (hostname.endsWith('.free.pinggy.net') || hostname.endsWith('.run.pinggy-free.link')
+        || hostname.endsWith('.onrender.com'));
     let publicReady = publicPage;
     if (this.isLoopbackPage()) {
       this.tunnelMessage = 'Подготавливаю онлайн-соединение…';
@@ -1866,7 +1867,7 @@ export class Menu {
   lanAddress() {
     if (this.publicOrigin) return this.publicOrigin;
     const configured = new URLSearchParams(location.search).get('inviteOrigin');
-    if (configured) {
+    if (configured && this.isLoopbackPage()) {
       try {
         const invite = new URL(configured);
         const hostname = invite.hostname.toLowerCase();
