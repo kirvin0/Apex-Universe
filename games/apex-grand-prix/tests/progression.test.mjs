@@ -32,7 +32,7 @@ test('snapshots are isolated from the real saved reward transaction', () => {
 test('multiple level boundaries and maximum level retain exact XP', () => {
   requireModel();
   const profile = career.createCareer();
-  profile.xp = 440;
+  profile.xp = career.xpForLevel(2) - 10;
   const before = motion.captureProgress(profile);
   profile.xp = career.xpForLevel(5) + 137;
   const model = motion.raceProgression(before, motion.captureProgress(profile), {});

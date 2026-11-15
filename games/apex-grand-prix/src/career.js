@@ -1,10 +1,12 @@
 import { validateSetup } from './tuning.js';
 import { CAR_SPECS, specById } from './cars.js';
 import { TrackData, trackById } from './track.js';
+import { createPrograms, normalizePrograms, recordPrograms } from './career-programs.js';
 
 /** Versioned, local-first progression data. New content should be added through these registries. */
 export const CAREER_KEY = 'apex-gp-career-v1';
-export const CAREER_VERSION = 8;
+export const CAREER_VERSION = 9;
+const safeInteger = (value, max = 1_000_000_000_000) => Number.isFinite(Number(value)) ? Math.max(0, Math.min(max, Math.floor(Number(value)))) : 0;
 
 export const LEAGUES = [
   { id: 'rookie', name: 'Rookie', title: 'Начальная гоночная школа', ai: 'easy', promotionPoints: 31, promotionPodiums: 2, promotionEvent: 'club-sprint', ratingMultiplier: 1 },
@@ -39,15 +41,15 @@ export const CAR_MASTERY_REWARDS = [
 
 export const CAR_CATALOG = [
   { id: 'aurora', price: 0, level: 1, starter: true },
-  { id: 'veloce', price: 6500, level: 4 },
-  { id: 'nord', price: 11000, level: 5 },
-  { id: 'kerbside', price: 14500, level: 6 },
-  { id: 'tempest', price: 20000, level: 7 },
-  { id: 'cinder', price: 27000, level: 9 },
-  { id: 'pinnacle', price: 37000, level: 11 },
-  { id: 'volt', price: 48000, level: 12 },
-  { id: 'stratos', price: 62000, level: 14 },
-  { id: 'apex-gt', price: 80000, level: 16 },
+  { id: 'veloce', price: 4500, level: 3 },
+  { id: 'nord', price: 8000, level: 4 },
+  { id: 'kerbside', price: 11000, level: 5 },
+  { id: 'tempest', price: 14500, level: 6 },
+  { id: 'cinder', price: 21000, level: 8 },
+  { id: 'pinnacle', price: 28000, level: 10 },
+  { id: 'volt', price: 36000, level: 11 },
+  { id: 'stratos', price: 46000, level: 13 },
+  { id: 'apex-gt', price: 58000, level: 15 },
 ];
 
 export const UPGRADE_PARTS = [
@@ -195,23 +197,25 @@ export const CAREER_EVENTS = [
 // Championship access advances in small pilot-level steps alongside league results.
 export const CHAMPIONSHIP_UNLOCK_LEVELS = Object.freeze({
   'club-sprint': 1,
-  'drift-invitational': 2,
-  'drag-open-night': 3,
-  'apex-cup': 3,
-  'sierra-climb': 4,
-  'drag-city-cup': 5,
-  'port-cup': 5,
-  'drag-sponsor-trial': 6,
-  'silver-aurora-cup': 7,
-  endurance: 7,
-  'gold-aero-cup': 8,
-  'drag-gold-cup': 9,
-  'elite-apex-cup': 9,
-  'elite-aurora-cup': 10,
-  'drag-apex-final': 11,
+  'drift-invitational': 1,
+  'drag-open-night': 1,
+  'apex-cup': 2,
+  'sierra-climb': 2,
+  'drag-city-cup': 2,
+  'port-cup': 4,
+  'drag-sponsor-trial': 4,
+  'silver-aurora-cup': 4,
+  endurance: 6,
+  'gold-aero-cup': 6,
+  'drag-gold-cup': 6,
+  'elite-apex-cup': 8,
+  'elite-aurora-cup': 8,
+  'drag-apex-final': 8,
 });
 for (const event of CAREER_EVENTS) {
   event.unlockLevel = CHAMPIONSHIP_UNLOCK_LEVELS[event.id] || event.level || 1;
+  const bonus = [{credits:350,xp:160},{credits:650,xp:220},{credits:1000,xp:280},{credits:1400,xp:360},{credits:2200,xp:480}][leagueIndex(event.leagueId)];
+  event.firstWinBonus ||= { ...bonus };
 }
 
 export const DAILY_CONTRACTS = [
@@ -241,7 +245,7 @@ export function careerLevel(xp = 0) {
 
 export function xpForLevel(level) {
   const n = Math.max(0, Math.floor(level) - 1);
-  return 300 * n + 150 * n * n;
+  return 180 * n + 100 * n * n;
 }
 
 /** Garage rendering and the purchase transaction use the same current catalog entry. */
@@ -260,6 +264,7 @@ export function purchaseCareerCar(profile, carId) {
   if (!status?.canBuy) return false;
   profile.credits -= status.price;
   profile.ownedCars.push(status.id);
+  if (profile.programs?.targetCarId === status.id) profile.programs.targetCarId = '';
   return true;
 }
 
@@ -307,6 +312,7 @@ const CAREER_MIGRATIONS = {
   6: () => createCareer(),
   // Recalculate league scores on the slower scale while preserving the rest of an existing career.
   7: (old) => ({ ...old, version: 8, leagueProgress: rebalanceLeagueProgress(old.leagueProgress, old.eventStats) }),
+  8: (old) => ({ ...old, version: 9, programs: normalizePrograms(old.programs) }),
 };
 
 function migrateCareer(raw) {
@@ -391,6 +397,7 @@ export function createCareer() {
     eventStats: {},
     leagueProgress: createLeagueProgress(),
     daily: { date: '', contractIds: [], claimed: [] },
+    programs: createPrograms(),
   };
 }
 
@@ -468,12 +475,12 @@ export function loadCareer() {
   if (!raw) return createCareer();
 
   const profile = createCareer({ legacy: false });
-  profile.credits = Math.max(0, Math.floor(Number(raw.credits) || 0));
-  profile.xp = Math.max(0, Math.floor(Number(raw.xp) || 0));
-  profile.races = Math.max(0, Math.floor(Number(raw.races) || 0));
-  profile.wins = Math.max(0, Math.floor(Number(raw.wins) || 0));
-  profile.podiums = Math.max(profile.wins, Math.floor(Number(raw.podiums) || 0));
-  profile.distanceKm = Math.max(0, Number(raw.distanceKm) || 0);
+  profile.credits = safeInteger(raw.credits);
+  profile.xp = safeInteger(raw.xp);
+  profile.races = safeInteger(raw.races);
+  profile.wins = safeInteger(raw.wins);
+  profile.podiums = Math.max(profile.wins, safeInteger(raw.podiums));
+  profile.distanceKm = Number.isFinite(Number(raw.distanceKm)) ? Math.max(0, Math.min(1e9, Number(raw.distanceKm))) : 0;
   profile.ownedCars = [...new Set((Array.isArray(raw.ownedCars) ? raw.ownedCars : []).filter((id) => ALL_CARS.includes(id)))];
   for (const id of STARTER_CARS) if (!profile.ownedCars.includes(id)) profile.ownedCars.push(id);
   for (const carId of ALL_CARS) {
@@ -481,10 +488,10 @@ export function loadCareer() {
     const entry = raw.mastery?.[carId];
     if (entry && typeof entry === 'object') {
       profile.mastery[carId] = {
-        xp: Math.max(0, Math.floor(Number(entry.xp) || 0)),
-        races: Math.max(0, Math.floor(Number(entry.races) || 0)),
-        wins: Math.max(0, Math.floor(Number(entry.wins) || 0)),
-        bestLapMs: Math.max(0, Math.floor(Number(entry.bestLapMs) || 0)),
+        xp: safeInteger(entry.xp),
+        races: safeInteger(entry.races),
+        wins: safeInteger(entry.wins),
+        bestLapMs: safeInteger(entry.bestLapMs, 86_400_000),
         claimedMilestones: Array.isArray(entry.claimedMilestones)
           ? [...new Set(entry.claimedMilestones.map(Number).filter((level) => CAR_MASTERY_REWARDS.some((reward) => reward.level === level)))]
           : [],
@@ -492,27 +499,35 @@ export function loadCareer() {
     }
   }
   if (raw.dragRecords && typeof raw.dragRecords === 'object') {
-    for (const id of ALL_CARS) profile.dragRecords[id] = Math.max(0, Math.floor(Number(raw.dragRecords[id]) || 0));
+    for (const id of ALL_CARS) profile.dragRecords[id] = safeInteger(raw.dragRecords[id], 86_400_000);
   }
   if (raw.eventStats && typeof raw.eventStats === 'object') {
     for (const event of CAREER_EVENTS) {
       const stat = raw.eventStats[event.id];
       if (stat && typeof stat === 'object') {
         profile.eventStats[event.id] = {
-          starts: Math.max(0, Math.floor(Number(stat.starts) || 0)),
-          wins: Math.max(0, Math.floor(Number(stat.wins) || 0)),
-          bestPosition: Math.max(0, Math.floor(Number(stat.bestPosition) || 0)),
-          bestDragMs: Math.max(0, Math.floor(Number(stat.bestDragMs) || 0)),
+          starts: safeInteger(stat.starts),
+          wins: safeInteger(stat.wins),
+          bestPosition: safeInteger(stat.bestPosition, 16),
+          bestDragMs: safeInteger(stat.bestDragMs, 86_400_000),
         };
       }
     }
   }
   profile.leagueProgress = normalizeLeagueProgress(raw.leagueProgress, raw);
+  profile.programs = normalizePrograms(raw.programs);
+  // A drag time has known venue provenance, unlike legacy circuit lap times.
+  for (const [id,time] of Object.entries(profile.dragRecords)) {
+    if (!time) continue;
+    const record = profile.programs.venues['drag-strip'].records[id] ||= {bestLapMs:0,bestDragMs:0,rewardedLapMs:0,rewardedDragMs:0};
+    if (!record.bestDragMs || time < record.bestDragMs) record.bestDragMs = time;
+    if (!record.rewardedDragMs) record.rewardedDragMs = time;
+  }
   if (raw.daily && typeof raw.daily === 'object') {
     profile.daily = {
       date: typeof raw.daily.date === 'string' ? raw.daily.date : '',
-      contractIds: Array.isArray(raw.daily.contractIds) ? raw.daily.contractIds.filter((id) => DAILY_CONTRACTS.some((c) => c.id === id)) : [],
-      claimed: Array.isArray(raw.daily.claimed) ? raw.daily.claimed.filter((id) => DAILY_CONTRACTS.some((c) => c.id === id)) : [],
+      contractIds: Array.isArray(raw.daily.contractIds) ? [...new Set(raw.daily.contractIds.filter((id) => DAILY_CONTRACTS.some((c) => c.id === id)))] : [],
+      claimed: Array.isArray(raw.daily.claimed) ? [...new Set(raw.daily.claimed.filter((id) => DAILY_CONTRACTS.some((c) => c.id === id)))] : [],
     };
   }
   if(raw.workshop && typeof raw.workshop==='object') for(const spec of CAR_SPECS) {
@@ -559,24 +574,25 @@ const rewardTrackLengths = new Map();
 /** One calculation serves the pre-race quote and the actual completed-race payout. */
 export function calculateRaceReward(options = {}) {
   const drag = options.mode === 'drag';
-  const position = Math.max(1, Math.floor(Number(options.position) || 1));
+  const opponents = Math.max(0, Math.min(8, safeInteger(options.opponents)));
+  const field = Math.max(1, Math.min(16, safeInteger(options.participants) || opponents + 1));
+  const position = Math.max(1, Math.min(field, safeInteger(options.position) || 1));
   const laps = drag ? 1 : Math.max(1, Math.min(8, Math.floor(Number(options.laps) || 3)));
-  const trackId = trackById(options.trackId).id;
+  const trackId = trackById(drag ? 'drag-strip' : options.trackId).id;
   if (!rewardTrackLengths.has(trackId)) rewardTrackLengths.set(trackId, new TrackData(trackById(trackId)).length);
   const distanceKm = drag ? 0.402336 : rewardTrackLengths.get(trackId) * laps / 1000;
-  const difficultyMultiplier = DIFFICULTY_REWARD[options.difficulty] || 1;
-  const opponents = Math.max(0, Math.min(8, Math.floor(Number(options.opponents) || 0)));
+  const difficultyMultiplier = Object.hasOwn(DIFFICULTY_REWARD,options.difficulty) ? DIFFICULTY_REWARD[options.difficulty] : 1;
   const fieldMultiplier = opponents === 0 ? 0.55 : 0.78 + opponents * 0.055;
-  const eventMultiplier = Math.max(0.5, Number(options.rewardScale) || 1);
+  const eventMultiplier = Math.max(0.5, Math.min(2.1, Number.isFinite(Number(options.rewardScale)) ? Number(options.rewardScale) || 1 : 1));
   const multiplier = difficultyMultiplier * fieldMultiplier * eventMultiplier;
   const placeIndex = Math.min(PLACE_CREDITS.length - 1, position - 1);
   const tail = 0.8 ** Math.max(0, position - PLACE_CREDITS.length);
   // Planned distance is used, so driving backwards or adding kilometres cannot increase a payout.
   const distanceUnits = distanceKm / 2.656;
-  const baseCredits = (drag ? 45 + PLACE_CREDITS[placeIndex] * 0.18 : (60 + PLACE_CREDITS[placeIndex] * 0.48) * distanceUnits) * tail;
-  const baseXp = (drag ? 25 + PLACE_XP[placeIndex] * 0.24 : (18 + PLACE_XP[placeIndex] * 0.32) * distanceUnits) * tail;
-  const cleanCredits = Math.round((drag ? 30 : 30 * distanceUnits) * multiplier);
-  const cleanXp = Math.round((drag ? 10 : 10 * distanceUnits) * multiplier);
+  const baseCredits = (drag ? 30 + PLACE_CREDITS[placeIndex] * 0.085 : (130 + PLACE_CREDITS[placeIndex] * 0.45) * distanceUnits) * tail;
+  const baseXp = (drag ? 6 + PLACE_XP[placeIndex] * 0.055 : (55 + PLACE_XP[placeIndex] * 0.5) * distanceUnits) * tail;
+  const cleanCredits = Math.round((drag ? 8 : 30 * distanceUnits) * multiplier);
+  const cleanXp = Math.round((drag ? 3 : 10 * distanceUnits) * multiplier);
   return {
     credits: Math.round(baseCredits * multiplier) + (options.clean ? cleanCredits : 0),
     xp: Math.round(baseXp * multiplier) + (options.clean ? cleanXp : 0),
@@ -584,16 +600,43 @@ export function calculateRaceReward(options = {}) {
   };
 }
 
+export function normalizeRaceResult(raw) {
+  if (!raw || !Number.isFinite(Number(raw.position)) || Number(raw.position) < 1) return null;
+  const opponents = Math.min(8, safeInteger(raw.opponents));
+  const participants = Math.max(1, Math.min(16, safeInteger(raw.participants) || opponents + 1));
+  const hasCleanTelemetry = ['offTrackSeconds','collisions','resets'].every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) && raw[key] >= 0);
+  const mode = raw.mode === 'drag' ? 'drag' : 'circuit';
+  return { ...raw, mode, carId: ALL_CARS.includes(raw.carId) ? raw.carId : 'aurora',
+    trackId: trackById(mode === 'drag' ? 'drag-strip' : raw.trackId).id,
+    position: Math.min(participants, Math.floor(Number(raw.position))), participants, opponents,
+    laps: Math.max(1, Math.min(8, safeInteger(raw.laps) || 1)),
+    hasCleanTelemetry, falseStart: !!raw.falseStart,
+    collisions: safeInteger(raw.collisions), resets: safeInteger(raw.resets),
+    offTrackSeconds: Number.isFinite(Number(raw.offTrackSeconds)) ? Math.max(0,Number(raw.offTrackSeconds)) : 0,
+    bestLapMs: safeInteger(raw.bestLapMs,86_400_000), dragTimeMs: safeInteger(raw.dragTimeMs,86_400_000),
+    driftSeconds: Number.isFinite(Number(raw.driftSeconds)) ? Math.max(0,Math.min(6000,Number(raw.driftSeconds))) : 0,
+    distanceKm: Number.isFinite(Number(raw.distanceKm)) ? Math.max(0,Math.min(1000,Number(raw.distanceKm))) : 0,
+    topSpeedKmh: Number.isFinite(Number(raw.topSpeedKmh)) ? Math.max(0,Math.min(600,Number(raw.topSpeedKmh))) : 0,
+    difficulty: Object.hasOwn(DIFFICULTY_REWARD,raw.difficulty) ? raw.difficulty : 'normal',
+  };
+}
+
 /** Apply a finished local or online driver's result exactly once in the caller. */
 export function recordCareerRace(profile, result) {
+  result = normalizeRaceResult(result);
+  if (!result) return null;
   ensureDailyContracts(profile);
+  profile.programs ||= createPrograms();
+  const activeDeal = profile.programs.sponsors[profile.programs.activeSponsor];
+  if (activeDeal && !activeDeal.finished) activeDeal.leagueId ||= profile.leagueProgress?.unlockedLeague || 'rookie';
   const carId = ALL_CARS.includes(result.carId) ? result.carId : 'aurora';
   const isDrag = result.mode === 'drag';
   const position = Math.max(1, Math.floor(Number(result.position) || 1));
   const laps = Math.max(1, Math.floor(Number(result.laps) || 1));
   const difficulty = DIFFICULTY_REWARD[result.difficulty] ? result.difficulty : 'normal';
   const opponents = Math.max(0, Math.min(8, Math.floor(Number(result.opponents) || 0)));
-  const clean = !result.resets && !result.collisions && !result.falseStart && (Number(result.offTrackSeconds) || 0) <= 12;
+  const clean = result.hasCleanTelemetry && !result.resets && !result.collisions && !result.falseStart && result.offTrackSeconds <= 12;
+  const competitive = result.participants > 1 && opponents > 0;
   const payout = calculateRaceReward({ ...result, position, laps, difficulty, opponents, clean });
   const creditsEarned = payout.credits;
   const xpEarned = payout.xp;
@@ -604,18 +647,23 @@ export function recordCareerRace(profile, result) {
   const dragTimeMs = Math.max(0, Math.floor(Number(result.dragTimeMs) || 0));
   const previousDragRecord = Math.max(0, Number(profile.dragRecords?.[carId]) || 0);
   const newDragRecord = isDrag && !result.falseStart && dragTimeMs > 0 && (!previousDragRecord || dragTimeMs < previousDragRecord);
-  const wasPersonalBest = isDrag ? newDragRecord
-    : result.bestLapMs > 0 && (!mastery.bestLapMs || result.bestLapMs < mastery.bestLapMs);
-  let bonusCredits = wasPersonalBest ? 100 : 0;
-  let bonusXp = wasPersonalBest ? 35 : 0;
+  const venueRecord = profile.programs.venues[result.trackId]?.records[carId] || {};
+  const recordTime = isDrag ? dragTimeMs : result.bestLapMs;
+  const previousVenueBest = isDrag ? previousDragRecord : venueRecord.bestLapMs || 0;
+  const wasPersonalBest = isDrag ? newDragRecord : recordTime > 0 && (!previousVenueBest || recordTime < previousVenueBest);
+  const recordBaseline = (isDrag ? venueRecord.rewardedDragMs || previousDragRecord : venueRecord.rewardedLapMs || previousVenueBest) || 0;
+  const recordBonus = wasPersonalBest && (!recordBaseline || recordBaseline - recordTime >= Math.max(50,recordBaseline*.005));
+  const recordBonusCredits = recordBonus ? 100 : 0;
+  let bonusCredits = recordBonusCredits;
+  let bonusXp = recordBonus ? 35 : 0;
 
   profile.races++;
-  if (position === 1) { profile.wins++; mastery.wins++; }
-  if (position <= 3) profile.podiums++;
+  if (competitive && position === 1) { profile.wins++; mastery.wins++; }
+  if (competitive && position <= 3) profile.podiums++;
   profile.distanceKm += Math.max(0, Number(result.distanceKm) || 0);
   mastery.races++;
   mastery.xp += xpEarned;
-  if (wasPersonalBest && !isDrag) mastery.bestLapMs = result.bestLapMs;
+  if (!isDrag && result.bestLapMs > 0 && (!mastery.bestLapMs || result.bestLapMs < mastery.bestLapMs)) mastery.bestLapMs = result.bestLapMs;
   if (newDragRecord) profile.dragRecords[carId] = dragTimeMs;
 
   const masteryRewards = [];
@@ -643,7 +691,7 @@ export function recordCareerRace(profile, result) {
   let eventFirstClear = false;
   if (eventId) {
     const stat = profile.eventStats[eventId] || (profile.eventStats[eventId] = { starts: 0, wins: 0, bestPosition: 0 });
-    if (position === 1 && eventGoalMet) {
+    if (competitive && position === 1 && eventGoalMet) {
       eventFirstClear = stat.wins === 0;
       stat.wins++;
       if (eventFirstClear && event.firstWinBonus) {
@@ -655,7 +703,7 @@ export function recordCareerRace(profile, result) {
     if (isDrag && dragTimeMs && !result.falseStart) stat.bestDragMs = stat.bestDragMs ? Math.min(stat.bestDragMs, dragTimeMs) : dragTimeMs;
   }
 
-  const leagueAward = event?.leagueId ? recordLeagueResult(profile, event, {
+  const leagueAward = competitive && event?.leagueId ? recordLeagueResult(profile, event, {
     position,
     participants: Math.max(1, Math.floor(Number(result.participants) || opponents + 1)),
     clean,
@@ -671,6 +719,9 @@ export function recordCareerRace(profile, result) {
     ratingAdded: 0,
   };
 
+  const programReward = recordPrograms(profile, result, {competitive,clean,goalMet:eventGoalMet,recordBonus,recordBaseline});
+  bonusCredits += programReward.credits;
+  bonusXp += programReward.xp;
   profile.credits += creditsEarned + bonusCredits;
   profile.xp += xpEarned + bonusXp;
   ensureDailyContracts(profile);
@@ -681,6 +732,8 @@ export function recordCareerRace(profile, result) {
     xp: xpEarned + bonusXp,
     raceXp: xpEarned,
     bonusXp,
+    recordBonusCredits,
+    programAwards: programReward.awards,
     clean,
     newPersonalBest: wasPersonalBest && !isDrag,
     claimedContracts: claimedNow,

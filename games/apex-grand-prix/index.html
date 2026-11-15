@@ -12,6 +12,7 @@
 <link rel="icon" href="/assets/apex-grand-prix.ico" sizes="any">
 <link rel="stylesheet" href="race-weekend.css">
 <link rel="stylesheet" href="progression.css">
+<link rel="stylesheet" href="career-economy.css">
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -139,7 +140,7 @@
     <aside class="prep-summary">
       <section id="prep-venue" class="prep-venue"></section>
       <section class="prep-rewards">
-        <div class="reward-heading"><span>За победу</span><p id="prep-reward-factors"></p></div>
+        <div class="reward-heading"><span id="prep-reward-title">За победу</span><p id="prep-reward-factors"></p></div>
         <div id="prep-prize" class="prep-prize" aria-live="polite"></div>
         <details class="reward-detail"><summary>Награды по всем местам</summary><div class="prep-reward-table-wrap"><table class="prep-reward-table"><thead><tr><th>Место</th><th>Кредиты</th><th>Опыт</th></tr></thead><tbody id="prep-reward-rows"></tbody></table></div></details>
         <details class="reward-extra"><summary>Бонусы и условия начисления</summary><div id="prep-reward-bonuses" class="prep-reward-bonuses"></div></details>
@@ -153,10 +154,12 @@
 
 <div id="screen-career" class="screen panel-screen hidden">
   <header class="screen-head">
-    <div><p class="screen-kicker">ПРОГРЕСС ПИЛОТА</p><h2>Карьера</h2><p class="screen-desc">Соревнуйся, выполняй контракты и собирай собственную команду.</p></div>
+    <div><p class="screen-kicker">ПРОГРЕСС ПИЛОТА</p><h2>Карьера</h2><p class="screen-desc">Открывай лиги, выбирай программы и собирай свой гараж.</p></div>
     <button class="btn ghost" data-action="back">← Назад</button>
   </header>
-  <nav class="apex-tabs" id="career-tabs" aria-label="Разделы карьеры"><button data-action="career-tab" data-view="leagues" aria-pressed="true">Лиги</button><button data-action="career-tab" data-view="events" aria-pressed="false">Чемпионаты</button><button data-action="career-tab" data-view="contracts" aria-pressed="false">Контракты</button><button data-action="career-tab" data-view="profile" aria-pressed="false">Профиль</button></nav>
+  <nav class="apex-tabs" id="career-tabs" aria-label="Разделы карьеры"><button data-action="career-tab" data-view="leagues" aria-pressed="true">Лиги</button><button data-action="career-tab" data-view="events" aria-pressed="false">Чемпионаты</button><button data-action="career-tab" data-view="contracts" aria-pressed="false">Контракты</button><button data-action="career-tab" data-view="programs" aria-pressed="false">Мастерство трасс</button><button data-action="career-tab" data-view="profile" aria-pressed="false">Профиль</button></nav>
+  <section id="career-next-goal" class="career-next-goal" aria-label="Цель в гараже"></section>
+  <details id="career-currency-guide" class="program-rules career-currency-guide"><summary>Как работают кредиты, опыт и рейтинг</summary><p><b>CR — бюджет гаража.</b> Покупай машины и пакеты улучшений. Выбор цели и спонсора бесплатный.</p><p><b>XP — уровень пилота.</b> Открывает доступ к машинам и чемпионатам. Мастерство конкретной машины растёт отдельно, когда ты ездишь на ней.</p><p><b>Рейтинг — путь между лигами.</b> Его дают лучшие результаты официальных этапов. Для повышения также нужны подиумы и победа в контрольном этапе. В свободных гонках растут бюджет, опыт и программы.</p></details>
   <section id="career-overview" class="career-overview"></section>
   <div id="career-records" class="apex-records" hidden></div>
   <div class="career-columns">
@@ -169,11 +172,20 @@
       <div id="career-events" class="career-event-list"></div>
     </section>
     <section class="career-panel" id="career-contract-panel" hidden>
-      <header class="career-panel-head"><div><p>ОБНОВЛЯЕТСЯ РАЗ В ДЕНЬ</p><h3>Контракты</h3></div><span>БОНУСЫ К ЗАРАБОТКУ</span></header>
+      <header class="career-panel-head"><div><p>ОДНА АКТИВНАЯ ПРОГРАММА</p><h3>Твой спонсор</h3></div><span>БЕЗ ВЗНОСОВ И СРОКА ДЕЙСТВИЯ</span></header>
+      <p class="program-note">Выбирай подходящий стиль. Прогресс сохраняется при смене спонсора. Выполни все условия — награда придёт после финиша. Следующий контракт подписывается отдельно.</p>
+      <div id="career-sponsors" class="sponsor-grid"></div>
+      <header class="career-panel-head daily-contract-heading"><div><p>ОБНОВЛЯЕТСЯ РАЗ В ДЕНЬ</p><h3>Задания на сегодня</h3></div><span>ДОПОЛНИТЕЛЬНЫЙ БОНУС</span></header>
       <div id="career-contracts" class="career-contract-list"></div>
     </section>
+    <section class="career-panel" id="career-program-panel" hidden>
+      <header class="career-panel-head"><div><p>ЧЕТЫРЕ МАРШРУТА · ТРИ СТУПЕНИ</p><h3>Мастерство трасс</h3></div><span>ПРОГРЕСС ОСТАЁТСЯ С ТОБОЙ</span></header>
+      <p class="program-note">Финишируй с соперниками, борись за подиумы и пробуй разные машины. Чистый заезд — без столкновений, сбросов и фальстарта, вне трассы не более 12 секунд. В этапах с особой целью сначала выполни её.</p>
+      <div id="career-programs" class="venue-program-grid"></div>
+      <section id="career-milestones" class="career-milestones"></section>
+    </section>
   </div>
-  <p class="career-local-note">Карьера хранится в этом браузере без регистрации и не синхронизируется между устройствами. Прогресс, кредиты и улучшения начисляются за одиночные заезды.</p>
+  <p class="career-local-note">Карьера хранится в этом браузере и не синхронизируется между устройствами. Программы спонсоров и мастерство трасс растут в заездах с соперниками; в одиночной тренировке можно зарабатывать и улучшать личные рекорды.</p>
 </div>
 
 <!-- ================= GARAGE ================= -->
@@ -227,6 +239,7 @@
     <section class="car-info">
       <h3 class="spec-title" id="garage-info-kicker">Паспорт машины</h3>
       <p class="garage-market-status" id="garage-market-status" hidden></p>
+      <button class="btn ghost car-goal-action" id="car-goal-action" data-action="program-car-goal" hidden>Сделать целью покупки</button>
       <p class="car-blurb" id="car-blurb">—</p>
       <div id="garage-entry-status" class="garage-entry-status" hidden></div>
       <div class="car-actions">

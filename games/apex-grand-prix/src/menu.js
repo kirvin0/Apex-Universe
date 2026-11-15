@@ -25,6 +25,8 @@ import { entryReasons, inspectLeagueEntry, vehicleClassification } from './leagu
 import { captureProgress, raceProgression } from './progression.js';
 import { MenuMotion } from './ui-motion.js';
 import { renderRaceRecap, presentRaceRecap } from './race-recap.js';
+import { selectSponsor, renewSponsor, setTargetCar } from './career-programs.js';
+import { carGoal, renderNextGoal, renderSponsors, renderVenues, renderMilestones, renderTrackRecords } from './career-programs-view.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'apex-gp-settings';
@@ -769,7 +771,7 @@ export class Menu {
     const fieldSize = drag ? 2 : Math.max(1, opponents + guests + (this.trackPickerHost && !s.hostPlays ? 0 : 1));
     const laps = drag ? 1 : Number(s.laps);
     const mode = drag ? 'drag' : 'circuit';
-    const quoteOptions = { mode, trackId: config.id, laps, opponents: fieldSize - 1, difficulty: s.difficulty, rewardScale: event?.rewardScale || 1 };
+    const quoteOptions = { mode, trackId: config.id, laps, participants: fieldSize, opponents: fieldSize - 1, difficulty: s.difficulty, rewardScale: event?.rewardScale || 1 };
     const quote = calculateRaceReward({ ...quoteOptions, position: 1 });
     const summary=$('prep-venue');
     summary.style.setProperty('--venue-photo','url("assets/venues/'+config.id+'.webp")');
@@ -789,7 +791,8 @@ export class Menu {
       return `<div class="prep-control" data-setting="${key}"><b>${row.label}</b><div class="seg" role="group" aria-label="${row.label}">${options.map((option) => `<button type="button" data-action="prep-change" data-key="${key}" data-value="${option.v}" class="${String(option.v) === String(value) ? 'on' : ''}" aria-pressed="${String(option.v) === String(value)}" ${locked ? 'disabled' : ''}>${option.label}</button>`).join('')}</div><small>${hint}</small></div>`;
     });
     $('prep-controls').innerHTML = controls.slice(0, 3).join('') + `<details class="prep-advanced" ${advancedOpen ? 'open' : ''}><summary>Коробка и стартовая позиция</summary>${controls.slice(3).join('')}</details>`;
-    if (this.prepStage === 'setup') $('track-picker-summary').textContent = `Победа: ${formatCredits(quote.credits)} · ${quote.xp} XP`;
+    $('prep-reward-title').textContent = fieldSize === 1 ? 'За финиш' : 'За победу';
+    if (this.prepStage === 'setup') $('track-picker-summary').textContent = `${fieldSize === 1 ? 'Финиш' : 'Победа'}: ${formatCredits(quote.credits)} · ${quote.xp} XP`;
     $('prep-prize').innerHTML='<strong>'+formatCredits(quote.credits)+'</strong><span>+'+quote.xp+' XP</span>';
     $('prep-reward-factors').textContent = `${quote.distanceKm.toFixed(2).replace('.', ',')} км · сложность ×${quote.difficultyMultiplier.toFixed(2).replace('.', ',')}${quote.eventMultiplier !== 1 ? ` · серия ×${quote.eventMultiplier.toFixed(2).replace('.', ',')}` : ''}`;
     $('prep-reward-rows').innerHTML = Array.from({ length: fieldSize }, (_, i) => {
@@ -836,7 +839,7 @@ export class Menu {
       freeLeagueNote.innerHTML = event?.leagueId ? '' : '<b>Свободный заезд · 0 рейтинга лиги</b><span>Он принесёт кредиты и опыт. Для перехода между лигами выбери официальный этап во вкладке «Карьера → Лиги».</span>';
     }
     const firstClear = event?.firstWinBonus && !(this.career.eventStats[event.id]?.wins > 0);
-    $('prep-reward-bonuses').innerHTML = `<b>Дополнительно к таблице</b><p>Чистый заезд: +${formatCredits(quote.cleanCredits)} и +${quote.cleanXp} XP. Без столкновений, сбросов и фальстарта; вне трассы — не более 12 секунд.</p>${firstClear ? `<p>Первая победа в этапе: +${formatCredits(event.firstWinBonus.credits)} и +${event.firstWinBonus.xp} XP.</p>` : ''}<p>Личный рекорд: +100 CR и +35 XP. Контракты и награды мастерства начисляются при выполнении их целей.</p><small>В таблице — точная основная награда за финиш на указанном месте. Дополнительные бонусы зависят от результата. Выйти до финиша — без награды.</small>`;
+    $('prep-reward-bonuses').innerHTML = `<b>Дополнительно к таблице</b><p>Чистый заезд: +${formatCredits(quote.cleanCredits)} и +${quote.cleanXp} XP. Без столкновений, сбросов и фальстарта; вне трассы — не более 12 секунд.</p>${firstClear ? `<p>Первая победа в этапе: +${formatCredits(event.firstWinBonus.credits)} и +${event.firstWinBonus.xp} XP.</p>` : ''}<p>Первый рекорд или улучшение последнего оплаченного времени не менее чем на 0,5% (минимум 0,05 с): +100 CR и +35 XP. Спонсор, мастерство трассы и вехи карьеры дают отдельные бонусы по своим условиям; для них нужны соперники.</p><small>В таблице — точная основная награда за финиш на указанном месте. Дополнительные бонусы зависят от результата. Выйти до финиша — без награды.</small>`;
   }
 
   confirmTrack() {
@@ -1158,6 +1161,53 @@ export class Menu {
         break;
       case 'career-tab':
         this.setCareerView(btn.dataset.view);
+        break;
+      case 'program-contracts':
+        this.show('career');
+        this.setCareerView('contracts');
+        break;
+      case 'sponsor-select':
+      case 'sponsor-renew': {
+        const previousPrograms = structuredClone(this.career.programs);
+        const changed = action === 'sponsor-select' ? selectSponsor(this.career, btn.dataset.sponsor) : renewSponsor(this.career, btn.dataset.sponsor);
+        if (changed) {
+          if (!saveCareer(this.career)) {
+            this.career.programs = previousPrograms;
+            notify('Не удалось сохранить программу. Проверь свободное место и доступ к хранилищу браузера.', 'error');
+            break;
+          }
+          this.renderCareer();
+          notify(action === 'sponsor-renew' ? 'Следующий контракт подписан' : 'Программа спонсора выбрана');
+        }
+        break;
+      }
+      case 'program-car-goal': {
+        const previousPrograms = structuredClone(this.career.programs);
+        if (setTargetCar(this.career, btn.dataset.car)) {
+          if (!saveCareer(this.career)) {
+            this.career.programs = previousPrograms;
+            notify('Не удалось сохранить цель. Проверь свободное место и доступ к хранилищу браузера.', 'error');
+            break;
+          }
+          this.refreshGarage();
+          this.renderCareer();
+          notify('Цель покупки сохранена');
+        }
+        break;
+      }
+      case 'program-car-market':
+        this.garageView = 'market';
+        if ($('garage-class-filter')) $('garage-class-filter').value = '';
+        if ($('garage-eligible')) $('garage-eligible').checked = false;
+        this.viewed = specById(btn.dataset.car);
+        this.openGarage();
+        this.filterGarage(false);
+        break;
+      case 'program-track':
+        this.openTracks(true, false, '', btn.dataset.track);
+        this.prepSettings.opponents = Math.max(3, this.prepSettings.opponents);
+        this.prepStage = 'setup';
+        this.renderTracks();
         break;
       case 'league-select':
         if (this.career.leagueProgress && LEAGUES.findIndex((league) => league.id === btn.dataset.league)
@@ -2311,7 +2361,9 @@ export class Menu {
         ? 'Лига APEX Elite · чемпионаты и рекорды'
         : `${progress.league.name} · ${progress.points}/${progress.league.promotionPoints} очков до повышения`;
     }
-    if (career) career.textContent = `Уровень ${careerLevel(this.career.xp)} · ${formatCredits(this.career.credits)}`;
+    const purchaseGoal = carGoal(this.career);
+    if (career) career.textContent = purchaseGoal ? `Цель: ${purchaseGoal.name} · ${formatCredits(Math.min(this.career.credits,purchaseGoal.price))} / ${formatCredits(purchaseGoal.price)}` : `Коллекция собрана · ${this.career.ownedCars.length} машин`;
+    if ($('career-next-goal')) $('career-next-goal').innerHTML = renderNextGoal(this.career);
   }
 
   syncPreviewCar() {
@@ -2450,19 +2502,29 @@ export class Menu {
           (mastery?.bestLapMs ? formatLapTime(mastery.bestLapMs) : '—') + '</td><td>' +
           (drag ? formatLapTime(drag) : '—') + '</td></tr>'];
       });
-      records.innerHTML = '<p class="screen-kicker">ХРОНОМЕТРАЖ</p><h3>Личные рекорды</h3>' +
-        (items.length ? '<div class="ws-table-wrap"><table><thead><tr><th>Машина</th><th>Заезды</th><th>Круг</th><th>Драг</th></tr></thead><tbody>' + items.join('') + '</tbody></table></div>'
-          : '<p class="apex-empty">Завершите первый одиночный заезд, чтобы записать результат.</p>');
+      records.innerHTML = renderTrackRecords(this.career) +
+        (items.length ? '<details class="program-rules"><summary>Статистика машин и прежние рекорды</summary><div class="ws-table-wrap"><table><thead><tr><th>Машина</th><th>Заезды</th><th>Круг без привязки к трассе</th><th>Драг</th></tr></thead><tbody>' + items.join('') + '</tbody></table></div></details>' : '');
     }
+    if ($('career-sponsors')) $('career-sponsors').innerHTML = renderSponsors(this.career);
+    if ($('career-programs')) $('career-programs').innerHTML = renderVenues(this.career);
+    if ($('career-milestones')) $('career-milestones').innerHTML = renderMilestones(this.career);
     this.setCareerView(this.careerView);
     this.syncSummaries();
   }
 
   setCareerView(view) {
+    if (!['leagues','events','contracts','programs','profile'].includes(view)) view = 'leagues';
+    const changed = this.careerView !== view;
     this.careerView = view;
     setSelection($('career-tabs'), 'view', view);
-    for (const [id, tab] of [['career-league-panel','leagues'],['career-event-panel','events'],['career-contract-panel','contracts'],['career-records','profile']]) {
+    for (const id of ['career-next-goal','career-overview','career-currency-guide']) if ($(id)) $(id).hidden = view !== 'leagues';
+    for (const [id, tab] of [['career-league-panel','leagues'],['career-event-panel','events'],['career-contract-panel','contracts'],['career-program-panel','programs'],['career-records','profile']]) {
       if ($(id)) $(id).hidden = view !== tab;
+    }
+    if (changed) {
+      $('screen-career')?.scrollTo({top:0});
+      const panel = $('screen-career')?.querySelector('.career-panel:not([hidden]),#career-records:not([hidden])');
+      if (panel) [...panel.querySelectorAll('.sponsor-card,.venue-program,.career-event,.career-league-card')].slice(0,8).forEach((element,index)=>this.motion.reveal(element,index));
     }
   }
 
@@ -2586,6 +2648,13 @@ export class Menu {
     const owned = this.career.ownedCars.includes(spec.id);
     $('screen-garage').dataset.previewOwned = String(owned);
     const catalog = carPurchaseStatus(this.career, spec.id);
+    const goalButton = $('car-goal-action');
+    if (goalButton) {
+      goalButton.hidden = owned;
+      goalButton.dataset.car = spec.id;
+      goalButton.disabled = this.career.programs.targetCarId === spec.id;
+      goalButton.textContent = goalButton.disabled ? 'Твоя цель покупки ✓' : 'Сделать целью покупки';
+    }
     const garageSetup=activeSetup(this.career,spec);
     const tuned = tuneCarSpec(spec, garageSetup.installed);
     const predicted=forecast(tuned,garageSetup);
@@ -2962,6 +3031,7 @@ export class Menu {
           reward.clean ? 'Чистый заезд' : '',
           contractNames ? `Контракты: ${contractNames}` : '',
           ...reward.masteryRewards.map((milestone) => `Мастерство машины: ${milestone.title}`),
+          ...(reward.programAwards || []).map(award => `${award.title}: +${formatCredits(award.credits)} / +${award.xp} XP`),
           reward.level > reward.previousLevel ? `Новый ранг пилота: ${reward.level}` : '',
         ].filter(Boolean).join(' · ');
         const feedback = reward.leagueFeedback || { reason: reward.eventId ? 'unknown' : 'free-race', leagueId: reward.leagueAward?.leagueId || '' };

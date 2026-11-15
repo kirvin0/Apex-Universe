@@ -1,0 +1,64 @@
+/* Persistent goals share the race-weekend palette and native motion preferences. */
+#screen-career .career-next-goal{display:grid;grid-template-columns:minmax(180px,1fr) minmax(240px,1fr) auto;align-items:center;gap:24px;margin:16px 0 20px;padding:24px;border:1px solid var(--line);border-left:4px solid var(--team);border-radius:8px;background:var(--sheet);color:var(--ink)}
+.program-eyebrow{font:700 10px/1.4 var(--type);letter-spacing:.12em;color:var(--secondary)}
+.goal-copy h3{margin:5px 0;font:720 27px/1.1 var(--type);letter-spacing:-.035em;color:var(--ink)}
+.goal-copy p,.program-note{margin:8px 0 0;color:var(--secondary);font:400 13px/1.55 var(--type)}
+.goal-meters{display:grid;gap:12px;min-width:0}
+.goal-meters label>span{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--secondary)}
+.goal-meters b{font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+:is(.goal-meters,.program-steps) progress{appearance:none;display:block;width:100%;height:5px;margin-top:7px;border:0;border-radius:3px;overflow:hidden;background:var(--stone);accent-color:var(--team)}
+:is(.goal-meters,.program-steps) progress::-webkit-progress-bar{background:var(--stone)}
+:is(.goal-meters,.program-steps) progress::-webkit-progress-value{background:var(--team);border-radius:3px}
+:is(.goal-meters,.program-steps) progress::-moz-progress-bar{background:var(--team)}
+#screen-career .career-panel>.program-note{margin:0 0 20px;max-width:900px}
+.sponsor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.sponsor-card{display:flex;flex-direction:column;min-width:0;padding:20px;border:1px solid var(--line);border-radius:8px;background:var(--sheet);color:var(--ink)}
+.sponsor-card.active{border-color:var(--team);box-shadow:inset 0 3px var(--team)}
+.program-card-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.sponsor-number{font:650 26px/1 var(--type);color:var(--stone)}
+.sponsor-card h4{margin:18px 0 8px;font:720 23px/1.15 var(--type);letter-spacing:-.025em;color:var(--ink)}
+.sponsor-card>p{min-height:42px;margin:0 0 20px;color:var(--secondary);font-size:13px;line-height:1.5}
+.program-steps{display:grid;gap:15px;padding:0;margin:0 0 24px;list-style:none}
+.program-steps li{display:grid;grid-template-columns:1fr auto;gap:0 12px;font-size:13px;color:var(--secondary)}
+.program-steps b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:650}
+.program-steps progress{grid-column:1/-1}
+.program-steps .done b{color:var(--good)}
+.program-card-footer{display:grid;gap:16px;margin-top:auto;padding-top:17px;border-top:1px solid var(--line)}
+.program-card-footer strong,.program-reward{font:650 16px var(--type);color:var(--ink)}
+:is(.program-card-footer strong,.program-reward,.milestone-row strong)>span{font-size:12px;color:var(--secondary);font-weight:450}
+.program-card-footer .btn{width:100%}
+.daily-contract-heading{margin-top:32px}
+.venue-program-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.venue-program{overflow:hidden;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--sheet);color:var(--ink)}
+.venue-program-art{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:end;height:160px;padding:22px;background-size:cover;background-position:center;color:white}
+.venue-program-art::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#101721e6,transparent)}
+.venue-program-art span{font-size:11px;letter-spacing:.07em;color:#e8edf3}
+.venue-program-art h4{margin:6px 0 0;font:720 28px/1.1 var(--type);letter-spacing:-.035em;color:white}
+.venue-program-body{padding:20px}
+.venue-medals{display:flex;flex-wrap:wrap;gap:8px}
+.venue-medals span{padding:5px 9px;border:1px solid var(--line);border-radius:4px;color:var(--secondary);font-size:11px}
+.venue-medals .earned{background:#ecf3ef;border-color:#b7ccbf;color:#28563f}
+.venue-program-body h5{margin:22px 0 16px;font:680 19px var(--type);color:var(--ink)}
+.venue-program-body>p{font-size:13px;line-height:1.5;color:var(--secondary)}
+.venue-program-body>.btn{width:100%;margin-top:16px}
+.program-rules{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);color:var(--secondary);font-size:12px;line-height:1.6}
+.program-rules summary{cursor:pointer;min-height:28px;font-weight:600;color:var(--ink)}
+.program-rules p{margin:12px 0}
+.career-currency-guide{margin:0 0 20px;padding:0;border:0}
+.career-milestones{margin-top:30px;padding-top:26px;border-top:1px solid var(--line)}
+.milestone-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}
+.milestone-heading h3{margin:5px 0;font:700 25px var(--type);letter-spacing:-.035em}
+.milestone-heading>b{font:650 16px var(--type);color:var(--secondary)}
+.milestone-list{margin:16px 0 0;padding:0;list-style:none}
+.milestone-row{display:flex;align-items:center;gap:14px;min-width:0;padding:16px 0;border-bottom:1px solid var(--line)}
+.milestone-row>div{flex:1;min-width:0}
+.milestone-row b{font-size:14px;color:var(--ink)}
+.milestone-row small{display:block;margin-top:4px;color:var(--secondary);font-size:12px}
+.milestone-row>strong{font-size:13px;font-weight:650;text-align:right;white-space:nowrap}
+.milestone-check{font-size:20px;color:var(--secondary)}
+.milestone-row.complete .milestone-check{color:var(--good)}
+#screen-garage .car-goal-action{margin:0 0 12px;width:100%;font-size:12px;min-height:38px}
+.recap-program>div>b{font-size:13px;font-weight:650}
+.recap-program small{display:block;margin-top:4px;font-size:11px;color:var(--secondary);line-height:1.5}
+@media(max-width:1000px){#screen-career .career-next-goal{grid-template-columns:1fr 1fr}.career-next-goal>.btn{grid-column:1/-1;justify-self:start}.sponsor-grid{gap:10px}.sponsor-card{padding:16px}.sponsor-card h4{font-size:20px}}
+@media(max-width:650px){#screen-career .career-next-goal{grid-template-columns:1fr;padding:18px;gap:20px}.career-next-goal>.btn{width:100%}.sponsor-grid,.venue-program-grid{grid-template-columns:1fr}.sponsor-card{padding:20px}.sponsor-card>p{min-height:0}.venue-program-art{height:150px}.milestone-row{flex-wrap:wrap;gap:10px}.milestone-row>strong{width:100%;text-align:left;padding-left:30px}.goal-copy h3{font-size:25px}#career-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;overflow:visible}#career-tabs button{min-width:0;padding:8px 5px;white-space:normal;font-size:12px}}

@@ -14,6 +14,7 @@ export function renderRaceRecap(model, reward, detailHtml) {
     model.promotion ? `<div class="recap-milestone league"><span class="recap-emblem" aria-hidden="true">↗</span><div><span>НОВАЯ ЛИГА</span><strong>${escape(fromLeague.name)} <i>→</i> ${escape(model.currentLeague.name)}</strong><p>Открыты новые чемпионаты</p></div></div>` : '',
     promoted ? `<div class="recap-milestone level"><span class="recap-emblem" aria-hidden="true">${model.level}</span><div><span>ПОВЫШЕНИЕ ПИЛОТА</span><strong>Уровень ${model.previousLevel} <i>→</i> ${model.level}</strong><p>Новый шаг в карьере</p></div></div>` : '',
     reward.newPersonalBest || reward.newDragRecord ? '<div class="recap-record"><span aria-hidden="true">◆</span> Новый личный рекорд</div>' : '',
+    reward.programAwards?.length ? `<div class="recap-record recap-program"><span aria-hidden="true">✓</span><div><b>${escape(reward.programAwards[0].title)}${reward.programAwards.length>1?` · ещё ${reward.programAwards.length-1}`:''}</b><small>Цели выполнены · +${number(reward.programAwards.reduce((sum,a)=>sum+a.credits,0))} CR · +${number(reward.programAwards.reduce((sum,a)=>sum+a.xp,0))} XP</small></div></div>` : '',
   ].filter(Boolean).join('');
   return `<div class="recap-heading"><span>ПРОГРЕСС ЗА ЗАЕЗД</span><span>${escape(model.currentLeague.name)} <i>ЛИГА</i></span></div>
     <div class="recap-stats">
