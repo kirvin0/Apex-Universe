@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { buildAssembly, applyAssemblyComponents, setAssemblyExplosion, updateAssemblyHeat, disposeAssembly, AssemblyViewer } from '../src/engineering-viewer.js';
 import { engineeringProfile } from '../src/engineering.js';
+import * as THREE from '../vendor/three.module.js';
 
 const ids = ['aurora', 'veloce', 'nord', 'kerbside', 'tempest', 'pinnacle', 'cinder', 'volt', 'stratos', 'apex-gt'];
 const sections = ['engine', 'gearing', 'suspension', 'chassis'];
@@ -203,12 +204,18 @@ for (let time = 16; time <= 600; time += 16) animated._render(time);
 assert.equal(animated.explosion, 1);
 assert.equal(animated.frame, null, 'finite exploded transition stops scheduling');
 animated.state.running = true;
+animated.state.working = true;
 animated._render(700);
 assert(animated.frame !== null, 'explicit bench running schedules animation');
 const movingClock = animated.clock;
+const movingPiston = animated.assembly.getObjectByName('piston-assembly').position.clone();
+const movingCam = animated.assembly.getObjectByName('camshaft').quaternion.clone();
 animated.state.running = false;
+animated.state.telemetry = { rpm: 2000, suspensionPhase: 99 };
 animated._render(716);
 assert.equal(animated.clock, movingClock, 'pause freezes rotation');
+assert(animated.assembly.getObjectByName('piston-assembly').position.equals(movingPiston), 'paused redraw preserves piston travel');
+assert(animated.assembly.getObjectByName('camshaft').quaternion.equals(movingCam), 'paused redraw preserves cam orientation');
 assert.equal(animated.frame, null, 'pause cancels continuous rendering');
 animated.reducedMotion = true;
 animated.state.running = true;
@@ -217,6 +224,35 @@ animated._render(732);
 assert.equal(animated.explosion, 0, 'reduced motion immediately settles exploded positions');
 assert.equal(animated.clock, movingClock, 'reduced motion suppresses continuous mechanical animation');
 assert.equal(animated.frame, null);
+animated.reducedMotion = false;
+animated.visible = false;
+const hiddenClock = animated.clock;
+animated._render(20000);
+assert.equal(animated.clock, hiddenClock, 'hidden render advances no mechanism time');
+assert.equal(animated.frame, null, 'hidden running rig retains no RAF');
+animated.disposed = true;
+animated.visible = true;
+animated._render(21000);
+assert.equal(animated.clock, hiddenClock, 'disposed render advances no mechanism time');
+assert.equal(animated.frame, null, 'disposed running rig retains no RAF');
 disposeAssembly(animated.assembly);
+
+// Section rebuilds inject a freshly owned real model and can replace it without leaving the old rig alive.
+let suppliedModels = 0;
+const dynoViewer = Object.assign(Object.create(AssemblyViewer.prototype), {
+  disposed: false, spec: 'aurora', state: { section: 'vehicle', setup: {}, telemetry: {}, heat: false },
+  scene: new THREE.Group(), ground: { position: new THREE.Vector3() }, resetView() {}, invalidate() {},
+  modelFactory: () => { suppliedModels++; return new THREE.Group(); },
+});
+dynoViewer._build('vehicle');
+assert.equal(suppliedModels, 1, 'viewer passes modelFactory into its whole-car builder');
+const oldDyno = dynoViewer.assembly;
+dynoViewer.setState({ modelRevision: 1 });
+assert.equal(suppliedModels, 2, 'explicit model revision refreshes the tuned real car');
+assert.equal(oldDyno.userData.disposed, true);
+dynoViewer.setState({ section: 'brakes' });
+assert.equal(dynoViewer.assembly.userData.descriptor.section, 'brakes');
+assert.equal(suppliedModels, 2, 'detached brake inspection builds no complete car');
+disposeAssembly(dynoViewer.assembly);
 console.log('PASS 40 finite, distinct subsystem assemblies; EV architecture, exact sensor heat, disposal and hidden renderer lifecycle');
 console.log(JSON.stringify({ maxMeshes: Math.max(...metrics.map(row => row.meshes)), maxTriangles: Math.max(...metrics.map(row => row.triangles)) }));

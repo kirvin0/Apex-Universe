@@ -2,6 +2,7 @@ import { confirmAction, notify, setSelection, showBlockingNotice } from './ui.js
 import { AUDIO_BUSES, audioSettings } from './audio-state.js';
 import {forecast} from './tuning.js';
 import {Workshop,activeSetup,parcSignature} from './workshop.js';
+import {practiceFocus} from './practice-engineering.js';
 import {inspect,eventRegulation,setupFingerprint} from './motorsport.js';
 import * as THREE from '../vendor/three.module.js';
 import { disposePreparedDepth } from './renderprep.js';
@@ -1509,7 +1510,7 @@ export class Menu {
     this.openTracks(true, false, event.id);
   }
 
-  async startRace({ solo = false, eventId,workshopApproved=false,sessionKind='' } = {}) {
+  async startRace({ solo = false, eventId,workshopApproved=false,sessionKind='',engineeringFocus='' } = {}) {
     if (!this.race || this.startingRace) return;
     if (this.pendingLeagueEntryEventId) {
       const pendingEvent = CAREER_EVENTS.find((item) => item.id === this.pendingLeagueEntryEventId);
@@ -1580,6 +1581,7 @@ export class Menu {
       const sessionSettings=this.raceSettings();
       const rule=eventRegulation(event);
       sessionSettings.sessionKind=sessionKind;
+      sessionSettings.engineeringFocus=sessionKind?(engineeringFocus||practiceFocus(specById(this.s.car),sessionSettings.vehicleSetup)):'';
       sessionSettings.sessionSeconds=rule.qualiSeconds;
       sessionSettings.sessionAttempts=rule.attempts;
       sessionSettings.qualifyingGrid=!sessionKind&&this.workshop.grid&&this.workshop.grid.eventId===event?.id?this.workshop.grid.rows.map(x=>x.nid):null;

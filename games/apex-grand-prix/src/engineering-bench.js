@@ -4,11 +4,14 @@ import { drivetrain, factorySetup, speedAt, torqueAt } from './tuning.js';
 import { createThermalState, stepThermal } from './engineering.js';
 
 export const BENCH_MODES = Object.freeze([
-  {id:'pull',name:'Развёртка мощности',description:'18 с: плавный проход по оборотам под полной нагрузкой. Мощность на валу модели.',duration:18,section:'engine'},
-  {id:'endurance',name:'Тепловая выдержка',description:'180 с: полный газ без встречного обдува. Вентилятор и охлаждение работают по сетапу.',duration:180,section:'engine'},
-  {id:'gearing',name:'Цикл переключений',description:'120 с: повторные разгоны и торможения с переключением всех доступных передач.',duration:120,section:'gearing'},
-  {id:'suspension',name:'Стенд неровностей',description:'150 с: периодические неровности под обеими осями, нагрев и ослабление демпфирования.',duration:150,section:'suspension'},
+  {id:'pull',name:'Проверка мощности',description:'18 с: обороты плавно растут при полном газе. Стенд рассчитывает мощность двигателя.',duration:18,section:'engine'},
+  {id:'endurance',name:'Проверка охлаждения',description:'180 с: полный газ на месте, без встречного воздуха. Вентилятор работает по вашим настройкам.',duration:180,section:'engine'},
+  {id:'gearing',name:'Разгон и торможение',description:'120 с: разгоны и торможения с переключением доступных передач.',duration:120,section:'gearing'},
+  {id:'suspension',name:'Проверка на неровностях',description:'150 с: стенд качает обе оси. Видно, как нагреваются амортизаторы и снижается их отдача.',duration:150,section:'suspension'},
+  {id:'vehicle',name:'Машина на роликах',description:'18 с: машина разгоняется на роликах с установленными передаточными числами. Мощность рассчитывает игра.',duration:18,section:'vehicle'},
 ].map(Object.freeze));
+
+export const BENCH_LIVE_VALUES=Object.freeze({ecu:Object.freeze({min:.75,max:1,step:.01,label:'Лимит мощности двигателя',unit:'%'}),fanDuty:Object.freeze({min:30,max:100,step:1,label:'Мощность вентиляторов',unit:'%'}),coolingDuct:Object.freeze({min:25,max:100,step:1,label:'Открытие воздуховодов',unit:'%'})});
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const scenario = mode => BENCH_MODES.find(item=>item.id===mode)||BENCH_MODES[0];
@@ -17,7 +20,7 @@ const TICK = 1/60, MAX_SAMPLES = 360;
 function sampleModel(model,mode,seconds,ambient=25,powerFactor=1) {
   const definition=scenario(mode),t=clamp(Number.isFinite(seconds)?seconds:0,0,definition.duration);
   let gear=Math.min(3,model.gears),fraction=.2+.78*t/definition.duration;
-  let throttle=1,brake=0,slip=0,roadLoad=.05,speedKmh=0,suspensionPhase=0;
+  let throttle=1,brake=0,slip=0,roadLoad=.05,speedKmh=0,suspensionPhase=0,shifting=false;
   if(definition.id==='endurance') {
     fraction=.88+.035*Math.sin(t*Math.PI/12);
   } else if(definition.id==='gearing') {
@@ -29,7 +32,7 @@ function sampleModel(model,mode,seconds,ambient=25,powerFactor=1) {
     const start=gear===1?.28:Math.min(.82,.94*model.ratios[gear-1]/model.ratios[previous-1]);
     fraction=descending?.85-.35*phase:start+(.94-start)*phase;
     const shiftDuration=model.effects?.shiftTime??.12;
-    const shifting=model.gears>1 && phase*segment<shiftDuration;
+    shifting=model.gears>1 && phase*segment<shiftDuration;
     throttle=descending?.12:shifting?.12:1;
     brake=descending?.55:0;
     slip=shifting?.7:0;
@@ -41,9 +44,12 @@ function sampleModel(model,mode,seconds,ambient=25,powerFactor=1) {
     fraction=.42;throttle=.3;speedKmh=45;
   }
   const rpm=Math.max(model.idle,model.redline*fraction);
+  if(definition.id==='vehicle')speedKmh=speedAt(model,rpm,gear)*3.6;
   const torqueNm=torqueAt(model,rpm)*throttle*powerFactor;
-  return {input:{rpmFraction:rpm/model.redline,throttle,speedKmh,brake,slip,roadLoad,ambient},rpm,gear,
-    powerKw:torqueNm*rpm*Math.PI/30000,torqueNm,suspensionPhase};
+  const powerKw=torqueNm*rpm*Math.PI/30000,wheelPowerKw=powerKw*model.efficiency;
+  const input={rpmFraction:rpm/model.redline,throttle,speedKmh,brake,slip,roadLoad,ambient};
+  return {input,...input,rpm,gear,shifting,
+    powerKw,powerHp:powerKw/.73549875,wheelPowerKw,wheelPowerHp:wheelPowerKw/.73549875,torqueNm,suspensionPhase};
 }
 
 /** Pure single-point scenario preview. A running rig caches its drivetrain instead. */
@@ -65,6 +71,7 @@ export class EngineeringBench {
 
   reset() {
     this.elapsed=0;this.ticks=0;
+    this.controlChanges=[];
     this.thermal=createThermalState(this.spec,this.ambient);
     this.samples=[];
     this.recordSample(0);
@@ -73,13 +80,38 @@ export class EngineeringBench {
 
   frame() {
     return {elapsed:this.elapsed,duration:this.duration,finished:this.elapsed>=this.duration,
+      liveAdjusted:this.controlChanges.length>0,
       thermal:{...this.thermal},...sampleModel(this.model,this.mode,this.elapsed,this.ambient,this.thermal.powerFactor)};
+  }
+
+  powerPeaks(){
+    const peaks={powerKw:0,wheelPowerKw:0,torqueNm:0};
+    for(const sample of this.samples)for(const key of Object.keys(peaks))if(Number.isFinite(sample[key]))peaks[key]=Math.max(peaks[key],sample[key]);
+    return {...peaks,powerHp:peaks.powerKw/.73549875,wheelPowerHp:peaks.wheelPowerKw/.73549875};
+  }
+
+  setLiveValues(values,{acceptSetup}={}) {
+    if(!values||typeof values!=='object'||Array.isArray(values))return false;
+    const changes={};
+    for(const [key,value] of Object.entries(values)){
+      const rule=BENCH_LIVE_VALUES[key];
+      if(!Object.hasOwn(BENCH_LIVE_VALUES,key)||!Number.isFinite(value)||value<rule.min||value>rule.max)return false;
+      if(this.setup.values[key]!==value)changes[key]=value;
+    }
+    if(!Object.keys(changes).length)return true;
+    const next=JSON.parse(JSON.stringify(this.setup));next.values={...next.values,...changes};
+    try{if(acceptSetup&&acceptSetup(JSON.parse(JSON.stringify(next)))===false)return false;}catch{return false;}
+    this.setup=next;this.model=drivetrain(this.spec,this.setup);
+    this.controlChanges.push({t:this.elapsed,values:changes});
+    if(this.controlChanges.length>100)this.controlChanges.shift();
+    this.recordSample(this.elapsed);this.samples.at(-1).controlChange=true;
+    return true;
   }
 
   recordSample(t) {
     const sample=sampleModel(this.model,this.mode,t,this.ambient,this.thermal.powerFactor);
-    this.samples.push({t,...this.thermal,rpm:sample.rpm,gear:sample.gear,powerKw:sample.powerKw,torqueNm:sample.torqueNm,
-      suspensionPhase:sample.suspensionPhase,throttle:sample.input.throttle,roadLoad:sample.input.roadLoad});
+    this.samples.push({t,...this.thermal,rpm:sample.rpm,gear:sample.gear,powerKw:sample.powerKw,powerHp:sample.powerHp,wheelPowerKw:sample.wheelPowerKw,wheelPowerHp:sample.wheelPowerHp,torqueNm:sample.torqueNm,
+      suspensionPhase:sample.suspensionPhase,shifting:sample.shifting,...sample.input});
     if(this.samples.length>MAX_SAMPLES)this.samples.shift();
   }
 

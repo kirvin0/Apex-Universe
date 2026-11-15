@@ -1551,7 +1551,11 @@ export class Race {
   beginRaceSession() {
     this.raceSessionId++;
     this.localResultsShown = false;
-    this.telemetry=this.settings.sessionKind&&this.player?new Telemetry(this.player.spec.id,this.track.id,this.player.setup):null;
+    this.telemetry=this.settings.sessionKind&&this.player?new Telemetry(this.player.spec.id,this.track.id,this.player.setup,{
+      initialThermal:this.player.thermal,
+      conditions:{ambient:this.player.thermalInput?.ambient??25,mode:this.settings.mode,transmission:this.settings.transmission},
+      focus:this.settings.engineeringFocus||'engine'
+    }):null;
     this.sessionStats = {
       distanceMeters: 0,
       offTrackSeconds: 0,
@@ -2099,6 +2103,7 @@ export class Race {
         } else {
           this.lightsOut = true;
           this.state = 'racing';
+          this.telemetry?.beginRecording(this.player);
           if (this.settings.mode === 'drag') {
             this.dragGoAt = this.raceClock;
             for (const car of this.cars) {

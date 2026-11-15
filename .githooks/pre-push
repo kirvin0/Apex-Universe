@@ -9,5 +9,6 @@ fi
 command -v node >/dev/null || { echo 'APEX: publishing requires Node.js 20+ for the game tests.' >&2; exit 1; }
 git show --format= --check HEAD
 echo 'APEX: checking both games before publishing...'
-node --test games/apex-grand-prix/tests/*.test.mjs
-node --test games/apex-motorsport-manager/tests/*.test.js
+# Keep geometry-heavy test files from exhausting memory on the developer's PC.
+node --test --test-concurrency=1 games/apex-grand-prix/tests/*.test.mjs
+node --test --test-concurrency=1 games/apex-motorsport-manager/tests/*.test.js

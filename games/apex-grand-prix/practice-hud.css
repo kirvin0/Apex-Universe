@@ -1,0 +1,29 @@
+#engineering-session.practice-engineering-hud:not([hidden]){display:block;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));top:auto;transform:none;width:346px;max-width:calc(100vw - 36px);padding:14px 16px;background:rgba(20,27,33,.95);border:1px solid #46515b;border-top:2px solid #be3546;border-radius:8px;box-shadow:0 10px 24px #0003;pointer-events:auto;}
+#engineering-session.practice-engineering-hud .practice-hud-heading{display:flex;align-items:center;gap:12px;}
+#engineering-session.practice-engineering-hud .practice-hud-heading strong{font-size:14px;}
+#engineering-session.practice-engineering-hud button{grid-column:auto;grid-row:auto;min-height:32px;border:1px solid #64707a;border-radius:4px;background:transparent;color:#edf1f2;padding:5px 9px;font:600 12px var(--type);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+#engineering-session.practice-engineering-hud .practice-hud-toggle{margin-left:auto;}
+#engineering-session.practice-engineering-hud .session-detail{margin:4px 0 10px;color:#c6ced4;font-size:12px;}
+#engineering-session.practice-engineering-hud #practice-hud-data{display:block;}
+#engineering-session.practice-engineering-hud #practice-hud-data[hidden]{display:none;}
+.practice-hud-focus{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#b9c4cd;font-size:12px;}
+.practice-hud-focus select{max-width:180px;min-height:32px;background:#26313c;color:#f3f5f6;border:1px solid #5b6670;border-radius:3px;padding:3px 7px;font:600 12px var(--type);}
+.practice-hud-metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:12px 0;}
+.practice-hud-metric{min-width:0;position:relative;padding-bottom:7px;border-bottom:2px solid #43515f;}
+.practice-hud-metric>span{display:block;min-height:16px;color:#c6ced4;font-size:11px;line-height:1.25;}
+#engineering-session.practice-engineering-hud .practice-hud-metric strong{display:block;margin-top:3px;font:650 23px/1.2 var(--type);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.practice-hud-metric small{font-size:11px;color:#c4ced5;font-weight:500;}
+.practice-hud-metric i{position:absolute;left:0;bottom:-2px;right:0;height:2px;background:#e1e9ed;transform-origin:left;}
+.practice-hud-metric[data-state=warm] i{background:#e9b96a;}.practice-hud-metric[data-state=hot] i{background:#ef7c82;}
+#engineering-session.practice-engineering-hud .practice-hud-metric[data-state=hot] b{color:#ffb4b7;}
+.practice-hud-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.practice-hud-footer small{color:#c4ced5;font-size:10px;}
+#engineering-session.practice-engineering-hud .practice-hud-end{background:#ebeee9;color:#1a2731;border-color:#ebeee9;}
+#engineering-session.practice-engineering-hud[data-collapsed=true] .session-detail{margin-bottom:6px;}
+.practice-archive{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:0 0 20px;}
+.practice-archive label{font-size:13px;display:flex;align-items:center;gap:8px;}.practice-archive select{max-width:100%;padding:9px;background:#fff;border:1px solid #c9ced2;border-radius:4px;color:#1c2732;}
+.practice-archive-notice{color:#8c4725;font-size:13px;}
+.ws-param .ws-plain-help{margin:8px 0 0;color:#52616d;font-size:13px;line-height:1.45;max-width:62ch;}
+@media(max-width:700px){#engineering-session.practice-engineering-hud:not([hidden]){left:max(10px,env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));top:auto;width:310px;max-width:calc(100vw - 20px);padding:10px 12px;}.practice-hud-metrics{gap:8px 14px;margin:8px 0;}#engineering-session.practice-engineering-hud .practice-hud-metric strong{font-size:20px;}.practice-archive label{display:block;}.practice-archive select{display:block;margin-top:6px;}}
+@media(max-height:500px) and (orientation:landscape){#engineering-session.practice-engineering-hud:not([hidden]){left:max(10px,env(safe-area-inset-left));bottom:8px;top:auto;width:310px;max-height:calc(100dvh - 86px);overflow:auto;pointer-events:auto;}#engineering-session.practice-engineering-hud .practice-hud-metric strong{font-size:18px;}.practice-hud-metrics{margin:6px 0;gap:6px 12px;}}
+@media(prefers-reduced-motion:reduce){.practice-hud-metric i{transition:none;}}

@@ -1,0 +1,46 @@
+/* Practice uses the existing paper/ink/crimson palette and physical chart units. */
+.practice-report{color:var(--ink,#20252c);font-family:var(--type,Arial,sans-serif);min-width:0;max-width:1160px;margin:0 auto}
+.practice-report *{box-sizing:border-box}
+.practice-report-head{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:4px 0 20px;border-bottom:1px solid var(--line,#dce0e3)}
+.practice-report-head>div>span{font-size:10px;letter-spacing:.14em;color:var(--secondary,#65717b)}
+#screen-workshop .practice-report h3,.practice-report h3{font-size:27px;letter-spacing:-.035em;line-height:1.15;margin:8px 0}
+.practice-report-head p{font-size:12px;margin:7px 0 0;color:var(--secondary,#65717b);overflow-wrap:anywhere}
+.practice-duration{display:grid;gap:7px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
+.practice-duration b{font-size:21px;font-weight:600}
+.practice-duration span{font-size:10px;color:var(--secondary,#65717b)}
+.practice-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0}
+.practice-stat{padding:16px 14px;background:var(--paper,#f6f6f4);border:1px solid var(--line,#dce0e3);border-radius:5px;min-width:0}
+.practice-stat>span{display:block;font-size:12px;color:var(--secondary,#65717b);line-height:1.5}
+.practice-stat strong{display:block;font-size:22px;font-weight:600;line-height:1.3;margin-top:8px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;letter-spacing:-.025em}
+.practice-stat strong small{font-size:10px;font-weight:400;letter-spacing:0;color:var(--secondary,#65717b)}
+.practice-stat:nth-child(2) strong,.practice-stat:nth-child(3) strong{font-size:16px;letter-spacing:0}
+.practice-comparison-note p{font-size:13px;line-height:1.65;margin:8px 0;color:var(--secondary,#65717b)}
+.practice-legend{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px;margin:20px 0 12px;font-size:12px;color:var(--secondary,#65717b)}
+.practice-legend>span{display:flex;align-items:center;gap:7px}
+.practice-legend i{display:block;width:25px;height:0;border-top:2px solid var(--team,#bd1834)}
+.practice-legend i.practice-legend-previous{border-top-style:dashed;border-top-color:#79828a}
+.practice-legend i.practice-legend-factory{border-top-style:dotted;border-top-color:#252c34}
+.practice-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.practice-chart{min-width:0;margin:0;padding:15px 12px 12px;border:1px solid var(--line,#dce0e3);border-radius:6px;background:var(--sheet,#fff)}
+.practice-chart figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;font-weight:600;padding:0 4px}
+.practice-chart figcaption small{font-size:10px;font-weight:400;color:var(--secondary,#65717b)}
+.practice-chart svg{display:block;width:100%;height:auto;min-width:0;margin-top:8px;overflow:visible}
+.practice-grid{fill:none;stroke:var(--line,#e0e3e5);stroke-width:1}
+.practice-axis{fill:var(--secondary,#65717b);font-size:10px;font-family:var(--type,Arial,sans-serif);font-variant-numeric:tabular-nums}
+.practice-trace{fill:none;stroke:var(--team,#bd1834);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.practice-trace-previous{stroke:#79828a;stroke-dasharray:7 5;stroke-width:1.6}
+.practice-trace-factory{stroke:#252c34;stroke-dasharray:1 5;stroke-width:1.7}
+.practice-chart-note{font-size:10px;line-height:1.6;margin:7px 4px 0;color:var(--secondary,#65717b);font-variant-numeric:tabular-nums;min-height:32px;overflow-wrap:anywhere}
+.practice-chart-note span{display:block}
+.practice-empty{font-size:12px;color:var(--secondary,#65717b);padding:30px 4px;min-height:130px}
+.practice-details{margin-top:22px;border-top:1px solid var(--line,#dce0e3);padding-top:14px}
+.practice-details summary{cursor:pointer;min-height:38px;padding:7px 0;font-size:12px;font-weight:600}
+.practice-details p{font-size:11px;line-height:1.65;color:var(--secondary,#65717b);margin:10px 0}
+.practice-table-wrap{overflow-x:auto;max-width:100%;margin:12px 0;border:1px solid var(--line,#dce0e3);border-radius:5px}
+.practice-table-wrap:focus-visible,.practice-details summary:focus-visible{outline:2px solid var(--team,#bd1834);outline-offset:3px}
+.practice-table-wrap table{border-collapse:collapse;width:100%;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.practice-table-wrap th,.practice-table-wrap td{text-align:right;padding:10px;border-bottom:1px solid var(--line,#e0e3e5)}
+.practice-table-wrap th{font-size:10px;font-weight:500;background:var(--paper,#f6f6f4);color:var(--secondary,#65717b)}
+.practice-table-wrap tr:last-child td{border-bottom:0}
+@media(max-width:700px){.practice-report-head{gap:12px}.practice-report-head h3,#screen-workshop .practice-report h3{font-size:23px}.practice-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}.practice-stat{padding:12px}.practice-charts{grid-template-columns:1fr;gap:12px}.practice-chart{padding:13px 8px 10px}.practice-legend{gap:10px 16px;line-height:1.5}.practice-report-head p{max-width:235px}.practice-duration b{font-size:17px}.practice-comparison-note p{font-size:11px}}
+@media(max-width:390px){.practice-report-head{align-items:flex-start}.practice-duration{gap:8px}.practice-duration b{font-size:15px}.practice-stat strong{font-size:20px}.practice-stat:nth-child(2) strong,.practice-stat:nth-child(3) strong{font-size:14px}.practice-chart figcaption{font-size:11px}}
