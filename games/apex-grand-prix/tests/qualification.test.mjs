@@ -8,6 +8,7 @@ const { tangentToYaw } = await import('../src/utils.js');
 
 const {createElectricState}=await import('../src/electric-drive.js');
 const {factorySetup,drivetrain}=await import('../src/tuning.js');
+const {createThermalState}=await import('../src/engineering.js');
 const dt = 1 / 60;
 let track = new TrackData();
 
@@ -15,6 +16,7 @@ function createVehicle(spec) {
   const v = Object.create(Vehicle.prototype);
   Object.assign(v, {
     spec, phys: { ...spec.phys }, track, setup:factorySetup(spec),powertrain:drivetrain(spec),tyreTemp:[65,65],tyreWear:[0,0],contact:[1,1],lastRoadY:0,roadVelocity:0,
+    thermal:createThermalState(spec),thermalInput:{rpmFraction:0,throttle:0,speedKmh:0,brake:0,slip:0,roadLoad:0,ambient:25},
     electric: spec.batteryKwh ? createElectricState(spec.batteryKwh) : null,
     pos: new THREE.Vector3(), forward: new THREE.Vector3(), right: new THREE.Vector3(),
     yaw: 0, vx: 0, vz: 0, omega: 0, steer: 0, steerInput: 0,

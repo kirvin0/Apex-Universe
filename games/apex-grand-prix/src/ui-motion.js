@@ -58,7 +58,7 @@ export class MenuMotion {
   enter(screen, name) {
     this.finish();
     if (!screen || ['race', 'loading'].includes(name)) return;
-    const elements = screen.querySelectorAll('.screen-head,.home-title,.home-launch,.mode-tile,.track-card,.career-league-card,.career-overview,.career-event,.career-contract,.career-next-goal,.sponsor-card,.venue-program,.apex-tabs,#garage-preview-stage,.car-card,#car-stats,#car-career-note,.apex-settings>.setting,.ws-toolbar,.ws-side,.keys-card,.result-hero-copy,.result-position,.recap-progress,.recap-stat,.results-table-wrap');
+    const elements = screen.querySelectorAll('.screen-head,.home-title,.home-launch,.mode-tile,.track-card,.career-league-card,.career-overview,.career-event,.career-contract,.career-next-goal,.sponsor-card,.venue-program,.apex-tabs,#garage-preview-stage,.car-card,#car-stats,#car-career-note,.apex-settings>.setting,.ws-toolbar,.engineering-summary,.engineering-module,.engineering-lab,.engineering-passport,.ws-side,.keys-card,.result-hero-copy,.result-position,.recap-progress,.recap-stat,.results-table-wrap');
     [...elements].slice(0, 18).forEach((element, index) => this.reveal(element, index));
   }
 }

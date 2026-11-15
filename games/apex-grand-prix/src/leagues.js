@@ -20,7 +20,7 @@ const ratingCache = new Map();
 export function performanceRating(spec, setup) {
   if (!spec?.stats || !spec?.phys) return 0;
   const safeSetup = setup || factorySetup(spec);
-  const key = JSON.stringify([spec.id, spec.stats, spec.phys, safeSetup.values, safeSetup.installed]);
+  const key = JSON.stringify([spec.id, spec.stats, spec.phys, safeSetup.values, safeSetup.installed, safeSetup.components]);
   if (ratingCache.has(key)) return ratingCache.get(key);
 
   const stats = spec.stats;
@@ -29,10 +29,13 @@ export function performanceRating(spec, setup) {
   const powerWeight = clamp((predicted.powerWeight - 40) / 2.2, 0, 100);
   const aero = clamp((Number(spec.phys.down) || 0) / 0.00027 * 100, 0, 100);
   const mass = clamp((1.25 - predicted.mass / 1180) / 0.45 * 100, 0, 100);
+  // Contact support is useful over uneven track rather than extra smooth-road tyre grip. Weight
+  // that limited benefit at 15% of the damper support gain, using the actual installed hardware.
+  const grip = clamp(stats.grip * (1 + .15 * (predicted.model.effects.damperSupport - 1)), 0, 100);
   const score =
     0.22 * clamp(stats.accel, 0, 100) +
     0.20 * clamp(stats.speed, 0, 100) +
-    0.20 * clamp(stats.grip, 0, 100) +
+    0.20 * grip +
     0.14 * clamp(stats.brake, 0, 100) +
     0.10 * topSpeed +
     0.07 * powerWeight +

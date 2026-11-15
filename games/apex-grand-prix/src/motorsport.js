@@ -1,4 +1,5 @@
 import { forecast, validateSetup } from './tuning.js';
+import { COMPONENT_CATEGORIES } from './engineering.js';
 export const REGULATIONS = {
   free:{id:'free',name:'Свободный заезд',classes:['club','gt'],maxPower:1000,minMass:800,maxPW:1000,maxUpgrade:3,tyres:['road','sport','soft','hard'],minRide:65,wing:true,qualiSeconds:180,attempts:2,parc:false},
   club:{id:'club',name:'Club Sport · заводской класс',classes:['club'],maxPower:330,minMass:1100,maxPW:280,maxUpgrade:0,tyres:['road','sport'],minRide:90,wing:true,qualiSeconds:180,attempts:2,parc:false},
@@ -18,9 +19,12 @@ export function inspect(spec,setup,purchased,rule=REGULATIONS.free) {
   add('Совместимость сетапа',!checked.errors.length,checked.errors.join('; ')||'Версия, диапазоны, детали и передачи корректны','saved');
   add('Класс',rule.classes.includes(h.classId),`${h.classId.toUpperCase()} · допуск: ${rule.classes.join(' / ').toUpperCase()}`,'overview');
   add('Мощность',f.powerKw<=rule.maxPower,`${f.powerKw.toFixed(1)} / ${rule.maxPower} кВт. При превышении убери силовой пакет или снизь ${powerControl}.`,'engine');
-  add('Масса',f.mass>=rule.minMass,`${f.mass} кг · минимум ${rule.minMass} кг. При несоответствии выбери другой класс соревнования.`,'overview');
+  add('Масса',f.mass>=rule.minMass,`${f.mass.toFixed(1)} кг · минимум ${rule.minMass} кг. При несоответствии выбери другой класс соревнования.`,'overview');
   add('Мощность / масса',f.powerWeight<=rule.maxPW,`${f.powerWeight.toFixed(1)} / ${rule.maxPW} кВт/т. Снизь ${powerControl} или установи менее мощный пакет.`,'engine');
   add('Установленные пакеты',Object.values(checked.setup.installed).every(x=>x<=rule.maxUpgrade),`Разрешён уровень пакетов 0–${rule.maxUpgrade}. Купленные детали можно снять бесплатно.`,'overview');
+  const componentLimit=Math.min(2,rule.maxUpgrade);
+  const blocked=COMPONENT_CATEGORIES.filter(category=>checked.setup.components[category.id]>componentLimit);
+  add('Компоненты',blocked.length===0,`Разрешён уровень компонентов 0–${componentLimit}. ${blocked.length?blocked.map(category=>category.name).join(', ')+': установи разрешённый уровень.':'Установленные детали соответствуют регламенту.'}`,blocked[0]?.section||'overview');
   add('Шины',rule.tyres.includes(checked.setup.compound),`Допуск: ${rule.tyres.join(', ')}. Выбери разрешённый состав.`,'tyres');
   add('Клиренс',Math.min(checked.setup.values.rideF,checked.setup.values.rideR)>=rule.minRide,`Минимум ${rule.minRide} мм на обеих осях. Подними подвеску.`,'suspension');
   add('Аэродинамика',rule.wing||!checked.setup.installed.aero,'Штатные элементы разрешены; регулировки ограничены конструкцией машины.','aero');
@@ -41,6 +45,6 @@ export class Telemetry {
     if(this.launch!==null&&!this.accelerationMs&&car.speedKmh>=100)this.accelerationMs=(this.time-this.launch)*1000;
     if(this.time<this.next)return;this.next=this.time+.1;
     if(this.samples.length>=1800)this.samples.shift();
-    this.samples.push({t:this.time,speed:car.speedKmh,rpm:car.revFrac,actualRpm:car.revFrac*car.powertrain.redline,gear:car.gear,throttle:car.throttle,brake:car.brake,g:car.aLong/9.81,lat:car.lastLatAccel,slip:Math.max(Math.abs(car.kapF),Math.abs(car.kapR)),yaw:car.omega,tempF:car.tyreTemp[0],tempR:car.tyreTemp[1],wearF:car.tyreWear[0],wearR:car.tyreWear[1]});
+    this.samples.push({t:this.time,speed:car.speedKmh,rpm:car.revFrac,actualRpm:car.revFrac*car.powertrain.redline,gear:car.gear,throttle:car.throttle,brake:car.brake,g:car.aLong/9.81,lat:car.lastLatAccel,slip:Math.max(Math.abs(car.kapF),Math.abs(car.kapR)),yaw:car.omega,tempF:car.tyreTemp[0],tempR:car.tyreTemp[1],wearF:car.tyreWear[0],wearR:car.tyreWear[1],...car.thermal});
   }
 }

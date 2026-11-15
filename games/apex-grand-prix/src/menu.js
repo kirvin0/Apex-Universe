@@ -368,7 +368,7 @@ function garageContactShadowTexture() {
 }
 
 /** Independent WebGL turntable used by the garage screen. */
-class Preview {
+export class Preview {
   constructor(canvas) {
     this.canvas = canvas;
     this.mobile = isTouchLayout();
@@ -471,9 +471,7 @@ class Preview {
     this.applyCamera();
     this.bindDrag();
 
-    this.onResize = () => {
-      if (this.running) this.resize();
-    };
+    this.onResize = () => this.queueResize();
     // The preview moves between views whose dimensions can change without resizing the window.
     if (typeof ResizeObserver === 'function') {
       this.resizeObserver = new ResizeObserver(this.onResize);
@@ -599,9 +597,32 @@ class Preview {
     }else this.camera.clearViewOffset();
   }
 
+  queueResize() {
+    if (!this.running || this.resizeFrame != null) return;
+    // An observed canvas must not mutate its backing dimensions inside observer delivery.
+    this.resizeFrame = requestAnimationFrame(() => {
+      this.resizeFrame = null;
+      if (this.running) this.resize();
+    });
+  }
+
+  cancelResize() {
+    if (this.resizeFrame != null) cancelAnimationFrame(this.resizeFrame);
+    this.resizeFrame = null;
+  }
+
   resize() {
-    const w = this.canvas.clientWidth || 720;
-    const h = this.canvas.clientHeight || 430;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    const moved = this.resizeParent !== this.canvas.parentElement;
+    this.resizeParent = this.canvas.parentElement;
+    if (w === this.resizeWidth && h === this.resizeHeight) {
+      if (moved) this.applyCamera();
+      return;
+    }
+    this.resizeWidth = w;
+    this.resizeHeight = h;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -649,6 +670,8 @@ class Preview {
   stop() {
     this.running = false;
     cancelAnimationFrame(this.frameRequest);
+    this.frameRequest = null;
+    this.cancelResize();
   }
 }
 
@@ -942,6 +965,7 @@ export class Menu {
       document.getElementById('loading-venue').textContent=track.name;
     }
     const previous = this.current;
+    if (previous === 'workshop' && name !== 'workshop') this.workshop?.suspendLab();
     if (previous === 'garage' && name !== 'garage' && this.pendingLeagueEntryEventId) {
       this.pendingLeagueEntryEventId = '';
     }

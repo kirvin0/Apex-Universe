@@ -1,5 +1,6 @@
 // Canonical, versioned setup data. Pure maths: usable by physics, UI and tests without WebGL.
 import { wingDragFactor } from './active-aero.js';
+import { normalizeComponents, componentEffects } from './engineering.js';
 
 export const SETUP_VERSION = 1;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -34,6 +35,8 @@ export function parameterSchema(spec) {
   add('ecu','engine',h.electric?'Лимит мощности привода':'Мощность ECU',.75,1,.01,1,'×','Ограничение установленной мощности. Выше возможностей купленных деталей поднять нельзя.');
   if(h.electric) add('pedalMap','engine','Отклик акселератора',70,130,5,100,'%','Меняет тягу при частичном нажатии. Максимум при полном газе остаётся прежним.');
   add('tc','engine','Контроль тяги',0,1,.05,.8,'','Снижает момент при пробуксовке ведущих колёс. Отключение помогает дрифту, но требует точного газа.');
+  add('coolingDuct','engine','Открытие воздуховодов',25,100,1,65,'%','Больше воздуха улучшает охлаждение, но увеличивает аэродинамическое сопротивление.');
+  add('fanDuty','engine','Мощность вентиляторов',30,100,1,70,'%','Усиливает охлаждение на малой скорости и расходует часть мощности привода.');
   add('finalDrive','gearing',h.electric ? 'Редуктор' : 'Главная пара',h.finalDrive*.72,h.finalDrive*1.35,.01,h.finalDrive,':1','Большее число увеличивает момент на колёсах и обороты при той же скорости.');
   h.ratios.forEach((r,i)=> { if(!h.electric) add(`gear${i+1}`,'gearing',`Передача ${i+1}`,r*.7,r*1.35,.01,r,':1','Тяга = момент двигателя × передача × главная пара × КПД / радиус колеса.'); });
   if (!h.electric) add('shiftRpm','gearing','Автомат: переключать при',h.redline*.7,h.redline,.01*h.redline,h.redline*.94,'об/мин','Раннее переключение уменьшает обороты и тягу. Слишком позднее упирается в ограничитель.');
@@ -61,14 +64,17 @@ export function parameterSchema(spec) {
   return a;
 }
 export function factorySetup(spec) {
-  return {version:SETUP_VERSION,carId:spec.id,compound:'sport',installed:{engine:0,tyres:0,brakes:0,aero:0},values:Object.fromEntries(parameterSchema(spec).map(p=>[p.key,p.value]))};
+  return {version:SETUP_VERSION,carId:spec.id,compound:'sport',installed:{engine:0,tyres:0,brakes:0,aero:0},components:normalizeComponents(spec).components,values:Object.fromEntries(parameterSchema(spec).map(p=>[p.key,p.value]))};
 }
 export function validateSetup(spec, raw, purchased = {}) {
   const out=factorySetup(spec), errors=[];
   if(raw && (raw.version!==SETUP_VERSION || raw.carId!==spec.id)) errors.push('Несовместимая машина или версия сетапа');
   const valid=raw?.version===SETUP_VERSION && raw.carId===spec.id;
   for(const p of parameterSchema(spec)) {
-    const v=valid?raw.values?.[p.key]:p.value;
+    // The two engineering controls were added without changing the setup format. Missing keys in
+    // a pre-workshop v1 export are defaults, while explicitly invalid new values are still rejected.
+    const legacyDefault=valid&&['coolingDuct','fanDuty'].includes(p.key)&&raw.values?.[p.key]===undefined;
+    const v=valid&&!legacyDefault?raw.values?.[p.key]:p.value;
     out.values[p.key]=typeof v==='number' && Number.isFinite(v)?clamp(v,p.min,p.max):p.value;
     if(valid && (typeof v!=='number'||!Number.isFinite(v)||v<p.min||v>p.max)) errors.push(`Недопустимо: ${p.label}`);
   }
@@ -80,6 +86,8 @@ export function validateSetup(spec, raw, purchased = {}) {
     if(valid&&(!Number.isInteger(n)||n<0||n>owned))errors.push('Недоступная деталь: '+id);
     out.installed[id]=clamp(Math.floor(Number(n)||0),0,owned);
   }
+  const engineering=normalizeComponents(spec,valid?raw.components:undefined,purchased.components);
+  out.components=engineering.components;errors.push(...engineering.errors);
   out.compound=valid&&COMPOUNDS[raw.compound]?raw.compound:'sport';
   if(['soft','hard'].includes(out.compound) && !out.installed.tyres) {out.compound='sport';errors.push('Для сликов нужен купленный шинный пакет');}
   return {setup:out,errors};
@@ -97,16 +105,16 @@ export function preset(spec, base, id, trackId) {
 }
 export function drivetrain(spec,setup) {
   const h=hardware(spec),s=setup||factorySetup(spec),v=s.values,p=spec.phys;
-  const mass=h.mass, efficiency=h.electric ? .95 : .9;
-  const peakTorque=mass*p.base*.92*h.radius/(h.ratios[0]*h.finalDrive*efficiency);
-  const m={...h,mass,efficiency,peakTorque,ratios:h.electric?[1]:h.ratios.map((r,i)=>v[`gear${i+1}`]??r),final:v.finalDrive,ecu:v.ecu,shiftRpm:v.shiftRpm||h.redline};
+  const effects=componentEffects(spec,s),stockEfficiency=h.electric ? .95 : .9;
+  const peakTorque=h.mass*p.base*.92*h.radius/(h.ratios[0]*h.finalDrive*stockEfficiency);
+  const m={...h,mass:h.mass*effects.mass,efficiency:stockEfficiency*effects.efficiency,peakTorque:peakTorque*effects.power,effects,ratios:h.electric?[1]:h.ratios.map((r,i)=>v[`gear${i+1}`]??r),final:v.finalDrive,ecu:v.ecu,shiftRpm:v.shiftRpm||h.redline};
   // Calibrate a factory car's drag once from factory engine/wheels; tuning cannot alter this baseline.
-  const stock={...m,ratios:h.ratios,final:h.finalDrive,ecu:1,peakTorque:peakTorque*(spec.stockPhys?.base??p.base)/p.base};
+  const stock={...m,mass:h.mass,efficiency:stockEfficiency,ratios:h.ratios,final:h.finalDrive,ecu:1,peakTorque:peakTorque*(spec.stockPhys?.base??p.base)/p.base};
   let force=0;
   for(let g=1;g<=h.gears;g++) force=Math.max(force,wheelForce(stock,(spec.stockPhys||p).top,g));
-  m.drag=Math.max(.12,(force-mass*9.81*.012)/((spec.stockPhys||p).top**2));
-  m.drag*=wingDragFactor(v.wing??10);
-  m.rolling=mass*9.81*.012*(1+Math.max(0,28-(v.pressureF+v.pressureR)/2)*.015+Math.abs(v.toeF)*.1+Math.abs(v.toeR)*.1);
+  m.drag=Math.max(.12,(force-h.mass*9.81*.012)/((spec.stockPhys||p).top**2));
+  m.drag*=wingDragFactor(v.wing??10)*effects.drag;
+  m.rolling=m.mass*9.81*.012*(1+Math.max(0,28-(v.pressureF+v.pressureR)/2)*.015+Math.abs(v.toeF)*.1+Math.abs(v.toeR)*.1);
   return m;
 }
 export function rpmAt(m,speed,gear) {return Math.abs(speed)*60/(2*Math.PI*m.radius)*(m.ratios[gear-1]||m.ratios.at(-1))*m.final;}

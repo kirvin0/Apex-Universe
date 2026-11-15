@@ -1,4 +1,5 @@
 import { clamp, formatLapTime, formatTotal } from './utils.js';
+import { ThermalAlerts } from './thermal-alerts.js';
 
 const $ = (id) => document.getElementById(id);
 const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -97,6 +98,7 @@ export class Hud {
     this.toastQueue = [];
     this.standingRows = 0;
     this.prevSpeed = 0;
+    this.thermalAlerts = new ThermalAlerts();
     this.el.menuToggle?.addEventListener('click', () => {
       this.setMenuOpen(this.el.menu.hidden);
       if(!this.el.menu.hidden)this.el.menu.querySelector('button:not([hidden])')?.focus({preventScroll:true});
@@ -193,7 +195,7 @@ export class Hud {
     if (this.el.root) this.el.root.classList.toggle('hidden', !on);
     // the thumb pad lives inside the HUD but is owned by the game, which hands it over here
     this.touch?.show(!!on);
-    if (!on) this.setMenuOpen(false);
+    if (!on) {this.setMenuOpen(false);this.thermalAlerts.reset();}
   }
 
   setOnlineNotice(state = '') {
@@ -231,6 +233,9 @@ export class Hud {
   update(state) {
     const car = state.car;
     if (!car) return;
+    // The display clock arrives in milliseconds; alert hysteresis uses simulation seconds.
+    const thermalNotice=this.thermalAlerts.update(car,state.raceClock/1000,state.raceState);
+    if(thermalNotice)this.toast(thermalNotice.text,thermalNotice.kind,thermalNotice.ms);
     this.el.root?.classList.toggle('manual-drive', !!car.manual);
     if (this.el.auxLights) {
       const lamps = car.mesh?.userData.auxLights;

@@ -5,6 +5,7 @@ import { factorySetup, drivetrain, rpmAt, wheelForce, COMPOUNDS } from './tuning
 
 import { createElectricState, electricDemand, stepElectricEnergy } from './electric-drive.js';
 import { adaptiveWingAngle, wingDragFactor } from './active-aero.js';
+import { createThermalState, stepThermal } from './engineering.js';
 
 const G = 9.81;
 /** Height of the centre of mass. Sets how hard weight moves fore and aft under the pedals,
@@ -62,6 +63,8 @@ export class Vehicle {
     this.phys = spec.phys;
     this.setup = spec.setup || factorySetup(spec);
     this.powertrain = drivetrain(spec, this.setup);
+    this.thermal = createThermalState(spec);
+    this.thermalInput = {rpmFraction:0,throttle:0,speedKmh:0,brake:0,slip:0,roadLoad:0,ambient:25};
     this.wingAngle = this.setup.values.wing ?? 10;
     this.electric = spec.batteryKwh ? createElectricState(spec.batteryKwh) : null;
     this.tyreTemp = [65,65]; this.tyreWear = [0,0]; this.contact = [1,1];
@@ -334,6 +337,16 @@ export class Vehicle {
     const roadRate=Math.abs(verticalSpeed-this.roadVelocity)/Math.max(.001,dt);
     this.roadVelocity=verticalSpeed;
     this.lastRoadY=this.surface.y;
+    if(!this.networkStock){
+      const heat=this.thermalInput;
+      heat.rpmFraction=this.revFrac;heat.throttle=this.throttle;heat.speedKmh=speedAbs*3.6;heat.brake=this.brake;
+      heat.slip=Math.max(Math.abs(this.kapF),Math.abs(this.kapR));
+      heat.roadLoad=Math.min(2,.04+roadRate*.02+Math.abs(this.lastLatAccel)*.035);
+      stepThermal(this.thermal,this.spec,this.setup,heat,dt);
+      driveA*=this.thermal.powerFactor;brakeA*=this.thermal.brakeFactor;
+      axleLimit*=this.thermal.powerFactor;regenA*=this.thermal.powerFactor;
+    }
+    const damperSupport=this.networkStock?1:motor.effects.damperSupport*this.thermal.damperFactor;
     for(let i=0;i<2;i++) {
       const suffix=i===0?'F':'R';
       const slip=Math.abs(i===0?this.kapF:this.kapR)+Math.abs(i===0?this.afRel:this.arRel);
@@ -342,7 +355,7 @@ export class Vehicle {
         this.tyreTemp[i]+=((25-this.tyreTemp[i])*.006+speedAbs*(.003+slip*.06))*dt;
         this.tyreWear[i]=clamp(this.tyreWear[i]+compound.wear*speedAbs*(.15+slip*2)*dt,0,.85);
       }
-      const target=clamp(1-roadRate*.006*(v['bump'+suffix]/4)*(v['spring'+suffix]/70)*(100/v['ride'+suffix]),.65,1);
+      const target=clamp(1-roadRate*.006*(v['bump'+suffix]/4)*(v['spring'+suffix]/70)*(100/v['ride'+suffix])/damperSupport,.65,1);
       this.contact[i]=lerp(this.contact[i],target,1-Math.exp(-dt*(12/(v['rebound'+suffix]/6))));
     }
 
@@ -686,8 +699,8 @@ export class Vehicle {
     const m=this.powertrain;
     if(!this.manual && !m.electric && this.shiftFlash<=0) {
       const rev=rpmAt(m,speedAbs,this.gearSel);
-      if(rev>m.shiftRpm && this.gearSel<m.gears) {this.gearSel++;this.shiftFlash=.12;}
-      else if(this.gearSel>1 && rev<m.shiftRpm*.48 && rpmAt(m,speedAbs,this.gearSel-1)<m.shiftRpm*.92) {this.gearSel--;this.shiftFlash=.12;}
+      if(rev>m.shiftRpm && this.gearSel<m.gears) {this.gearSel++;this.shiftFlash=m.effects.shiftTime;}
+      else if(this.gearSel>1 && rev<m.shiftRpm*.48 && rpmAt(m,speedAbs,this.gearSel-1)<m.shiftRpm*.92) {this.gearSel--;this.shiftFlash=m.effects.shiftTime;}
     }
     this.gear=clamp(this.gearSel,1,m.gears);this.gearSel=this.gear;
     const coupled=rpmAt(m,speedAbs,this.gear);
@@ -701,11 +714,11 @@ export class Vehicle {
 
   shiftUp() {
     if(!this.manual || this.gearSel>=this.powertrain.gears)return false;
-    this.gearSel++;this.shiftFlash=.12;return true;
+    this.gearSel++;this.shiftFlash=this.powertrain.effects.shiftTime;return true;
   }
   shiftDown() {
     if(!this.manual || this.gearSel<=1)return false;
-    this.gearSel--;this.shiftFlash=.12;return true;
+    this.gearSel--;this.shiftFlash=this.powertrain.effects.shiftTime;return true;
   }
 
   /** Body tilt the driver actually feels: the spring movement plus the slope the tyres stand on. */

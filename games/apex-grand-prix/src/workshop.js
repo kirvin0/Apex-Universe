@@ -1,10 +1,18 @@
 import {confirmAction,notify} from './ui.js';
 import {trackById} from './track.js';
 import {specById} from './cars.js';
-import {tuneCarSpec,saveCareer,CAREER_EVENTS} from './career.js';
+import {tuneCarSpec,saveCareer,CAREER_EVENTS,LEAGUES} from './career.js';
 import {clone,hardware,factorySetup,parameterSchema,validateSetup,preset,forecast,drivetrain,speedAt,engineer,encodeSetup,decodeSetup,SECTIONS,COMPOUNDS} from './tuning.js';
 import {inspect,eventRegulation,qualifyingGrid,setupFingerprint} from './motorsport.js';
 import {inspectLeagueEntry} from './leagues.js';
+import {EngineeringLab} from './engineering-lab.js';
+import {componentPurchaseStatus,purchaseComponent} from './engineering-market.js';
+import {renderEngineeringOverview,renderComponentCatalog,renderChassisLinks,constructionLabel} from './engineering-ui.js';
+import {COMPONENT_CATEGORIES,engineeringProfile} from './engineering.js';
+const MAIN_SECTIONS=[['overview','Обзор'],['engine','Двигатель'],['gearing','Трансмиссия'],['suspension','Подвеска'],['chassis','Ходовая часть'],['dyno','Стенд'],['inspection','Техдопуск'],['saved','Мои сетапы']];
+const EXTRA_SECTIONS=[['quick','Быстрая настройка'],['diff','Дифференциал'],['tyres','Шины'],['brakes','Тормоза'],['aero','Аэродинамика'],['telemetry','Телеметрия заездов']];
+const ALL_SECTIONS=[...MAIN_SECTIONS,...EXTRA_SECTIONS];
+const ASSEMBLY_SECTIONS=['engine','gearing','suspension','chassis','dyno','diff','tyres','brakes','aero'];
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const time=x=>x?`${Math.floor(x/60000)}:${(x/1000%60).toFixed(3).padStart(6,'0')}`:'Нет действительного круга';
 const fixed=x=>Number(x.toFixed(3));
@@ -19,7 +27,7 @@ export class Workshop {
     this.hub=document.createElement('section');this.hub.id='screen-competition';this.hub.className='screen panel-screen hidden';document.body.append(this.hub);menu.screens.competition=this.hub;
     for(const el of [this.root,this.hub]){el.addEventListener('click',e=>{const b=e.target.closest('[data-ws]');if(b&&!b.disabled){e.preventDefault();this.action(b.dataset.ws,b);}});}
     this.root.addEventListener('input',e=>{const key=e.target.dataset.key;if(!key)return;const val=Number(e.target.value);this.root.querySelectorAll(`input[data-key="${key}"]`).forEach(el=>{if(el!==e.target)el.value=val;});if(e.target.value!=='')this.previewEdit(key,val);});
-    this.root.addEventListener('change',e=>{const key=e.target.dataset.key;if(key){if(e.target.value===''){e.target.value=this.draft.values[key];return;}const s=clone(this.draft);s.values[key]=Number(e.target.value);this.commit(s);}else if(e.target.id==='ws-compound'){const s=clone(this.draft);s.compound=e.target.value;this.commit(s);}else if(e.target.dataset.part){const s=clone(this.draft);s.installed[e.target.dataset.part]=Number(e.target.value);this.commit(s);}else if(e.target.id==='ws-rule'){this.ruleId=e.target.value;this.render();}});
+    this.root.addEventListener('change',e=>{const key=e.target.dataset.key;if(key){if(e.target.value===''){e.target.value=this.draft.values[key];return;}const s=clone(this.draft);s.values[key]=Number(e.target.value);this.commit(s);}else if(e.target.id==='ws-compound'){const s=clone(this.draft);s.compound=e.target.value;this.commit(s);}else if(e.target.dataset.part){const s=clone(this.draft);s.installed[e.target.dataset.part]=Number(e.target.value);this.commit(s);}else if(e.target.id==='ws-inspection-event'){this.inspectionEventId=e.target.value;this.render();}});
     this.sessionBanner=document.createElement('section');
     this.sessionBanner.id='engineering-session';
     this.sessionBanner.hidden=true;
@@ -50,7 +58,8 @@ export class Workshop {
   open(carId=this.menu.viewed.id,section='overview'){
     const m=this.menu;if(!m.career.ownedCars.includes(carId))return;
     this.spec=specById(carId);this.draft=activeSetup(m.career,this.spec);clearTimeout(this.editTimer);this.baseline=clone(this.draft);this.undo=[];this.redo=[];this.section=section;
-    this.editKey=null;this.message='';this.comparison=null;m.show('workshop');this.render();
+    this.editKey=null;this.message='';this.comparison=null;this.motionKey=null;this.root.scrollTop=0;m.show('workshop');this.render();this.root.scrollTop=0;
+    const heading=this.root.querySelector('h2');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
   }
   trackId(){return CAREER_EVENTS.find(x=>x.id===this.menu.activeCareerEventId)?.trackId||this.menu.s.trackId;}
   rule(){return eventRegulation(CAREER_EVENTS.find(x=>x.id===this.menu.activeCareerEventId));}
@@ -74,7 +83,39 @@ export class Workshop {
     clearTimeout(this.editTimer);this.editTimer=setTimeout(()=>{this.persist();const side=this.root.querySelector('.ws-side');if(side)side.outerHTML=this.side();const plot=this.root.querySelector('#ws-gear-plot');if(plot)plot.innerHTML=this.graph();const undo=this.root.querySelector('[data-ws="undo"]');if(undo)undo.disabled=false;},100);
   }
   side(){const f=forecast(this.tuned(),this.draft),bf=forecast(tuneCarSpec(this.spec,this.baseline.installed),this.baseline);return `<aside class="ws-side"><p class="screen-kicker">Расчётный прогноз</p><h3>${f.topKmh.toFixed(0)} <small>км/ч</small></h3><p>Исходный: ${bf.topKmh.toFixed(0)} км/ч</p><dl><dt>Мощность</dt><dd>${f.powerKw.toFixed(1)} кВт</dd><dt>Масса</dt><dd>${f.mass} кг</dd><dt>Мощность / масса</dt><dd>${f.powerWeight.toFixed(0)} кВт/т</dd></dl><p class="ws-muted">Расчёт на ровной прямой: момент, передачи, качение и аэродинамика. Не измерение круга или разгона.</p><hr><p class="screen-kicker">Гоночный инженер</p>${engineer(this.tests.filter(x=>x.car===this.spec.id&&x.track===this.trackId()).at(-1),this.draft).map(x=>`<p>${esc(x)}</p>`).join('')}</aside>`;}
-  persist(){this.entry().active=clone(this.draft);if(!saveCareer(this.menu.career))this.message='Не удалось записать сетап: хранилище браузера заполнено. Экспортируй его перед закрытием.';}
+  persist(){const entry=this.entry(),previous=entry.active;entry.active=clone(this.draft);if(saveCareer(this.menu.career))return true;entry.active=previous;this.message='Не удалось записать сетап: проверь свободное место и доступ к хранилищу браузера.';return false;}
+  suspendLab(){this.lab?.suspend();}
+  sectionNav(){
+    const button=([id,name],index)=>`<button data-ws="tab" data-tab="${id}" aria-current="${id===this.section?'page':'false'}"><small>${String(index+1).padStart(2,'0')}</small>${name}</button>`;
+    return MAIN_SECTIONS.map(button).join('')+`<details class="ws-extra-nav" ${EXTRA_SECTIONS.some(([id])=>id===this.section)?'open':''}><summary>Ещё настройки</summary>${EXTRA_SECTIONS.map(button).join('')}</details>`;
+  }
+  async componentAction(button){
+    if(this.lock&&this.lock.car===this.spec.id){this.message='Закрытый парк: замена агрегатов заблокирована до отмены квалификации.';this.render();return;}
+    const category=button.dataset.category,tier=Number(button.dataset.tier),profile=this.menu.career,carId=this.spec.id;
+    const quote=componentPurchaseStatus(profile,this.spec.id,category,tier);
+    if(!quote)return;
+    if(!quote.owned){
+      if(!quote.canBuy)return;
+      const accepted=await confirmAction({title:'Заказать '+quote.name+'?',message:`${this.spec.name} · ${quote.price.toLocaleString('ru-RU')} CR. После заказа останется ${(profile.credits-quote.price).toLocaleString('ru-RU')} CR. Деталь будет установлена; техдопуск проверяется отдельно.`,accept:'Заказать и установить'});
+      if(!accepted)return;
+    }
+    // Confirmation is asynchronous: re-check closed park, funds and ownership at action time.
+    if(this.spec.id!==carId||this.lock&&this.lock.car===this.spec.id)return;
+    const before={credits:profile.credits,upgrades:clone(profile.upgrades[this.spec.id]),draft:clone(this.draft),entry:profile.workshop[this.spec.id]?clone(profile.workshop[this.spec.id]):null};
+    const current=componentPurchaseStatus(profile,this.spec.id,category,tier);
+    if(!current?.owned&&!purchaseComponent(profile,this.spec.id,category,tier))return;
+    const next=clone(this.draft);next.components[category]=tier;
+    const checked=validateSetup(this.spec,next,profile.upgrades[this.spec.id]);
+    this.draft=checked.setup;
+    if(checked.errors.length||!this.persist()){
+      profile.credits=before.credits;profile.upgrades[this.spec.id]=before.upgrades;this.draft=before.draft;
+      if(before.entry)profile.workshop[this.spec.id]=before.entry;else delete profile.workshop[this.spec.id];
+      this.message=checked.errors.join('. ')||'Заказ не сохранён. Деньги и установка восстановлены; проверь хранилище браузера.';
+      this.render();return;
+    }
+    this.undo.push(before.draft);this.redo=[];this.message=quote.owned?'Деталь установлена бесплатно.':'Деталь получена и установлена.';
+    this.menu.syncSummaries();this.render();
+  }
   field(parameter) {
     const {key, label, unit, min, max, step, help} = parameter;
     const value = this.draft.values[key];
@@ -144,10 +185,24 @@ export class Workshop {
         <tbody>${forecastNow.gears.map(gear => `<tr><td>${gear.gear}</td><td>${gear.max.toFixed(1)} км/ч</td><td>${model.electric ? '—' : gear.shift.toFixed(1) + ' км/ч'}</td><td>${gear.drop ? Math.round(gear.drop) + ' об/мин' : '—'}</td></tr>`).join('')}</tbody></table></div>
       </details>`;
   }
-  overview(){const h=hardware(this.spec);return `<h3>Твой автомобиль. Твой характер.</h3><p>Передачи, шины и баланс работают через физику двух осей. Начни с пресета, затем проверь результат в практике.</p><div class="ws-cards"><article><small>Архитектура</small><b>${h.drive} · ${h.electric?'1 редуктор':h.gears+' передач'}</b></article><article><small>Двигатель</small><b>${h.electric?'Электрический':h.turbo?'Турбонаддув':'Атмосферный'}</b></article></div><button class="btn primary" data-ws="tab" data-tab="quick">Подобрать характер →</button><h3>Установка купленных деталей</h3><button class="btn ghost" data-ws="garage">Гараж и покупка деталей →</button><p>Покупки остаются в гараже. Здесь можно бесплатно поставить купленный уровень или вернуть заводской. Изменение установки не списывает CR.</p>${Object.entries(this.draft.installed).map(([id,n])=>`<label class="ws-select">${{engine:'Силовой блок',tyres:'Шинный пакет',brakes:'Тормоза',aero:'Аэропакет'}[id]}<select data-part="${id}" ${this.lock?'disabled':''}>${Array.from({length:(this.menu.career.upgrades[this.spec.id]?.[id]||0)+1},(_,i)=>`<option value="${i}" ${n===i?'selected':''}>${i?'Уровень '+i:'Заводской'}</option>`).join('')}</select></label>`).join('')}<p class="ws-muted">Покупка новых уровней: гараж → улучшения. Охлаждение, снижение массы и дополнительные детали не выдумываются: доступны существующие четыре пакета.</p>`;}
+  overview(){
+    return renderEngineeringOverview(this.spec)+`<details class="ws-legacy-packages"><summary>Установка ранее приобретённых пакетов</summary><p>Существующие силовой, шинный, тормозной и аэропакеты остаются в гараже. Установка оплаченного уровня бесплатна.</p>${Object.entries(this.draft.installed).map(([id,n])=>`<label class="ws-select">${PART_LABELS[id]}<select data-part="${id}" ${this.lock&&this.lock.car===this.spec.id?'disabled':''}>${Array.from({length:(this.menu.career.upgrades[this.spec.id]?.[id]||0)+1},(_,i)=>`<option value="${i}" ${n===i?'selected':''}>${i?'Уровень '+i:'Заводской'}</option>`).join('')}</select></label>`).join('')}<button class="btn ghost" data-ws="garage">Пакеты в гараже →</button></details>`;
+  }
   quick(){return `<h3>Выбери точку отсчёта</h3><div class="ws-presets">${[['balanced','Сбалансированная','Заводские регулировки. Установленные детали сохраняются.'],['speed','Максимальная скорость','Длиннее передачи, меньше крыла. Слабее тяга и прижим.'],['acceleration','Быстрый разгон','Короткая главная пара. Сильнее тяга, раньше ограничитель.'],['grip','Сцепление','Развал и прижим для поворотов. Больше сопротивление.'],['stable','Стабильность','Баланс тормозов вперёд, спокойнее задняя ось.'],['drift','Дрифт','Меньше TC, больше блокировка и жёсткость сзади.'],['track','Под трассу','Порт: прямые. Sierra: повороты. APEX: стабильность.']].map(([id,name,hint])=>`<button data-ws="preset" data-preset="${id}"><b>${name}</b><small>${hint}</small></button>`).join('')}</div><p class="ws-muted">Все пресеты изменяют те же параметры, что и профессиональный редактор. Мокрая трасса пока не моделируется.</p>`;}
   telemetry(){const same=this.tests.filter(x=>x.car===this.spec.id&&x.track===this.trackId()),last=same.at(-1),prev=same.at(-2);return `<h3>Измерения, не прогноз</h3><p>Практика не выдаёт CR и не записывает карьерную победу. Телеметрия снимается из физики с частотой 10 Гц, до 1800 точек.</p><button class="btn primary" data-ws="test">Тестовый заезд</button>${last?`<div class="ws-table-wrap"><table><thead><tr><th>Измерение</th><th>До</th><th>После</th></tr></thead><tbody>${[['Максимум',x=>x.top.toFixed(1)+' км/ч'],['0–100',x=>x.accelerationMs?(x.accelerationMs/1000).toFixed(2)+' с':'Не измерен'],['Чистый круг',x=>time(x.bestLap)],['Отсчёты',x=>x.samples.length]].map(([n,fn])=>`<tr><td>${n}</td><td>${prev?fn(prev):'—'}</td><td>${fn(last)}</td></tr>`).join('')}</tbody></table></div><p>Сравниваются только тесты этой машины на этой трассе. Вождение и условия старта могут отличаться.</p><figure class="ws-graph"><figcaption>Скорость за тест</figcaption><svg viewBox="0 0 600 160" role="img" aria-label="Измеренная скорость"><polyline fill="none" stroke="#cae66b" stroke-width="2" points="${last.samples.map((x,i)=>`${i/Math.max(1,last.samples.length-1)*600},${150-x.speed/350*140}`).join(' ')}"/></svg></figure><div class="ws-table-wrap"><table><thead><tr><th>с</th><th>км/ч</th><th>об/мин</th><th>Передача</th><th>Газ / тормоз</th><th>g прод. / бок.</th><th>Slip</th><th>°C П / З</th><th>Износ П / З</th></tr></thead><tbody>${last.samples.slice(-10).map(x=>`<tr><td>${x.t.toFixed(1)}</td><td>${x.speed.toFixed(1)}</td><td>${Math.round(x.actualRpm)}</td><td>${x.gear}</td><td>${x.throttle.toFixed(1)} / ${x.brake.toFixed(1)}</td><td>${x.g.toFixed(2)} / ${x.lat.toFixed(2)}</td><td>${x.slip.toFixed(2)}</td><td>${x.tempF.toFixed(1)} / ${x.tempR.toFixed(1)}</td><td>${(x.wearF*100).toFixed(2)} / ${(x.wearR*100).toFixed(2)}%</td></tr>`).join('')}</tbody></table></div>`:'<p>Реальных тестов ещё нет. Прогнозы справа не заменяют замеры.</p>'}`;}
-  inspection(){const r=this.rule(),res=inspect(this.tuned(),this.draft,this.menu.career.upgrades[this.spec.id],r);return `<p class="screen-kicker">Гоночный уик-энд</p><h3>Техническая инспекция</h3><p>${r.name}</p><b class="ws-verdict ${res.ok?'pass':'fail'}">${res.ok?'Допущен':'Не допущен'}</b><div class="ws-checks">${res.checks.map(c=>`<article><b>${c.ok?'✓':'!'} ${c.name}</b><p>${esc(c.detail)}</p>${!c.ok?`<button data-ws="tab" data-tab="${c.section}">Исправить →</button>`:''}</article>`).join('')}</div>`;}
+  thermalTelemetry(){
+    const last=this.tests.filter(test=>test.car===this.spec.id&&test.track===this.trackId()).at(-1);
+    if(!last?.samples.some(sample=>Number.isFinite(sample.coolant)))return '';
+    const electric=engineeringProfile(this.spec).electric;
+    const sensors=electric?[['motor','Мотор'],['inverter','Инвертор'],['coolant','Охлаждение']]:[['coolant','Охлаждение'],['oil','Масло мотора']];
+    sensors.push(['gearbox','Коробка'],['brakes','Тормоза'],['damperF','Аморт. П'],['damperR','Аморт. З']);
+    return `<h3>Температуры агрегатов на трассе</h3><p>Датчики общей модели двигателя, трансмиссии и ходовой. Отдача показывает долю мощности после тепловой защиты.</p><div class="ws-table-wrap"><table><thead><tr><th>с</th>${sensors.map(([,name])=>`<th>${name}, °C</th>`).join('')}<th>Отдача</th></tr></thead><tbody>${last.samples.filter(sample=>Number.isFinite(sample.coolant)).slice(-10).map(sample=>`<tr><td>${sample.t.toFixed(1)}</td>${sensors.map(([key])=>`<td>${Number(sample[key]||0).toFixed(1)}</td>`).join('')}<td>${Math.round(sample.powerFactor*100)}%</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  inspection(){
+    const event=CAREER_EVENTS.find(x=>x.id===(this.inspectionEventId||this.menu.activeCareerEventId))||CAREER_EVENTS.find(x=>x.leagueId===(this.menu.career.leagueProgress?.unlockedLeague||'rookie'))||CAREER_EVENTS[0];
+    const league=LEAGUES.find(x=>x.id===event.leagueId),res=inspectLeagueEntry(this.tuned(),this.draft,this.menu.career.upgrades[this.spec.id],event);
+    return `<div class="engineering-inspection-heading"><span class="screen-kicker">АККРЕДИТАЦИЯ АВТОМОБИЛЯ</span><h3>Технический допуск</h3><p>Проверка установленной конфигурации по реальному регламенту этапа.</p></div><label class="ws-select">Этап для проверки<select id="ws-inspection-event">${CAREER_EVENTS.map(item=>`<option value="${item.id}" ${event.id===item.id?'selected':''}>${LEAGUES.find(x=>x.id===item.leagueId)?.name} · ${esc(item.title)}</option>`).join('')}</select></label><div class="engineering-passport ${res.ok?'passed':'failed'}"><div><span>${esc(league.name)} / ${esc(event.title)}</span><h4>${res.ok?'Конфигурация допущена':'Требуются изменения'}</h4></div><strong>${res.classId} / ${res.rating} PR</strong></div><div class="ws-checks">${res.checks.map(check=>`<article><b>${check.ok?'✓':'!'} ${esc(check.name)}</b><p>${esc(check.detail)}</p>${!check.ok?`<button class="btn ghost" data-ws="tab" data-tab="${check.section}">Исправить →</button>`:''}</article>`).join('')}</div><p class="ws-muted">Это техническая проверка. Доступ к лиге и этапу открывается в карьере. Перед стартом игра повторно проверит установленную конфигурацию; в закрытом парке замена агрегатов запрещена.</p><button class="btn ghost" data-ws="career">Выбрать чемпионат →</button>`;
+  }
   saved(){
     const entries=this.entry().saved;
     const cards=entries.map((entry,i)=>{
@@ -186,6 +241,10 @@ export class Workshop {
       for (const key of Object.keys(source.installed)) {
         if (source.installed[key]!==this.draft.installed[key]) rows.push([PART_LABELS[key],source.installed[key],this.draft.installed[key]]);
       }
+      for(const category of COMPONENT_CATEGORIES){
+        const before=source.components?.[category.id]||0,after=this.draft.components?.[category.id]||0;
+        if(before!==after)rows.push([category.name,`Уровень ${before}`,`Уровень ${after}`]);
+      }
       this.comparison={name:entry.name,rows};
       this.render();
       return;
@@ -217,22 +276,33 @@ export class Workshop {
     const keepFocus=focused&&this.root.contains(focused);
     const scroll=this.root.scrollTop;
     const sectionScroll = this.root.querySelector('.ws-layout > nav')?.scrollLeft ?? 0;
-    const title=SECTIONS.find(x=>x[0]===this.section)?.[1]||'Обзор',f=forecast(this.tuned(),this.draft),bf=forecast(tuneCarSpec(this.spec,this.baseline.installed),this.baseline),schema=parameterSchema(this.spec);
+    const title=ALL_SECTIONS.find(x=>x[0]===this.section)?.[1]||'Обзор',f=forecast(this.tuned(),this.draft),bf=forecast(tuneCarSpec(this.spec,this.baseline.installed),this.baseline),schema=parameterSchema(this.spec);
     let content='';
-    if(this.section==='overview')content=this.overview();else if(this.section==='quick')content=this.quick();else if(this.section==='saved')content=this.saved();else if(this.section==='inspection')content=this.inspection();else if(this.section==='telemetry')content=this.telemetry();else {
+    if(this.section==='overview')content=this.overview();else if(this.section==='quick')content=this.quick();else if(this.section==='saved')content=this.saved();else if(this.section==='inspection')content=this.inspection();else if(this.section==='telemetry')content=this.telemetry()+this.thermalTelemetry();else if(this.section==='dyno')content='';else if(this.section==='chassis')content=renderChassisLinks();else {
       let fields=schema.filter(x=>x.section===this.section);
-      if(this.mode==='simple') {const simple={engine:['ecu','pedalMap','tc'],gearing:['finalDrive','shiftRpm'],diff:['powerLock','coastLock','frontSplit'],suspension:['springF','springR','arbF','arbR'],tyres:['pressureF','pressureR'],brakes:['brakeBias','brakeForce','regen'],aero:['wing','wingTravel','aeroBalance']};fields=fields.filter(x=>simple[this.section]?.includes(x.key));}
-      content=`${this.section==='gearing'?`<div id="ws-gear-plot">${this.graph()}</div>`:''}${this.section==='tyres'?`<label class="ws-select">Состав шин<select id="ws-compound" ${this.lock?'disabled':''}>${Object.entries(COMPOUNDS).map(([id,c])=>`<option value="${id}" ${this.draft.compound===id?'selected':''} ${['soft','hard'].includes(id)&&!this.draft.installed.tyres?'disabled':''}>${c.name} · рабочая зона ${c.optimum-c.window}–${c.optimum+c.window} °C</option>`).join('')}</select></label><p>Мягкий состав даёт больше пикового сцепления, быстрее изнашивается и чувствительнее к температуре. Температура и износ считаются в физике обеих осей.</p>`:''}${this.section==='suspension'?`<svg class="ws-suspension" viewBox="0 0 400 90" aria-label="Схема подвески"><path d="M40 65L80 ${60-this.draft.values.rideR/5}H290L350 65Z" fill="#40535b"/><circle cx="100" cy="65" r="19" fill="#111a20" stroke="#cae66b"/><circle cx="295" cy="65" r="19" fill="#111a20" stroke="#cae66b"/><text x="60" y="20">З ${this.draft.values.rideR} мм</text><text x="255" y="20">П ${this.draft.values.rideF} мм</text></svg><p>Модель двух осей: перенос нагрузки, чувствительность шин и контакт на неровностях. Кастер, отдельные рычаги и преднатяг дифференциала не имитируются.</p>`:''}<div class="ws-fields">${fields.map(p=>this.field(p)).join('')}</div>${!fields.length?'<p>На этой машине регулируемых элементов этого типа нет.</p>':''}${this.mode==='simple'?'<p class="ws-muted">Все значения общие с профессиональным режимом. Переключись на него для точных регулировок.</p>':''}`;
+      if(this.mode==='simple') {const simple={engine:['ecu','pedalMap','tc','coolingDuct','fanDuty'],gearing:['finalDrive','shiftRpm'],diff:['powerLock','coastLock','frontSplit'],suspension:['springF','springR','arbF','arbR'],tyres:['pressureF','pressureR'],brakes:['brakeBias','brakeForce','regen'],aero:['wing','wingTravel','aeroBalance']};fields=fields.filter(x=>simple[this.section]?.includes(x.key));}
+      content=`${this.section==='gearing'?`<div id="ws-gear-plot">${this.graph()}</div>`:''}${this.section==='tyres'?`<label class="ws-select">Состав шин<select id="ws-compound" ${this.lock?'disabled':''}>${Object.entries(COMPOUNDS).map(([id,c])=>`<option value="${id}" ${this.draft.compound===id?'selected':''} ${['soft','hard'].includes(id)&&!this.draft.installed.tyres?'disabled':''}>${c.name} · рабочая зона ${c.optimum-c.window}–${c.optimum+c.window} °C</option>`).join('')}</select></label><p>Мягкий состав даёт больше пикового сцепления, быстрее изнашивается и чувствительнее к температуре. Температура и износ считаются в физике обеих осей.</p>`:''}${this.section==='suspension'?`<p>Регулировки меняют нагрузку на две оси, контакт на неровностях и отклик кузова. Пружины и стабилизаторы доступны сразу; в профессиональном режиме — демпфирование, геометрия и клиренс.</p>`:''}<div class="ws-fields">${fields.map(p=>this.field(p)).join('')}</div>${!fields.length?'<p>На этой машине регулируемых элементов этого типа нет.</p>':''}${this.mode==='simple'?'<p class="ws-muted">Все значения общие с профессиональным режимом. Переключись на него для точных регулировок.</p>':''}`;
     }
-    this.root.innerHTML=`<header class="screen-head"><div><p class="screen-kicker">Инженерная мастерская</p><h2>${esc(this.spec.name)}</h2><p class="screen-desc">${esc(trackById(this.trackId()).name)} · настройки применяются в следующем одиночном заезде</p></div><button class="btn ghost" data-ws="back">${this.menu.activeCareerEventId?'← К уик-энду':'← Гараж'}</button></header><div class="ws-toolbar"><div><button data-ws="mode" data-mode="simple" aria-pressed="${this.mode==='simple'}">Обычный</button><button data-ws="mode" data-mode="pro" aria-pressed="${this.mode==='pro'}">Профессиональный</button></div><div><button data-ws="undo" ${this.undo.length?'':'disabled'}>↶ Отмена</button><button data-ws="redo" ${this.redo.length?'':'disabled'}>↷ Повтор</button><button data-ws="test">Практика ↗</button></div></div>${this.lock?'<div class="ws-notice">Закрытый парк. Разрешены тормозной баланс, усилие, давление и TC. <button data-ws="unlock">Отменить квалификацию и снять блокировку</button></div>':''}${this.message?`<p role="status" class="ws-notice">${esc(this.message)}</p>`:''}<p id="ws-live-status" role="status" class="ws-live-status"></p><div class="ws-layout"><nav aria-label="Разделы тюнинга">${SECTIONS.map(([id,n],i)=>`<button data-ws="tab" data-tab="${id}" aria-current="${id===this.section?'page':'false'}"><small>${String(i+1).padStart(2,'0')}</small>${n}</button>`).join('')}</nav><main class="ws-content"><p class="screen-kicker">${title}</p>${content}</main>${this.side()}</div><footer class="ws-footer"><small>Текущий сетап сохраняется автоматически · ${esc(trackById(this.trackId()).name)}</small><button class="btn primary" data-ws="tab" data-tab="saved">Библиотека сетапов</button></footer>`;
+    const hasAssembly=ASSEMBLY_SECTIONS.includes(this.section);
+    const locked=!!this.lock&&this.lock.car===this.spec.id;
+    if(hasAssembly){
+      const catalogSection=['engine','gearing','suspension'].includes(this.section)?this.section:'chassis';
+      content=`<div id="engineering-mount"></div>${this.section!=='dyno'?`<div class="engineering-rig-route"><span>Осмотр агрегата · ${esc(constructionLabel(this.spec))}</span><button class="btn ghost" data-ws="tab" data-tab="dyno">Испытать под нагрузкой →</button></div><section class="engineering-adjustments"><h3>Бесплатные регулировки</h3>${content}</section>${renderComponentCatalog(this.menu.career,this.spec,this.draft,catalogSection,locked)}`:''}`;
+    } else this.suspendLab();
+    this.root.dataset.engineeringSection=this.section;
+    this.root.innerHTML=`<header class="screen-head"><div><p class="screen-kicker">Инженерная мастерская</p><h2>${esc(this.spec.name)}</h2><p class="screen-desc">${esc(trackById(this.trackId()).name)} · настройки применяются в следующем одиночном заезде</p></div><button class="btn ghost" data-ws="back">${this.menu.activeCareerEventId?'← К уик-энду':'← Гараж'}</button></header><div class="ws-toolbar"><div><button data-ws="mode" data-mode="simple" aria-pressed="${this.mode==='simple'}">Обычный</button><button data-ws="mode" data-mode="pro" aria-pressed="${this.mode==='pro'}">Профессиональный</button></div><div><button data-ws="undo" ${this.undo.length?'':'disabled'}>↶ Отмена</button><button data-ws="redo" ${this.redo.length?'':'disabled'}>↷ Повтор</button><button data-ws="test">Практика ↗</button></div></div>${this.lock?'<div class="ws-notice">Закрытый парк. Разрешены тормозной баланс, усилие, давление и TC. <button data-ws="unlock">Отменить квалификацию и снять блокировку</button></div>':''}${this.message?`<p role="status" class="ws-notice">${esc(this.message)}</p>`:''}<p id="ws-live-status" role="status" class="ws-live-status"></p><div class="engineering-summary"><span>Мощность <b>${f.powerKw.toFixed(1)} кВт</b></span><span>Масса <b>${Math.round(f.mass)} кг</b></span><span>Удельная мощность <b>${f.powerWeight.toFixed(0)} кВт/т</b></span></div><div class="ws-layout"><nav aria-label="Разделы тюнинга">${this.sectionNav()}</nav><main class="ws-content"><p class="screen-kicker">${title}</p>${content}</main>${this.side()}</div><footer class="ws-footer"><small>Текущий сетап сохраняется автоматически · ${esc(trackById(this.trackId()).name)}</small><button class="btn primary" data-ws="tab" data-tab="saved">Библиотека сетапов</button></footer>`;
+    if(hasAssembly){this.lab??=new EngineeringLab();this.lab.mount(this.root.querySelector('#engineering-mount'),{spec:this.spec,tuned:this.tuned(),setup:this.draft,section:this.section});}
+    const motionKey=this.spec.id+':'+this.section;
+    if(this.motionKey!==motionKey){this.menu.motion?.enter(this.root,'workshop');this.motionKey=motionKey;}
     this.root.scrollTop=scroll;
     const sectionRail = this.root.querySelector('.ws-layout > nav');
     if (sectionRail && sectionRail.scrollWidth > sectionRail.clientWidth) {
       sectionRail.scrollLeft = sectionScroll;
-      const activeTab = sectionRail.querySelector('[aria-current=page]').getBoundingClientRect();
+      const activeElement = sectionRail.querySelector('[aria-current=page]');
+      const activeTab = activeElement?.getBoundingClientRect();
       const railBounds = sectionRail.getBoundingClientRect();
-      if (activeTab.left < railBounds.left) sectionRail.scrollLeft += activeTab.left - railBounds.left;
-      if (activeTab.right > railBounds.right) sectionRail.scrollLeft += activeTab.right - railBounds.right;
+      if (activeTab && activeTab.left < railBounds.left) sectionRail.scrollLeft += activeTab.left - railBounds.left;
+      if (activeTab && activeTab.right > railBounds.right) sectionRail.scrollLeft += activeTab.right - railBounds.right;
     }
     if(keepFocus){
       const replacement=focused.id ? document.getElementById(focused.id)
@@ -245,15 +315,28 @@ export class Workshop {
     if(this.menu.current==='workshop'&&this.draft)this.persist();
     if(id==='back'){if(this.menu.activeCareerEventId)this.competition();else {this.menu.show('garage');this.menu.refreshGarage();}}
     if(id==='garage'){this.menu.show('garage');this.menu.refreshGarage();}
-    if(id==='tab'){this.editKey=null;this.persist();this.section=b.dataset.tab;this.root.scrollTop=0;this.render();}
+    if(id==='tab'){this.editKey=null;this.message='';this.persist();this.section=b.dataset.tab;this.root.scrollTop=0;this.render();}
+    if(id==='component')await this.componentAction(b);
+    if(id==='career')this.menu.show('career');
     if(id==='mode'){this.mode=b.dataset.mode;this.render();}
     if(id==='preset')this.commit(preset(this.spec,this.draft,b.dataset.preset,this.trackId()));
     if(id==='reset-param'){const s=clone(this.draft);s.values[b.dataset.key]=factorySetup(this.spec).values[b.dataset.key];this.commit(s);}
     if(id==='factory'){
-      if(!await confirmAction({title:'Вернуть заводские регулировки?',message:'Именованные сетапы и установленные пакеты сохранятся.',accept:'Сбросить регулировки'}))return;
-      const s=factorySetup(this.spec);s.installed=clone(this.draft.installed);this.commit(s);
+      if(!await confirmAction({title:'Вернуть заводские регулировки?',message:'Именованные сетапы и установленные детали сохранятся.',accept:'Сбросить регулировки'}))return;
+      const s=factorySetup(this.spec);s.installed=clone(this.draft.installed);s.components=clone(this.draft.components);this.commit(s);
     }
-    if(id==='undo'||id==='redo'){const from=id==='undo'?this.undo:this.redo,to=id==='undo'?this.redo:this.undo;if(from.length){to.push(clone(this.draft));this.draft=from.pop();this.persist();this.render();}}
+    if(id==='undo'||id==='redo'){
+      const from=id==='undo'?this.undo:this.redo,to=id==='undo'?this.redo:this.undo;
+      if(from.length){
+        const checked=validateSetup(this.spec,from.at(-1),this.menu.career.upgrades[this.spec.id]);
+        if(checked.errors.length||this.lock&&this.lock.car===this.spec.id&&parcSignature(this.spec.id,this.lock.track,checked.setup)!==this.lock.signature){
+          this.message=checked.errors.join('. ')||'Закрытый парк: история не может менять заблокированные агрегаты.';this.render();return;
+        }
+        const previous=clone(this.draft);this.draft=checked.setup;
+        if(!this.persist()){this.draft=previous;this.render();return;}
+        from.pop();to.push(previous);this.render();
+      }
+    }
     if(id==='save'){
       if(this.entry().saved.length>=30){notify('В библиотеке уже 30 сетапов.','error');return;}
       this.entry().saved.push({name:this.root.querySelector('#ws-name').value.trim()||this.spec.name+' — '+this.trackId(),

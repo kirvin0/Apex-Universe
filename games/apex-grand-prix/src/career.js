@@ -2,10 +2,11 @@ import { validateSetup } from './tuning.js';
 import { CAR_SPECS, specById } from './cars.js';
 import { TrackData, trackById } from './track.js';
 import { createPrograms, normalizePrograms, recordPrograms } from './career-programs.js';
+import { normalizeOwnedComponents } from './engineering-market.js';
 
 /** Versioned, local-first progression data. New content should be added through these registries. */
 export const CAREER_KEY = 'apex-gp-career-v1';
-export const CAREER_VERSION = 9;
+export const CAREER_VERSION = 10;
 const safeInteger = (value, max = 1_000_000_000_000) => Number.isFinite(Number(value)) ? Math.max(0, Math.min(max, Math.floor(Number(value)))) : 0;
 
 export const LEAGUES = [
@@ -313,6 +314,7 @@ const CAREER_MIGRATIONS = {
   // Recalculate league scores on the slower scale while preserving the rest of an existing career.
   7: (old) => ({ ...old, version: 8, leagueProgress: rebalanceLeagueProgress(old.leagueProgress, old.eventStats) }),
   8: (old) => ({ ...old, version: 9, programs: normalizePrograms(old.programs) }),
+  9: (old) => ({ ...old, version: 10 }),
 };
 
 function migrateCareer(raw) {
@@ -390,7 +392,7 @@ export function createCareer() {
     podiums: 0,
     distanceKm: 0,
     ownedCars,
-    upgrades: Object.fromEntries(ALL_CARS.map((id) => [id, { engine: 0, tyres: 0, brakes: 0, aero: 0 }])),
+    upgrades: Object.fromEntries(ALL_CARS.map((id) => [id, { engine: 0, tyres: 0, brakes: 0, aero: 0, components: normalizeOwnedComponents(id) }])),
     workshop: {},
     mastery: {},
     dragRecords: {},
@@ -485,6 +487,7 @@ export function loadCareer() {
   for (const id of STARTER_CARS) if (!profile.ownedCars.includes(id)) profile.ownedCars.push(id);
   for (const carId of ALL_CARS) {
     for (const part of UPGRADE_PARTS) profile.upgrades[carId][part.id] = upgradeLevel(raw, carId, part.id);
+    profile.upgrades[carId].components = normalizeOwnedComponents(carId,raw.upgrades?.[carId]?.components);
     const entry = raw.mastery?.[carId];
     if (entry && typeof entry === 'object') {
       profile.mastery[carId] = {

@@ -23,7 +23,7 @@ test('real v8 saves migrate without losing balances, cars, parts, records or lea
   old.workshop.nord={active:setup,saved:[{name:'Горный',trackId:'sierra-alta',setup,updatedAt:1000}]};
   old.dragRecords.aurora=12500;old.leagueProgress.unlockedLeague='silver';
   stored=JSON.stringify(old);const loaded=c.loadCareer();
-  assert.equal(c.CAREER_VERSION,9);assert.equal(loaded.version,9);
+  assert.equal(c.CAREER_VERSION,10);assert.equal(loaded.version,10);
   for(const key of ['credits','xp','races','wins','podiums'])assert.equal(loaded[key],old[key]);
   assert.deepEqual(loaded.ownedCars,old.ownedCars);assert.equal(loaded.upgrades.nord.tyres,2);
   assert.equal(loaded.workshop.nord.active.values.brakeBias,61);assert.equal(loaded.workshop.nord.saved[0].name,'Горный');
