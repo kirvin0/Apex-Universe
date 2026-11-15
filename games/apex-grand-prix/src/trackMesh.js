@@ -1281,7 +1281,10 @@ function addDistantForest(group, track, quality, mobile) {
 
   const trunkGeometry = new THREE.CylinderGeometry(0.075, 0.14, 1, mobile ? 5 : 6, 1);
   const pineGeometry = new THREE.ConeGeometry(1, 1, mobile ? 7 : 9, mobile ? 3 : 4);
-  const oakGeometry = new THREE.IcosahedronGeometry(1, mobile ? 1 : 2);
+  // These crowns are placed 118–470 m from the circuit. A level-2 icosphere
+  // spends 320 triangles per distant oak, four times the silhouette budget of
+  // level 1, even though neither shadow nor close-up detail is rendered here.
+  const oakGeometry = new THREE.IcosahedronGeometry(1, 1);
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x75604c, roughness: 0.98 });
   const pineMaterial = new THREE.MeshStandardMaterial({
     map: coniferTexture(quality), color: 0xffffff, roughness: 0.96,

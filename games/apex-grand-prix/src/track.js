@@ -108,7 +108,9 @@ function resample(dense, spacing) {
     const b = dense[(i + 1) % m];
     cum.push(cum[i] + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
   }
-  const total = cum[m - 1];
+  // Include the closing edge. Omitting it makes the last road segment at the
+  // start/finish line almost three metres long while all other samples are 1 m.
+  const total = cum[m];
   const count = Math.max(4, Math.round(total / spacing));
   const out = [];
   let j = 0;
