@@ -22,6 +22,9 @@ import {
   tuneCarSpec, upgradeCost, upgradeLevel, xpIntoLevel, leaguePromotionProgress, leaguePointsForPosition,
 } from './career.js';
 import { entryReasons, inspectLeagueEntry, vehicleClassification } from './leagues.js';
+import { captureProgress, raceProgression } from './progression.js';
+import { MenuMotion } from './ui-motion.js';
+import { renderRaceRecap, presentRaceRecap } from './race-recap.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'apex-gp-settings';
@@ -667,6 +670,9 @@ export class Menu {
     this.pendingLeagueEntryEventId = '';
     this.rewardedCareerSessionId = -1;
     this.lastCareerReward = null;
+    this.motion = new MenuMotion();
+    this.recapAnimatedSessionId = -1;
+    this.pendingRecap = null;
     this.rows = {};
     this.netLink = null;
     this.netRace = null;
@@ -1017,6 +1023,17 @@ export class Menu {
         heading.focus({ preventScroll: true });
       }
     }
+    if (previous !== name) this.motion.enter(this.screens[name], name);
+    if (name === 'results') this.playResultProgress();
+  }
+
+  playResultProgress() {
+    if (!this.pendingRecap) return;
+    const { model, sessionId } = this.pendingRecap;
+    const animate = this.recapAnimatedSessionId !== sessionId;
+    if (!animate && this.motion.tween.running) return;
+    this.recapAnimatedSessionId = sessionId;
+    presentRaceRecap($('results-career'), model, this.motion, animate);
   }
 
   progress(label, pct) {
@@ -2879,6 +2896,7 @@ export class Menu {
     const field = race.cars.length;
     if (p?.local && p.finished && this.rewardedCareerSessionId !== race.raceSessionId) {
       const stats = race.sessionStats || {};
+      const progressBefore = captureProgress(this.career);
       this.lastCareerReward = recordCareerRace(this.career, {
         carId: p.spec.id,
         mode: race.settings.mode || 'circuit',
@@ -2902,6 +2920,7 @@ export class Menu {
       });
       this.rewardedCareerSessionId = race.raceSessionId;
       if (this.lastCareerReward) {
+        this.lastCareerReward.progression = raceProgression(progressBefore, captureProgress(this.career), this.lastCareerReward);
         saveCareer(this.career);
         this.syncSummaries();
       }
@@ -2928,10 +2947,13 @@ export class Menu {
     const reward = this.rewardedCareerSessionId === race.raceSessionId ? this.lastCareerReward : null;
     const rewardBox = $('results-career');
     if (rewardBox) {
+      // Other drivers may finish after our local results opened. Refresh their rows above,
+      // but keep this race's running reward sequence and its original before/after snapshot.
+      if (reward && this.current === 'results' && this.pendingRecap?.sessionId === race.raceSessionId) return;
+      this.motion.finish();
+      this.pendingRecap = null;
       rewardBox.classList.toggle('hidden', !reward);
       if (reward) {
-        const rank = xpIntoLevel(this.career.xp);
-        const remainingXP = rank.next - this.career.xp;
         const contractNames = reward.claimedContracts.map((contract) => contract.title).join(' · ');
         const details = [
           reward.newPersonalBest ? 'Новый личный рекорд круга' : '',
@@ -2970,10 +2992,12 @@ export class Menu {
           ? `<div class="results-league-current"><b>Текущая лига: ${currentLeague.name}</b><span>Финальная серия открыта.</span></div>`
           : `<div class="results-league-current"><b>До ${nextLeague?.name || 'следующей лиги'}</b><span>Рейтинг: ${currentProgress.points}/${currentLeague.promotionPoints}${currentProgress.remainingPoints ? ` · ещё ${currentProgress.remainingPoints}` : ' · готово'} · Подиумы: ${currentProgress.podiums}/${currentLeague.promotionPodiums}${currentProgress.remainingPodiums ? ` · ещё ${currentProgress.remainingPodiums}` : ' · готово'} · Контрольная победа: ${currentProgress.trialWon ? 'есть' : `нужна (${escapeHtml(CAREER_EVENTS.find((item) => item.id === currentLeague.promotionEvent)?.title || 'этап')})`}</span></div>`;
         const promotionCard = `<section class="results-league-status ${ratingState}" role="status"><div class="results-league-status-head"><b>ЛИГОВЫЙ РЕЙТИНГ</b><strong>${feedback.eligible ? `+${feedback.ratingAdded || 0}` : '0'} РЕЙТИНГА</strong></div><p>${ratingMessage}</p>${promotionStatus}<button type="button" class="results-league-link" data-action="career">Открыть карьеру и выбрать чемпионат ↗</button></section>`;
-        rewardBox.innerHTML = `<b>+${formatCredits(reward.credits)} · +${reward.xp} XP</b><small>За позицию, сложность, дистанцию и чистое пилотирование.${details ? ` ${details}.` : ''}${reward.dragRecordMs ? ` Рекорд ${formatLapTime(reward.dragRecordMs)}.` : ''}</small>${promotionCard}`;
-        rewardBox.insertAdjacentHTML('beforeend',
-          `<small class="result-rank">Уровень ${rank.level} · ещё ${remainingXP.toLocaleString('ru-RU')} XP до уровня ${rank.level + 1}</small>` +
-          `<div class="career-xp-track" aria-hidden="true"><i style="--xp:${Math.round(rank.progress * 100)}%"></i></div>`);
+        const model = reward.progression;
+        rewardBox.innerHTML = renderRaceRecap(model, reward, `<p class="recap-bonus-details">За позицию, сложность, дистанцию и чистое пилотирование.${details ? ` ${details}.` : ''}${reward.dragRecordMs ? ` Рекорд ${formatLapTime(reward.dragRecordMs)}.` : ''}</p>${promotionCard}`);
+        this.pendingRecap = { model, sessionId: race.raceSessionId };
+        // Render exact saved values before the screen opens; animate once on entry.
+        if (this.current === 'results') this.playResultProgress();
+        else presentRaceRecap(rewardBox, model, this.motion, false);
       } else {
         rewardBox.textContent = '';
       }
