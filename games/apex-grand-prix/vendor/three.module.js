@@ -29429,13 +29429,21 @@ class WebGLRenderer {
 		this.compileAsync = function ( scene, camera, targetScene = null ) {
 
 			const materials = this.compile( scene, camera, targetScene );
+			const compilingProperties = properties;
 
 			// Wait for all the materials in the new object to indicate that they're
 			// ready to be used before resolving the promise.
 
-			return new Promise( ( resolve ) => {
+			return new Promise( ( resolve, reject ) => {
 
 				function checkMaterialsReady() {
+
+					// APEX: restoration replaces the program cache. Stop the old polling job before
+					// reading its invalid programs, so the race can retry warmup on the new context.
+					if ( _isContextLost || properties !== compilingProperties ) {
+						reject( new Error( 'WebGL context changed during shader compilation.' ) );
+						return;
+					}
 
 					materials.forEach( function ( material ) {
 

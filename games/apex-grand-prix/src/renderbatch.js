@@ -157,6 +157,6 @@ export function disposeCarBatches(root) {
     if (entry.source.customDepthMaterial?.userData.apexPreparedDepth) materials.add(entry.source.customDepthMaterial);
   }
   for (const geometry of geometries) geometry.dispose();
-  for (const material of materials) material.dispose();
+  for (const material of materials) if (!material.userData?.apexShared) material.dispose();
   delete root.userData.renderBatches;
 }

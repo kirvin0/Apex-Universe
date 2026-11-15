@@ -388,6 +388,9 @@ const RUBBER = new THREE.MeshStandardMaterial({
   map: tyreSurfaceTexture(), color: 0xd0d2d4, roughness: 0.96, metalness: 0,
 });
 const TYRE_DETAIL = new THREE.MeshStandardMaterial({ color: 0x090b0d, roughness: 0.98, metalness: 0 });
+// Module-owned tyre art is reused by the race, showroom and engineering viewer.
+RUBBER.userData.apexShared = true;
+TYRE_DETAIL.userData.apexShared = true;
 
 /** A forged spoke: narrower at the hub, flared where it meets the lip, and thinning as it goes out.
  *  A box gave every rim on this car the same flat ceiling-fan look. */

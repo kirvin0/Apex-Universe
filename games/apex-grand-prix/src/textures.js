@@ -897,6 +897,7 @@ export function tyreSurfaceTexture() {
   t.wrapT = THREE.ClampToEdgeWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  t.userData.apexShared = true;
   tyreSidewallMap = t;
   return t;
 }

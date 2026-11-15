@@ -147,6 +147,7 @@ export class CinematicBloom {
   constructor(renderer, { cinematic = true } = {}) {
     this.renderer = renderer;
     this.cinematic = cinematic;
+    this.performanceLevel = 0;
     this.size = new THREE.Vector2();
     this.enabled = renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float');
     if (!this.enabled) return;
@@ -280,9 +281,16 @@ export class CinematicBloom {
     this.compositeMaterial.uniforms.aspect.value = width / height;
   }
 
+  setPerformanceLevel(level = 0) {
+    this.performanceLevel = Math.max(0, Math.min(2, Math.floor(Number.isFinite(level) ? level : 0)));
+    if (this.compositeMaterial) {
+      this.compositeMaterial.uniforms.bloomStrength.value = this.performanceLevel === 0 ? (this.cinematic ? .48 : .30) : 0;
+    }
+  }
+
   render(scene, camera) {
     const renderer = this.renderer;
-    if (!this.enabled) {
+    if (!this.enabled || this.performanceLevel >= 2) {
       renderer.render(scene, camera);
       return;
     }
@@ -306,7 +314,7 @@ export class CinematicBloom {
     renderer.setRenderTarget(this.aoTarget);
     renderer.render(this.scene, this.camera);
 
-    if (this.cinematic) {
+    if (this.cinematic && this.performanceLevel === 0) {
       this.quad.material = this.extractMaterial;
       renderer.setRenderTarget(this.bloomTarget);
       renderer.render(this.scene, this.camera);

@@ -322,7 +322,7 @@ export function decodeRadianceHdr(buffer) {
 }
 
 /** Use an offline, high-dynamic-range racetrack light probe for desktop reflections. */
-export async function buildRaceHdrEnvironment(renderer) {
+export async function buildRaceHdrEnvironment(renderer, { timeoutMs = 5000 } = {}) {
   if (!renderer.capabilities.isWebGL2 || !renderer.extensions.has('EXT_color_buffer_float')
       || !renderer.extensions.has('OES_texture_float_linear')) return null;
 
@@ -343,16 +343,33 @@ export async function buildRaceHdrEnvironment(renderer) {
   let image = null;
   let probeName = '';
   let lastError = null;
-  for (const probe of probes) {
-    try {
-      const response = await fetch(probe.url);
-      if (!response.ok) throw new Error(`HDR окружение ${probe.url.pathname} недоступно (HTTP ${response.status}).`);
-      image = decodeRadianceHdr(await response.arrayBuffer());
-      probeName = probe.name;
-      break;
-    } catch (error) {
-      lastError = error;
+  const controller = new AbortController();
+  let timeout;
+  // One deadline covers both optional probes and their bodies. Racing must be able to start
+  // with procedural reflections, and a late body must never resume CPU/GPU work after fallback.
+  const deadline = new Promise((_, reject) => {
+    timeout = setTimeout(() => {
+      const error = new Error('Истекло время загрузки HDR окружения.');
+      controller.abort(error);
+      reject(error);
+    }, timeoutMs);
+  });
+  try {
+    for (const probe of probes) {
+      try {
+        const response = await Promise.race([fetch(probe.url, { signal: controller.signal }), deadline]);
+        if (!response.ok) throw new Error(`HDR окружение ${probe.url.pathname} недоступно (HTTP ${response.status}).`);
+        const buffer = await Promise.race([response.arrayBuffer(), deadline]);
+        image = decodeRadianceHdr(buffer);
+        probeName = probe.name;
+        break;
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        lastError = error;
+      }
     }
+  } finally {
+    clearTimeout(timeout);
   }
   if (!image) throw lastError || new Error('HDR окружение недоступно.');
   // The photographed probe is captured at a much higher exposure than this game's daylight

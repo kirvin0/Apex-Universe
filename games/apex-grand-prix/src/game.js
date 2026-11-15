@@ -1,5 +1,6 @@
 import {factorySetup,validateSetup,drivetrain} from './tuning.js';
 import {Telemetry} from './motorsport.js';
+import {watchGraphicsContext,waitForGraphicsTask} from './graphics-recovery.js';
 import { startingGridCars } from './starting-grid.js';
 import * as THREE from '../vendor/three.module.js';
 import { TrackData, TRACKS, trackById } from './track.js';
@@ -63,7 +64,7 @@ function disposeNode(root) {
       }
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
-        if (!m) continue;
+        if (!m || m.userData?.apexShared) continue;
         for (const key of Object.keys(m)) {
           const v = m[key];
           if (v && v.isTexture && !v.userData?.apexShared) v.dispose();
@@ -242,10 +243,22 @@ export class Race {
     await this.warmupRenderer();
     await step('Готово', 1);
     this.ready = true;
+    this.resolveGraphicsSceneReady?.();
     this.startLoop();
   }
 
-  async warmupRenderer() {
+  warmupRenderer(signal=this.contextWatcher?.signal) {
+    if(this.graphicsWarmupTask&&this.graphicsWarmupSignal===signal)return this.graphicsWarmupTask;
+    this.graphicsWarmupSignal=signal;
+    const task=this.runGraphicsWarmup(signal).finally(()=>{if(this.graphicsWarmupTask===task)this.graphicsWarmupTask=null;});
+    this.graphicsWarmupTask=task;
+    return task;
+  }
+
+  async runGraphicsWarmup(signal) {
+    // Include the asynchronously fetched probe's decode and PMREM work in the loading screen,
+    // then compile with the final reflection map instead of changing shaders during the race.
+    try{await waitForGraphicsTask(this.raceHdrLoadPromise,signal);}catch(error){if(signal?.aborted)return false;throw error;}
     const renderer = this.renderer;
     const target = renderer.getRenderTarget();
     const toneMapping = renderer.toneMapping;
@@ -266,9 +279,13 @@ export class Race {
         renderer.toneMapping = THREE.NoToneMapping;
       }
       renderer.setRenderTarget(scratch);
-      await renderer.compileAsync(this.scene, this.camera);
+      await waitForGraphicsTask(renderer.compileAsync(this.scene, this.camera),signal);
+      if(signal?.aborted)return false;
       renderer.render(this.scene, this.camera);
       this.graphicsWarmupPending = false;
+    } catch(error){
+      if(signal?.aborted){this.graphicsWarmupPending=true;return false;}
+      throw error;
     } finally {
       for (const [node, visible, cull] of saved) { node.visible = visible; node.frustumCulled = cull; }
       renderer.setRenderTarget(target);
@@ -280,6 +297,7 @@ export class Race {
     // Prime shadow targets, texture uploads and the desktop composite before interactive play.
     if (this.postFx) this.postFx.render(this.scene, this.camera);
     else renderer.render(this.scene, this.camera);
+    return true;
   }
 
   syncTouchControls() {
@@ -304,6 +322,17 @@ export class Race {
       // smaller pixel budget instead to preserve frame time and battery.
       antialias: !this.mobile && q !== 'low',
       powerPreference: this.mobile ? 'low-power' : 'high-performance',
+    });
+    this.graphicsSceneReady=new Promise(resolve=>{this.resolveGraphicsSceneReady=resolve;});
+    this.contextWatcher=watchGraphicsContext(this.canvas,{
+      lost:state=>this.onGraphicsContextLost(state),
+      restore:async({signal})=>{
+        this.graphicsContextLost=false;this.graphicsRestoring=true;
+        await waitForGraphicsTask(this.graphicsSceneReady,signal);
+        await this.rebuildGraphicsResources(signal);
+      },
+      ready:()=>this.finishGraphicsRecovery(),
+      failure:error=>{this.graphicsRestoring=false;this.graphicsContextLost=true;this.hooks.onError?.(new Error('Не удалось восстановить графику. Перезагрузи игру; сохранённый прогресс останется.',{cause:error}));}
     });
     this.applyQuality();
     this.camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.22, 2600);
@@ -354,6 +383,7 @@ export class Race {
     this.renderer.setPixelRatio(this.renderPixelRatio);
     this.renderer.setSize(window.innerWidth, window.innerHeight, false);
     this.syncCinematicBloom();
+    this.postFx?.setPerformanceLevel?.(0);
     // Real-time shadow maps are disproportionately expensive on mobile GPUs. The sky and
     // hemisphere fill keep the cars readable without asking the phone to redraw a shadow atlas.
     this.renderer.shadowMap.enabled = !this.mobile && q !== 'low';
@@ -484,6 +514,10 @@ export class Race {
         this.renderer.shadowMap.enabled = !this.mobile && this.settings.quality !== 'low';
         this.adaptiveShadowsDisabled = false;
       }
+      if (!document.hidden && !activeRace && this.postFx?.performanceLevel > 0) {
+        this.postFx.setPerformanceLevel?.(0);
+        this.pausedSceneRendered = false;
+      }
       return;
     }
     // Race startup compiles materials, uploads scenery and settles the shadow atlas. Let those
@@ -526,10 +560,10 @@ export class Race {
       this.adaptiveFastSamples = 0;
     }
 
-    const overloaded = renderCostMs > (this.mobile ? 24 : 18)
+    const overloaded = (this.mobile || framePressure) && (renderCostMs > (this.mobile ? 24 : 18)
       || updateCostMs > (this.mobile ? 12 : 9)
       || (Number.isFinite(presentedFps) && presentedFps < targetFps - 8)
-      || missedRenderSlots >= 6;
+      || missedRenderSlots >= 6);
     const recovered = renderCostMs < (this.mobile ? 12 : 10)
       && updateCostMs < (this.mobile ? 6 : 4.5)
       && (!Number.isFinite(presentedFps) || presentedFps >= targetFps - 1)
@@ -550,17 +584,25 @@ export class Race {
     if (!this.mobile && !this.adaptiveShadowsDisabled && this.adaptiveLowFpsSamples >= 3) {
       this.renderer.shadowMap.enabled = false;
       this.adaptiveShadowsDisabled = true;
-      this.adaptiveLowFpsSamples = 0;
     } else if (this.adaptiveShadowsDisabled && this.adaptiveStableSamples >= 15) {
       this.renderer.shadowMap.enabled = this.settings.quality !== 'low';
       this.adaptiveShadowsDisabled = false;
-      this.adaptiveStableSamples = 0;
     }
+
+    // Reuse the existing HDR targets while shedding full-screen work. Recover one tier at a time
+    // so the return of bloom/AO cannot oscillate after a single easy section of track.
+    const effectLevel = this.postFx?.performanceLevel || 0;
+    if (!this.mobile && this.postFx?.setPerformanceLevel) {
+      if (this.adaptiveLowFpsSamples >= 6 && effectLevel < 2) this.postFx.setPerformanceLevel(2);
+      else if (this.adaptiveLowFpsSamples >= 3 && effectLevel < 1) this.postFx.setPerformanceLevel(1);
+      else if (this.adaptiveStableSamples >= 15 && effectLevel > 0) this.postFx.setPerformanceLevel(effectLevel - 1);
+    }
+    if (this.adaptiveStableSamples >= 15) this.adaptiveStableSamples = 0;
 
     // Keep the desktop drawing buffer fixed during a race. Resizing the canvas and every
     // post-processing target while the GPU is busy can briefly clear the scene (most visible
     // on fast cars when scenery load changes quickly). Desktop performance adaptation uses
-    // shadows only; the render scale remains the one selected when the race was created.
+    // shadows and full-screen effects; render scale stays as selected when the race was created.
     if (!this.mobile) return;
 
     let next = this.renderPixelRatio;
@@ -753,7 +795,7 @@ export class Race {
       this.raceHdrName = this.raceHdrName || 'racetrack-hdr';
       return;
     }
-    if (this.raceHdrLoadPromise) return;
+    if (this.raceHdrLoadPromise) return this.raceHdrLoadPromise;
     const renderer = this.renderer;
     this.raceHdrLoadPromise = buildRaceHdrEnvironment(renderer)
       .then((result) => {
@@ -774,6 +816,7 @@ export class Race {
         console.info('APEX: HDR reflections unavailable; using the procedural sky probe.', error);
       })
       .finally(() => { this.raceHdrLoadPromise = null; });
+    return this.raceHdrLoadPromise;
   }
 
   setVenueDaylight() {
@@ -1545,7 +1588,8 @@ export class Race {
     this.resortStandings(true);
     this.net?.publish?.();
     this.net?.cmd('grid');
-    this.hooks.onState?.(this.state);
+    if(!this.graphicsContextLost&&!this.graphicsRestoring)this.hooks.onState?.(this.state);
+    else if(!this.net)this.pause();
   }
 
   beginRaceSession() {
@@ -1772,6 +1816,48 @@ export class Race {
     if (this.net?.role === 'host' && !guest) this.net.publish?.();
   }
 
+  setGraphicsRecoveryStatus(text){
+    const node=document.getElementById?.('graphics-recovery-status');
+    if(node){node.textContent=text;node.hidden=!text;}
+  }
+
+  onGraphicsContextLost(state){
+    this.graphicsContextLost=true;this.graphicsRestoring=false;this.pausedSceneRendered=false;
+    if(this.canvas?.dataset){this.canvas.dataset.apexContext='lost';this.canvas.dataset.apexContextLosses=String(state.losses);}
+    this.input?.setEnabled(false);
+    if(!this.net)this.pause();
+    else this.hooks.onLocalMenu?.();
+    this.setGraphicsRecoveryStatus('Видеокарта прервала отрисовку. Управление остановлено; восстанавливаем графику.');
+  }
+
+  async rebuildGraphicsResources(signal=this.contextWatcher?.signal){
+    await waitForGraphicsTask(this.raceHdrLoadPromise,signal);
+    if(this.graphicsContextLost||signal?.aborted)return;
+    this.scene.environment=null;
+    const targets=new Set([this.proceduralEnvironmentTarget,this.raceHdrTarget,this.raceSkyEnvironmentTarget]);
+    for(const target of targets)target?.dispose();
+    this.raceHdrTarget=null;this.raceSkyEnvironmentTarget=null;this.raceHdrLoadPromise=null;this.raceHdrName='';
+    this.proceduralEnvironmentTarget=buildEnvironment(this.renderer,this.skyUniforms);
+    this.environmentTarget=this.proceduralEnvironmentTarget;this.scene.environment=this.environmentTarget.texture;
+    this.rearViewMirrors?.dispose();this.rearViewMirrors=null;
+    this.syncCinematicBloom();
+    if(this.sun?.shadow){this.sun.shadow.map?.dispose();this.sun.shadow.map=null;this.sun.shadow.needsUpdate=true;}
+    this.renderer.shadowMap.needsUpdate=true;
+    await waitForGraphicsTask(this.syncRaceHdrEnvironment(),signal);
+    if(this.graphicsContextLost||signal?.aborted)return;
+    this.syncRaceSkyEnvironment(this.skyPanoramaTexture);
+    await this.warmupRenderer(signal);
+  }
+
+  finishGraphicsRecovery(){
+    this.graphicsRestoring=false;this.graphicsContextLost=false;this.pausedSceneRendered=false;
+    if(this.canvas?.dataset)this.canvas.dataset.apexContext='ready';
+    this.setGraphicsRecoveryStatus('Графика восстановлена. Можно продолжить заезд.');
+    if(this.net&&(this.state==='racing'||this.state==='countdown')){
+      this.input?.setEnabled(this.state==='racing');this.hooks.onState?.(this.state);
+    }
+  }
+
   pause() {
     if (this.state !== 'racing' && this.state !== 'countdown') return;
     if (this.net?.role === 'client') {
@@ -1789,7 +1875,9 @@ export class Race {
   }
 
   resume() {
+    if(this.graphicsContextLost||this.graphicsRestoring)return;
     if (this.state !== 'paused') return;
+    this.setGraphicsRecoveryStatus('');
     this.state = this.prevState || 'racing';
     this.input.setEnabled(this.state === 'racing');
     this.net?.cmd('resume');
@@ -2118,7 +2206,7 @@ export class Race {
               car.progress = 0;
             }
           }
-          this.input.setEnabled(true);
+          this.input.setEnabled(!this.graphicsContextLost&&!this.graphicsRestoring);
           if (this.settings.mode === 'drag') {
             this.hud?.setLights(4, 'drag');
             this.syncDragTree(4);
@@ -2129,7 +2217,7 @@ export class Race {
           } else this.hud?.hideLights();
           this.audio.countdownStep(5);
           this.hud?.centerMessage('ПОЕХАЛИ!', '', 900);
-          this.hooks.onState?.(this.state);
+          if(!this.graphicsContextLost&&!this.graphicsRestoring)this.hooks.onState?.(this.state);
         }
       }
     }
@@ -2492,7 +2580,7 @@ export class Race {
   }
 
   render() {
-    if (!this.renderer || !this.ready || this.warmingGraphics) return;
+    if (!this.renderer || !this.ready || this.warmingGraphics || this.graphicsContextLost || this.graphicsRestoring) return;
     const paused = this.state === 'paused';
     if (paused && this.pausedSceneRendered) return;
     const visualDt = this.visualElapsed;
@@ -2639,6 +2727,13 @@ export class Race {
           const telemetry = this.canvas?.dataset;
           if (telemetry) {
             telemetry.apexFps = String(this.fps);
+            telemetry.apexState = this.state;
+            telemetry.apexFocused = String(document.hasFocus?.() ?? !document.hidden);
+            telemetry.apexContext = this.graphicsContextLost ? 'lost' : this.graphicsRestoring?'restoring':'ready';
+            telemetry.apexGeometries = String(this.renderer?.info?.memory?.geometries ?? 0);
+            telemetry.apexTextures = String(this.renderer?.info?.memory?.textures ?? 0);
+            telemetry.apexPrograms = String(this.renderer?.info?.programs?.length ?? 0);
+            if (performance.memory) telemetry.apexHeapMb = (performance.memory.usedJSHeapSize / 1048576).toFixed(1);
             telemetry.apexRaf = String(Math.round((tickFrames * 1000) / sampleElapsed));
             telemetry.apexUpdateMs = (updateMs / tickFrames).toFixed(2);
             telemetry.apexRenderMs = (renderMs / Math.max(1, renderFrames)).toFixed(2);
@@ -2647,7 +2742,7 @@ export class Race {
             telemetry.apexTriangles = String(this.renderer?.info?.render?.triangles ?? 0);
             telemetry.apexPixelRatio = (this.renderer?.getPixelRatio?.() ?? this.renderPixelRatio).toFixed(2);
             telemetry.apexPostFx = this.postFx?.enabled
-              ? (this.isCinematic() ? 'cinematic-ao-bloom' : 'high-ao')
+              ? (this.postFx.performanceLevel===2?'direct':this.postFx.performanceLevel===1?'ao-only':this.isCinematic() ? 'cinematic-ao-bloom' : 'high-ao')
               : 'off';
             telemetry.apexEnvironment = this.environmentTarget === this.raceHdrTarget && this.raceHdrTarget
               ? (this.raceHdrName || 'racetrack-hdr')

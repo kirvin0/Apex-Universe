@@ -257,7 +257,7 @@ function disposeObject(root) {
     if (o.isInstancedMesh) o.dispose();
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     mats.forEach((m) => {
-      if (!m) return;
+      if (!m || m.userData?.apexShared) return;
       for (const value of Object.values(m)) {
         if (value?.isTexture && !value.userData?.apexShared) value.dispose();
       }

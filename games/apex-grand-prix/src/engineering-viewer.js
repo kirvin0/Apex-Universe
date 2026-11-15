@@ -816,7 +816,7 @@ export function disposeAssembly(assembly) {
   const geometries = new Set(), materials = new Set(), textures = new Set();
   assembly.traverse(node => {
     if (node.geometry) geometries.add(node.geometry);
-    if (node.material) for (const m of Array.isArray(node.material) ? node.material : [node.material]) materials.add(m);
+    if (node.material) for (const m of Array.isArray(node.material) ? node.material : [node.material]) if (!m.userData?.apexShared) materials.add(m);
     if (node.customDepthMaterial?.userData?.apexPreparedDepth) materials.add(node.customDepthMaterial);
     if (node.isInstancedMesh) node.dispose();
   });
