@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ba0drk15173wq"
+uid="uid://dysav0yog62u1"
 path="res://.godot/imported/chassis-tier1_cast_metal-normal.png-ba0bfca07f72dafacd18a8050db93eaf.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "3f9c6d42b1f28f0d31d76d7452dffe7a"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -1,0 +1,549 @@
+{
+  "schema_version": 1,
+  "master": "D:\\APEX-Art\\Aurora-cockpit\\20261116\\candidate6\\Aurora-S1.blend",
+  "master_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba",
+  "requested_shots": [
+    "cabin-reference",
+    "cockpit",
+    "cabin"
+  ],
+  "renderer": "eevee",
+  "lighting": "neutral",
+  "status": "complete",
+  "views": [
+    {
+      "name": "cabin-reference",
+      "file": "D:\\APEX-Art\\Aurora-cockpit\\20261116\\candidate6\\review\\cabin-reference.png",
+      "bytes": 1719363,
+      "file_sha256": "471f90cd1b7a1bff8d39201d636b12c82ac55c302f52ecdac5340bb9f5035b08",
+      "floor_visible": false,
+      "floor": {
+        "dimensions": [
+          2000,
+          2000,
+          0.02
+        ],
+        "top_z": -0.003899974584579468,
+        "center_z": -0.013899974584579467,
+        "visible": false,
+        "color": [
+          0.065,
+          0.065,
+          0.065,
+          1
+        ],
+        "roughness": 0.43,
+        "metallic": 0
+      },
+      "lighting": {
+        "mode": "neutral",
+        "active_lights": [
+          "Left reflection strip",
+          "Right reflection strip",
+          "Overhead reflection strip",
+          "Neutral front fill",
+          "Cabin bounce"
+        ]
+      },
+      "cutaway": {
+        "enabled": false,
+        "hidden_groups": [],
+        "missing_groups": [],
+        "label": "Complete exterior/body visibility"
+      },
+      "camera": {
+        "position_game": [
+          0,
+          1.15,
+          -1.05
+        ],
+        "target_game": [
+          0,
+          0.52,
+          0.6
+        ],
+        "position_blender": [
+          0.0,
+          1.0499999523162842,
+          1.149999976158142
+        ],
+        "target_blender": [
+          0.0,
+          -0.6000000238418579,
+          0.5199999809265137
+        ],
+        "rotation_euler": [
+          1.206061601638794,
+          8.16719634144647e-08,
+          3.1415927410125732
+        ],
+        "projection": "PERSP",
+        "lens_mm": 17.5,
+        "sensor_width_mm": 36.0,
+        "ortho_scale": null,
+        "clip_start": 0.019999999552965164,
+        "clip_end": 100.0
+      },
+      "visible_mesh_objects": 749,
+      "view_bounds": {
+        "world_blender": {
+          "min": [
+            -1.0799999237060547,
+            -2.194499969482422,
+            -0.0028999745845794678
+          ],
+          "max": [
+            1.0799999237060547,
+            2.194499969482422,
+            1.5149999856948853
+          ]
+        },
+        "camera_space": {
+          "min": [
+            -1.0799998044967651,
+            -1.2756667137145996,
+            -3.3622689247131348
+          ],
+          "max": [
+            1.0800000429153442,
+            0.9182090759277344,
+            0.9850062131881714
+          ]
+        },
+        "normalized_camera": {
+          "min": [
+            -11555.556640625,
+            -168.2170867919922,
+            -0.9850062131881714
+          ],
+          "max": [
+            11617.7568359375,
+            24501.869140625,
+            3.3622689247131348
+          ]
+        }
+      }
+    },
+    {
+      "name": "cockpit",
+      "file": "D:\\APEX-Art\\Aurora-cockpit\\20261116\\candidate6\\review\\cockpit.png",
+      "bytes": 1739205,
+      "file_sha256": "36e5cf60a4e51b4180487656d398e9d05e07421a851b3a26314b4ce27ec6210f",
+      "floor_visible": false,
+      "floor": {
+        "dimensions": [
+          2000,
+          2000,
+          0.02
+        ],
+        "top_z": -0.003899974584579468,
+        "center_z": -0.013899974584579467,
+        "visible": false,
+        "color": [
+          0.065,
+          0.065,
+          0.065,
+          1
+        ],
+        "roughness": 0.43,
+        "metallic": 0
+      },
+      "lighting": {
+        "mode": "neutral",
+        "active_lights": [
+          "Left reflection strip",
+          "Right reflection strip",
+          "Overhead reflection strip",
+          "Neutral front fill",
+          "Cabin bounce"
+        ]
+      },
+      "cutaway": {
+        "enabled": false,
+        "hidden_groups": [],
+        "missing_groups": [],
+        "label": "Complete exterior/body visibility"
+      },
+      "camera": {
+        "position_game": [
+          0.35,
+          1.155,
+          -0.32
+        ],
+        "target_game": [
+          0.2,
+          0.88,
+          0.58
+        ],
+        "position_blender": [
+          0.3499999940395355,
+          0.3199999928474426,
+          1.1549999713897705
+        ],
+        "target_blender": [
+          0.20000000298023224,
+          -0.5799999833106995,
+          0.8799999952316284
+        ],
+        "rotation_euler": [
+          1.2780574560165405,
+          -3.659285496837583e-08,
+          2.9764440059661865
+        ],
+        "projection": "PERSP",
+        "lens_mm": 20.0,
+        "sensor_width_mm": 36.0,
+        "ortho_scale": null,
+        "clip_start": 0.019999999552965164,
+        "clip_end": 100.0
+      },
+      "visible_mesh_objects": 749,
+      "view_bounds": {
+        "world_blender": {
+          "min": [
+            -1.0799999237060547,
+            -2.194499969482422,
+            -0.0028999745845794678
+          ],
+          "max": [
+            1.0799999237060547,
+            2.194499969482422,
+            1.5149999856948853
+          ]
+        },
+        "camera_space": {
+          "min": [
+            -0.934216320514679,
+            -1.491042137145996,
+            -2.833040237426758
+          ],
+          "max": [
+            1.5196247100830078,
+            0.5821940898895264,
+            1.7462507486343384
+          ]
+        },
+        "normalized_camera": {
+          "min": [
+            -10480.4814453125,
+            -600.8920288085938,
+            -1.7462507486343384
+          ],
+          "max": [
+            426.43707275390625,
+            14645.7373046875,
+            2.833040237426758
+          ]
+        }
+      }
+    },
+    {
+      "name": "cabin",
+      "file": "D:\\APEX-Art\\Aurora-cockpit\\20261116\\candidate6\\review\\cabin.png",
+      "bytes": 1475724,
+      "file_sha256": "637237861de82a7ce316f2fd6be3e6efa834e3ebf8cbdb6ded3cf407ffc17780",
+      "floor_visible": false,
+      "floor": {
+        "dimensions": [
+          2000,
+          2000,
+          0.02
+        ],
+        "top_z": -0.003899974584579468,
+        "center_z": -0.013899974584579467,
+        "visible": false,
+        "color": [
+          0.065,
+          0.065,
+          0.065,
+          1
+        ],
+        "roughness": 0.43,
+        "metallic": 0
+      },
+      "lighting": {
+        "mode": "neutral",
+        "active_lights": [
+          "Left reflection strip",
+          "Right reflection strip",
+          "Overhead reflection strip",
+          "Neutral front fill",
+          "Cutaway cabin inspection fill"
+        ]
+      },
+      "cutaway": {
+        "enabled": true,
+        "hidden_groups": [
+          "Shell",
+          "Glass"
+        ],
+        "missing_groups": [],
+        "label": "CUTAWAY: Shell, Glass hidden"
+      },
+      "camera": {
+        "position_game": [
+          -1.3,
+          1.65,
+          1.1
+        ],
+        "target_game": [
+          0,
+          0.7,
+          -0.38
+        ],
+        "position_blender": [
+          -1.2999999523162842,
+          -1.100000023841858,
+          1.649999976158142
+        ],
+        "target_blender": [
+          0.0,
+          0.3799999952316284,
+          0.699999988079071
+        ],
+        "rotation_euler": [
+          1.1214375495910645,
+          -9.001017531318212e-08,
+          -0.7207401394844055
+        ],
+        "projection": "PERSP",
+        "lens_mm": 30.0,
+        "sensor_width_mm": 36.0,
+        "ortho_scale": null,
+        "clip_start": 0.019999999552965164,
+        "clip_end": 100.0
+      },
+      "visible_mesh_objects": 650,
+      "view_bounds": {
+        "world_blender": {
+          "min": [
+            -0.9014999866485596,
+            -1.9459999799728394,
+            -0.0028999745845794678
+          ],
+          "max": [
+            0.906499981880188,
+            1.8450000286102295,
+            1.4299999475479126
+          ]
+        },
+        "camera_space": {
+          "min": [
+            -1.4692418575286865,
+            -1.5286139249801636,
+            -3.839008331298828
+          ],
+          "max": [
+            1.970797061920166,
+            1.0441012382507324,
+            -0.34209194779396057
+          ]
+        },
+        "normalized_camera": {
+          "min": [
+            0.006415097042918205,
+            -3.1408722400665283,
+            0.34209194779396057
+          ],
+          "max": [
+            2.7446136474609375,
+            1.021114468574524,
+            3.839008331298828
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "blender_version": "5.3.0",
+  "blender_build_hash": "02f0899d78e3",
+  "engine": "BLENDER_EEVEE",
+  "lighting_rig": {
+    "lights": [
+      {
+        "name": "Left reflection strip",
+        "position": [
+          4,
+          3.0,
+          0
+        ],
+        "energy": 1100,
+        "size": 4.8,
+        "target": [
+          0,
+          0.7,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "shape": "RECTANGLE",
+        "size_y": 0.24,
+        "roll": 0
+      },
+      {
+        "name": "Right reflection strip",
+        "position": [
+          -4,
+          2.7,
+          0
+        ],
+        "energy": 900,
+        "size": 4.8,
+        "target": [
+          0,
+          0.7,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "shape": "RECTANGLE",
+        "size_y": 0.24,
+        "roll": 0
+      },
+      {
+        "name": "Overhead reflection strip",
+        "position": [
+          0,
+          4.5,
+          0
+        ],
+        "energy": 1000,
+        "size": 4.8,
+        "target": [
+          0,
+          0.7,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "shape": "RECTANGLE",
+        "size_y": 0.35,
+        "roll": 90
+      },
+      {
+        "name": "Neutral front fill",
+        "position": [
+          -1,
+          2.7,
+          4.5
+        ],
+        "energy": 300,
+        "size": 3,
+        "target": [
+          0,
+          0.7,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "shape": "DISK",
+        "size_y": 3,
+        "roll": 0
+      }
+    ],
+    "cockpit_only_bounce": {
+      "name": "Cabin bounce",
+      "position": [
+        0.2,
+        1.3,
+        -0.2
+      ],
+      "energy": 8,
+      "size": 0.8,
+      "size_y": 0.8,
+      "shape": "DISK",
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "target": [
+        0,
+        0.85,
+        0.5
+      ],
+      "roll": 0
+    },
+    "per_view_inspection_fills": {
+      "rear-ortho": {
+        "name": "Rear inspection fill",
+        "position": [
+          1,
+          2.2,
+          -4.8
+        ],
+        "target": [
+          0,
+          0.75,
+          -1.8
+        ],
+        "energy": 600,
+        "size": 3.5,
+        "size_y": 3.5,
+        "shape": "DISK",
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "roll": 0
+      },
+      "cabin": {
+        "name": "Cutaway cabin inspection fill",
+        "position": [
+          0.5,
+          2.2,
+          0.8
+        ],
+        "target": [
+          0,
+          0.65,
+          -0.25
+        ],
+        "energy": 120,
+        "size": 1.5,
+        "size_y": 1.5,
+        "shape": "DISK",
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "roll": 0
+      }
+    },
+    "world_color": [
+      0.18,
+      0.18,
+      0.18,
+      1
+    ],
+    "world_strength": 0.45
+  },
+  "settings": {
+    "width": 1400,
+    "height": 875,
+    "samples": 64,
+    "device": "GPU",
+    "threads": 2,
+    "view_transform": "AgX",
+    "look": "None",
+    "exposure": 0.0,
+    "gamma": 1.0,
+    "denoising": false
+  },
+  "master_sha256_after": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba",
+  "master_unchanged": true
+}

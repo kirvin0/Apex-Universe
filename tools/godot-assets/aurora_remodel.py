@@ -282,11 +282,9 @@ for side in (-1,1):
     rail_faces +=[(4*j+k,4*j+(k+1)%4,4*(j+1)+(k+1)%4,4*(j+1)+k)for j in range(rail_sections-1)for k in range(4)]
     mesh('Longitudinal chassis rail',rail_points,rail_faces,darkmetal,frame,False,.006)
 for z in [-D.wheelbase/2-.18,GEOMETRY.cowl_z-.04,D.wheelbase/2+.20]:box('Crossmember',(0,.245,z),(min(1.30*GEOMETRY.sx,2*GEOMETRY.static_floor_outer(z)),.08,.07),darkmetal,frame,.012)
-tunnel_ceiling=GEARBOX['case_center'][1]+GEARBOX['case_height']/2+.03
-tunnel_profile=[(-.16,.22),(-.16,tunnel_ceiling-.045),(-.11,tunnel_ceiling-.015),(0,tunnel_ceiling),(.11,tunnel_ceiling-.015),(.16,tunnel_ceiling-.045),(.16,.22)]
-tunnel_verts=[(x*GEARBOX['tunnel_width']/.32+GEARBOX['tunnel_center_x'],y,z)
-              for z in [-D.wheelbase/2+.235,GEOMETRY.cowl_z-.045]for x,y in tunnel_profile]
-tunnel=mesh('Hollow formed transmission tunnel',tunnel_verts,[(i,i+1,i+8,i+7)for i in range(6)],darkmetal,frame,True)
+from vehicle_cabin import tunnel_mesh
+tunnel_verts,tunnel_faces=tunnel_mesh(GEOMETRY)
+tunnel=mesh('Hollow formed transmission tunnel',tunnel_verts,tunnel_faces,darkmetal,frame,True)
 mod=tunnel.modifiers.new('Tunnel sheet gauge','SOLIDIFY');mod.thickness=.008
 fuel_z=-D.wheelbase/2-.38
 box('Rear fuel cell',(0,.42,fuel_z),(.73,.26,.40),black,frame,.035)
@@ -419,104 +417,8 @@ for j in range(25):
         roof_vs.append((p[0],p[1]-.022,p[2]))
 headliner=mesh('Roof headliner',roof_vs,[(j*29+i,(j+1)*29+i,(j+1)*29+i+1,j*29+i+1)for j in range(24)for i in range(28)],leather,cabin,True,qa_role='interior_sheet',qa_open_surface=True)
 parent_keep(headliner,cabin)
-box('Dash lower knee bolster',(0,.72,.48),(1.46,.22,.27),leather,cabin,.08)
-dash=box('Aurora dashboard sculpted top',(0,.91,.56),(1.49,.17,.34),leather,cabin,.075)
-box('Dashboard aluminium accent',(0,.83,.371),(1.40,.022,.011),steel,cabin,.006)
-for x in [-.62,-.14,.14,.62]:
-    box('Recessed dash air vent',(x,.855,.361),(.13,.075,.02),black,cabin,.02)
-    for j in range(5):box('Air vent adjustable louvre',(x,.834+j*.011,.347),(.103,.003,.008),steel,cabin,.001)
-box('Aurora centre display',(0,.873,.336),(.17,.105,.012),screen,cabin,.008)
-for string,y,size in [('AURORA',.901,.014),('READY',.870,.019),('25 C   0.0 BAR',.843,.009)]:text('Centre display '+string,string,(0,y,.328),size,white,cabin)
-for x in [-.065,0,.065]:
-    cylinder('Climate rotary dial',(x,.77,.35),(x,.77,.325),.019,black,cabin)
-    tube('Dial index',[(x,.782,.321),(x,.788,.321)],.0013,white,cabin)
-for j in range(5):
-    x=-.11+j*.055
-    box('Console toggle base',(x,.690,.35),(.033,.024,.015),darkmetal,cabin,.004)
-    cylinder('Console toggle stem',(x,.690,.333),(x,.700,.317),.003,chrome,cabin)
-    cylinder('Toggle status LED',(x,.714,.326),(x,.714,.323),.0025,red if j==0 else led,cabin,12)
-text('Switch row labels','FAN   IGN   PUMP   LIGHT   HAZ',(0,.653,.327),.009,white,cabin)
-
-# Gauges face driver, with scale marks, needles and a hood.
-box('Instrument cluster hood',(.35,1.015,.495),(.47,.045,.18),leather,cabin,.022)
-box('Instrument binnacle',(.35,.935,.438),(.45,.16,.045),black,cabin,.027)
-for x,label,maximum in [(.237,'KM/H',240),(.456,'RPM x1000',8)]:
-    cylinder('Analogue dial rim',(x,.936,.405),(x,.936,.398),.073,chrome,cabin,64)
-    cylinder('Matte gauge dial',(x,.936,.397),(x,.936,.395),.067,black,cabin,64)
-    for j in range(41):
-        a=(-45+j*270/40)*pi/180
-        r1=.055 if j%5==0 else .059
-        tube('Gauge engraved graduation',[(x+r1*cos(a),.936+r1*sin(a),.392),(x+.064*cos(a),.936+.064*sin(a),.392)],.0009,red if maximum==8 and j>=37 else white,cabin)
-        if j%5==0:
-            value=round(j/40*maximum)
-            text('Gauge scale',str(value),(x+.046*cos(a),.936+.046*sin(a),.391),.010,white,cabin)
-    tube('Gauge orange needle',[(x-.005,.941,.386),(x+.040,.896,.386)],.0018,orange,cabin)
-    cylinder('Gauge needle cap',(x,.936,.386),(x,.936,.383),.007,steel,cabin,20)
-    text('Gauge unit',label,(x,.913,.390),.0075,white,cabin)
-text('Cluster odometer','000124 km',(.35,.894,.390),.012,white,cabin)
-steering=group('cockpit_steering',cabin,(.35,.815,.215),native_role='cockpit_steering')
-torus('Leather steering rim',(.35,.815,.215),.160,.018,leather,steering,'z')
-for a in [pi/6,5*pi/6,3*pi/2]:
-    cylinder('Steering brushed spoke',(.35+.037*cos(a),.815+.037*sin(a),.215),(.35+.145*cos(a),.815+.145*sin(a),.215),.016,darkmetal,steering)
-cylinder('Steering central hub',(.35,.815,.219),(.35,.815,.195),.045,black,steering)
-text('Steering Aurora emblem','A',(.35,.815,.181),.037,chrome,steering)
-for side in [-1,1]:
-    box('Wheel thumb control',(.35+side*.109,.815,.192),(.025,.036,.012),black,steering,.007)
-    for yy in [.807,.825]:cylinder('Thumb button',(.35+side*.109,yy,.184),(.35+side*.109,yy,.18),.005,red,steering,16)
-tube('Steering column',[(.35,.815,.24),(.35,.75,.46),(.36,.49,.72)],.025,darkmetal,cabin)
-for side in [-1,1]:cylinder('Column stalk',(.35+side*.05,.81,.275),(.35+side*.21,.82,.28),.005,black,cabin)
-
-# Contoured bucket seats with bolsters, perforation rows and six point harness.
-for sx in [-.36,.36]:
-    seat=group('Aurora bucket seat '+str(sx),cabin)
-    for x in [sx-.14,sx+.14]:box('Seat slider rail',(x,.295,-.45),(.027,.035,.66),steel,seat,.008)
-    box('Seat cushion shell',(sx,.39,-.47),(.43,.12,.51),black,seat,.06)
-    box('Seat cushion textile',(sx,.449,-.48),(.30,.065,.42),cloth,seat,.052)
-    for side in [-1,1]:
-        o=box('Seat raised thigh bolster',(sx+side*.18,.46,-.46),(.095,.15,.46),leather,seat,.044)
-    # Shaped back follows the passenger, lower narrow waist then shoulder wings.
-    ys=[(.46,.15,-.70),(.58,.15,-.72),(.79,.18,-.77),(1.02,.245,-.82),(1.10,.21,-.85),(1.12,.12,-.85)]
-    vs=[]
-    for y,w,z in ys:
-        for t in [-1,-.75,0,.75,1]:vs.append((sx+w*t,y,z+.07*(1-t*t)))
-    back=mesh('Contoured bucket backrest',vs,[(j*5+k,j*5+k+1,(j+1)*5+k+1,(j+1)*5+k) for j in range(len(ys)-1) for k in range(4)],leather,seat)
-    mod=back.modifiers.new('Seat shell thickness','SOLIDIFY');mod.thickness=.012;mod.offset=-1
-    insert=[]
-    for y,z,w in [(.50,-.635,.115),(.68,-.662,.135),(.86,-.705,.135),(1.01,-.742,.115)]:
-        for t in [-1,-.5,0,.5,1]:insert.append((sx+w*t,y,z+.018*(1-t*t)))
-    padded=mesh('Tailored backrest textile insert',insert,[(j*5+k,j*5+k+1,(j+1)*5+k+1,(j+1)*5+k) for j in range(3) for k in range(4)],cloth,seat)
-    mod=padded.modifiers.new('Seat foam cushion','SOLIDIFY');mod.thickness=.022
-    for side in [-1,1]:sphere('Contoured torso side bolster',(sx+side*.18,.80,-.735),(.059,.22,.080),leather,seat)
-    box('Integrated head restraint',(sx,1.17,-.84),(.25,.21,.10),leather,seat,.05)
-    for side in [-1,1]:
-        box('Harness shoulder pass through',(sx+side*.069,1.054,-.738),(.063,.034,.015),black,seat,.012)
-        ribbon('Orange shoulder harness',[(sx+side*.075,1.07,-.72),(sx+side*.092,.89,-.655),(sx+side*.065,.65,-.57),(sx+side*.025,.50,-.39)],.040,orange,seat)
-        ribbon('Lap belt',[(sx+side*.21,.39,-.43),(sx+side*.15,.49,-.40),(sx+side*.025,.50,-.39)],.045,orange,seat)
-        box('Harness adjuster',(sx+side*.079,.80,-.637),(.052,.048,.012),chrome,seat,.004)
-        for k in range(5):
-            tube('Seat double stitch',[(sx+side*.151,.50+k*.10,-.64),(sx+side*.153,.55+k*.10,-.65)],.0008,steel,seat)
-    cylinder('Harness rotary buckle',(sx,.51,-.375),(sx,.51,-.36),.028,darkmetal,seat,24)
-    text('Harness release','PULL',(sx,.51,-.352),.009,orange,seat)
-for side in [-1,1]:
-    door_trim=group('Door interior trim '+str(side),cabin)
-    box('Door interior card',(side*.812,.66,-.10),(.048,.49,1.24*GEOMETRY.sz),leather,door_trim,.045)
-    box('Door padded armrest',(side*.763,.62,-.19),(.072,.075,.49),cloth,door_trim,.027)
-    box('Door pull handle',(side*.749,.75,.01),(.018,.034,.14),chrome,door_trim,.012)
-    cylinder('Door speaker mesh',(side*.774,.46,.30),(side*.765,.46,.30),.062,black,door_trim,48)
-    for j in range(7):tube('Door speaker grille',[(side*.759,.419+j*.012,.255),(side*.759,.419+j*.012,.345)],.0015,steel,door_trim)
-    box('Window switch',(side*.744,.668,-.20),(.013,.015,.035),black,door_trim,.003)
-    door_trim.location.x+=side*(GEOMETRY.side_x(-.10*GEOMETRY.sz,.66)-.070-.812)
-box('Centre tunnel trim',(0,.46,-.05),(.245,.23,1.25),leather,cabin,.055)
-sphere('Leather shifter gaiter',(0,.47,-.09),(.075,.04,.07),leather,cabin)
-cylinder('Gearshift lever',(0,.47,-.09),(0,.62,-.085),.009,chrome,cabin)
-sphere('Manual gear knob',(0,.625,-.085),(.030,.028,.030),black,cabin)
-text('Shift pattern','1 3 5\n2 4 6',(0,.646,-.085),.009,white,cabin,(0,1,0))
-tube('Mechanical handbrake',[(.10,.42,-.37),(.10,.49,-.23),(.10,.51,-.10)],.015,black,cabin)
-for x in [.22,.34,.48]:
-    cylinder('Pedal arm',(x,.30,.44),(x,.42,.52),.007,darkmetal,cabin)
-    box('Drilled pedal pad',(x,.32,.435),(.075,.12,.012),steel,cabin,.012)
-    for y in [.29,.32,.35]:
-        for dx in [-.018,.018]:cylinder('Pedal grip bore',(x+dx,y,.426),(x+dx,y,.423),.005,black,cabin,12)
+from aurora_cabin import build_cabin
+PARTS.extend(build_cabin(cabin,GEOMETRY))
 for x in [-.72,.72]:
     box('Cage foot mounting pad',(x,.275,-D.wheelbase/2+.40),(.09,.024,.10),steel,cabin,.003)
     tube('Main roll hoop',[(x,.30,-D.wheelbase/2+.40),(x,.93,-.91),(x*.86,1.34,-.90),(0,1.37,-.90)],.023,steel,cabin)
@@ -528,17 +430,8 @@ box('Fire extinguisher cradle',(-.21,.29,-1.02),(.15,.024,.34),steel,cabin,.012)
 cylinder('Cabin extinguisher',(-.21,.36,-.87),(-.21,.36,-1.13),.060,red,cabin)
 torus('Extinguisher clamp',(-.21,.36,-1.02),.062,.006,steel,cabin,'z')
 tube('Rear brake hardline',[(-.34,.25,.82),(-.36,.26,-1.20),(.50,.27,-1.23)],.0028,chrome,frame)
-box('Rear view mirror housing',(0,1.303,.16),(.23,.071,.025),black,cabin,.018)
-box('Rear view reflective face',(0,1.302,.142),(.208,.052,.004),chrome,cabin,.012)
-cylinder('Mirror roof mount',(0,1.34,.18),(0,1.30,.17),.008,black,cabin)
-
-# Keep dial faces ahead of the dashboard surface, and conceal the mechanical
-# gearbox below a finished centre tunnel rather than leaving it in the cabin.
-for obj in PARTS:
-    if obj.name.startswith(('Instrument','Analogue dial','Matte gauge','Gauge ','Cluster odometer')):
-        obj.matrix_world=Matrix.Translation(v((0,0,-.065)))@obj.matrix_world
-    if obj.name.startswith(('Leather shifter','Gearshift lever','Manual gear knob','Shift pattern','Mechanical handbrake')):
-        obj.matrix_world=Matrix.Translation(v((0,.12,0)))@obj.matrix_world
+from aurora_cabin_exterior import attach_body_controls
+PARTS.extend(attach_body_controls(car,GEOMETRY,legacy_parts=PARTS))
 
 # Workshop upgrade groups: visibly distinct hardware, preserved category metadata.
 upgrade=group('Upgrade hardware',car,source_visible=False)
@@ -573,11 +466,6 @@ for assembly in (engine,gearbox):assembly.location+=v(engine_shift)
 for component in upgrade.children:
     if component.get('componentCategory') in ('induction','cooling','transmission','clutch'):
         component.location+=v(engine_shift)
-# Seat assemblies preserve manufactured dimensions while following cabin width.
-for seat in cabin.children:
-    if seat.name.startswith('Aurora bucket seat '):
-        sx=float(seat.name.split()[-1]);seat.location.x+=sx*(GEOMETRY.sx-1)
-
 # Keep modifiers and curves editable in the authored master. Export evaluates copies.
 for o in PARTS:
     if o.type=='MESH':
@@ -589,6 +477,7 @@ for o in PARTS:
 from aurora_materials import bind_baked_materials,project_material_uvs
 texture_directory=Path(__file__).resolve().parents[2]/'art/vehicles/aurora/textures'
 uv_scales=bind_baked_materials(M,texture_directory)
+uv_scales.update({m.name:1/float(m['texture_metres_per_repeat']) for m in bpy.data.materials if m.get('texture_metres_per_repeat')})
 project_material_uvs(PARTS,uv_scales)
 
 def descendants(root):return [root]+list(root.children_recursive)

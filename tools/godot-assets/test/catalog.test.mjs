@@ -22,7 +22,9 @@ test('all ten native cars have detailed player and material-batched AI race mode
     if (authoredAurora) {
       assert.ok(triangleCount(player)>250000 && triangleCount(player)<triangleCount(full), 'Aurora native game mesh keeps the detailed visible car while omitting hidden cutaway internals');
       assert.ok(full.images?.length>0,'Aurora woven cabin normal texture must be embedded');
-      assert.ok(full.nodes.some(n=>n.name?.startsWith('Centre display AURORA')),'Aurora instruments use actual readable geometric lettering');
+      if(full.nodes.some(n=>n.extras?.vehicle_cabin)) {
+        assert.ok(full.nodes.some(n=>n.extras?.native_cockpit_role==='cluster_screen'),'Aurora retains its actual live instrument surface');
+      } else assert.ok(full.nodes.some(n=>n.name?.startsWith('Centre display AURORA')),'Legacy Aurora instruments retain actual readable geometric lettering');
     } else assert.equal(triangleCount(player), triangleCount(full), `${car.id}: batching preserves every detailed triangle`);
     if (authoredAurora && car.art_revision >= 3) {
       assert.equal(full.nodes.filter(node => node.extras?.vehicle_geometry).length, 1, 'Aurora has one shared construction contract');

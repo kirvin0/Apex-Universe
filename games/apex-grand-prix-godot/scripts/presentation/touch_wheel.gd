@@ -18,7 +18,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenDrag and event.index!=finger: return
 		var direction: Vector2 = event.position-size*0.5
 		angle = clampf(direction.angle()+PI*0.5,-2.1,2.1)
-		steered.emit(-angle/2.1)
+		steered.emit(angle/2.1)
 		queue_redraw()
 	accept_event()
 

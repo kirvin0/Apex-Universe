@@ -31,7 +31,14 @@ class AuroraReviewTests(unittest.TestCase):
     def test_existing_and_requested_view_names_remain_available(self):
         names = {shot["name"] for shot in REVIEW.shot_specs()}
         self.assertEqual(names, {"front", "rear", "cockpit", "cabin", "engine", "underbody", "wheel",
-                                 "front-ortho", "rear-ortho", "side", "top", "door-join", "roof-join"})
+                                 "front-ortho", "rear-ortho", "side", "top", "door-join", "roof-join", "cabin-reference"})
+
+    def test_reference_cabin_view_is_inside_body_behind_the_front_seats(self):
+        shot={s['name']:s for s in REVIEW.shot_specs()}['cabin-reference']
+        self.assertFalse(shot['hide_groups'])
+        self.assertLess(shot['position'][2],-.9)
+        self.assertGreater(shot['target'][2],.4)
+        self.assertEqual(shot['position'][0],0)
 
     def test_comma_selection_keeps_requested_order_and_rejects_unknown_views(self):
         self.assertEqual(REVIEW.select_shots("top,front-ortho,top"), ["top", "front-ortho"])

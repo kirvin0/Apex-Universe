@@ -284,7 +284,7 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null) -> voi
 	if geometry.authored: _apply_corner_kinematics(state,steer)
 	if is_instance_valid(state.steering):
 		state.steering.transform=state.steering_base
-		state.steering.rotation.z=state.steering_base.basis.get_euler().z-steer*1.4
+		state.steering.rotation.z=state.steering_base.basis.get_euler().z+steer*1.4
 	for pad in state.pads:
 		if is_instance_valid(pad.node):
 			pad.node.transform=pad.base

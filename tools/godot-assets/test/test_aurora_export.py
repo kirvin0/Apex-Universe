@@ -96,6 +96,19 @@ class ExportTangentTests(unittest.TestCase):
         self.assertEqual(mapped.data.uv_layers.active.name, 'ChosenUV')
         self.assertEqual(len(plain.data.uv_layers), 0)
 
+    def test_player_material_batch_keeps_independent_cabin_controls_and_display(self):
+        def empty(name,parent=None,role=None):
+            obj=bpy.data.objects.new(name,None);bpy.context.scene.collection.objects.link(obj);obj.parent=parent
+            if role:obj['native_cockpit_role']=role
+            return obj
+        root=empty('Aurora_S1');cabin=empty('Cockpit',root)
+        pedal=empty('Pedal pivot',cabin,'pedal_brake');display=empty('Digital display',cabin,'cluster_screen')
+        self.quad('Actual pedal',pedal,uv=True)
+        self.quad('Actual display',display,uv=True).location.z=.2
+        self.functions['batch'](root,False)
+        self.assertEqual(len([o for o in pedal.children_recursive if o.type=='MESH']),1,'Pedal must retain its own moving geometry after batching')
+        self.assertEqual(len([o for o in display.children_recursive if o.type=='MESH']),1,'Display must retain an isolated texture surface')
+
     def test_detached_brakes_retain_steering_and_spin_parents_without_tyre_meshes(self):
         def empty(name,parent=None):
             obj=bpy.data.objects.new(name,None)

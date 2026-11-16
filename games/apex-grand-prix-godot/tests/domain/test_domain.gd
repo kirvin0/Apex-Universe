@@ -3,6 +3,17 @@ extends SceneTree
 var failed := 0
 var checks := 0
 
+# Oracle snapshots contain daily rewards from their own recorded date. Keep
+# that clock inside the fixture; the production career still uses today's date.
+class FixtureCareer extends NativeCareer:
+	var fixture_day: Dictionary
+	func _init(content: Dictionary,state: Dictionary,day: String) -> void:
+		var pieces:=day.split("-")
+		fixture_day={"year":int(pieces[0]),"month":int(pieces[1]),"day":int(pieces[2])}
+		super(content,state)
+	func ensure_daily(now: Dictionary={}) -> bool:
+		return super.ensure_daily(fixture_day if now.is_empty() else now)
+
 func expect(condition: bool, message: String) -> void:
 	checks += 1
 	if not condition:
@@ -114,7 +125,7 @@ func _initialize() -> void:
 			same(career.calculate_reward(fixture.input), fixture.expected, "reward quote")
 		for fixture in goldens.races:
 			var state: Dictionary = fixture.before.duplicate(true)
-			var oracle_career = career_script.new(catalog,state)
+			var oracle_career = FixtureCareer.new(catalog,state,fixture.after.daily.date)
 			same(oracle_career.record_race(fixture.input),fixture.expected,"race reward")
 			same(state,fixture.after,"race profile")
 		for fixture in goldens.tuning:
@@ -143,7 +154,7 @@ func _initialize() -> void:
 			var migrated = profile_script.new(catalog)
 			migrated.path = "user://domain-test-import.json"
 			expect(migrated.import_legacy(fixture.raw),"import legacy version %s" % fixture.raw.version)
-			var migrated_career = career_script.new(catalog,migrated.data)
+			var migrated_career = FixtureCareer.new(catalog,migrated.data,fixture.expected.daily.date)
 			same(migrated_career.profile,fixture.expected,"migration version %s" % fixture.raw.version)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://domain-test-import.json"))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://domain-test-import.json.bak"))
@@ -152,7 +163,7 @@ func _initialize() -> void:
 		var source: Dictionary = JSON.parse_string(source_file.get_as_text())
 		for fixture in source.rewards: same(career.calculate_reward(fixture.input),fixture.expected,"root reward oracle")
 		var source_state: Dictionary = catalog.default_profile.duplicate(true)
-		var source_career = career_script.new(catalog,source_state)
+		var source_career = FixtureCareer.new(catalog,source_state,source.sequence[0].profile.daily.date)
 		for fixture in source.sequence:
 			source_career.record_event_start(fixture.input.eventId)
 			same(source_career.record_race(fixture.input),fixture.reward,"root career oracle reward")

@@ -20,6 +20,7 @@ def shot_specs():
         shot("front", (5, 2.5, 6.7), (0, .74, .1)),
         shot("rear", (5, 2.35, -6.4), (0, .74, -.1)),
         shot("cockpit", (.35, 1.155, -.32), (.20, .88, .58), 20, floor=False),
+        shot("cabin-reference", (0,1.15,-1.05),(0,.52,.60),17.5,floor=False),
         shot("cabin", (-1.30, 1.65, 1.1), (0, .70, -.38), 30,
              hide_groups=("Shell", "Glass"), floor=False),
         shot("engine", (2.0, 1.8, 2.9), (0, .59, 1.14), 68,
@@ -279,7 +280,7 @@ def render_review(args):
                 for ob in [group] + list(group.children_recursive):
                     ob.hide_render = True
             floor.hide_render = not shot["floor"]
-            bounce.hide_render = name != "cockpit"
+            bounce.hide_render = name not in ("cockpit","cabin-reference")
             for view_name,lamp in inspection_fills.items():
                 lamp.hide_render = view_name != name
             camera.location = v(shot["position"])
@@ -309,7 +310,7 @@ def render_review(args):
                 "floor": dict(floor_settings, visible=shot["floor"], color=floor_color, roughness=.43,
                               metallic=0 if args.lighting == "neutral" else .1),
                 "lighting": {"mode": args.lighting, "active_lights": [light["name"] for light in lights]
-                             + ([bounce_spec["name"]] if name == "cockpit" else [])
+                             + ([bounce_spec["name"]] if name in ("cockpit","cabin-reference") else [])
                              + ([fill_specs[name]["name"]] if name in fill_specs else [])},
                 "cutaway": {"enabled": cutaway, "hidden_groups": shot["hide_groups"], "missing_groups": missing,
                             "label": "CUTAWAY: " + ", ".join(shot["hide_groups"]) + " hidden" if cutaway else "Complete exterior/body visibility"},

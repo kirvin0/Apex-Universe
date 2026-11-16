@@ -19,9 +19,16 @@ for(let i=0;i<nodes.length;i++){
 }
 assert.ok(names.includes('Hollow formed transmission tunnel'),'Driveline needs an open-bottom transmission tunnel');
 assert.ok(names.some(n=>n.startsWith('Finished rear wheelhouse spring tower')),'Cabin must cover rear spring towers');
-for (const required of ['Formed quarter and door skin','Bonnet opening panel','Crowned roof skin','Door shut line','Curved laminated windscreen','Projector optical lens','Contoured bucket backrest','Harness rotary buckle','Aurora dashboard sculpted top','Gauge engraved graduation','Drilled pedal pad','I4 aluminium cylinder block','Turbo compressor housing','Water radiator core','Six speed transmission casing','Front coil spring','Rear coil spring','Rear differential casing','Vented brake disc','Four piston fixed caliper']) {
+for (const required of ['Formed quarter and door skin','Bonnet opening panel','Crowned roof skin','Door shut line','Curved laminated windscreen','Projector optical lens','Contoured bucket backrest','Harness rotary buckle','Aurora dashboard sculpted top','Drilled pedal pad','I4 aluminium cylinder block','Turbo compressor housing','Water radiator core','Six speed transmission casing','Front coil spring','Rear coil spring','Rear differential casing','Vented brake disc','Four piston fixed caliper']) {
   assert.ok(names.some(n=>n.startsWith(required)),`Detailed real component missing: ${required}`);
 }
+const cabinContract=nodes.find(node=>node.extras?.vehicle_cabin)?.extras.vehicle_cabin;
+if(cabinContract){
+ const roles=new Set(nodes.map(node=>node.extras?.native_cockpit_role).filter(Boolean));
+ for(const role of ['cluster_screen','pedal_throttle','pedal_brake','pedal_clutch','shifter','handbrake','mirror_center','mirror_left','mirror_right','window_left','window_right','wiper_left','wiper_right'])assert.ok(roles.has(role),`Retained functional cabin part missing: ${role}`);
+ const display=nodes.findIndex(node=>node.extras?.native_cockpit_role==='cluster_screen');
+ assert.ok(nodes[display].children.some(index=>nodes[index].mesh!==undefined),'Live cluster retains an actual mesh surface');
+}else assert.ok(names.some(name=>name.startsWith('Gauge engraved graduation')),'Legacy analogue instruments retain their actual marks');
 const worlds = new Map();
 function walk(index,parent) {
  const n=nodes[index]; const local=new THREE.Matrix4();

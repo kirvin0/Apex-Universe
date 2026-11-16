@@ -253,7 +253,7 @@ func run() -> void:
 	check(absf(model.get_node("wheel_fl").rotation.y-model.get_node("wheel_fr").rotation.y)>0.05,"Common rack produces distinct inner and outer wheel angles")
 	check(absf(model.get_node("wheel_rl").rotation.y)<0.00001,"Rear wheels retain their non-steering native pivots")
 	check(absf(model.get_node("wheel_fl/wheel_spin_fl").rotation.x+10.0*0.016/0.33)<0.00001,"Wheel rotation is real travelled metres divided by physical radius")
-	check(absf(model.get_node("cockpit_steering").rotation.z+vehicle.steer*1.4)<0.00001,"Cockpit wheel retains native steering ratio")
+	check(absf(model.get_node("cockpit_steering").rotation.z-vehicle.steer*1.4)<0.00001,"Cockpit wheel retains its steering ratio and turns towards the physical driver's direction")
 	vehicle.body_drop=0.2
 	Geometry.apply(binding,vehicle,0.016)
 	check(absf(float(binding.corners.fl.travel)-0.065)<0.00001,"Physical body compression respects authored jounce hard stop")

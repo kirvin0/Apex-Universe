@@ -4,6 +4,10 @@ const Simulation = preload("res://scripts/driving/native_race.gd")
 const Assets = preload("res://assets/native_assets.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
+const CockpitPresentation = preload("res://scripts/presentation/cockpit_presentation.gd")
+var cockpit_presentation
+var cockpit_look := Vector2.ZERO
+var cockpit_looking := false
 var app
 var sim
 var car_nodes: Array = []
@@ -139,6 +143,11 @@ func _build_world(track_data: Dictionary) -> void:
 		Assets.attach_track_instances(circuit,track_data.id)
 
 func _build_cars() -> void:
+	if is_instance_valid(cockpit_presentation):
+		cockpit_presentation.shutdown()
+		remove_child(cockpit_presentation)
+		cockpit_presentation.queue_free()
+		cockpit_presentation=null
 	for node in car_nodes:
 		if is_instance_valid(node):
 			node.queue_free()
@@ -159,6 +168,15 @@ func _build_cars() -> void:
 		var visual := (load(path) as PackedScene).instantiate() as Node3D
 		root.add_child(visual)
 		Assets.apply_source_visibility(visual)
+		if vehicle.is_player:
+			var cabin=CockpitPresentation.new()
+			add_child(cabin)
+			if cabin.setup(visual,vehicle.spec):
+				cockpit_presentation=cabin
+				cabin.main_camera=camera
+			else:
+				remove_child(cabin)
+				cabin.free()
 		if vehicle.is_player:
 			for mesh in visual.find_children("*","MeshInstance3D",true,false):
 				for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
@@ -235,7 +253,7 @@ func _build_touch() -> void:
 			wheel.steered.connect(func(value: float):_touch("steer",value))
 			UI.place(wheel,touch_panel,Rect2(50,700,280,280))
 		else:
-			buttons.append_array([["←",Rect2(50,720,140,140),"steer",1.0],["→",Rect2(210,720,140,140),"steer",-1.0]])
+			buttons.append_array([["←",Rect2(50,720,140,140),"steer",-1.0],["→",Rect2(210,720,140,140),"steer",1.0]])
 		for info in buttons:
 			var button := UI.button(info[0],func():pass)
 			button.button_down.connect(_touch.bind(info[2],info[3]))
@@ -271,11 +289,12 @@ func _process(delta: float) -> void:
 		reduced_load = bool(app.settings.get("adaptive",true)) and frame_ewma>0.028
 		sun_light.shadow_enabled = not reduced_load and app.settings.quality in ["high","cinematic"]
 		adaptive_time = 0.0
-	var steer := float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))-float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))
+	# The existing native tyre model uses positive steering for driver-right.
+	var steer := float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
 	var gas := maxf(float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)),float(touch_input.throttle))
 	var brake := maxf(float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)),float(touch_input.brake))
 	if Input.get_connected_joypads().size()>0:
-		steer = -Input.get_joy_axis(0,JOY_AXIS_LEFT_X)
+		steer = Input.get_joy_axis(0,JOY_AXIS_LEFT_X)
 		gas = maxf(gas,maxf(0,Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT)))
 		brake = maxf(brake,maxf(0,Input.get_joy_axis(0,JOY_AXIS_TRIGGER_LEFT)))
 	controls = {"throttle":gas,"brake":brake,"steer":steer+float(touch_input.steer),"handbrake":Input.is_physical_key_pressed(KEY_SPACE),"reverse":brake>0.5 and sim.player.speed_kmh<2}
@@ -339,11 +358,23 @@ func _update_visuals(delta: float) -> void:
 		camera_position = camera_position.lerp(desired,1-exp(-6*minf(delta,0.1)))
 	camera.position = camera_position
 	camera.look_at(target,Vector3.UP)
+	if camera_mode=="cockpit":
+		if not cockpit_looking:
+			cockpit_look=cockpit_look.lerp(Vector2.ZERO,1-exp(-9*minf(delta,.1)))
+			if cockpit_look.length()<.00001:cockpit_look=Vector2.ZERO
+		camera.rotate_object_local(Vector3.UP,cockpit_look.x)
+		camera.rotate_object_local(Vector3.RIGHT,cockpit_look.y)
+	else:
+		cockpit_look=Vector2.ZERO
+		cockpit_looking=false
 	for figure in wheel_nodes[player_index].driver:
 		figure.visible = camera_mode!="cockpit"
 	var shell = wheel_nodes[player_index].shell
 	if is_instance_valid(shell):
 		shell.visible = true
+	if is_instance_valid(cockpit_presentation):
+		cockpit_presentation.main_camera=camera
+		cockpit_presentation.tick(player,delta,camera_mode=="cockpit",sim.state!="racing" or is_instance_valid(pause_panel))
 
 func _update_hud() -> void:
 	var player = sim.player
@@ -357,7 +388,30 @@ func _update_hud() -> void:
 		var thermal: Dictionary = player.thermal
 		sensor_label.text = "ДВИГАТЕЛЬ  %.0f°C   МАСЛО  %.0f°C\nКПП  %.0f°C   ТОРМОЗА  %.0f°C\nШИНЫ  %.0f / %.0f°C   МОЩНОСТЬ  %.0f%%" % [thermal.coolant,thermal.oil,thermal.gearbox,thermal.brakes,player.tyre_temp[0],player.tyre_temp[1],thermal.powerFactor*100]
 	else:
-		sensor_label.text = "C — камера   R — вернуть машину   Esc — пауза"
+		sensor_label.text = "C — камера   R — вернуть машину   Esc — пауза" if camera_mode!="cockpit" else "C — камера   H — фары   V — дворники   L — свет в салоне\nПКМ — осмотреть салон; ЛКМ — нажать переключатель"
+
+func _input(event_input: InputEvent) -> void:
+	# A GUI button may consume the release before _unhandled_input sees it.
+	if event_input is InputEventMouseButton and event_input.button_index==MOUSE_BUTTON_RIGHT and not event_input.pressed:
+		cockpit_looking=false
+	elif event_input is InputEventMouseMotion and not (event_input.button_mask & MOUSE_BUTTON_MASK_RIGHT):
+		cockpit_looking=false
+
+func _unhandled_input(event_input: InputEvent) -> void:
+	if camera_mode!="cockpit" or not is_instance_valid(cockpit_presentation) or is_instance_valid(pause_panel):return
+	if event_input is InputEventMouseButton and event_input.button_index==MOUSE_BUTTON_RIGHT:
+		cockpit_looking=event_input.pressed
+		get_viewport().set_input_as_handled()
+		return
+	if event_input is InputEventMouseMotion and cockpit_looking:
+		cockpit_look.x=clampf(cockpit_look.x-event_input.relative.x*.003,-1.4,1.4)
+		cockpit_look.y=clampf(cockpit_look.y-event_input.relative.y*.003,-.95,.6)
+		get_viewport().set_input_as_handled()
+		return
+	if event_input is InputEventMouseButton and event_input.pressed and event_input.button_index==MOUSE_BUTTON_LEFT:
+		if cockpit_presentation.interact(camera,event_input.position):
+			app.notify(cockpit_presentation.status_text)
+			get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event_input: InputEvent) -> void:
 	if not event_input.is_pressed() or event_input.is_echo():
@@ -379,6 +433,11 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.shift_up = true
 		KEY_CTRL:
 			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.shift_down = true
+		KEY_H,KEY_V,KEY_L,KEY_J:
+			if is_instance_valid(cockpit_presentation) and not is_instance_valid(pause_panel):
+				var role: String={KEY_H:"lights_switch",KEY_V:"wipers_switch",KEY_L:"lamp_switch",KEY_J:"hazard_switch"}[event_input.keycode]
+				cockpit_presentation.activate(role)
+				app.notify(cockpit_presentation.status_text)
 
 func _pause() -> void:
 	if results_shown or is_instance_valid(pause_panel):
@@ -388,6 +447,7 @@ func _pause() -> void:
 	else:
 		sim.pause()
 	pause_panel = Control.new()
+	cockpit_looking=false
 	overlay.add_child(pause_panel)
 	var dim := ColorRect.new()
 	dim.color = Color(0.02,0.035,0.055,0.84)

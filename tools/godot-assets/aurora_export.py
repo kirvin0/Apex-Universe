@@ -81,7 +81,7 @@ def export(path,objects):
  print('AURORA_EXPORT '+str(path),flush=True)
 def dynamic(o):
  while o:
-  if o.get('native_motion'):return True
+  if o.get('native_motion') or o.get('native_cockpit_role'):return True
   o=o.parent
  return False
 
@@ -105,7 +105,7 @@ def batch(root,ai=False):
  protected={'Aurora_S1','Shell','Cockpit','Glass','cockpit_steering','Engine','Gearbox','Driveline','Chassis','Suspension','Brakes'}
  protected.update('wheel_'+p for p in ['fl','fr','rl','rr'])
  protected.update('wheel_spin_'+p for p in ['fl','fr','rl','rr'])
- protected.update(o.name for o in root.children_recursive if o.get('native_motion'))
+ protected.update(o.name for o in root.children_recursive if o.get('native_motion') or o.get('native_cockpit_role'))
  buckets={};part_id=0;policies={}
  omitted=[o for o in root.children_recursive if o.type=='MESH' and hidden(o)]
  for o in reversed(omitted):bpy.data.objects.remove(o,do_unlink=True)
