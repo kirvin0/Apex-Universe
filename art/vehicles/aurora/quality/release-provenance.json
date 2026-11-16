@@ -182,5 +182,20 @@
     "bytes": 784772456,
     "path": "games/apex-grand-prix-godot/build/APEXGrandPrix.exe"
   },
-  "user_profile_unchanged": true
+  "user_profile_unchanged": true,
+  "runtime_code_hash_scope": "runtime_code_sha256 records exact source bytes during measurement. Git Windows checkout may convert text line endings; normalized LF hashes and canonical Git blob IDs below provide platform-independent code identity. Binary blend/GLB/EXE hashes remain byte-exact.",
+  "runtime_code_normalized_lf_sha256": {
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\vehicle_geometry.gd": "940ae305278862bbee20b4c84d1ba0433a39364ccfe84fcc6b689736467ffc40",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\vehicle_render_batch.gd": "7afb85140d4346620d8c7972749690c464cfd621b28760fe8cce2d7c3fc4cdeb",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\race_view.gd": "f4d2ff00cbd43ee34189069ec0bc8b734f7b0bc7b36192cdbd43a0c9ccb6ef45",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\garage_world.gd": "090ab6eed15b1fcdbae49c87c050d97aebc4fca74c05c8356c35cfc4d36c9243",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\assembly_motion.gd": "4c219b2ec9b35784a7854da39a171a33a273072b7dddffc65ce5a3f88fea18f1"
+  },
+  "runtime_code_git_blob_oids": {
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\vehicle_geometry.gd": "1b1518bcf3f782613c746cd4e1b26859e5a9ec02",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\vehicle_render_batch.gd": "4f35397e778714df774e325432ebaca6df9db48e",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\race_view.gd": "6346f8fcdcc1aaeded894d1f614e8b8755d5662f",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\garage_world.gd": "dfe772e1da70b9e10051f483d0e71d13e07125a3",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\assembly_motion.gd": "e3297279ad4047718f738785067bc9b921736fcc"
+  }
 }
