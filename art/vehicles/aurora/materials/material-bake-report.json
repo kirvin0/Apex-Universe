@@ -1,0 +1,323 @@
+{
+  "schema_version": 1,
+  "ok": true,
+  "resolution": 256,
+  "blender_version": "5.3.0",
+  "device": "CPU",
+  "threads": 2,
+  "samples": 32,
+  "method": "Cycles selected-high-to-active-low NORMAL and AO",
+  "scope": "three authored periodic material relief patches; not a full vehicle bake",
+  "materials": {
+    "seat_fabric": {
+      "material": "Aurora woven seat textile",
+      "recipe": {
+        "material": "Aurora woven seat textile",
+        "tile_size_m": 0.04,
+        "amplitude_m": 0.00012,
+        "base_height_m": 0.0004,
+        "roughness": 0.92,
+        "metallic": 0.0,
+        "cage_extrusion": 0.0015
+      },
+      "provenance": {
+        "high_vertices": 16641,
+        "high_triangles": 32768,
+        "low_vertices": 4,
+        "low_triangles": 2,
+        "uv": "UVMap 0..1 nonoverlapping",
+        "grid_cells": [
+          128,
+          128
+        ],
+        "periodic_core_cells": [
+          96,
+          96
+        ],
+        "overscan_cells": 16
+      },
+      "normal": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\seat_fabric-normal.png",
+        "sha256": "f7e498568f15ef79307e72ab956e34a4a2c26e2c7ac938be965c2890410fb310",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "ao": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\seat_fabric-ao.png",
+        "sha256": "deac21e1cdefc6ee5ddb01ae603b676a94968b782c2f702cf7ec68e1f6ab4273",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "orm": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\seat_fabric-orm.png",
+        "sha256": "057b87b6a89fc6a922fb897484f546c6e837c6b55f1a2ffc9dca9a94df68b793",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "orm_channels": {
+        "R": "geometry-baked AO",
+        "G": "authored constant roughness",
+        "B": "authored constant metallic"
+      },
+      "checks": {
+        "normal_vectors": {
+          "ok": true,
+          "max_decoded_unit_length_error": 0.004114461001740732,
+          "min_decoded_z": 0.992156982421875,
+          "encoding": "OpenGL tangent +X +Y +Z; RGB = normal * 0.5 + 0.5"
+        },
+        "normal_direction": {
+          "ok": true,
+          "angular_error_p95_degrees": 0.3341993773008211,
+          "samples": 225,
+          "method": "baked +Y OpenGL normal versus independently sampled authored height slope"
+        },
+        "normal_repeat_seams": {
+          "ok": true,
+          "wrap_p95": 0.011764705181121826,
+          "interior_p99": 0.011764705181121826,
+          "threshold": 0.02764705777168274,
+          "method": "REPEAT edge-centre jump compared with interior adjacent texel jumps"
+        },
+        "orm_repeat_seams": {
+          "ok": true,
+          "wrap_p95": 0.03137248754501343,
+          "interior_p99": 0.03137248754501343,
+          "threshold": 0.057058731317520144,
+          "method": "REPEAT edge-centre jump compared with interior adjacent texel jumps"
+        },
+        "ao_finite": {
+          "ok": true,
+          "min": 0.9372549653053284,
+          "max": 1.0
+        }
+      },
+      "ok": true
+    },
+    "dashboard_polymer": {
+      "material": "Soft dashboard polymer",
+      "recipe": {
+        "material": "Soft dashboard polymer",
+        "tile_size_m": 0.03,
+        "amplitude_m": 2.5e-05,
+        "base_height_m": 0.0002,
+        "roughness": 0.73,
+        "metallic": 0.0,
+        "cage_extrusion": 0.0008
+      },
+      "provenance": {
+        "high_vertices": 16641,
+        "high_triangles": 32768,
+        "low_vertices": 4,
+        "low_triangles": 2,
+        "uv": "UVMap 0..1 nonoverlapping",
+        "grid_cells": [
+          128,
+          128
+        ],
+        "periodic_core_cells": [
+          96,
+          96
+        ],
+        "overscan_cells": 16
+      },
+      "normal": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\dashboard_polymer-normal.png",
+        "sha256": "a6e21186897fb20e348316bd5d691f6ebdd7190115bd0432f27edcb0b0e78eb7",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "ao": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\dashboard_polymer-ao.png",
+        "sha256": "3504158ff32b71bef1c68fa226208ae38fc8baedb3bb2fe10fdff6d85aea03fa",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "orm": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\dashboard_polymer-orm.png",
+        "sha256": "8d3e51e7f3226517d41514acc20f8059f6c8ca90ca03997c2f35db24c77a62f4",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "orm_channels": {
+        "R": "geometry-baked AO",
+        "G": "authored constant roughness",
+        "B": "authored constant metallic"
+      },
+      "checks": {
+        "normal_vectors": {
+          "ok": true,
+          "max_decoded_unit_length_error": 0.0008147423991524683,
+          "min_decoded_z": 1,
+          "encoding": "OpenGL tangent +X +Y +Z; RGB = normal * 0.5 + 0.5"
+        },
+        "normal_direction": {
+          "ok": true,
+          "angular_error_p95_degrees": 0.7148779426778278,
+          "samples": 225,
+          "method": "baked +Y OpenGL normal versus independently sampled authored height slope"
+        },
+        "normal_repeat_seams": {
+          "ok": true,
+          "wrap_p95": 0.00784313678741455,
+          "interior_p99": 0.00784313678741455,
+          "threshold": 0.025,
+          "method": "REPEAT edge-centre jump compared with interior adjacent texel jumps"
+        },
+        "orm_repeat_seams": {
+          "ok": true,
+          "wrap_p95": 0.0,
+          "interior_p99": 0.03137248754501343,
+          "threshold": 0.057058731317520144,
+          "method": "REPEAT edge-centre jump compared with interior adjacent texel jumps"
+        },
+        "ao_finite": {
+          "ok": true,
+          "min": 0.9686275124549866,
+          "max": 1.0
+        }
+      },
+      "ok": true
+    },
+    "cast_metal": {
+      "material": "Cast iron",
+      "recipe": {
+        "material": "Cast iron",
+        "tile_size_m": 0.05,
+        "amplitude_m": 6e-05,
+        "base_height_m": 0.0003,
+        "roughness": 0.5,
+        "metallic": 0.72,
+        "cage_extrusion": 0.0012
+      },
+      "provenance": {
+        "high_vertices": 16641,
+        "high_triangles": 32768,
+        "low_vertices": 4,
+        "low_triangles": 2,
+        "uv": "UVMap 0..1 nonoverlapping",
+        "grid_cells": [
+          128,
+          128
+        ],
+        "periodic_core_cells": [
+          96,
+          96
+        ],
+        "overscan_cells": 16
+      },
+      "normal": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\cast_metal-normal.png",
+        "sha256": "54b7f70142e9bdebbeedc84fdeb1e32e68564dcfbb749fc7c1f63b8c9d07a41e",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "ao": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\cast_metal-ao.png",
+        "sha256": "444a22bfd1283d94451f37417c255686239c410927235654a3b508c20fafffd6",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "orm": {
+        "file": "D:\\APEX-Art\\Aurora-production\\materials\\cast_metal-orm.png",
+        "sha256": "96e4e8963faa09615e6cbfbd4f3c28f0fa0961f82bb05fb28bdb7b2b3eb6a639",
+        "color_space": "Non-Color",
+        "linear_data": true,
+        "width": 256,
+        "height": 256
+      },
+      "orm_channels": {
+        "R": "geometry-baked AO",
+        "G": "authored constant roughness",
+        "B": "authored constant metallic"
+      },
+      "checks": {
+        "normal_vectors": {
+          "ok": true,
+          "max_decoded_unit_length_error": 0.0014906269936256766,
+          "min_decoded_z": 1,
+          "encoding": "OpenGL tangent +X +Y +Z; RGB = normal * 0.5 + 0.5"
+        },
+        "normal_direction": {
+          "ok": true,
+          "angular_error_p95_degrees": 0.6748214690313077,
+          "samples": 225,
+          "method": "baked +Y OpenGL normal versus independently sampled authored height slope"
+        },
+        "normal_repeat_seams": {
+          "ok": true,
+          "wrap_p95": 0.00784313678741455,
+          "interior_p99": 0.00784313678741455,
+          "threshold": 0.025,
+          "method": "REPEAT edge-centre jump compared with interior adjacent texel jumps"
+        },
+        "orm_repeat_seams": {
+          "ok": true,
+          "wrap_p95": 0.0,
+          "interior_p99": 0.03137248754501343,
+          "threshold": 0.057058731317520144,
+          "method": "REPEAT edge-centre jump compared with interior adjacent texel jumps"
+        },
+        "ao_finite": {
+          "ok": true,
+          "min": 0.9372549653053284,
+          "max": 1.0
+        }
+      },
+      "ok": true
+    }
+  },
+  "source_blend": "D:\\APEX-Art\\Aurora-production\\materials\\material-tiles-source.blend",
+  "identity_normal_calibration": {
+    "ok": true,
+    "max_encoded_error": 0.0019608139991760254,
+    "expected_rgb": [
+      0.5,
+      0.5,
+      1.0
+    ],
+    "tolerance": 0.01,
+    "image": {
+      "file": "D:\\APEX-Art\\Aurora-production\\materials\\identity-normal-calibration.png",
+      "sha256": "6ccf5084dac0aa8ec3790aa6d3624a68834a39c525f5b50aff6140e8dfac84d8",
+      "color_space": "Non-Color",
+      "linear_data": true,
+      "width": 32,
+      "height": 32
+    },
+    "provenance": {
+      "high_vertices": 16641,
+      "high_triangles": 32768,
+      "low_vertices": 4,
+      "low_triangles": 2,
+      "uv": "UVMap 0..1 nonoverlapping",
+      "grid_cells": [
+        128,
+        128
+      ],
+      "periodic_core_cells": [
+        96,
+        96
+      ],
+      "overscan_cells": 16
+    }
+  },
+  "source_sha256": "4812a000340bd01c0930a6eb6e25d9dbf25e5df5db8def64f5ad8894a6b9d6c2",
+  "original_scene_preserved": true
+}

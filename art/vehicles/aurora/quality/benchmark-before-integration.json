@@ -1,0 +1,51 @@
+{
+  "adaptive": false,
+  "asset_ids": [
+    "aurora-player",
+    "aurora-race"
+  ],
+  "cameras": [
+    "chase",
+    "hood",
+    "cockpit",
+    "tv"
+  ],
+  "capture_luma_range": 0.779084965586662,
+  "cars": 8,
+  "cpu": "AMD Ryzen 5 2600 Six-Core Processor",
+  "cpu_median_ms": 11.288,
+  "cpu_p95_ms": 15.188,
+  "draw_calls_median": 1258.0,
+  "draw_calls_p95": 1488.0,
+  "driver": "opengl3",
+  "frame_median_ms": 5.104,
+  "frame_p95_ms": 9.692,
+  "frame_p99_ms": 11.376,
+  "godot": "4.7.2-stable (steam)",
+  "gpu": "Radeon RX 590 Series",
+  "gpu_vendor": "ATI Technologies Inc.",
+  "max_player_brake": 0.8,
+  "max_player_speed_kmh": 122.446554713842,
+  "max_player_steer_deg": 2.45618393888597,
+  "msaa": "2x",
+  "primitives_median": 1014933.0,
+  "quality": "high",
+  "race_clock": 14.9333333333337,
+  "rendered_image_nonblank": true,
+  "renderer": "gl_compatibility",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "sample_seconds": 12.0,
+  "samples": 1998,
+  "save_profile_written": false,
+  "schema_version": 1,
+  "shadows": true,
+  "static_memory_peak_bytes": 125941882.0,
+  "track": "apex-park",
+  "video_memory_peak_bytes": 212649800.0,
+  "viewport": "offscreen SubViewport UPDATE_ALWAYS",
+  "vsync": false,
+  "warmup_seconds": 3.0
+}

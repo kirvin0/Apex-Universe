@@ -1,4 +1,4 @@
-"""Aurora S1 native art master. Blender 4.5, metres, helpers use game XYZ.
+"""Aurora S1 native art master. Blender 5.3, metres, helpers use game XYZ.
 
 Run: blender --background --threads 2 --python aurora_remodel.py -- --output DIR
 The .blend is editable; every part is named and grouped by real assembly.
@@ -7,13 +7,23 @@ import bpy, bmesh, math, json, sys, argparse
 from pathlib import Path
 from mathutils import Vector, Matrix
 from math import sin, cos, pi, sqrt
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from vehicle_geometry import VehicleGeometry, VehicleDimensions
+from aurora_mechanics import gearbox_layout,mating_helix,gear_pairs
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--output', required=True)
 parser.add_argument('--renders', action='store_true')
 parser.add_argument('--export', action='store_true')
+parser.add_argument('--parameters')
 args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
 OUT = Path(args.output); OUT.mkdir(parents=True, exist_ok=True)
+if (OUT/'Aurora-S1.blend').exists():
+    raise FileExistsError('Generation requires a fresh candidate directory; the authored master is never overwritten')
+parameter_data=json.loads(Path(args.parameters).read_text(encoding='utf-8')) if args.parameters else {}
+GEOMETRY=VehicleGeometry(VehicleDimensions(**parameter_data.get('dimensions',parameter_data)))
+D=GEOMETRY.dimensions
+GEARBOX=gearbox_layout()
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 bpy.context.preferences.filepaths.save_version = 0
 scene = bpy.context.scene
@@ -21,7 +31,15 @@ scene.unit_settings.system='METRIC';scene.unit_settings.length_unit='METERS';sce
 scene.render.threads_mode='FIXED'; scene.render.threads=2
 M = {}; PARTS = []
 
-def v(p): return Vector((p[0],-p[2],p[1]))
+WHEEL_FRAME=None
+def v(p):
+    if WHEEL_FRAME:
+        old,new=WHEEL_FRAME
+        d=GEOMETRY.dimensions
+        p=(new[0]+(p[0]-old[0])*d.wheel_width/.258,
+           new[1]+(p[1]-old[1])*d.wheel_radius/.33,
+           new[2]+(p[2]-old[2])*d.wheel_radius/.33)
+    return Vector((p[0],-p[2],p[1]))
 def parent_keep(o,p):
     mat=o.matrix_world.copy(); o.parent=p; o.matrix_world=mat
     return o
@@ -31,7 +49,9 @@ def group(name,parent=None,pos=(0,0,0),**data):
     for k,value in data.items(): o[k]=value
     return o
 def material(name,color,metal=0,rough=.4,coat=0,alpha=1,emission=0):
-    m=bpy.data.materials.new(name); m.diffuse_color=(*color,alpha); m.use_nodes=True
+    m=bpy.data.materials.new(name); m.diffuse_color=(*color,alpha)
+    if bpy.app.version<(5,0,0):m.use_nodes=True
+    m.use_backface_culling=alpha>=1
     bs=m.node_tree.nodes.get('Principled BSDF')
     for key,value in [('Base Color',(*color,alpha)),('Metallic',metal),('Roughness',rough),('Coat Weight',coat),('Coat Roughness',.18),('Alpha',alpha)]: bs.inputs[key].default_value=value
     if alpha<1:
@@ -76,7 +96,13 @@ def fabric_texture(mat):
     mat.node_tree.links.new(tex.outputs['Color'],normal.inputs['Color']); mat.node_tree.links.new(normal.outputs[0],nodes.get('Principled BSDF').inputs['Normal'])
 fabric_texture(cloth)
 
-car=group('Aurora_S1',native_revision=2,authoring='Blender detailed rebuild',units='metres')
+car=group('Aurora_S1',native_revision=3,authoring='Shared construction surfaces and protected authored master',units='metres')
+car['vehicle_geometry']=GEOMETRY.contract()
+wheelhouse_centres={tag:(side*(D.track/2-D.wheel_width/2-.015-.13),.60+D.wheel_radius-.33,-D.wheelbase/2)
+                   for tag,side in [('rl',1),('rr',-1)]}
+car['construction_anchors']={'rear_wheelhouse_centers':wheelhouse_centres,
+                            'engine_mount_shift':(0,D.wheel_radius-.33,D.wheelbase/2-1.25),
+                            'gearbox_layout':GEARBOX}
 shell=group('Shell',car); cabin=group('Cockpit',car); glazing=group('Glass',car)
 engine=group('Engine',car,assembly='engine'); gearbox=group('Gearbox',car,assembly='gearing')
 drive=group('Driveline',car,assembly='gearing'); frame=group('Chassis',car,assembly='chassis')
@@ -90,13 +116,24 @@ def finish(o,name,mat,parent,smooth=False,bevel=0,**data):
     if smooth and o.type=='MESH':
         for poly in o.data.polygons: poly.use_smooth=True
     if bevel:
-        m=o.modifiers.new('Manufactured edge radius','BEVEL'); m.width=bevel; m.segments=3
+        extents=[max(v.co[i] for v in o.data.vertices)-min(v.co[i] for v in o.data.vertices)for i in range(3)]
+        valid=[d for d in extents if d>1e-9]
+        width=min(bevel,min(valid)*.18) if valid else 0
+        m=o.modifiers.new('Manufactured edge radius','BEVEL'); m.width=width; m.segments=2
+        m.use_clamp_overlap=True;m.harden_normals=True;m.limit_method='ANGLE';m.angle_limit=.52
         m=o.modifiers.new('Area weighted normals','WEIGHTED_NORMAL'); m.keep_sharp=True; m.weight=50
     for k,value in data.items(): o[k]=value
     o['source_name']=name; PARTS.append(o)
+    if 'qa_role' not in o:o['qa_role']='solid'
     return o
 def mesh(name,verts,faces,mat,parent=shell,smooth=True,bevel=0,**data):
     me=bpy.data.meshes.new(name); me.from_pydata([v(p) for p in verts],[],faces); me.update()
+    bm=bmesh.new();bm.from_mesh(me)
+    if bm.edges and all(edge.is_manifold for edge in bm.edges):
+        bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+        if bm.calc_volume(signed=True)<0:bmesh.ops.reverse_faces(bm,faces=list(bm.faces))
+        bm.to_mesh(me);me.update()
+    bm.free()
     o=bpy.data.objects.new(name,me); scene.collection.objects.link(o)
     return finish(o,name,mat,parent,smooth,bevel,**data)
 def at_origin(o,point):
@@ -111,35 +148,42 @@ def cylinder(name,a,b,r,mat,parent=engine,verts=32,**data):
     aa,bb=Vector(a),Vector(b);d=(bb-aa).normalized();u=d.cross(Vector((0,1,0)) if abs(d.y)<.9 else Vector((1,0,0))).normalized();vv=d.cross(u)
     vs=[tuple(end+r*(u*cos(j*2*pi/verts)+vv*sin(j*2*pi/verts))) for end in [aa,bb] for j in range(verts)]
     faces=[tuple(reversed(range(verts))),tuple(range(verts,verts*2))]+[(j,(j+1)%verts,(j+1)%verts+verts,j+verts) for j in range(verts)]
-    return at_origin(mesh(name,vs,faces,mat,parent,True,min(.002,r*.1),**data),tuple((aa+bb)/2))
+    length=(bb-aa).length
+    if length<1e-7 or r<1e-7:raise ValueError('Degenerate cylinder construction: '+name)
+    # Thin coins/lenses must not receive a radius larger than their thickness.
+    bevel=0 if length<.003 else min(.0015,r*.08,length*.18)
+    return at_origin(mesh(name,vs,faces,mat,parent,True,bevel,**data),tuple((aa+bb)/2))
 def tube(name,points,r,mat,parent=engine,closed=False,**data):
     curve=bpy.data.curves.new(name,'CURVE'); curve.dimensions='3D'; curve.resolution_u=8
     spline=curve.splines.new('POLY'); spline.points.add(len(points)-1)
     for pt,co in zip(spline.points,points): pt.co=(*v(co),1)
-    spline.use_cyclic_u=closed; curve.bevel_depth=r; curve.bevel_resolution=2; curve.resolution_u=8
+    spline.use_cyclic_u=closed; curve.bevel_depth=r; curve.bevel_resolution=1; curve.resolution_u=1
+    curve.use_fill_caps=True
     o=bpy.data.objects.new(name,curve); scene.collection.objects.link(o)
     parent_keep(o,parent)
     for k,value in data.items():o[k]=value
     o['source_name']=name; PARTS.append(o); o.data.materials.append(mat)
+    o['qa_role']='closed_tube'
     return o
 def torus(name,pos,major,minor,mat,parent=engine,axis='x',**data):
     d=Vector({'x':(1,0,0),'y':(0,1,0),'z':(0,0,1)}[axis]);u=d.cross(Vector((0,1,0)) if axis!='y' else Vector((1,0,0)));vv=d.cross(u);center=Vector(pos)
     vs=[]
-    for i in range(64):
-        radial=u*cos(i*2*pi/64)+vv*sin(i*2*pi/64)
-        for j in range(10):vs.append(tuple(center+radial*(major+minor*cos(j*2*pi/10))+d*minor*sin(j*2*pi/10)))
-    return at_origin(mesh(name,vs,[(i*10+j,((i+1)%64)*10+j,((i+1)%64)*10+(j+1)%10,i*10+(j+1)%10) for i in range(64) for j in range(10)],mat,parent,True,0,**data),pos)
+    n=max(16,min(64,round(major*210)));m=8
+    for i in range(n):
+        radial=u*cos(i*2*pi/n)+vv*sin(i*2*pi/n)
+        for j in range(m):vs.append(tuple(center+radial*(major+minor*cos(j*2*pi/m))+d*minor*sin(j*2*pi/m)))
+    return at_origin(mesh(name,vs,[(i*m+j,((i+1)%n)*m+j,((i+1)%n)*m+(j+1)%m,i*m+(j+1)%m) for i in range(n) for j in range(m)],mat,parent,True,0,**data),pos)
 def sphere(name,pos,size,mat,parent=shell):
     bm=bmesh.new();bmesh.ops.create_uvsphere(bm,u_segments=32,v_segments=16,radius=1)
     for vert in bm.verts:vert.co=Vector((vert.co.x*size[0],vert.co.y*size[2],vert.co.z*size[1]))+v(pos)
     me=bpy.data.meshes.new(name);bm.to_mesh(me);bm.free();o=bpy.data.objects.new(name,me);scene.collection.objects.link(o)
     return at_origin(finish(o,name,mat,parent,True),pos)
 def text(name,string,pos,size,mat,parent=cabin,normal=(0,0,-1),rotation=0):
-    c=bpy.data.curves.new(name,'FONT'); c.body=string; c.size=size; c.align_x='CENTER'; c.align_y='CENTER'; c.extrude=.00012; c.offset=size*.018; c.resolution_u=3
+    c=bpy.data.curves.new(name,'FONT'); c.body=string; c.size=size; c.align_x='CENTER'; c.align_y='CENTER'; c.extrude=.00008; c.offset=0; c.space_character=1.05; c.resolution_u=3
     o=bpy.data.objects.new(name,c); scene.collection.objects.link(o)
     q=v(normal).to_track_quat('Z','Y').to_euler();q.rotate_axis('Z',rotation)
     o.matrix_world=Matrix.Translation(v(pos))@q.to_matrix().to_4x4()
-    o.data.materials.append(mat); parent_keep(o,parent); PARTS.append(o); return o
+    o.data.materials.append(mat); parent_keep(o,parent); o['qa_role']='text'; o['qa_allow_intersections']=True; PARTS.append(o); return o
 def bolt(name,pos,axis='y',radius=.006,parent=engine):
     d={'x':(radius,0,0),'y':(0,radius,0),'z':(0,0,radius)}[axis]
     return cylinder(name,pos,tuple(pos[i]+d[i] for i in range(3)),radius,gold,parent,6)
@@ -147,195 +191,23 @@ def ribbon(name,points,width,mat,parent=cabin,axis=(1,0,0)):
     vs=[]
     for p in points:
         for sign in [-1,1]:vs.append(tuple(p[i]+sign*axis[i]*width/2 for i in range(3)))
-    return mesh(name,vs,[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(points)-1)],mat,parent,True)
+    o=mesh(name,vs,[(2*i,2*i+1,2*i+3,2*i+2) for i in range(len(points)-1)],mat,parent,True,qa_role='fabric_ribbon')
+    m=o.modifiers.new('Editable woven strap gauge','SOLIDIFY');m.thickness=.0012;m.offset=0
+    return o
 def interp(z,values):
     for (a,x),(b,y) in zip(values,values[1:]):
         if a<=z<=b:return x+(y-x)*(z-a)/(b-a)
     return values[0][1] if z<values[0][0] else values[-1][1]
 
-WIDTH=[(-2.0575,.70),(-1.94,.82),(-1.65,.883),(-1.25,.895),(-.6,.875),(.35,.87),(1.25,.885),(1.75,.84),(2.0575,.71)]
-SHOULDER=[(-2.0575,.78),(-1.75,.86),(-1.1,.93),(.5,.94),(1.3,.91),(1.8,.86),(2.0575,.77)]
-def side_x(z,y):
-    lower=.24
-    for wz in [-1.25,1.25]:
-        if abs(z-wz)<.375:lower=max(lower,.33+sqrt(.375**2-(z-wz)**2))
-    t=max(0,min(1,(y-lower)/(interp(z,SHOULDER)-lower)))
-    return interp(z,WIDTH)-.025*(1-t)**2+.018*sin(t*pi)
-# Continuous formed side skins with open wheel arches. 3-D shoulders, not boxes.
-for side in [-1,1]:
-    verts=[]; count=165; rows=7
-    for j in range(count):
-        z=-2.0575+4.115*j/(count-1); upper=interp(z,SHOULDER)
-        lower=.24
-        for wz in [-1.25,1.25]:
-            if abs(z-wz)<.375: lower=max(lower,.33+sqrt(.375**2-(z-wz)**2))
-        for k in range(rows):
-            t=k/(rows-1); y=lower+(upper-lower)*t
-            x=interp(z,WIDTH)-.025*(1-t)**2+.018*sin(t*pi)
-            verts.append((side*x,y,z))
-    faces=[(j*rows+k,(j+1)*rows+k,(j+1)*rows+k+1,j*rows+k+1) for j in range(count-1) for k in range(rows-1)]
-    if side>0:faces=[tuple(reversed(f)) for f in faces]
-    mesh('Formed quarter and door skin '+str(side),verts,faces,paint)
-    # Rolled arch lip plus dark inner liner, double visible edges.
-    for wz in [-1.25,1.25]:
-        pts=[(side*(interp(wz+.38*cos(t),WIDTH)+.007),.33+.38*sin(t),wz+.38*cos(t)) for t in [i*pi/80 for i in range(81)]]
-        tube('Rolled wheel arch lip',pts,.011,paint,shell)
-        liner=[(x-side*.032,y-.012,z) for x,y,z in pts]
-        tube('Wheelhouse liner edge',liner,.017,seal,shell)
-    box('Sill aero extension',(side*.88,.235,0),(.075,.09,1.73),black,bevel=.015)
-    # Door aperture, exactly on the formed sheet at each height.
-    outline=[(.67,.925),(.66,.79),(.60,.31),(-.80,.30),(-.94,.46),(-.97,.92)]
-    tube('Door shut line',[(side*(interp(z,WIDTH)+.019),y,z) for z,y in outline],.0022,seal,shell)
-    box('Flush door handle',(side*.901,.855,-.67),(.014,.029,.13),black,bevel=.012)
-    box('Handle metal inset',(side*.910,.856,-.675),(.006,.008,.081),chrome,bevel=.003)
-    # White side livery follows side curvature; no coplanar source decals.
-    zs=[-.88+i*1.76/80 for i in range(81)]; vs=[]
-    for z in zs:
-        for y in [.57,.70]:vs.append((side*(side_x(z,y)+.0012),y,z))
-    faces=[(2*i,2*i+1,2*i+3,2*i+2) for i in range(80)]
-    mesh('White touring stripe',vs,faces if side>0 else [tuple(reversed(f)) for f in faces],white)
-    vs=[]
-    for j in range(17):
-        z=-.255+.29*j/16
-        for k in range(17):
-            y=.45+.40*k/16;vs.append((side*(side_x(z,y)+.0018),y,z))
-    faces=[(j*17+k,j*17+k+1,(j+1)*17+k+1,(j+1)*17+k) for j in range(16) for k in range(16)]
-    mesh('Conformal race number livery',vs,faces if side>0 else [tuple(reversed(f)) for f in faces],black)
-    text('Door race number','1',(side*.895,.646,-.11),.29,white,shell,(side,0,0))
-    text('Door race plate header','GRAND PRIX',(side*.895,.817,-.11),.026,white,shell,(side,0,0))
-
-def top_panel(name,zmin,zmax,widthvalues,yvalues,mat):
-    vs=[]; nx=30; nz=28
-    for j in range(nz):
-        z=zmin+(zmax-zmin)*j/(nz-1); w=interp(z,widthvalues)
-        for i in range(nx):
-            t=-1+2*i/(nx-1); vs.append((w*t,interp(z,yvalues)+.032*(1-t*t),z))
-    o=mesh(name,vs,[(j*nx+i,(j+1)*nx+i,(j+1)*nx+i+1,j*nx+i+1) for j in range(nz-1) for i in range(nx-1)],mat)
-    m=o.modifiers.new('Panel gauge','SOLIDIFY');m.thickness=.004
-    return o
-hood_width=[(.77,.825),(1.35,.85),(1.98,.73)]
-hood_y=[(.77,.947),(1.35,.914),(1.98,.80)]
-hood=top_panel('Bonnet opening panel',.77,1.98,hood_width,hood_y,paint)
-for side in [-1,1]:
-    vs=[]
-    for j in range(64):
-        z=.77+1.21*j/63
-        vs.extend([(side*(interp(z,hood_width)+.004),interp(z,hood_y)-.002,z),(side*interp(z,WIDTH),interp(z,SHOULDER),z)])
-    mesh('Formed front fender shoulder',vs,[(2*j,2*j+1,2*j+3,2*j+2) for j in range(63)],paint)
-roof=top_panel('Crowned roof skin',-1.04,.34,[(-1.04,.65),(-.3,.677),(.34,.655)],[(-1.04,1.409),(-.4,1.452),(.34,1.424)],paint)
-top_panel('Rear hatch lower skin',-2.01,-1.59,[(-2.01,.76),(-1.59,.81)],[(-2.01,.84),(-1.59,.98)],paint)
-for side in [-1,1]:
-    vs=[]
-    for j in range(48):
-        z=-2.01+.42*j/47
-        vs.extend([(side*interp(z,[(-2.01,.76),(-1.59,.81)]),interp(z,[(-2.01,.84),(-1.59,.98)]),z),(side*interp(z,WIDTH),interp(z,SHOULDER),z)])
-    mesh('Rear hatch shoulder closure',vs,[(2*j,2*j+1,2*j+3,2*j+2) for j in range(47)],paint)
-vs=[]
-for i in range(49):
-    u=-1+2*i/48
-    vs.extend([(.76*u,.84+.032*(1-u*u),-2.01),(.70*u,.78,-2.0575)])
-mesh('Rear hatch closing edge',vs,[(2*i,2*i+2,2*i+3,2*i+1) for i in range(48)],paint)
-box('Rear hatch inner closing lip',(0,.79,-2.045),(1.43,.10,.055),black,shell,.012)
-for x in [-.26,.26]:
-    for zmin,zmax,yp in [(.80,1.96,[(.80,.956),(1.35,.947),(1.96,.828)]),(-1.02,.32,[(-1.02,1.44),(-.4,1.48),(.32,1.457)])]:
-        vs=[]
-        for j in range(40):
-            z=zmin+(zmax-zmin)*j/39
-            for dx in [-.06,.06]:
-                xx=x+dx
-                if zmin>0:
-                    yy=interp(z,hood_y)+.032*(1-(xx/interp(z,hood_width))**2)+.0012
-                else:
-                    yy=interp(z,[(-1.04,1.409),(-.4,1.452),(.34,1.424)])+.032*(1-(xx/interp(z,[(-1.04,.65),(-.3,.677),(.34,.655)]))**2)+.0012
-                vs.append((xx,yy,z))
-        mesh('Roof bonnet white stripe',vs,[(2*i,2*i+2,2*i+3,2*i+1) for i in range(39)],white)
-for side in [-1,1]:
-    a=[(side*.80,.946,.76),(side*.655,1.424,.34),(side*.66,1.414,-1.04),(side*.806,.96,-1.62)]
-    tube('Painted roof side rail',a,.035,paint,shell)
-    tube('A pillar inner seal',[a[0],a[1]],.019,seal,cabin)
-    # Front and fixed rear glazing inset between pillars.
-    for label,quad in [('Door side glass',[(.785,.970,.65),(.652,1.383,.31),(.662,1.410,-.59),(.824,.962,-.73)]),('Rear quarter glass',[(.822,.966,-.79),(.663,1.402,-.66),(.667,1.379,-1.02),(.794,.988,-1.51)])]:
-        pts=[(side*x,y,z) for x,y,z in quad]
-        o=mesh(label,pts,[(0,1,2,3)],glass,glazing,False)
-        tube('Bonded window perimeter',pts,.011,seal,shell,True)
-    tube('B pillar',[(side*.835,.947,-.76),(side*.665,1.417,-.62)],.027,black,shell)
-    mesh('Formed C pillar',[(side*.806,.96,-1.62),(side*.66,1.414,-1.04),(side*.65,1.409,-1.13),(side*.77,.95,-1.72)],[(0,1,2,3)],paint,shell,True)
-    # Door mirror has shaped housing, neck and real reflective face.
-    cylinder('Mirror stalk',(side*.80,1.0,.54),(side*.966,1.025,.49),.017,black,shell)
-    sphere('Mirror sculpted housing',(side*1.00,1.04,.49),(.105,.055,.078),paint)
-    mirror=box('Mirror glass',(side*1.008,1.044,.400),(.16,.072,.006),chrome,glazing,.018)
-
-def windscreen(name,zbottom,ztop,ybottom,ytop,wbottom,wtop):
-    vs=[]; nx=32; ny=18
-    for j in range(ny):
-        t=j/(ny-1)
-        for i in range(nx):
-            u=-1+2*i/(nx-1)
-            vs.append(((wbottom+(wtop-wbottom)*t)*u,ybottom+(ytop-ybottom)*t+.012*(1-u*u),zbottom+(ztop-zbottom)*t+.027*(1-u*u)*sin(t*pi)))
-    return mesh(name,vs,[(j*nx+i,j*nx+i+1,(j+1)*nx+i+1,(j+1)*nx+i) for j in range(ny-1) for i in range(nx-1)],glass,glazing)
-windscreen('Curved laminated windscreen',.744,.345,.963,1.412,.768,.633)
-windscreen('Rear hatch glazing',-1.58,-1.05,.982,1.395,.77,.627)
-for z,y,w in [(.744,.963,.768),(.345,1.412,.633),(-1.58,.982,.77),(-1.05,1.395,.627)]:
-    tube('Windscreen bonded transverse seal',[(-w,y,z),(0,y+.012,z),(w,y,z)],.008,seal,shell)
-for x in [-.32,.30]:
-    tube('Wiper arm',[(x,.977,.748),(x+.10,1.01,.58),(x+.13,1.08,.47)],.005,black,shell)
-    tube('Wiper blade',[(x-.11,1.073,.47),(x+.28,1.073,.47)],.008,seal,shell)
-tube('Bonnet rear shut line',[(-.79,.947,.767),(0,.979,.767),(.79,.947,.767)],.0023,seal,shell)
-for x in [-.63,.63]:
-    box('Hood latch plate',(x,.938,.91),(.037,.005,.052),darkmetal,bevel=.006)
-    torus('Hood latch ring',(x,.946,.91),.011,.002,steel,shell,'y')
-
-# Bumpers use layered openings, recessed grilles and optical components.
-for z,front in [(2.025,True),(-2.025,False)]:
-    sign=1 if front else -1
-    box('Front upper fascia' if front else 'Rear upper fascia',(0,.746,z),(1.49,.12,.11),paint,bevel=.045)
-    box('Bumper lower blade',(0,.253,z+sign*.012),(1.61,.065,.19),black,bevel=.025)
-    for side in [-1,1]:
-        box('Sculpted bumper cheek',(side*.70,.458,z),( .23,.37,.14),paint,bevel=.07)
-    if front:
-        box('Recessed bumper grille',(0,.423,z-sign*.055),(1.20,.19,.03),tread,bevel=.025)
-    else:
-        box('Formed closed rear bumper',(0,.51,z),(1.43,.36,.13),paint,bevel=.055)
-        box('Rear bumper impact strip',(0,.32,z-.03),(1.49,.08,.12),black,bevel=.024)
-    if front:
-        box('Front bumper structural crossbar',(0,.605,z), (1.37,.105,.12),paint,bevel=.035)
-    for x in ([i*.047 for i in range(-12,13)] if front else []):
-        tube('Grille vertical vane',[(x,.34,z-sign*.024),(x,.51 if front else .60,z-sign*.024)],.0035,black,shell)
-    for y in ([.36,.41,.46,.51] if front else []):
-        tube('Grille cross bar',[(-.59,y,z-sign*.02),(.59,y,z-sign*.02)],.003,steel if front else black,shell)
-    text('APEX registration','APEX',(0,.48,z+sign*(.044 if front else .093)),.065,white,shell,(0,0,sign))
-    box('Registration backing',(0,.48,z+sign*(.033 if front else .084)),(.34,.105,.012),black,bevel=.005)
-    if front:
-        for side in [-1,1]:
-            box('Headlamp smoked housing',(side*.54,.775,2.055),(.36,.13,.045),black,bevel=.032)
-            for i in range(3):
-                x=side*(.43+i*.09)
-                cylinder('Projector reflector',(x,.773,2.067),(x,.773,2.078),.035,chrome,shell,32)
-                cylinder('Projector optical lens',(x,.773,2.079),(x,.773,2.084),.023,led,shell,32)
-            box('Headlight light guide',(side*.54,.726,2.082),(.31,.009,.01),led,bevel=.004)
-            box('Turn signal',(side*.728,.782,2.079),(.014,.07,.009),amber,bevel=.004)
-            box('Clear polycarbonate cover',(side*.54,.775,2.089),(.36,.13,.006),glass,glazing,.026)
-    else:
-        for side in [-1,1]:
-            box('Tail lamp optical housing',(side*.535,.814,-2.09),(.42,.11,.04),black,bevel=.022)
-            for y in [.796,.836]: box('Rear LED ribbon',(side*.535,y,-2.114),(.37,.013,.009),tail,bevel=.006)
-            box('Rear clear lens',(side*.535,.815,-2.12),(.42,.11,.005),glass,glazing,.022)
-        for x in [-.52,-.26,0,.26,.52]:box('Diffuser vertical strake',(x,.22,-1.96),(.014,.12,.31),black,bevel=.004)
-        for x in [-.58,-.46]:
-            cylinder('Exhaust polished tip',(x,.30,-1.85),(x,.30,-2.135),.043,chrome,shell)
-            cylinder('Exhaust dark bore',(x,.30,-2.137),(x,.30,-2.14),.034,tread,shell)
-    for x in [-.49,.49]: bolt('Bumper attachment',(x,.64,z+sign*.06),'z',.004,shell)
-for side in [-1,1]:
-    mesh('Wing upright',[(side*.64,1.0,-1.68),(side*.64,1.41,-1.67),(side*.64,1.44,-1.91),(side*.64,1.02,-1.86)],[(0,1,2,3)],black,shell,False)
-wing=box('Rear wing aerofoil',(0,1.447,-1.80),(1.80,.056,.29),black,bevel=.022)
-for side in [-1,1]:box('Wing endplate',(side*.91,1.455,-1.80),(.014,.12,.33),black,bevel=.008)
-text('Hatch Aurora badge','A U R O R A',(.47,.718,-2.096),.025,chrome,shell,(0,0,-1))
+from aurora_body import build_body
+build_body(globals(),GEOMETRY)
 
 # Wheel assemblies: fixed brake calipers, steer pivots, separate spinning hubs.
 wheel_groups=[]; brake_groups=[]
 for side in [-1,1]:
     for front in [True,False]:
         x=side*.7725; z=1.25 if front else -1.25; tag=('f' if front else 'r')+('l' if side>0 else 'r')
+        WHEEL_FRAME=((x,.33,z),GEOMETRY.wheel_center(tag))
         steer=group('wheel_'+tag,car,(x,.33,z),native_role='wheel_steer',motion='steering',front=front)
         spin=group('wheel_spin_'+tag,steer,(x,.33,z),native_role='wheel_spin',motion='wheel')
         wheel_groups.append(steer)
@@ -344,7 +216,7 @@ for side in [-1,1]:
         for dx,r in profile:
             for j in range(n):
                 a=j*2*pi/n;vs.append((x+dx,.33+r*cos(a),z+r*sin(a)))
-        mesh('S1 radial tyre '+tag,vs,[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(len(profile)-1) for j in range(n)],rubber,spin)
+        mesh('S1 radial tyre '+tag,vs,[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(len(profile)-1) for j in range(n)],rubber,spin,qa_role='tyre_shell',qa_open_surface=True)
         for dx in [-.058,.0,.058]:
             torus('Circumferential tread channel',(x+dx,.33,z),.3303,.0026,tread,spin,'x')
         for j in range(56):
@@ -373,19 +245,14 @@ for side in [-1,1]:
         text('Tyre sidewall S1','APEX  /  SPORT S1',(x+side*.131,.33+.287,z),.014,steel,spin,(side,0,0))
         text('Tyre sidewall dimensions','255 / 35 R19',(x+side*.131,.33-.287,z),.013,steel,spin,(side,0,0))
         br=group('Brake corner '+tag,steer,assembly='brakes');brake_groups.append(br)
-        # Annular rotor and actual vanes, drilling expressed as inset dark bores.
+        # Topologically perforated disc: actual holes, no dark overlay cylinders.
+        from aurora_mechanics import perforated_rotor
         rotorx=x+side*.033
-        for rr in [.183,.104]:torus('Ventilated brake rotor edge',(rotorx,.33,z),rr,.008,steel,br,'x',sensor='brakes')
-        vs=[]
-        for dx,rr in [(-.009,.102),(-.009,.183),(.009,.183),(.009,.102)]:
-            for j in range(96):
-                a=j*2*pi/96;vs.append((rotorx+dx,.33+rr*cos(a),z+rr*sin(a)))
-        mesh('Vented brake disc '+tag,vs,[(i*96+j,i*96+(j+1)%96,(i+1)*96+(j+1)%96,(i+1)*96+j) for i in range(3) for j in range(96)],steel,br,True,sensor='brakes')
-        for j in range(32):
-            a=j*2*pi/32
-            for rr in [.133,.163]:
-                a2=a+rr
-                cylinder('Rotor drilling recess',(rotorx+side*.0095,.33+rr*cos(a2),z+rr*sin(a2)),(rotorx+side*.010,.33+rr*cos(a2),z+rr*sin(a2)),.0036,tread,br,10)
+        disc_vertices,disc_faces=perforated_rotor()
+        disc=mesh('Vented brake disc '+tag,[(rotorx+dx,.33+yy,z+zz)for dx,yy,zz in disc_vertices],
+                  disc_faces,steel,br,False,sensor='brakes',qa_role='perforated_solid',componentCategory='brakeCooling')
+        # Machined ventilation edge retains an intentionally open cooling channel.
+        for rr in [.183,.104]:torus('Ventilated brake rotor edge',(rotorx,.33,z),rr,.0035,steel,br,'x',sensor='brakes')
         caliper=box('Four piston fixed caliper '+tag,(x+side*.04,.35,z-.16),(.11,.17,.09),red,br,.019,sensor='brakes',componentCategory='brakeCooling')
         text('Caliper name','APEX',(x+side*.101,.36,z-.16),.020,white,br,(side,0,0))
         tube('Braided brake hose',[(x-side*.12,.40,z-.15),(x-side*.20,.53,z-.18),(side*.39,.59,z-.12)],.004,black,br)
@@ -394,58 +261,38 @@ for side in [-1,1]:
                 parent_keep(brake_part,spin)
                 brake_part['assembly']='brakes'
 
+WHEEL_FRAME=None
+
 # Complete underbody, subframes and RWD mechanical package.
-for side in [-1,1]:box('Pressed steel side floor pan',(side*.47,.21,-.28),(.55,.025,2.28),darkmetal,frame,.012)
-for side in [-1,1]:
-    box('Longitudinal chassis rail',(side*.49,.26,.08),(.075,.12,3.45),darkmetal,frame,.014)
-    for z in [-1.43,.72,1.45]:box('Crossmember',(0,.245,z),(1.30,.08,.07),darkmetal,frame,.012)
-tunnel_profile=[(-.16,.22),(-.16,.44),(-.11,.51),(0,.54),(.11,.51),(.16,.44),(.16,.22)]
-tunnel_verts=[(x,y,z) for z in [-1.015,.715] for x,y in tunnel_profile]
-tunnel=mesh('Hollow formed transmission tunnel',tunnel_verts,[(i,i+1,i+8,i+7) for i in range(6)],darkmetal,frame,True)
+for side in (-1,1):
+    points=[];count=65
+    for i in range(count):
+        z=(-D.wheelbase/2-.17)+(D.wheelbase+.02)*i/(count-1)
+        outer=GEOMETRY.static_floor_outer(z)
+        points.extend([(side*.20,.21,z),(side*outer,.21,z)])
+    pan=mesh('Pressed steel side floor pan',points,[(2*i,2*i+2,2*i+3,2*i+1)for i in range(count-1)],darkmetal,frame,False,qa_role='manufactured_sheet')
+    mod=pan.modifiers.new('Editable floor gauge','SOLIDIFY');mod.thickness=.025
+    rail_points=[];rail_sections=49
+    for j in range(rail_sections):
+        z=-D.wheelbase/2-.35+(D.wheelbase+.60)*j/(rail_sections-1)
+        front_blend=math.exp(-((z-D.wheelbase/2)/.65)**4)
+        centre=side*(.49-.19*front_blend)*GEOMETRY.sx
+        rail_points +=[(centre+dx,.26+dy,z)for dx,dy in [(-.0375,-.06),(.0375,-.06),(.0375,.06),(-.0375,.06)]]
+    rail_faces=[(3,2,1,0),tuple(4*(rail_sections-1)+k for k in range(4))]
+    rail_faces +=[(4*j+k,4*j+(k+1)%4,4*(j+1)+(k+1)%4,4*(j+1)+k)for j in range(rail_sections-1)for k in range(4)]
+    mesh('Longitudinal chassis rail',rail_points,rail_faces,darkmetal,frame,False,.006)
+for z in [-D.wheelbase/2-.18,GEOMETRY.cowl_z-.04,D.wheelbase/2+.20]:box('Crossmember',(0,.245,z),(min(1.30*GEOMETRY.sx,2*GEOMETRY.static_floor_outer(z)),.08,.07),darkmetal,frame,.012)
+tunnel_ceiling=GEARBOX['case_center'][1]+GEARBOX['case_height']/2+.03
+tunnel_profile=[(-.16,.22),(-.16,tunnel_ceiling-.045),(-.11,tunnel_ceiling-.015),(0,tunnel_ceiling),(.11,tunnel_ceiling-.015),(.16,tunnel_ceiling-.045),(.16,.22)]
+tunnel_verts=[(x*GEARBOX['tunnel_width']/.32+GEARBOX['tunnel_center_x'],y,z)
+              for z in [-D.wheelbase/2+.235,GEOMETRY.cowl_z-.045]for x,y in tunnel_profile]
+tunnel=mesh('Hollow formed transmission tunnel',tunnel_verts,[(i,i+1,i+8,i+7)for i in range(6)],darkmetal,frame,True)
 mod=tunnel.modifiers.new('Tunnel sheet gauge','SOLIDIFY');mod.thickness=.008
-box('Rear fuel cell',(0,.42,-1.63),(.73,.26,.40),black,frame,.035)
-for x in [-.23,.23]:box('Fuel cell strap',(x,.57,-1.63),(.027,.012,.43),steel,frame,.004)
-for side in [-1,1]:
-    # Front MacPherson struts with fixed upper towers and lower wishbone.
-    z=1.25
-    top=(side*.59,.90,z-.015);low=(side*.68,.34,z)
-    cylinder('Front damper body',low,(side*.635,.66,z-.008),.035,darkmetal,susp,sensor='damperF')
-    cylinder('Front damper polished shaft',(side*.635,.62,z-.008),top,.014,chrome,susp)
-    pts=[]
-    for j in range(220):
-        t=j/219;a=t*2*pi*7
-        pts.append((side*.63+.067*cos(a),.49+t*.32,z+.067*sin(a)))
-    tube('Front coil spring',pts,.0085,red,susp)
-    torus('Front spring lower seat',(side*.63,.48,z),.074,.009,darkmetal,susp,'y')
-    torus('Front spring upper seat',(side*.63,.817,z),.074,.010,darkmetal,susp,'y')
-    cylinder('Upper spring rubber isolator',(side*.63,.819,z),(side*.61,.852,z),.041,seal,susp)
-    cylinder('Upper strut mount',(side*.59,.865,z),(side*.59,.895,z),.08,steel,susp)
-    for xx in [-.04,.04]:bolt('Strut tower stud',(side*.59+xx,.9,z),'y',.006,susp)
-    for attachz in [z-.20,z+.16]:cylinder('Lower front control arm',(side*.27,.24,attachz),(side*.69,.28,z),.023,darkmetal,susp)
-    cylinder('Steering tie rod',(side*.24,.35,z-.12),(side*.69,.36,z-.10),.009,steel,susp)
-    cylinder('Front anti roll drop link',(side*.62,.30,z+.10),(side*.62,.51,z+.10),.008,chrome,susp)
-    # Driven rear: guided carrier + independent dampers/springs and links.
-    z=-1.25
-    for attachz in [-.65,-.86]:cylinder('Rear trailing link',(side*.49,.27,attachz),(side*.67,.31,z),.024,darkmetal,susp)
-    cylinder('Rear shock body',(side*.68,.31,z-.12),(side*.60,.65,z-.16),.026,darkmetal,susp,sensor='damperR')
-    cylinder('Rear shock piston',(side*.60,.60,z-.16),(side*.57,.83,z-.17),.012,chrome,susp)
-    pts=[(side*.54+.07*cos(j*2*pi*7/180),.31+.32*j/180,z+.07*sin(j*2*pi*7/180)) for j in range(181)]
-    tube('Rear coil spring',pts,.009,red,susp)
-    torus('Rear spring lower perch',(side*.54,.31,z),.078,.012,darkmetal,susp,'y')
-    torus('Rear spring upper perch',(side*.54,.64,z),.078,.010,darkmetal,susp,'y')
-    cylinder('Rear halfshaft',(side*.13,.34,z),(side*.70,.34,z),.018,chrome,drive)
-    for xx in [.19,.64]:
-        for i in range(5):torus('CV boot convolution',(side*(xx+i*.01),.34,z),.026+i*.001,.005,seal,drive,'x')
-cylinder('Steering rack',(-.36,.35,1.13),(.36,.35,1.13),.021,steel,susp,motion='rack')
-tube('Front anti roll bar',[(-.63,.27,1.34),(-.55,.25,1.50),(.55,.25,1.50),(.63,.27,1.34)],.012,red,susp)
-tube('Rear De Dion carrier',[(-.70,.28,-1.25),(-.5,.29,-1.42),(0,.28,-1.48),(.5,.29,-1.42),(.70,.28,-1.25)],.033,darkmetal,susp)
-cylinder('Rear lateral locating rod',(-.60,.27,-1.37),(.57,.34,-1.43),.014,steel,susp)
-diff=sphere('Rear differential casing',(0,.34,-1.25),(.16,.14,.18),darkmetal,drive)
-for z in [-1.34,-1.29,-1.24,-1.19]:box('Differential cooling rib',(0,.35,z),(.29,.25,.01),steel,drive,.003)
-cylinder('Propeller shaft',(0,.30,.47),(0,.30,-1.10),.034,darkmetal,drive,motion='shaft',axis='z')
-for z in [.35,-1.05]:
-    torus('Universal coupling',(0,.30,z),.049,.010,steel,drive,'z')
-    for x in [-.045,.045]:bolt('Driveline flange bolt',(x,.30,z),'z',.005,drive)
+fuel_z=-D.wheelbase/2-.38
+box('Rear fuel cell',(0,.42,fuel_z),(.73,.26,.40),black,frame,.035)
+for x in [-.23,.23]:box('Fuel cell strap',(x,.57,fuel_z),(.027,.012,.43),steel,frame,.004)
+from aurora_suspension import build_suspension
+build_suspension(globals(),GEOMETRY)
 
 # Longitudinal turbo four, aluminium covers, actual service hardware.
 box('I4 aluminium cylinder block',(0,.58,1.15),(.35,.31,.64),darkmetal,engine,.028,sensor='oil',cutawayOpacity=.16)
@@ -505,7 +352,8 @@ fan=group('Radiator electric fan',engine,(0,.59,1.70),motion='fan',componentCate
 torus('Fan shroud',(0,.59,1.70),.16,.018,black,engine,'z')
 for j in range(7):
     a=j*2*pi/7
-    blade=mesh('Cooling fan blade',[(.045*cos(a),.59+.045*sin(a),1.70),(.15*cos(a+.3),.59+.15*sin(a+.3),1.70),(.15*cos(a+.65),.59+.15*sin(a+.65),1.70),(.045*cos(a+.4),.59+.045*sin(a+.4),1.70)],[(0,1,2,3)],black,fan,False)
+    blade=mesh('Cooling fan blade',[(.045*cos(a),.59+.045*sin(a),1.70),(.15*cos(a+.3),.59+.15*sin(a+.3),1.70),(.15*cos(a+.65),.59+.15*sin(a+.65),1.70),(.045*cos(a+.4),.59+.045*sin(a+.4),1.70)],[(0,1,2,3)],black,fan,False,qa_role='manufactured_sheet')
+    mod=blade.modifiers.new('Editable fan blade gauge','SOLIDIFY');mod.thickness=.0015
 tube('Upper radiator hose',[(.18,.78,1.48),(.32,.79,1.59),(.30,.76,1.77)],.019,seal,engine)
 box('12 volt battery',(.48,.57,.88),(.22,.22,.29),black,engine,.014)
 for z in [.80,.96]:
@@ -524,32 +372,52 @@ for z in [1.48,1.58]:torus('Accessory pulley',(0,.51,z),.075,.012,darkmetal,engi
 tube('Accessory serpentine belt',[(0,.58,1.52),(.17,.60,1.52),(.22,.44,1.52),(0,.43,1.52),(-.06,.49,1.52)],.008,seal,engine,True)
 
 # Six-speed cast gearbox with ribs, fasteners, selectors, clutch and geartrain.
-gearcenter=(0,.42,.63)
+gear_y=GEARBOX['shaft_axes'][0][1]
+gearcenter=(0,gear_y,.63)
 sphere('Clutch bellhousing',gearcenter,(.21,.20,.15),steel,gearbox)
-box('Six speed transmission casing',(0,.40,.26),(.22,.22,.58),steel,gearbox,.065,sensor='gearbox',cutawayOpacity=.20,componentCategory='transmission')
-for j in range(9):box('Transmission reinforcing rib',(0,.40,.02+j*.065),(.235,.24,.012),darkmetal,gearbox,.005)
-cylinder('Transmission input shaft',(0,.42,.69),(0,.42,-.06),.018,chrome,gearbox,motion='gearshaft')
-for i,r in enumerate([.077,.070,.062,.055,.049,.043]):
+box('Six speed transmission casing',GEARBOX['case_center'],(GEARBOX['case_width'],.22,.58),steel,gearbox,.065,sensor='gearbox',cutawayOpacity=.20,componentCategory='transmission')
+for j in range(9):box('Transmission reinforcing rib',(.0525,GEARBOX['case_center'][1],.02+j*.065),(.305,.24,.012),darkmetal,gearbox,.005)
+for index,(shaft_x,shaft_y) in enumerate(GEARBOX['shaft_axes']):
+    shaft=cylinder('Transmission input shaft' if index==0 else 'Transmission counter shaft',
+                   (shaft_x,shaft_y,GEARBOX['input_front_z'] if index==0 else GEARBOX['counter_front_z']),(shaft_x,shaft_y,-.08),GEARBOX['shaft_radius'],chrome,gearbox,motion='shaft' if index==0 else 'gearshaft',ratio=1,coupled_to_input=True,stock_gear_ratios=[l/r for l,r,m in gear_pairs()],
+                   qa_role='shaft',gear_shaft_index=index,shaft_radius=GEARBOX['shaft_radius'])
+    for z in (-.035,.59):torus('Transmission shaft bearing',(shaft_x,shaft_y,z),.015,.0045,darkmetal,gearbox,'z')
+from aurora_mechanics import gear_pairs,involute_gear
+for i,(teeth_left,teeth_right,module) in enumerate(gear_pairs()):
     z=.05+i*.08
-    for x in [-.035,.07]:
-        rr=r if x<0 else .115-r
-        gear=torus('Helical gear wheel',(x,.42,z),rr,.009,steel,gearbox,'z',motion='gearshaft',direction=-1 if x>0 else 1,revealAt='working',componentCategory='transmission')
-        for j in range(18):
-            a=j*2*pi/18
-            cylinder('Gear tooth',(x+rr*cos(a),.42+rr*sin(a),z-.01),(x+rr*cos(a+.04),.42+rr*sin(a+.04),z+.01),.004,steel,gear,verts=12,revealAt='working',componentCategory='transmission')
-clutch=torus('Clutch pressure plate',(0,.42,.65),.15,.018,darkmetal,gearbox,'z',motion='clutch',revealAt='working',componentCategory='clutch',sensor='clutch')
+    for index,((x,shaft_y),teeth,direction,twist) in enumerate(zip(GEARBOX['shaft_axes'],[teeth_left,teeth_right],[1,-1],mating_helix(teeth_left,teeth_right))):
+        vs,fs=involute_gear(teeth,module,bore=GEARBOX['bore_radius'],helix=twist)
+        phase=0 if direction==1 else pi+pi/teeth
+        points=[(x+xx*cos(phase)-yy*sin(phase),shaft_y+xx*sin(phase)+yy*cos(phase),z+zz)for xx,yy,zz in vs]
+        gear=mesh('Helical gear wheel',points,fs,steel,gearbox,False,0,motion='gearshaft',direction=direction,
+                  ratio=teeth_left/teeth,revealAt='working',componentCategory='transmission',
+                  tooth_count=teeth,gear_module=module,pitch_radius=module*teeth/2,gear_shaft_index=index,bore_radius=GEARBOX['bore_radius'],helix_twist=twist,qa_role='bored_solid')
+        at_origin(gear,(x,shaft_y,z))
+clutch=torus('Clutch pressure plate',(0,gear_y,.65),.15,.018,darkmetal,gearbox,'z',motion='clutch',coupled_to_input=True,revealAt='working',componentCategory='clutch',sensor='clutch')
 for i in range(12):
     a=i*2*pi/12
-    cylinder('Clutch diaphragm finger',(.045*cos(a),.42+.045*sin(a),.66),(.13*cos(a),.42+.13*sin(a),.66),.004,steel,clutch,revealAt='working',componentCategory='clutch')
+    cylinder('Clutch diaphragm finger',(.045*cos(a),gear_y+.045*sin(a),.66),(.13*cos(a),gear_y+.13*sin(a),.66),.004,steel,clutch,revealAt='working',componentCategory='clutch')
 for side in [-1,1]:
-    for z in [.05,.24,.44,.61]:bolt('Gearbox casing bolt',(side*.116,.43,z),'x',.006,gearbox)
+    for z in [.05,.24,.44,.61]:bolt('Gearbox casing bolt',(GEARBOX['case_center'][0]+side*(GEARBOX['case_width']/2+.004),.43,z),'x',.006,gearbox)
 tube('Selector linkage',[(.07,.51,.42),(.10,.53,.1),(.08,.52,-.04)],.009,steel,gearbox,motion='selector')
 
 # Cabin: bespoke compact cockpit, tactile trim, real sightlines and controls.
-box('Cabin carpet',(0,.252,-.25),(1.43,.026,2.20),cloth,cabin,.04)
-box('Rear compartment liner',(0,.55,-1.44),(1.42,.065,.72),cloth,cabin,.05)
-for side in [-1,1]:box('Finished rear wheelhouse spring tower',(side*.57,.60,-1.25),(.40,.31,.56),cloth,cabin,.13)
-headliner=top_panel('Roof headliner',-1.0,.30,[(-1,.614),(-.4,.64),(.30,.62)],[(-1,1.381),(-.4,1.414),(.3,1.389)],leather)
+carpet_points=[]
+for j in range(55):
+    z=-D.wheelbase/2-.10+(GEOMETRY.cowl_z+.09+D.wheelbase/2+.10)*j/54
+    w=.715*GEOMETRY.sx
+    if abs(z+D.wheelbase/2)<D.wheel_radius+.12:w=min(w,D.track/2-D.wheel_width/2-.02)
+    carpet_points.extend([(-w,.265,z),(w,.265,z)])
+carpet=mesh('Cabin carpet',carpet_points,[(2*j,2*j+2,2*j+3,2*j+1)for j in range(54)],cloth,cabin,True,qa_role='interior_sheet')
+modifier=carpet.modifiers.new('Editable carpet gauge','SOLIDIFY');modifier.thickness=.012
+box('Rear compartment liner',(0,.55,-D.wheelbase/2-.19),(2*(D.track/2-D.wheel_width/2-.04),.065,.72),cloth,cabin,.012)
+for tag in ('rl','rr'):box('Finished rear wheelhouse spring tower',wheelhouse_centres[tag],(.26,.31,.56),cloth,cabin,.035,construction_anchor=tag)
+roof_vs=[]
+for j in range(25):
+    for i in range(29):
+        p=GEOMETRY.roof_point(-.94+1.88*i/28,.025+.95*j/24)
+        roof_vs.append((p[0],p[1]-.022,p[2]))
+headliner=mesh('Roof headliner',roof_vs,[(j*29+i,(j+1)*29+i,(j+1)*29+i+1,j*29+i+1)for j in range(24)for i in range(28)],leather,cabin,True,qa_role='interior_sheet',qa_open_surface=True)
 parent_keep(headliner,cabin)
 box('Dash lower knee bolster',(0,.72,.48),(1.46,.22,.27),leather,cabin,.08)
 dash=box('Aurora dashboard sculpted top',(0,.91,.56),(1.49,.17,.34),leather,cabin,.075)
@@ -612,7 +480,7 @@ for sx in [-.36,.36]:
     for y,w,z in ys:
         for t in [-1,-.75,0,.75,1]:vs.append((sx+w*t,y,z+.07*(1-t*t)))
     back=mesh('Contoured bucket backrest',vs,[(j*5+k,j*5+k+1,(j+1)*5+k+1,(j+1)*5+k) for j in range(len(ys)-1) for k in range(4)],leather,seat)
-    mod=back.modifiers.new('Seat shell thickness','SOLIDIFY');mod.thickness=.035
+    mod=back.modifiers.new('Seat shell thickness','SOLIDIFY');mod.thickness=.012;mod.offset=-1
     insert=[]
     for y,z,w in [(.50,-.635,.115),(.68,-.662,.135),(.86,-.705,.135),(1.01,-.742,.115)]:
         for t in [-1,-.5,0,.5,1]:insert.append((sx+w*t,y,z+.018*(1-t*t)))
@@ -630,12 +498,14 @@ for sx in [-.36,.36]:
     cylinder('Harness rotary buckle',(sx,.51,-.375),(sx,.51,-.36),.028,darkmetal,seat,24)
     text('Harness release','PULL',(sx,.51,-.352),.009,orange,seat)
 for side in [-1,1]:
-    box('Door interior card',(side*.812,.66,-.10),(.048,.49,1.24),leather,cabin,.045)
-    box('Door padded armrest',(side*.763,.62,-.19),(.072,.075,.49),cloth,cabin,.027)
-    box('Door pull handle',(side*.749,.75,.01),(.018,.034,.14),chrome,cabin,.012)
-    cylinder('Door speaker mesh',(side*.774,.46,.30),(side*.765,.46,.30),.062,black,cabin,48)
-    for j in range(7):tube('Door speaker grille',[(side*.759,.419+j*.012,.255),(side*.759,.419+j*.012,.345)],.0015,steel,cabin)
-    box('Window switch',(side*.744,.668,-.20),(.013,.015,.035),black,cabin,.003)
+    door_trim=group('Door interior trim '+str(side),cabin)
+    box('Door interior card',(side*.812,.66,-.10),(.048,.49,1.24*GEOMETRY.sz),leather,door_trim,.045)
+    box('Door padded armrest',(side*.763,.62,-.19),(.072,.075,.49),cloth,door_trim,.027)
+    box('Door pull handle',(side*.749,.75,.01),(.018,.034,.14),chrome,door_trim,.012)
+    cylinder('Door speaker mesh',(side*.774,.46,.30),(side*.765,.46,.30),.062,black,door_trim,48)
+    for j in range(7):tube('Door speaker grille',[(side*.759,.419+j*.012,.255),(side*.759,.419+j*.012,.345)],.0015,steel,door_trim)
+    box('Window switch',(side*.744,.668,-.20),(.013,.015,.035),black,door_trim,.003)
+    door_trim.location.x+=side*(GEOMETRY.side_x(-.10*GEOMETRY.sz,.66)-.070-.812)
 box('Centre tunnel trim',(0,.46,-.05),(.245,.23,1.25),leather,cabin,.055)
 sphere('Leather shifter gaiter',(0,.47,-.09),(.075,.04,.07),leather,cabin)
 cylinder('Gearshift lever',(0,.47,-.09),(0,.62,-.085),.009,chrome,cabin)
@@ -648,7 +518,8 @@ for x in [.22,.34,.48]:
     for y in [.29,.32,.35]:
         for dx in [-.018,.018]:cylinder('Pedal grip bore',(x+dx,y,.426),(x+dx,y,.423),.005,black,cabin,12)
 for x in [-.72,.72]:
-    tube('Main roll hoop',[(x,.30,-.91),(x,.93,-.91),(x*.86,1.34,-.90),(0,1.37,-.90)],.023,steel,cabin)
+    box('Cage foot mounting pad',(x,.275,-D.wheelbase/2+.40),(.09,.024,.10),steel,cabin,.003)
+    tube('Main roll hoop',[(x,.30,-D.wheelbase/2+.40),(x,.93,-.91),(x*.86,1.34,-.90),(0,1.37,-.90)],.023,steel,cabin)
     tube('Cage roof longitudinal',[(x*.86,1.34,-.90),(x*.83,1.34,.26),(x,.85,.66),(x,.30,.63)],.023,steel,cabin)
     tube('Rear cage brace',[(x*.86,1.30,-.90),(x*.84,.57,-1.68)],.021,steel,cabin)
 tube('Harness crossbar',[(-.68,.97,-.94),(.68,.97,-.94)],.023,steel,cabin)
@@ -681,35 +552,44 @@ for tier in [1,2]:
         cylinder('Remote damper reservoir',(side*.49,.66,1.25),(side*.49,.78,1.25),.023,gold,g)
         tube('Reservoir braided line',[(side*.49,.66,1.25),(side*.54,.60,1.30),(side*.63,.51,1.25)],.004,black,g)
 
-# Apply all curve/solidify/bevel modifiers to game geometry, retain full named master.
-def apply_meshes():
-    bpy.context.view_layer.update()
-    depsgraph=bpy.context.evaluated_depsgraph_get()
-    for obj in list(PARTS):
-        if obj.name not in bpy.data.objects:continue
-        old=obj
-        me=bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph),preserve_all_data_layers=True,depsgraph=depsgraph)
-        if obj.type!='MESH':
-            new=bpy.data.objects.new(obj.name+'_mesh',me);scene.collection.objects.link(new);new.matrix_world=obj.matrix_world.copy();parent_keep(new,obj.parent)
-            for key in obj.keys():new[key]=obj[key]
-            for child in list(obj.children):parent_keep(child,new)
-            name=obj.name;bpy.data.objects.remove(obj,do_unlink=True);new.name=name;PARTS[PARTS.index(old)]=new
-        else:
-            obj.modifiers.clear();obj.data=me
-apply_meshes()
+# Actual service hardware distinguishes upgraded transmission and brake cooling.
+for tier in (1,2):
+    g=group('Transmission oil circuit tier '+str(tier),upgrade,componentCategory='transmission',componentTier=tier,source_visible=False)
+    box('Transmission external oil pump',(.17,.40,.20),(.09,.10,.15),darkmetal,g,.012)
+    for j in range(4+tier*2):box('Transmission cooler fin',(.19,.40,.08+j*.022),(.14,.12,.008),steel,g,.001)
+    tube('Transmission cooler feed',[(.11,.44,.34),(.21,.51,.32),(.22,.45,.16)],.006,blue,g)
+    g=group('Clutch friction pack tier '+str(tier),upgrade,componentCategory='clutch',componentTier=tier,source_visible=False)
+    for i in range(tier+1):torus('Additional clutch friction plate',(0,.42,.60+i*.012),.134,.005,darkmetal,g,'z')
+    g=group('Brake duct kit tier '+str(tier),upgrade,componentCategory='brakeCooling',componentTier=tier,source_visible=False)
+    for tag in ('fl','fr','rl','rr'):
+        cx,cy,cz=GEOMETRY.wheel_center(tag);side=1 if cx>0 else -1
+        tube('Dedicated brake air duct',[(cx-side*.19,cy+.03,cz+.18),(cx-side*.16,cy+.04,cz+.08),(cx-side*.115,cy,cz)],.018+tier*.003,black,g)
+        box('Brake duct inlet',(cx-side*.19,cy+.03,cz+.20),(.07,.05,.06+tier*.015),black,g,.006)
+
+# Rigid manufactured assemblies move with their shared vehicle anchors; their
+# internal bearings, gear bores and fasteners are not nonuniformly stretched.
+engine_shift=(0,D.wheel_radius-.33,D.wheelbase/2-1.25)
+for assembly in (engine,gearbox):assembly.location+=v(engine_shift)
+for component in upgrade.children:
+    if component.get('componentCategory') in ('induction','cooling','transmission','clutch'):
+        component.location+=v(engine_shift)
+# Seat assemblies preserve manufactured dimensions while following cabin width.
+for seat in cabin.children:
+    if seat.name.startswith('Aurora bucket seat '):
+        sx=float(seat.name.split()[-1]);seat.location.x+=sx*(GEOMETRY.sx-1)
+
+# Keep modifiers and curves editable in the authored master. Export evaluates copies.
 for o in PARTS:
     if o.type=='MESH':
-        if cloth in list(o.data.materials):
-            uv=o.data.uv_layers.new(name='Aurora textile UV')
-            for poly in o.data.polygons:
-                axis=max(range(3),key=lambda i:abs(poly.normal[i]));axes=[i for i in range(3) if i!=axis]
-                for loop in poly.loop_indices:
-                    co=o.data.vertices[o.data.loops[loop].vertex_index].co
-                    uv.data[loop].uv=(co[axes[0]]*8,co[axes[1]]*8)
         o['native_detail']=True
         o['source_cast_shadow']=True
         o['source_visible']=not bool(o.get('revealAt'))
         if 'componentTier' in o: o['source_visible']=False
+
+from aurora_materials import bind_baked_materials,project_material_uvs
+texture_directory=Path(__file__).resolve().parents[2]/'art/vehicles/aurora/textures'
+uv_scales=bind_baked_materials(M,texture_directory)
+project_material_uvs(PARTS,uv_scales)
 
 def descendants(root):return [root]+list(root.children_recursive)
 def select_objects(objects):
@@ -721,9 +601,9 @@ def glb(path,objects):
     bpy.ops.export_scene.gltf(filepath=str(path),use_selection=True,export_format='GLB',export_yup=True,export_apply=True,export_extras=True,export_normals=True,export_materials='EXPORT',export_cameras=False,export_lights=False)
 
 geometry=[o for o in car.children_recursive if o.type=='MESH']
-report={'revision':2,'car':'aurora','objects':len(geometry),'vertices':sum(len(o.data.vertices) for o in geometry),'triangles':sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o in geometry),'groups':{k:len(g.children_recursive) for k,g in groups.items()},'named_parts':[o.name for o in geometry]}
+report={'revision':3,'car':'aurora','objects':len(geometry),'vertices':sum(len(o.data.vertices) for o in geometry),'triangles':sum(sum(len(p.vertices)-2 for p in o.data.polygons) for o in geometry),'groups':{k:len(g.children_recursive) for k,g in groups.items()},'named_parts':[o.name for o in geometry]}
 (OUT/'aurora-detail-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'Aurora-S1.blend'))
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'Aurora-S1.blend'),compress=False)
 
 if args.export:
     import runpy

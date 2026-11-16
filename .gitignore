@@ -23,3 +23,6 @@ games/apex-grand-prix/tools/cloudflared.exe
 .idea/
 .DS_Store
 Thumbs.db
+
+# Godot local import/editor cache
+.godot/

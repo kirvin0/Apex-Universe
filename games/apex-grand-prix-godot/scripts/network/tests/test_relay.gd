@@ -1,0 +1,133 @@
+extends SceneTree
+
+var errors: Array[String] = []
+var checks := 0
+class LobbyApp:
+	extends Node
+	var catalog: Dictionary
+	var online_session
+	var selected_car := "aurora"
+	var track_id := "apex-park"
+	var laps := 1
+	var opponents := 0
+	var difficulty := "normal"
+	var transmission := "auto"
+	var popup: Control
+	func track() -> Dictionary:
+		return catalog.tracks[0]
+	func dialog(_title: String,content: Control) -> VBoxContainer:
+		popup=Control.new()
+		add_child(popup)
+		var column:=VBoxContainer.new()
+		popup.add_child(column)
+		column.add_child(content)
+		return column
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func check(condition: bool,message: String) -> void:
+	checks+=1
+	if not condition:
+		errors.append(message)
+		push_error(message)
+
+func run() -> void:
+	var Link=load("res://scripts/network/native_net_link.gd")
+	var Network=load("res://scripts/network/native_net_race.gd")
+	var Race=load("res://scripts/driving/native_race.gd")
+	if not Link.can_instantiate() or not Network.can_instantiate():
+		quit(1)
+		return
+	var relay_url := OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size()>0 else "ws://127.0.0.1:8123/ws"
+	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var room: String=Link.room_code()
+	var host_link=Link.new({"url":relay_url,"role":"host","room":room,"name":"Native host","autoReconnect":false})
+	var client_link=Link.new({"url":relay_url,"role":"client","room":room,"name":"Native client","autoReconnect":false})
+	var host_race=Race.create(catalog.cars[0],catalog.tracks[0],{"opponents":0})
+	var client_race=Race.create(catalog.cars[0],catalog.tracks[0],{"opponents":0})
+	var host=Network.new(host_race,host_link,catalog,{"role":"host"})
+	var client=Network.new(client_race,client_link,catalog,{"role":"client","car":"volt"})
+	check(host_link.open(),"Native host opens WebSocketPeer")
+	var start := Time.get_ticks_msec()
+	while host_link.welcome.is_empty() and Time.get_ticks_msec()-start<4000:
+		host.step(0.01,{})
+		await create_timer(0.01).timeout
+	check(not host_link.welcome.is_empty(),"Existing Python relay welcomes native host")
+	check(client_link.open(),"Native client opens WebSocketPeer")
+	start=Time.get_ticks_msec()
+	while client.roster.is_empty() and Time.get_ticks_msec()-start<4000:
+		host.step(0.01,{})
+		client.step(0.01,{})
+		await create_timer(0.01).timeout
+	check(not client.roster.is_empty() and host.seats.size()==1,"Native peers exchange hello and roster through original relay")
+	if client.roster.is_empty():
+		host.stop()
+		client.stop()
+		quit(1)
+		return
+	host.start(true)
+	for i in range(220):
+		host.step(1.0/60.0,{"throttle":1.0})
+		client.step(1.0/60.0,{"throttle":0.9})
+		await create_timer(0.005).timeout
+	var remote=host_race.car_by_nid(client.you)
+	check(remote!=null and remote.speed>2.0,"Authoritative host drives the remote car from real WebSocket inputs")
+	check(client.snapshots>30 and host.sent>30,"Snapshots and inputs flow repeatedly at configured cadence")
+	check(client_race.state=="racing" and client_race.race_clock>2.0,"Guest follows host state and clock")
+	check(client_race.player.pos.distance_to(remote.pos)<9.0,"Client prediction reconciles to authoritative car")
+	check(host_link.rtt>=0.0 and client_link.rtt>=0.0,"Transport receives relay ping responses")
+	client.stop()
+	for i in range(30):
+		host.step(1.0/60.0,{})
+		await create_timer(0.005).timeout
+	check(host.seats.is_empty(),"Relay leave removes the native remote seat")
+	host.stop()
+	# Drive the actual native lobby controls and the session facade against the
+	# same relay. This verifies the create/join/start/leave actions without a UI
+	# window or a second implementation of their callbacks.
+	var Lobby=load("res://scripts/presentation/lobby_screen.gd")
+	if not Lobby.can_instantiate():
+		quit(1)
+		return
+	var host_app:=LobbyApp.new()
+	host_app.catalog=catalog
+	root.add_child(host_app)
+	var host_lobby=Lobby.build(host_app)
+	host_lobby.server_edit.text=relay_url
+	host_lobby.name_edit.text="Lobby host"
+	host_lobby._create()
+	start=Time.get_ticks_msec()
+	while not host_app.online_session.connected and Time.get_ticks_msec()-start<4000:
+		host_app.online_session.step(0.01,{})
+		await create_timer(0.005).timeout
+	check(host_app.online_session.connected,"Lobby create control opens a real native room")
+	var guest_app:=LobbyApp.new()
+	guest_app.catalog=catalog
+	root.add_child(guest_app)
+	var guest_lobby=Lobby.build(guest_app)
+	guest_lobby.server_edit.text=relay_url
+	guest_lobby.name_edit.text="Lobby guest"
+	guest_lobby.room_edit.text=host_app.online_session.room
+	guest_lobby._join()
+	start=Time.get_ticks_msec()
+	while (guest_app.online_session.net==null or guest_app.online_session.net.roster.is_empty()) and Time.get_ticks_msec()-start<4000:
+		host_app.online_session.step(0.01,{})
+		guest_app.online_session.step(0.01,{})
+		await create_timer(0.005).timeout
+	check(guest_app.online_session.ready,"Lobby join control receives the authoritative field")
+	check(host_lobby.roster_list.item_count==2 and guest_lobby.roster_list.item_count==2,"Lobby roster controls display both real peers")
+	host_lobby._start()
+	for i in range(20):
+		host_app.online_session.step(0.02,{})
+		guest_app.online_session.step(0.02,{})
+		await create_timer(0.005).timeout
+	check(host_app.online_session.race.state=="countdown" and guest_app.online_session.race.state=="countdown","Lobby start enters the same host-owned countdown on both peers")
+	guest_lobby._leave()
+	check(guest_app.online_session.net==null and guest_lobby.start_button.disabled,"Lobby leave closes the guest and clears its actions")
+	host_lobby._leave()
+	host_app.queue_free()
+	guest_app.queue_free()
+	await process_frame
+	print("LIVE RELAY CHECKS: %d, failures: %d"%[checks,errors.size()])
+	quit(0 if errors.is_empty() else 1)

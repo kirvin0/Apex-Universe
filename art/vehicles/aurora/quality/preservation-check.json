@@ -1,0 +1,12 @@
+{
+  "baseline_head": "601f79a5c1854e5a00142c3cdfd40311204d3a35",
+  "checked": {
+    "other_assemblies": 1104,
+    "other_car_models": 390,
+    "native_tracks": 186,
+    "native_driving_code": 19,
+    "browser_game_files": 282
+  },
+  "changed": [],
+  "all_checked_files_unchanged": true
+}

@@ -1,0 +1,327 @@
+{
+  "native-cars": {
+    "checks": 2178,
+    "failures": 0,
+    "records": [
+      {
+        "kind": "VEHICLE_CLEARANCE",
+        "variant": "full",
+        "result": {
+          "body_triangles": 112912,
+          "candidate_triangles": 20418,
+          "center_steer_limit_deg": 49.0,
+          "colliding_poses": [],
+          "first_collision_centers": [],
+          "individual_wheel_sweep_limit_deg": 60.0,
+          "intersecting_triangles": 0,
+          "jounce": 0.065,
+          "mesh_intersections": {},
+          "method": "finite tyre cylinder / actual static Shell, Cockpit, Chassis triangles; dynamic joints/driver excluded; 2mm inward tolerance",
+          "obstacle_meshes": 503,
+          "obstacle_roots": [
+            "Shell",
+            "Cockpit",
+            "Chassis"
+          ],
+          "rebound": 0.055,
+          "source_contract": true,
+          "tested_poses": 36
+        }
+      },
+      {
+        "kind": "VEHICLE_IMPORT",
+        "variant": "full",
+        "result": {
+          "bounds_position": "(-1.08, -0.0029, -2.1945)",
+          "bounds_size": "(2.16, 1.5179, 4.389)",
+          "checks": 51,
+          "errors": []
+        }
+      },
+      {
+        "kind": "VEHICLE_MECHANICS",
+        "variant": "full",
+        "result": {
+          "anchors": 44,
+          "max_rigid_endpoint_residual_m": 1.78813934326172e-07,
+          "note": "kinematic rigid-link closure; native axle force model unchanged"
+        }
+      },
+      {
+        "kind": "VEHICLE_CLEARANCE",
+        "variant": "-player",
+        "result": {
+          "body_triangles": 112912,
+          "candidate_triangles": 20418,
+          "center_steer_limit_deg": 49.0,
+          "colliding_poses": [],
+          "first_collision_centers": [],
+          "individual_wheel_sweep_limit_deg": 60.0,
+          "intersecting_triangles": 0,
+          "jounce": 0.065,
+          "mesh_intersections": {},
+          "method": "finite tyre cylinder / actual static Shell, Cockpit, Chassis triangles; dynamic joints/driver excluded; 2mm inward tolerance",
+          "obstacle_meshes": 26,
+          "obstacle_roots": [
+            "Shell",
+            "Cockpit",
+            "Chassis"
+          ],
+          "rebound": 0.055,
+          "source_contract": true,
+          "tested_poses": 36
+        }
+      },
+      {
+        "kind": "VEHICLE_IMPORT",
+        "variant": "-player",
+        "result": {
+          "bounds_position": "(-1.08, -0.0029, -2.1945)",
+          "bounds_size": "(2.16, 1.5179, 4.389)",
+          "checks": 51,
+          "errors": []
+        }
+      },
+      {
+        "kind": "VEHICLE_MECHANICS",
+        "variant": "-player",
+        "result": {
+          "anchors": 44,
+          "max_rigid_endpoint_residual_m": 1.78813934326172e-07,
+          "note": "kinematic rigid-link closure; native axle force model unchanged"
+        }
+      },
+      {
+        "kind": "VEHICLE_CLEARANCE",
+        "variant": "-race",
+        "result": {
+          "body_triangles": 61460,
+          "candidate_triangles": 15335,
+          "center_steer_limit_deg": 49.0,
+          "colliding_poses": [],
+          "first_collision_centers": [],
+          "individual_wheel_sweep_limit_deg": 60.0,
+          "intersecting_triangles": 0,
+          "jounce": 0.065,
+          "mesh_intersections": {},
+          "method": "finite tyre cylinder / actual static Shell, Cockpit, Chassis triangles; dynamic joints/driver excluded; 2mm inward tolerance",
+          "obstacle_meshes": 9,
+          "obstacle_roots": [
+            "Shell",
+            "Chassis"
+          ],
+          "rebound": 0.055,
+          "source_contract": true,
+          "tested_poses": 36
+        }
+      },
+      {
+        "kind": "VEHICLE_IMPORT",
+        "variant": "-race",
+        "result": {
+          "bounds_position": "(-1.08, -0.002749, -2.1945)",
+          "bounds_size": "(2.16, 1.517749, 4.389)",
+          "checks": 51,
+          "errors": []
+        }
+      },
+      {
+        "kind": "VEHICLE_MECHANICS",
+        "variant": "-race",
+        "result": {
+          "anchors": 44,
+          "max_rigid_endpoint_residual_m": 1.78813934326172e-07,
+          "note": "kinematic rigid-link closure; native axle force model unchanged"
+        }
+      }
+    ],
+    "log_sha256": "27a6d3ede7c86633e7d9ab833f5c53f076e5a8365934b6e1846e28041ef48b4b"
+  },
+  "native-workshop": {
+    "checks": 2115,
+    "failures": 0,
+    "records": [
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "engine",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 0,
+          "recenter": "(-0.032983, 0.0, -1.253)",
+          "root": "Aurora_engine_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "engine-tier1",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 0,
+          "recenter": "(-0.032983, 0.0, -1.253)",
+          "root": "Aurora_engine_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "engine-tier2",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 0,
+          "recenter": "(-0.032983, 0.0, -1.253)",
+          "root": "Aurora_engine_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "gearing",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 4,
+          "recenter": "(0.0, 0.0, 0.345468)",
+          "root": "Aurora_gearing_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "gearing-tier1",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 4,
+          "recenter": "(0.0, 0.0, 0.345468)",
+          "root": "Aurora_gearing_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "gearing-tier2",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 4,
+          "recenter": "(0.0, 0.0, 0.345468)",
+          "root": "Aurora_gearing_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "suspension",
+        "result": {
+          "max_rigid_endpoint_residual_m": 5.96046447753906e-08,
+          "motion_anchors": 40,
+          "recenter": "(-0.00146, 0.0, 0.0)",
+          "root": "Aurora_suspension_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "suspension-tier1",
+        "result": {
+          "max_rigid_endpoint_residual_m": 5.96046447753906e-08,
+          "motion_anchors": 40,
+          "recenter": "(-0.00146, 0.0, 0.0)",
+          "root": "Aurora_suspension_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "suspension-tier2",
+        "result": {
+          "max_rigid_endpoint_residual_m": 5.96046447753906e-08,
+          "motion_anchors": 40,
+          "recenter": "(-0.00146, 0.0, 0.0)",
+          "root": "Aurora_suspension_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "chassis",
+        "result": {
+          "max_rigid_endpoint_residual_m": 5.96046447753906e-08,
+          "motion_anchors": 44,
+          "recenter": "(-0.00146, 0.0, 0.179525)",
+          "root": "Aurora_chassis_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "chassis-tier1",
+        "result": {
+          "max_rigid_endpoint_residual_m": 5.96046447753906e-08,
+          "motion_anchors": 44,
+          "recenter": "(-0.00146, 0.0, 0.179525)",
+          "root": "Aurora_chassis_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "chassis-tier2",
+        "result": {
+          "max_rigid_endpoint_residual_m": 5.96046447753906e-08,
+          "motion_anchors": 44,
+          "recenter": "(-0.00146, 0.0, 0.179525)",
+          "root": "Aurora_chassis_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "brakes",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 0,
+          "recenter": "(0.0, 0.0, 0.00925)",
+          "root": "Aurora_brakes_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "brakes-tier1",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 0,
+          "recenter": "(0.0, 0.0, -0.01625)",
+          "root": "Aurora_brakes_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "brakes-tier2",
+        "result": {
+          "max_rigid_endpoint_residual_m": 0.0,
+          "motion_anchors": 0,
+          "recenter": "(0.0, 0.0, -0.02)",
+          "root": "Aurora_brakes_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "vehicle",
+        "result": {
+          "max_rigid_endpoint_residual_m": 1.19209289550781e-07,
+          "motion_anchors": 44,
+          "recenter": "(0.0, 0.0, 0.0)",
+          "root": "Aurora_vehicle_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "vehicle-tier1",
+        "result": {
+          "max_rigid_endpoint_residual_m": 1.19209289550781e-07,
+          "motion_anchors": 44,
+          "recenter": "(0.0, 0.0, 0.0)",
+          "root": "Aurora_vehicle_Assembly"
+        }
+      },
+      {
+        "kind": "WORKSHOP_ASSEMBLY",
+        "variant": "vehicle-tier2",
+        "result": {
+          "max_rigid_endpoint_residual_m": 1.19209289550781e-07,
+          "motion_anchors": 44,
+          "recenter": "(0.0, 0.0, 0.0)",
+          "root": "Aurora_vehicle_Assembly"
+        }
+      }
+    ],
+    "log_sha256": "706e6f6bb5b74f6c01fcfd1d143e8620f93884ad855df50d5fa504e480f67d1a"
+  }
+}

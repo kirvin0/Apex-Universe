@@ -40,13 +40,25 @@ for(let i=0;i<nodes.length;i++)if(names[i].startsWith('Roof bonnet white stripe'
 const hatchIndex=names.indexOf('Rear hatch closing edge');
 const hatchPrimitive=gltf.meshes[nodes[hatchIndex].mesh].primitives[0];
 const hatchMaxY=Math.max(...triples(hatchPrimitive.attributes.POSITION).map(p=>p.applyMatrix4(worlds.get(hatchIndex)).y));
-assert.ok(hatchMaxY>.8715,'Rear closing edge must close the actual crowned hatch, not its lower corner height');
+const hatchSkin=names.indexOf('Rear hatch lower skin');
+assert.ok(hatchSkin>=0,'A separate rear hatch panel is required');
+const skinPrimitive=gltf.meshes[nodes[hatchSkin].mesh].primitives[0];
+const skinPoints=triples(skinPrimitive.attributes.POSITION).map(p=>p.applyMatrix4(worlds.get(hatchSkin)));
+const closingPoints=triples(hatchPrimitive.attributes.POSITION).map(p=>p.applyMatrix4(worlds.get(hatchIndex)));
+const rearZ=Math.min(...skinPoints.map(p=>p.z));
+const rearSkinEdge=skinPoints.filter(p=>Math.abs(p.z-rearZ)<1e-5);
+assert.ok(rearSkinEdge.length>2,'Hatch needs a sampled closing boundary');
+assert.ok(rearSkinEdge.every(p=>closingPoints.some(q=>p.distanceTo(q)<.0001)),
+ 'Rear closing panel must share the real hatch boundary, including its crown');
 const hatchNormalMatrix=new THREE.Matrix3().getNormalMatrix(worlds.get(hatchIndex));
 assert.ok(triples(hatchPrimitive.attributes.NORMAL).every(n=>n.applyMatrix3(hatchNormalMatrix).z<-.1),'Rear closing panel normals must face outside the car');
-for(const [tag,x,z] of [['fl',.7725,1.25],['fr',-.7725,1.25],['rl',.7725,-1.25],['rr',-.7725,-1.25]]){
+const construction=nodes.find(node=>node.extras?.vehicle_geometry)?.extras.vehicle_geometry;
+const track=construction?.track??1.545, wheelbase=construction?.wheelbase??2.5;
+const wheelY=construction?.wheel_center_y??.33;
+for(const [tag,x,z] of [['fl',track/2,wheelbase/2],['fr',-track/2,wheelbase/2],['rl',track/2,-wheelbase/2],['rr',-track/2,-wheelbase/2]]){
  const i=names.indexOf('wheel_'+tag);assert.ok(i>=0,`Missing steering pivot ${tag}`);
  const p=new THREE.Vector3().setFromMatrixPosition(worlds.get(i));
- assert.ok(p.distanceTo(new THREE.Vector3(x,.33,z))<.0001,`Wheel ${tag} moved: ${p.toArray()}`);
+  assert.ok(p.distanceTo(new THREE.Vector3(x,wheelY,z))<.0001,`Wheel ${tag} differs from its construction contract: ${p.toArray()}`);
  assert.ok(names.includes('wheel_spin_'+tag),`Missing spin pivot ${tag}`);
 }
 assert.ok(names.includes('cockpit_steering'),'Steering wheel must remain animatable');
@@ -60,5 +72,5 @@ for(const m of gltf.meshes)for(const primitive of m.primitives){
  }
  triangles+=(gltf.accessors[primitive.indices??primitive.attributes.POSITION].count)/3;
 }
-assert.ok(triangles<650000,`Single car mesh budget exceeded: ${triangles}`);
+assert.ok(triangles<400000,`Single car mesh budget exceeded: ${triangles}`);
 console.log(JSON.stringify({file:path,nodes:nodes.length,meshes:gltf.meshes.length,triangles,checks:'detail names, finite geometry, PBR paint and all animation pivots passed'}));

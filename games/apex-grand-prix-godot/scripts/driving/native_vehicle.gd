@@ -1,0 +1,549 @@
+class_name NativeVehicle
+extends RefCounted
+
+const Thermal = preload("res://scripts/driving/native_thermal.gd")
+const G := 9.81
+const CG_H := 0.45
+const COMPOUNDS := {
+	"road":{"grip":0.98,"optimum":55.0,"window":45.0,"wear":0.000006},
+	"sport":{"grip":1.0,"optimum":65.0,"window":35.0,"wear":0.000014},
+	"soft":{"grip":1.065,"optimum":80.0,"window":25.0,"wear":0.000045},
+	"hard":{"grip":1.025,"optimum":85.0,"window":35.0,"wear":0.000009}}
+var spec: Dictionary
+var phys: Dictionary
+var setup: Dictionary
+var powertrain: Dictionary
+var track
+var num := 0
+var is_player := false
+var nid := 1
+var remote := false
+var ghost := false
+var paint_index := 0
+var driver
+var remote_input: Dictionary = {"brake":1.0}
+var remote_age := 0.0
+var remote_parked := false
+var remote_pulses := 0
+var driver_name := ""
+var pos := Vector3.ZERO
+var yaw := 0.0
+var vx := 0.0
+var vz := 0.0
+var omega := 0.0
+var forward := Vector3(0,0,1)
+var right := Vector3(-1,0,0)
+var steer := 0.0
+var steer_input := 0.0
+var throttle := 0.0
+var brake := 0.0
+var handbrake := false
+var reverse := false
+var pitch := 0.0
+var roll := 0.0
+var g_pitch := 0.0
+var g_roll := 0.0
+var body_drop := 0.0
+var rpm := 0.0
+var driven_wheel_speed := 0.0
+var gear := 1
+var gear_sel := 1
+var manual := false
+var shift_flash := 0.0
+var power_cut := 1.0
+var rev_frac := 0.0
+var over_rev := false
+var lugging := false
+var slip := 0.0
+var drift_state := 0.0
+var drifting := 0.0
+var disc_glow := 0.0
+var impact := 0.0
+var off_track := 0.0
+var last_lat_accel := 0.0
+var engine_load := 0.0
+var lf := 0.0
+var lr := 0.0
+var a_long := 0.0
+var slip_rear := 0.0
+var kap_f := 0.0
+var kap_r := 0.0
+var af_rel := 0.0
+var ar_rel := 0.0
+var state := {"v_long":0.0,"v_lat":0.0,"omega":0.0}
+var surface := {"index":0,"s":0.0,"lateral":0.0,"y":0.0}
+var thermal := {}
+var thermal_input := {"rpmFraction":0.0,"throttle":0.0,"speedKmh":0.0,"brake":0.0,"slip":0.0,"roadLoad":0.0,"ambient":25.0}
+var electric := {}
+var tyre_temp := [65.0,65.0]
+var tyre_wear := [0.0,0.0]
+var contact := [1.0,1.0]
+var wing_angle := 10.0
+var road_velocity := 0.0
+var last_road_y := 0.0
+var network_stock := false
+var front_force := Vector2.ZERO
+var rear_force := Vector2.ZERO
+var tyre_context := {}
+
+# Race bookkeeping stays beside the physical state just as it does in vehicle.js.
+var lap := 0
+var laps_done := 0
+var started := false
+var gate_count := 0
+var lap_start := 0.0
+var lap_times: Array[float] = []
+var best_lap := 0.0
+var valid_best := 0.0
+var lap_invalid := false
+var finished := false
+var finish_time := 0
+var progress := 0.0
+var position := 1
+var last_s := 0.0
+var drag_last_s := 0.0
+var drag_distance_m := 0.0
+var drag_raw_time_ms := 0
+var drag_time_ms := 0
+var drag_penalty_ms := 0
+var drag_trap_speed_kmh := 0.0
+var drag_launched := false
+var false_start := false
+var drag_reaction := 0.4
+var drag_shift_point := 0.84
+
+var speed: float:
+	get: return sqrt(vx*vx+vz*vz)
+var speed_kmh: float:
+	get: return speed*3.6
+var forward_speed: float:
+	get: return vx*forward.x+vz*forward.z
+var lateral_speed: float:
+	get: return vx*right.x+vz*right.z
+var view_pitch: float:
+	get: return pitch+g_pitch+(setup.values.rideR-setup.values.rideF)/1000.0/phys.wb
+var view_lean: float:
+	get: return roll*0.9-g_roll
+
+func _init(car_spec: Dictionary = {},track_data = null) -> void:
+	spec=car_spec.duplicate(true)
+	phys=spec.get("phys",{}).duplicate(true)
+	track=track_data
+	driver_name=str(spec.get("name","Driver"))
+	setup=_default_setup()
+	var supplied: Dictionary=spec.get("setup",{})
+	for key in supplied:
+		if key!="values": setup[key]=supplied[key]
+	setup.values.merge(supplied.get("values",{}),true)
+	powertrain=spec.get("powertrain",{}).duplicate(true)
+	if powertrain.is_empty(): powertrain=_fallback_powertrain()
+	thermal=Thermal.create()
+	if float(spec.get("batteryKwh",0.0))>0.0: electric=Thermal.electric_state(spec.batteryKwh)
+	lf=float(phys.get("wb",2.5))*(0.52-0.1*float(phys.get("drift",0.55)))
+	lr=float(phys.get("wb",2.5))-lf
+	wing_angle=float(setup.values.get("wing",10.0))
+
+func _default_setup() -> Dictionary:
+	var values := {"ecu":1.0,"tc":0.8,"coolingDuct":65.0,"fanDuty":70.0,"powerLock":35.0,"coastLock":20.0,
+		"frontSplit":50.0,"brakeBias":60.0,"brakeForce":100.0,"wing":10.0,"wingTravel":100.0,"aeroBalance":45.0,"regen":60.0,"pedalMap":100.0}
+	for suffix in ["F","R"]:
+		for pair in [["ride",100.0],["spring",70.0],["arb",25.0],["bump",4.0],["rebound",6.0],["camber",-1.5],["toe",0.05],["pressure",28.0]]:
+			values[pair[0]+suffix]=pair[1]
+	return {"version":1,"carId":spec.get("id","aurora"),"compound":"sport","values":values,"components":{}}
+
+# Catalog entries carry the canonical drivetrain. This fallback also permits small
+# standalone simulation fixtures and imported stock car dictionaries.
+func _fallback_powertrain() -> Dictionary:
+	var architectures := {"aurora":["RWD",6,7300.0,900.0],"veloce":["RWD",6,6900.0,720.0],"nord":["FWD",6,6800.0,780.0],"kerbside":["AWD",6,8000.0,1120.0],"tempest":["RWD",7,8600.0,850.0],"pinnacle":["RWD",7,9000.0,900.0],"cinder":["RWD",6,6400.0,650.0],"volt":["AWD",1,9800.0,0.0],"stratos":["RWD",6,8800.0,1000.0],"apex-gt":["RWD",7,8200.0,780.0]}
+	var h: Array=architectures.get(spec.get("id","aurora"),architectures.aurora)
+	var ratios: Array=[1.0] if h[1]==1 else [3.2,2.3,1.76,1.4,1.16,0.98,0.84] if h[1]==7 else [3.3,2.22,1.64,1.28,1.04,0.86]
+	var wheel_radius := float(spec.get("body",{}).get("wheelR",0.33))
+	var final_drive: float=h[2]*0.95*TAU*wheel_radius/(60.0*phys.top*ratios[-1])
+	var mass_value := roundf(phys.mass*1180.0)
+	var efficiency := 0.95 if h[1]==1 else 0.9
+	var m := {"drive":h[0],"gears":h[1],"redline":h[2],"idle":h[3],"ratios":ratios,"radius":wheel_radius,"final":final_drive,
+		"electric":h[1]==1,"mass":mass_value,"efficiency":efficiency,"peakTorque":mass_value*phys.base*0.92*wheel_radius/(ratios[0]*final_drive*efficiency),
+		"ecu":1.0,"shiftRpm":h[2]*0.94,"effects":{"shiftTime":0.12,"damperSupport":1.0},"rolling":mass_value*G*0.012*1.01}
+	setup.values.finalDrive=final_drive
+	setup.values.shiftRpm=m.shiftRpm
+	for i in range(ratios.size()): setup.values["gear%d"%(i+1)]=ratios[i]
+	var force := 0.0
+	for g in range(1,int(h[1])+1): force=maxf(force,wheel_force(m,phys.top,g))
+	m.drag=maxf(0.12,(force-mass_value*G*0.012)/(phys.top*phys.top))
+	return m
+
+func configure_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
+	setup=new_setup.duplicate(true)
+	powertrain=new_powertrain.duplicate(true)
+	gear_sel=clampi(gear_sel,1,int(powertrain.gears))
+	gear=gear_sel
+
+func reset_energy() -> void:
+	if not electric.is_empty(): electric=Thermal.electric_state(spec.batteryKwh)
+
+func refresh_frames() -> void:
+	forward=Vector3(-sin(yaw),0.0,cos(yaw))
+	right=Vector3(-cos(yaw),0.0,-sin(yaw))
+
+func place_at(x: float,z: float,heading: float) -> void:
+	pos=Vector3(x,0.0,z)
+	yaw=heading
+	vx=0.0
+	vz=0.0
+	omega=0.0
+	reverse=false
+	state={"v_long":0.0,"v_lat":0.0,"omega":0.0}
+	a_long=0.0
+	slip_rear=0.0
+	kap_f=0.0
+	kap_r=0.0
+	af_rel=0.0
+	ar_rel=0.0
+	steer=0.0
+	slip=0.0
+	drift_state=0.0
+	drifting=0.0
+	disc_glow=0.0
+	pitch=0.0
+	roll=0.0
+	g_pitch=0.0
+	g_roll=0.0
+	body_drop=0.0
+	rpm=0.0
+	driven_wheel_speed=0.0
+	gear_sel=1
+	gear=1
+	shift_flash=0.0
+	surface=track.project(x,z)
+	pos.y=surface.y
+	last_road_y=surface.y
+	road_velocity=0.0
+	contact.fill(1.0)
+	wing_angle=float(setup.values.get("wing",10.0))
+	off_track=clampf((absf(surface.lateral)-track.half_width)/(track.apron-track.half_width),0.0,1.0)
+	impact=0.0
+	last_s=surface.s
+	drag_last_s=surface.s
+	refresh_frames()
+
+static func max_steer_angle(p: Dictionary,speed_value: float) -> float:
+	return minf(deg_to_rad(p.steer),p.wb*p.grip*2.3/maxf(64.0,speed_value*speed_value)+0.18)
+
+static func rpm_at(m: Dictionary,speed_value: float,gear_value: int) -> float:
+	return absf(speed_value)*60.0/(TAU*m.radius)*m.ratios[clampi(gear_value-1,0,m.ratios.size()-1)]*m.final
+
+static func wheel_force(m: Dictionary,speed_value: float,gear_value: int) -> float:
+	var engine_rpm := maxf(m.idle,rpm_at(m,speed_value,gear_value))
+	if engine_rpm>m.redline*1.015: return 0.0
+	var ratio := clampf(engine_rpm/m.redline,0.0,1.0)
+	var curve := minf(1.0,0.42/maxf(0.1,ratio)) if m.electric else 0.62+0.38*sin(PI*clampf((ratio-0.08)/1.23,0.0,1.0))
+	return m.peakTorque*curve*m.ecu*m.ratios[gear_value-1]*m.final*m.efficiency/m.radius
+
+func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
+	var m := powertrain
+	if not manual and not m.electric and shift_flash<=0.0:
+		var rev := rpm_at(m,speed_value,gear_sel)
+		if rev>m.shiftRpm and gear_sel<m.gears:
+			gear_sel+=1
+			shift_flash=float(m.effects.get("shiftTime",0.12))
+		elif gear_sel>1 and rev<m.shiftRpm*0.48 and rpm_at(m,speed_value,gear_sel-1)<m.shiftRpm*0.92:
+			gear_sel-=1
+			shift_flash=float(m.effects.get("shiftTime",0.12))
+	gear=clampi(gear_sel,1,int(m.gears))
+	gear_sel=gear
+	var coupled := rpm_at(m,speed_value,gear)
+	var rev: float = maxf(m.idle,coupled)/m.redline
+	rev_frac=rev
+	over_rev=rev>1.0
+	lugging=not m.electric and rev<0.25
+	shift_flash=maxf(0.0,shift_flash-dt)
+	power_cut=0.0 if rev>1.015 else 0.18 if shift_flash>0.0 else 1.0
+	var engine_rpm := maxf(maxf(m.idle,coupled),0.0 if m.electric else maxf(0.0,0.3*m.redline*throttle*(1.0-speed_value/8.0)))
+	rpm=lerpf(rpm,clampf((engine_rpm-m.idle)/(m.redline-m.idle),0.0,1.05),1.0-exp(-18.0*dt))
+
+func shift_up() -> bool:
+	if not manual or gear_sel>=powertrain.gears: return false
+	gear_sel+=1
+	shift_flash=float(powertrain.effects.get("shiftTime",0.12))
+	return true
+
+func shift_down() -> bool:
+	if not manual or gear_sel<=1: return false
+	gear_sel-=1
+	shift_flash=float(powertrain.effects.get("shiftTime",0.12))
+	return true
+
+static func _control(input: Dictionary,key: String,minimum: float = 0.0,maximum: float = 1.0) -> float:
+	var value := float(input.get(key,0.0))
+	return clampf(value,minimum,maximum) if is_finite(value) else 0.0
+
+func step(dt: float,input: Dictionary) -> void:
+	if not is_finite(dt) or dt<=0.0 or track==null or track.n<4: return
+	dt=minf(dt,0.1)
+	refresh_frames()
+	throttle=_control(input,"throttle")
+	brake=_control(input,"brake")
+	handbrake=bool(input.get("handbrake",false))
+	reverse=bool(input.get("reverse",false))
+	var vf := forward_speed
+	var speed_abs := speed
+	steer_input=_control(input,"steer",-1.0,1.0)
+	steer=lerpf(steer,steer_input*max_steer_angle(phys,speed_abs),1.0-exp(-11.0*dt))
+	surface=track.project(pos.x,pos.z,surface.index)
+	off_track=clampf((absf(surface.lateral)-track.half_width)/(track.apron-track.half_width),0.0,1.0)
+	var surface_grip := lerpf(1.0,0.38,off_track*(1.0-phys.offroad*0.75))
+	var mu: float=phys.grip*2.3/G*surface_grip
+	var aero: float=phys.down*vf*vf
+	drift_state=lerpf(drift_state,1.0 if handbrake else 0.0,1.0-exp(-(14.0 if handbrake else 10.0)*dt))
+	var v: Dictionary=setup.values
+	var m := powertrain
+	var driven_front: float=1.0 if m.drive=="FWD" else 0.0 if m.drive=="RWD" else v.frontSplit/100.0
+	driven_wheel_speed=speed_abs*(1.0+maxf(0.0,kap_f*driven_front+kap_r*(1.0-driven_front)))
+	step_gearbox(dt,driven_wheel_speed,vf)
+	var drive_a: float=throttle*wheel_force(m,driven_wheel_speed,gear)/m.mass*lerpf(1.0,0.62,off_track)*power_cut
+	if reverse and vf<1.2: drive_a=-phys.base*0.42
+	var brake_a: float=brake*phys.brake*v.brakeForce/100.0*lerpf(1.0,0.5,off_track)
+	var regen_a := 0.0
+	var axle_limit := 0.0
+	if not electric.is_empty():
+		electric.driveKw=0.0
+		electric.regenKw=0.0
+		var demand := Thermal.electric_demand(electric,m,vf,throttle,brake_a,v,network_stock)
+		var available_a: float=wheel_force(m,driven_wheel_speed,1)/m.mass
+		axle_limit=available_a*demand.limit*0.72
+		electric.effort=demand.pedal*demand.limit*clampf(available_a/(phys.base*0.92),0.0,1.0)
+		drive_a=drive_a*demand.limit if reverse and vf<1.2 else available_a*demand.pedal*demand.limit*lerpf(1.0,0.62,off_track)
+		brake_a=demand.braking
+		regen_a=0.0 if reverse else demand.regen
+	var base_wing := float(v.get("wing",10.0))
+	var active_wing := bool(spec.get("activeAero",false)) and not network_stock
+	wing_angle=Thermal.adaptive_wing(base_wing,float(v.get("wingTravel",100.0)),wing_angle,vf,steer,brake,dt) if active_wing else base_wing
+	var drag: float=m.drag*Thermal.wing_drag_factor(wing_angle)/Thermal.wing_drag_factor(base_wing) if active_wing else m.drag
+	var coast_a: float=((m.rolling+drag*vf*vf)/m.mass+(0.35+rev_frac*0.55 if throttle<0.02 and not m.electric else 0.0))*signf(vf)
+	var compound: Dictionary=COMPOUNDS.get(setup.get("compound","sport"),COMPOUNDS.sport)
+	var vertical_speed: float=(surface.y-last_road_y)/maxf(0.001,dt)
+	var road_rate := absf(vertical_speed-road_velocity)/maxf(0.001,dt)
+	road_velocity=vertical_speed
+	last_road_y=surface.y
+	thermal_input={"rpmFraction":rev_frac,"throttle":throttle,"speedKmh":speed_abs*3.6,"brake":brake,
+		"slip":maxf(absf(kap_f),absf(kap_r)),"roadLoad":minf(2.0,0.04+road_rate*0.02+absf(last_lat_accel)*0.035),"ambient":25.0}
+	if not network_stock:
+		Thermal.step(thermal,spec,m.effects,thermal_input,dt)
+		drive_a*=thermal.powerFactor
+		brake_a*=thermal.brakeFactor
+		axle_limit*=thermal.powerFactor
+		regen_a*=thermal.powerFactor
+	var damper_support: float=1.0 if network_stock else float(m.effects.get("damperSupport",1.0))*thermal.damperFactor
+	var axle_grips := [1.0,1.0]
+	for i in range(2):
+		var suffix := "F" if i==0 else "R"
+		var slip_value := absf(kap_f if i==0 else kap_r)+absf(af_rel if i==0 else ar_rel)
+		if not network_stock:
+			tyre_temp[i]+=((25.0-tyre_temp[i])*0.006+speed_abs*(0.003+slip_value*0.06))*dt
+			tyre_wear[i]=clampf(tyre_wear[i]+compound.wear*speed_abs*(0.15+slip_value*2.0)*dt,0.0,0.85)
+		var target := clampf(1.0-road_rate*0.006*(v["bump"+suffix]/4.0)*(v["spring"+suffix]/70.0)*(100.0/v["ride"+suffix])/damper_support,0.65,1.0)
+		contact[i]=lerpf(contact[i],target,1.0-exp(-dt*(12.0/(v["rebound"+suffix]/6.0))))
+		var pressure: float=v["pressure"+suffix]+(tyre_temp[i]-65.0)*0.035
+		var heat_grip := clampf(1.0-maxf(0.0,absf(tyre_temp[i]-compound.optimum)-compound.window)*0.003,0.72,1.0)
+		var lateral_load: float=absf(last_lat_accel)*(v["spring"+suffix]/70.0+v["arb"+suffix]/25.0)*0.011
+		var camber := absf(v["camber"+suffix])
+		axle_grips[i]=compound.grip*(1.0-minf(0.16,pow((pressure-28.0)/20.0,2.0)))*heat_grip*(1.0-tyre_wear[i]*0.24)*contact[i]*(1.0-lateral_load)*(1.0-camber*0.006+minf(1.0,absf(last_lat_accel))*camber*0.014)
+	var t := {"mu":mu,"aero":aero*(1.0+(wing_angle-10.0)*0.035),"kf":16.0,"kr":lerpf(20.0,15.5,phys.drift),"sf":1.4,"sr":1.32,"kapP":0.12,
+		"relaxF":0.75*(1.0+v.toeF)*28.0/v.pressureF,"relaxR":0.95*(1.0+v.toeR)*28.0/v.pressureR,
+		"yawDamp":0.35+lerpf(v.coastLock,v.powerLock,throttle)*0.006+maxf(0.0,v.toeR)*0.6,
+		"frontSplit":driven_front,"brakeBias":v.brakeBias/100.0,"aeroFront":float(v.get("aeroBalance",45.0))/100.0,"tc":v.tc,
+		"muF":axle_grips[0],"muR":axle_grips[1],"drive":drive_a,"regen":regen_a,"axleLimit":axle_limit,"brake":brake_a,"coast":coast_a,
+		"lock":drift_state*clampf((speed_abs-2.5)/6.0,0.0,1.0),"reverse":reverse}
+	tyre_context=t
+	state.v_long=vf
+	state.v_lat=lateral_speed
+	state.omega=omega
+	var steps := clampi(int(ceil(dt/0.006)),1,6)
+	var sd := dt/steps
+	for _i in range(steps): step_tyres(sd,state,t)
+	if not electric.is_empty():
+		electric.driveKw/=dt
+		electric.regenKw/=dt
+	var v_long: float=state.v_long
+	var v_lat: float=state.v_lat
+	omega=state.omega
+	slip=atan2(v_lat,maxf(2.5,absf(v_long)))
+	if absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6:
+		v_long*=maxf(0.0,1.0-8.0*dt)
+		v_lat*=maxf(0.0,1.0-8.0*dt)
+		omega*=maxf(0.0,1.0-6.0*dt)
+	if throttle<0.02 and brake<0.02 and not reverse and absf(v_long)<0.35: v_long=0.0
+	if electric.is_empty() and reverse and v_long>-0.2 and throttle<0.02: v_long=maxf(v_long-2.2*dt,-9.0)
+	var total := sqrt(v_long*v_long+v_lat*v_lat)
+	var spin_angle := 0.0 if total<3.0 else atan2(v_lat,absf(v_long))
+	if absf(spin_angle)>0.66:
+		var over := absf(spin_angle)-0.66
+		var bite := clampf(over/0.4,0.0,1.0)
+		var wall := over*(1.0+over*3.0)*total
+		v_lat-=clampf(wall,0.0,absf(v_lat))*signf(v_lat)*minf(1.0,6.0*dt)
+		omega*=1.0-minf(1.0,(2.5+6.0*bite)*dt)
+	vx=forward.x*v_long+right.x*v_lat
+	vz=forward.z*v_long+right.z*v_lat
+	yaw=wrapf(yaw+omega*dt,-PI,PI)
+	refresh_frames()
+	pos.x+=vx*dt
+	pos.z+=vz*dt
+	_resolve_wall(dt)
+	pos.y=lerpf(pos.y,surface.y,1.0-exp(-26.0*dt))
+	pitch=lerpf(pitch,clampf(-a_long*0.005+brake*0.022,-0.05,0.06)*140.0/(v.springF+v.springR),1.0-exp(-9.0*dt*12.0/(v.reboundF+v.reboundR)))
+	roll=lerpf(roll,clampf(last_lat_accel*0.05,-0.08,0.08)*190.0/(v.springF+v.springR+v.arbF+v.arbR),1.0-exp(-7.0*dt))
+	body_drop=lerpf(body_drop,clampf(brake*1.1+throttle*0.9,0.0,2.0)*0.022,1.0-exp(-8.0*dt))
+	engine_load=clampf(throttle*0.85+rpm*0.35,0.0,1.0)
+	_update_road_pose()
+	var glow_work := clampf((brake+drift_state*0.7)*clampf(speed/24.0,0.0,1.0),0.0,1.4)
+	disc_glow=lerpf(disc_glow,glow_work,1.0-exp(-(5.0 if glow_work>disc_glow else 0.5)*dt))
+
+func _resolve_wall(dt: float) -> void:
+	var wall_at: float=track.apron-0.75
+	surface=track.project(pos.x,pos.z,surface.index)
+	var hit := 0.0
+	if absf(surface.lateral)>wall_at:
+		var side := signf(surface.lateral)
+		var nx: float=-side*track.rx[surface.index]
+		var nz: float=-side*track.rz[surface.index]
+		var excess := absf(surface.lateral)-wall_at
+		pos.x+=nx*excess
+		pos.z+=nz*excess
+		var vn := vx*nx+vz*nz
+		var vt := -vx*nz+vz*nx
+		if vn< -0.12:
+			hit=minf(1.0,-vn/18.0)
+			var rest := lerpf(0.32,0.08,hit)
+			var tang_loss := 1.0-minf(0.45,hit*0.5)
+			vx=nx*(-vn*rest)-nz*vt*tang_loss
+			vz=nz*(-vn*rest)+nx*vt*tang_loss
+			var tangent := atan2(-track.tx[surface.index],track.tz[surface.index])
+			if absf(wrapf(tangent-yaw,-PI,PI))>PI/2.0: tangent=wrapf(tangent+PI,-PI,PI)
+			yaw=wrapf(yaw+wrapf(tangent-yaw,-PI,PI)*lerpf(0.35,0.75,hit),-PI,PI)
+			omega*=1.0-0.6*hit
+			refresh_frames()
+		elif vn<0.0:
+			var drop := 1.4*dt
+			var t_after := 0.0 if absf(vt)<=drop else vt-signf(vt)*drop
+			vx=nx*(-vn)-nz*t_after
+			vz=nz*(-vn)+nx*t_after
+		surface=track.project(pos.x,pos.z,surface.index)
+	impact=maxf(impact*exp(-6.0*dt),hit)
+
+func _update_road_pose() -> void:
+	var wb: float=phys.wb
+	var width := float(spec.body.get("track",1.6))
+	var front_height := 0.0
+	var rear_height := 0.0
+	var left_height := 0.0
+	var right_height := 0.0
+	for front_axle in [true,false]:
+		var along := wb*0.5*(1.0 if front_axle else -1.0)
+		for side in [-1.0,1.0]:
+			var sample: Vector3 = pos+forward*along+right*side*width*0.5
+			var q: Dictionary=track.project(sample.x,sample.z,surface.index)
+			if front_axle: front_height+=q.y*0.5
+			else: rear_height+=q.y*0.5
+			if side>0.0: right_height+=q.y*0.5
+			else: left_height+=q.y*0.5
+	g_pitch=clampf(-(front_height-rear_height)/wb,-0.2,0.2)
+	g_roll=clampf((left_height-right_height)/width,-0.2,0.2)
+
+func axle_load(front_axle: bool,acceleration: float,aero: float) -> float:
+	var share: float=(lr if front_axle else lf)/phys.wb
+	var shift: float=(-1.0 if front_axle else 1.0)*acceleration*(CG_H+((setup.values.rideF+setup.values.rideR)*0.5-100.0)/1000.0)/phys.wb
+	var aero_front := float(tyre_context.get("aeroFront",0.5))
+	return maxf(0.2,G*share+aero*G*(aero_front if front_axle else 1.0-aero_front)+shift)
+
+# Each axle spends ONE friction circle on lateral and longitudinal demand. Slip
+# relaxation and wheel inertia are integrated, so power/braking genuinely consume
+# cornering grip and the rear's loss of grip produces yaw rather than a drift mode.
+static func patch_force(peak: float,k: float,shape: float,alpha: float,kappa: float,kap_p: float) -> Vector2:
+	var bn := tan(PI/(2.0*shape))
+	var nx := absf(kappa)/kap_p
+	var ny := absf(alpha)*k/(shape*bn)
+	var norm := sqrt(nx*nx+ny*ny)
+	if norm<0.00001: return Vector2.ZERO
+	var magnitude := peak*sin(shape*atan(bn*norm))
+	return Vector2(magnitude*nx/norm*signf(kappa),magnitude*ny/norm*signf(alpha))
+
+func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
+	var sgn := 1.0 if s.v_long>=0.0 else -1.0
+	var vden := maxf(1.4,absf(s.v_long))
+	var brk: float=t.brake*clampf(absf(s.v_long)/0.9,0.0,1.0)
+	var a_dem: float=t.drive-t.coast-brk*sgn
+	var peak_f: float=t.mu*t.muF*axle_load(true,a_dem,t.aero)
+	var peak_r: float=t.mu*t.muR*axle_load(false,a_dem,t.aero)
+	var slide := clampf((absf(ar_rel)-0.1)/0.2,0.0,1.0)
+	var traction: float=(1.0-slide)*(0.0 if t.lock>0.0 else 1.0)*t.tc/0.8
+	var spin_cut := lerpf(0.95,2.9,traction)*minf(1.0,t.tc/0.15)
+	var v: Dictionary=setup.values
+	var lateral_transfer := clampf(absf(last_lat_accel)*(CG_H+(v.rideF+v.rideR-200.0)/2000.0)/maxf(0.7,float(spec.body.get("track",1.6))),0.0,0.45)
+	var diff_transfer: float=1.0-lateral_transfer*(1.0-v.powerLock/100.0)
+	var x_f: float=t.drive*t.frontSplit*diff_transfer*clampf(1.05-maxf(0.0,kap_f)*spin_cut,0.12,1.0)
+	var x_r: float=t.drive*(1.0-t.frontSplit)*diff_transfer*clampf(1.05-maxf(0.0,kap_r)*spin_cut,0.12,1.0)
+	if not electric.is_empty():
+		var limit: float=absf(t.drive)*0.72 if t.reverse else t.axleLimit
+		x_f=clampf(x_f,-limit,limit)
+		x_r=clampf(x_r,-limit,limit)
+	var regen_share := 0.0
+	if brk>0.0005:
+		var room := maxf(0.0,0.62*(peak_f+peak_r)-maxf(0.0,t.coast*sgn))
+		var bb := -minf(brk,room)
+		var hold_f := 1.0/(1.0+maxf(0.0,absf(kap_f)-0.14)*11.0)
+		var hold_r := 1.0/(1.0+maxf(0.0,absf(kap_r)-0.14)*11.0)
+		if not electric.is_empty(): regen_share=minf(t.regen/brk,1.0)*(-bb)*(t.brakeBias*hold_f+(1.0-t.brakeBias)*hold_r)
+		x_f+=sgn*bb*t.brakeBias*hold_f
+		x_r+=sgn*bb*(1.0-t.brakeBias)*hold_r
+	var af0: float=sgn*steer-atan((s.v_lat+s.omega*lf)/vden)
+	var ar0: float=-atan((s.v_lat-s.omega*lr)/vden)
+	af_rel+=(af0-af_rel)*minf(1.0,sd/clampf(t.relaxF/vden,0.015,0.25))
+	ar_rel+=(ar0-ar_rel)*minf(1.0,sd/clampf(t.relaxR/vden,0.015,0.25))
+	front_force=patch_force(peak_f,t.kf,t.sf,af_rel,kap_f,t.kapP)
+	rear_force=patch_force(peak_r,t.kr,t.sr,ar_rel,kap_r,t.kapP)
+	var fxf: float=front_force.x
+	var fyf: float=front_force.y
+	var fxr: float=rear_force.x
+	var fyr: float=rear_force.y
+	kap_f=clampf(kap_f+(x_f-fxf)/(peak_f*0.12)*sd,-1.0,1.6)
+	kap_r=clampf(kap_r+(x_r-fxr)/(peak_r*0.12)*(1.0-t.lock)*sd,-1.0,1.6)
+	if t.lock>0.0:
+		var rate: float=22.0*t.lock*sd
+		kap_r+=clampf(-0.3*sgn-kap_r,-rate,rate)
+	var acceleration: float=fxf+fxr-t.coast
+	var speed_before: float=s.v_long
+	s.v_long+=acceleration*sd
+	s.v_lat+=(fyf+fyr)*sd
+	if brk>0.0005 and not t.reverse and s.v_long<0.0: s.v_long=0.0
+	if not electric.is_empty(): Thermal.step_electric(electric,powertrain.mass,t.drive,regen_share,fxf,fxr,speed_before,s.v_long,sd)
+	var on_brakes := clampf(-acceleration/9.0,0.0,1.0)
+	var moment: float=(lf*fyf-lr*fyr)/(0.36*phys.wb*phys.wb)-t.yawDamp*s.omega
+	var want_slide := maxf(drift_state,clampf((kap_r-0.22)/0.25,0.0,1.0))
+	var car_authority := clampf((1.0-phys.drift)*2.2,0.3,1.0)
+	var authority := maxf(car_authority,0.8*on_brakes)*(1.0-clampf(want_slide,0.0,1.0))
+	if authority>0.01:
+		var omega_cap: float=0.85*t.mu*G/maxf(8.0,absf(s.v_long))
+		var asked := clampf(s.v_long*steer/phys.wb,-omega_cap,omega_cap)
+		var side := signf(s.omega) if asked==0.0 else signf(asked)
+		var over := maxf(0.0,(s.omega-asked)*side)
+		moment-=minf(over*26.0,9.0)*authority*side
+	s.omega+=moment*sd
+	s.v_long=clampf(s.v_long,-12.0,150.0)
+	s.v_lat=clampf(s.v_lat,-40.0,40.0)
+	s.omega=clampf(s.omega,-4.5,4.5)
+	if electric.is_empty() and t.reverse and s.v_long> -0.2: s.v_long=maxf(s.v_long-2.2*sd,-9.0)
+	a_long=acceleration
+	last_lat_accel=(fyf+fyr)/G
+	slip_rear=ar_rel
+	drifting=clampf(maxf((absf(ar_rel)-0.11)/0.28,(absf(kap_r)/t.kapP-1.0)/4.0),0.0,1.0)
+
+func is_finite_state() -> bool:
+	return pos.is_finite() and is_finite(vx) and is_finite(vz) and is_finite(yaw) and is_finite(omega) and is_finite(kap_f) and is_finite(kap_r)
+
+func snapshot() -> Dictionary:
+	return {"id":spec.get("id",""),"name":driver_name,"num":num,"nid":nid,"is_player":is_player,"position":position,"pos":pos,"yaw":yaw,
+		"vx":vx,"vz":vz,"omega":omega,"speed":speed,"speed_kmh":speed_kmh,"forward_speed":forward_speed,"steer":steer,"throttle":throttle,"brake":brake,
+		"rpm":rpm,"rev_frac":rev_frac,"gear":gear,"manual":manual,"slip":slip,"drifting":drifting,"off_track":off_track,"impact":impact,
+		"lap":lap,"laps_done":laps_done,"best_lap":best_lap,"valid_best":valid_best,"validBest":valid_best,"lap_times":lap_times.duplicate(),"lap_invalid":lap_invalid,"finished":finished,"finish_time":finish_time,
+		"progress":progress,"drag_distance_m":drag_distance_m,"drag_time_ms":drag_time_ms,"drag_penalty_ms":drag_penalty_ms,"drag_trap_speed_kmh":drag_trap_speed_kmh,"false_start":false_start,
+		"thermal":thermal.duplicate(true),"tyre_temp":tyre_temp.duplicate(),"tyre_wear":tyre_wear.duplicate(),"contact":contact.duplicate(),"electric":electric.duplicate(true),"wing_angle":wing_angle}

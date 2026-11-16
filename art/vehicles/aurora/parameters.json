@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "asset": "aurora",
+  "dimensions": {
+    "length": 4.115,
+    "width": 1.79,
+    "roof_height": 1.452,
+    "wheelbase": 2.5,
+    "track": 1.545,
+    "wheel_radius": 0.33,
+    "wheel_width": 0.258,
+    "panel_gap": 0.0035,
+    "panel_thickness": 0.0024,
+    "steer_limit_deg": 49,
+    "suspension_jounce": 0.065,
+    "suspension_rebound": 0.055
+  }
+}

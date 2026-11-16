@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Перенос сохранения — APEX Grand Prix</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 28px; background: #0c131e; color: #f0f1f3; font: 18px/1.55 system-ui, sans-serif; }
+    main { width: min(760px, 100%); }
+    .brand { color: #f4dab0; font-size: 14px; letter-spacing: .16em; }
+    h1 { margin: 12px 0 18px; font-size: clamp(30px, 5vw, 46px); line-height: 1.14; }
+    p { color: #adb6c3; }
+    section { margin: 26px 0; padding: 22px; border: 1px solid #39424e; border-radius: 12px; background: #141c27; }
+    .origin { color: #f0f1f3; overflow-wrap: anywhere; }
+    #status { margin-bottom: 0; }
+    button { min-height: 52px; border: 1px solid #f4dab0; border-radius: 7px; padding: 12px 22px; font: inherit; cursor: pointer; background: #f4dab0; color: #111821; font-weight: 650; }
+    button:disabled { opacity: .45; cursor: default; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+    .secondary { margin-left: 10px; background: transparent; color: #f4dab0; }
+    small { display: block; margin-top: 24px; color: #adb6c3; }
+    a { color: #f4dab0; }
+    @media (max-width: 560px) { button { width: 100%; } .secondary { margin: 12px 0 0; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">APEX GRAND PRIX</div>
+    <h1>Продолжи карьеру в приложении</h1>
+    <p>Скачай сохранение из браузерной игры. Затем в приложении открой «Настройки → Импорт / экспорт сохранения» и выбери этот JSON-файл.</p>
+    <section aria-label="Текущее сохранение">
+      <div>Адрес игры: <span class="origin" id="origin"></span></div>
+      <p id="status" role="status" aria-live="polite">Проверяем сохранение…</p>
+    </section>
+    <button id="download" type="button" disabled>Скачать JSON сохранения</button>
+    <button id="refresh" class="secondary" type="button">Проверить снова</button>
+    <small>Открой эту страницу в том же браузере и по тому же адресу, где играл: сохранения для <b>127.0.0.1</b> и <b>localhost</b> хранятся отдельно. Исходная карьера остаётся в браузере.</small>
+    <p><a href="/">Вернуться в браузерную игру</a></p>
+  </main>
+  <script>
+    'use strict';
+    const downloadButton = document.getElementById('download');
+    const status = document.getElementById('status');
+    document.getElementById('origin').textContent = location.origin;
+
+    function readSave() {
+      if (!/^https?:$/.test(location.protocol)) throw new Error('Открой страницу по адресу игры, например http://127.0.0.1:8123/save-transfer.html.');
+      const career = JSON.parse(localStorage.getItem('apex-gp-career-v1') || 'null');
+      if (!career || career.version !== 10 || !Array.isArray(career.ownedCars) || !Number.isFinite(career.credits)) {
+        throw new Error('На этом адресе нет сохранённой карьеры. Открой страницу в том браузере и по тому адресу, где играл.');
+      }
+      const settings = JSON.parse(localStorage.getItem('apex-gp-settings') || '{}');
+      const practice = JSON.parse(localStorage.getItem('apex-grand-prix.practice.v1') || '{"version":1,"records":[]}');
+      return {format: 'apex-save', version: 1, career, settings, practice};
+    }
+
+    function refresh() {
+      try {
+        const save = readSave();
+        const credits = Math.floor(save.career.credits).toLocaleString('ru-RU');
+        status.textContent = `Карьера найдена: ${credits} CR · машин в гараже: ${save.career.ownedCars.length}. Можно скачать копию.`;
+        downloadButton.disabled = false;
+      } catch (error) {
+        status.textContent = error instanceof SyntaxError ? 'Сохранение на этом адресе повреждено. Открой игру и проверь, загружается ли карьера.' : error.message;
+        downloadButton.disabled = true;
+      }
+    }
+
+    downloadButton.addEventListener('click', () => {
+      try {
+        const save = readSave();
+        const blob = new Blob([JSON.stringify(save, null, 2)], {type: 'application/json;charset=utf-8'});
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `APEX-browser-save-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        status.textContent = 'JSON готов к загрузке. Импортируй его в приложении APEX Grand Prix.';
+      } catch (error) {
+        status.textContent = 'Не удалось скачать сохранение: ' + error.message;
+      }
+    });
+    document.getElementById('refresh').addEventListener('click', refresh);
+    refresh();
+  </script>
+</body>
+</html>

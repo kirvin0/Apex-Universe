@@ -1,0 +1,126 @@
+class_name NativeTrack
+extends RefCounted
+
+# Sampled TrackData from the original game. All distances are metres; coordinates
+# keep Three's +Z nose convention rather than silently flipping the simulation.
+var id := "custom"
+var name := "Трасса"
+var mode := "circuit"
+var theme := "park"
+var kerb_width := 1.6
+var n := 0
+var ds := 1.0
+var length := 0.0
+var half_width := 7.4
+var apron := 12.6
+var gates := 10
+var drag_start_s := 0.0
+var px := PackedFloat64Array()
+var py := PackedFloat64Array()
+var pz := PackedFloat64Array()
+var tx := PackedFloat64Array()
+var tz := PackedFloat64Array()
+var rx := PackedFloat64Array()
+var rz := PackedFloat64Array()
+var curv := PackedFloat64Array()
+var radius := PackedFloat64Array()
+var line_offset := PackedFloat64Array()
+var line_curv := PackedFloat64Array()
+var speed_limit := PackedFloat64Array()
+
+func _init(raw: Dictionary = {}) -> void:
+	id = str(raw.get("id",id))
+	name = str(raw.get("name",name))
+	mode = str(raw.get("mode",mode))
+	theme = str(raw.get("theme",theme))
+	kerb_width = maxf(0.0,float(raw.get("kerbWidth",kerb_width)))
+	ds = maxf(0.01,float(raw.get("ds",ds)))
+	half_width = maxf(0.5,float(raw.get("halfWidth",half_width)))
+	apron = maxf(half_width+0.1,float(raw.get("apron",apron)))
+	gates = maxi(2,int(raw.get("gates",gates)))
+	drag_start_s = maxf(0.0,float(raw.get("dragStartS",0.0)))
+	px = PackedFloat64Array(raw.get("px",[]))
+	py = PackedFloat64Array(raw.get("py",[]))
+	pz = PackedFloat64Array(raw.get("pz",[]))
+	n = mini(px.size(),pz.size())
+	length = n*ds
+	for key in ["tx","tz","rx","rz","curv","radius"]:
+		set(key,PackedFloat64Array(raw.get(key,[])))
+	line_offset = PackedFloat64Array(raw.get("lineOffset",[]))
+	line_curv = PackedFloat64Array(raw.get("lineCurv",[]))
+	speed_limit = PackedFloat64Array(raw.get("speedLimit",[]))
+	# JSON encodes infinite straight radii as null. Radius is derived from the
+	# finite curvature rather than relying on a platform's null-to-float coercion.
+	if n<4:
+		push_error("NativeTrack requires at least four exported centreline samples")
+		return
+	for key in ["py","tx","tz","rx","rz","curv","radius","line_offset","line_curv","speed_limit"]:
+		var values: PackedFloat64Array = get(key)
+		var original_size := values.size()
+		values.resize(n)
+		for i in range(n):
+			if i>=original_size or not is_finite(values[i]):
+				values[i] = 72.0 if key=="speed_limit" else 0.0
+		set(key,values)
+	for i in range(n):
+		if absf(tx[i])+absf(tz[i])<0.0001:
+			var before := posmod(i-4,n)
+			var after := (i+4)%n
+			var tangent := Vector2(px[after]-px[before],pz[after]-pz[before]).normalized()
+			tx[i]=tangent.x
+			tz[i]=tangent.y
+		rx[i]=-tz[i]
+		rz[i]=tx[i]
+		radius[i]=1.0/absf(curv[i]) if absf(curv[i])>0.00001 else INF
+
+func idx(s: float) -> int:
+	return posmod(int(floor(s/ds+0.5)),n) if n else 0
+
+func at(s: float) -> Dictionary:
+	if n<4:
+		return {"x":0.0,"y":0.0,"z":0.0,"tx":0.0,"tz":1.0,"rx":-1.0,"rz":0.0,"speed":0.0,"radius":INF,"index":0}
+	var f := fposmod(s/ds,n)
+	var i := int(floor(f))%n
+	var j := (i+1)%n
+	var u: float = f-floor(f)
+	return {"x":lerpf(px[i],px[j],u),"y":lerpf(py[i],py[j],u),"z":lerpf(pz[i],pz[j],u),
+		"tx":lerpf(tx[i],tx[j],u),"tz":lerpf(tz[i],tz[j],u),"rx":lerpf(rx[i],rx[j],u),"rz":lerpf(rz[i],rz[j],u),
+		"speed":lerpf(speed_limit[i],speed_limit[j],u),"radius":minf(radius[i],radius[j]),"index":i}
+
+func line_at(s: float) -> Dictionary:
+	var frame := at(s)
+	frame.x += frame.rx*line_offset[frame.index]
+	frame.z += frame.rz*line_offset[frame.index]
+	return frame
+
+func nearest(x: float,z: float,hint: int = -1) -> int:
+	var best_i := maxi(0,hint)
+	var best_d := INF
+	var scan := range(n) if hint<0 else range(-40,41)
+	for k in scan:
+		var i: int = k if hint<0 else posmod(hint+k,n)
+		var distance_squared := (px[i]-x)*(px[i]-x)+(pz[i]-z)*(pz[i]-z)
+		if distance_squared<best_d:
+			best_d=distance_squared
+			best_i=i
+	return best_i
+
+func project(x: float,z: float,hint: int = -1) -> Dictionary:
+	if n<4:
+		return {"index":0,"s":0.0,"lateral":0.0,"y":0.0,"radius":INF,"curv":0.0,"speedLimit":0.0}
+	var i := nearest(x,z,hint)
+	var dx := x-px[i]
+	var dz := z-pz[i]
+	var lateral := dx*rx[i]+dz*rz[i]
+	var along := dx*tx[i]+dz*tz[i]
+	var back := along<0.0
+	var i0 := posmod(i-1,n) if back else i
+	var fraction := clampf((along+(ds if back else 0.0))/ds,0.0,1.0)
+	return {"index":i,"s":fposmod(i*ds+along,length),"lateral":lateral,
+		"y":lerpf(py[i0],py[(i0+1)%n],fraction),"radius":radius[i],"curv":curv[i],"speedLimit":speed_limit[i]}
+
+func height_at(s: float) -> float:
+	return at(s).y
+
+static func tangent_to_yaw(tangent_x: float,tangent_z: float) -> float:
+	return atan2(-tangent_x,tangent_z)

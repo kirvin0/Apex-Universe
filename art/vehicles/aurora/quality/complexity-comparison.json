@@ -1,0 +1,930 @@
+{
+  "before": {
+    "aurora.glb": {
+      "meshes": 1926,
+      "instances": 1926,
+      "unique_meshes": 1926,
+      "surfaces": 1926,
+      "triangles": 628150,
+      "vertices": 338658,
+      "vehicle_geometry": null,
+      "geometry_contract_count": 0,
+      "materials": 20,
+      "textures": 1,
+      "images": 1,
+      "bytes": 10603840,
+      "file_sha256": "f4c426f385420460f35840d42b50c8df9b9e36aaa9325bf2c54ecd3f5b0b8ce6",
+      "geometry_sha256": "bad95686212fbb4412de8a3c50781d0b669c2cd1c70a02f4e3f8d78b8a8cb61f",
+      "bounds": {
+        "min": [
+          -1.1049998998641968,
+          -0.0028999745845794678,
+          -2.140000104904175
+        ],
+        "max": [
+          1.1050000190734863,
+          1.5149999856948853,
+          2.131999969482422
+        ]
+      }
+    },
+    "aurora-player.glb": {
+      "meshes": 100,
+      "instances": 100,
+      "unique_meshes": 100,
+      "surfaces": 100,
+      "triangles": 330135,
+      "vertices": 188727,
+      "vehicle_geometry": null,
+      "geometry_contract_count": 0,
+      "materials": 20,
+      "textures": 1,
+      "images": 1,
+      "bytes": 7527840,
+      "file_sha256": "cf163d1179edcd5455569bc802774f81d6aa5e7dfe16e1a61003400e959843f4",
+      "geometry_sha256": "b2b594a8e957f7133ae00ee968b65b4384275cee1d9bf1865cde193037a6d95c",
+      "bounds": {
+        "min": [
+          -1.1049998998641968,
+          -0.0028999745845794678,
+          -2.1398903540102765
+        ],
+        "max": [
+          1.1050000190734863,
+          1.5149999856948853,
+          2.131999969482422
+        ]
+      }
+    },
+    "aurora-race.glb": {
+      "meshes": 54,
+      "instances": 54,
+      "unique_meshes": 54,
+      "surfaces": 54,
+      "triangles": 102594,
+      "vertices": 61861,
+      "vehicle_geometry": null,
+      "geometry_contract_count": 0,
+      "materials": 15,
+      "textures": 0,
+      "images": 0,
+      "bytes": 2583340,
+      "file_sha256": "b11435bf9de2df973f9043e293abd85438ddc0a1fd83aeffee4685e570f66564",
+      "geometry_sha256": "6979aa506715d65b105101ac5a979aab22d05f03161563851b45421975548c06",
+      "bounds": {
+        "min": [
+          -1.1049998998641968,
+          -0.0031880736351013184,
+          -2.139854743494652
+        ],
+        "max": [
+          1.1050000190734863,
+          1.5146700143814087,
+          2.131999969482422
+        ]
+      }
+    }
+  },
+  "after": {
+    "aurora.glb": {
+      "meshes": 1542,
+      "instances": 1542,
+      "unique_meshes": 1542,
+      "surfaces": 1542,
+      "triangles": 369412,
+      "vertices": 323275,
+      "vehicle_geometry": {
+        "schema_version": 1,
+        "length": 4.115,
+        "width": 1.79,
+        "roof_height": 1.452,
+        "wheelbase": 2.5,
+        "track": 1.545,
+        "wheel_radius": 0.33,
+        "wheel_width": 0.258,
+        "panel_gap": 0.0035,
+        "panel_thickness": 0.0024,
+        "steer_limit_deg": 49,
+        "suspension_jounce": 0.065,
+        "suspension_rebound": 0.055,
+        "wheel_center_y": 0.33,
+        "axles_z": [
+          1.25,
+          -1.25
+        ],
+        "corners": {
+          "fl": {
+            "hub": [
+              0.7725,
+              0.33,
+              1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              0.59,
+              0.9,
+              1.235
+            ],
+            "strut_bottom": [
+              0.7725,
+              0.34,
+              1.25
+            ],
+            "arm_front_mount": [
+              0.27,
+              0.24,
+              1.43
+            ],
+            "arm_rear_mount": [
+              0.27,
+              0.24,
+              1.07
+            ],
+            "ball_joint": [
+              0.7725,
+              0.28,
+              1.25
+            ],
+            "rack_joint": [
+              0.36,
+              0.35,
+              1.15
+            ]
+          },
+          "fr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              -0.59,
+              0.9,
+              1.235
+            ],
+            "strut_bottom": [
+              -0.7725,
+              0.34,
+              1.25
+            ],
+            "arm_front_mount": [
+              -0.27,
+              0.24,
+              1.43
+            ],
+            "arm_rear_mount": [
+              -0.27,
+              0.24,
+              1.07
+            ],
+            "ball_joint": [
+              -0.7725,
+              0.28,
+              1.25
+            ],
+            "rack_joint": [
+              -0.36,
+              0.35,
+              1.15
+            ]
+          },
+          "rl": {
+            "hub": [
+              0.7725,
+              0.33,
+              -1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              0.59,
+              0.9,
+              -1.265
+            ],
+            "strut_bottom": [
+              0.7725,
+              0.34,
+              -1.25
+            ],
+            "arm_front_mount": [
+              0.27,
+              0.24,
+              -1.07
+            ],
+            "arm_rear_mount": [
+              0.27,
+              0.24,
+              -1.43
+            ],
+            "ball_joint": [
+              0.7725,
+              0.28,
+              -1.25
+            ],
+            "rack_joint": [
+              0.36,
+              0.35,
+              -1.35
+            ]
+          },
+          "rr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              -1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              -0.59,
+              0.9,
+              -1.265
+            ],
+            "strut_bottom": [
+              -0.7725,
+              0.34,
+              -1.25
+            ],
+            "arm_front_mount": [
+              -0.27,
+              0.24,
+              -1.07
+            ],
+            "arm_rear_mount": [
+              -0.27,
+              0.24,
+              -1.43
+            ],
+            "ball_joint": [
+              -0.7725,
+              0.28,
+              -1.25
+            ],
+            "rack_joint": [
+              -0.36,
+              0.35,
+              -1.35
+            ]
+          }
+        },
+        "contacts": {
+          "door_gap": {
+            "type": "clearance",
+            "metres": 0.0035,
+            "tolerance": 0.00025
+          },
+          "window_seals": {
+            "type": "shared_boundary",
+            "tolerance": 0.0001
+          },
+          "wheel_mounts": {
+            "type": "concentric",
+            "tolerance": 0.0001
+          }
+        },
+        "motion_model": "construction envelope; existing native dynamics remains authoritative",
+        "steer_inner_limit_deg": 60,
+        "steering_hardpoints": {
+          "fl": {
+            "hub": [
+              0.7725,
+              0.33,
+              1.25
+            ],
+            "inner": [
+              0.36,
+              0.35,
+              1.15
+            ],
+            "outer": [
+              0.7575,
+              0.36,
+              1.15
+            ],
+            "length": 0.3976257662677306
+          },
+          "fr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              1.25
+            ],
+            "inner": [
+              -0.36,
+              0.35,
+              1.15
+            ],
+            "outer": [
+              -0.7575,
+              0.36,
+              1.15
+            ],
+            "length": 0.3976257662677306
+          }
+        },
+        "steering_kinematics": {
+          "model": "common translating rack, fixed tie rods, vertical simplified hub kingpins; rigid two-arm height-plane solve",
+          "center_limit_deg": 49,
+          "sampled_inner_max_deg": 59.216092270326634,
+          "rack_limit_m": 0.16,
+          "sampled_rack_max_m": 0.07469641598620017,
+          "force_model": "existing native bicycle/axle dynamics unchanged"
+        }
+      },
+      "geometry_contract_count": 1,
+      "materials": 20,
+      "textures": 6,
+      "images": 6,
+      "bytes": 12864640,
+      "file_sha256": "83285c2b1c42435d6d29cbeda34a24a22b4568f5ffc703242841e20ee16fe3cc",
+      "geometry_sha256": "d2e60ae300c88629326c9a95173c3e01cfb20db5d458860c683f4d945d02f96f",
+      "bounds": {
+        "min": [
+          -1.0799999237060547,
+          -0.0028999745845794678,
+          -2.194499969482422
+        ],
+        "max": [
+          1.0799999237060547,
+          1.5149999856948853,
+          2.194499969482422
+        ]
+      }
+    },
+    "aurora-player.glb": {
+      "meshes": 145,
+      "instances": 145,
+      "unique_meshes": 145,
+      "surfaces": 145,
+      "triangles": 278876,
+      "vertices": 216948,
+      "vehicle_geometry": {
+        "schema_version": 1,
+        "length": 4.115,
+        "width": 1.79,
+        "roof_height": 1.452,
+        "wheelbase": 2.5,
+        "track": 1.545,
+        "wheel_radius": 0.33,
+        "wheel_width": 0.258,
+        "panel_gap": 0.0035,
+        "panel_thickness": 0.0024,
+        "steer_limit_deg": 49,
+        "suspension_jounce": 0.065,
+        "suspension_rebound": 0.055,
+        "wheel_center_y": 0.33,
+        "axles_z": [
+          1.25,
+          -1.25
+        ],
+        "corners": {
+          "fl": {
+            "hub": [
+              0.7725,
+              0.33,
+              1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              0.59,
+              0.9,
+              1.235
+            ],
+            "strut_bottom": [
+              0.7725,
+              0.34,
+              1.25
+            ],
+            "arm_front_mount": [
+              0.27,
+              0.24,
+              1.43
+            ],
+            "arm_rear_mount": [
+              0.27,
+              0.24,
+              1.07
+            ],
+            "ball_joint": [
+              0.7725,
+              0.28,
+              1.25
+            ],
+            "rack_joint": [
+              0.36,
+              0.35,
+              1.15
+            ]
+          },
+          "fr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              -0.59,
+              0.9,
+              1.235
+            ],
+            "strut_bottom": [
+              -0.7725,
+              0.34,
+              1.25
+            ],
+            "arm_front_mount": [
+              -0.27,
+              0.24,
+              1.43
+            ],
+            "arm_rear_mount": [
+              -0.27,
+              0.24,
+              1.07
+            ],
+            "ball_joint": [
+              -0.7725,
+              0.28,
+              1.25
+            ],
+            "rack_joint": [
+              -0.36,
+              0.35,
+              1.15
+            ]
+          },
+          "rl": {
+            "hub": [
+              0.7725,
+              0.33,
+              -1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              0.59,
+              0.9,
+              -1.265
+            ],
+            "strut_bottom": [
+              0.7725,
+              0.34,
+              -1.25
+            ],
+            "arm_front_mount": [
+              0.27,
+              0.24,
+              -1.07
+            ],
+            "arm_rear_mount": [
+              0.27,
+              0.24,
+              -1.43
+            ],
+            "ball_joint": [
+              0.7725,
+              0.28,
+              -1.25
+            ],
+            "rack_joint": [
+              0.36,
+              0.35,
+              -1.35
+            ]
+          },
+          "rr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              -1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              -0.59,
+              0.9,
+              -1.265
+            ],
+            "strut_bottom": [
+              -0.7725,
+              0.34,
+              -1.25
+            ],
+            "arm_front_mount": [
+              -0.27,
+              0.24,
+              -1.07
+            ],
+            "arm_rear_mount": [
+              -0.27,
+              0.24,
+              -1.43
+            ],
+            "ball_joint": [
+              -0.7725,
+              0.28,
+              -1.25
+            ],
+            "rack_joint": [
+              -0.36,
+              0.35,
+              -1.35
+            ]
+          }
+        },
+        "contacts": {
+          "door_gap": {
+            "type": "clearance",
+            "metres": 0.0035,
+            "tolerance": 0.00025
+          },
+          "window_seals": {
+            "type": "shared_boundary",
+            "tolerance": 0.0001
+          },
+          "wheel_mounts": {
+            "type": "concentric",
+            "tolerance": 0.0001
+          }
+        },
+        "motion_model": "construction envelope; existing native dynamics remains authoritative",
+        "steer_inner_limit_deg": 60,
+        "steering_hardpoints": {
+          "fl": {
+            "hub": [
+              0.7725,
+              0.33,
+              1.25
+            ],
+            "inner": [
+              0.36,
+              0.35,
+              1.15
+            ],
+            "outer": [
+              0.7575,
+              0.36,
+              1.15
+            ],
+            "length": 0.3976257662677306
+          },
+          "fr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              1.25
+            ],
+            "inner": [
+              -0.36,
+              0.35,
+              1.15
+            ],
+            "outer": [
+              -0.7575,
+              0.36,
+              1.15
+            ],
+            "length": 0.3976257662677306
+          }
+        },
+        "steering_kinematics": {
+          "model": "common translating rack, fixed tie rods, vertical simplified hub kingpins; rigid two-arm height-plane solve",
+          "center_limit_deg": 49,
+          "sampled_inner_max_deg": 59.216092270326634,
+          "rack_limit_m": 0.16,
+          "sampled_rack_max_m": 0.07469641598620017,
+          "force_model": "existing native bicycle/axle dynamics unchanged"
+        }
+      },
+      "geometry_contract_count": 1,
+      "materials": 20,
+      "textures": 6,
+      "images": 6,
+      "bytes": 12146288,
+      "file_sha256": "b489dd9a12bb13f459282ce10112c310191a193af014e35ee01f4f6432014333",
+      "geometry_sha256": "a3fdec8c5a34c039c9e8e769c4dd160f97fa86da8823688c475bdd67efdaf467",
+      "bounds": {
+        "min": [
+          -1.0799999237060547,
+          -0.0028999745845794678,
+          -2.194499969482422
+        ],
+        "max": [
+          1.0799999237060547,
+          1.5149999856948853,
+          2.194499969482422
+        ]
+      }
+    },
+    "aurora-race.glb": {
+      "meshes": 103,
+      "instances": 103,
+      "unique_meshes": 103,
+      "surfaces": 103,
+      "triangles": 171528,
+      "vertices": 133046,
+      "vehicle_geometry": {
+        "schema_version": 1,
+        "length": 4.115,
+        "width": 1.79,
+        "roof_height": 1.452,
+        "wheelbase": 2.5,
+        "track": 1.545,
+        "wheel_radius": 0.33,
+        "wheel_width": 0.258,
+        "panel_gap": 0.0035,
+        "panel_thickness": 0.0024,
+        "steer_limit_deg": 49,
+        "suspension_jounce": 0.065,
+        "suspension_rebound": 0.055,
+        "wheel_center_y": 0.33,
+        "axles_z": [
+          1.25,
+          -1.25
+        ],
+        "corners": {
+          "fl": {
+            "hub": [
+              0.7725,
+              0.33,
+              1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              0.59,
+              0.9,
+              1.235
+            ],
+            "strut_bottom": [
+              0.7725,
+              0.34,
+              1.25
+            ],
+            "arm_front_mount": [
+              0.27,
+              0.24,
+              1.43
+            ],
+            "arm_rear_mount": [
+              0.27,
+              0.24,
+              1.07
+            ],
+            "ball_joint": [
+              0.7725,
+              0.28,
+              1.25
+            ],
+            "rack_joint": [
+              0.36,
+              0.35,
+              1.15
+            ]
+          },
+          "fr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              -0.59,
+              0.9,
+              1.235
+            ],
+            "strut_bottom": [
+              -0.7725,
+              0.34,
+              1.25
+            ],
+            "arm_front_mount": [
+              -0.27,
+              0.24,
+              1.43
+            ],
+            "arm_rear_mount": [
+              -0.27,
+              0.24,
+              1.07
+            ],
+            "ball_joint": [
+              -0.7725,
+              0.28,
+              1.25
+            ],
+            "rack_joint": [
+              -0.36,
+              0.35,
+              1.15
+            ]
+          },
+          "rl": {
+            "hub": [
+              0.7725,
+              0.33,
+              -1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              0.59,
+              0.9,
+              -1.265
+            ],
+            "strut_bottom": [
+              0.7725,
+              0.34,
+              -1.25
+            ],
+            "arm_front_mount": [
+              0.27,
+              0.24,
+              -1.07
+            ],
+            "arm_rear_mount": [
+              0.27,
+              0.24,
+              -1.43
+            ],
+            "ball_joint": [
+              0.7725,
+              0.28,
+              -1.25
+            ],
+            "rack_joint": [
+              0.36,
+              0.35,
+              -1.35
+            ]
+          },
+          "rr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              -1.25
+            ],
+            "brake_axis": [
+              1,
+              0,
+              0
+            ],
+            "strut_top": [
+              -0.59,
+              0.9,
+              -1.265
+            ],
+            "strut_bottom": [
+              -0.7725,
+              0.34,
+              -1.25
+            ],
+            "arm_front_mount": [
+              -0.27,
+              0.24,
+              -1.07
+            ],
+            "arm_rear_mount": [
+              -0.27,
+              0.24,
+              -1.43
+            ],
+            "ball_joint": [
+              -0.7725,
+              0.28,
+              -1.25
+            ],
+            "rack_joint": [
+              -0.36,
+              0.35,
+              -1.35
+            ]
+          }
+        },
+        "contacts": {
+          "door_gap": {
+            "type": "clearance",
+            "metres": 0.0035,
+            "tolerance": 0.00025
+          },
+          "window_seals": {
+            "type": "shared_boundary",
+            "tolerance": 0.0001
+          },
+          "wheel_mounts": {
+            "type": "concentric",
+            "tolerance": 0.0001
+          }
+        },
+        "motion_model": "construction envelope; existing native dynamics remains authoritative",
+        "steer_inner_limit_deg": 60,
+        "steering_hardpoints": {
+          "fl": {
+            "hub": [
+              0.7725,
+              0.33,
+              1.25
+            ],
+            "inner": [
+              0.36,
+              0.35,
+              1.15
+            ],
+            "outer": [
+              0.7575,
+              0.36,
+              1.15
+            ],
+            "length": 0.3976257662677306
+          },
+          "fr": {
+            "hub": [
+              -0.7725,
+              0.33,
+              1.25
+            ],
+            "inner": [
+              -0.36,
+              0.35,
+              1.15
+            ],
+            "outer": [
+              -0.7575,
+              0.36,
+              1.15
+            ],
+            "length": 0.3976257662677306
+          }
+        },
+        "steering_kinematics": {
+          "model": "common translating rack, fixed tie rods, vertical simplified hub kingpins; rigid two-arm height-plane solve",
+          "center_limit_deg": 49,
+          "sampled_inner_max_deg": 59.216092270326634,
+          "rack_limit_m": 0.16,
+          "sampled_rack_max_m": 0.07469641598620017,
+          "force_model": "existing native bicycle/axle dynamics unchanged"
+        }
+      },
+      "geometry_contract_count": 1,
+      "materials": 15,
+      "textures": 2,
+      "images": 2,
+      "bytes": 7624160,
+      "file_sha256": "ce5ca2b606f23ce8ca1a57e466162fc161ba595cc80221a8486fbecd8762a1ed",
+      "geometry_sha256": "55d36eb841624452f890ee09325f4c6a5f59364bbdcc2c7323c74d25c57590b2",
+      "bounds": {
+        "min": [
+          -1.0799999237060547,
+          -0.002748936414718628,
+          -2.194499969482422
+        ],
+        "max": [
+          1.0799999237060547,
+          1.5149999856948853,
+          2.194499969482422
+        ]
+      }
+    }
+  }
+}

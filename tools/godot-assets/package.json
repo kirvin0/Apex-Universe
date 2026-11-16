@@ -1,0 +1,7 @@
+{
+  "name": "apex-native-assets",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs", "export": "node export.mjs", "build": "node build.mjs", "validate": "node validate.mjs" },
+  "dependencies": { "@napi-rs/canvas": "0.1.80", "three": "0.160.0" }
+}

@@ -1,0 +1,117 @@
+extends RefCounted
+
+const WHITE = Color("f0f1f3")
+const MUTED = Color("a9b0ba")
+const GOLD = Color("f4dab0")
+const PANEL = Color("141c27")
+const LINE = Color("39424e")
+static var font_cache: Dictionary = {}
+
+class LockIcon extends Control:
+	func _draw() -> void:
+		var color := Color("8b939f")
+		draw_arc(Vector2(10,9),5,PI,TAU,16,color,2,true)
+		draw_rect(Rect2(3,9,14,12),color)
+		draw_circle(Vector2(10,14),1.4,Color("17212e"))
+		draw_line(Vector2(10,14),Vector2(10,18),Color("17212e"),2)
+
+static func font(weight: int = 500) -> Font:
+	if not font_cache.has(weight):
+		var variation := FontVariation.new()
+		variation.base_font = load("res://assets/fonts/Inter.ttf")
+		variation.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"):float(weight)}
+		font_cache[weight] = variation
+	return font_cache[weight]
+
+static func theme() -> Theme:
+	var result := Theme.new()
+	result.default_font = font(500)
+	result.default_font_size = 22
+	result.set_color("font_color", "Label", WHITE)
+	result.set_color("font_color", "Button", WHITE)
+	result.set_color("font_hover_color", "Button", GOLD)
+	result.set_color("font_pressed_color", "Button", GOLD)
+	result.set_stylebox("normal", "Button", box(Color(0,0,0,0), LINE, 7))
+	result.set_stylebox("hover", "Button", box(Color("29323c"), GOLD, 7))
+	result.set_stylebox("pressed", "Button", box(Color("303742"), GOLD, 7))
+	result.set_stylebox("focus", "Button", box(Color(0,0,0,0), GOLD, 7, 2))
+	result.set_stylebox("disabled", "Button", box(Color("151b22"), Color("2a323d"), 7))
+	result.set_color("font_disabled_color", "Button", Color("747d88"))
+	result.set_stylebox("panel", "PanelContainer", box(PANEL, LINE, 10))
+	result.set_stylebox("panel", "PopupPanel", box(PANEL, LINE, 10))
+	result.set_stylebox("normal", "LineEdit", box(Color("101722"), LINE, 5))
+	result.set_color("font_color", "LineEdit", WHITE)
+	result.set_color("font_color", "OptionButton", WHITE)
+	result.set_stylebox("normal", "OptionButton", box(Color("17212e"), LINE, 5))
+	result.set_stylebox("background", "ProgressBar", box(Color("2c3440"), Color(0,0,0,0), 3))
+	result.set_stylebox("fill", "ProgressBar", box(GOLD, Color(0,0,0,0), 3))
+	return result
+
+static func box(color: Color, border: Color = Color(0,0,0,0), radius: int = 0, width: int = 1) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.border_color = border
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = 18
+	style.content_margin_right = 18
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	return style
+
+static func label(text: String, font_size: int = 22, color: Color = WHITE) -> Label:
+	var item := Label.new()
+	item.text = text
+	item.add_theme_font_size_override("font_size", font_size)
+	item.add_theme_font_override("font",font(750 if font_size>=30 else 500))
+	item.add_theme_color_override("font_color", color)
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return item
+
+static func button(text: String, callback: Callable, primary: bool = false) -> Button:
+	var item := Button.new()
+	item.text = text
+	item.add_theme_font_override("font",font(650))
+	item.custom_minimum_size.y = 56
+	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	if primary:
+		item.add_theme_stylebox_override("normal", box(GOLD, GOLD, 6))
+		item.add_theme_stylebox_override("hover", box(Color("ffe7c4"), Color("ffe7c4"), 6))
+		item.add_theme_stylebox_override("pressed", box(Color("d6b78a"), Color("d6b78a"), 6))
+		for state in ["font_color", "font_hover_color", "font_pressed_color"]:
+			item.add_theme_color_override(state, Color("111821"))
+	item.pressed.connect(callback)
+	return item
+
+static func place(node: Control, parent: Node, rect: Rect2) -> Control:
+	parent.add_child(node)
+	node.position = rect.position
+	node.size = rect.size
+	return node
+
+static func column(parent: Node, separation: int = 16) -> VBoxContainer:
+	var item := VBoxContainer.new()
+	item.add_theme_constant_override("separation", separation)
+	parent.add_child(item)
+	return item
+
+static func row(parent: Node, separation: int = 14) -> HBoxContainer:
+	var item := HBoxContainer.new()
+	item.add_theme_constant_override("separation", separation)
+	parent.add_child(item)
+	return item
+
+static func format_time(milliseconds: float) -> String:
+	if milliseconds <= 0 or not is_finite(milliseconds):
+		return "—"
+	var total := int(round(milliseconds))
+	return "%d:%02d.%03d" % [total / 60000, (total / 1000) % 60, total % 1000]
+
+static func money(amount: float) -> String:
+	var source := str(int(round(amount)))
+	var result := ""
+	for i in source.length():
+		if i > 0 and (source.length() - i) % 3 == 0:
+			result += " "
+		result += source[i]
+	return result + " CR"

@@ -1,0 +1,139 @@
+class_name NativeNetCodec
+extends RefCounted
+
+# Exact netrace.js wire order/scales, retained for browser/native interoperability.
+const WIDTH := 24
+const STATES := ["idle","countdown","racing","paused","finished"]
+const DISCRETE := [0,10,12,13,19,21,22,23]
+const PULSE := {"reset":1,"shift_up":2,"shift_down":4,"horn":8}
+
+static func seat_nid(connection_id: int) -> int:
+	return 1000+connection_id%900
+
+static func encode_car(car,id_value: int) -> Array:
+	var flags := (1 if car.started else 0)|(2 if car.finished else 0)|(4 if car.handbrake else 0)|(8 if car.over_rev else 0)|(16 if car.false_start else 0)
+	return [id_value,roundi(car.pos.x*100.0),roundi(car.pos.z*100.0),roundi(car.yaw*1000.0),roundi(car.vx*100.0),roundi(car.vz*100.0),
+		roundi(car.steer*1000.0),roundi(clampf(car.steer_input,-1.0,1.0)*1000.0),roundi(clampf(car.throttle,0.0,1.0)*1000.0),roundi(clampf(car.brake,0.0,1.0)*1000.0),
+		car.gear,roundi(clampf(car.rpm,0.0,1.0)*1000.0),car.laps_done,car.position,roundi(car.best_lap/100.0),roundi((0.0 if car.lap_times.is_empty() else car.lap_times[-1])/100.0),
+		roundi(car.lap_start*10.0),roundi(clampf(car.off_track,0.0,1.0)*100.0),roundi(clampf(car.drifting,0.0,1.0)*100.0),flags,
+		roundi(car.drag_distance_m*100.0),roundi(car.drag_time_ms),roundi(car.drag_trap_speed_kmh),roundi(car.finish_time)]
+
+static func valid_car(value) -> bool:
+	if not value is Array or value.size()!=WIDTH: return false
+	for field in value:
+		if not (field is float or field is int) or not is_finite(float(field)): return false
+	return absf(value[1])<100000000.0 and absf(value[2])<100000000.0
+
+static func apply_pose(car,value: Array) -> void:
+	car.pos.x=value[1]/100.0
+	car.pos.z=value[2]/100.0
+	car.yaw=value[3]/1000.0
+	car.vx=value[4]/100.0
+	car.vz=value[5]/100.0
+	car.refresh_frames()
+	car.surface=car.track.project(car.pos.x,car.pos.z,car.surface.index)
+	car.pos.y=car.surface.y
+	car.steer=value[6]/1000.0
+	car.steer_input=value[7]/1000.0
+	car.throttle=value[8]/1000.0
+	car.brake=value[9]/1000.0
+	car.gear=clampi(int(value[10]),1,int(car.powertrain.gears))
+	car.gear_sel=car.gear
+	car.rpm=value[11]/1000.0
+	var motor: Dictionary=car.powertrain
+	var wheel_speed: float=(motor.idle+car.rpm*(motor.redline-motor.idle))*TAU*motor.radius/(60.0*motor.ratios[car.gear-1]*motor.final)
+	car.driven_wheel_speed=maxf(car.speed,wheel_speed)
+	car.off_track=value[17]/100.0
+	car.drifting=value[18]/100.0
+	car.drift_state=value[18]/100.0
+	car.handbrake=(int(value[19])&4)!=0
+	car.over_rev=(int(value[19])&8)!=0
+
+static func apply_book(car,value: Array,track,mode: String) -> void:
+	var flags := int(value[19])
+	if car.finished and (flags&2)==0: return
+	car.laps_done=int(value[12])
+	car.lap=car.laps_done+1
+	car.position=int(value[13])
+	car.best_lap=value[14]*100.0
+	var last_ms: float=value[15]*100.0
+	var newest: float=0.0 if car.lap_times.is_empty() else car.lap_times[-1]
+	if last_ms>0.0 and absf(last_ms-newest)>5.0: car.lap_times.append(last_ms)
+	car.lap_start=value[16]/10.0
+	car.started=(flags&1)!=0
+	car.finished=(flags&2)!=0
+	car.false_start=(flags&16)!=0
+	car.drag_distance_m=value[20]/100.0
+	car.drag_time_ms=int(value[21])
+	car.drag_penalty_ms=1000 if car.false_start else 0
+	car.drag_trap_speed_kmh=value[22]
+	if mode=="drag":
+		car.finish_time=car.drag_time_ms
+		car.progress=car.drag_distance_m
+	else:
+		if car.finished: car.finish_time=int(value[23]) if value[23]>0 else roundi(car.lap_start*1000.0)
+		car.progress=car.laps_done*track.length+car.surface.s-(0.0 if car.started else track.length)
+
+static func reconcile(car,value: Array,dt: float) -> bool:
+	var hx: float=value[1]/100.0
+	var hz: float=value[2]/100.0
+	var dx: float=hx-car.pos.x
+	var dz: float=hz-car.pos.z
+	var error := sqrt(dx*dx+dz*dz)
+	if error>9.0:
+		car.place_at(hx,hz,value[3]/1000.0)
+		car.vx=value[4]/100.0
+		car.vz=value[5]/100.0
+		car.refresh_frames()
+		return true
+	if error>0.25:
+		var factor := 1.0-exp(-2.6*dt)
+		car.pos.x+=dx*factor
+		car.pos.z+=dz*factor
+	var delta_yaw := wrapf(value[3]/1000.0-car.yaw,-PI,PI)
+	if absf(delta_yaw)>0.012: car.yaw+=delta_yaw*(1.0-exp(-3.2*dt))
+	car.refresh_frames()
+	car.vx=lerpf(car.vx,value[4]/100.0,1.0-exp(-2.4*dt))
+	car.vz=lerpf(car.vz,value[5]/100.0,1.0-exp(-2.4*dt))
+	car.surface=car.track.project(car.pos.x,car.pos.z,car.surface.index)
+	car.pos.y=car.surface.y
+	return false
+
+class Feed:
+	extends RefCounted
+	var buffer: Array = []
+	func push(at: float,value: Array) -> void:
+		buffer.append({"at":at,"value":value.duplicate()})
+		while buffer.size()>2 and at-buffer[0].at>400.0: buffer.pop_front()
+		if buffer.size()>12: buffer.pop_front()
+	func sample(now: float,lag: float) -> Array:
+		if buffer.is_empty(): return []
+		var at := now-lag
+		var newest: Dictionary=buffer[-1]
+		if at>=newest.at:
+			var ahead := minf(120.0,at-newest.at)
+			var output: Array=newest.value.duplicate()
+			output[1]+=output[4]*ahead/1000.0
+			output[2]+=output[5]*ahead/1000.0
+			if buffer.size()>1:
+				var previous: Dictionary=buffer[-2]
+				var span: float=newest.at-previous.at
+				if span>1.0:
+					var yaw_delta := wrapf((newest.value[3]-previous.value[3])/1000.0,-PI,PI)
+					output[3]+=clampf(yaw_delta*1000.0/span,-3.5,3.5)*ahead
+			return output
+		if buffer.size()<2: return newest.value.duplicate()
+		var i := buffer.size()-2
+		while i>0 and buffer[i].at>at: i-=1
+		if buffer[i].at>at: return buffer[i].value.duplicate()
+		var a: Dictionary=buffer[i]
+		var b: Dictionary=buffer[i+1]
+		var span: float=b.at-a.at
+		if span<1.0: return b.value.duplicate()
+		var blend := clampf((at-a.at)/span,0.0,1.0)
+		var output: Array=b.value.duplicate()
+		for field in range(24):
+			if field in [0,10,12,13,19,21,22,23]: continue
+			if field==3: output[field]=a.value[field]+wrapf((b.value[field]-a.value[field])/1000.0,-PI,PI)*1000.0*blend
+			else: output[field]=lerpf(a.value[field],b.value[field],blend)
+		return output

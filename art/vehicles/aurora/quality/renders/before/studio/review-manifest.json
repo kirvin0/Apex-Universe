@@ -1,0 +1,270 @@
+{
+  "schema_version": 1,
+  "master": "D:\\APEX-Art\\Aurora-production\\before\\Aurora-S1.blend",
+  "master_sha256": "7c8ca4573021a83678c426bcd10bb0a4bec8cc03899c0c0735548f1f72d574c7",
+  "requested_shots": [
+    "front"
+  ],
+  "renderer": "cycles",
+  "lighting": "studio",
+  "status": "complete",
+  "views": [
+    {
+      "name": "front",
+      "file": "D:\\APEX-Art\\Aurora-production\\before\\review\\studio\\front.png",
+      "bytes": 917833,
+      "file_sha256": "bce59a831099060f7ca12c03587276e9a074048e9a5fa063bfda70fcdb4df62b",
+      "floor_visible": true,
+      "floor": {
+        "dimensions": [
+          2000,
+          2000,
+          0.02
+        ],
+        "top_z": -0.003899974584579468,
+        "center_z": -0.013899974584579467,
+        "visible": true,
+        "color": [
+          0.055,
+          0.065,
+          0.08,
+          1
+        ],
+        "roughness": 0.43,
+        "metallic": 0.1
+      },
+      "lighting": {
+        "mode": "studio",
+        "active_lights": [
+          "Large warm key",
+          "Soft blue fill",
+          "Rear contour",
+          "Front reflection"
+        ]
+      },
+      "cutaway": {
+        "enabled": false,
+        "hidden_groups": [],
+        "missing_groups": [],
+        "label": "Complete exterior/body visibility"
+      },
+      "camera": {
+        "position_game": [
+          5,
+          2.5,
+          6.7
+        ],
+        "target_game": [
+          0,
+          0.74,
+          0.1
+        ],
+        "position_blender": [
+          5.0,
+          -6.699999809265137,
+          2.5
+        ],
+        "target_blender": [
+          0.0,
+          -0.10000000149011612,
+          0.7400000095367432
+        ],
+        "rotation_euler": [
+          1.3613557815551758,
+          1.1236148012017111e-08,
+          0.6483321189880371
+        ],
+        "projection": "PERSP",
+        "lens_mm": 52.0,
+        "sensor_width_mm": 36.0,
+        "ortho_scale": null,
+        "clip_start": 0.019999999552965164,
+        "clip_end": 100.0
+      },
+      "visible_mesh_objects": 1607,
+      "view_bounds": {
+        "world_blender": {
+          "min": [
+            -1.1049998998641968,
+            -2.131999969482422,
+            -0.0028999745845794678
+          ],
+          "max": [
+            1.1050000190734863,
+            2.140000104904175,
+            1.5149999856948853
+          ]
+        },
+        "camera_space": {
+          "min": [
+            -1.9055497646331787,
+            -1.082288146018982,
+            -10.788805961608887
+          ],
+          "max": [
+            2.0263235569000244,
+            1.21541428565979,
+            -6.3611741065979
+          ]
+        },
+        "normalized_camera": {
+          "min": [
+            0.12971867620944977,
+            0.13945811986923218,
+            6.3611741065979
+          ],
+          "max": [
+            0.8058574199676514,
+            0.768460214138031,
+            10.788805961608887
+          ]
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "blender_version": "5.3.0",
+  "blender_build_hash": "02f0899d78e3",
+  "engine": "CYCLES",
+  "lighting_rig": {
+    "lights": [
+      {
+        "name": "Large warm key",
+        "position": [
+          3,
+          5,
+          3
+        ],
+        "energy": 1300,
+        "size": 5,
+        "target": [
+          0,
+          0.7,
+          0
+        ],
+        "color": [
+          1,
+          0.94,
+          0.86
+        ],
+        "shape": "DISK",
+        "size_y": 5,
+        "roll": 0
+      },
+      {
+        "name": "Soft blue fill",
+        "position": [
+          -4,
+          3,
+          1
+        ],
+        "energy": 1100,
+        "size": 4,
+        "target": [
+          0,
+          0.7,
+          0
+        ],
+        "color": [
+          0.76,
+          0.86,
+          1
+        ],
+        "shape": "DISK",
+        "size_y": 4,
+        "roll": 0
+      },
+      {
+        "name": "Rear contour",
+        "position": [
+          1,
+          4,
+          -4
+        ],
+        "energy": 1700,
+        "size": 4,
+        "target": [
+          0,
+          0.7,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "shape": "DISK",
+        "size_y": 4,
+        "roll": 0
+      },
+      {
+        "name": "Front reflection",
+        "position": [
+          -1,
+          2.8,
+          4.5
+        ],
+        "energy": 350,
+        "size": 3,
+        "target": [
+          0,
+          0.8,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1
+        ],
+        "shape": "DISK",
+        "size_y": 3,
+        "roll": 0
+      }
+    ],
+    "cockpit_only_bounce": {
+      "name": "Cabin bounce",
+      "position": [
+        0.2,
+        1.3,
+        -0.2
+      ],
+      "energy": 8,
+      "size": 0.8,
+      "size_y": 0.8,
+      "shape": "DISK",
+      "color": [
+        1,
+        1,
+        1
+      ],
+      "target": [
+        0,
+        0.85,
+        0.5
+      ],
+      "roll": 0
+    },
+    "per_view_inspection_fills": {},
+    "world_color": [
+      0.16,
+      0.2,
+      0.27,
+      1
+    ],
+    "world_strength": 0.45
+  },
+  "settings": {
+    "width": 1100,
+    "height": 688,
+    "samples": 32,
+    "device": "CPU",
+    "threads": 2,
+    "view_transform": "AgX",
+    "look": "None",
+    "exposure": 0.0,
+    "gamma": 1.0,
+    "denoising": true
+  },
+  "master_sha256_after": "7c8ca4573021a83678c426bcd10bb0a4bec8cc03899c0c0735548f1f72d574c7",
+  "master_unchanged": true
+}

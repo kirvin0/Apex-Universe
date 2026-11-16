@@ -1,0 +1,121 @@
+[CmdletBinding()]
+param(
+    [string]$GodotPath = 'D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe',
+    [switch]$ChecksOnly,
+    [switch]$SkipChecks,
+    [switch]$SkipRelay
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$projectRoot = Join-Path $repoRoot 'games\apex-grand-prix-godot'
+$buildRoot = Join-Path $projectRoot 'build'
+$logRoot = Join-Path $buildRoot 'logs'
+$releasePath = Join-Path $buildRoot 'APEXGrandPrix.exe'
+if (-not (Test-Path -LiteralPath $GodotPath -PathType Leaf)) { throw "Godot executable not found: $GodotPath. Pass -GodotPath with Godot 4.7.2 and installed export templates." }
+[IO.Directory]::CreateDirectory($logRoot) | Out-Null
+$script:jobIndex = 0
+
+function Invoke-Godot {
+    param([string]$Name,[string[]]$Arguments,[int]$TimeoutSeconds = 120)
+    $script:jobIndex += 1
+    $prefix = '{0:D2}-{1}' -f $script:jobIndex,$Name
+    $stdout = Join-Path $logRoot ($prefix+'.stdout.log')
+    $stderr = Join-Path $logRoot ($prefix+'.stderr.log')
+    Write-Host "Running $Name..."
+    $process = Start-Process -FilePath $GodotPath -ArgumentList $Arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    # Cache the native handle before exit; Windows PowerShell otherwise loses ExitCode.
+    $nativeProcessHandle = $process.Handle
+    if (-not $process.WaitForExit($TimeoutSeconds*1000)) {
+        $process.Kill()
+        throw "$Name exceeded $TimeoutSeconds seconds. Logs: $logRoot"
+    }
+    $process.Refresh()
+    $outputText = [IO.File]::ReadAllText($stdout)
+    $errorText = [IO.File]::ReadAllText($stderr)
+    if ($outputText) {
+        if ($Name -in @('import','export-release')) { Write-Host (($outputText -split "`r?`n" | Select-Object -Last 12) -join [Environment]::NewLine) }
+        else { Write-Host $outputText.TrimEnd() }
+    }
+    if ($process.ExitCode -ne 0 -or $errorText -match '(?m)^(SCRIPT ERROR:|ERROR:)') {
+        if ($errorText) { Write-Host $errorText }
+        throw "$Name failed (exit $($process.ExitCode)). Logs: $logRoot"
+    }
+    if ($errorText.Trim()) { Write-Host $errorText.TrimEnd() }
+}
+
+function Native-Arguments {
+    param([string]$Script)
+    return @('--headless','--path',('"'+$projectRoot+'"'),'--script',$Script)
+}
+
+Invoke-Godot 'import' @('--headless','--editor','--path',('"'+$projectRoot+'"'),'--import','--quit') 300
+$relayProcess = $null
+try {
+    if (-not $SkipChecks) {
+        $checks = @(
+            'res://tests/domain/test_domain.gd',
+            'res://tests/domain/test_engineering.gd',
+            'res://tests/domain/test_sessions.gd',
+            'res://tests/domain/test_transfer.gd',
+            'res://scripts/driving/tests/test_driving.gd',
+            'res://scripts/driving/tests/test_source_parity.gd',
+            'res://tests/vehicle_geometry_test.gd',
+            'res://tests/vehicle_geometry_profile_test.gd',
+            'res://tests/vehicle_render_batch_test.gd',
+            'res://tests/graphics_quality_test.gd',
+            'res://scripts/network/tests/test_network.gd'
+        )
+        foreach ($check in $checks) {
+            if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $check.Substring(6)) -PathType Leaf)) { throw "Required native check is missing: $check" }
+            Invoke-Godot ([IO.Path]::GetFileNameWithoutExtension($check)) (Native-Arguments $check)
+        }
+        $node = (Get-Command node -ErrorAction Stop).Source
+        & $node --test (Join-Path $PSScriptRoot 'godot-release\test-transfer.mjs')
+        if ($LASTEXITCODE -ne 0) { throw 'Browser save-transfer checks failed.' }
+        if (-not $SkipRelay) {
+            $python = (Get-Command python -ErrorAction Stop).Source
+            $readyPath = Join-Path $logRoot 'relay-ready.json'
+            if (Test-Path -LiteralPath $readyPath) { Remove-Item -LiteralPath $readyPath }
+            $relayScript = Join-Path $PSScriptRoot 'godot-release\test_relay_server.py'
+            $relayProcess = Start-Process -FilePath $python -ArgumentList @(('"'+$relayScript+'"'),('"'+$readyPath+'"')) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $logRoot 'relay.stdout.log') -RedirectStandardError (Join-Path $logRoot 'relay.stderr.log')
+            $deadline = [DateTime]::UtcNow.AddSeconds(10)
+            while (-not (Test-Path -LiteralPath $readyPath)) {
+                if ($relayProcess.HasExited) { throw "Release test relay failed. See $logRoot\relay.stderr.log" }
+                if ([DateTime]::UtcNow -gt $deadline) { throw 'Release test relay did not become ready.' }
+                Start-Sleep -Milliseconds 100
+            }
+            $relay = [IO.File]::ReadAllText($readyPath) | ConvertFrom-Json
+            $relayArguments = (Native-Arguments 'res://scripts/network/tests/test_relay.gd') + @('--',[string]$relay.url)
+            Invoke-Godot 'test_live_relay' $relayArguments 30
+        } else { Write-Warning 'Live relay check was explicitly skipped.' }
+    } else { Write-Warning 'Native regression checks were explicitly skipped.' }
+    if ($ChecksOnly) { Write-Host "Native checks passed. Logs: $logRoot"; return }
+    Invoke-Godot 'export-release' @('--headless','--path',('"'+$projectRoot+'"'),'--export-release','"Windows Desktop"',('"'+$releasePath+'"')) 600
+    if (-not (Test-Path -LiteralPath $releasePath -PathType Leaf)) { throw 'Godot did not produce the Windows executable.' }
+    $release = Get-Item -LiteralPath $releasePath
+    if ($release.Length -lt 1000000) { throw 'Exported executable is unexpectedly small.' }
+    $stream = [IO.File]::OpenRead($releasePath)
+    try {
+        if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw 'Export is not a Windows PE executable.' }
+    } finally { $stream.Dispose() }
+    $packageCheck = Join-Path $PSScriptRoot 'godot-release\verify_package.gd'
+    Invoke-Godot 'verify-packaged-assets' @('--headless','--main-pack',('"'+$releasePath+'"'),'--script',('"'+$packageCheck+'"')) 120
+    $engineLicense = Join-Path (Split-Path -Parent $GodotPath) 'LICENSE.txt'
+    if (Test-Path -LiteralPath $engineLicense) { Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $buildRoot 'Godot-LICENSE.txt') -Force }
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\fonts\OFL.txt') -Destination (Join-Path $buildRoot 'Inter-OFL.txt') -Force
+    # Use the runtime directly: inherited PSModulePath can prevent the Windows
+    # PowerShell utility module (and Get-FileHash) from loading in build hosts.
+    $hashAlgorithm = [Security.Cryptography.SHA256]::Create()
+    $releaseStream = [IO.File]::OpenRead($releasePath)
+    try { $digest = ([BitConverter]::ToString($hashAlgorithm.ComputeHash($releaseStream))).Replace('-','').ToLowerInvariant() }
+    finally { $releaseStream.Dispose(); $hashAlgorithm.Dispose() }
+    [IO.File]::WriteAllText((Join-Path $buildRoot 'SHA256SUMS.txt'),($digest+'  APEXGrandPrix.exe'+[Environment]::NewLine))
+    Write-Host "Release verified: $releasePath"
+    Write-Host ('Size: {0:N1} MiB; SHA256: {1}' -f ($release.Length/1MB),$digest)
+} finally {
+    if ($null -ne $relayProcess -and -not $relayProcess.HasExited) {
+        Stop-Process -Id $relayProcess.Id -ErrorAction SilentlyContinue
+    }
+}

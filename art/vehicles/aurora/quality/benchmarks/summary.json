@@ -1,0 +1,128 @@
+{
+  "method": "three twelve-second rendered-frame runs per asset at2x;3s warmup each; fixed1080p high, full ApexPark, eight Auroras, four cameras, adaptive and vsync off",
+  "results": {
+    "before": {
+      "runs": 3,
+      "average_fps_each": [
+        134.416666666667,
+        115.25,
+        123.833333333333
+      ],
+      "median_run_average_fps": 123.833333333333,
+      "median_run_frame_median_ms": 7.749,
+      "frame_p95_ms_each": [
+        12.293,
+        14.974,
+        12.934
+      ],
+      "median_run_p95_ms": 12.934,
+      "draw_calls_median_each": [
+        1308.0,
+        1300.0,
+        1309.0
+      ]
+    },
+    "after": {
+      "runs": 3,
+      "average_fps_each": [
+        49.0,
+        51.9166666666667,
+        46.25
+      ],
+      "median_run_average_fps": 49.0,
+      "median_run_frame_median_ms": 19.423,
+      "frame_p95_ms_each": [
+        28.704,
+        23.948,
+        27.435
+      ],
+      "median_run_p95_ms": 27.435,
+      "draw_calls_median_each": [
+        1404.0,
+        1403.0,
+        1396.0
+      ]
+    }
+  },
+  "after_4x_single_run": {
+    "adaptive": false,
+    "asset_ids": [
+      "aurora-player",
+      "aurora-race"
+    ],
+    "asset_override_caches": [],
+    "authored_geometry_cars": 8,
+    "average_fps": 52.25,
+    "cameras": [
+      "chase",
+      "hood",
+      "cockpit",
+      "tv"
+    ],
+    "capture_luma_range": 0.784313723444939,
+    "car_mesh_instances": [
+      146,
+      104,
+      104,
+      104,
+      104,
+      104,
+      104,
+      104
+    ],
+    "cars": 8,
+    "cpu": "AMD Ryzen 5 2600 Six-Core Processor",
+    "cpu_median_ms": 25.066,
+    "cpu_p95_ms": 30.495,
+    "draw_calls_median": 1384.0,
+    "draw_calls_p95": 1614.0,
+    "driver": "opengl3",
+    "frame_median_ms": 18.612,
+    "frame_p95_ms": 23.788,
+    "frame_p99_ms": 25.716,
+    "godot": "4.7.2-stable (steam)",
+    "gpu": "Radeon RX 590 Series",
+    "gpu_vendor": "ATI Technologies Inc.",
+    "max_native_body_pitch_deg": 3.43774646058212,
+    "max_native_body_roll_deg": 3.02797271897375,
+    "max_player_brake": 0.8,
+    "max_player_speed_kmh": 120.657111995088,
+    "max_player_steer_deg": 2.82818531146735,
+    "max_rigid_link_endpoint_residual_m": 1.78813934326172e-07,
+    "max_visual_wheel_travel_m": 0.0649195992373815,
+    "msaa": "4x",
+    "msaa_matches_requested": true,
+    "primitives_median": 1586423.0,
+    "quality": "high",
+    "race_clock": 14.516666666667,
+    "render_sample_valid": true,
+    "rendered_frames_including_warmup": 744,
+    "rendered_frames_sampled": 628,
+    "rendered_image_nonblank": true,
+    "renderer": "gl_compatibility",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "rigid_batch_surfaces": 40,
+    "rigid_render_batches": 8,
+    "rigid_source_meshes": 384,
+    "sample_phase": "RenderingServer.frame_post_draw",
+    "sample_seconds": 12.0,
+    "samples": 627,
+    "save_profile_written": false,
+    "schema_version": 1,
+    "shadows": true,
+    "static_memory_peak_bytes": 152619219.0,
+    "suspension_model": "existing native axle forces; kinematic rigid-arm/common-rack/anti-roll closure; no independent four-corner multibody force solve",
+    "track": "apex-park",
+    "track_prop_batches": 889,
+    "unreachable_steering_frames": 0,
+    "video_memory_peak_bytes": 265579413.0,
+    "viewport": "offscreen SubViewport UPDATE_ALWAYS",
+    "vsync": false,
+    "warmup_seconds": 3.0,
+    "window_mode": 0
+  },
+  "interpretation": "New geometry/rig remains slower than the old simplified asset; no stable60FPS or all-tracks acceptance claim. Short-run variance is visible;4x single-run is not an isolated AA speed comparison."
+}

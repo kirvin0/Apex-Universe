@@ -1,0 +1,60 @@
+{
+  "v14-all-blender-tests": {
+    "exit_status": 0,
+    "log_sha256": "758cbe90a906c01ada92fd08a1c268138771fc296903ba8c369eb369e7eef852",
+    "summaries": [
+      "ACTUAL_BLENDER_TESTS 141 SKIPPED 0 FAILURES 0 ERRORS 0"
+    ]
+  },
+  "final-native-release-build": {
+    "exit_status": 0,
+    "log_sha256": "a597eeed8c6949b13fef637b9f497872c0d5354d85be93cc60fc9c93a4b3c2d0",
+    "summaries": [
+      "DOMAIN: 10500 checks, 0 failures",
+      "ENGINEERING: 3491 checks, 0 failures",
+      "SESSIONS: 20 checks, 0 failures",
+      "TRANSFER: 34 checks, 0 failures",
+      "DRIVING CHECKS: 33, failures: 0",
+      "SOURCE PARITY CHECKS: 504, failures: 0, max position 0.000153 m, max velocity 0.000276 m/s",
+      "VEHICLE_GEOMETRY_TEST 2358 checks, 0 failures",
+      "VEHICLE_GEOMETRY_PROFILE {\"apply_ms_per_eight_cars\":8.05983333333333,\"cars\":8,\"frames\":24,\"global_scans\":0,\"local_scans\":1536,\"maximum_pose_error_m\":0.0,\"maximum_travel_error_m\":0.0,\"nearest_ms\":36.872,\"reference_apply_ms_per_eight_cars\":44.7697916666667,\"reference_global_scans\":1536,\"reference_nearest_ms\":899.02,\"track_samples\":2658}",
+      "VEHICLE_GEOMETRY_ROAD_PARITY samples=1360 maximum_height_error_m=0.0",
+      "VEHICLE_GEOMETRY_PROFILE_TEST 15 checks, 0 failures",
+      "VEHICLE_RENDER_BATCH_TEST 20 checks, 0 failures; maximum_vertex_error_m=0.0000002731428 renderer=headless",
+      "GRAPHICS_QUALITY_TEST 2 checks, 0 failures",
+      "NETWORK CHECKS: 24, failures: 0",
+      "# tests 3",
+      "# pass 3",
+      "# fail 0",
+      "# skipped 0",
+      "LIVE RELAY CHECKS: 15, failures: 0",
+      "PACKAGE: 253 checks, 0 failures",
+      "Release verified: C:\\Users\\dalog\\AppData\\Local\\Programs\\APEX Universe\\games\\apex-grand-prix-godot\\build\\APEXGrandPrix.exe",
+      "Size: 748,4 MiB; SHA256: a2920ddbc10e1e04209e356f33554aa94d0083aeb0bef4b087fada5249e8fa74"
+    ]
+  },
+  "final-rig-render-gpu": {
+    "exit_status": 0,
+    "log_sha256": "3cc532f0ca4cc4b699e9dd9229cdb339cb8d553c1e3583554c242ccfd019391b",
+    "summaries": [
+      "VEHICLE_RENDER_BATCH_TEST 20 checks, 0 failures; maximum_vertex_error_m=0.0000002731428 renderer=Windows"
+    ]
+  },
+  "final-native-mechanism-poses": {
+    "exit_status": 0,
+    "log_sha256": "e80c2f882597d475ee2bdbe5fdf44391a1af60bac86c950be61d0493e948f211",
+    "summaries": [
+      "VEHICLE_POSE_REVIEW [{\"file\":\"D:\\\\APEX-Art\\\\Aurora-production\\\\native-mechanism-poses/pose-0.png\",\"front_travel_m\":0.0,\"max_rigid_endpoint_residual_m\":0.000000119209289550781,\"pose\":\"REST\"},{\"file\":\"D:\\\\APEX-Art\\\\Aurora-production\\\\native-mechanism-poses/pose-1.png\",\"front_travel_m\":0.0649999976158142,\"max_rigid_endpoint_residual_m\":0.000000178813934326172,\"pose\":\"LEFT / JOUNCE LIMIT\"},{\"file\":\"D:\\\\APEX-Art\\\\Aurora-production\\\\native-mechanism-poses/pose-2.png\",\"front_travel_m\":-0.055,\"max_rigid_endpoint_residual_m\":0.0000000149011611938477,\"pose\":\"RIGHT / REBOUND LIMIT\"}]"
+    ]
+  },
+  "final-node-asset-tests": {
+    "exit_status": 0,
+    "log_sha256": "68abdfec091a4724418640c64dfe8a0fdc84d3125f3421826775d94137b50cbf",
+    "summaries": [
+      "# tests 49",
+      "# pass 49",
+      "# fail 0",
+      "# skipped 0"
+    ]
+  }
+}

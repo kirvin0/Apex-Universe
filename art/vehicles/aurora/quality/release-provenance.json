@@ -1,0 +1,186 @@
+{
+  "master_sha256": "946edbb0efa3726db771aba93fd55de84a2475c54e9affbb0228454bc1e6a96a",
+  "installed_glb_checks": [
+    {
+      "path": "art\\vehicles\\aurora\\export\\aurora.glb",
+      "sha256": "83285c2b1c42435d6d29cbeda34a24a22b4568f5ffc703242841e20ee16fe3cc"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\cars\\aurora.glb",
+      "sha256": "83285c2b1c42435d6d29cbeda34a24a22b4568f5ffc703242841e20ee16fe3cc"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\aurora-player.glb",
+      "sha256": "b489dd9a12bb13f459282ce10112c310191a193af014e35ee01f4f6432014333"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\cars\\aurora-player.glb",
+      "sha256": "b489dd9a12bb13f459282ce10112c310191a193af014e35ee01f4f6432014333"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\aurora-race.glb",
+      "sha256": "ce5ca2b606f23ce8ca1a57e466162fc161ba595cc80221a8486fbecd8762a1ed"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\cars\\aurora-race.glb",
+      "sha256": "ce5ca2b606f23ce8ca1a57e466162fc161ba595cc80221a8486fbecd8762a1ed"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\engine.glb",
+      "sha256": "40604e7907a4d5c58f19d4b9c8e46a4d5973b82341c793397d6dc5a2fac08213"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\engine.glb",
+      "sha256": "40604e7907a4d5c58f19d4b9c8e46a4d5973b82341c793397d6dc5a2fac08213"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\engine-tier1.glb",
+      "sha256": "ebe0fafb50d27dfd394ec44f29c1af061526def3fc447bb87b74cad191aa1e5a"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\engine-tier1.glb",
+      "sha256": "ebe0fafb50d27dfd394ec44f29c1af061526def3fc447bb87b74cad191aa1e5a"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\engine-tier2.glb",
+      "sha256": "b630becb6772038d246a08eade611a600aacc36713d25e4e1d4ffa3bd18236cc"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\engine-tier2.glb",
+      "sha256": "b630becb6772038d246a08eade611a600aacc36713d25e4e1d4ffa3bd18236cc"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\gearing.glb",
+      "sha256": "baff0349cfbd908b00810749491810f94532b8f2f85c4fb01f6b7ffe811de33a"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\gearing.glb",
+      "sha256": "baff0349cfbd908b00810749491810f94532b8f2f85c4fb01f6b7ffe811de33a"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\gearing-tier1.glb",
+      "sha256": "4bff3266897bb9cf4809cefc2860af8d68e1b243774e29c530f791bd54855d52"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\gearing-tier1.glb",
+      "sha256": "4bff3266897bb9cf4809cefc2860af8d68e1b243774e29c530f791bd54855d52"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\gearing-tier2.glb",
+      "sha256": "7136ca7f9d311ee8506d8d80a2d47c3ca75370f542f41fad88fa5172e7438434"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\gearing-tier2.glb",
+      "sha256": "7136ca7f9d311ee8506d8d80a2d47c3ca75370f542f41fad88fa5172e7438434"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\suspension.glb",
+      "sha256": "329bf53d63c0ab5e87c07de562ee5d9b43bf748e812cd7f272680bb0603fcc91"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\suspension.glb",
+      "sha256": "329bf53d63c0ab5e87c07de562ee5d9b43bf748e812cd7f272680bb0603fcc91"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\suspension-tier1.glb",
+      "sha256": "de1b15a45ed0ed55de70f4b666d696398ee580a93a18e426255f4b5a70ebf2d5"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\suspension-tier1.glb",
+      "sha256": "de1b15a45ed0ed55de70f4b666d696398ee580a93a18e426255f4b5a70ebf2d5"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\suspension-tier2.glb",
+      "sha256": "c94d4dddcda3dc26bfe0f794b64d079e7af2cd6c8a435c059eb0a4307dd971e9"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\suspension-tier2.glb",
+      "sha256": "c94d4dddcda3dc26bfe0f794b64d079e7af2cd6c8a435c059eb0a4307dd971e9"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\chassis.glb",
+      "sha256": "805105453f7c03a9f365a10fa4b9855356e6e38a3f6193166e29dd5917b3a299"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\chassis.glb",
+      "sha256": "805105453f7c03a9f365a10fa4b9855356e6e38a3f6193166e29dd5917b3a299"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\chassis-tier1.glb",
+      "sha256": "f762c821119cd828d08d28600d2585a97753f0c9cc083a292f66e2999951f0f0"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\chassis-tier1.glb",
+      "sha256": "f762c821119cd828d08d28600d2585a97753f0c9cc083a292f66e2999951f0f0"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\chassis-tier2.glb",
+      "sha256": "bb9ad150cc55469ed049d1e29f57dcf997a9cae06a05bd4906e16aee0535a6e5"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\chassis-tier2.glb",
+      "sha256": "bb9ad150cc55469ed049d1e29f57dcf997a9cae06a05bd4906e16aee0535a6e5"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\brakes.glb",
+      "sha256": "9ecb59e0c9a5e313c5f8319adfc6feca8d01379b0ba98166ff5f9d5c05608e77"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\brakes.glb",
+      "sha256": "9ecb59e0c9a5e313c5f8319adfc6feca8d01379b0ba98166ff5f9d5c05608e77"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\brakes-tier1.glb",
+      "sha256": "ddedbb8184a7bf7c167bc44423c1bbe5468a1e70d0907aff1ceee317c5201674"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\brakes-tier1.glb",
+      "sha256": "ddedbb8184a7bf7c167bc44423c1bbe5468a1e70d0907aff1ceee317c5201674"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\brakes-tier2.glb",
+      "sha256": "b814cbc1d44b21f838d4271d63a27169a5d96ca886f9bf237fe2de62ee85997c"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\brakes-tier2.glb",
+      "sha256": "b814cbc1d44b21f838d4271d63a27169a5d96ca886f9bf237fe2de62ee85997c"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\vehicle.glb",
+      "sha256": "1564ac84c5e6a0268b31dde343b18b49303fae32329d9af0e4f5cfde59355fe7"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\vehicle.glb",
+      "sha256": "1564ac84c5e6a0268b31dde343b18b49303fae32329d9af0e4f5cfde59355fe7"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\vehicle-tier1.glb",
+      "sha256": "7a5dc78786d7119414a40a6ee58a9b409f003a18630b2283cdab2960d01dc635"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\vehicle-tier1.glb",
+      "sha256": "7a5dc78786d7119414a40a6ee58a9b409f003a18630b2283cdab2960d01dc635"
+    },
+    {
+      "path": "art\\vehicles\\aurora\\export\\assemblies\\vehicle-tier2.glb",
+      "sha256": "0a15c87ed6c47f04390169f4645a75ca0b0199a53b8e3fec1ed1ce7740d71787"
+    },
+    {
+      "path": "games\\apex-grand-prix-godot\\assets\\assemblies\\aurora\\vehicle-tier2.glb",
+      "sha256": "0a15c87ed6c47f04390169f4645a75ca0b0199a53b8e3fec1ed1ce7740d71787"
+    }
+  ],
+  "runtime_code_sha256": {
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\vehicle_geometry.gd": "940ae305278862bbee20b4c84d1ba0433a39364ccfe84fcc6b689736467ffc40",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\vehicle_render_batch.gd": "7afb85140d4346620d8c7972749690c464cfd621b28760fe8cce2d7c3fc4cdeb",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\race_view.gd": "b577a76116963fd5c7f573570c35d658652cade9a6004d817dc4faa85e6f42bc",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\garage_world.gd": "090ab6eed15b1fcdbae49c87c050d97aebc4fca74c05c8356c35cfc4d36c9243",
+    "games\\apex-grand-prix-godot\\scripts\\presentation\\assembly_motion.gd": "4c219b2ec9b35784a7854da39a171a33a273072b7dddffc65ce5a3f88fea18f1"
+  },
+  "exe": {
+    "sha256": "a2920ddbc10e1e04209e356f33554aa94d0083aeb0bef4b087fada5249e8fa74",
+    "bytes": 784772456,
+    "path": "games/apex-grand-prix-godot/build/APEXGrandPrix.exe"
+  },
+  "user_profile_unchanged": true
+}

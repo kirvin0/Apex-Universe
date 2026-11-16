@@ -1,0 +1,61 @@
+extends SceneTree
+
+var failures: Array = []
+var checks := 0
+
+func check(okay: bool, message: String) -> void:
+	checks += 1
+	if not okay:
+		failures.append(message)
+		push_error(message)
+
+func _initialize() -> void:
+	check(FileAccess.file_exists("res://data/catalog.json"),"Pack includes the complete game catalog")
+	check(FileAccess.file_exists("res://assets/manifest.json"),"Pack includes the asset manifest")
+	check(FileAccess.file_exists("res://assets/fonts/OFL.txt"),"Pack includes the Inter font license")
+	check(ResourceLoader.exists("res://assets/fonts/Inter.ttf"),"Pack includes the offline interface font")
+	check(not FileAccess.file_exists("res://data/source-fixtures.json"),"Source fixtures stay outside the release")
+	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
+	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
+	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var manifest = JSON.parse_string(FileAccess.get_file_as_string("res://assets/manifest.json"))
+	if not catalog is Dictionary or not manifest is Dictionary:
+		check(false,"Packaged JSON is readable")
+	else:
+		check(catalog.cars.size() == 10,"Pack includes ten car definitions")
+		check(catalog.tracks.size() == 4,"Pack includes four venue definitions")
+		for car in catalog.cars:
+			for suffix in ["","-player","-race"]:
+				var path = "res://assets/cars/%s%s.glb" % [car.id,suffix]
+				check(ResourceLoader.exists(path),"Pack includes car model "+path)
+		for section in ["cars","tracks","assemblies"]:
+			for entry in manifest.get(section,[]):
+				check(ResourceLoader.exists(entry.path),"Pack includes model "+entry.path)
+				if entry.has("metadata"): check(FileAccess.file_exists(entry.metadata),"Pack includes track metadata "+entry.metadata)
+		var aurora: Dictionary={}
+		var aurora_manifest: Dictionary={}
+		for entry in catalog.cars:
+			if entry.id=="aurora": aurora=entry
+		for entry in manifest.cars:
+			if entry.id=="aurora": aurora_manifest=entry
+		check(int(aurora_manifest.get("art_revision",0))>=3,"Pack includes Aurora production revision3 or later")
+		var geometry=load("res://scripts/presentation/vehicle_geometry.gd")
+		check(geometry!=null,"Pack includes the vehicle construction adapter")
+		if geometry==null:
+			print("PACKAGE: %d checks, %d failures" % [checks,failures.size()])
+			quit(1)
+			return
+		for suffix in ["-player","-race"]:
+			var packed=load("res://assets/cars/aurora"+suffix+".glb") as PackedScene
+			check(packed!=null,"Pack loads the imported Aurora"+suffix)
+			if packed==null: continue
+			var model=packed.instantiate() as Node3D
+			var validation: Dictionary=geometry.validate(model,aurora)
+			check(bool(validation.geometry.authored),"Pack retains the new shared vehicle construction contract"+suffix)
+			check(validation.errors.is_empty(),"Pack retains Aurora dimensions and wheel pivots"+suffix)
+			model.free()
+	for path in ["res://scripts/app.gd","res://scripts/domain/native_profile.gd","res://scripts/domain/native_career.gd","res://scripts/domain/native_rewards.gd","res://scripts/presentation/save_transfer.gd","res://scripts/presentation/workshop_screen.gd","res://scripts/presentation/race_view.gd","res://scripts/network/native_net_race.gd"]:
+		var script = load(path)
+		check(script != null and script.can_instantiate(),"Pack includes loadable runtime script "+path)
+	print("PACKAGE: %d checks, %d failures" % [checks,failures.size()])
+	quit(1 if not failures.is_empty() else 0)
