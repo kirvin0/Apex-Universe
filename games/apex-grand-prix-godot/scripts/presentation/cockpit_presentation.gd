@@ -1,6 +1,8 @@
 extends Node3D
 ## Player-only adapter. Named source parts remain authoritative geometry.
 const Dashboard=preload("res://scripts/presentation/cockpit_dashboard.gd")
+const Telemetry=preload("res://scripts/presentation/cockpit_telemetry.gd")
+const WindowShader=preload("res://scripts/presentation/cockpit_window.gdshader")
 const MIRROR_LAYER=16
 var model: Node3D
 var roles := {}
@@ -9,6 +11,8 @@ var mirrors: Array=[]
 var headlights: Array=[]
 var dashboard
 var dashboard_view: SubViewport
+var auxiliary_view: SubViewport
+var auxiliary_dashboard
 var cabin_light: OmniLight3D
 var mirror_render_requests := 0
 var disposed := false
@@ -22,6 +26,7 @@ var lamp_materials: Array=[]
 var headlight_materials: Array=[]
 var hazard_materials: Array=[]
 var modified_surfaces: Array=[]
+var window_surfaces: Array=[]
 var status_text := ""
 var body_length := 4.115
 
@@ -40,23 +45,45 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	for node in [source]+source.find_children("*","Node3D",true,false):
 		var role:=str(data(node,"native_cockpit_role",""))
 		if not role.is_empty():roles[role]={"node":node,"base":node.transform,"value":0.0,"face":_face(node)}
+	var wide_instruments:=false
+	if not roles.has("cluster_screen"):
+		var candidates: Array=[]
+		for mesh: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+			if mesh.mesh==null or mesh.mesh.get_surface_count()!=1:continue
+			var source_name: String=str(data(mesh,"source_name",""))
+			var parts=data(mesh,"source_parts",[])
+			if parts.size()>1:continue
+			if source_name in ["cockpit-instrument-display","instrument-display"]:candidates.append(mesh)
+		# The retained single source display is the only safe legacy contract.
+		# Never texture a material batch containing unrelated dashboard pieces.
+		if candidates.size()==1:
+			var face: MeshInstance3D=candidates[0]
+			roles.cluster_screen={"node":face,"base":face.transform,"value":0.0,"face":face}
+			wide_instruments=true
 	if not roles.has("cluster_screen"):return false
 	body_length=float(spec.get("body",{}).get("L",4.115))
 	dashboard_view=SubViewport.new()
 	dashboard_view.name="CockpitInstruments"
-	dashboard_view.size=Vector2i(512,256)
+	dashboard_view.size=Vector2i(512,128 if wide_instruments else 256)
 	dashboard_view.disable_3d=true
 	dashboard_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(dashboard_view)
 	viewports.append(dashboard_view)
 	dashboard=Dashboard.new()
+	dashboard.configure(spec,wide_instruments)
 	dashboard_view.add_child(dashboard)
-	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false)
+	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false,wide_instruments)
+	_bind_auxiliary(spec)
 	for role in ["mirror_center","mirror_left","mirror_right"]:
 		if not roles.has(role):continue
 		var viewport:=SubViewport.new()
 		viewport.name="Cockpit"+role
-		viewport.size=Vector2i(256,96) if role=="mirror_center" else Vector2i(128,64)
+		var face: MeshInstance3D=roles[role].face
+		var dimensions=data(roles[role].node,"mirror_size",null)
+		var bounds: Vector3=face.mesh.get_aabb().size if face!=null and face.mesh!=null else Vector3(.24,.08,0)
+		var size: Vector2=Vector2(dimensions[0],dimensions[1]) if dimensions is Array and dimensions.size()==2 else Vector2(bounds.x,bounds.y)
+		var width: int=256 if role=="mirror_center" else 192
+		viewport.size=Vector2i(width,maxi(8,roundi(width*size.y/maxf(.001,size.x))))
 		viewport.world_3d=get_world_3d()
 		viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		viewport.msaa_3d=Viewport.MSAA_DISABLED
@@ -70,8 +97,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		viewport.add_child(camera)
 		camera.current=true
 		viewports.append(viewport)
-		mirrors.append({"role":role,"viewport":viewport,"camera":camera})
+		mirrors.append({"role":role,"viewport":viewport,"camera":camera,"size":size})
 		_bind_texture(roles[role],viewport.get_texture(),true)
+	_bind_windows()
 	for side in [-1,1]:
 		var light:=SpotLight3D.new()
 		light.name="CockpitHeadlight"
@@ -106,7 +134,58 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			target.append(duplicate)
 	return true
 
-func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool) -> void:
+func _bind_auxiliary(spec: Dictionary) -> void:
+	var id: String=str(spec.get("id",""))
+	var face:=Telemetry.source_face(model,id)
+	if face==null:return
+	roles.telemetry_screen={"node":face,"base":face.transform,"value":0.0,"face":face}
+	var dimensions: Vector2=Telemetry.LEGACY[id][1]
+	auxiliary_view=SubViewport.new();auxiliary_view.name="CockpitAuxiliary"
+	auxiliary_view.size=Vector2i(512,roundi(512*dimensions.y/dimensions.x))
+	auxiliary_view.disable_3d=true;auxiliary_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(auxiliary_view);viewports.append(auxiliary_view)
+	auxiliary_dashboard=Telemetry.new();auxiliary_dashboard.configure(id,auxiliary_view.size);auxiliary_view.add_child(auxiliary_dashboard)
+	_bind_texture(roles.telemetry_screen,auxiliary_view.get_texture(),false,true)
+
+func _bind_windows() -> void:
+	for role in ["window_left","window_right"]:
+		if not roles.has(role):continue
+		var pivot: Node3D=roles[role].node
+		for node in [pivot]+pivot.find_children("*","MeshInstance3D",true,false):
+			if not node is MeshInstance3D or node.mesh==null:continue
+			var relative: Transform3D=model.global_transform.affine_inverse()*node.global_transform
+			for surface in node.mesh.get_surface_count():
+				var source=node.get_active_material(surface)
+				if not source is StandardMaterial3D:continue
+				var arrays: Array=node.mesh.surface_get_arrays(surface)
+				var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+				var local: Array=[];var mean:=Vector3.ZERO;var belt:=INF
+				for point in points:
+					var p: Vector3=relative*point;local.append(p);mean+=p;belt=minf(belt,p.y)
+				if local.is_empty():continue
+				mean/=local.size()
+				var variance:=0.0;var covariance:=0.0
+				for p: Vector3 in local:variance+=(p.y-mean.y)*(p.y-mean.y);covariance+=(p.y-mean.y)*(p.x-mean.x)
+				var material:=ShaderMaterial.new();material.shader=WindowShader
+				material.set_shader_parameter("glass_tint",source.albedo_color)
+				material.set_shader_parameter("glass_roughness",source.roughness)
+				material.set_shader_parameter("glass_metallic",source.metallic)
+				modified_surfaces.append({"mesh":node,"surface":surface,"original":node.get_surface_override_material(surface)})
+				node.set_surface_override_material(surface,material)
+				window_surfaces.append({"role":role,"mesh":node,"material":material,"belt":belt-.002,"track":-covariance/maxf(.000001,variance)})
+
+func _update_windows() -> void:
+	var up: Vector3=model.global_basis.y.normalized()
+	for entry in window_surfaces:
+		if not is_instance_valid(entry.mesh):continue
+		var role: Dictionary=roles[entry.role]
+		var drop: float=role.base.origin.y-role.node.position.y
+		var displacement: Vector3=entry.mesh.global_basis.inverse()*model.global_basis.x*(entry.track*drop)
+		var point: Vector3=model.global_transform*Vector3(0,entry.belt,0)
+		entry.material.set_shader_parameter("track_offset",displacement)
+		entry.material.set_shader_parameter("cassette_plane",Vector4(up.x,up.y,up.z,-up.dot(point)))
+
+func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool,flip_vertical: bool=false) -> void:
 	var face: MeshInstance3D=entry.face
 	if not is_instance_valid(face):return
 	entry.original_material=face.material_override
@@ -119,6 +198,9 @@ func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool) -> void:
 		material.uv1_scale=Vector3(-1,1,1)
 		material.uv1_offset=Vector3(1,0,0)
 		face.layers=MIRROR_LAYER
+	if flip_vertical:
+		material.uv1_scale.y=-1
+		material.uv1_offset.y=1
 	face.material_override=material
 
 func _pose(role: String,axis: Vector3,target: float,delta: float) -> void:
@@ -154,6 +236,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		entry.value=lerpf(float(entry.value),float(switches[role]),1-exp(-5*dt))
 		entry.node.transform=entry.base
 		entry.node.position.y-=float(entry.value)*float(data(entry.node,"cockpit_travel",.48))
+	_update_windows()
 	for role in ["wiper_left","wiper_right"]:
 		if not roles.has(role):continue
 		var axis: Array=data(roles[role].node,"cockpit_axis",[0,.709,.705])
@@ -175,6 +258,9 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		instrument_clock=0
 		dashboard.set_readings(vehicle,switches.lights,switches.hazards and fmod(elapsed,1.0)<.5)
 		dashboard_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+		if is_instance_valid(auxiliary_view):
+			auxiliary_dashboard.set_readings(vehicle)
+			auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	mirror_clock+=dt
 	if mirrors.is_empty() or mirror_clock<1.0/24.0:return
 	mirror_clock=fmod(mirror_clock,1.0/24.0)
@@ -183,14 +269,33 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		next_mirror=(next_mirror+1)%mirrors.size()
 		var pivot: Node3D=roles[entry.role].node
 		if is_instance_valid(main_camera) and not main_camera.is_position_in_frustum(pivot.global_position):continue
-		var forward: Vector3=model.global_basis.z.normalized()
-		var up: Vector3=model.global_basis.y.normalized()
-		var outward: float=.18 if entry.role=="mirror_left" else -.18 if entry.role=="mirror_right" else 0.0
-		entry.camera.global_position=pivot.global_position-forward*.03
-		entry.camera.look_at(entry.camera.global_position-forward*10+model.global_basis.x*outward*10,up)
+		if not _mirror_projection(entry):continue
 		entry.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 		mirror_render_requests+=1
 		break
+
+func _mirror_projection(entry: Dictionary) -> bool:
+	var face: MeshInstance3D=roles[entry.role].face
+	if face==null or face.mesh==null:return false
+	var center: Vector3=face.global_transform*face.mesh.get_aabb().get_center()
+	var arrays: Array=face.mesh.surface_get_arrays(0)
+	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+	if normals.is_empty():return false
+	var normal: Vector3=(face.global_basis.inverse().transposed()*normals[0]).normalized()
+	var up: Vector3=(face.global_basis*Vector3.UP).normalized()
+	up=(up-normal*up.dot(normal)).normalized()
+	var right: Vector3=up.cross(-normal).normalized()
+	var eye: Vector3=main_camera.global_position if is_instance_valid(main_camera) else model.global_transform*Vector3(.35,1.15,-.32)
+	var distance: float=(eye-center).dot(normal)
+	if distance<=.02:return false
+	var reflected: Vector3=eye-2*distance*normal
+	var camera: Camera3D=entry.camera
+	camera.global_transform=Transform3D(Basis(right,up,-normal),reflected)
+	var near_plane: float=distance+.002
+	var offset:=Vector2((center-reflected).dot(right),(center-reflected).dot(up))*near_plane/distance
+	camera.keep_aspect=Camera3D.KEEP_HEIGHT
+	camera.set_frustum(entry.size.y*near_plane/distance,offset,near_plane,110)
+	return true
 
 func _update_lights() -> void:
 	for index in headlights.size():
@@ -210,6 +315,7 @@ func _update_lights() -> void:
 		material.emission_energy_multiplier=2.8 if switches.hazards and fmod(elapsed,1.0)<.5 else .02
 
 func activate(role: String) -> bool:
+	if not roles.has(role) and role!="lights_switch":return false
 	match role:
 		"lights_switch":switches.lights=not switches.lights;status_text="Фары включены" if switches.lights else "Фары выключены"
 		"wipers_switch":switches.wipers=(int(switches.wipers)+1)%3;status_text=["Дворники выключены","Дворники: обычная скорость","Дворники: быстро"][switches.wipers]
@@ -254,6 +360,8 @@ func shutdown() -> void:
 	for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	for child in get_children():child.queue_free()
 	viewports.clear();mirrors.clear();headlights.clear();roles.clear();modified_surfaces.clear()
+	window_surfaces.clear()
+	auxiliary_view=null;auxiliary_dashboard=null
 	lamp_materials.clear();headlight_materials.clear();hazard_materials.clear()
 
 func _exit_tree() -> void:shutdown()

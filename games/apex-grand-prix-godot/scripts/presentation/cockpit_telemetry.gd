@@ -1,0 +1,79 @@
+extends Node2D
+const UI=preload("res://scripts/presentation/ui.gd")
+const Dashboard=preload("res://scripts/presentation/cockpit_dashboard.gd")
+# Retained Three model hardpoints. Some source mesh names were lost by old
+# material batching; a single unlit textured quad must match ALL these bounds.
+# Static Nord/Veloce infotainment logos are intentionally not telemetry screens.
+const LEGACY={
+	"tempest":[Vector3(-.088,.772,.432),Vector2(.237,.077)],
+	"pinnacle":[Vector3(-.068,.730,.286),Vector2(.222,.061)],
+	"kerbside":[Vector3(-.091,1.112,.468),Vector2(.257,.091)],
+	"cinder":[Vector3(-.064,.858,.360),Vector2(.218,.082)],
+	"volt":[Vector3(-.079,1.111,.296),Vector2(.282,.127)],
+	"stratos":[Vector3(-.107,.766,.422),Vector2(.202,.065)],
+	"apex-gt":[Vector3(-.084,.755,.426),Vector2(.196,.076)]}
+var car_id:=""
+var screen_size:=Vector2(512,192)
+var readings: Dictionary={}
+
+static func source_face(model: Node3D,id: String) -> MeshInstance3D:
+	if not LEGACY.has(id):return null
+	var candidates: Array=[]
+	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		if mesh.mesh==null or mesh.mesh.get_surface_count()!=1:continue
+		var material=mesh.get_active_material(0)
+		if not material is StandardMaterial3D or material.shading_mode!=BaseMaterial3D.SHADING_MODE_UNSHADED or material.albedo_texture==null:continue
+		var arrays: Array=mesh.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+		if points.size()!=4 or indices.size()!=6:continue
+		var relative: Transform3D=model.global_transform.affine_inverse()*mesh.global_transform
+		var bounds:=AABB(relative*points[0],Vector3.ZERO)
+		for point in points:bounds=bounds.expand(relative*point)
+		var expected: Array=LEGACY[id]
+		if bounds.get_center().distance_to(expected[0])>.001 or Vector2(bounds.size.x,bounds.size.y).distance_to(expected[1])>.001 or bounds.size.z>.001:continue
+		var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+		if uv.size()!=4 or not uv.has(Vector2.ZERO)or not uv.has(Vector2.ONE):continue
+		candidates.append(mesh)
+	return candidates[0]if candidates.size()==1 else null
+
+func configure(id: String,size: Vector2i) -> void:car_id=id;screen_size=Vector2(size)
+func set_readings(vehicle) -> void:
+	var thermal=vehicle.get("thermal");var electric=vehicle.get("electric");var setup=vehicle.get("setup")
+	var values: Dictionary=setup.get("values",{})if setup is Dictionary else {}
+	readings={"gas":clampf(Dashboard.number(vehicle,"throttle"),0,1)*100,"brake":clampf(Dashboard.number(vehicle,"brake"),0,1)*100,
+		"gear":"R"if Dashboard.number(vehicle,"forward_speed")<-.3 else "N"if Dashboard.number(vehicle,"gear")<=0 else str(int(Dashboard.number(vehicle,"gear"))),
+		"brakes":Dashboard.number(thermal,"brakes",25)if thermal is Dictionary else 25,
+		"front":float(values.get("frontSplit",50)),"km":maxf(0,Dashboard.number(vehicle,"progress"))/1000,
+		"wing":Dashboard.number(vehicle,"wing_angle"),"over_rev":bool(vehicle.get("over_rev")),"off_track":Dashboard.number(vehicle,"off_track"),
+		"charge":100*Dashboard.number(electric,"soc")if electric is Dictionary else 0,
+		"pack":Dashboard.number(electric,"packC",25)if electric is Dictionary else 25,
+		"draw":Dashboard.number(electric,"driveKw")if electric is Dictionary else 0,
+		"limit":Dashboard.number(electric,"limitKw")if electric is Dictionary else 0,
+		"regen":Dashboard.number(electric,"regenKw")if electric is Dictionary else 0}
+	queue_redraw()
+func text(value: String,y: float,size: int=17,color: Color=Color("e3e8ec")) -> void:
+	draw_string(UI.font(500),Vector2(14,y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+func bar(label: String,value: float,y: float) -> void:
+	text(label+"  %d%%"%roundi(value),y,16)
+	draw_rect(Rect2(14,y+6,484,5),Color("303941"));draw_rect(Rect2(14,y+6,484*clampf(value/100,0,1),5),Color("c9d2d8"))
+func _draw() -> void:
+	if readings.is_empty():return
+	draw_rect(Rect2(Vector2.ZERO,screen_size),Color("080b0e"))
+	var h:=screen_size.y
+	if car_id=="volt":
+		text("БАТАРЕЯ  %.0f%%   %.0f°C"%[readings.charge,readings.pack],h*.19,20,Color("e7614e")if readings.pack>=53 else Color("d1e5d8"))
+		text("РАСХОД  %.0f / %.0f кВт"%[readings.draw,readings.limit],h*.45,19)
+		text("В БАТАРЕЮ ПРИ ТОРМОЖЕНИИ  %.0f кВт"%readings.regen,h*.71,17)
+		bar("ГАЗ",readings.gas,h*.87)
+	elif car_id=="kerbside":
+		text("ПРИВОД  ПЕРЕД %.0f%% / ЗАД %.0f%%"%[readings.front,100-readings.front],h*.22,18)
+		text("ДИСТАНЦИЯ  %.2f км"%readings.km,h*.48,20)
+		bar("ГАЗ",readings.gas,h*.76)
+	elif car_id=="pinnacle":
+		text("УГОЛ АНТИКРЫЛА  %.1f°"%readings.wing,h*.23,20)
+		bar("ГАЗ",readings.gas,h*.49);bar("ТОРМОЗ",readings.brake,h*.78)
+	else:
+		var warning: String="СМЕНИ ПЕРЕДАЧУ"if readings.over_rev else "ВНЕ ТРАССЫ"if readings.off_track>.4 else "ПЕРЕДАЧА "+readings.gear
+		text(warning+"   ТОРМОЗА %.0f°C"%readings.brakes,h*.23,18,Color("e7614e")if readings.over_rev or readings.off_track>.4 else Color("e3e8ec"))
+		bar("ГАЗ",readings.gas,h*.49);bar("ТОРМОЗ",readings.brake,h*.78)

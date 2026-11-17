@@ -27,6 +27,7 @@ func run() -> void:
 		if role=="cluster_screen" or role.begins_with("mirror_"):
 			var face:=MeshInstance3D.new()
 			face.mesh=QuadMesh.new()
+			if role.begins_with("mirror_"):face.rotation.y=PI
 			face.set_meta("native_display_surface",true)
 			pivot.add_child(face)
 	var rig=load(path).new()

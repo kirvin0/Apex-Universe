@@ -105,95 +105,95 @@
         }
       },
       "path": "res://assets/cars/aurora.glb",
-      "bytes": 12376052,
-      "meshes": 1492,
-      "instances": 1492,
-      "triangles": 369036,
-      "vertices": 318218,
+      "bytes": 13041924,
+      "meshes": 1507,
+      "instances": 1507,
+      "triangles": 381160,
+      "vertices": 329947,
       "materials": 29,
       "textures": 10,
       "bounds": {
         "min": [
-          -1.0799999237060547,
+          -1.1114151707162168,
           -0.0028999745845794678,
           -2.194499969482422
         ],
         "max": [
-          1.0799999237060547,
+          1.0980630186749478,
           1.5149999856948853,
           2.194499969482422
         ]
       },
-      "geometry_sha256": "609b5840610b56273ac64d8d2f66af0102ffe32c7328027b018a947d2dc1bdf8",
-      "exported_meshes": 1492,
-      "exported_triangles": 369036,
+      "geometry_sha256": "b5e6fe1dcb453173fb98bc3e31ed85795e0267f2178967649cf876d6d6ff0c38",
+      "exported_meshes": 1507,
+      "exported_triangles": 381160,
       "exported_textures": 7,
-      "file_sha256": "e275a37ae67a97024de90d432ee62855712d7a1a80852a82f45aef8ef85bbbf4",
+      "file_sha256": "759456a49222a4e71c3f5f85b26d87e755a64a717c402fef4629b57c45a44f80",
       "race_path": "res://assets/cars/aurora-race.glb",
-      "race_meshes": 110,
-      "race_surfaces": 110,
-      "race_bytes": 7649980,
+      "race_meshes": 112,
+      "race_surfaces": 112,
+      "race_bytes": 7632236,
       "player_path": "res://assets/cars/aurora-player.glb",
-      "player_meshes": 197,
-      "player_surfaces": 197,
-      "player_bytes": 11756056,
-      "exported_unique_meshes": 1492,
+      "player_meshes": 199,
+      "player_surfaces": 199,
+      "player_bytes": 12435752,
+      "exported_unique_meshes": 1507,
       "art_revision": 3,
       "art_source": "art/vehicles/aurora/Aurora-S1.blend",
-      "player_triangles": 278500,
-      "race_triangles": 172002,
-      "exported_surfaces": 1492,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba",
-      "player_instances": 197,
-      "player_vertices": 212083,
+      "player_triangles": 290624,
+      "race_triangles": 171610,
+      "exported_surfaces": 1507,
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd",
+      "player_instances": 199,
+      "player_vertices": 223812,
       "player_materials": 28,
       "player_textures": 10,
       "player_bounds": {
         "min": [
-          -1.0799999237060547,
+          -1.1114151942889612,
           -0.0028999745845794678,
           -2.194499969482422
         ],
         "max": [
-          1.0799999237060547,
+          1.098062997603591,
           1.5149999856948853,
           2.194499969482422
         ]
       },
-      "player_geometry_sha256": "af8254753139dd809aa32c57e15d89ba4fc25f37b26e5c75548ecf90c2d81577",
-      "player_file_sha256": "27d144c91e8fe1a26d979c634c027c8354b0ecb98f32dc34ab264da51524dd5c",
-      "player_exported_meshes": 197,
-      "player_exported_unique_meshes": 197,
-      "player_exported_surfaces": 197,
-      "player_exported_triangles": 278500,
+      "player_geometry_sha256": "1d90eaf665a99a11aa2fdc5ad1d441cc4ce3c1e83ac144ea93cbfc28a6808d55",
+      "player_file_sha256": "3c7378e838fda788940afdfdd94542674fc3b106f7ca9b468870d896c3d0b68c",
+      "player_exported_meshes": 199,
+      "player_exported_unique_meshes": 199,
+      "player_exported_surfaces": 199,
+      "player_exported_triangles": 290624,
       "player_exported_textures": 7,
       "player_art_revision": 3,
-      "player_unique_meshes": 197,
-      "race_instances": 110,
-      "race_vertices": 133334,
+      "player_unique_meshes": 199,
+      "race_instances": 112,
+      "race_vertices": 133137,
       "race_materials": 17,
       "race_textures": 2,
       "race_bounds": {
         "min": [
-          -1.0799999237060547,
+          -1.1114151942889612,
           -0.002748936414718628,
           -2.194499969482422
         ],
         "max": [
-          1.0799999237060547,
+          1.098062997603591,
           1.5149999856948853,
           2.194499969482422
         ]
       },
-      "race_geometry_sha256": "e4d77cfe3eefcd0e8a08a876d841933c92b7eddb3fd55323128a1c32b740f155",
-      "race_file_sha256": "b8d0776584042c864d70d365e106c270a7b889a25983bf9838e744c1d389d5d8",
-      "race_exported_meshes": 110,
-      "race_exported_unique_meshes": 110,
-      "race_exported_surfaces": 110,
-      "race_exported_triangles": 172002,
+      "race_geometry_sha256": "169afa2efa924c40b7d97bd8eaf514f235e647d8a65fa2d8650b957d19eee24a",
+      "race_file_sha256": "df0450c3a74346d41b280cf2f4e0420cabac8890069b6e8e173e700ea3792935",
+      "race_exported_meshes": 112,
+      "race_exported_unique_meshes": 112,
+      "race_exported_surfaces": 112,
+      "race_exported_triangles": 171610,
       "race_exported_textures": 2,
       "race_art_revision": 3,
-      "race_unique_meshes": 110,
+      "race_unique_meshes": 112,
       "native_catalog_compatibility": {
         "status": "match",
         "checked_fields": 6,
@@ -2351,15 +2351,15 @@
           0.6929999589920044
         ]
       },
-      "geometry_sha256": "3069f7103de22943bec983669ede54bf88bdc9b701ac984c041d83c2568dc278",
+      "geometry_sha256": "652058d8336d4e09b45455e558254c55cfcf9934c8ea22aab6f9d2f73638aa3e",
       "exported_meshes": 236,
       "exported_triangles": 49808,
       "exported_textures": 2,
-      "file_sha256": "647394127a36d0b29dd2d3ef15b2714e89803d5067401e19b2e21c5040e9731b",
+      "file_sha256": "bd2113af24f17f5b78686302bbb8b67e51e3ba2ce6b2f1b92ff6325b01f323d4",
       "art_revision": 3,
       "exported_unique_meshes": 236,
       "exported_surfaces": 236,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2385,15 +2385,15 @@
           0.6929999589920044
         ]
       },
-      "geometry_sha256": "54125880d7890a383fe08e425212039c9e35d971805a6a1d7157d2d93a352858",
+      "geometry_sha256": "23163f7b2c703b22cf629b8ccc47e563a6da9efc625db0b7c3ed5142a51bcdf9",
       "exported_meshes": 240,
       "exported_triangles": 50536,
       "exported_textures": 2,
-      "file_sha256": "cbf899a69a8687fd8e3eb7774174e0af46b5b1295fd478fb4ffefaf90b36656f",
+      "file_sha256": "817650e74a94a49686d50eae6e88cf8148a877a95e28932744c4593f7f281cf2",
       "art_revision": 3,
       "exported_unique_meshes": 240,
       "exported_surfaces": 240,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2419,15 +2419,15 @@
           0.6929999589920044
         ]
       },
-      "geometry_sha256": "7f4a3cf4c0e6492fac14941f4d67cba387e0d2abadd8343f2b86e643c2f2c883",
+      "geometry_sha256": "0f07ba493ee1dd692f178a8a715c3393e3500d21d13d402e4be06127f52d1522",
       "exported_meshes": 241,
       "exported_triangles": 50792,
       "exported_textures": 2,
-      "file_sha256": "c5fea9afa37539e8f3b9b42fbd4de5bcedaa1ccae89c8b4b384cc78e9705d426",
+      "file_sha256": "767a535e42436204b5148bce3387e5d9a7d71f6fa58a013aea39ee6d3b60c283",
       "art_revision": 3,
       "exported_unique_meshes": 241,
       "exported_surfaces": 241,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2453,15 +2453,15 @@
           1.596481740474701
         ]
       },
-      "geometry_sha256": "5985f623bd8c11e603e417704b1a4393bdc278a650945c1fd262ac4842be6f53",
+      "geometry_sha256": "d707c97485926eaa6e2bb053e5494b81e75e5eff9aa9de47ef6faab5793ce7ae",
       "exported_meshes": 99,
       "exported_triangles": 72220,
       "exported_textures": 2,
-      "file_sha256": "7875e081bc3e0a5d12c71e21d60be51bb10647c767850e2c08e89751fa0768bc",
+      "file_sha256": "843e13775bca7c7d9cde9e32fe51df6d9f7d2d262515c5b0210fb1b1c5f5a788",
       "art_revision": 3,
       "exported_unique_meshes": 99,
       "exported_surfaces": 99,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2487,15 +2487,15 @@
           1.596481740474701
         ]
       },
-      "geometry_sha256": "f49e40d33996f57518d21e75ddbd3db8847dbb983306d17e87828a0dc02dbacc",
+      "geometry_sha256": "5c8dedfd28f5f48067937a6d585341129f9a007c39f092235ce7f3ab91dcf07f",
       "exported_meshes": 109,
       "exported_triangles": 73904,
       "exported_textures": 2,
-      "file_sha256": "028201328ab26aef082042b260762810940cf422d1dc8f6f06f765b4b640eaba",
+      "file_sha256": "a84de9479b9e4a6d072f69b405c12efa1252e38ecc7d6bcb9838e7cd0bddd687",
       "art_revision": 3,
       "exported_unique_meshes": 109,
       "exported_surfaces": 109,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2521,15 +2521,15 @@
           1.596481740474701
         ]
       },
-      "geometry_sha256": "9825d910f7069ccaff77fa9c1ae9505bb3b5f5f5e509755ddec88bf8c905df38",
+      "geometry_sha256": "0d63d6d31a18a18748b049dffcf2b458d1223fd4be28f04e8b50a8dca1638f99",
       "exported_meshes": 112,
       "exported_triangles": 74568,
       "exported_textures": 2,
-      "file_sha256": "e5d7f0f6a3899a94af3a876a2fbad9bef1ba481eab4411ba2f3a95942749bf84",
+      "file_sha256": "aea665f17f1d89829397bcb9124082879e5f45d2f14ab66487fc8a6ec7fe3a77",
       "art_revision": 3,
       "exported_unique_meshes": 112,
       "exported_surfaces": 112,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2555,15 +2555,15 @@
           1.582900047302246
         ]
       },
-      "geometry_sha256": "07ccfc121780d4928e91aeee3b6db24f13b8a1a45402af5e164e74c8045a0617",
+      "geometry_sha256": "a9fa739f70dee6e370915ef40c8c83bff2318e6803e9e572f0a9a4c4dbe86086",
       "exported_meshes": 624,
       "exported_triangles": 118236,
       "exported_textures": 2,
-      "file_sha256": "40a69c20d41f2cf7114fc9fdf4eed1f8fc3591ef9e4028b2470beb80e7575944",
+      "file_sha256": "118ce6ff39b99d703eacd45dfe2f57b465f6c42e7ac7673ed0c6a8b2bf22412d",
       "art_revision": 3,
       "exported_unique_meshes": 624,
       "exported_surfaces": 624,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2589,15 +2589,15 @@
           1.582900047302246
         ]
       },
-      "geometry_sha256": "e63b5791a6cc208c910f376e6f5ea853d0026e9f01a7ed7f9870db39962e956e",
+      "geometry_sha256": "1779d3f563bf5b4ed1ed33d8c4a5d6c99c113d69691d7c32f72f359517b71837",
       "exported_meshes": 628,
       "exported_triangles": 119060,
       "exported_textures": 2,
-      "file_sha256": "ed931b9f6033466d6b435f0d9a6be25c9981334db87f30924f50213e90cd50fe",
+      "file_sha256": "42be4262fd4cbc9e447bd649fe140b3ddd7c2171e875f419db411a29cf399114",
       "art_revision": 3,
       "exported_unique_meshes": 628,
       "exported_surfaces": 628,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2623,15 +2623,15 @@
           1.582900047302246
         ]
       },
-      "geometry_sha256": "dc3ecce88db65870b58d0d650899d25e95254b0d9966fa490274d1ebe1917cd5",
+      "geometry_sha256": "52b17aa286bbb1370d9b13c67f18bad5812becb0129223a70bb684391e2ebad9",
       "exported_meshes": 628,
       "exported_triangles": 119060,
       "exported_textures": 2,
-      "file_sha256": "ff438f684cbab90e8239134680a10ff54befb3eedfe1f705290de0eb09305132",
+      "file_sha256": "c172b1c586ed3e8830db4319819b8de9695a4bfe363be0db1360fa078e293cc5",
       "art_revision": 3,
       "exported_unique_meshes": 628,
       "exported_surfaces": 628,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2657,15 +2657,15 @@
           1.7624248266220093
         ]
       },
-      "geometry_sha256": "8ade15d7865a7c2ea4811e82c5171499e4e81a13d76f6bb93f25a373b30e77b0",
+      "geometry_sha256": "9bea9fb9c527986059fc08df001a693e0a647da3e143af9737996fac8336d612",
       "exported_meshes": 700,
       "exported_triangles": 139656,
       "exported_textures": 2,
-      "file_sha256": "85364244e30f42ed18319307bdb6ae7f346ed853588c7d3e6af177e5cb9d6a48",
+      "file_sha256": "148493f1ed90f66fd82942bee56b89edcc6c4bade4d6c9cc05eed988bc467e62",
       "art_revision": 3,
       "exported_unique_meshes": 700,
       "exported_surfaces": 700,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2691,15 +2691,15 @@
           1.7624248266220093
         ]
       },
-      "geometry_sha256": "0d1ee0de9ebfac343d15e1a11ef83d990473456bd4354b6189dbc36bd163fd03",
+      "geometry_sha256": "3437afedc302518d27e2e1123e811d9143d0ed8e6d3c001055b03bcd71e59ee4",
       "exported_meshes": 704,
       "exported_triangles": 140480,
       "exported_textures": 2,
-      "file_sha256": "a44a6af1c184d38b0fe84c90f64cfbd236fd02e8ece70287668f5d455524bb55",
+      "file_sha256": "2f124e648e44bbf74503581f05d7f1d4a17fe01024297f2acb6d0eea0f6ba6d1",
       "art_revision": 3,
       "exported_unique_meshes": 704,
       "exported_surfaces": 704,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2725,15 +2725,15 @@
           1.7624248266220093
         ]
       },
-      "geometry_sha256": "16413192ed162164d94a18a8c03d580dff9227fbb9a4949fcf3c53c89d1bbdb8",
+      "geometry_sha256": "363a89eb1166f46a1fc07947fb9c6dc16fe291d8d26c3b04c1c0861317104ddc",
       "exported_meshes": 704,
       "exported_triangles": 140480,
       "exported_textures": 2,
-      "file_sha256": "cc63b904c7e9979e07f1c74e7314573c249cb65006f30ba23742e4857c9cdea1",
+      "file_sha256": "90639b02027cb448e68cb6aebff51dbb0cb35c9b3f2380779dee7689fef97a1c",
       "art_revision": 3,
       "exported_unique_meshes": 704,
       "exported_surfaces": 704,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2767,7 +2767,7 @@
       "art_revision": 3,
       "exported_unique_meshes": 24,
       "exported_surfaces": 24,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2801,7 +2801,7 @@
       "art_revision": 3,
       "exported_unique_meshes": 32,
       "exported_surfaces": 32,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
@@ -2835,7 +2835,7 @@
       "art_revision": 3,
       "exported_unique_meshes": 32,
       "exported_surfaces": 32,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "veloce",
@@ -25698,102 +25698,102 @@
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/aurora/vehicle.glb",
-      "bytes": 12103784,
-      "meshes": 1436,
-      "instances": 1436,
-      "triangles": 360524,
-      "vertices": 311716,
+      "bytes": 12769676,
+      "meshes": 1451,
+      "instances": 1451,
+      "triangles": 372648,
+      "vertices": 323445,
       "materials": 29,
       "textures": 10,
       "bounds": {
         "min": [
-          -1.0799999237060547,
+          -1.1054477755038508,
           -0.0028999745845794678,
           -2.194499969482422
         ],
         "max": [
-          1.0799999237060547,
+          1.1040305249281872,
           1.5149999856948853,
           2.194499969482422
         ]
       },
-      "geometry_sha256": "40143264c24074831ea466fb0700854f35b204a741266c8b656bae2e43f14b55",
-      "exported_unique_meshes": 1436,
-      "exported_meshes": 1436,
-      "exported_triangles": 360524,
+      "geometry_sha256": "0c6dd4b36d08cbb45fed66befd41a8912dc3556fef1d49e5bc10eb045504503b",
+      "exported_unique_meshes": 1451,
+      "exported_meshes": 1451,
+      "exported_triangles": 372648,
       "exported_textures": 7,
-      "file_sha256": "48d74a8148fb962188abb5366e62bbb9deffa1b0db4b32d5702be8c30705c33b",
+      "file_sha256": "87ec635a17e934081960986d46e350a7115172a6c6e8732cbdb55228675ddab7",
       "art_revision": 3,
-      "exported_surfaces": 1436,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "exported_surfaces": 1451,
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/aurora/vehicle-tier1.glb",
-      "bytes": 12229572,
-      "meshes": 1462,
-      "instances": 1462,
-      "triangles": 364320,
-      "vertices": 314643,
+      "bytes": 12895456,
+      "meshes": 1477,
+      "instances": 1477,
+      "triangles": 376444,
+      "vertices": 326372,
       "materials": 29,
       "textures": 10,
       "bounds": {
         "min": [
-          -1.0799999237060547,
+          -1.1054477755038508,
           -0.0028999745845794678,
           -2.194499969482422
         ],
         "max": [
-          1.0799999237060547,
+          1.1040305249281872,
           1.5149999856948853,
           2.194499969482422
         ]
       },
-      "geometry_sha256": "bc5a33164b05637f2919dbb9a609338499bf1b50368ccaaff517c225e843de96",
-      "exported_unique_meshes": 1462,
-      "exported_meshes": 1462,
-      "exported_triangles": 364320,
+      "geometry_sha256": "d4d6e3004484fe068dbe820ce9be9a7f02db704228c70e4c3affa620222daca9",
+      "exported_unique_meshes": 1477,
+      "exported_meshes": 1477,
+      "exported_triangles": 376444,
       "exported_textures": 7,
-      "file_sha256": "8c360167e05accf71c0c02e82eda3b2e0feea9ad9ddb8a5905053a5c09c6eeb9",
+      "file_sha256": "7f31b6c40f12f28f24e97641037df87cd1cf04fd5f1f847ce230a8636da5d5da",
       "art_revision": 3,
-      "exported_surfaces": 1462,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "exported_surfaces": 1477,
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "aurora",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/aurora/vehicle-tier2.glb",
-      "bytes": 12257352,
-      "meshes": 1466,
-      "instances": 1466,
-      "triangles": 365240,
-      "vertices": 315291,
+      "bytes": 12923236,
+      "meshes": 1481,
+      "instances": 1481,
+      "triangles": 377364,
+      "vertices": 327020,
       "materials": 29,
       "textures": 10,
       "bounds": {
         "min": [
-          -1.0799999237060547,
+          -1.1054477755038508,
           -0.0028999745845794678,
           -2.194499969482422
         ],
         "max": [
-          1.0799999237060547,
+          1.1040305249281872,
           1.5149999856948853,
           2.194499969482422
         ]
       },
-      "geometry_sha256": "c7be3bbc01570f0585e6e2f750309ba4635cada575c780d8d63171c87ad493a0",
-      "exported_unique_meshes": 1466,
-      "exported_meshes": 1466,
-      "exported_triangles": 365240,
+      "geometry_sha256": "1fe93f36403d1e312d88f4dd257d83b7b24b341c016efee3f1eb583287c85f84",
+      "exported_unique_meshes": 1481,
+      "exported_meshes": 1481,
+      "exported_triangles": 377364,
       "exported_textures": 7,
-      "file_sha256": "dbc70ff871a1339325dd7072db4e3f7bcb37299db81c26d43b4f509283c26380",
+      "file_sha256": "1566f8d8118ae13326ff02f30b50aa5aee7ea924870984193f098a48753eaa39",
       "art_revision": 3,
-      "exported_surfaces": 1466,
-      "art_source_sha256": "7ad5566ac0179e504bb8d1d1daed1a8cc5f1fbc28cb71f57a37eab8df38ef1ba"
+      "exported_surfaces": 1481,
+      "art_source_sha256": "db65d9926a7632dd5c241b8b7c7af5588132912a085d20c41ae39334cbfe0efd"
     },
     {
       "id": "veloce",

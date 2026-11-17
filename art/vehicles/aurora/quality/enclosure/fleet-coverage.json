@@ -1,0 +1,246 @@
+{
+  "cars": [
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "aurora",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "veloce",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "nord",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "tempest",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "pinnacle",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 4
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "kerbside",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "cinder",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "volt",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "stratos",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    },
+    {
+      "groups": {
+        "door_-1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 0
+        },
+        "door_1": {
+          "examples": [],
+          "misses": 0,
+          "samples": 20,
+          "window_rays": 2
+        },
+        "floor": {
+          "examples": [],
+          "misses": 0,
+          "samples": 54,
+          "window_rays": 0
+        }
+      },
+      "id": "apex-gt",
+      "method": "Sightlines from the actual driver eye; actual opaque render faces including source two-sided trim. Glazing tested separately and window rays reported separately. Finite visible floor/lower-door coverage, not exhaustive part contact validation."
+    }
+  ],
+  "checks": 940,
+  "failures": 0
+}

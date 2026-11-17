@@ -44,6 +44,8 @@ func run() -> void:
 	root.add_child(view)
 	view.start(app,app.car("aurora"),app.catalog.tracks[0],{"opponents":0,"mode":"practice","laps":100,"seed":42,"camera":"cockpit","skip_countdown":true})
 	view.set_process(false)
+	var clear_grid_position: Vector3=view.sim.player.pos
+	var clear_grid_yaw: float=view.sim.player.yaw
 	var rig=view.get("cockpit_presentation")
 	check(is_instance_valid(rig),"Production race binds the actual tagged player cabin")
 	if not is_instance_valid(rig):quit(failures);return
@@ -88,6 +90,12 @@ func run() -> void:
 	check(rig.switches.hazards,"A real projected click on the exported hazard rocker operates that control")
 	view._update_visuals(0.0)
 	if DisplayServer.get_name()!="headless":
+		# Straight throttle on the curved circuit can put the car into the pit
+		# wall. Review exterior mirrors on the clear starting grid, not through
+		# an occluding track barrier after those driving assertions.
+		view.sim.player.pos=clear_grid_position
+		view.sim.player.yaw=clear_grid_yaw
+		view._update_visuals(0.0)
 		for frame in 16:
 			view._update_visuals(1.0/60.0)
 			await RenderingServer.frame_post_draw
@@ -114,6 +122,35 @@ func run() -> void:
 		view.hud.visible=false
 		await RenderingServer.frame_post_draw
 		if not output.is_empty():root.get_texture().get_image().save_png(output+"/native-cabin-reference.png")
+		view._update_visuals(0.0)
+		for mirror in rig.mirrors:
+			var mirror_face: MeshInstance3D=rig.roles[mirror.role].face
+			var mirror_center: Vector3=mirror_face.global_transform*mirror_face.mesh.get_aabb().get_center()
+			view.camera.look_at(mirror_center)
+			view.camera.force_update_transform()
+			for frame in 16:
+				rig.tick(view.sim.player,1.0/60.0,true)
+				await process_frame
+				await RenderingServer.frame_post_draw
+			check(view.camera.unproject_position(mirror_center).distance_to(Vector2(960,540))<2.0,"Mirror review actually aims the driver camera at the physical glass: "+mirror.role)
+			var original_material: Material=mirror_face.material_override
+			var witness:=StandardMaterial3D.new();witness.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;witness.albedo_color=Color.MAGENTA
+			mirror_face.material_override=witness
+			for frame in 3:await RenderingServer.frame_post_draw
+			var witness_image:=root.get_texture().get_image()
+			var witness_pixel:=witness_image.get_pixel(witness_image.get_width()/2,witness_image.get_height()/2)
+			check(witness_pixel.r>.5 and witness_pixel.b>.4 and witness_pixel.g<.4,"Physical mirror face is actually visible from the driver through glazing: "+mirror.role)
+			mirror_face.material_override=original_material
+			for frame in 3:await RenderingServer.frame_post_draw
+			var reflection: Image=mirror.viewport.get_texture().get_image()
+			var brightest:=0.0
+			for y in range(0,reflection.get_height(),4):
+				for x in range(0,reflection.get_width(),4):
+					var pixel:=reflection.get_pixel(x,y);brightest=maxf(brightest,pixel.r+pixel.g+pixel.b)
+			check(brightest>.05,"Looking at "+mirror.role+" renders an actual scene instead of an uninitialised black texture")
+			if not output.is_empty():
+				reflection.save_png(output+"/view-"+mirror.role+".png")
+				root.get_texture().get_image().save_png(output+"/aim-"+mirror.role+".png")
 	view.camera_mode="chase"
 	view._update_visuals(.1)
 	check(rig.viewports.all(func(viewport):return viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED),"Real camera change stops every cabin render pass")

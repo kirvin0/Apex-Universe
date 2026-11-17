@@ -72,9 +72,9 @@ export function createBuildPlan(argv = [], config = {}) {
   const steps = [];
   const geometryStep = file => ({ id: 'geometry-qa:' + file.name, executable: python, cwd: tools,
     args: [path.join(tools, 'geometry_qa.py'), file.file, '--output', file.report] });
-  const nativeStep = (id, mode) => ({ id, executable: godot, cwd: nativeRoot, capture: true,
+  const nativeStep = (id, mode, script = 'res://tests/vehicle_geometry_test.gd') => ({ id, executable: godot, cwd: nativeRoot, capture: true,
     log: path.join(qaDirectory, id + '.log'),
-    args: ['--headless', '--path', nativeRoot, '--script', 'res://tests/vehicle_geometry_test.gd',
+    args: ['--headless', '--path', nativeRoot, '--script', script,
       '--log-file', path.join(qaDirectory, id + '-engine.log'), '--', '--assets-dir=' + exportDirectory, ...mode] });
   if (regenerate) steps.push(blenderStep('generate', 'aurora_remodel.py', ['--output', candidateDirectory, '--parameters', parameters]));
   steps.push({ id: 'source-select', executable: python, cwd: tools, args: [path.join(tools, 'asset_sources.py'), 'select', master,
@@ -85,6 +85,7 @@ export function createBuildPlan(argv = [], config = {}) {
   steps.push({ id: 'detail', executable: process.execPath, cwd: tools,
     args: [path.join(tools, 'test/aurora-detail.mjs'), geometryFiles[0].file] });
   steps.push(nativeStep('native-cars', ['--cars-only', '--all-variants']));
+  steps.push(nativeStep('native-cabin', [], 'res://tests/cabin_visibility_test.gd'));
   steps.push(blenderStep('export-assemblies', 'aurora_export.py', ['--master', source, '--output', exportDirectory, '--assemblies-only']));
   steps.push(...geometryFiles.filter(file => file.name.startsWith('assemblies/')).map(geometryStep));
   steps.push(nativeStep('native-workshop', ['--assemblies-only']));
@@ -237,6 +238,23 @@ async function nativeGate(step, run) {
   const output = String(child?.stdout || '') + '\n' + String(child?.stderr || '');
   await fs.writeFile(step.log, output + (child?.error ? '\n' + child.error.message : ''));
   const diagnostics = output.split(/\r?\n/).filter(line => /(?:SCRIPT\s+ERROR|\bERROR):/i.test(line));
+  if (step.id === 'native-cabin') {
+    let report, issue = '', count = 0;
+    try {
+      report = JSON.parse(output.split(/\r?\n/).filter(line => line.startsWith('CABIN_VISIBILITY ')).at(-1)?.slice(17) || 'null');
+      for (const name of ['floor','door_-1','door_1','roof','rear','windshield_header','roof_shoulder','rear_header']) {
+        const group = report?.groups?.[name];
+        if (!Number.isInteger(group?.samples) || group.samples <= 0 || group.misses !== 0) throw Error('missing or leaking cabin region: ' + name);
+        count += group.samples;
+      }
+      if (report.failures !== 0) throw Error('cabin visibility reported failures');
+    } catch (error) { issue = error.message; }
+    const error = child?.error?.message || (child?.status !== 0 ? `exit ${child?.status ?? child?.signal ?? 'missing status'}` : '')
+      || (diagnostics.length ? diagnostics.join('\n') : '') || issue;
+    return { name: step.id, status: error ? 'fail' : 'pass', log: step.log, executable: step.executable,
+      args: step.args, exit_status: child?.status ?? null, checks: count, failures: report?.failures ?? null,
+      diagnostics, ...(error ? { error } : {}) };
+  }
   const summaries = [...output.matchAll(/VEHICLE_GEOMETRY_TEST\s+(\d+)\s+checks,\s+(\d+)\s+failures/g)];
   const summary = summaries.at(-1);
   const error = child?.error?.message || (child?.status !== 0 ? `exit ${child?.status ?? child?.signal ?? 'missing status'}` : '')

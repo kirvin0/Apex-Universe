@@ -1,0 +1,136 @@
+{
+  "cars": [
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "aurora",
+      "name": "Aurora S1",
+      "redline": 7300.0,
+      "rpm": 6020,
+      "screen_size": [
+        512,
+        256
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "veloce",
+      "name": "Veloce GT",
+      "redline": 6900.0,
+      "rpm": 5664,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "nord",
+      "name": "Nord RS",
+      "redline": 6800.0,
+      "rpm": 5596,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "tempest",
+      "name": "Tempest X",
+      "redline": 8600.0,
+      "rpm": 7050,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "pinnacle",
+      "name": "Pinnacle V12",
+      "redline": 9000.0,
+      "rpm": 7380,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "kerbside",
+      "name": "Kerbside Turbo",
+      "redline": 8000.0,
+      "rpm": 6624,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "cinder",
+      "name": "Cinder V8",
+      "redline": 6400.0,
+      "rpm": 5250,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": true,
+      "gear": "R",
+      "id": "volt",
+      "name": "Volt E-RS",
+      "redline": 9800.0,
+      "rpm": 7840,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "stratos",
+      "name": "Stratos R",
+      "redline": 8800.0,
+      "rpm": 7240,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    },
+    {
+      "electric": false,
+      "gear": "R",
+      "id": "apex-gt",
+      "name": "Apex GT-R",
+      "redline": 8200.0,
+      "rpm": 6716,
+      "screen_size": [
+        512,
+        128
+      ],
+      "speed": 43
+    }
+  ],
+  "checks": 180,
+  "failures": 0
+}

@@ -1,0 +1,57 @@
+{
+  "failing_groups": 0,
+  "failures": 0,
+  "groups": {
+    "door_-1": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 49
+    },
+    "door_1": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 49
+    },
+    "floor": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 91
+    },
+    "rear": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 15
+    },
+    "rear_header": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 3
+    },
+    "roof": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 15
+    },
+    "roof_shoulder": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 1
+    },
+    "windshield_header": {
+      "backface_only": 0,
+      "examples": [],
+      "misses": 0,
+      "samples": 2
+    }
+  },
+  "method": "actual imported opaque triangles; front faces only; glass excluded",
+  "opaque_meshes": 196,
+  "window_cabin_occlusion_delta": 0.0
+}

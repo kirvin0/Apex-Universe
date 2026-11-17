@@ -376,6 +376,13 @@ func _update_visuals(delta: float) -> void:
 		cockpit_presentation.main_camera=camera
 		cockpit_presentation.tick(player,delta,camera_mode=="cockpit",sim.state!="racing" or is_instance_valid(pause_panel))
 
+static func sensor_text(vehicle) -> String:
+	var thermal: Dictionary=vehicle.thermal
+	if bool(vehicle.powertrain.get("electric",false)):
+		var electric: Dictionary=vehicle.electric
+		return "МОТОР  %.0f°C   ЭЛЕКТРОНИКА  %.0f°C\nБАТАРЕЯ  %.0f°C   ЗАРЯД  %.0f%%\nКПП  %.0f°C   ТОРМОЗА  %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.motor,thermal.inverter,electric.get("packC",25.0),100*electric.get("soc",0.0),thermal.gearbox,thermal.brakes,thermal.powerFactor*100]
+	return "ОХЛАЖДЕНИЕ  %.0f°C   МАСЛО  %.0f°C\nКПП  %.0f°C   ТОРМОЗА  %.0f°C\nШИНЫ  %.0f / %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.coolant,thermal.oil,thermal.gearbox,thermal.brakes,vehicle.tyre_temp[0],vehicle.tyre_temp[1],thermal.powerFactor*100]
+
 func _update_hud() -> void:
 	var player = sim.player
 	speed_label.text = "%03d" % roundi(player.speed_kmh)
@@ -385,10 +392,14 @@ func _update_hud() -> void:
 	time_label.text = UI.format_time(sim.race_clock*1000)
 	center_label.text = str(5-sim.lights) if sim.state=="countdown" else "ВНЕ ТРАССЫ" if player.off_track and app.settings.get("notices",true) else ""
 	if not session_kind.is_empty():
-		var thermal: Dictionary = player.thermal
-		sensor_label.text = "ДВИГАТЕЛЬ  %.0f°C   МАСЛО  %.0f°C\nКПП  %.0f°C   ТОРМОЗА  %.0f°C\nШИНЫ  %.0f / %.0f°C   МОЩНОСТЬ  %.0f%%" % [thermal.coolant,thermal.oil,thermal.gearbox,thermal.brakes,player.tyre_temp[0],player.tyre_temp[1],thermal.powerFactor*100]
+		sensor_label.text=sensor_text(player)
 	else:
-		sensor_label.text = "C — камера   R — вернуть машину   Esc — пауза" if camera_mode!="cockpit" else "C — камера   H — фары   V — дворники   L — свет в салоне\nПКМ — осмотреть салон; ЛКМ — нажать переключатель"
+		if camera_mode!="cockpit":sensor_label.text="C — камера   R — вернуть машину   Esc — пауза"
+		else:
+			var hints:="C — камера   H — фары"
+			if is_instance_valid(cockpit_presentation) and cockpit_presentation.roles.has("wipers_switch"):hints+="   V — дворники"
+			if is_instance_valid(cockpit_presentation) and cockpit_presentation.roles.has("lamp_switch"):hints+="   L — свет в салоне"
+			sensor_label.text=hints+"\nПКМ — осмотреть салон"+("; ЛКМ — нажать переключатель"if is_instance_valid(cockpit_presentation)and cockpit_presentation.roles.has("hazard_switch")else"")
 
 func _input(event_input: InputEvent) -> void:
 	# A GUI button may consume the release before _unhandled_input sees it.
@@ -436,8 +447,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 		KEY_H,KEY_V,KEY_L,KEY_J:
 			if is_instance_valid(cockpit_presentation) and not is_instance_valid(pause_panel):
 				var role: String={KEY_H:"lights_switch",KEY_V:"wipers_switch",KEY_L:"lamp_switch",KEY_J:"hazard_switch"}[event_input.keycode]
-				cockpit_presentation.activate(role)
-				app.notify(cockpit_presentation.status_text)
+				if cockpit_presentation.activate(role):app.notify(cockpit_presentation.status_text)
 
 func _pause() -> void:
 	if results_shown or is_instance_valid(pause_panel):

@@ -8,15 +8,21 @@ def attach_body_controls(root,geometry,legacy_parts=None):
     shell=next(o for o in root.children_recursive if o.name=='Shell')
     glass=next(o for o in root.children_recursive if o.name=='Glass')
     b=CabinBuilder(shell,geometry);g=geometry
+    def remove(obj):
+        import bpy
+        for child in reversed(list(obj.children_recursive)):
+            if legacy_parts is not None and child in legacy_parts:legacy_parts.remove(child)
+            bpy.data.objects.remove(child,do_unlink=True)
+        if legacy_parts is not None and obj in legacy_parts:legacy_parts.remove(obj)
+        bpy.data.objects.remove(obj,do_unlink=True)
     for side,role in [(1,'mirror_left'),(-1,'mirror_right')]:
-        if role not in roles:
-            center=(side*.991*g.sx,1.044*g.sy,.419*g.sz)
-            group=b.group('Exterior '+role,parent=glass,pos=center,role=role)
-            for obj in list(glass.children):
-                if obj.name.startswith('Mirror glass'):
-                    x=(obj.matrix_world@obj.data.vertices[0].co).x
-                    if x*side>0:parent_keep(obj,group)
-            b.face('Live side mirror face',(center[0],center[1],center[2]-.0021),.145,.062,'mirror',group)
+        if role in roles and roles[role].get('mirror_revision')==2:continue
+        if role in roles:remove(roles[role])
+        for obj in list(shell.children)+list(glass.children):
+            if obj.type=='MESH'and obj.name.startswith(('Mirror sculpted housing','Mirror glass')):
+                if (obj.matrix_world@Vector(obj.bound_box[0])).x*side>0:remove(obj)
+        from aurora_mirrors import build_side_mirror
+        build_side_mirror(b,glass,side)
     for side,role in [(1,'window_left'),(-1,'window_right')]:
         if role in roles:continue
         for obj in list(glass.children):

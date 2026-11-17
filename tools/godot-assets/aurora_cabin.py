@@ -148,13 +148,20 @@ class CabinBuilder:
         mod=obj.modifiers.new('Editable woven belt thickness','SOLIDIFY');mod.thickness=.0012;mod.offset=0
         return obj
 
-    def face(self,name,pos,width,height,material,parent=None):
+    def face(self,name,pos,width,height,material,parent=None,radius=0):
         x,y,z=pos
-        obj=self.mesh(name,[(x+width/2,y-height/2,z),(x-width/2,y-height/2,z),(x-width/2,y+height/2,z),(x+width/2,y+height/2,z)],[(0,1,2,3)],material,parent,role='interior_sheet')
+        if radius:
+            from aurora_mirrors import rounded_outline
+            vertices=[(x+dx,y+dy,z)for dx,dy in rounded_outline(width,height,radius)]
+            faces=[tuple(reversed(range(len(vertices))))]
+        else:
+            vertices=[(x+width/2,y-height/2,z),(x-width/2,y-height/2,z),(x-width/2,y+height/2,z),(x+width/2,y+height/2,z)];faces=[(0,1,2,3)]
+        obj=self.mesh(name,vertices,faces,material,parent,role='interior_sheet')
         obj['qa_open_surface']=True
         obj['native_display_surface']=True
         uv=obj.data.uv_layers.new(name='UVMap')
-        for index,xy in enumerate([(0,0),(1,0),(1,1),(0,1)]):uv.data[index].uv=xy
+        for loop in obj.data.loops:
+            p=vertices[loop.vertex_index];uv.data[loop.index].uv=(.5-(p[0]-x)/width,.5+(p[1]-y)/height)
         return obj
 
     def screen_material(self):
@@ -197,6 +204,8 @@ def _drilled_pedal(builder,name,parent,centre,width=.075,height=.115,cols=2,rows
 
 def build_cabin(parent,geometry):
     b=CabinBuilder(parent,geometry);g=geometry;a=b.layout.anchors;sx=g.sx;sy=g.sy;cowl=g.cowl_z
+    from aurora_enclosure import build_enclosure
+    build_enclosure(b)
     # Formed dashboard: one closed, crowned sweep rather than overlapping blocks.
     vertices=[];n=28
     section=[(.775,-.265),(.904,-.265),(.957,-.23),(.963,-.02),(.925,.035),(.780,.035)]
@@ -352,9 +361,11 @@ def build_cabin(parent,geometry):
         obj=b.mesh('Front footwell kick panel',[(x,.27,.45*g.sz),(x,.27,wall_z),(x,.88*sy,wall_z),(x,.88*sy,.45*g.sz)],[(0,1,2,3)if side>0 else(3,2,1,0)],'soft',role='interior_sheet')
         mod=obj.modifiers.new('Kick panel thickness','SOLIDIFY');mod.thickness=.006;mod.offset=-1
     # Mirror uses a dedicated quad: the runtime can bind a real rear view.
-    x,y,z=a['mirror_center'];mirror=b.group('Central mirror',pos=(x,y,z),role='mirror_center')
+    x,y,z=a['mirror_center'];mirror=b.group('Central mirror',pos=(x,y,z),role='mirror_center',mirror_size=[.244,.071],mirror_revision=2)
     b.box('Rear view mirror housing',(x,y,z),(.267,.092,.025),'black',mirror,bevel=.007)
-    b.face('Rear view reflective face',(x,y,z-.013),.244,.071,'mirror',mirror)
+    b.face('Rear view reflective face',(x,y,z-.013),.244,.071,'mirror',mirror,radius=.009)
+    from aurora_mirrors import aim_mirror
+    aim_mirror(mirror,g,(x,y,z),(0,1.16*g.sy,g.cabin_rear_z))
     b.cylinder('Mirror roof mount',(0,y+.08,z+.025),(0,y+.035,z),.007,'black')
     x,y,z=a['lamp'];lamp=b.group('Roof lamp',pos=(x,y,z),role='cabin_lamp')
     b.box('Overhead lamp frame',(x,y,z),(.19,.016,.085),'black',lamp,bevel=.003)

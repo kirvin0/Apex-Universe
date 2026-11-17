@@ -5,7 +5,7 @@ try:import bpy
 except ImportError:bpy=None
 try:from aurora_cabin import build_cabin,replace_cabin
 except ImportError:build_cabin=replace_cabin=None
-from vehicle_geometry import VehicleGeometry
+from vehicle_geometry import VehicleGeometry,VehicleDimensions
 
 @unittest.skipIf(bpy is None,'Actual Blender required')
 class AuroraCabinTests(unittest.TestCase):
@@ -56,5 +56,38 @@ class AuroraCabinTests(unittest.TestCase):
         self.assertTrue(registry)
         self.assertTrue(all(obj.name in bpy.data.objects for obj in registry),'No removed RNA reference may reach material/UV export')
         self.assertFalse(any(obj.name.startswith('Wiper arm') and not obj.parent.get('native_cockpit_role') for obj in registry))
+
+    def test_side_mirror_glass_is_recessed_inside_a_fitted_housing(self):
+        from aurora_cabin_exterior import attach_body_controls
+        car=bpy.data.objects.new('Aurora_S1',None);bpy.context.scene.collection.objects.link(car)
+        for name in ['Shell','Glass']:
+            obj=bpy.data.objects.new(name,None);bpy.context.scene.collection.objects.link(obj);obj.parent=car
+        attach_body_controls(car,VehicleGeometry())
+        roles={obj.get('native_cockpit_role'):obj for obj in car.children_recursive if obj.get('native_cockpit_role')}
+        for key in ['mirror_left','mirror_right']:
+            mirror=roles[key]
+            self.assertEqual(mirror.get('mirror_revision'),2,'A floating rectangular overlay is not a fitted mirror')
+            self.assertEqual(list(mirror['mirror_size']),[.145,.062])
+            glass=next(obj for obj in mirror.children_recursive if obj.get('native_display_surface'))
+            self.assertGreater(len(glass.data.vertices),8,'Reflective glass must follow the rounded aperture')
+            self.assertTrue(any(obj.name.startswith('Fitted mirror cup')for obj in mirror.children_recursive))
+            self.assertTrue(any(obj.name.startswith('Mirror aperture seal')for obj in mirror.children_recursive))
+
+    def test_exported_rear_pillar_returns_have_no_crossing_faces(self):
+        import tempfile
+        from geometry_qa import audit_glb
+        # A valid source mesh can still triangulate a twisted pair of opposite
+        # quads differently during glTF export. Test the actual exported solids.
+        for geometry in [VehicleGeometry(),VehicleGeometry(VehicleDimensions(length=4.4,width=1.96,roof_height=1.52,wheelbase=2.8,track=1.65))]:
+            replace_cabin(self.root,geometry)
+            bpy.ops.object.select_all(action='DESELECT')
+            pillars=[obj for obj in self.root.children_recursive if obj.name.startswith('Inner C pillar return trim')]
+            self.assertEqual(len(pillars),2)
+            for obj in pillars:obj.select_set(True)
+            with tempfile.TemporaryDirectory(prefix='aurora-pillar-')as directory:
+                target=Path(directory)/'pillars.glb'
+                bpy.ops.export_scene.gltf(filepath=str(target),use_selection=True,export_format='GLB',export_yup=True,export_apply=True,export_extras=True)
+                report=audit_glb(target)
+                self.assertTrue(report['ok'],str(report['errors']))
 
 if __name__=='__main__':unittest.main()

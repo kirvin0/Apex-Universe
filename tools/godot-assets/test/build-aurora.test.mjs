@@ -144,6 +144,7 @@ async function fixture(t, args = []) {
       step.id === 'export' ? !file.name.startsWith('assemblies/') : file.name.startsWith('assemblies/'))) {
       await fs.mkdir(path.dirname(file.file), { recursive: true }); await fs.writeFile(file.file, triangleGlb());
     }
+    if (step.id === 'native-cabin') return { status: 0, stdout: 'CABIN_VISIBILITY ' + JSON.stringify({failures:0,groups:Object.fromEntries(['floor','door_-1','door_1','roof','rear','windshield_header','roof_shoulder','rear_header'].map(name=>[name,{samples:20,misses:0}]))})+'\n',stderr:'' };
     if (step.id.startsWith('native-')) return { status: 0, stdout: 'VEHICLE_GEOMETRY_TEST 123 checks, 0 failures\n', stderr: '' };
     if (step.id.startsWith('geometry-qa:')) {
       const file = plan.geometryFiles.find(f => step.id === 'geometry-qa:' + f.name);
@@ -626,11 +627,25 @@ test('native staged gates run cars before assembly export and workshops before p
   } });
   assert.equal(result.installed, true);
   assert.equal(result.native_geometry_gate.status, 'pass');
-  assert.equal(result.native_geometry_gate.checks.length, 2);
+  assert.equal(result.native_geometry_gate.checks.length, 3);
+  assert.ok(f.calls.includes('native-cabin'));
+  assert.ok(f.calls.indexOf('native-cabin') < f.calls.indexOf('promote'));
   assert.ok(f.calls.indexOf('native-cars') > f.calls.indexOf('detail'));
   assert.ok(f.calls.indexOf('native-cars') < f.calls.indexOf('export-assemblies'));
   assert.ok(f.calls.indexOf('native-workshop') > f.calls.lastIndexOf('geometry-qa:assemblies/vehicle-tier2.glb'));
   assert.ok(f.calls.indexOf('native-workshop') < f.calls.indexOf('promote'));
+});
+
+test('a cabin leak in staged geometry cannot replace the artist master or installed assets', async t => {
+  const expected=createHash('sha256').update('authored master must stay').digest('hex');
+  const f=await fixture(t,['--promote-generated','--expected-master-sha='+expected]);
+  await assert.rejects(runBuild(f.plan,{run:async step=>{
+    if(step.id==='native-cabin')return {status:0,stdout:'CABIN_VISIBILITY '+JSON.stringify({failures:1,groups:{floor:{samples:91,misses:14}}}),stderr:''};
+    return f.fakeRun(step);
+  }}),/Native.*native-cabin/);
+  assert.equal(await fs.readFile(f.plan.master,'utf8'),'authored master must stay');
+  assert.equal(await fs.readFile(f.target,'utf8'),'old installed asset');
+  assert.equal(f.calls.includes('promote'),false);
 });
 
 for (const diagnostic of ['SCRIPT ERROR: invalid call', 'ERROR: failed to load mesh']) {

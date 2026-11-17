@@ -1,5 +1,11 @@
 # Aurora S1 — Blender master
 
+The current enclosure correction, mirror optics and live instruments across the
+native fleet are recorded in [the enclosure results](../../../docs/aurora-cabin-enclosure-results.md).
+`aurora_enclosure.py` builds the shared floor/wheelhouse/headlining/return geometry;
+`aurora_mirrors.py` fits recessed glass to physical mirror cups. The build now
+requires actual imported cabin sightline coverage before source promotion.
+
 Original blue/white three-door Aurora identity, rebuilt as a detailed native game asset. Authoring coordinates are metres; exported glTF uses +Y up, +Z forward, +X driver/left. Length 4.115 m, body width 1.79 m, wheelbase 2.50 m and tyre radius 0.33 m remain compatible with the game.
 
 `Aurora-S1.blend` is the editable artist master: named parts, curves and modifier stacks remain intact. `parameters.json` and `tools/godot-assets/vehicle_geometry.py` define the shared body surfaces, apertures, axles and mounting points. `export/aurora.glb` retains the complete evaluated model. Player and opponent exports batch parts by material and retain their moving anchors. `export/assemblies/` contains six detached systems at factory/tier 1/tier 2 levels.

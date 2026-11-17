@@ -68,6 +68,11 @@ try {
             'res://tests/driver_controls_test.gd',
             'res://tests/cockpit_presentation_test.gd',
             'res://tests/cockpit_import_test.gd',
+            'res://tests/cabin_visibility_test.gd',
+            'res://tests/mirror_projection_test.gd',
+            'res://tests/instrument_contract_test.gd',
+            'res://tests/fleet_instruments_test.gd',
+            'res://tests/fleet_cabin_coverage_test.gd',
             'res://scripts/network/tests/test_network.gd'
         )
         foreach ($check in $checks) {
