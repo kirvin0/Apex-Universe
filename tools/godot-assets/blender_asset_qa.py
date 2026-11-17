@@ -632,6 +632,11 @@ def audit_scene(scene=None):
     report["contacts"]["controls"] = controls
     report["errors"].extend({"stage": "control_assembly", **issue} for issue in controls["errors"])
     report["coverage"]["control_clearance"] = {"status": controls["status"], "scope": controls["scope"]}
+    from aurora_mirror_mount_qa import audit_mirror_mounts
+    mirrors=audit_mirror_mounts(scene,depsgraph)
+    report["contacts"]["mirror_mounts"]=mirrors
+    report["errors"].extend({"stage":"mirror_assembly",**issue}for issue in mirrors["errors"])
+    report["coverage"]["mirror_mounts"]={"status":mirrors["status"],"scope":mirrors["scope"]}
     report["coverage"]["actual_vehicle_bounds"] = {"status": "complete" if has_bounds else "skipped",
                                                     "scope": "raw and evaluated world vertex bounds versus vehicle_geometry construction envelope"}
     report["ok"] = not report["errors"]

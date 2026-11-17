@@ -370,9 +370,10 @@ def build_cabin(parent,geometry):
     x,y,z=a['mirror_center'];mirror=b.group('Central mirror',pos=(x,y,z),role='mirror_center',mirror_size=[.244,.071],mirror_revision=2)
     b.box('Rear view mirror housing',(x,y,z),(.267,.092,.025),'black',mirror,bevel=.007)
     b.face('Rear view reflective face',(x,y,z-.013),.244,.071,'mirror',mirror,radius=.009)
-    from aurora_mirrors import aim_mirror
-    aim_mirror(mirror,g,(x,y,z),(0,1.16*g.sy,g.cabin_rear_z))
-    b.cylinder('Mirror roof mount',(0,y+.08,z+.025),(0,y+.035,z),.007,'black')
+    from aurora_mirrors import aim_mirror,build_center_mount
+    aim_mirror(mirror,g,(x,y,z),(0,y,g.cabin_rear_z-35))
+    mirror['mirror_revision']=3;mirror['mirror_radius']=0.0
+    build_center_mount(b,mirror)
     x,y,z=a['lamp'];lamp=b.group('Roof lamp',pos=(x,y,z),role='cabin_lamp')
     b.box('Overhead lamp frame',(x,y,z),(.19,.016,.085),'black',lamp,bevel=.003)
     b.box('Overhead lamp diffuser',(x,y-.009,z),(.157,.003,.052),'white',lamp,bevel=.0004)

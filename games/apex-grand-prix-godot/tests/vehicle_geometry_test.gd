@@ -255,18 +255,18 @@ func run() -> void:
 	check(absf(model.get_node("wheel_fl/wheel_spin_fl").rotation.x+10.0*0.016/0.33)<0.00001,"Wheel rotation is real travelled metres divided by physical radius")
 	check(absf(model.get_node("cockpit_steering").rotation.z-vehicle.steer*1.4)<0.00001,"Cockpit wheel retains its steering ratio and turns towards the physical driver's direction")
 	vehicle.body_drop=0.2
-	Geometry.apply(binding,vehicle,0.016)
+	Geometry.apply(binding,{"steer":vehicle.steer,"body_drop":0.2},0.016)
 	check(absf(float(binding.corners.fl.travel)-0.065)<0.00001,"Physical body compression respects authored jounce hard stop")
 	vehicle.body_drop=-0.2
-	Geometry.apply(binding,vehicle,0.016)
+	Geometry.apply(binding,{"steer":vehicle.steer,"body_drop":-0.2},0.016)
 	check(absf(float(binding.corners.fl.travel)+0.055)<0.00001,"Physical body extension respects authored rebound hard stop")
 	var legacy := fixture(spec,false)
 	var old_binding: Dictionary=Geometry.bind(legacy,spec)
 	check(not old_binding.geometry.authored,"Cars without a contract use the legacy path")
 	var old_transform := legacy.transform
-	Geometry.apply(old_binding,vehicle,0.016,race.track)
-	check(legacy.transform.is_equal_approx(old_transform),"Legacy car body pose remains unchanged")
-	check(legacy.get_node("wheel_fl").position.is_equal_approx(Vector3(0.7725,0.33,1.25)),"Legacy wheel centers do not acquire suspension offsets")
+	Geometry.apply(old_binding,{"steer":vehicle.steer,"pitch":0.012,"roll":0.01,"body_drop":0.01},0.016)
+	check(not legacy.transform.is_equal_approx(old_transform),"Legacy rigs receive basic bounded body response")
+	check(not legacy.get_node("wheel_fl").position.is_equal_approx(Vector3(0.7725,0.33,1.25)),"Legacy wheel pivots compensate for the basic body response")
 	check(absf(legacy.get_node("wheel_fl").rotation.y+vehicle.steer)<0.00001,"Legacy native steering remains exact")
 	var snapshot_before: Dictionary=vehicle.snapshot()
 	Geometry.apply(binding,vehicle,0.016,race.track)
@@ -302,7 +302,7 @@ func run() -> void:
 	mechanical_model.add_child(coil)
 	binding=Geometry.bind(mechanical_model,spec)
 	vehicle.body_drop=0.04
-	Geometry.apply(binding,vehicle,0.016)
+	Geometry.apply(binding,{"steer":vehicle.steer,"body_drop":0.04},0.016)
 	check(not arm.basis.is_equal_approx(Basis.IDENTITY),"Rigid suspension arm rotates from actual wheel travel")
 	check(arm.basis.get_scale().is_equal_approx(Vector3.ONE),"Rigid suspension arm retains manufactured length without cosmetic stretching")
 	check(float(arm.get_meta("native_constraint_residual",0.0))>0.0,"Unsolved native axle/rigid-link endpoint residual is reported honestly")
@@ -341,23 +341,22 @@ func run() -> void:
 	for frame in range(420):
 		var controls := {"throttle":0.75 if frame<300 else 0.0,"brake":0.85 if frame>=300 else 0.0,"steer":0.22 if frame>=180 and frame<270 else 0.0}
 		driving.step(1.0/60.0,controls)
-		carrier.position=driving.player.pos
-		carrier.rotation=Vector3(driving.player.g_pitch,-driving.player.yaw,driving.player.g_roll)
+		Geometry.ground_carrier(carrier,dynamic_binding,driving.player,driving.track)
 		Geometry.apply(dynamic_binding,driving.player,1.0/60.0,driving.track)
 		top_speed=maxf(top_speed,driving.player.speed_kmh)
-		largest_pitch=maxf(largest_pitch,absf(driving.player.pitch))
-		largest_roll=maxf(largest_roll,absf(driving.player.roll))
+		largest_pitch=maxf(largest_pitch,absf(float(dynamic_binding.body_pitch)))
+		largest_roll=maxf(largest_roll,absf(float(dynamic_binding.body_roll)))
 		if frame==299: brake_start_speed=driving.player.speed_kmh
 		for tag in ["fl","fr","rl","rr"]:
 			var travel: float=dynamic_binding.corners[tag].travel
 			var hub: Vector3=dynamic_binding.corners[tag].pivot.global_position
-			var road: Dictionary=driving.track.project(hub.x,hub.z)
+			var road: Dictionary=Geometry.RenderedRoad.sample(driving.track,hub.x,hub.z,driving.player.surface.index)
 			largest_contact_error=maxf(largest_contact_error,absf(hub.y-0.33-float(road.y)))
 			largest_travel=maxf(largest_travel,absf(travel))
 			check(travel>= -0.055001 and travel<=0.065001,"Actual race suspension stays within source hard stops")
 	check(top_speed>30.0,"Actual native race accelerates while presentation is installed")
 	check(driving.player.speed_kmh<brake_start_speed*0.6,"Actual native brake input slows the car while presentation is installed")
-	check(largest_pitch>0.001 and largest_roll>0.001 and largest_travel>0.003,"Suspension presentation responds to real native pitch/roll and track heights")
+	check(largest_pitch>0.001 and largest_roll>0.001 and largest_travel>0.003,"Sprung presentation responds to real native forces and rendered track heights")
 	print("NATIVE_CONTACT_SAMPLE maximum_hub_height_error_m=",largest_contact_error)
 	check(largest_contact_error<0.005,"Actual race body hard stops keep wheel hubs within 5mm of their measured road contact height")
 	carrier.free()
@@ -489,7 +488,7 @@ func run() -> void:
 			vehicle.body_drop=0.065
 			vehicle.pitch=0.0
 			vehicle.roll=0.0
-			Geometry.apply(imported_binding,vehicle,0.016)
+			Geometry.apply(imported_binding,{"steer":vehicle.steer,"body_drop":0.065,"pitch":0.0,"roll":0.0},0.016)
 			check(float(imported_binding.max_constraint_residual)<0.0005,"Actual imported rigid suspension links close within 0.5mm at full jounce and center lock: "+suffix)
 			for link in imported_binding.links:
 				if str(link.data.native_motion) in ["suspension_link","damper_body","damper_rod","spring_seat_lower","spring_seat_upper","anti_roll_arm","anti_roll_link","plunge_shaft_inner","plunge_shaft_outer"]:

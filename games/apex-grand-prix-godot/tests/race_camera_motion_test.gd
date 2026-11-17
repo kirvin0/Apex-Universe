@@ -1,0 +1,71 @@
+extends SceneTree
+const View=preload("res://scripts/presentation/race_view.gd")
+const Geometry=preload("res://scripts/presentation/vehicle_geometry.gd")
+const Motion=preload("res://scripts/presentation/race_camera_motion.gd")
+var failures:=0
+var checks:=0
+func check(value: bool,message: String) -> void:
+	checks+=1
+	if not value:failures+=1;push_error(message)
+func _initialize() -> void:call_deferred("run")
+func run() -> void:
+	for rate in [30,60,120]:
+		var view:=View.new();root.add_child(view);view.set_process(false)
+		var carrier:=Node3D.new();view.add_child(carrier)
+		var model:=Node3D.new();carrier.add_child(model)
+		var spec:={"body":{"L":4.115,"wheelR":.33,"track":1.545},"phys":{"wb":2.5,"steer":49},"cockpit":{"eye":{"x":.35,"y":1.15,"z":-.32}}}
+		var car:={"pos":Vector3.ZERO,"yaw":0.0,"g_pitch":0.0,"g_roll":0.0,"pitch":0.0,"roll":0.0,"body_drop":0.0,"steer":0.0,"forward_speed":200.0/3.6,"speed_kmh":200.0,"vx":0.0,"vz":200.0/3.6}
+		view.source_car=spec;view.camera=Camera3D.new();view.add_child(view.camera)
+		view.car_nodes=[carrier];view.wheel_nodes=[Geometry.bind(model,spec)]
+		view.sim={"cars":[car],"player":car,"track":null,"state":"racing"}
+		for frame in rate*3:
+			car.pos.z+=car.forward_speed/rate
+			view._update_visuals(1.0/rate)
+		var distance: float=car.pos.z-view.camera.position.z
+		check(distance<=9.0,"Chase camera must not retreat to "+str(distance)+" metres at 200km/h / "+str(rate)+"FPS")
+		check(view.camera.fov>64.0 and view.camera.fov<=74.0,"Speed FOV stays subtle and bounded")
+		view.queue_free()
+		await process_frame
+	var motion:=Motion.new()
+	var carrier:=Transform3D(Basis(Vector3.UP,PI/2),Vector3(5,2,3))
+	var body:=carrier*Transform3D(Basis.from_euler(Vector3(.025,0,-.04)),Vector3.ZERO)
+	var eye:=Vector3(.35,1.15,-.32)
+	var inside: Dictionary=motion.sample("cockpit",carrier,body,eye,Vector3.ZERO,0,.1,true)
+	check(inside.position.distance_to(body*eye)<.00001,"Cockpit eye stays at its actual body-local source hardpoint")
+	check(inside.up.distance_to(body.basis.y)<.00001,"Cockpit shares the sprung-body orientation before user look")
+	var chase: Dictionary=motion.sample("chase",carrier,body,eye,Vector3.ZERO,200.0/3.6,.1,true)
+	var steady: Dictionary=motion.sample("chase",carrier,carrier,eye,Vector3.ZERO,200.0/3.6,.1,true)
+	check(chase.position.distance_to(steady.position)<.00001,"Chase framing does not inherit sprung-body pitch/roll")
+	var paused: Dictionary=motion.sample("chase",carrier,carrier,eye,Vector3.ZERO,200.0/3.6,0)
+	check(is_equal_approx(paused.fov,steady.fov),"Pause freezes speed FOV easing")
+	carrier.origin+=Vector3(100,0,0)
+	var reset: Dictionary=motion.sample("chase",carrier,carrier,eye,Vector3.ZERO,0,.016)
+	check(reset.reset and reset.position.distance_to(carrier.origin)<10,"Teleport resets chase instead of sweeping through the map")
+	var reset_view:=View.new();root.add_child(reset_view);reset_view.set_process(false)
+	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var race=preload("res://scripts/driving/native_race.gd").create(catalog.cars[0],catalog.tracks[0],{"opponents":1,"laps":10,"skip_countdown":true,"seed":42})
+	reset_view.sim=race;reset_view.source_car=catalog.cars[0]
+	reset_view.camera=Camera3D.new();reset_view.add_child(reset_view.camera)
+	for car in race.cars:
+		var root_car:=Node3D.new();reset_view.add_child(root_car)
+		var model:=Node3D.new();root_car.add_child(model)
+		reset_view.car_nodes.append(root_car);reset_view.wheel_nodes.append(Geometry.bind(model,catalog.cars[0]))
+	reset_view._update_visuals(0.0)
+	for binding: Dictionary in reset_view.wheel_nodes:
+		binding.chassis.q=Vector3(.02,-.03,.01);binding.chassis.velocity=Vector3(.1,.1,.1);binding.chassis.initialized=true
+	var previous: Vector3=race.player.pos
+	var key:=InputEventKey.new();key.keycode=KEY_R;key.pressed=true
+	reset_view._unhandled_key_input(key)
+	check(reset_view.pulses.get("reset",false),"R still queues the normal simulation respawn")
+	race.step(1.0/120.0,reset_view.pulses);reset_view.pulses.clear();reset_view._update_visuals(1.0/120.0)
+	check(race.player.pos.distance_to(previous)<.00001,"First120Hz render precedes the actual60Hz reset tick")
+	race.step(1.0/120.0,{});reset_view._update_visuals(1.0/120.0)
+	check(race.player.pos.distance_to(previous)>2 and race.player.pos.distance_to(previous)<8,"Actual simulation applies the short ordinary respawn")
+	check(reset_view.camera_motion.anchor.distance_to(reset_view.car_nodes[0].global_position)<.001,"Camera reseeds when short respawn is applied, not when R is pressed")
+	check(reset_view.wheel_nodes[0].chassis.q.length()<.001,"Applied respawn discards the player's old suspension energy")
+	check(reset_view.wheel_nodes[1].chassis.q.length()>.001,"Player R leaves the opponent's suspension energy intact")
+	race.restart();reset_view._reset_visual_motion()
+	check(reset_view.wheel_nodes.all(func(binding):return binding.chassis.q==Vector3.ZERO)and not reset_view.did_position_camera,"Restart explicitly clears fleet pose and camera")
+	reset_view.queue_free()
+	print("RACE_CAMERA_MOTION_TEST ",checks," checks, ",failures," failures")
+	quit(failures)

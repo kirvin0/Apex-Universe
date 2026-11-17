@@ -138,6 +138,9 @@ func run() -> void:
 	var max_roll := 0.0
 	var max_travel := 0.0
 	var max_constraint_residual := 0.0
+	var max_applied_pitch:=0.0
+	var max_applied_roll:=0.0
+	var per_camera:={}
 	var unreachable_steering_frames := 0
 	var draw_start := Engine.get_frames_drawn()
 	var sampled_draw_start := -1
@@ -163,6 +166,8 @@ func run() -> void:
 			if sampled_draw_start<0: sampled_draw_start=Engine.get_frames_drawn()-1
 			if not cameras.has(camera_mode): cameras.append(camera_mode)
 			frames.append(dt*1000.0)
+			if not per_camera.has(camera_mode):per_camera[camera_mode]={"frames":0,"seconds":0.0}
+			per_camera[camera_mode].frames+=1;per_camera[camera_mode].seconds+=dt
 			cpu_frames.append(float(Performance.get_monitor(Performance.TIME_PROCESS))*1000.0)
 			draws.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 			primitives.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
@@ -174,6 +179,8 @@ func run() -> void:
 			max_pitch=maxf(max_pitch,absf(view.sim.player.pitch))
 			max_roll=maxf(max_roll,absf(view.sim.player.roll))
 			for binding: Dictionary in view.wheel_nodes:
+				max_applied_pitch=maxf(max_applied_pitch,absf(float(binding.get("body_pitch",0.0))))
+				max_applied_roll=maxf(max_applied_roll,absf(float(binding.get("body_roll",0.0))))
 				max_constraint_residual=maxf(max_constraint_residual,float(binding.get("max_constraint_residual",0.0)))
 				unreachable_steering_frames=maxi(unreachable_steering_frames,int(binding.get("unreachable_steering_frames",0)))
 				for corner: Dictionary in binding.get("corners",{}).values():
@@ -202,6 +209,9 @@ func run() -> void:
 	report.average_fps=frames.size()/duration
 	report.max_native_body_pitch_deg=rad_to_deg(max_pitch)
 	report.max_native_body_roll_deg=rad_to_deg(max_roll)
+	report.max_applied_body_pitch_deg=rad_to_deg(max_applied_pitch)
+	report.max_applied_body_roll_deg=rad_to_deg(max_applied_roll)
+	report.camera_samples=per_camera
 	report.max_visual_wheel_travel_m=max_travel
 	report.max_rigid_link_endpoint_residual_m=max_constraint_residual
 	report.unreachable_steering_frames=unreachable_steering_frames

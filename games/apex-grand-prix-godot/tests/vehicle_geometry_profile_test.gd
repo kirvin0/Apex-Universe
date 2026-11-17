@@ -144,7 +144,7 @@ func run() -> void:
 	var moved_link: Transform3D=Geometry._relative(link.node,state.model)
 	check(moved_link.origin.distance_to(expected_link.origin)<0.000001 and moved_link.basis.is_equal_approx(expected_link.basis),"An animated imported parent cannot invalidate the intended model-space link pose")
 	# Dictionary telemetry in the workshop can omit surface; its road fallback
-	# remains available while legacy rigs retain their zero-query path.
+	# remains available. Older rigs now share basic road-contact presentation.
 	track.reset_counts()
 	Geometry.apply(state,{"pitch":0.0,"roll":0.0,"body_drop":0.0},0.016,track)
 	check(track.global_scans>0,"A caller without a physics surface retains the measured-road fallback")
@@ -155,9 +155,15 @@ func run() -> void:
 		var legacy_state: Dictionary=Geometry.bind(legacy,catalog.cars.filter(func(entry):return entry.id=="nord")[0])
 		check(not legacy_state.geometry.authored,"The real older car exercises legacy presentation")
 		track.reset_counts()
-		var old_transform := legacy.transform
+		Geometry.ground_carrier(carrier,legacy_state,race.player,track)
 		Geometry.apply(legacy_state,race.player,0.016,track)
-		check(track.global_scans==0 and track.local_scans==0 and legacy.transform.is_equal_approx(old_transform),"Legacy presentation retains its body pose and performs no road queries")
+		check(track.global_scans==0 and track.local_scans>0,"Legacy presentation uses bounded hinted road queries for basic wheel contact")
+		var contact_error:=0.0
+		for corner:Dictionary in legacy_state.corners.values():
+			var point:Vector3=corner.pivot.global_position
+			var height:float=Geometry.RenderedRoad.sample(track,point.x,point.z,race.player.surface.index).y
+			contact_error=maxf(contact_error,absf(point.y-float(legacy_state.geometry.wheel_radius)-height))
+		check(contact_error<.003,"Actual older rig tyres meet the rendered surface within3mm")
 	carrier.free()
 	reference_carrier.free()
 	print("VEHICLE_GEOMETRY_PROFILE_TEST ",checks," checks, ",failures," failures")

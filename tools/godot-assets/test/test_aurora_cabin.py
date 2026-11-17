@@ -66,12 +66,42 @@ class AuroraCabinTests(unittest.TestCase):
         roles={obj.get('native_cockpit_role'):obj for obj in car.children_recursive if obj.get('native_cockpit_role')}
         for key in ['mirror_left','mirror_right']:
             mirror=roles[key]
-            self.assertEqual(mirror.get('mirror_revision'),2,'A floating rectangular overlay is not a fitted mirror')
+            self.assertEqual(mirror.get('mirror_revision'),3,'A fitted mirror includes its supported body mount')
             self.assertEqual(list(mirror['mirror_size']),[.145,.062])
             glass=next(obj for obj in mirror.children_recursive if obj.get('native_display_surface'))
             self.assertGreater(len(glass.data.vertices),8,'Reflective glass must follow the rounded aperture')
             self.assertTrue(any(obj.name.startswith('Fitted mirror cup')for obj in mirror.children_recursive))
             self.assertTrue(any(obj.name.startswith('Mirror aperture seal')for obj in mirror.children_recursive))
+
+    def test_side_mirror_has_a_connected_body_plate_arm_socket_and_cup(self):
+        from aurora_cabin_exterior import attach_body_controls
+        from mathutils.bvhtree import BVHTree
+        car=bpy.data.objects.new('Aurora_S1',None);bpy.context.scene.collection.objects.link(car)
+        for name in ['Shell','Glass']:
+            obj=bpy.data.objects.new(name,None);bpy.context.scene.collection.objects.link(obj);obj.parent=car
+        attach_body_controls(car,VehicleGeometry());bpy.context.view_layer.update()
+        deps=bpy.context.evaluated_depsgraph_get()
+        def tree(obj):
+            evaluated=obj.evaluated_get(deps);mesh=evaluated.to_mesh();mesh.calc_loop_triangles()
+            result=BVHTree.FromPolygons([obj.matrix_world@p.co for p in mesh.vertices],[tuple(t.vertices)for t in mesh.loop_triangles],all_triangles=True)
+            evaluated.to_mesh_clear();return result
+        for side in [-1,1]:
+            parts={o.get('mirror_mount_role'):o for o in car.children_recursive if o.get('mirror_mount_side')==side}
+            for role in ['body_plate','support_arm','housing_socket','housing']:
+                self.assertIn(role,parts,'Mirror must have a physical connected mount, not only a glass/housing role')
+            for a,b in [('body_plate','support_arm'),('support_arm','housing_socket'),('housing_socket','housing')]:
+                self.assertTrue(tree(parts[a]).overlap(tree(parts[b])),str(side)+' disconnected '+a+'/'+b)
+        self.assertFalse(any(o.name.startswith('Mirror stalk')for o in car.children_recursive))
+
+    def test_center_mirror_has_a_ceiling_seated_mounting_pad(self):
+        from aurora_enclosure import ceiling_point
+        g=VehicleGeometry();parts=build_cabin(self.root,g)
+        pad=next((o for o in parts if o.name=='Mirror headliner mounting pad'),None)
+        self.assertIsNotNone(pad,'Central mirror stem must seat on the actual headlining, not end below it')
+        height=ceiling_point(g,0,1)[1]
+        points=[pad.matrix_world@v.co for v in pad.data.vertices]
+        self.assertGreaterEqual(max(p.z for p in points),height)
+        self.assertLessEqual(min(p.z for p in points),height-.005)
 
     def test_exported_rear_pillar_returns_have_no_crossing_faces(self):
         import tempfile

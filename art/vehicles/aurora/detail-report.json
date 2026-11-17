@@ -3,15 +3,15 @@
   "revision": 3,
   "car": "aurora",
   "scope": "evaluated exported geometry; raw authoring counts are separate",
-  "source_sha256": "83348e0388b29b3efa72bc8b8445463c2d960f9c6ffbc74a1fdfc3a458078fcb",
-  "objects": 1517,
-  "vertices": 331354,
-  "triangles": 383040,
+  "source_sha256": "0fcc17b512733514a1c7485736ea60c05b37d7e427409aaf2f9de560f9cc422f",
+  "objects": 1526,
+  "vertices": 331677,
+  "triangles": 383316,
   "raw_geometry": {
-    "objects": 1517,
-    "vertices": 97241,
-    "faces": 88851,
-    "triangles": 185956,
+    "objects": 1526,
+    "vertices": 97565,
+    "faces": 89103,
+    "triangles": 186568,
     "degenerate_triangles": 0,
     "tiny_triangles": 0,
     "duplicate_faces": 0,
@@ -23,10 +23,10 @@
     "flipped_normal_triangles": 0
   },
   "evaluated_geometry": {
-    "objects": 1517,
-    "vertices": 208263,
-    "faces": 195279,
-    "triangles": 383040,
+    "objects": 1526,
+    "vertices": 208419,
+    "faces": 195367,
+    "triangles": 383316,
     "degenerate_triangles": 0,
     "tiny_triangles": 0,
     "duplicate_faces": 0,
@@ -39,12 +39,12 @@
   },
   "variants": {
     "full": {
-      "meshes": 1517,
-      "instances": 1517,
-      "unique_meshes": 1517,
-      "surfaces": 1517,
-      "triangles": 383040,
-      "vertices": 331354,
+      "meshes": 1526,
+      "instances": 1526,
+      "unique_meshes": 1526,
+      "surfaces": 1526,
+      "triangles": 383316,
+      "vertices": 331677,
       "vehicle_geometry": {
         "schema_version": 1,
         "length": 4.115,
@@ -302,29 +302,29 @@
       "materials": 29,
       "textures": 10,
       "images": 7,
-      "bytes": 13086512,
-      "file_sha256": "209518ad8022671666e67c98544b1e8a20d3eb2ac9bbc1169f4a924527e1933d",
-      "geometry_sha256": "45923456246d5e46bf40b8c3476161643242673259dade524ecf200ec1c6e058",
+      "bytes": 13102984,
+      "file_sha256": "22d523f40b7ac5ad8de6267eb4fd7f4bd84d069b916f6cb3aa16b4d6d83a2086",
+      "geometry_sha256": "526525c665c83ab6c1d40679f27b8c80f69b1eb6b7813e6507ebf59356621172",
       "bounds": {
         "min": [
-          -1.1114151707162168,
+          -1.112115411318721,
           -0.0028999745845794678,
           -2.194499969482422
         ],
         "max": [
-          1.0980630186749478,
+          1.0989666455990903,
           1.5149999856948853,
           2.194499969482422
         ]
       }
     },
     "player": {
-      "meshes": 199,
-      "instances": 199,
-      "unique_meshes": 199,
-      "surfaces": 199,
-      "triangles": 292504,
-      "vertices": 225245,
+      "meshes": 200,
+      "instances": 200,
+      "unique_meshes": 200,
+      "surfaces": 200,
+      "triangles": 292780,
+      "vertices": 225567,
       "vehicle_geometry": {
         "schema_version": 1,
         "length": 4.115,
@@ -582,29 +582,29 @@
       "materials": 28,
       "textures": 10,
       "images": 7,
-      "bytes": 12520720,
-      "file_sha256": "2843d208b633958b5c997ea8c1f567979c9c889d573733cfbdf4e7ee86b2cdce",
-      "geometry_sha256": "633b5c98acd2b74f36872e7ccf779c278d727e6468d358d8f871b002945db265",
+      "bytes": 12521044,
+      "file_sha256": "678b92fccbada2041b5973e859144e4e01826cb8270733769a7d7b9ace5167c7",
+      "geometry_sha256": "a4f92f7a7d1145ecf088272949154d4998092573a045dec3fed541c378cd3c1e",
       "bounds": {
         "min": [
-          -1.1114151942889612,
+          -1.1121153074339247,
           -0.0028999745845794678,
           -2.194499969482422
         ],
         "max": [
-          1.098062997603591,
+          1.0989666014129331,
           1.5149999856948853,
           2.194499969482422
         ]
       }
     },
     "race": {
-      "meshes": 112,
-      "instances": 112,
-      "unique_meshes": 112,
-      "surfaces": 112,
-      "triangles": 171610,
-      "vertices": 133137,
+      "meshes": 113,
+      "instances": 113,
+      "unique_meshes": 113,
+      "surfaces": 113,
+      "triangles": 171966,
+      "vertices": 133622,
       "vehicle_geometry": {
         "schema_version": 1,
         "length": 4.115,
@@ -862,17 +862,17 @@
       "materials": 17,
       "textures": 2,
       "images": 2,
-      "bytes": 7632236,
-      "file_sha256": "078dcdedb918dd95a20afa9be384e6a48c367ead693e0c0c0c8f2706705b9296",
-      "geometry_sha256": "be237cd625fbccaa291bb3eb0d94f2e5989ac7736e18aa3195057a75aaeddd7f",
+      "bytes": 7641388,
+      "file_sha256": "1f09c7e26bc77017e5a7082d0b25520c8e6baeffc44059f854d9a3891aebfc52",
+      "geometry_sha256": "57faf982fd2bf6f908044655f88f2d4c638acb0549752e9f7b1c85657057cd8c",
       "bounds": {
         "min": [
-          -1.1114151942889612,
+          -1.1121153074339247,
           -0.002748936414718628,
           -2.194499969482422
         ],
         "max": [
-          1.098062997603591,
+          1.0989666014129331,
           1.5149999856948853,
           2.194499969482422
         ]

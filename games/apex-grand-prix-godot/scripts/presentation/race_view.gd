@@ -5,6 +5,8 @@ const Assets = preload("res://assets/native_assets.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
 const CockpitPresentation = preload("res://scripts/presentation/cockpit_presentation.gd")
+const CameraMotion = preload("res://scripts/presentation/race_camera_motion.gd")
+var camera_motion=CameraMotion.new()
 var cockpit_presentation
 var cockpit_look := Vector2.ZERO
 var cockpit_looking := false
@@ -171,6 +173,7 @@ func _build_cars() -> void:
 		if vehicle.is_player:
 			var cabin=CockpitPresentation.new()
 			add_child(cabin)
+			cabin.configure_quality(app.settings.get("quality","medium"))
 			if cabin.setup(visual,vehicle.spec):
 				cockpit_presentation=cabin
 				cabin.main_camera=camera
@@ -327,37 +330,30 @@ func _update_visuals(delta: float) -> void:
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]
 		var node: Node3D = car_nodes[index]
-		node.position = vehicle.pos
-		node.rotation = Vector3(vehicle.g_pitch,-vehicle.yaw,vehicle.g_roll)
 		var wheels: Dictionary = wheel_nodes[index]
-		VehicleGeometry.apply(wheels,vehicle,delta,sim.track)
+		VehicleGeometry.ground_carrier(node,wheels,vehicle,sim.track)
+		if index==player_index and wheels.get("placement_changed",false):
+			camera_motion=CameraMotion.new()
+			did_position_camera=false
+		VehicleGeometry.apply(wheels,vehicle,0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta,sim.track)
 		VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
 	var player = sim.player
 	var transform: Transform3D = car_nodes[player_index].global_transform
-	if wheel_nodes[player_index].geometry.authored:
-		transform = wheel_nodes[player_index].model.global_transform
-	var forward: Vector3 = transform.basis.z.normalized()
-	var target: Vector3 = player.pos+Vector3.UP*0.9+forward*3
-	var desired: Vector3 = player.pos-forward*7.8+Vector3.UP*3.0
-	match camera_mode:
-		"cockpit":
-			var eye: Dictionary = source_car.cockpit.get("eye",{"x":0.35,"y":1.15,"z":-0.32})
-			desired = transform*Vector3(eye.x,eye.y,eye.z)
-			target = desired+forward*10+Vector3.DOWN*0.15
-		"hood":
-			desired = transform*Vector3(0,1.05,float(source_car.body.L)*0.27)
-			target = desired+forward*12
-		"tv":
-			var point: Dictionary = sim.track.at(player.surface.s+35)
-			desired = Vector3(point.x+point.rx*22,point.y+8,point.z+point.rz*22)
-			target = player.pos+Vector3.UP
-	if not did_position_camera or camera_mode in ["cockpit","hood"]:
-		camera_position = desired
-		did_position_camera = true
-	else:
-		camera_position = camera_position.lerp(desired,1-exp(-6*minf(delta,0.1)))
+	transform = wheel_nodes[player_index].model.global_transform
+	var eye: Dictionary = source_car.get("cockpit",{}).get("eye",{"x":0.35,"y":1.15,"z":-0.32})
+	var local_eye:=Vector3(eye.x,eye.y,eye.z)if camera_mode!="hood"else Vector3(0,1.05,float(source_car.body.L)*.27)
+	var visual_delta:=0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta
+	var frame: Dictionary=camera_motion.sample(camera_mode,car_nodes[player_index].global_transform,transform,local_eye,Vector3(player.vx,0,player.vz),player.speed_kmh/3.6,visual_delta,not did_position_camera,float(source_car.body.L))
+	var target: Vector3=frame.target
+	camera_position=frame.position
+	if camera_mode=="tv":
+		var point: Dictionary=sim.track.at(player.surface.s+35)
+		camera_position=Vector3(point.x+point.rx*22,point.y+8,point.z+point.rz*22)
+		target=car_nodes[player_index].global_position+Vector3.UP
+	did_position_camera=true
 	camera.position = camera_position
-	camera.look_at(target,Vector3.UP)
+	camera.fov=frame.fov
+	camera.look_at(target,frame.up)
 	if camera_mode=="cockpit":
 		if not cockpit_looking:
 			cockpit_look=cockpit_look.lerp(Vector2.ZERO,1-exp(-9*minf(delta,.1)))
@@ -439,7 +435,8 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			if native_audio: native_audio.apply_settings({"camera":camera_mode})
 			app._save_settings()
 		KEY_R:
-			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.reset = true
+			if sim.player.is_player and not is_instance_valid(pause_panel):
+				pulses.reset=true
 		KEY_SHIFT:
 			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.shift_up = true
 		KEY_CTRL:
@@ -492,6 +489,7 @@ func _settings() -> void:
 func apply_settings() -> void:
 	if not app:
 		return
+	if is_instance_valid(cockpit_presentation):cockpit_presentation.configure_quality(app.settings.get("quality","medium"))
 	if sun_light:
 		sun_light.shadow_enabled = app.settings.quality in ["high","cinematic"]
 	if minimap:
@@ -516,6 +514,11 @@ func apply_settings() -> void:
 	if native_audio:
 		native_audio.apply_settings(app.settings)
 
+func _reset_visual_motion() -> void:
+	camera_motion=CameraMotion.new()
+	did_position_camera=false
+	for wheels:Dictionary in wheel_nodes:VehicleGeometry.reset_visual_pose(wheels)
+
 func _restart() -> void:
 	if network_session:
 		if network_session.role=="host":
@@ -526,6 +529,7 @@ func _restart() -> void:
 		return
 	_resume()
 	sim.restart()
+	_reset_visual_motion()
 	session_id = "%d-%d" % [int(Time.get_unix_time_from_system()*1000),Time.get_ticks_usec()]
 	_new_recorder()
 	results_shown = false
@@ -549,6 +553,7 @@ func _finished(rows: Array) -> void:
 		Results.build(self,rows)
 
 func _restart_online_view() -> void:
+	_reset_visual_motion()
 	results_shown = false
 	pause_panel = null
 	session_id = "%d-%d" % [int(Time.get_unix_time_from_system()*1000),Time.get_ticks_usec()]

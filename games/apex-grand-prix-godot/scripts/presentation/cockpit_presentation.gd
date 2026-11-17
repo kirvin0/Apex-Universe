@@ -17,7 +17,9 @@ var cabin_light: OmniLight3D
 var mirror_render_requests := 0
 var disposed := false
 var elapsed := 0.0
-var mirror_clock := 0.0
+var mirror_quality := "medium"
+var mirror_refresh_hz := 15.0
+var mirror_frame_time := 1.0/60.0
 var instrument_clock := 1.0
 var next_mirror := 0
 var main_camera: Camera3D
@@ -82,11 +84,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		var dimensions=data(roles[role].node,"mirror_size",null)
 		var bounds: Vector3=face.mesh.get_aabb().size if face!=null and face.mesh!=null else Vector3(.24,.08,0)
 		var size: Vector2=Vector2(dimensions[0],dimensions[1]) if dimensions is Array and dimensions.size()==2 else Vector2(bounds.x,bounds.y)
-		var width: int=256 if role=="mirror_center" else 192
-		viewport.size=Vector2i(width,maxi(8,roundi(width*size.y/maxf(.001,size.x))))
 		viewport.world_3d=get_world_3d()
 		viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-		viewport.msaa_3d=Viewport.MSAA_DISABLED
+		viewport.msaa_3d=Viewport.MSAA_2X
 		viewport.positional_shadow_atlas_size=0
 		add_child(viewport)
 		var camera:=Camera3D.new()
@@ -97,7 +97,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		viewport.add_child(camera)
 		camera.current=true
 		viewports.append(viewport)
-		mirrors.append({"role":role,"viewport":viewport,"camera":camera,"size":size})
+		var entry:={"role":role,"viewport":viewport,"camera":camera,"size":size,"clock":0.0,"visible":false,"render_requests":0}
+		mirrors.append(entry)
+		_configure_mirror_target(entry)
 		_bind_texture(roles[role],viewport.get_texture(),true)
 	_bind_windows()
 	for side in [-1,1]:
@@ -203,6 +205,68 @@ func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool,flip_vertical
 		material.uv1_offset.y=1
 	face.material_override=material
 
+func configure_quality(level: String) -> void:
+	var selected: String=level if level in ["low","medium","high","cinematic"] else "medium"
+	if selected==mirror_quality:return
+	mirror_quality=selected
+	mirror_refresh_hz=20.0 if selected in ["high","cinematic"] else (12.0 if selected=="low" else 15.0)
+	for entry in mirrors:
+		_configure_mirror_target(entry)
+		entry.clock=0.0;entry.visible=false
+
+func _configure_mirror_target(entry: Dictionary) -> void:
+	var center: bool=entry.role=="mirror_center"
+	var width: int=384 if center else 256
+	if mirror_quality in ["high","cinematic"]:width=512 if center else 384
+	elif mirror_quality=="low":width=256 if center else 192
+	entry.viewport.size=Vector2i(width,maxi(8,roundi(width*entry.size.y/maxf(.001,entry.size.x))))
+
+func _mirror_interval() -> float:
+	# A sustained slow frame lowers the target frequency; the per-frame cap below
+	# remains in force even when the frame rate cannot meet that target.
+	var hz: float=mirror_refresh_hz
+	if mirror_frame_time>.045:hz=minf(hz,12.0)
+	elif mirror_frame_time>.035:hz=minf(hz,18.0 if mirror_quality in ["high","cinematic"] else 12.0)
+	return 1.0/hz
+
+func _mirror_in_frustum(face: MeshInstance3D,planes: Array) -> bool:
+	if face==null or face.mesh==null:return false
+	var bounds: AABB=face.mesh.get_aabb()
+	var center: Vector3=face.global_transform*bounds.get_center()
+	var half: Vector3=bounds.size*.5
+	for plane: Plane in planes:
+		var extent: float=absf(plane.normal.dot(face.global_basis.x))*half.x+absf(plane.normal.dot(face.global_basis.y))*half.y+absf(plane.normal.dot(face.global_basis.z))*half.z
+		if plane.distance_to(center)>extent:return false
+	return true
+
+func _update_mirrors(delta: float) -> void:
+	if mirrors.is_empty():return
+	if delta>0:mirror_frame_time=lerpf(mirror_frame_time,delta,1-exp(-2*delta))
+	var interval:=_mirror_interval()
+	var planes: Array=main_camera.get_frustum() if is_instance_valid(main_camera) else []
+	for entry in mirrors:
+		entry.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		var visible:=_mirror_in_frustum(roles[entry.role].face,planes)
+		if not visible:
+			entry.clock=0.0;entry.visible=false
+			continue
+		entry.clock=minf(float(entry.clock)+delta,interval*2) if entry.visible else interval
+		entry.visible=true
+	var passes:=0
+	for attempt in mirrors.size():
+		var entry: Dictionary=mirrors[next_mirror]
+		next_mirror=(next_mirror+1)%mirrors.size()
+		if not entry.visible or float(entry.clock)+.000001<interval:continue
+		if not _mirror_projection(entry):
+			entry.clock=0.0;entry.visible=false
+			continue
+		entry.clock=maxf(0.0,float(entry.clock)-interval)
+		entry.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		entry.render_requests+=1
+		mirror_render_requests+=1
+		passes+=1
+		if passes==2:break
+
 func _pose(role: String,axis: Vector3,target: float,delta: float) -> void:
 	if not roles.has(role):return
 	var entry: Dictionary=roles[role]
@@ -254,6 +318,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	_update_lights()
 	if not cockpit_visible or paused:
 		for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		for entry in mirrors:entry.clock=0.0;entry.visible=false
 		return
 	instrument_clock+=dt
 	if instrument_clock>=.08:
@@ -263,18 +328,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		if is_instance_valid(auxiliary_view):
 			auxiliary_dashboard.set_readings(vehicle)
 			auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-	mirror_clock+=dt
-	if mirrors.is_empty() or mirror_clock<1.0/24.0:return
-	mirror_clock=fmod(mirror_clock,1.0/24.0)
-	for attempt in mirrors.size():
-		var entry: Dictionary=mirrors[next_mirror]
-		next_mirror=(next_mirror+1)%mirrors.size()
-		var pivot: Node3D=roles[entry.role].node
-		if is_instance_valid(main_camera) and not main_camera.is_position_in_frustum(pivot.global_position):continue
-		if not _mirror_projection(entry):continue
-		entry.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
-		mirror_render_requests+=1
-		break
+	_update_mirrors(dt)
 
 func _mirror_projection(entry: Dictionary) -> bool:
 	var face: MeshInstance3D=roles[entry.role].face
@@ -291,6 +345,13 @@ func _mirror_projection(entry: Dictionary) -> bool:
 	var distance: float=(eye-center).dot(normal)
 	if distance<=.02:return false
 	var reflected: Vector3=eye-2*distance*normal
+	var radius: float=maxf(0.0,float(data(roles[entry.role].node,"mirror_radius",0.0)))
+	if radius>0:
+		# Declared automotive convex optics: paraxial virtual-image approximation,
+		# q=p*R/(R+2p). The glass stays planar; this is not curved-ray tracing.
+		var magnification: float=radius/(radius+2*distance)
+		reflected=center+(reflected-center)*magnification
+		distance*=magnification
 	var camera: Camera3D=entry.camera
 	camera.global_transform=Transform3D(Basis(right,up,-normal),reflected)
 	var near_plane: float=distance+.002

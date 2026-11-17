@@ -86,6 +86,7 @@ export function createBuildPlan(argv = [], config = {}) {
     args: [path.join(tools, 'test/aurora-detail.mjs'), geometryFiles[0].file] });
   steps.push(nativeStep('native-cars', ['--cars-only', '--all-variants']));
   steps.push(nativeStep('native-cabin', [], 'res://tests/cabin_visibility_test.gd'));
+  steps.push(nativeStep('native-mirror-optics', [], 'res://tests/mirror_source_optics_test.gd'));
   steps.push(blenderStep('export-assemblies', 'aurora_export.py', ['--master', source, '--output', exportDirectory, '--assemblies-only']));
   steps.push(...geometryFiles.filter(file => file.name.startsWith('assemblies/')).map(geometryStep));
   steps.push(nativeStep('native-workshop', ['--assemblies-only']));
@@ -255,7 +256,10 @@ async function nativeGate(step, run) {
       args: step.args, exit_status: child?.status ?? null, checks: count, failures: report?.failures ?? null,
       diagnostics, ...(error ? { error } : {}) };
   }
-  const summaries = [...output.matchAll(/VEHICLE_GEOMETRY_TEST\s+(\d+)\s+checks,\s+(\d+)\s+failures/g)];
+  const pattern=step.id==='native-mirror-optics'
+    ? /MIRROR_SOURCE_OPTICS_TEST\s+(\d+)\s+checks,\s+(\d+)\s+failures/g
+    : /VEHICLE_GEOMETRY_TEST\s+(\d+)\s+checks,\s+(\d+)\s+failures/g;
+  const summaries = [...output.matchAll(pattern)];
   const summary = summaries.at(-1);
   const error = child?.error?.message || (child?.status !== 0 ? `exit ${child?.status ?? child?.signal ?? 'missing status'}` : '')
     || (diagnostics.length ? diagnostics.join('\n') : '')

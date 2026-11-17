@@ -1,7 +1,9 @@
 extends RefCounted
 ## Metres, +Y up, +Z forward, +X driver-left. Presentation never edits physics.
-## Authored cars use native body pitch/roll/drop and measured track heights.
-## This is a kinematic adapter, not an independent four-corner suspension solver.
+## Sprung-body presentation uses existing native acceleration without changing forces.
+## Authored hardpoints add rigid-link closure; other rigs retain basic corner travel.
+const VisualChassis=preload("res://scripts/presentation/visual_chassis.gd")
+const RenderedRoad=preload("res://scripts/presentation/rendered_road.gd")
 const TAGS := ["fl","fr","rl","rr"]
 const POINT_FIELDS := ["hub","ball_joint","arm_front_mount","arm_rear_mount","strut_top","strut_bottom","inner","outer","wheel_mount","chassis_mount","bar_pivot","bar_joint","rest_start","rest_end"]
 
@@ -25,7 +27,8 @@ static func resolve(model: Node3D, spec: Dictionary) -> Dictionary:
 	var source := _contract(model)
 	var wb := float(phys.get("wb",2.5))
 	var radius := float(body.get("wheelR",0.33))
-	var data := {"schema_version":1,"wheelbase":wb,"track":float(body.get("track",1.6)),"wheel_radius":radius,"wheel_width":0.258,"axles_z":[wb*0.5,-wb*0.5],"wheel_center_y":radius,"steer_limit_deg":float(phys.get("steer",49)),"suspension_jounce":0.0,"suspension_rebound":0.0}
+	# Legacy pivots support a bounded basic rig; these limits do not claim authored hardpoints.
+	var data := {"schema_version":1,"wheelbase":wb,"track":float(body.get("track",1.6)),"wheel_radius":radius,"wheel_width":0.258,"axles_z":[wb*0.5,-wb*0.5],"wheel_center_y":radius,"steer_limit_deg":float(phys.get("steer",49)),"suspension_jounce":0.065,"suspension_rebound":0.055}
 	data.merge(source,true)
 	data.authored=not source.is_empty()
 	return data
@@ -117,6 +120,10 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 	var coordinate_frame := _contract_node(model)
 	if coordinate_frame!=null: model=coordinate_frame
 	var state := {"model":model,"base":model.transform,"geometry":resolve(model,spec),"corners":{},"steering":model.find_child("cockpit_steering",true,false),"shell":model.find_child("Shell",true,false),"driver":[],"pads":[],"links":[],"max_constraint_residual":0.0,"rack_travel":0.0,"steering_reachable":true,"unreachable_steering_frames":0,"body_pose_scale":1.0,"body_pose_reachable":true}
+	state.chassis=VisualChassis.create(spec)
+	state.body_pitch=0.0
+	state.body_roll=0.0
+	state.body_drop=0.0
 	var parent_frames := {}
 	for group in ["corners","steering_hardpoints"]:
 		for points in state.geometry.get(group,{}).values(): _cache_vectors(points)
@@ -124,7 +131,7 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 		var pivot := model.find_child("wheel_"+tag,true,false) as Node3D
 		var spin := model.find_child("wheel_spin_"+tag,true,false) as Node3D
 		var model_base := _relative(pivot,model) if pivot else Transform3D.IDENTITY
-		state.corners[tag]={"pivot":pivot,"spin":spin,"base":pivot.transform if pivot else Transform3D.IDENTITY,"model_base":model_base,"model_base_inverse":model_base.affine_inverse(),"parent_frame":_parent_frame(pivot,model,parent_frames) if pivot else {},"spin_base":spin.transform if spin else Transform3D.IDENTITY,"phase":0.0,"travel":0.0}
+		state.corners[tag]={"pivot":pivot,"spin":spin,"base":pivot.transform if pivot else Transform3D.IDENTITY,"model_base":model_base,"model_base_inverse":model_base.affine_inverse(),"parent_frame":_parent_frame(pivot,model,parent_frames) if pivot else {},"spin_base":spin.transform if spin else Transform3D.IDENTITY,"phase":0.0,"travel":0.0,"road_cache":{}}
 	if state.steering: state.steering_base=state.steering.transform
 	for node in model.find_children("*","Node3D",true,false):
 		var extras=node.get_meta("extras",{})
@@ -175,6 +182,62 @@ static func _number(vehicle, key: String, fallback: float = 0.0) -> float:
 	var value=vehicle.get(key)
 	return float(value) if value is float or value is int else fallback
 
+static func reset_visual_pose(state:Dictionary)->void:
+	if state.has("chassis"):state.chassis=VisualChassis.create(state.chassis.spec)
+	if is_instance_valid(state.get("model")):state.model.transform=state.base
+	state.body_pitch=0.0;state.body_roll=0.0;state.body_drop=0.0
+	for corner:Dictionary in state.get("corners",{}).values():
+		if is_instance_valid(corner.get("pivot")):corner.pivot.transform=corner.base
+		corner.travel=0.0
+		corner.get("road_cache",{}).clear()
+
+static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track)->void:
+	if not is_instance_valid(carrier):return
+	state.placement_changed=false
+	if vehicle is Object:
+		var revision:=int(vehicle.get_meta("visual_placement",0))
+		if state.has("placement_revision")and state.placement_revision!=revision:
+			reset_visual_pose(state)
+			state.placement_changed=true
+		state.placement_revision=revision
+	var position=vehicle.get("pos")
+	if not position is Vector3:return
+	var yaw:=_number(vehicle,"yaw")
+	carrier.global_transform=Transform3D(Basis.from_euler(Vector3(_number(vehicle,"g_pitch"),-yaw,_number(vehicle,"g_roll"))),position)
+	if track==null:return
+	var heading:=Basis(Vector3.UP,-yaw)
+	var surface=vehicle.get("surface")
+	var hint:=int(surface.get("index",-1)) if surface is Dictionary else -1
+	var heights:={}
+	var points:={}
+	for tag in TAGS:
+		var corner:Dictionary=state.corners[tag]
+		if not is_instance_valid(corner.pivot):continue
+		var point:Vector3=state.base*corner.model_base.origin
+		points[tag]=point
+		var world:Vector3=position+heading*point
+		heights[tag]=RenderedRoad.height(track,world.x,world.z,hint,corner.road_cache)
+	if heights.size()!=4:return
+	var front:float=(float(heights.fl)+float(heights.fr))*0.5
+	var rear:float=(float(heights.rl)+float(heights.rr))*0.5
+	var left:float=(float(heights.fl)+float(heights.rl))*0.5
+	var right:float=(float(heights.fr)+float(heights.rr))*0.5
+	var pitch:=-atan2(front-rear,float(state.geometry.wheelbase))
+	var lean:=atan2(left-right,float(state.geometry.track))
+	var basis:=heading*Basis.from_euler(Vector3(pitch,0.0,lean))
+	var support:=0.0
+	for tag in TAGS:support+=float(heights[tag])+float(state.geometry.wheel_radius)-(basis*points[tag]).y
+	position.y=support*0.25
+	carrier.global_transform=Transform3D(basis,position)
+	state.chassis.support_height=position.y
+	state.road_height=position.y
+	var vx=vehicle.get("vx")
+	var vz=vehicle.get("vz")
+	if (vx is float or vx is int) and (vz is float or vz is int):
+		# Native poses repeat above 60Hz; differentiate physical road velocity instead
+		# of treating each repeated render position as a suspension impact.
+		state.chassis.road_speed=-(basis.y.x*float(vx)+basis.y.z*float(vz))/maxf(0.2,basis.y.y)
+
 static func _body_transform(base: Transform3D, angles: Vector3, drop: float, amount: float) -> Transform3D:
 	return Transform3D(base.basis*Basis.from_euler(angles*amount),base.origin-Vector3.UP*drop*amount)
 
@@ -192,11 +255,11 @@ static func _travels_fit(values: Dictionary, geometry: Dictionary) -> bool:
 		if float(value)< -float(geometry.suspension_rebound)-0.00000001 or float(value)>float(geometry.suspension_jounce)+0.00000001: return false
 	return true
 
-static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -1) -> void:
+static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -1, pose:Dictionary={}) -> void:
 	var model: Node3D=state.model
 	var base: Transform3D=state.base
-	var angles := Vector3(_number(vehicle,"pitch"),0.0,_number(vehicle,"roll")*0.9)
-	var drop := _number(vehicle,"body_drop")
+	var angles := Vector3(float(pose.get("pitch",_number(vehicle,"pitch"))),0.0,float(pose.get("roll",-_number(vehicle,"roll")*0.9)))
+	var drop := float(pose.get("drop",_number(vehicle,"body_drop")))
 	var parent_node := model.get_parent() as Node3D
 	var parent := parent_node.global_transform if parent_node else Transform3D.IDENTITY
 	var neutral := parent*base
@@ -207,8 +270,7 @@ static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -
 		var point: Vector3=neutral*corner.model_base.origin
 		targets[tag]=point.y
 		if track!=null:
-			var road: Dictionary=track.project(point.x,point.z,road_hint)
-			targets[tag]=float(road.y)+float(state.geometry.wheel_radius)
+			targets[tag]=RenderedRoad.height(track,point.x,point.z,road_hint,corner.road_cache)+float(state.geometry.wheel_radius)
 	var desired := _body_transform(base,angles,drop,1.0)
 	var target_travels := _body_travels(state,desired,parent,targets)
 	state.body_pose_scale=1.0
@@ -255,26 +317,31 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null) -> voi
 	# Physics already tracks the current route segment, including at crossings.
 	# Reuse its bounded nearest search for the nearby presentation wheel samples.
 	var road_hint := int(surface.get("index",-1)) if surface is Dictionary else -1
-	if geometry.authored:
-		_fit_body_pose(state,vehicle,track,road_hint)
+	var pose:Dictionary=VisualChassis.update(state.chassis,vehicle,dt,geometry)
+	_fit_body_pose(state,vehicle,track,road_hint,pose)
+	state.body_pitch=float(pose.pitch)*float(state.body_pose_scale)
+	state.body_roll=float(pose.roll)*float(state.body_pose_scale)
+	state.body_drop=float(pose.drop)*float(state.body_pose_scale)
+	if float(state.body_pose_scale)<0.999 and bool(state.chassis.initialized):
+		state.chassis.q=Vector3(state.body_pitch,state.body_roll,state.body_drop)
+		state.chassis.velocity=Vector3.ZERO
 	for tag in TAGS:
 		var corner: Dictionary=state.corners[tag]
 		var pivot: Node3D=corner.pivot
 		if is_instance_valid(pivot):
 			pivot.transform=corner.base
-			if geometry.authored:
-				# Native pitch/roll/drop are already computed from acceleration, springs,
-				# dampers and road heights; no synthetic time oscillator is introduced.
-				var neutral: Vector3=state.base*corner.base.origin
-				var posed: Vector3=model.transform*corner.base.origin
-				var travel := neutral.y-posed.y
-				if track!=null:
-					var point: Vector3=pivot.global_position
-					var sample: Dictionary=track.project(point.x,point.z,road_hint)
-					travel=(float(sample.y)+float(geometry.wheel_radius)-point.y)/maxf(0.2,model.global_basis.y.y)
-				corner.travel=clampf(travel,-float(geometry.suspension_rebound),float(geometry.suspension_jounce))
-				pivot.position.y+=float(corner.travel)
-				pivot.set_meta("native_travel",corner.travel)
+			var neutral: Vector3=state.base*corner.model_base.origin
+			var posed: Vector3=model.transform*corner.model_base.origin
+			var travel := neutral.y-posed.y
+			if track!=null:
+				var point: Vector3=model.global_transform*corner.model_base.origin
+				var height:=RenderedRoad.height(track,point.x,point.z,road_hint,corner.road_cache)
+				travel=(height+float(geometry.wheel_radius)-point.y)/maxf(0.2,model.global_basis.y.y)
+			corner.travel=clampf(travel,-float(geometry.suspension_rebound),float(geometry.suspension_jounce))
+			var desired:Transform3D=corner.model_base
+			desired.origin.y+=float(corner.travel)
+			pivot.transform=_parent_inverse(corner.parent_frame,model)*desired
+			pivot.set_meta("native_travel",corner.travel)
 			if tag.begins_with("f"): pivot.rotation.y=corner.base.basis.get_euler().y-steer
 		var spin: Node3D=corner.spin
 		if is_instance_valid(spin):

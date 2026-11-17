@@ -186,6 +186,8 @@ func refresh_frames() -> void:
 	right=Vector3(-cos(yaw),0.0,-sin(yaw))
 
 func place_at(x: float,z: float,heading: float) -> void:
+	# Local presentation invalidation only; no force, snapshot or wire field changes.
+	set_meta("visual_placement",int(get_meta("visual_placement",0))+1)
 	pos=Vector3(x,0.0,z)
 	yaw=heading
 	vx=0.0

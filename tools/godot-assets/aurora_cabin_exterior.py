@@ -3,7 +3,7 @@ from math import sin,pi
 from mathutils import Vector
 from aurora_cabin import CabinBuilder,parent_keep,v
 
-def attach_body_controls(root,geometry,legacy_parts=None):
+def attach_body_controls(root,geometry,legacy_parts=None,force_mirrors=False):
     roles={obj.get('native_cockpit_role'):obj for obj in root.children_recursive if obj.get('native_cockpit_role')}
     shell=next(o for o in root.children_recursive if o.name=='Shell')
     glass=next(o for o in root.children_recursive if o.name=='Glass')
@@ -16,9 +16,14 @@ def attach_body_controls(root,geometry,legacy_parts=None):
         if legacy_parts is not None and obj in legacy_parts:legacy_parts.remove(obj)
         bpy.data.objects.remove(obj,do_unlink=True)
     for side,role in [(1,'mirror_left'),(-1,'mirror_right')]:
-        if role in roles and roles[role].get('mirror_revision')==2:continue
+        if role in roles and roles[role].get('mirror_revision')==3 and not force_mirrors:continue
         if role in roles:remove(roles[role])
         for obj in list(shell.children)+list(glass.children):
+            if obj.get('mirror_mount_side')==side and obj.get('mirror_mount_role')in('body_plate','support_arm','housing_socket'):
+                remove(obj);continue
+            if obj.name.startswith(('Mirror mount fastener','Mirror stalk')):
+                points=[obj.matrix_world@Vector(v.co)for v in obj.data.vertices]if obj.type=='MESH'else[]
+                if points and sum(p.x for p in points)*side>0:remove(obj);continue
             if obj.type=='MESH'and obj.name.startswith(('Mirror sculpted housing','Mirror glass')):
                 if (obj.matrix_world@Vector(obj.bound_box[0])).x*side>0:remove(obj)
         from aurora_mirrors import build_side_mirror

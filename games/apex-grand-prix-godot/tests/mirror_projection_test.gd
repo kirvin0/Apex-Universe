@@ -25,6 +25,19 @@ func run() -> void:
 	camera.position.x=.15;rig.tick(sample,.1,true)
 	check(mirror.camera.global_position.distance_to(Vector3(.15,1,-2))<.001,"Moving the driver's eye changes the reflected origin")
 	check(absf(mirror.camera.frustum_offset.x)>.10,"Off-axis frustum retains the mirror aperture when the eye moves sideways")
+	# A declared convex radius must broaden the view while retaining the central
+	# reflected direction. For p=2m and R=.8m the paraxial virtual distance is 1/3m.
+	rig.roles.mirror_center.node.set_meta("mirror_radius",.8)
+	rig._mirror_projection(mirror)
+	check(mirror.camera.global_position.distance_to(Vector3(.025,1,-1.0/3.0))<.001,"Convex metadata uses its finite virtual image distance instead of the flat mirror eye")
+	var broad_marker: Vector2=mirror.camera.unproject_position(Vector3(.8,1,1))
+	check(broad_marker.x>0 and broad_marker.x<mirror.viewport.size.x,"Convex mirror includes an adjacent rear marker outside the small flat aperture")
+	var blue_point: Vector2=mirror.camera.unproject_position(Vector3(-.24,1,1))
+	var red_point: Vector2=mirror.camera.unproject_position(Vector3(.24,1,1))
+	check(red_point.x<blue_point.x,"Convex virtual camera retains the horizontal orientation expected by the mirror UV flip")
+	rig.roles.mirror_center.node.set_meta("mirror_radius",0.0)
+	rig._mirror_projection(mirror)
+	check(mirror.camera.global_position.distance_to(Vector3(.15,1,-2))<.001,"Zero curvature preserves the existing flat mirror eye and moving-head behavior")
 	if DisplayServer.get_name()!="headless":
 		camera.position.x=0;rig.tick(sample,.1,true)
 		for pair in [[-.24,Color.BLUE],[.24,Color.RED]]:
