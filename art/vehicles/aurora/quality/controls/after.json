@@ -1,0 +1,94 @@
+{
+  "status": "complete",
+  "ok": true,
+  "errors": [],
+  "pedals": [
+    {
+      "role": "pedal_throttle",
+      "limit_radians": -0.25,
+      "poses": 13,
+      "pad_floor_clearance_m": 0.018471747636795044,
+      "collisions": []
+    },
+    {
+      "role": "pedal_brake",
+      "limit_radians": -0.2,
+      "poses": 13,
+      "pad_floor_clearance_m": 0.03420180082321167,
+      "collisions": []
+    },
+    {
+      "role": "pedal_clutch",
+      "limit_radians": -0.25,
+      "poses": 13,
+      "pad_floor_clearance_m": 0.03419762849807739,
+      "collisions": []
+    }
+  ],
+  "console_intersections": [],
+  "visibility": [
+    {
+      "role": "fan_dial",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "distribution_dial",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "temperature_dial",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "lights_switch",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "wipers_switch",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "lamp_switch",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "hazard_switch",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    }
+  ],
+  "footwell_structure": [
+    {
+      "part": "Longitudinal chassis rail",
+      "samples": 204,
+      "highest_y": 0.257999986410141,
+      "maximum_y": 0.26800000000000007
+    },
+    {
+      "part": "Longitudinal chassis rail.001",
+      "samples": 204,
+      "highest_y": 0.257999986410141,
+      "maximum_y": 0.26800000000000007
+    },
+    {
+      "part": "Crossmember.001",
+      "samples": 28,
+      "highest_y": 0.2580000162124634,
+      "maximum_y": 0.26800000000000007
+    }
+  ],
+  "scope": "Evaluated visible source triangles; 13 pedal poses, closed-solid containment; console/tunnel surfaces and source-eye opaque sightlines. Intentional hinge axle contact excluded."
+}

@@ -1,0 +1,55 @@
+{
+  "checks": 80,
+  "controls": [
+    {
+      "role": "fan_dial",
+      "visible_pixels": 613
+    },
+    {
+      "role": "distribution_dial",
+      "visible_pixels": 606
+    },
+    {
+      "role": "temperature_dial",
+      "visible_pixels": 603
+    },
+    {
+      "role": "lights_switch",
+      "visible_pixels": 108
+    },
+    {
+      "role": "wipers_switch",
+      "visible_pixels": 109
+    },
+    {
+      "role": "lamp_switch",
+      "visible_pixels": 107
+    },
+    {
+      "role": "hazard_switch",
+      "visible_pixels": 273
+    }
+  ],
+  "failures": 0,
+  "pedals": [
+    {
+      "floor_y": 0.274,
+      "minimum_y": 0.292471706867218,
+      "role": "pedal_throttle",
+      "travel": -0.25
+    },
+    {
+      "floor_y": 0.274,
+      "minimum_y": 0.308201789855957,
+      "role": "pedal_brake",
+      "travel": -0.2
+    },
+    {
+      "floor_y": 0.274,
+      "minimum_y": 0.308513700962067,
+      "role": "pedal_clutch",
+      "travel": -0.25
+    }
+  ],
+  "rendered": true
+}

@@ -240,27 +240,30 @@ def build_cabin(parent,geometry):
     b.face('Live instrument glass',(x,y,z-.007),.352,.154,b.screen_material(),display)
     # The reference has no second centre display; the controls sit below vents.
     cx,cy,cz=a['console']
-    b.box('Climate panel machined surround',(cx,cy+.021,cz+.014),(.34,.165,.034),'metal',bevel=.009)
-    b.box('Climate panel black insert',(cx,cy+.021,cz-.005),(.329,.154,.008),'black',bevel=.006)
+    b.box('Climate panel machined surround',(cx,cy+.020,cz+.014),(.34,.110,.034),'metal',bevel=.009)
+    b.box('Climate panel black insert',(cx,cy+.020,cz-.005),(.329,.100,.008),'black',bevel=.006)
     for role,xx,label,ring in [('fan_dial',.104,'FAN','metal'),('distribution_dial',0,'AIR','metal'),('temperature_dial',-.104,'TEMP','red')]:
-        pos=(xx,cy+.034,cz-.016);group=b.group('Climate '+label,pos=pos,role=role,interaction_size=[.065,.065,.045])
+        pos=(xx,cy+.014,cz-.016);group=b.group('Climate '+label,pos=pos,role=role,interaction_size=[.065,.065,.045])
         b.torus('Climate polished dial bezel',pos,.030,.003,'chrome',group,segments=32)
         b.cylinder('Climate rotary dial',(xx,pos[1],cz-.012),(xx,pos[1],cz-.036),.024,'black',group)
         b.torus('Climate coloured index ring',(xx,pos[1],cz-.037),.020,.0015,ring,group,segments=28)
         b.box('Climate rotary index',(xx,pos[1]+.014,cz-.039),(.002,.008,.002),'white',group,bevel=.0003)
-        b.label('Climate label',label,(xx,cy+.084,cz-.009),.009)
+        b.label('Climate label',label,(xx,cy+.057,cz-.009),.009)
     for xx in [-.148,.148]:
-        for yy in [cy-.045,cy+.087]:b.cylinder('Console fixing screw',(xx,yy,cz-.008),(xx,yy,cz-.012),.003,'chrome',segments=12)
-    b.box('Auxiliary switch surround',(0,cy-.115,cz+.017),(.34,.085,.025),'metal',bevel=.007)
-    b.box('Auxiliary switch face',(0,cy-.115,cz+.003),(.329,.075,.006),'black',bevel=.005)
-    for xx,role,title in [(.112,'lights_switch','LIGHT'),(.043,'wipers_switch','WIPER'),(-.026,'lamp_switch','CABIN')]:
-        pos=(xx,cy-.115,cz-.004);group=b.group('Cabin toggle '+title,pos=pos,role=role,interaction_size=[.047,.047,.04])
+        for yy in [cy-.025,cy+.065]:b.cylinder('Console fixing screw',(xx,yy,cz-.008),(xx,yy,cz-.012),.003,'chrome',segments=12)
+    b.box('Auxiliary switch surround',(0,cy-.080,cz+.017),(.34,.080,.025),'metal',bevel=.007)
+    b.box('Auxiliary switch face',(0,cy-.080,cz+.003),(.329,.070,.006),'black',bevel=.005)
+    for side in [-1,1]:
+        b.box('Console side support',(side*.172,cy-.0225,cz+.028),(.012,.195,.025),'black',bevel=.001)
+        b.box('Console dash mounting bracket',(side*.170,cy+.054,cz+.055),(.016,.040,.110),'black',bevel=.002)
+    for xx,role,title in [(.086,'lights_switch','LIGHT'),(.020,'wipers_switch','WIPER'),(-.046,'lamp_switch','CABIN')]:
+        pos=(xx,cy-.080,cz-.004);group=b.group('Cabin toggle '+title,pos=pos,role=role,interaction_size=[.047,.047,.04])
         b.cylinder('Toggle retaining ring',(xx,pos[1],cz+.001),(xx,pos[1],cz-.009),.010,'chrome',group,segments=16)
         b.cylinder('Console toggle stem',(xx,pos[1],cz-.008),(xx,pos[1]+.014,cz-.025),.0032,'chrome',group,segments=12)
-        b.label('Cabin switch label',title,(xx,cy-.083,cz-.003),.007)
-    pos=(-.112,cy-.115,cz-.006);group=b.group('Hazard rocker',pos=pos,role='hazard_switch',interaction_size=[.044,.052,.04])
+        b.label('Cabin switch label',title,(xx,cy-.051,cz-.003),.007)
+    pos=(-.112,cy-.080,cz-.006);group=b.group('Hazard rocker',pos=pos,role='hazard_switch',interaction_size=[.044,.052,.04])
     b.box('Hazard red rocker',pos,(.025,.038,.016),'red',group,bevel=.003)
-    b.label('Hazard triangle','△',(-.112,cy-.115,cz-.016),.015,parent=group)
+    b.label('Hazard triangle','△',(-.112,cy-.080,cz-.016),.015,parent=group)
     # Driver wheel: three flat perforated spokes and a visible centre marker.
     center=a['steering'];steering=b.group('cockpit_steering',pos=center,native_role='cockpit_steering')
     b.torus('Leather steering rim',center,.175,.0175,'soft',steering,segments=64)
@@ -341,14 +344,17 @@ def build_cabin(parent,geometry):
     b.tube('Mechanical handbrake',[(x,y,z),(x,y+.07,z+.13),(x,y+.10,z+.22)],.012,'soft',lever)
     b.cylinder('Handbrake release button',(x,y+.10,z+.218),(x,y+.10,z+.231),.008,'chrome',lever,segments=16)
     for role in ['pedal_clutch','pedal_brake','pedal_throttle']:
-        x,y,z=a[role];pivot=b.group('Pivot '+role,pos=(x,y,z),role=role)
+        from vehicle_cabin import PEDAL_LIMITS
+        x,y,z=a[role];pivot=b.group('Pivot '+role,pos=(x,y,z),role=role,cockpit_travel=PEDAL_LIMITS[role])
         b.cylinder('Pedal hinge axle',(x-.04,y,z),(x+.04,y,z),.009,'metal',segments=20)
+        for side in [-1,1]:b.box('Pedal hinge support cheek',(x+side*.035,y,z+.020),(.010,.028,.047),'metal',bevel=.001)
         b.cylinder('Pedal arm',(x,y,z),(x,y-.105,z-.025),.008,'black',pivot,segments=16)
         _drilled_pedal(b,'Drilled pedal pad',pivot,(x,y-.122,z-.032),.057 if role=='pedal_throttle'else .077,.145 if role=='pedal_throttle'else .113)
-    b.box('Pedal box mounting rail',(.38*sx,.480,cowl-.155),(.42,.045,.245),'black',bevel=.004)
+    hinge_y=a['pedal_throttle'][1];front=a['pedal_throttle'][2]+.024;rear=cowl-.030
+    b.box('Pedal box mounting rail',(.38*sx,hinge_y,(front+rear)/2),(.42,.045,rear-front),'black',bevel=.004)
     for xx in [.22*sx,.54*sx]:
-        b.box('Pedal box mounting shim',(xx,.480,cowl-.031),(.016,.026,.006),'black',bevel=.0006)
-        b.cylinder('Pedal box firewall fastener',(xx,.480,cowl-.038),(xx,.480,cowl-.020),.003,'chrome',segments=12)
+        b.box('Pedal box mounting shim',(xx,hinge_y,cowl-.031),(.016,.026,.006),'black',bevel=.0006)
+        b.cylinder('Pedal box firewall fastener',(xx,hinge_y,cowl-.038),(xx,hinge_y,cowl-.020),.003,'chrome',segments=12)
     # A real lined firewall encloses the footwells; its centre opening follows
     # the shared transmission enclosure, including the clutch bellhousing.
     wall_z=b.layout.tunnel_sections[-1][0];w=b.layout.tunnel_sections[-1][2]+.014;h=b.layout.tunnel_sections[-1][3]+.014
@@ -394,6 +400,8 @@ def main():
     root=bpy.data.objects['Aurora_S1'];contract=root['vehicle_geometry'].to_dict()
     fields=VehicleDimensions.__dataclass_fields__;geometry=VehicleGeometry(VehicleDimensions(**{key:value for key,value in contract.items()if key in fields}))
     parts=replace_cabin(bpy.data.objects['Cockpit'],geometry)
+    from aurora_control_fit import fit_footwell_structure
+    parts.extend(fit_footwell_structure(root,geometry))
     from aurora_cabin_exterior import attach_body_controls
     parts.extend(attach_body_controls(root,geometry))
     structural=bpy.data.objects.get('Hollow formed transmission tunnel')

@@ -626,6 +626,12 @@ def audit_scene(scene=None):
         report["errors"].extend({"stage": name, **issue} for issue in stage["errors"])
         report["warnings"].extend({"stage": name, **issue} for issue in stage["warnings"])
     report["contacts"] = _contacts(scene, depsgraph, report)
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from aurora_controls_qa import audit_controls
+    controls = audit_controls(scene, depsgraph)
+    report["contacts"]["controls"] = controls
+    report["errors"].extend({"stage": "control_assembly", **issue} for issue in controls["errors"])
+    report["coverage"]["control_clearance"] = {"status": controls["status"], "scope": controls["scope"]}
     report["coverage"]["actual_vehicle_bounds"] = {"status": "complete" if has_bounds else "skipped",
                                                     "scope": "raw and evaluated world vertex bounds versus vehicle_geometry construction envelope"}
     report["ok"] = not report["errors"]

@@ -68,6 +68,7 @@ try {
             'res://tests/driver_controls_test.gd',
             'res://tests/cockpit_presentation_test.gd',
             'res://tests/cockpit_import_test.gd',
+            'res://tests/control_clearance_test.gd',
             'res://tests/cabin_visibility_test.gd',
             'res://tests/mirror_projection_test.gd',
             'res://tests/instrument_contract_test.gd',

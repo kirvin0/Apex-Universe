@@ -215,9 +215,11 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	if not is_instance_valid(model):shutdown();return
 	var dt:=0.0 if paused else clampf(delta,0,.1)
 	elapsed+=dt
-	_pose("pedal_throttle",Vector3.RIGHT,-.25*Dashboard.number(vehicle,"throttle"),dt)
-	_pose("pedal_brake",Vector3.RIGHT,-.20*Dashboard.number(vehicle,"brake"),dt)
-	_pose("pedal_clutch",Vector3.RIGHT,-.25 if Dashboard.number(vehicle,"shift_flash")>.001 else 0.0,dt)
+	for pedal in [["pedal_throttle","throttle",-.25],["pedal_brake","brake",-.20]]:
+		if roles.has(pedal[0]):
+			_pose(pedal[0],Vector3.RIGHT,float(data(roles[pedal[0]].node,"cockpit_travel",pedal[2]))*Dashboard.number(vehicle,pedal[1]),dt)
+	if roles.has("pedal_clutch"):
+		_pose("pedal_clutch",Vector3.RIGHT,float(data(roles.pedal_clutch.node,"cockpit_travel",-.25))if Dashboard.number(vehicle,"shift_flash")>.001 else 0.0,dt)
 	var handbrake: bool=bool(vehicle.get("handbrake")) if vehicle.get("handbrake")!=null else false
 	_pose("handbrake",Vector3.RIGHT,-.5 if handbrake else 0.0,dt)
 	var gear:=int(Dashboard.number(vehicle,"gear"))

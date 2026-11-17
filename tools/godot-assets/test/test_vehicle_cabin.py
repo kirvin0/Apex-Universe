@@ -1,4 +1,4 @@
-import sys,unittest
+import sys,unittest,math
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 try:
@@ -53,5 +53,16 @@ class CabinLayoutTests(unittest.TestCase):
         self.assertGreater(bell[2],.21+.015)
         self.assertGreater(bell[3],.64+.02)
         self.assertGreater(c.anchors['shifter'][1],case[3]+.008)
+
+    def test_pedal_pads_clear_the_finished_floor_through_the_entire_stroke(self):
+        for c in [self.layout(),self.layout(length=4.4,width=1.96,roof_height=1.52,wheelbase=2.8,track=1.65)]:
+            floor=.274+c.geometry.dimensions.wheel_radius-.33
+            for role,height,limit in [('pedal_throttle',.145,-.25),('pedal_brake',.113,-.20),('pedal_clutch',.113,-.25)]:
+                for step in range(13):
+                    angle=limit*step/12
+                    for y in [-.122-height/2,-.122+height/2]:
+                        for z in [-.0345,-.0295]:
+                            actual=c.anchors[role][1]+y*math.cos(angle)-z*math.sin(angle)
+                            self.assertGreaterEqual(actual-floor,.010,role+' must not enter the floor at pose '+str(step))
 
 if __name__=='__main__':unittest.main()

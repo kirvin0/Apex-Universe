@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from vehicle_geometry import VehicleGeometry
 
+PEDAL_LIMITS={'pedal_throttle':-.25,'pedal_brake':-.20,'pedal_clutch':-.25}
+
 @dataclass(frozen=True)
 class CabinLayout:
     geometry: VehicleGeometry
@@ -15,16 +17,17 @@ class CabinLayout:
     @property
     def anchors(self):
         g=self.geometry;seat=.36*g.sx;cowl=g.cowl_z
+        pedal_y=.274+g.dimensions.wheel_radius-.33+.216
         return {'driver_seat':(seat,.44,-.46*g.dimensions.wheelbase/2.5),
                 'passenger_seat':(-seat,.44,-.46*g.dimensions.wheelbase/2.5),
                 'steering':(seat,.760*g.sy,cowl-.54),
                 'cluster':(seat,.94*g.sy,cowl-.285),
-                'console':(0,.707*g.sy,cowl-.305),
+                'console':(0,.740*g.sy,cowl-.335),
                 'shifter':(0,.584,cowl-.75),
                 'handbrake':(.095,.48,cowl-1.0),
-                'pedal_throttle':(seat-.08,.455,cowl-.28),
-                'pedal_brake':(seat+.025,.455,cowl-.28),
-                'pedal_clutch':(seat+.145,.455,cowl-.28),
+                'pedal_throttle':(seat-.08,pedal_y,cowl-.28),
+                'pedal_brake':(seat+.025,pedal_y,cowl-.28),
+                'pedal_clutch':(seat+.145,pedal_y,cowl-.28),
                 'mirror_center':(0,1.29*g.sy,cowl-.40),
                 'lamp':(0,1.395*g.sy,-.12*g.sz)}
 

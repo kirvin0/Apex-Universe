@@ -1,0 +1,303 @@
+{
+  "status": "complete",
+  "ok": false,
+  "errors": [
+    {
+      "code": "blocked_pedal_sweep",
+      "role": "pedal_throttle",
+      "collision_groups": 2
+    },
+    {
+      "code": "pedal_floor_clearance",
+      "role": "pedal_throttle",
+      "actual": -0.01652824878692627,
+      "minimum": 0.01
+    },
+    {
+      "code": "blocked_pedal_sweep",
+      "role": "pedal_brake",
+      "collision_groups": 2
+    },
+    {
+      "code": "pedal_floor_clearance",
+      "role": "pedal_brake",
+      "actual": -0.0007982254028320312,
+      "minimum": 0.01
+    },
+    {
+      "code": "blocked_pedal_sweep",
+      "role": "pedal_clutch",
+      "collision_groups": 2
+    },
+    {
+      "code": "pedal_floor_clearance",
+      "role": "pedal_clutch",
+      "actual": -0.0008023977279663086,
+      "minimum": 0.01
+    },
+    {
+      "code": "console_intersects_transmission_trim",
+      "parts": 7
+    },
+    {
+      "code": "frame_intrudes_footwell",
+      "part": "Longitudinal chassis rail",
+      "samples": 204,
+      "highest_y": 0.3199999928474426,
+      "maximum_y": 0.26800000000000007
+    },
+    {
+      "code": "frame_intrudes_footwell",
+      "part": "Longitudinal chassis rail.001",
+      "samples": 204,
+      "highest_y": 0.3199999928474426,
+      "maximum_y": 0.26800000000000007
+    },
+    {
+      "code": "obstructed_console_control",
+      "role": "lights_switch",
+      "samples": 9,
+      "visible": 0,
+      "occluders": [
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim"
+      ]
+    },
+    {
+      "code": "obstructed_console_control",
+      "role": "wipers_switch",
+      "samples": 9,
+      "visible": 7,
+      "occluders": [
+        "Centre tunnel trim",
+        "Centre tunnel trim"
+      ]
+    }
+  ],
+  "pedals": [
+    {
+      "role": "pedal_throttle",
+      "limit_radians": -0.25,
+      "poses": 13,
+      "pad_floor_clearance_m": -0.01652824878692627,
+      "collisions": [
+        {
+          "moving": "Drilled pedal pad.002",
+          "fixed": "Cabin carpet",
+          "poses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        {
+          "moving": "Drilled pedal pad.002",
+          "fixed": "Continuous cabin floor sills wheelhouses and bulkheads",
+          "poses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "role": "pedal_brake",
+      "limit_radians": -0.2,
+      "poses": 13,
+      "pad_floor_clearance_m": -0.0007982254028320312,
+      "collisions": [
+        {
+          "moving": "Drilled pedal pad.001",
+          "fixed": "Continuous cabin floor sills wheelhouses and bulkheads",
+          "poses": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        {
+          "moving": "Drilled pedal pad.001",
+          "fixed": "Longitudinal chassis rail.001",
+          "poses": [
+            12
+          ]
+        }
+      ]
+    },
+    {
+      "role": "pedal_clutch",
+      "limit_radians": -0.25,
+      "poses": 13,
+      "pad_floor_clearance_m": -0.0008023977279663086,
+      "collisions": [
+        {
+          "moving": "Drilled pedal pad",
+          "fixed": "Longitudinal chassis rail.001",
+          "poses": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        },
+        {
+          "moving": "Drilled pedal pad",
+          "fixed": "Continuous cabin floor sills wheelhouses and bulkheads",
+          "poses": [
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12
+          ]
+        }
+      ]
+    }
+  ],
+  "console_intersections": [
+    {
+      "part": "Auxiliary switch surround",
+      "triangle_pairs": 99
+    },
+    {
+      "part": "Auxiliary switch face",
+      "triangle_pairs": 95
+    },
+    {
+      "part": "Toggle retaining ring",
+      "triangle_pairs": 43
+    },
+    {
+      "part": "Toggle retaining ring.001",
+      "triangle_pairs": 49
+    },
+    {
+      "part": "Console toggle stem.001",
+      "triangle_pairs": 26
+    },
+    {
+      "part": "Toggle retaining ring.002",
+      "triangle_pairs": 40
+    },
+    {
+      "part": "Hazard red rocker",
+      "triangle_pairs": 57
+    }
+  ],
+  "visibility": [
+    {
+      "role": "fan_dial",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "distribution_dial",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "temperature_dial",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "lights_switch",
+      "samples": 9,
+      "visible": 0,
+      "occluders": [
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim",
+        "Leather steering rim"
+      ]
+    },
+    {
+      "role": "wipers_switch",
+      "samples": 9,
+      "visible": 7,
+      "occluders": [
+        "Centre tunnel trim",
+        "Centre tunnel trim"
+      ]
+    },
+    {
+      "role": "lamp_switch",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    },
+    {
+      "role": "hazard_switch",
+      "samples": 9,
+      "visible": 9,
+      "occluders": []
+    }
+  ],
+  "footwell_structure": [
+    {
+      "part": "Longitudinal chassis rail",
+      "samples": 204,
+      "highest_y": 0.3199999928474426,
+      "maximum_y": 0.26800000000000007
+    },
+    {
+      "part": "Longitudinal chassis rail.001",
+      "samples": 204,
+      "highest_y": 0.3199999928474426,
+      "maximum_y": 0.26800000000000007
+    }
+  ],
+  "scope": "Evaluated visible source triangles; 13 pedal poses; console/tunnel surfaces and source-eye opaque sightlines. Intentional hinge axle contact excluded."
+}

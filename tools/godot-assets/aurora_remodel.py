@@ -419,6 +419,8 @@ headliner=mesh('Roof headliner',roof_vs,[(j*29+i,(j+1)*29+i,(j+1)*29+i+1,j*29+i+
 parent_keep(headliner,cabin)
 from aurora_cabin import build_cabin
 PARTS.extend(build_cabin(cabin,GEOMETRY))
+from aurora_control_fit import fit_footwell_structure
+fit_footwell_structure(car,GEOMETRY)
 for x in [-.72,.72]:
     box('Cage foot mounting pad',(x,.275,-D.wheelbase/2+.40),(.09,.024,.10),steel,cabin,.003)
     tube('Main roll hoop',[(x,.30,-D.wheelbase/2+.40),(x,.93,-.91),(x*.86,1.34,-.90),(0,1.37,-.90)],.023,steel,cabin)

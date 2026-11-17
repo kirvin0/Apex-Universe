@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "source_sha256": "83348e0388b29b3efa72bc8b8445463c2d960f9c6ffbc74a1fdfc3a458078fcb",
+  "release_sha256": "0a5b7a9ca721ac252459ebae11ee25a72f701f93e5479a69700dc24582c0a10d",
+  "blender_tests": 165,
+  "exporter_tests": 50,
+  "geometry_exports_checked": 21,
+  "qa_status": "review",
+  "warnings": 182,
+  "partial_coverage": [
+    {
+      "check": "aurora.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "aurora-player.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "aurora-race.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/gearing.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/gearing-tier1.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/gearing-tier2.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/suspension.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/suspension-tier1.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/suspension-tier2.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/chassis.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/chassis-tier1.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/chassis-tier2.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/brakes.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/brakes-tier1.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/brakes-tier2.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/vehicle.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/vehicle-tier1.glb",
+      "scope": "coverage.self_intersections"
+    },
+    {
+      "check": "assemblies/vehicle-tier2.glb",
+      "scope": "coverage.self_intersections"
+    }
+  ],
+  "native_geometry_gate": {
+    "status": "pass",
+    "cars": 2178,
+    "workshop": 2115,
+    "cabin_rays": 225
+  },
+  "native_render_checks": 80,
+  "native_render_failures": 0,
+  "user_and_fixture_files_unchanged": 7,
+  "method": "Actual Blender evaluated surfaces, closed-solid containment and 13 sampled pedal poses; production Godot poses, visible surface pixel witnesses and projected control clicks. Complete car body retained.",
+  "scope_limit": "Specific pedal, floor, frame, tunnel and console checks; not a whole-car interference proof or an engineering strength calculation."
+}
