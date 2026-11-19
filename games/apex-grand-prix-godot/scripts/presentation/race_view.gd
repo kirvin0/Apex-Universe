@@ -109,39 +109,41 @@ func _new_recorder() -> void:
 	telemetry.begin_recording(sim.player)
 
 func _build_world(track_data: Dictionary) -> void:
+	var is_apex_park := str(track_data.get("id", "")) == "apex-park"
 	var environment := WorldEnvironment.new()
 	var config := Environment.new()
 	config.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("2c6aa7")
-	sky_material.sky_horizon_color = Color("bdd5e4")
-	sky_material.ground_horizon_color = Color("b0bec7")
-	sky_material.ground_bottom_color = Color("55634c")
+	sky_material.sky_top_color = Color("2c6aa7") if not is_apex_park else Color("3c6280").srgb_to_linear()
+	sky_material.sky_horizon_color = Color("bdd5e4") if not is_apex_park else Color("8ca7b8").srgb_to_linear()
+	sky_material.ground_horizon_color = Color("b0bec7") if not is_apex_park else Color("758274").srgb_to_linear()
+	sky_material.ground_bottom_color = Color("55634c") if not is_apex_park else Color("444f40").srgb_to_linear()
 	sky.sky_material = sky_material
 	config.sky = sky
 	config.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	config.ambient_light_energy = 0.65
+	config.ambient_light_energy = 0.65 if not is_apex_park else 0.52
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	config.tonemap_exposure = 1.1
+	config.tonemap_exposure = 1.1 if not is_apex_park else 0.86
 	config.fog_enabled = true
-	config.fog_light_color = Color("a6becf")
-	config.fog_density = 0.00022
+	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a6b5b0").srgb_to_linear()
+	config.fog_density = 0.00022 if not is_apex_park else 0.00008
 	environment.environment = config
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
-	sun.rotation_degrees = Vector3(-43,-32,0)
-	sun.light_color = Color("fff0d9")
-	sun.light_energy = 1.45
+	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else Vector3(-37,-40,0)
+	sun.light_color = Color("fff0d9") if not is_apex_park else Color("fff0de").srgb_to_linear()
+	sun.light_energy = 1.45 if not is_apex_park else 1.05
 	sun.shadow_enabled = app.settings.quality not in ["low","medium"]
-	sun.directional_shadow_max_distance = 170
+	sun.directional_shadow_max_distance = 170 if not is_apex_park else 150
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
 	if ResourceLoader.exists(path):
 		var circuit := (load(path) as PackedScene).instantiate() as Node3D
 		add_child(circuit)
 		Assets.apply_source_visibility(circuit)
+		preload("res://scripts/presentation/track_visual_polish.gd").apply(circuit, str(track_data.get("id", "")), str(app.settings.get("quality", "medium")))
 		Assets.attach_track_instances(circuit,track_data.id)
 
 func _build_cars() -> void:
