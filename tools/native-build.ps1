@@ -1,18 +1,26 @@
 [CmdletBinding()]
 param(
-    [string]$GodotPath = 'D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe',
+    [string]$GodotPath,
     [switch]$ChecksOnly,
     [switch]$SkipChecks,
-    [switch]$SkipRelay
+    [switch]$SkipRelay,
+    [string]$OutputDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $projectRoot = Join-Path $repoRoot 'games\apex-grand-prix-godot'
-$buildRoot = Join-Path $projectRoot 'build'
+$buildRoot = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $projectRoot 'build' }
 $logRoot = Join-Path $buildRoot 'logs'
 $releasePath = Join-Path $buildRoot 'APEXGrandPrix.exe'
+if (-not $GodotPath) {
+    $GodotPath = @(
+        $env:GODOT_BIN
+        (Join-Path $env:LOCALAPPDATA 'APEX-Tools\Godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe')
+        'D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe'
+    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+}
 if (-not (Test-Path -LiteralPath $GodotPath -PathType Leaf)) { throw "Godot executable not found: $GodotPath. Pass -GodotPath with Godot 4.7.2 and installed export templates." }
 [IO.Directory]::CreateDirectory($logRoot) | Out-Null
 $script:jobIndex = 0
