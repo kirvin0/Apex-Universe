@@ -8,7 +8,8 @@ func _initialize() -> void:
 
 func run() -> void:
 	var failures := 0
-	var park := (load("res://assets/tracks/apex-park.glb") as PackedScene).instantiate() as Node3D
+	var park_scene := load("res://assets/tracks/apex-park.glb") as PackedScene
+	var park := park_scene.instantiate() as Node3D
 	root.add_child(park)
 	var track := NativeTrack.new(JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park.json")))
 	var asphalt := park.find_child("Mesh", true, false) as MeshInstance3D
@@ -41,18 +42,19 @@ func run() -> void:
 			failures += 1
 	var kerb := park.find_child("Mesh_004", true, false) as MeshInstance3D
 	var wall := park.find_child("Mesh_010", true, false) as MeshInstance3D
-	if _paint(kerb) != Polish.KERB or _paint(wall) != Polish.RAIL:
-		push_error("Kerb and wall textures must use the APEX Park paint maps")
+	var perimeter := park.get_node_or_null("APEXParkPerimeterKerbs")
+	if kerb == null or kerb.visible or not _check_perimeter(perimeter, track) or _paint(wall) != Polish.RAIL:
+		push_error("Both red-and-white kerbs must form unbroken loops with correct width and UV seams")
 		failures += 1
-	if outfield_base == null or not outfield_base.get_surface_override_material(0) is ShaderMaterial or outfield == null or outfield.get_surface_override_material(0) == null:
-		push_error("APEX Park outfield and intermediate grass verge must retain their respective materials")
+	if outfield_base == null or not outfield_base.get_surface_override_material(0) is ShaderMaterial or outfield == null or outfield.visible:
+		push_error("The authored meadow replaces the outfield and preserves the intermediate grass verge")
 		failures += 1
 	if rubber == null or rubber.visible or park.get_node_or_null("BrakingRubber0") == null:
 		push_error("Authored braking strokes must replace the legacy twin lines")
 		failures += 1
-	var hill_material := hill.get_surface_override_material(0) as StandardMaterial3D if hill != null else null
-	if hill_material == null or hill_material.albedo_color.g <= hill_material.albedo_color.r:
-		push_error("APEX Park distant hills should retain a clear green landscape color")
+	var terrain := park.get_node_or_null("APEXParkTerrain")
+	if hill == null or hill.visible or terrain == null or terrain.get_child_count() != 51 or not _check_terrain(track):
+		push_error("The continuous terrain must replace the old rings and clear the full course")
 		failures += 1
 	if Polish.sky_material().get_shader_parameter("cloud_map") != Polish.CLOUD:
 		push_error("APEX Park sky must have its authored cloud field")
@@ -68,8 +70,9 @@ func run() -> void:
 	if park.get_node_or_null("StartingGridPaint") == null or park.get_node_or_null("GravelSafetyAprons") == null:
 		push_error("APEX Park grid and runoff paint are missing")
 		failures += 1
-	if venue and (venue.find_children("MeadowRise*", "MultiMeshInstance3D", true, false).size() < 5 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty()):
-		push_error("Trackside grass, ridge silhouettes and wall sponsors must be present in the race scene")
+	var old_roof := park.find_child("Mesh_027", true, false) as Node3D
+	if venue == null or old_roof == null or old_roof.is_visible_in_tree() or result.venue.get("stand_bays", 0) != 20 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty():
+		push_error("The 20 new grandstand bays must replace the old stands alongside existing trackside detail")
 		failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
 	var original_batches: Array = instance_data.get("batches", [])
@@ -120,7 +123,20 @@ func run() -> void:
 	if sierra_asphalt == null or sierra_asphalt.get_surface_override_material(0) != null:
 		push_error("APEX Park polish must not alter another track")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "15 checks, ", failures, " failures; batches ", original_batches.size(), " -> ", merged_batches.size(), "; instances ", merged_instances, "; ", JSON.stringify(result))
+	for quality: String in ["low", "medium"]:
+		var alternate := park_scene.instantiate() as Node3D
+		root.add_child(alternate)
+		var layers := Polish.apply(alternate, "apex-park", quality, track)
+		if layers.venue.get("stand_bays", 0) != 20 or not _check_perimeter(alternate.get_node_or_null("APEXParkPerimeterKerbs"), track):
+			push_error("APEX Park lost the new stands or complete kerbs at quality " + quality)
+			failures += 1
+		alternate.free()
+	var retained := Assets.attach_track_instances(park, "apex-park", null, instance_data, Polish.replaces_instance)
+	var retained_names := retained.get_children().map(func(node: Node) -> String: return node.get_meta("source_name", ""))
+	if not retained_names.has("catch-fence-supports") or retained_names.any(Polish.replaces_instance) or retained.get_child_count() >= merged_batches.size():
+		push_error("The new venue should skip replaced scenery batches and still load the original fence supports")
+		failures += 1
+	print("TRACK_VISUAL_POLISH_TEST ", "18 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)
@@ -131,3 +147,51 @@ func _paint(mesh: MeshInstance3D) -> Texture2D:
 		return null
 	var material := mesh.get_surface_override_material(0) as StandardMaterial3D
 	return material.albedo_texture if material else null
+
+
+func _check_perimeter(perimeter: Node, track: NativeTrack) -> bool:
+	if perimeter == null or perimeter.get_child_count() != 2:
+		return false
+	for side: Node in perimeter.get_children():
+		var first := PackedVector3Array()
+		var previous := PackedVector3Array()
+		var previous_uv := 0.0
+		var visited := 0
+		var direction := -1.0 if side.name == &"Left" else 1.0
+		for section: MeshInstance3D in side.get_children():
+			var arrays := section.mesh.surface_get_arrays(0)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var material := section.get_active_material(0) as StandardMaterial3D
+			if material == null or material.albedo_texture != Polish.KERB or indices.size() != ((vertices.size()-4)/4)*18:
+				return false
+			var begin := vertices.slice(0, 4)
+			if first.is_empty():
+				first = begin
+			elif previous != begin or not is_equal_approx(previous_uv, uv[0].y):
+				return false
+			for row in range(0, vertices.size()-4, 4):
+				var frame: Dictionary = track.at(visited*track.ds*2.0)
+				var center := Vector3(frame.x, vertices[row].y, frame.z)
+				var lateral := (vertices[row]-center).dot(Vector3(frame.rx, 0, frame.rz))
+				var width := vertices[row+3].distance_to(vertices[row])
+				if absf(lateral-direction*(track.half_width-.08)) > .06 or absf(width-1.67) > .06:
+					return false
+				visited += 1
+			previous = vertices.slice(vertices.size()-4)
+			previous_uv = uv[-1].y
+		if previous != first or visited != ceili(track.n/2.0) or not is_equal_approx(previous_uv, roundf(previous_uv)):
+			return false
+	return true
+
+
+func _check_terrain(track: NativeTrack) -> bool:
+	var terrain := Polish.TERRAIN.new()
+	for i in track.n:
+		var frame: Dictionary = track.at(i*track.ds)
+		for lateral: float in [-track.half_width-1.59, -track.half_width, 0.0, track.half_width, track.half_width+1.59]:
+			if terrain.height_at(frame.x+frame.rx*lateral, frame.z+frame.rz*lateral) >= float(frame.y)-.025:
+				push_error("Meadow intersects the original course at station %d" % i)
+				return false
+	return terrain.height_at(942, -591) > 35.0

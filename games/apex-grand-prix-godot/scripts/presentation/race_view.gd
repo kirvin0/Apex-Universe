@@ -155,7 +155,8 @@ func _build_world(track_data: Dictionary) -> void:
 		var circuit := (load(path) as PackedScene).instantiate() as Node3D
 		add_child(circuit)
 		Assets.apply_source_visibility(circuit)
-		Assets.attach_track_instances(circuit,track_data.id)
+		var exclude := ParkArt.replaces_instance if is_apex_park else Callable()
+		Assets.attach_track_instances(circuit,track_data.id,null,{},exclude)
 		if is_apex_park:
 			ParkArt.apply(circuit, track_data.id, str(app.settings.get("quality", "medium")), sim.track)
 			var lamps := circuit.get_node_or_null("APEXParkVenue/GantryStartLights") as MultiMeshInstance3D

@@ -149,30 +149,6 @@ def gantry():
             box("Flush luminaire", (x, 9.62, direction*.7), (1.7, .085, .25), WHITE)
 
 
-def stand_end():
-    module("StandEnd")
-    box("Foundation", (0, .58, 0), (8.8, 1.15, 5.7), CONCRETE, .08)
-    for x in (-4, 4):
-        box("Steel column", (x, 5.25, 0), (.36, 10.5, .6), BLACK)
-    box("Exit landing", (0, 6.2, .38), (8.7, .48, 4.6), STEEL, .08)
-    box("Upper cladding", (0, 8.55, .48), (8.7, 4.3, .42), BLUE, .09)
-    box("Entry fascia", (0, 6.96, -.02), (8.25, 1.49, .36), BLACK)
-    label("GRANDSTAND", 0, 7.05, -.21, .69, 7.5, rear=True)
-    box("Cantilever roof", (0, 10.93, 0), (9.3, .46, 5.75), STEEL, .12)
-    box("Roof edge", (0, 10.87, -2.84), (9.05, .16, .08), ORANGE)
-    for i in range(7):
-        x = (i-3)*1.22
-        box("Cladding seam", (x, 9.05, .248), (.05, 2.95, .045), ALLOY)
-    for i in range(9):
-        y, z = .65+i*.61, -4.69+i*.48
-        box("Access stair", (0, y, z), (2.55, .19, .53), CONCRETE)
-    for x in (-1.36, 1.36):
-        beam("Stair stringer", (x, .42, -5.0), (x, 6.05, -.27), .17, .27, STEEL)
-        beam("Handrail", (x, 1.37, -4.76), (x, 6.76, -.18), .08, .09, ALLOY)
-        for i in (0, 3, 6, 9):
-            beam("Handrail post", (x, .61+i*.61, -4.72+i*.5), (x, 1.38+i*.61, -4.72+i*.5), .055, .055, ALLOY)
-
-
 def control():
     module("ControlCladding")
     for x in (-5.1, 5.1):
@@ -279,18 +255,112 @@ def pit_bay():
         box("Workshop light", (x, 4.49, -.96), (1.2, .13, .35), WHITE, .035)
 
 
-def trackside():
-    module("StandEndBracing")
-    end = [(1.27, .3, 0), (16.54, .3, 0), (16.54, 13.18, 0), (1.27, 2.42, 0)]
-    solid("Closed end cladding", end, [(0,1,2,3)], "857f74")
-    for x in (1.45, 4.2, 7.1, 10.0, 12.9, 16.3):
-        height = 2.38 + (x-1.27)*.705
-        box("Vertical exposed post", (x, height*.5, -.105), (.20, height, .14), STEEL)
-        if 3.0 < x < 16.0:
-            box("Painted section marker", (x+.40, height*.5, -.077), (.38, height-.25, .071), "b3633e")
-    beam("Sloped end truss", (1.31, 2.38, -.17), (16.55, 13.12, -.17), .24, .21, ALLOY)
-    beam("Horizontal truss", (1.3,.72,-.17), (16.45,.72,-.17), .24, .21, STEEL)
+def grandstands():
+    # Each bay is authored on the same 12-metre pitch. The seating looks
+    # inward toward the track (negative X); rear posts leave the view open.
+    for name, covered, aisle in (("ClubGrandstand", True, False),
+                                  ("ClubStairs", True, True),
+                                  ("RidgeGrandstand", False, False),
+                                  ("RidgeStairs", False, True)):
+        module(name)
+        rng = random.Random(7315 if covered else 6337)
+        rows = 12 if covered else 8
+        width = 12.0
+        seat_blocks = []
+        for row in range(rows):
+            x = .68 + row*.91
+            y = .67 + row*.51
+            box("Concrete seating tier", (x, (y-.75)/2, 0), (.91, y+.75, width), CONCRETE)
+            box("Recessed riser face", (x-.461, y-.365, 0), (.027, .25, width-.05), "717b7e")
+            for seat in range(19):
+                z = (seat-9)*.616
+                if aisle and abs(z) < 1.38:
+                    continue
+                color = ("d79a38" if row in (2, 3, 9) else "597889") if covered else "8c9a46"
+                if rng.random() < .31:
+                    color = rng.choice(("dfae54", "405460", "798a92", "b46142") if covered
+                                       else ("637d55", "a7a95a", "7e9479"))
+                seat_blocks.extend([((x, y+.076, z), (.48, .145, .445), color),
+                                    ((x+.204, y+.255, z), (.126, .40, .445), color)])
+                if rng.random() < (.21 if covered else .15):
+                    jacket = rng.choice(("cf5646", "e5c159", "eceadf", "36657b", "394753", "496e53"))
+                    seat_blocks.extend([((x-.055, y+.364, z), (.26, .415, .34), jacket),
+                                        ((x-.068, y+.652, z), (.197, .198, .195), rng.choice(("be8664", "e7b893", "845b49", "493b35")))])
+            if aisle:
+                box("Center aisle tread", (x-.222, y-.122, 0), (.44, .249, 2.25), "969a94")
+                for z in (-1.32, 1.32):
+                    box("Aisle stanchion", (x, y+.45, z), (.078, .91, .08), ALLOY)
+        painted_blocks("Seat shells and spectators", seat_blocks)
+        back_x = .68 + (rows-1)*.91
+        top = .67 + (rows-1)*.51
+        box("Front guard and foundation", (.10, .38, 0), (.24, 2.0, width-.10), STEEL)
+        box("Front top rail", (-.051, 1.36, 0), (.13, .095, width-.05), ORANGE)
+        for z in (-5.6, -2.8, 2.8, 5.6):
+            box("Guard upright", (-.051, .94, z), (.09, .92, .076), STEEL)
+        box("Rear walkway", (back_x+.88, top-.11, 0), (1.7, .22, width), "697376")
+        box("Rear guard", (back_x+1.71, top+.64, 0), (.12, 1.29, width), STEEL)
+        for z in (-5.96, 5.96):
+            beam("Outer skirt rail", (.17, 1.34, z), (back_x+.46, top+.94, z), .13, .1, ALLOY)
+        if aisle:
+            for z in (-1.32, 1.32):
+                beam("Stair handrail", (.18, 1.40, z), (back_x+.46, top+1.13, z), .091, .085, ORANGE)
+            box("Aisle portal fascia", (.05, .94, 0), (.14, .44, 2.1), BLACK)
+            for z in (-.86, .86):
+                box("Aisle portal marking", (-.028, .94, z), (.014, .42, .19), ORANGE)
+        if covered:
+            # Deep folded canopy, with a raised front blade and exposed
+            # cantilever frames at the joints between seating bays.
+            span = [(-1.48, top+3.44), (-.44, top+3.82), (4.35, top+4.35),
+                    (back_x+1.86, top+3.12)]
+            for (a, h), (b, k) in zip(span, span[1:]):
+                solid("Folded roof plate", [(a,h,-6), (b,k,-6), (b,k,6), (a,h,6),
+                                            (a,h-.27,-6), (b,k-.27,-6), (b,k-.27,6), (a,h-.27,6)],
+                      [(3,2,1,0), (4,5,6,7), (0,1,5,4), (1,2,6,5), (2,3,7,6), (3,0,4,7)], BLACK)
+            box("Orange canopy nose", (-1.49, top+3.28, 0), (.082, .14, width-.055), ORANGE)
+            box("Canopy light rail", (1.50, top+3.73, 0), (.125, .12, width-.40), WHITE)
+            z = -5.77
+            beam("Rear cantilever mast", (back_x+1.48, -.75, z), (back_x+1.6, top+3.23, z), .39, .37, STEEL)
+            beam("Cantilever chord", (-1.31, top+3.17, z), (back_x+1.62, top+2.91, z), .25, .30, ALLOY)
+            beam("Cantilever diagonal", (back_x+1.5, top+1.24, z), (4.18, top+3.16, z), .24, .26, STEEL)
+        else:
+            for z in (-5.4, 5.4):
+                box("Terrace access post", (back_x+1.63, top+.70, z), (.21, 1.77, .19), ORANGE)
 
+    for name, run, top, text in (("ClubEnd", 12.17, 6.65, "APEX  /  CLUB GRANDSTAND"),
+                                 ("RidgeEnd", 8.54, 4.61, "APEX  /  RIDGE TERRACE")):
+        module(name)
+        outline = [(0.02,-.70), (run,-.70), (run,top), (run-1.7,top), (.02,1.01)]
+        panels = [(x,y,z) for z in (-.135, .075) for x,y in outline]
+        solid("Folded end fascia", panels, [(4,3,2,1,0), (5,6,7,8,9)] + [
+            (i,(i+1)%5,(i+1)%5+5,i+5) for i in range(5)
+        ], STEEL)
+        beam("End facade diagonal rail", (.07, 1.10, -.194), (run-1.69, top+.09, -.194), .16, .13, ALLOY)
+        beam("End facade base", (.08, .04, -.192), (run-.05, .04, -.192), .18, .17, BLACK)
+        for part in range(1, 7):
+            x = part*run/7
+            height = min(top, 1.0+(top-1.0)*x/(run-1.7))
+            box("Cladding fin", (x, (.15+height)*.5, -.190), (.085, height-.22, .085), "77878a")
+        for i in range(3):
+            chevron(run-2.54+i*.32, 1.37, -.231, .22, 1.12, ORANGE, rear=True)
+        box("Grandstand wayfinding", (run*.55, 1.14, -.233), (run*.71, .82, .11), BLACK, .035)
+        label(text, run*.55, 1.15, -.295, .48, run*.65, rear=True)
+
+
+def painted_blocks(name, blocks):
+    vertices, faces, colors = [], [], []
+    for (x, y, z), (w, h, d), color in blocks:
+        start = len(vertices)
+        vertices.extend((x+i*w/2, y+j*h/2, z+k*d/2) for i,j,k in
+                        ((-1,-1,-1), (1,-1,-1), (1,1,-1), (-1,1,-1),
+                         (-1,-1,1), (1,-1,1), (1,1,1), (-1,1,1)))
+        faces.extend(tuple(start+i for i in face) for face in
+                     ((0,3,2,1), (4,5,6,7), (0,1,5,4), (3,7,6,2), (0,4,7,3), (1,2,6,5)))
+        colors.extend(rgb(color)*24)
+    obj = solid(name, vertices, faces, BLACK)
+    obj.data.color_attributes["Finish"].data.foreach_set("color", colors)
+
+
+def trackside():
     module("ControlFront")
     box("Window band", (0, 2.79, 0), (8.50, 2.12, .18), GLASS, .065)
     for x in (-4.2, -2.1, 0, 2.1, 4.2):
@@ -380,35 +450,6 @@ def trackside():
         rock.rotation_euler.z = rng.uniform(0,math.tau)
         finish(rock, "Weathered limestone", rng.choice(["85877d","b1ae98","a6a48f","7e8073"]))
 
-    module("MeadowRise")
-    segments, rings = 28, 12
-    vertices, faces = [(0, 1, 0)], []
-    for ring in range(1, rings+1):
-        radius = ring/rings
-        for sector in range(segments):
-            angle = math.tau*sector/segments
-            vertices.append((math.cos(angle)*radius, (1-radius**2)**2, math.sin(angle)*radius))
-    for sector in range(segments):
-        nxt = (sector+1)%segments
-        faces.append((0, 1+nxt, 1+sector))
-        for ring in range(1, rings):
-            inner = 1+(ring-1)*segments
-            outer = inner+segments
-            faces.extend(((inner+sector, inner+nxt, outer+sector),
-                          (inner+nxt, outer+nxt, outer+sector)))
-    rise = solid("Triangulated meadow slope", vertices, faces, "729448")
-    attr = rise.data.color_attributes["Finish"]
-    for poly in rise.data.polygons:
-        center = poly.center
-        level = (
-            1.0 + .085*math.sin(center.x*9+center.y*4) + .065*math.cos(center.y*7-center.x*8)
-            + rng.uniform(-.06,.06)
-        )
-        color = tuple(min(1,c*level) for c in rgb("75974c")[:3]) + (1,)
-        for loop in poly.loop_indices:
-            attr.data[loop].color = color
-
-
 def landscape():
     rng = random.Random(9122)
     for species in ("Oak", "Fir", "Shrub", "Rock"):
@@ -455,7 +496,7 @@ def run():
     font_path = Path("C:/Windows/Fonts/arialbd.ttf")
     font = bpy.data.fonts.load(str(font_path)) if font_path.exists() else bpy.data.fonts.get("Bfont")
     gantry()
-    stand_end()
+    grandstands()
     control()
     marshal()
     hospitality()

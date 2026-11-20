@@ -14,7 +14,7 @@ static func apply_source_visibility(root: Node) -> void:
 	if root is GeometryInstance3D and root.has_meta("source_cast_shadow"):
 		root.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if root.get_meta("source_cast_shadow") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-static func attach_track_instances(track_root: Node3D, track_id: String, prototype_scene: Node3D = null, instance_data: Dictionary = {}) -> Node3D:
+static func attach_track_instances(track_root: Node3D, track_id: String, prototype_scene: Node3D = null, instance_data: Dictionary = {}, exclude: Callable = Callable()) -> Node3D:
 	var parent := Node3D.new()
 	parent.name = "NativeTrackInstances"
 	var path := "res://assets/tracks/%s-instances" % track_id
@@ -34,6 +34,8 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 		meshes[String(node.name)] = node.mesh
 	var index := 0
 	var batches: Array = data.get("batches", [])
+	if exclude.is_valid():
+		batches = batches.filter(func(batch: Dictionary) -> bool: return not exclude.call(str(batch.get("name", ""))))
 	if track_id == "apex-park":
 		# APEX Park's authored 128 m chunks contain many tiny batches for the same
 		# prototype. Coalesce those into 512 m sectors to cut draw calls while

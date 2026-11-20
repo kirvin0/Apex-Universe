@@ -14,6 +14,8 @@ const TURF_SHADER = preload("res://scripts/presentation/apex_park_turf.gdshader"
 const VERGE_SHADER = preload("res://scripts/presentation/apex_park_verge.gdshader")
 const PAVEMENT_SHADER = preload("res://scripts/presentation/apex_park_pavement.gdshader")
 const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
+const TERRAIN = preload("res://scripts/presentation/apex_park_terrain.gd")
+const KERBS = preload("res://scripts/presentation/apex_park_kerbs.gd")
 const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1], [1766, 1826, -1], [2380, 2426, -1]]
 
 
@@ -27,6 +29,8 @@ static func sky_material() -> ShaderMaterial:
 static func apply(track_root: Node3D, track_id: String, quality: String, track = null) -> Dictionary:
 	if track_root == null or track_id != "apex-park":
 		return {"applied": false, "overrides": 0}
+	if track_root.has_meta("apex_park_visual_polish"):
+		return track_root.get_meta("apex_park_visual_polish")
 	var material_cache: Dictionary = {}
 	var hillside := ShaderMaterial.new()
 	hillside.shader = TURF_SHADER
@@ -49,9 +53,6 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 			if kind == "verge" and quality != "low":
 				mesh_instance.set_surface_override_material(surface, verge)
 				continue
-			if kind in ["outfield", "infield"] and quality != "low":
-				mesh_instance.set_surface_override_material(surface, hillside)
-				continue
 			var source := mesh_instance.mesh.surface_get_material(surface) as StandardMaterial3D
 			if source == null:
 				continue
@@ -63,19 +64,33 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 			mesh_instance.set_surface_override_material(surface, polished)
 		overrides += 1
 	var venue_info := {}
-	if track != null and not track_root.has_node("APEXParkVenue"):
+	if track != null:
 		var legacy_rubber := track_root.find_child("racing-line-rubber-deposits", true, false) as Node3D
 		if legacy_rubber:
 			legacy_rubber.hide()
-		venue_info = VENUE.attach(track_root, track, quality, hillside)
-		var props := track_root.get_node_or_null("NativeTrackInstances")
-		if props:
-			for instance: MultiMeshInstance3D in props.get_children():
-				if str(instance.get_meta("source_name", "")) == "start-lights":
-					instance.hide()
+		for mesh_instance: MeshInstance3D in track_root.find_children("*", "MeshInstance3D", true, false):
+			if _surface_kind(str(mesh_instance.name)) in ["kerb", "outfield", "infield", "hills", "hills_distant"]:
+				mesh_instance.hide()
+		var terrain := TERRAIN.new()
+		terrain.mount(track_root, track, hillside)
+		KERBS.mount(track_root, track)
+		venue_info = VENUE.attach(track_root, track, quality, terrain)
 		_build_track_dressing(track_root, track, quality)
-	track_root.set_meta("apex_park_visual_polish", 4)
-	return {"applied": true, "overrides": overrides, "venue": venue_info}
+	var report := {"applied": true, "overrides": overrides, "venue": venue_info}
+	track_root.set_meta("apex_park_visual_polish", report)
+	return report
+
+
+static func replaces_instance(source: String) -> bool:
+	if source in ["start-lights", "Mesh_023", "Mesh_028", "Mesh_029", "Mesh_034"]:
+		return true
+	if source.begins_with("Mesh_") and source.trim_prefix("Mesh_").is_valid_int():
+		var index := source.trim_prefix("Mesh_").to_int()
+		return index >= 59 and index <= 106
+	for prefix: String in ["grandstand-spectator", "distant-forest", "distant-oak", "distant-pine", "oak-leaf-detail", "verge-grass-detail"]:
+		if source.begins_with(prefix):
+			return true
+	return false
 
 
 static func _surface_kind(node_name: String) -> String:
