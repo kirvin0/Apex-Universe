@@ -450,36 +450,253 @@ def trackside():
         rock.rotation_euler.z = rng.uniform(0,math.tau)
         finish(rock, "Weathered limestone", rng.choice(["85877d","b1ae98","a6a48f","7e8073"]))
 
+def park_landmarks():
+    module("WoodlandBridge")
+    for x in (-17.4, 17.4):
+        box("Reinforced bridge abutment", (x,1.32,0), (3.5,6.76,5.2), "8d9188", .10)
+        box("Bridge support column", (x,4.57,0), (1.05,6.10,3.30), STEEL, .11)
+        for z in (-1.76, 1.76):
+            box("Pier reflective stripe", (x,2.8,z), (.76,.24,.044), ORANGE)
+        direction = math.copysign(1,x)
+        for step in range(12):
+            y = .41+step*.48
+            box("External staircase", (x+direction*(5.42-step*.39), y-.14, .10), (.43,.28,2.36), STEEL)
+        for z in (-1.10,1.32):
+            beam("Stair rail", (x+direction*5.7,.97,z), (x+direction*.94,6.72,z), .145,.14, ALLOY)
+        box("Emergency landing", (x+direction*.94,5.67,.10), (2.46,.40,2.66), STEEL)
+    box("Crossing deck plate", (0,6.45,0), (37.72,.54,4.24), BLACK, .110)
+    box("Continuous canopy", (0,8.95,0), (38.15,.30,4.56), "455c5b", .105)
+    for side in (-1,1):
+        z = side*2.04
+        box("Guard rail", (0,7.49,z), (37.9,.13,.085), ALLOY)
+        for x in range(-18,19,3):
+            box("Portal upright", (x,7.78,z), (.135,2.12,.16), STEEL)
+            if x < 18:
+                beam("Bridge truss brace",(x,6.75,z),(x+3,8.83,z),.115,.11,"73877f")
+        box("Painted fascia", (0,8.55,side*2.08), (18.6,.67,.095), BLACK)
+        box("Canopy color stripe", (0,8.89,side*2.23), (37.52,.075,.045), ORANGE)
+        label("APEX PARK    /    WOODLAND BRIDGE",0,8.54,side*2.142,.47,14.8, rear=side<0)
+
+    module("FanSquare")
+    box("Event plaza foundation", (0,-.31,0), (12.7,.76,9.5), "a09682", .10)
+    for x in (-3.3,3.3):
+        box("Awning edge", (x,2.61,0), (5.95,.28,5.68), "c36b2c", .09)
+        solid("Tensioned pavilion roof", [(x-2.95,2.68,-2.83),(x+2.95,2.68,-2.83),(x+2.95,2.68,2.83),
+                                        (x-2.95,2.68,2.83),(x,4.18,-.32),(x,4.18,.32)],
+              [(0,4,1),(1,4,5,2),(2,5,3),(3,5,4,0)], "e9e4cc")
+        for dx in (-2.76,2.76):
+            for z in (-2.63,2.63):
+                box("Tent mast", (x+dx,1.35,z), (.15,2.69,.15), "565e58")
+        for z in (-.85,1.62):
+            box("Picnic table top", (x,.88,z), (2.20,.13,.69), "77614a")
+            for sx in (-.84,.84):
+                box("Picnic table leg", (x+sx,.45,z), (.15,.86,.65), "655746")
+            for offset in (-.65,.65):
+                box("Bench plank", (x,.46,z+offset), (2.18,.11,.28), "9d815c")
+        label("APEX FAN ZONE",x,2.62,2.867,.235,4.65)
+    box("Plaza recycling station", (5.36,.58,3.95), (1.06,1.21,.62), "407253", .06)
+
+    module("ForestDeck")
+    box("Terrace platform", (0,.77,0), (8.52,.47,5.68), "967a57", .05)
+    for x in (-3.91,3.91):
+        for z in (-2.44,2.44):
+            box("Platform leg", (x,-.12,z), (.29,2.16,.30), "574d40")
+            box("Shelter post", (x,2.49,z), (.18,3.02,.21), "574d40")
+            beam("Diagonal support", (x,.96,z), (x*.87,2.6,z), .15,.16, "696456")
+    for z in (-2.56,2.56):
+        box("Railing", (0,1.77,z), (8.13,.12,.14), "78664c")
+        for x in (-2.7,-1.36,0,1.36,2.7):
+            box("Guard baluster", (x,1.29,z), (.11,.93,.12), "78664c")
+    for i in range(5):
+        box("Entry steps", (-5.03+i*.23,-.14+i*.18,0), (.24,.30,1.72), "8b7d65")
+    solid("Forest shelter gable", [(-4.56,3.65,-2.98),(4.56,3.65,-2.98),(4.56,3.65,2.98),
+                                   (-4.56,3.65,2.98),(-4.56,4.71,0),(4.56,4.71,0)],
+          [(0,4,5,1),(2,5,4,3),(4,0,3),(5,2,1)], "47584b")
+    box("Shelter banner", (0,2.94,2.47), (2.58,.45,.058), "dba353")
+    label("WOODLAND VIEW",0,2.95,2.513,.27,2.23,color=BLACK)
+
+    module("ServiceYard")
+    box("Truck hardstanding", (0,-.31,0), (13.1,.77,8.3), "9b9c90", .085)
+    box("Scene maintenance hut", (2.72,1.5,-1.11), (6.26,3.22,4.52), "777c73", .11)
+    box("Utility awning", (2.72,3.26,-.54), (6.7,.23,5.26), "3d4d4c", .085)
+    box("Roller shutter", (2.55,1.35,1.16), (3.61,2.43,.055), "a2a59d", .045)
+    for y in (.39,.67,.95,1.23,1.51,1.79,2.07,2.35):
+        box("Roller shutter seam",(2.55,y,1.202),(3.55,.037,.021),"7a7d77")
+    box("Recovery truck cab", (-2.64,1.51,1.92), (2.22,1.73,1.83), "da9f3c", .17)
+    box("Truck frame and flat bed", (-2.64,.83,-.48), (2.41,.41,5.90), "424749", .10)
+    box("Truck windscreen", (-2.64,2.04,2.855), (1.71,.51,.087), "344f56", .045)
+    box("Light bar", (-2.64,2.49,1.66), (.94,.13,.23), "f3ac32", .035)
+    for x in (-3.74,-1.54):
+        for z in (-2.0,1.6):
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=.46, depth=.29, location=xyz((x,.47,z)))
+            wheel = bpy.context.object
+            wheel.rotation_euler.y = math.pi*.5
+            finish(wheel,"Truck tyre","383939")
+    for x in (-5.65,5.65):
+        box("Painted service bollard",(x,.64,3.64),(.19,1.23,.19),"daa438",.03)
+    box("Recovery sign",(2.7,3.43,1.92),(4.87,.49,.066),BLACK,.04)
+    label("APEX   /   TRACK SERVICES",2.7,3.44,1.968,.32,4.5)
+
+    module("MeadowBanks")
+    rng = random.Random(164)
+    for i in range(11):
+        x, z = rng.uniform(-5.8,5.8), rng.uniform(-2.6,2.6)
+        radius = rng.uniform(.68,1.65)
+        leaf_shell("Stratified limestone slab",rng,(x,rng.uniform(.10,.58),z),
+                   (radius*1.40,radius*.62,radius*.79),["6a6e64","8e8b77","aca58b"],7,
+                   [(-.54,.59),(-.10,1.0),(.38,.92)])
+
+    module("WoodlandFloor")
+    for i in range(7):
+        a = i*2.399
+        extent = rng.uniform(.39,.92)
+        leaf_shell("Ground cover",rng,(math.cos(a)*2.35,.19,math.sin(a)*1.55),
+                   (extent,extent*.53,extent*.73),["495d35","647f40","95a453"],6,[(-.52,.71),(-.10,1),(.35,.68)])
+    for i in range(21):
+        a = rng.uniform(0,math.tau)
+        x,z = rng.uniform(-3.25,3.25),rng.uniform(-2.1,2.1)
+        height = rng.uniform(.34,.76)
+        dx,dz = math.cos(a),math.sin(a)
+        solid("Meadow grass blade",[(x-dx*.058,-.12,z-dz*.058),(x+dx*.058,-.12,z+dz*.058),
+                                    (x+dx*.024,height*.58,z-dz*.039),(x+dx*.115,height,z-dz*.16)],
+              [(0,1,2),(0,2,3)],rng.choice(["798647","a89454","637741","7e8b45"]))
+
+
+def tapered_branch(name, start, end, r0, r1, color, sides):
+    stem = Vector(end) - Vector(start)
+    u = stem.normalized().cross(Vector((0, 0, 1))).normalized()
+    v = stem.normalized().cross(u)
+    vertices = [tuple(Vector(p) + r*(u*math.cos(a) + v*math.sin(a)))
+                for p,r in ((start,r0), (end,r1))
+                for a in (math.tau*i/sides for i in range(sides))]
+    faces = [tuple(reversed(range(sides))), tuple(range(sides, sides*2))]
+    faces.extend((i, (i+1)%sides, (i+1)%sides+sides, i+sides) for i in range(sides))
+    return solid(name, vertices, faces, color)
+
+
+def leaf_shell(name, rng, center, size, palette, sides, tiers, needles=False):
+    x,y,z = center
+    w,h,d = size
+    vertices = [(x, y-h*.76, z)]
+    faces = []
+    twist = rng.uniform(0, math.tau)
+    for level, (height, span) in enumerate(tiers):
+        for i in range(sides):
+            a = math.tau*i/sides+twist+level*.11
+            branch_tip = 1.0 if not needles or i%2==0 else .63
+            wave = span*branch_tip*rng.uniform(.81,1.14)
+            vertices.append((x+math.cos(a)*w*wave+height*.20*w,
+                             y+h*(height+rng.uniform(-.18,.16)), z+math.sin(a)*d*wave))
+    vertices.append((x+w*.19, y+h, z-d*.10))
+    for i in range(sides):
+        other = (i+1)%sides
+        faces.append((0,1+i,1+other))
+        for level in range(len(tiers)-1):
+            a = 1+level*sides
+            b = a+sides
+            faces.extend(((a+i,b+i,a+other), (a+other,b+i,b+other)))
+        last = 1+(len(tiers)-1)*sides
+        faces.append((last+other,last+i,len(vertices)-1))
+    obj = solid(name, vertices, faces, palette[1])
+    attr = obj.data.color_attributes["Finish"]
+    for polygon in obj.data.polygons:
+        height = (polygon.center.z-y)/h
+        base = rgb(palette[0 if height < -.18 else 2 if height > .34 else 1])
+        tint = rng.uniform(.91,1.12)
+        color = tuple(c*tint for c in base[:3]) + (1,)
+        for corner in polygon.loop_indices:
+            attr.data[corner].color = color
+    return obj
+
+
+def trees():
+    rng = random.Random(2398)
+    signatures = (
+        ("Oak", ["436032","638544","849d55"], "584737", 3.9, 3.14),
+        ("OakAmber", ["5d6e38","81894b","a49d5a"], "5c4938", 4.35, 3.63),
+        ("Birch", ["566a39","76934e","9db167"], "b2aa92", 6.2, 1.71),
+        ("Fir", ["3d5638","57734b","7e955f"], "645139", 6.2, 1.91),
+        ("FirBlue", ["355546","51775e","769784"], "54483c", 7.13, 1.59),
+    )
+    for species, palette, bark, height, radius in signatures:
+        is_fir = species.startswith("Fir")
+        is_birch = species == "Birch"
+        for suffix in ("", "Far"):
+            module(species+suffix)
+            near = not suffix
+            stem = [(-.06,-.46,.02), (0,height*.22,0), (.09,height*.53,-.07), (.28,height*.93,.08)]
+            trunk = .19 if is_fir or is_birch else .38
+            if near:
+                for i, (p,q) in enumerate(zip(stem,stem[1:])):
+                    tapered_branch("Tapered trunk",p,q,trunk*(1.26-i*.33),trunk*(1.02-i*.32),bark,8)
+                for i in range(5 if not is_birch else 9):
+                    a = i*2.399
+                    length = (.55 if is_birch else 1.03)*rng.uniform(.76,1.23)
+                    tapered_branch("Flared root",(0,.26,0),
+                                   (math.cos(a)*length,-.32,math.sin(a)*length),trunk*.51,.025,bark,5)
+                if is_birch:
+                    for i in range(14):
+                        a = rng.uniform(0,math.tau)
+                        y = rng.uniform(.35,height*.64)
+                        r = trunk*max(.45,1.25-y*.075)
+                        mark = box("Silver birch bark scar", (.12*y/height+math.cos(a)*r,y,math.sin(a)*r-.015), (.045,.046,.113), "575245")
+                        mark.rotation_euler.z = a
+            else:
+                tapered_branch("Trunk silhouette",stem[0],stem[-1],trunk,.07,bark,5)
+
+            if is_fir:
+                bands = 7 if near else 4
+                for i in range(bands):
+                    f = i/(bands-1)
+                    width = radius*(1-.84*f)*rng.uniform(.93,1.12)
+                    y = height*(.34+f*.71)
+                    leaf_shell("Irregular needle boughs",rng,(.32*f,y,.10*math.sin(i*1.9)),
+                               (width,1.04 if near else 1.52,width*.91),palette,12 if near else 8,
+                               [(-.62,.96),(-.17,1.02),(.57,.43)] if near else [(-.55,1),(.12,.62)],True)
+                    if near and i < 5:
+                        a = i*2.399
+                        tip = (math.cos(a)*width*.83,y-.51,math.sin(a)*width*.83)
+                        tapered_branch("Drooping lower limb",(.12,y-.06,0),tip,.092,.015,bark,5)
+            else:
+                branches = (14 if is_birch else 12) if near else 4
+                for i in range(branches):
+                    f = i/(branches-1)
+                    a = i*2.399 + rng.uniform(-.19,.19)
+                    spread = radius*(1-.72*f)*rng.uniform(.87,1.14)
+                    y = height*((.91+f*.42) if is_birch else (.86+f*.58))+rng.uniform(-.20,.23)
+                    tip = (math.cos(a)*spread+.23*f,y,math.sin(a)*spread)
+                    diameter = radius*rng.uniform(.46,.76)*(1-.27*f)
+                    if is_birch:
+                        diameter *= 1.15
+                    if near:
+                        elbow = (tip[0]*.48,y*.78,tip[2]*.54)
+                        twig_start = (.08,height*(.39+.40*f),-.03)
+                        tapered_branch("Forked scaffold limb",twig_start,elbow,trunk*.42,trunk*.27,bark,6)
+                        tapered_branch("Tapered terminal limb",elbow,tip,trunk*.27,.016,bark,5)
+                    leaf_shell("Overlapping foliage sprays",rng,tip,
+                               (diameter,diameter*(1.15 if is_birch else .71),diameter*.89),
+                               palette,8 if near else 6,[(-.56,.62),(-.13,1),(.48,.74)] if near else [(-.19,1),(.44,.69)])
+
+
 def landscape():
+    trees()
     rng = random.Random(9122)
-    for species in ("Oak", "Fir", "Shrub", "Rock"):
+    for species in ("Shrub", "Rock"):
         for detail in ("", "Far"):
             module(species+detail)
-            if species in ("Oak", "Fir"):
-                beam("Trunk", (0, -.16, 0), (.16, 3.8 if species=="Oak" else 5.2, .05), .32, .29, "4f4534")
-            if species == "Oak":
-                parts = [(0, 4.2, 0, 2.35), (-1.45, 3.75, -.43, 1.45), (1.45, 4.05, .25, 1.41),
-                         (.34, 5.35, .48, 1.35), (.51, 3.96, -1.33, 1.29), (-.6, 4.76, .68, 1.22)]
-                colors = ["537c32", "6b923a", "4a742e", "7d9f44", "49712e", "608639"]
-            elif species == "Fir":
-                parts = [(0, 2.8, 0, 1.32), (.06, 3.99, -.06, 1.04), (.11, 5.05, -.02, .74)]
-                colors = ["416542", "547343", "6c8a4e"]
-            elif species == "Shrub":
+            if species == "Shrub":
                 parts = [(0, .49, 0, .85), (-.65, .37, .2, .6), (.58, .35, .26, .58)]
                 colors = ["628040", "839949", "4f7036"]
             else:
                 parts = [(0, .2, 0, .76), (.55, .14, .20, .40), (-.61, .13, -.12, .39)]
                 colors = ["827e6e", "a09a85", "6c6b60"]
-            if detail and species in ("Oak", "Shrub", "Rock"):
+            if detail:
                 parts = parts[:1]
             for i, (x, y, z, radius) in enumerate(parts):
-                if species == "Fir":
-                    bpy.ops.mesh.primitive_cone_add(vertices=6 if detail else 9, radius1=radius, radius2=.04, depth=2.65, location=xyz((x,y,z)))
-                else:
-                    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1 if detail or species=="Rock" else 2, radius=radius, location=xyz((x,y,z)))
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1 if detail or species=="Rock" else 2, radius=radius, location=xyz((x,y,z)))
                 obj = bpy.context.object
                 obj.rotation_euler.z = rng.uniform(0, math.tau)
-                obj.scale.z = .78 if species == "Oak" else .62 if species == "Shrub" else .45 if species == "Rock" else 1
+                obj.scale.z = .62 if species == "Shrub" else .45
                 finish(obj, "Faceted "+species.lower(), colors[i])
 
 
@@ -505,6 +722,7 @@ def run():
     fence_brace()
     pit_bay()
     trackside()
+    park_landmarks()
     landscape()
     SOURCE.parent.mkdir(parents=True, exist_ok=True)
     if font.users == 0 and font_path.exists():

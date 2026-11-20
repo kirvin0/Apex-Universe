@@ -3,6 +3,7 @@ const UI = preload("res://scripts/presentation/ui.gd")
 const Simulation = preload("res://scripts/driving/native_race.gd")
 const Assets = preload("res://assets/native_assets.gd")
 const ParkArt = preload("res://scripts/presentation/track_visual_polish.gd")
+const ParkTyreMarks = preload("res://scripts/presentation/apex_park_tyre_marks.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
 const CockpitPresentation = preload("res://scripts/presentation/cockpit_presentation.gd")
@@ -49,6 +50,7 @@ var visual_roster_signature := ""
 var minimap: Control
 var sun_light: DirectionalLight3D
 var park_start_lights: MultiMesh
+var tyre_marks: ParkTyreMarks
 var pulses: Dictionary = {}
 var touch_panel: Control
 var frame_ewma := 0.0167
@@ -159,6 +161,8 @@ func _build_world(track_data: Dictionary) -> void:
 		Assets.attach_track_instances(circuit,track_data.id,null,{},exclude)
 		if is_apex_park:
 			ParkArt.apply(circuit, track_data.id, str(app.settings.get("quality", "medium")), sim.track)
+			tyre_marks = ParkTyreMarks.new(sim.track)
+			add_child(tyre_marks)
 			var lamps := circuit.get_node_or_null("APEXParkVenue/GantryStartLights") as MultiMeshInstance3D
 			if lamps:
 				park_start_lights = lamps.multimesh
@@ -346,6 +350,7 @@ func _process(delta: float) -> void:
 		_finished(sim.results())
 
 func _update_visuals(delta: float) -> void:
+	var lay_rubber: bool = tyre_marks != null and delta > 0.0 and sim.state == "racing" and not is_instance_valid(pause_panel)
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]
 		var node: Node3D = car_nodes[index]
@@ -356,6 +361,10 @@ func _update_visuals(delta: float) -> void:
 			did_position_camera=false
 		VehicleGeometry.apply(wheels,vehicle,0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta,sim.track)
 		VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
+		if lay_rubber:
+			tyre_marks.deposit(vehicle, wheels, sim.player.pos)
+	if lay_rubber:
+		tyre_marks.update_meshes(delta)
 	var player = sim.player
 	var transform: Transform3D = car_nodes[player_index].global_transform
 	transform = wheel_nodes[player_index].model.global_transform
@@ -541,6 +550,8 @@ func _reset_visual_motion() -> void:
 	camera_motion=CameraMotion.new()
 	did_position_camera=false
 	for wheels:Dictionary in wheel_nodes:VehicleGeometry.reset_visual_pose(wheels)
+	if tyre_marks:
+		tyre_marks.reset_session()
 
 func _restart() -> void:
 	if network_session:

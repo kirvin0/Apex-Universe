@@ -74,6 +74,9 @@ func run() -> void:
 	if venue == null or old_roof == null or old_roof.is_visible_in_tree() or result.venue.get("stand_bays", 0) != 20 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The 20 new grandstand bays must replace the old stands alongside existing trackside detail")
 		failures += 1
+	if venue == null or venue.get_node_or_null("WoodlandBridge") == null or result.venue.get("near_trees", 0) < 1000 or result.venue.get("landmarks", 0) < 18 or venue.find_children("Birch*", "MultiMeshInstance3D", true, false).is_empty():
+		push_error("The circuit needs its varied woodland and distinct visitor areas around the full lap")
+		failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
 	var original_batches: Array = instance_data.get("batches", [])
 	var merged_batches: Array = Assets.coalesce_track_batches(original_batches, 512.0)
@@ -136,7 +139,7 @@ func run() -> void:
 	if not retained_names.has("catch-fence-supports") or retained_names.any(Polish.replaces_instance) or retained.get_child_count() >= merged_batches.size():
 		push_error("The new venue should skip replaced scenery batches and still load the original fence supports")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "18 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "19 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

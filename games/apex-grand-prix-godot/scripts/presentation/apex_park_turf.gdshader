@@ -15,12 +15,14 @@ void vertex() {
 void fragment() {
 	vec2 field = world_position.xz;
 	float aggregate = texture(turf_detail, field / 5.2).r;
-	float pasture = texture(turf_detail, field / 375.0).r;
+	float pasture = texture(turf_detail, field / 352.0).r;
+	float mottles = texture(turf_detail, vec2(field.x + field.y * 0.43, field.y - field.x * 0.28) / 61.0).r;
 	float swept = sin(field.x * 0.017 + field.y * 0.073 + sin(field.x * 0.04));
 	float sunlight = smoothstep(0.82, 0.99, normalize(world_normal).y);
 	float crown = smoothstep(-17.0, 36.0, world_position.y);
 	vec3 palette = mix(low_ground, grass, crown);
-	float variation = (aggregate - 0.85) * 0.44 + (pasture - 0.83) * 1.32 + swept * 0.021 + sunlight * 0.05;
+	palette *= mix(vec3(0.79, 0.87, 1.02), vec3(1.17, 1.07, 0.84), smoothstep(0.72, 0.95, pasture));
+	float variation = (aggregate - 0.85) * 0.44 + (mottles - 0.83) * 0.38 + swept * 0.024 + sunlight * 0.055;
 	ALBEDO = palette * (1.0 + variation);
 	vec3 ground_normal = normalize(world_normal);
 	NORMAL = normalize((VIEW_MATRIX * vec4(ground_normal, 0.0)).xyz);

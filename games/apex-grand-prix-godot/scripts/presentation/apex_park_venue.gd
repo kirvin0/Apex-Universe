@@ -7,6 +7,20 @@ const BANK_OFFSETS := [12.7, 19.0, 30.0, 46.0, 68.0, 100.0]
 const BANK_DROP := [0.002, 0.035, 0.11, 0.30, 0.63, 1.0]
 const CELL_METRES := 180.0
 const VERGE_CELL_METRES := 62.0
+const BRIDGE_STATION := 1970.0
+const TREE_SPECIES := ["Oak", "OakAmber", "Birch", "Fir", "FirBlue"]
+const LANDMARKS := [
+	[357.0, -24.0, "FanSquare"], [529.0, 26.0, "ForestDeck"],
+	[681.0, -31.0, "MeadowBanks"], [732.0, 24.0, "ForestDeck"],
+	[853.0, -30.0, "MeadowBanks"], [931.0, -25.0, "ForestDeck"],
+	[1070.0, 25.0, "ServiceYard"], [1204.0, -28.0, "MeadowBanks"],
+	[1260.0, 25.0, "ForestDeck"], [1377.0, -27.0, "ServiceYard"],
+	[1487.0, 27.0, "MeadowBanks"], [1541.0, -24.0, "FanSquare"],
+	[1702.0, 26.0, "MeadowBanks"], [1791.0, 25.0, "ForestDeck"],
+	[1891.0, -25.0, "ServiceYard"], [2084.0, 24.0, "ForestDeck"],
+	[2224.0, -23.5, "FanSquare"], [2351.0, 25.0, "MeadowBanks"],
+	[2458.0, -24.0, "ServiceYard"], [2572.0, 23.5, "ForestDeck"],
+]
 const VENUES := [
 	# Track station, lateral position, module and span along the road.
 	[18, 23, "Hospitality", 8], [29, 24, "Hospitality", 8], [43, 25, "Hospitality", 8],
@@ -98,7 +112,8 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			var brace := _roadside(track, float(station), side*track.apron, true)
 			brace.origin.y = track.py[station]+1.20
 			_queue(batches, "FenceBracket", brace)
-	_scatter_landscape(track, batches, rng, terrain)
+	var landscape_props := _dress_landmarks(venue, track, batches, meshes, terrain)
+	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain)
 	_dress_woodland(track, batches, quality, terrain)
 	var count := 0
@@ -110,15 +125,17 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		if landscape and quality == "low":
 			_add_instances(venue, key, meshes[name+"Far"], poses, 0.0, 0.0)
 		else:
-			var lod_distance := 115.0 if name in ["Shrub", "Rock"] else 205.0
+			var lod_distance := 100.0 if name in ["Shrub", "Rock"] else 128.0 if quality == "medium" else 164.0
 			var near_limit := lod_distance if landscape else 165.0 if name == "FenceBracket" else 0.0
+			if name == "WoodlandFloor":
+				near_limit = 127.0
 			if name.begins_with("Verge"):
 				near_limit = 100.0 if quality == "medium" else 134.0
 			_add_instances(venue, key, meshes[name], poses, 0.0, near_limit)
 			if landscape:
-				_add_instances(venue, key+"_far", meshes[name+"Far"], poses, lod_distance, 0.0 if name in ["Oak", "Fir"] else 390.0)
+				_add_instances(venue, key+"_far", meshes[name+"Far"], poses, lod_distance, 0.0 if name in TREE_SPECIES else 390.0)
 		count += poses.size()
-	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(), "stand_bays": stands}
+	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(), "stand_bays": stands, "near_trees": near_trees, "landmarks": landscape_props}
 
 
 static func _install_grandstands(venue: Node3D, circuit: Node3D, meshes: Dictionary, terrain) -> int:
@@ -164,15 +181,15 @@ static func _dress_woodland(track, batches: Dictionary, quality: String, terrain
 		Vector4(725, 735, 156, 83), Vector4(89, 828, 228, 70), Vector4(-659, 741, 139, 77),
 	]
 	for grove: Vector4 in groves:
-		for index in range(33 if quality == "low" else 69):
+		for index in range(40 if quality == "low" else 89):
 			var yaw := rng.randf_range(0.0, TAU)
 			var radius := sqrt(rng.randf())
 			var ground := Vector3(grove.x+cos(yaw)*radius*grove.z, 0, grove.y+sin(yaw)*radius*grove.w)
 			if not _clear_of_course(track, ground, 36.0):
 				continue
 			ground.y = terrain.height_at(ground.x, ground.z)-.24
-			var scale := rng.randf_range(.72, 2.1)
-			var tree := "FirFar" if index % 5 != 0 else "OakFar"
+			var scale := rng.randf_range(.64, 1.83)
+			var tree := "FirFar" if index%7 < 4 else "FirBlueFar" if index%7 < 6 else "OakFar"
 			_queue(batches, tree, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE*scale), ground))
 
 
@@ -214,24 +231,6 @@ static func _dress_trackside(track, batches: Dictionary, quality: String, terrai
 			if side > 0.0:
 				plaque.basis = plaque.basis.scaled_local(Vector3(-1, 1, 1))
 			_queue(batches, "DirectionPanel", plaque)
-	# Secondary patches of trees across the visible shoulders. Preserve
-	# clear views in the paddock and use the simple foliage meshes in depth.
-	for station in range(6, track.n, 9):
-		var density := .53 + .26*sin(station*.024) + .12*cos(station*.008)
-		for side: float in [-1.0, 1.0]:
-			if station < 310 and side < 0.0:
-				continue
-			if rng.randf() > density:
-				continue
-			var offset := side*rng.randf_range(42.0, 74.0)
-			var placement := _roadside(track, station+rng.randf_range(-2.6, 2.6), offset)
-			if not _clear_of_course(track, placement.origin, 27.0):
-				continue
-			var height := rng.randf_range(.76, 2.24)
-			var species := "FirFar" if rng.randf() > .32 else "OakFar"
-			placement.basis = Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(height, height, height))
-			placement.origin.y = terrain.height_at(placement.origin.x, placement.origin.z)-.33
-			_queue(batches, species, placement)
 	if quality == "low":
 		return
 	var stride := 3 if quality == "medium" else 2
@@ -250,29 +249,79 @@ static func _dress_trackside(track, batches: Dictionary, quality: String, terrai
 				_queue(batches, species, Transform3D(basis, point))
 
 
-static func _scatter_landscape(track, batches: Dictionary, rng: RandomNumberGenerator, terrain) -> void:
-	for station in range(26, track.n, 7):
-		# Denser groves at specific turns, with open views between them.
-		var density := .38 + .24*sin(station*.029) + .18*sin(station*.011+1.9)
+static func _dress_landmarks(venue: Node3D, track, batches: Dictionary, meshes: Dictionary, terrain) -> int:
+	_add_mesh(venue, "WoodlandBridge", meshes.WoodlandBridge, _roadside(track, BRIDGE_STATION, 0.0))
+	var count := 1
+	for entry in LANDMARKS:
+		var pose := _roadside(track, entry[0], entry[1], true)
+		if not _clear_of_course(track, pose.origin, track.apron+8.1):
+			continue
+		pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)
+		_queue(batches, entry[2], pose)
+		count += 1
+	return count
+
+
+static func _scatter_landscape(track, batches: Dictionary, rng: RandomNumberGenerator, terrain, quality: String) -> int:
+	var trees := 0
+	var stride := 9 if quality == "low" else 7
+	for station in range(18, track.n, stride):
+		var woodland := .48 + .39*sin(station*.0094-2.0) + .11*sin(station*.027)
 		for side: float in [-1.0, 1.0]:
-			if station < 310 or rng.randf() > density:
+			if (station < 322 and side < 0.0) or (station < 192 and side > 0.0):
 				continue
-			var offset := rng.randf_range(19.0, 48.0)*side
-			var pose := _roadside(track, station+rng.randf_range(-2.5, 2.5), offset)
-			if not _clear_of_course(track, pose.origin, 17.0):
-				continue
-			var chance := rng.randf()
-			var name := "Oak" if chance < .25 else "Fir" if chance < .48 else "Shrub" if chance < .86 else "Rock"
-			var size := rng.randf_range(.64, 1.62)
-			pose.basis = Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(size, size*rng.randf_range(.85, 1.1), size))
-			pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z) - (.17 if name in ["Oak", "Fir"] else .08)
-			_queue(batches, name, pose)
-	# Tall trees frame the approach to the arch. Keep them behind the fences.
-	for entry in [[2617, -21, 1.43], [2636, -20, 1.62], [2648, -25, 1.22], [8, 32, 1.34], [52, 32, 1.32], [66, 44, 1.52]]:
+			for row in 3:
+				var offset := side*(20.7 + row*21.0 + rng.randf_range(0, 15.0))
+				var chance := clampf(.42+woodland*.44+row*.06, .24, .89)
+				if quality == "low" and row == 2:
+					chance *= .66
+				var s := float(station) + rng.randf_range(-3.0, 3.0)+row*2.4
+				if rng.randf() > chance or _near_landmark(s, offset):
+					continue
+				var pose := _roadside(track, s, offset)
+				if not _clear_of_course(track, pose.origin, track.apron+5.9):
+					continue
+				# Different stands of trees follow the circuit. Smaller foreground
+				# specimens retain the sight line across open meadows and apexes.
+				var pick := rng.randf()
+				var name: String
+				if row == 0 and pick > .76:
+					name = "Shrub" if pick < .96 else "Rock"
+				elif woodland > .58 or row == 2:
+					name = "Fir" if pick < .59 else "FirBlue" if pick < .84 else "Birch"
+				else:
+					name = "Oak" if pick < .44 else "Birch" if pick < .78 else "OakAmber"
+				var size := rng.randf_range(.77, 1.60)
+				if name.begins_with("Oak") and row == 0:
+					size = minf(size, 1.37)
+				pose.basis = Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(size, size*rng.randf_range(.84, 1.10), size))
+				pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)-.12
+				_queue(batches, name+"Far" if row == 2 and name in TREE_SPECIES else name, pose)
+				trees += int(name in TREE_SPECIES)
+				if row == 0 and quality != "low" and name in TREE_SPECIES and (station/stride)%3 == 0:
+					var understory := _roadside(track, s+3.0, offset-side*2.2)
+					understory.origin.y = terrain.height_at(understory.origin.x, understory.origin.z)-.14
+					understory.basis = pose.basis
+					_queue(batches, "WoodlandFloor", understory)
+	# Large, different silhouettes on the approach to the grandstands.
+	for entry in [[2617, -21, 1.42, "Oak"], [2636, -20, 1.26, "OakAmber"],
+			[2648, -25, 1.22, "Birch"], [4, 35, 1.42, "Fir"], [45, 40, 1.37, "Birch"],
+			[66, 46, 1.57, "Oak"], [248, 30, 1.26, "OakAmber"], [2602, 22, 1.26, "FirBlue"]]:
 		var pose := _roadside(track, entry[0], entry[1])
-		pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)-.18
+		pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)-.12
 		pose.basis = Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE*float(entry[2]))
-		_queue(batches, "Oak", pose)
+		_queue(batches, entry[3], pose)
+		trees += 1
+	return trees
+
+
+static func _near_landmark(station: float, offset: float) -> bool:
+	if absf(station-BRIDGE_STATION) < 15.0 and absf(offset) < 33.0:
+		return true
+	for entry in LANDMARKS:
+		if absf(station-float(entry[0])) < 10.0 and absf(offset-float(entry[1])) < 13.0:
+			return true
+	return false
 
 
 static func _roadside(track, station: float, offset: float, face_track: bool = false) -> Transform3D:
