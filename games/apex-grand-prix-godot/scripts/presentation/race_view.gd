@@ -127,9 +127,9 @@ func _build_world(track_data: Dictionary) -> void:
 	config.ambient_light_energy = 0.65
 	if is_apex_park:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		config.ambient_light_color = Color("dce0e5")
+		config.ambient_light_color = Color("e0e6ee")
 		config.ambient_light_sky_contribution = 0.0
-		config.ambient_light_energy = .43
+		config.ambient_light_energy = .48
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 		config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -141,9 +141,9 @@ func _build_world(track_data: Dictionary) -> void:
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
-	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else Vector3(-48,52,0)
+	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else Vector3(-43,36,0)
 	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffefda")
-	sun.light_energy = 1.45 if not is_apex_park else 1.09
+	sun.light_energy = 1.45 if not is_apex_park else 1.11
 	sun.shadow_enabled = app.settings.quality not in ["low","medium"]
 	sun.directional_shadow_max_distance = 170 if not is_apex_park else 128
 	if is_apex_park and app.settings.quality != "cinematic":

@@ -11,6 +11,8 @@ const TURF = preload("res://assets/tracks/apex-park-turf-detail.png")
 const CLOUD = preload("res://assets/tracks/apex-park-cloud-noise.png")
 const SKY_SHADER = preload("res://scripts/presentation/apex_park_sky.gdshader")
 const TURF_SHADER = preload("res://scripts/presentation/apex_park_turf.gdshader")
+const VERGE_SHADER = preload("res://scripts/presentation/apex_park_verge.gdshader")
+const PAVEMENT_SHADER = preload("res://scripts/presentation/apex_park_pavement.gdshader")
 const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
 const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1], [1766, 1826, -1], [2380, 2426, -1]]
 
@@ -29,6 +31,10 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	var hillside := ShaderMaterial.new()
 	hillside.shader = TURF_SHADER
 	hillside.set_shader_parameter("turf_detail", TURF)
+	var verge := ShaderMaterial.new()
+	verge.shader = VERGE_SHADER
+	verge.set_shader_parameter("turf_detail", TURF)
+	var pavement := _pavement(track, quality) if track != null and quality != "low" else null
 	var overrides := 0
 	for mesh_instance: MeshInstance3D in track_root.find_children("*", "MeshInstance3D", true, false):
 		if mesh_instance.mesh == null:
@@ -37,6 +43,12 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 		if kind.is_empty():
 			continue
 		for surface in mesh_instance.mesh.get_surface_count():
+			if kind == "asphalt" and pavement:
+				mesh_instance.set_surface_override_material(surface, pavement)
+				continue
+			if kind == "verge" and quality != "low":
+				mesh_instance.set_surface_override_material(surface, verge)
+				continue
 			if kind in ["outfield", "infield"] and quality != "low":
 				mesh_instance.set_surface_override_material(surface, hillside)
 				continue
@@ -55,14 +67,14 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 		var legacy_rubber := track_root.find_child("racing-line-rubber-deposits", true, false) as Node3D
 		if legacy_rubber:
 			legacy_rubber.hide()
-		venue_info = VENUE.attach(track_root, track, quality)
+		venue_info = VENUE.attach(track_root, track, quality, hillside)
 		var props := track_root.get_node_or_null("NativeTrackInstances")
 		if props:
 			for instance: MultiMeshInstance3D in props.get_children():
 				if str(instance.get_meta("source_name", "")) == "start-lights":
 					instance.hide()
 		_build_track_dressing(track_root, track, quality)
-	track_root.set_meta("apex_park_visual_polish", 3)
+	track_root.set_meta("apex_park_visual_polish", 4)
 	return {"applied": true, "overrides": overrides, "venue": venue_info}
 
 
@@ -73,7 +85,9 @@ static func _surface_kind(node_name: String) -> String:
 		return "edge"
 	if node_name in ["Mesh_004", "Mesh_005"]:
 		return "kerb"
-	if node_name in ["Mesh_006", "Mesh_007", "Mesh_008", "Mesh_009"]:
+	if node_name in ["Mesh_006", "Mesh_007"]:
+		return "verge"
+	if node_name in ["Mesh_008", "Mesh_009"]:
 		return "outfield"
 	if node_name in ["Mesh_010", "Mesh_012"]:
 		return "wall"
@@ -130,7 +144,7 @@ static func _polish_material(source: StandardMaterial3D, kind: String, quality: 
 			material.albedo_color = Color("79858c")
 			material.albedo_color.a = .73
 			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		"outfield":
+		"verge", "outfield":
 			material.albedo_color = _tint(material.albedo_color, Color("a7c684"))
 			if quality != "low":
 				material.detail_enabled = true
@@ -153,6 +167,23 @@ static func _polish_material(source: StandardMaterial3D, kind: String, quality: 
 			material.roughness = .34
 			material.metallic = .17
 	return material
+
+
+static func _pavement(track, quality: String) -> ShaderMaterial:
+	var raster := Image.create_empty(track.n, 1, false, Image.FORMAT_RGB8)
+	for station in track.n:
+		var centre := clampf(.5 + float(track.line_offset[station]) / (track.half_width*2), 0.0, 1.0)
+		var braking := 1.0 - smoothstep(35.0, 188.0, float(track.radius[station]))
+		raster.set_pixel(station, 0, Color(centre, braking, 0))
+	var asphalt := ShaderMaterial.new()
+	asphalt.shader = PAVEMENT_SHADER
+	asphalt.set_shader_parameter("aggregate_map", PAVING)
+	asphalt.set_shader_parameter("normal_map", PAVING_NORMAL)
+	asphalt.set_shader_parameter("line_map", ImageTexture.create_from_image(raster))
+	asphalt.set_shader_parameter("lap_length", track.length)
+	asphalt.set_shader_parameter("half_width", track.half_width)
+	asphalt.set_shader_parameter("use_bump", quality in ["high", "cinematic"])
+	return asphalt
 
 
 static func _tint(base: Color, tint: Color) -> Color:
@@ -209,7 +240,7 @@ static func _build_track_dressing(parent: Node3D, track, quality: String) -> voi
 			var finish := start+rng.randi_range(10, 36)*2
 			var lateral := rng.randf_range(.40, 1.18)*(-1.0 if mark%2 == 0 else 1.0)
 			var width := rng.randf_range(.10, .42)
-			var opacity := rng.randf_range(.12, .32)
+			var opacity := rng.randf_range(.09, .24)
 			for s in range(start, finish, 2):
 				var u0 := float(s-start) / float(finish-start)
 				var u1 := float(s+2-start) / float(finish-start)

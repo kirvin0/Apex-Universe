@@ -24,20 +24,28 @@ func run() -> void:
 	var source_vertices: PackedVector3Array = source_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var root_children := park.find_children("*", "CollisionObject3D", true, false).size()
 	var result: Dictionary = Polish.apply(park, "apex-park", "high", track)
-	var material := asphalt.get_surface_override_material(0) as StandardMaterial3D
+	var material := asphalt.get_surface_override_material(0) as ShaderMaterial
 	if not result.get("applied", false) or material == null:
 		push_error("APEX Park visual polish did not override its asphalt material")
 		failures += 1
-	if material != null and (material.albedo_texture != Polish.PAVING or not material.normal_enabled or material.normal_texture != Polish.PAVING_NORMAL or material.roughness_texture != Polish.PAVING_ROUGH):
-		push_error("High quality asphalt must use the authored color, roughness and normal maps")
+	if material != null and (material.shader != Polish.PAVEMENT_SHADER or material.get_shader_parameter("aggregate_map") != Polish.PAVING or material.get_shader_parameter("normal_map") != Polish.PAVING_NORMAL or not material.get_shader_parameter("use_bump")):
+		push_error("High quality asphalt must use the longitudinal wear shader and authored maps")
 		failures += 1
+	if material != null:
+		var racing_line := material.get_shader_parameter("line_map") as Texture2D
+		var baked := racing_line.get_image() if racing_line else null
+		var station := 773
+		var expected := clampf(.5 + track.line_offset[station] / (track.half_width*2), 0, 1)
+		if baked == null or baked.get_width() != track.n or absf(baked.get_pixel(station, 0).r-expected) > .005:
+			push_error("The pavement wear must follow the original APEX Park racing line")
+			failures += 1
 	var kerb := park.find_child("Mesh_004", true, false) as MeshInstance3D
 	var wall := park.find_child("Mesh_010", true, false) as MeshInstance3D
 	if _paint(kerb) != Polish.KERB or _paint(wall) != Polish.RAIL:
 		push_error("Kerb and wall textures must use the APEX Park paint maps")
 		failures += 1
-	if outfield_base == null or outfield_base.get_surface_override_material(0) == null or outfield == null or outfield.get_surface_override_material(0) == null:
-		push_error("APEX Park outfield should receive its softened grass material")
+	if outfield_base == null or not outfield_base.get_surface_override_material(0) is ShaderMaterial or outfield == null or outfield.get_surface_override_material(0) == null:
+		push_error("APEX Park outfield and intermediate grass verge must retain their respective materials")
 		failures += 1
 	if rubber == null or rubber.visible or park.get_node_or_null("BrakingRubber0") == null:
 		push_error("Authored braking strokes must replace the legacy twin lines")
@@ -59,6 +67,9 @@ func run() -> void:
 		failures += 1
 	if park.get_node_or_null("StartingGridPaint") == null or park.get_node_or_null("GravelSafetyAprons") == null:
 		push_error("APEX Park grid and runoff paint are missing")
+		failures += 1
+	if venue and (venue.find_children("MeadowRise*", "MultiMeshInstance3D", true, false).size() < 5 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty()):
+		push_error("Trackside grass, ridge silhouettes and wall sponsors must be present in the race scene")
 		failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
 	var original_batches: Array = instance_data.get("batches", [])
@@ -109,7 +120,7 @@ func run() -> void:
 	if sierra_asphalt == null or sierra_asphalt.get_surface_override_material(0) != null:
 		push_error("APEX Park polish must not alter another track")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "13 checks, ", failures, " failures; batches ", original_batches.size(), " -> ", merged_batches.size(), "; instances ", merged_instances, "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "15 checks, ", failures, " failures; batches ", original_batches.size(), " -> ", merged_batches.size(), "; instances ", merged_instances, "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

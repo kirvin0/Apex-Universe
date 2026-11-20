@@ -102,7 +102,7 @@ def clouds():
     elevation = np.pi/2-(np.arange(height//2, dtype=np.float32)+.5)/height*np.pi
     camera_y = np.sin(elevation[:, None])
     horiz = np.cos(elevation[:, None])
-    edge_noise = .78*noise(512, 23)+.22*noise(512, 89)
+    edge_noise = .58*noise(512, 28)+.28*noise(512, 76)+.14*noise(512, 158)
     edge_noise = edge_noise[:, np.arange(width)%512]
     masks = np.zeros((height, width), dtype=np.float32)
     weights = np.zeros_like(masks)
@@ -140,13 +140,13 @@ def clouds():
             a = dx*dx+dy*dy+dz*dz
             b = dx*x/rx+dy*y/ry+dz*z/rz
             c = (x/rx)**2+(y/ry)**2+(z/rz)**2
-            inside = 1.0-c+b*b/a + edge_noise*.31
-            covered = np.clip((inside+.07)*3.0, 0, 1) * (b > 0)
+            inside = 1.0-c+b*b/a + edge_noise*.97
+            covered = np.clip((inside+.07)*2.5, 0, 1) * (b > 0)
             opacity = covered*covered*(3-2*covered)*.98
             t = (b - np.sqrt(np.maximum(0, a*inside)))/a
             nx, ny, nz = dx*t-x/rx, dy*t-y/ry, dz*t-z/rz
             light = np.clip(.51 + nx*sun_x*.27 + ny*.40 + nz*sun_z*.17, 0, 1)
-            light = np.clip(light + edge_noise*.08, 0, 1)
+            light = np.clip(light + edge_noise*.18, 0, 1)
             weights[:height//2] = weights[:height//2]*(1-opacity)+light*opacity
             masks[:height//2] = masks[:height//2]*(1-opacity)+opacity
     average = weights/np.maximum(masks, .001)

@@ -124,8 +124,14 @@ def gantry():
         for z, rear in [(-1.078, True), (1.078, False)]:
             for i in range(3):
                 chevron(x-.74, 1.15+i*.68, z, .96, .46, ORANGE, rear)
+            face = -1 if rear else 1
+            solid("Upper hazard panel", [(x-.80, 4.87, face*1.016), (x+.80, 3.23, face*1.016),
+                                         (x+.80, 4.55, face*1.016), (x-.80, 6.19, face*1.016)],
+                  [(0, 1, 2, 3)], ORANGE)
     box("Torsion beam", (0, 11.12, 0), (31.1, 2.98, 2.46), STEEL, .24)
     box("Upper cap", (0, 12.53, 0), (31.27, .34, 2.68), BLACK, .09)
+    for x in (-13.7, -6.8, 0, 6.8, 13.7):
+        box("Top service plate", (x, 12.735, 0), (1.12, .085, 1.89), ALLOY, .03)
     box("Timing pod", (0, 9.32, 0), (5.8, .72, 1.36), BLACK, .11)
     for z, rear in [(-1.27, True), (1.27, False)]:
         direction = -1 if rear else 1
@@ -273,6 +279,136 @@ def pit_bay():
         box("Workshop light", (x, 4.49, -.96), (1.2, .13, .35), WHITE, .035)
 
 
+def trackside():
+    module("StandEndBracing")
+    end = [(1.27, .3, 0), (16.54, .3, 0), (16.54, 13.18, 0), (1.27, 2.42, 0)]
+    solid("Closed end cladding", end, [(0,1,2,3)], "857f74")
+    for x in (1.45, 4.2, 7.1, 10.0, 12.9, 16.3):
+        height = 2.38 + (x-1.27)*.705
+        box("Vertical exposed post", (x, height*.5, -.105), (.20, height, .14), STEEL)
+        if 3.0 < x < 16.0:
+            box("Painted section marker", (x+.40, height*.5, -.077), (.38, height-.25, .071), "b3633e")
+    beam("Sloped end truss", (1.31, 2.38, -.17), (16.55, 13.12, -.17), .24, .21, ALLOY)
+    beam("Horizontal truss", (1.3,.72,-.17), (16.45,.72,-.17), .24, .21, STEEL)
+
+    module("ControlFront")
+    box("Window band", (0, 2.79, 0), (8.50, 2.12, .18), GLASS, .065)
+    for x in (-4.2, -2.1, 0, 2.1, 4.2):
+        box("Facade mullion", (x, 2.79, .105), (.10, 2.18, .16), ALLOY)
+    box("Balcony deck", (0, 1.55, .33), (8.68, .31, .78), STEEL, .07)
+    box("Race control fascia", (0, 1.0, .114), (8.36, .60, .097), BLACK, .038)
+    label("APEX     /     RACE CONTROL", 0, 1.014, .165, .46, 7.74)
+    box("Fascia edging", (0, .634, .169), (8.24, .09, .06), ORANGE)
+
+    module("WallSponsor")
+    box("Folded sponsor panel", (0, .0, 0), (5.1, .75, .15), BLACK, .025)
+    for i in range(3):
+        chevron(2.00-i*.26, -.23, -.080, .14, .44, YELLOW, True)
+        chevron(-1.78-i*.23, -.24, -.080, .12, .48, ORANGE, True)
+    label("APEX", .16, .04, -.086, .58, 2.02, rear=True)
+    for x in (-2.41, 2.41):
+        box("Rivet", (x, .25, -.080), (.044, .046, .020), ALLOY)
+
+    module("DirectionPanel")
+    box("Black track warning board", (0, 0, 0), (3.35, .61, .14), BLACK, .03)
+    for i in range(3):
+        x = -.87+i*.87
+        solid("Inset chevron", [(x-.35, -.22, -.073), (x+.02, -.22, -.073),
+                                (x+.35, 0, -.073), (x+.02, .22, -.073),
+                                (x-.35, .22, -.073), (x-.01, 0, -.073)],
+              [(0, 1, 2, 3, 4, 5)], ORANGE)
+
+    module("CameraMast")
+    box("Mast foot", (0, .21, 0), (.92, .48, .9), CONCRETE, .08)
+    box("Galvanized post", (0, 2.77, 0), (.15, 5.5, .15), ALLOY, .02)
+    box("Equipment cabinet", (.41, .58, .33), (.51, .92, .42), STEEL, .04)
+    beam("Camera arm", (0, 4.87, 0), (0, 5.48, -1.18), .09, .09, ALLOY)
+    box("Broadcast camera", (0, 5.32, -1.27), (.40, .32, .84), BLACK, .04)
+    box("Hood", (0, 5.54, -1.30), (.51, .10, .92), "d2d7d5", .036)
+    box("Lens glass", (0, 5.32, -1.70), (.20, .18, .04), GLASS_LIT, .025)
+
+    module("ServiceIsland")
+    box("Deck", (0, .04, 0), (9, .25, 5.3), "848684", .07)
+    box("Track equipment", (2.75, .87, .73), (1.4, 1.50, .88), STEEL, .045)
+    box("Medical supplies", (-2.2, .62, -.49), (1.26, 1.12, 1.12), WHITE, .04)
+    box("Red horizontal stripe", (-2.2, .72, -1.066), (.51, .13, .022), RED)
+    box("Red vertical stripe", (-2.2, .72, -1.068), (.13, .51, .022), RED)
+    for x in (-3.7, -1.0, 1.7, 3.7):
+        box("Safety bollard", (x, .40, -2.17), (.12, .65, .12), ORANGE, .025)
+    box("Handrail", (0, .69, 2.25), (7.5, .08, .10), ALLOY, .018)
+    box("Tyre crate", (-2.9, .27, 1.16), (1.52, .48, .87), BLACK, .055)
+
+    module("Sunshade")
+    for x in (-2.12, 2.12):
+        for z in (-1.36, 1.36):
+            beam("Canopy post", (x, -.15, z), (x, 2.95, z), .075, .075, ALLOY)
+    tents = [(-2.32, 2.95, -1.56), (2.32, 2.95, -1.56), (2.32, 2.95, 1.56),
+             (-2.32, 2.95, 1.56), (0, 4.12, 0)]
+    for j in range(4):
+        solid("Canopy panel", tents, [(j, 4, (j+1)%4)], ORANGE if j%2 else WHITE)
+    box("Trackside counter", (0, 1.05, .33), (3.35, 1.0, .75), BLACK, .055)
+    label("APEX  CLUB", 0, 1.15, -.05, .46, 2.7, rear=True)
+
+    rng = random.Random(121926)
+    for name in ("VergeTuft", "VergeFlowers"):
+        module(name)
+        for i in range(8):
+            x, z = rng.uniform(-.29,.29), rng.uniform(-.22,.22)
+            h = rng.uniform(.083,.23)
+            w = rng.uniform(.016,.045)
+            tilt = rng.uniform(-.095,.095)
+            direction = rng.random()*math.tau
+            dx, dz = math.sin(direction), math.cos(direction)
+            p = [(x-dx*w, -.045, z-dz*w), (x+dx*w, -.045, z+dz*w),
+                 (x+dx*w*.59+dz*tilt*.44, h*.56, z+dz*w*.59-dx*tilt*.44),
+                 (x+dz*tilt, h, z-dx*tilt)]
+            solid("Grass blade", p, [(0, 1, 2, 3)], rng.choice(["597730","7c9638","91a748","a2ad54","6e9139"]))
+            if name=="VergeFlowers" and i%2==0:
+                cx, cy, cz = p[3]
+                solid("Wildflower cluster",
+                      [(cx-.035,cy,cz), (cx,cy+.018,cz+.035), (cx+.035,cy,cz), (cx,cy+.018,cz-.035)],
+                      [(0,1,2,3)], "f4cf47" if i%4==0 else "eee7ce")
+
+    module("Limestone")
+    for i in range(6):
+        x, z = rng.uniform(-3.9,3.9), rng.uniform(-2.8,2.8)
+        radius = rng.uniform(.84,2.15)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2 if i < 2 else 1, radius=radius,
+                                              location=xyz((x,-radius*.17,z)))
+        rock = bpy.context.object
+        rock.scale = (rng.uniform(1.12,1.65), .87, rng.uniform(.53,.78))
+        rock.rotation_euler.z = rng.uniform(0,math.tau)
+        finish(rock, "Weathered limestone", rng.choice(["85877d","b1ae98","a6a48f","7e8073"]))
+
+    module("MeadowRise")
+    segments, rings = 28, 12
+    vertices, faces = [(0, 1, 0)], []
+    for ring in range(1, rings+1):
+        radius = ring/rings
+        for sector in range(segments):
+            angle = math.tau*sector/segments
+            vertices.append((math.cos(angle)*radius, (1-radius**2)**2, math.sin(angle)*radius))
+    for sector in range(segments):
+        nxt = (sector+1)%segments
+        faces.append((0, 1+nxt, 1+sector))
+        for ring in range(1, rings):
+            inner = 1+(ring-1)*segments
+            outer = inner+segments
+            faces.extend(((inner+sector, inner+nxt, outer+sector),
+                          (inner+nxt, outer+nxt, outer+sector)))
+    rise = solid("Triangulated meadow slope", vertices, faces, "729448")
+    attr = rise.data.color_attributes["Finish"]
+    for poly in rise.data.polygons:
+        center = poly.center
+        level = (
+            1.0 + .085*math.sin(center.x*9+center.y*4) + .065*math.cos(center.y*7-center.x*8)
+            + rng.uniform(-.06,.06)
+        )
+        color = tuple(min(1,c*level) for c in rgb("75974c")[:3]) + (1,)
+        for loop in poly.loop_indices:
+            attr.data[loop].color = color
+
+
 def landscape():
     rng = random.Random(9122)
     for species in ("Oak", "Fir", "Shrub", "Rock"):
@@ -327,6 +463,7 @@ def run():
     sponsor()
     fence_brace()
     pit_bay()
+    trackside()
     landscape()
     SOURCE.parent.mkdir(parents=True, exist_ok=True)
     if font.users == 0 and font_path.exists():

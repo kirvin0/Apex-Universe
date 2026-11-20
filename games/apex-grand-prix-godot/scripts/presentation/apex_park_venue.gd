@@ -5,6 +5,7 @@ const MODULES := "res://assets/tracks/apex-park-venue.glb"
 const BANK_OFFSETS := [12.7, 19.0, 30.0, 46.0, 68.0, 100.0]
 const BANK_DROP := [0.002, 0.035, 0.11, 0.30, 0.63, 1.0]
 const CELL_METRES := 180.0
+const VERGE_CELL_METRES := 62.0
 const VENUES := [
 	# Track station, lateral position, module and span along the road.
 	[18, 23, "Hospitality", 8], [29, 24, "Hospitality", 8], [43, 25, "Hospitality", 8],
@@ -21,7 +22,7 @@ const VENUES := [
 ]
 
 
-static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
+static func attach(circuit: Node3D, track, quality: String, hillside: Material) -> Dictionary:
 	var source := load(MODULES) as PackedScene
 	if source == null:
 		push_error("APEX Park venue modules are unavailable")
@@ -34,9 +35,18 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	finish.roughness = .79
 	finish.metallic_specular = .25
 	finish.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var foliage_finish := finish.duplicate() as StandardMaterial3D
+	foliage_finish.emission_enabled = true
+	foliage_finish.emission = Color("405122")
+	foliage_finish.emission_energy_multiplier = .48
 	for prototype: MeshInstance3D in prototypes.find_children("*", "MeshInstance3D", true, false):
 		var mesh := prototype.mesh as ArrayMesh
-		mesh.surface_set_material(0, finish)
+		var material: Material = finish
+		if str(prototype.name).begins_with("Verge"):
+			material = foliage_finish
+		elif prototype.name == &"MeadowRise":
+			material = hillside
+		mesh.surface_set_material(0, material)
 		meshes[str(prototype.name)] = mesh
 	prototypes.free()
 	var venue := Node3D.new()
@@ -56,6 +66,10 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		# The cabin's long side faces the circuit. Fit mullions to that face.
 		var facade := Transform3D(Basis(Vector3.UP, PI/2).scaled_local(Vector3(1.54, 1, 1.48)), Vector3.ZERO)
 		_add_mesh(venue, "ControlCladding", meshes.ControlCladding, tower_pose * facade)
+	var tower_base := circuit.find_child("Mesh_045", true, false) as MeshInstance3D
+	if tower_base:
+		var tower_pose := venue.global_transform.affine_inverse() * tower_base.global_transform
+		_add_mesh(venue, "ControlFront", meshes.ControlFront, tower_pose * Transform3D(Basis.IDENTITY, Vector3(0, 0, 6.56)))
 	for entry in [["Mesh_027", 75.0], ["Mesh_033", 64.0]]:
 		var roof := circuit.find_child(entry[0], true, false) as MeshInstance3D
 		if roof:
@@ -63,6 +77,8 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			var pose := venue.global_transform.affine_inverse() * stand.global_transform
 			var module_pose := Transform3D(Basis.IDENTITY, Vector3(7.9, 0, -float(entry[1])-3.0))
 			_add_mesh(venue, "StandEnd", meshes.StandEnd, pose * module_pose)
+			var bracing := Transform3D(Basis.IDENTITY, Vector3(0, 0, -float(entry[1])-.19))
+			_add_mesh(venue, "StandEndBracing", meshes.StandEndBracing, pose * bracing)
 
 	var batches: Dictionary = {}
 	var paddock := circuit.find_child("Mesh_035", true, false) as MeshInstance3D
@@ -92,6 +108,8 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			brace.origin.y = track.py[station]+1.20
 			_queue(batches, "FenceBracket", brace)
 	_scatter_landscape(track, batches, rng)
+	_dress_trackside(track, batches, quality)
+	_dress_ridges(track, batches, quality)
 	var count := 0
 	for key: String in batches:
 		var batch: Dictionary = batches[key]
@@ -103,11 +121,125 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		else:
 			var lod_distance := 115.0 if name in ["Shrub", "Rock"] else 205.0
 			var near_limit := lod_distance if landscape else 165.0 if name == "FenceBracket" else 0.0
+			if name.begins_with("Verge"):
+				near_limit = 100.0 if quality == "medium" else 134.0
 			_add_instances(venue, key, meshes[name], poses, 0.0, near_limit)
 			if landscape:
 				_add_instances(venue, key+"_far", meshes[name+"Far"], poses, lod_distance, 0.0 if name in ["Oak", "Fir"] else 390.0)
 		count += poses.size()
 	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size()}
+
+
+static func _dress_ridges(track, batches: Dictionary, quality: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 15309
+	# These are visual meadow mounds beyond the mapped shoulders. Their meshes
+	# and tree positions never touch any of the sampled drivable track.
+	var ridges := [
+		[34.0, 447.0, 124.0, 102.0, 50.0, -.22],
+		[247.0, 443.0, 134.0, 105.0, 58.0, .14],
+		[466.0, 404.0, 122.0, 97.0, 57.0, -.30],
+		[639.0, 141.0, 121.0, 103.0, 48.0, -.38],
+		[450.0, -415.0, 133.0, 111.0, 50.0, .25],
+		[-100.0, -501.0, 151.0, 115.0, 49.0, -.10],
+		[-475.0, -409.0, 124.0, 99.0, 48.0, .32],
+		[-615.0, -119.0, 112.0, 118.0, 54.0, .22],
+		[-552.0, 186.0, 117.0, 99.0, 42.0, -.34],
+	]
+	for entry in ridges:
+		var position := Vector3(entry[0], -34.0, entry[1])
+		var extent := Vector3(entry[2], entry[4], entry[3])
+		if not _clear_of_course(track, position, maxf(extent.x, extent.z) + 28.0):
+			continue
+		var rotation := Basis(Vector3.UP, float(entry[5]))
+		_queue(batches, "MeadowRise", Transform3D(rotation.scaled_local(extent), position))
+		for index in range(18 if quality == "low" else 34):
+			var phi := rng.randf_range(0.0, TAU)
+			var r := rng.randf_range(.19, .62)
+			if sin(phi * 3.0 + entry[5] * 10.0) < -.67:
+				continue
+			var height := pow(1.0-r*r, 2.0)
+			var local := Vector3(cos(phi)*r*extent.x, height*extent.y-.75, sin(phi)*r*extent.z)
+			var ground := position + rotation * local
+			if ground.y < -17.0:
+				continue
+			var scale := rng.randf_range(.85, 1.82)
+			var tree := "FirFar" if index % 4 != 0 else "OakFar"
+			_queue(batches, tree, Transform3D(Basis(Vector3.UP, phi).scaled(Vector3.ONE*scale), ground))
+
+
+static func _dress_trackside(track, batches: Dictionary, quality: String) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 474820
+	for station: float in [2640.0, 73.0, 190.0, 367.0, 530.0, 656.0, 773.0, 903.0, 1102.0, 1248.0, 1460.0, 1633.0, 1770.0, 1918.0, 2058.0, 2230.0, 2350.0, 2485.0]:
+		for side: float in [-1.0, 1.0]:
+			var offset: float = side * (track.apron-.13)
+			var distance := station + (8.0 if side > 0.0 else 0.0)
+			var plaque := _roadside(track, distance, offset, true)
+			plaque.origin.y = float(track.at(distance).y) + .63
+			_queue(batches, "WallSponsor", plaque)
+	var equipment := [
+		[8.0, 18.0, "CameraMast"], [46.0, -16.3, "CameraMast"],
+		[59.0, 19.0, "Sunshade"], [68.0, 20.0, "Sunshade"], [80.0, 21.4, "ServiceIsland"],
+		[618.0, -21.0, "ServiceIsland"], [724.0, 15.8, "CameraMast"],
+		[954.0, -20.6, "ServiceIsland"], [1138.0, 16.0, "CameraMast"],
+		[1272.0, -33.0, "Limestone"], [1295.0, -36.0, "Limestone"],
+		[1490.0, 37.0, "Limestone"], [1515.0, 39.0, "Limestone"],
+		[1570.0, 19.8, "Sunshade"], [1630.0, 21.0, "ServiceIsland"],
+		[1880.0, -33.0, "Limestone"], [1970.0, 17.0, "CameraMast"],
+		[2180.0, -16.0, "CameraMast"], [2385.0, -25.0, "Sunshade"],
+		[2400.0, -25.0, "ServiceIsland"], [2590.0, 19.6, "CameraMast"],
+	]
+	for entry in equipment:
+		var placement := _roadside(track, entry[0], entry[1], true)
+		if _clear_of_course(track, placement.origin, 15.2):
+			_queue(batches, entry[2], placement)
+	# Chevron panels appear only on corner entries, between sponsor plates.
+	for station: float in [512.0, 683.0, 859.0, 978.0, 1284.0, 1518.0, 1727.0, 1892.0, 2070.0, 2267.0, 2460.0]:
+		var frame: Dictionary = track.at(station)
+		var right_shift := float(track.curv[frame.index])
+		var side := -1.0 if right_shift > 0.0 else 1.0
+		for i in range(2):
+			var s := station + i * 5.8
+			var plaque := _roadside(track, s, side*(track.apron-.13), true)
+			plaque.origin.y = float(track.at(s).y) + .59
+			if side > 0.0:
+				plaque.basis = plaque.basis.scaled_local(Vector3(-1, 1, 1))
+			_queue(batches, "DirectionPanel", plaque)
+	# Secondary patches of trees across the visible shoulders. Preserve
+	# clear views in the paddock and use the simple foliage meshes in depth.
+	for station in range(6, track.n, 9):
+		var density := .53 + .26*sin(station*.024) + .12*cos(station*.008)
+		for side: float in [-1.0, 1.0]:
+			if station < 310 and side < 0.0:
+				continue
+			if rng.randf() > density:
+				continue
+			var offset := side*rng.randf_range(42.0, 74.0)
+			var placement := _roadside(track, station+rng.randf_range(-2.6, 2.6), offset)
+			if not _clear_of_course(track, placement.origin, 27.0):
+				continue
+			var height := rng.randf_range(.76, 2.24)
+			var species := "FirFar" if rng.randf() > .32 else "OakFar"
+			placement.basis = Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(height, height, height))
+			placement.origin.y -= .33
+			_queue(batches, species, placement)
+	if quality == "low":
+		return
+	var stride := 3 if quality == "medium" else 2
+	for station in range(0, track.n, stride):
+		for side: float in [-1.0, 1.0]:
+			for row in range(2):
+				var s := station + rng.randf_range(-.85, .85)
+				var frame: Dictionary = track.at(s)
+				var cross := side * (rng.randf_range(8.95, 10.52) if row == 0 else rng.randf_range(10.65, 12.26))
+				if row == 0 and absf(cross) < 9.15:
+					continue
+				var scale := rng.randf_range(.68, 1.72)
+				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale, scale, scale))
+				var point := Vector3(frame.x + frame.rx*cross, frame.y-.027, frame.z + frame.rz*cross)
+				var species := "VergeFlowers" if row == 1 and floori(s/37.0)%7 == 2 and rng.randf() < .15 else "VergeTuft"
+				_queue(batches, species, Transform3D(basis, point))
 
 
 static func _scatter_landscape(track, batches: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -155,7 +287,8 @@ static func _clear_of_course(track, position: Vector3, clearance: float) -> bool
 
 
 static func _queue(batches: Dictionary, name: String, pose: Transform3D) -> void:
-	var key := "%s_%d_%d" % [name, floori(pose.origin.x/CELL_METRES), floori(pose.origin.z/CELL_METRES)]
+	var cell_size := VERGE_CELL_METRES if name.begins_with("Verge") else CELL_METRES
+	var key := "%s_%d_%d" % [name, floori(pose.origin.x/cell_size), floori(pose.origin.z/cell_size)]
 	if not batches.has(key):
 		var poses: Array[Transform3D] = []
 		batches[key] = {"name": name, "poses": poses}

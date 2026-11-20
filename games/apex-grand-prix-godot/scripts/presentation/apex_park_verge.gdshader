@@ -1,0 +1,24 @@
+shader_type spatial;
+render_mode cull_disabled, specular_disabled;
+
+uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec2 meadow_position;
+
+void vertex() {
+	meadow_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
+void fragment() {
+	float lateral = abs(UV.x * 11.0 - 12.6);
+	float station = UV.y * 11.0;
+	float speckle = texture(turf_detail, meadow_position * 1.36).r - .86;
+	float tussocks = texture(turf_detail, meadow_position * .19).r - .86;
+	float mowing = cos(lateral * 3.8 + sin(station * .018) * .23);
+	float variation = 1.0 + speckle * 2.39 + tussocks * 2.07 + mowing * .067;
+	float road_edge = 1.0 - smoothstep(7.36, 8.77, lateral);
+	float wall_base = smoothstep(11.8, 12.56, lateral);
+	vec3 lawn = mix(vec3(.150, .224, .054), vec3(.185, .256, .067), mowing * .5 + .5);
+	lawn = mix(lawn, vec3(.121, .146, .064), road_edge*.46 + wall_base*.46);
+	ALBEDO = lawn * variation;
+	ROUGHNESS = 1.0;
+}
