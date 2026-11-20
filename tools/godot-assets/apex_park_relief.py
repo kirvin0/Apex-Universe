@@ -27,6 +27,13 @@ RIDGES = [
     (-940, 391, 227, 285, 81, .38), (-939, -431, 255, 277, 96, -.33),
     (-411, -967, 311, 213, 89, .22), (258, -963, 340, 192, 82, -.38),
     (942, -591, 233, 316, 89, .31), (1182, 154, 219, 409, 74, -.42),
+    (1050, 1128, 393, 344, 106, -.59), (1378, 770, 267, 354, 124, -.42),
+    (443, 1510, 373, 269, 127, -.27), (-218, 1452, 279, 293, 133, .29),
+    (-804, 1330, 362, 241, 109, .33), (-1332, 933, 304, 350, 132, .57),
+    (-1472, 279, 251, 410, 117, .19), (-1444, -489, 279, 317, 149, -.35),
+    (-1130, -1113, 330, 271, 126, -.63), (-449, -1470, 431, 286, 138, .26),
+    (485, -1445, 320, 263, 152, -.26), (1207, -1165, 342, 306, 137, .43),
+    (1495, -515, 311, 375, 122, .57),
 ]
 
 
@@ -40,6 +47,7 @@ def run():
     axis = np.arange(-LIMIT, LIMIT + STEP, STEP, dtype=np.float32)
     x, z = np.meshgrid(axis, axis)
     size = len(axis)
+    broad, broken, fine = (noise(size, freq) for freq in (17, 62, 133))
     relief = -16.5 + noise(size, 14)*9.6 + noise(size, 33)*4.5 + noise(size, 72)*1.7
     for cx, cz, rx, rz, height, angle in RIDGES:
         dx, dz = x-cx, z-cz
@@ -67,9 +75,17 @@ def run():
     cap = road_min - .34
     bank = np.where(distance < 27, np.minimum(bank, cap), bank)
     influence = blend(23, 84, distance)
-    height = bank*(1-influence) + relief*influence
+    rolling = broad*7.2 + broken*4.9 + fine*1.4
+    mountains = blend(590, 1220, np.hypot(x,z))*(broken*13.2+fine*4.8)
+    height = bank*(1-influence) + (relief+rolling*blend(29,69,distance)+mountains)*influence
     packed = np.rint(np.clip((height-HEIGHT_BASE)/HEIGHT_RANGE, 0, 1)*65535).astype(np.uint16)
     png("elevation", np.stack([packed >> 8, packed & 255, np.zeros_like(packed)], axis=2))
+    dz, dx = np.gradient(height, STEP)
+    slope = np.hypot(dx,dz)
+    maintained = (1-blend(20,46,distance))*(.65+.35*blend(-.32,.35,broad))
+    soil = blend(.13,.52,broad*.55+broken*.44+fine*.22)*blend(19,47,distance)
+    rock = blend(.22,.68,slope+broken*.29)*blend(41,95,distance)
+    png("terrain-cover", np.stack([maintained, soil, rock], axis=2)*255)
     print(f"Baked {size} x {size} APEX Park elevation samples")
 
 

@@ -8,14 +8,17 @@ const PAVING_ROUGH = preload("res://assets/tracks/apex-park-paving-rough.png")
 const KERB = preload("res://assets/tracks/apex-park-painted-kerb.png")
 const RAIL = preload("res://assets/tracks/apex-park-barrier-rail.png")
 const TURF = preload("res://assets/tracks/apex-park-turf-detail.png")
+const GROUND_COVER = preload("res://assets/tracks/apex-park-terrain-cover.png")
 const CLOUD = preload("res://assets/tracks/apex-park-cloud-noise.png")
 const SKY_SHADER = preload("res://scripts/presentation/apex_park_sky.gdshader")
 const TURF_SHADER = preload("res://scripts/presentation/apex_park_turf.gdshader")
 const VERGE_SHADER = preload("res://scripts/presentation/apex_park_verge.gdshader")
+const FENCE_SHADER = preload("res://scripts/presentation/apex_park_fence.gdshader")
 const PAVEMENT_SHADER = preload("res://scripts/presentation/apex_park_pavement.gdshader")
 const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
 const TERRAIN = preload("res://scripts/presentation/apex_park_terrain.gd")
 const KERBS = preload("res://scripts/presentation/apex_park_kerbs.gd")
+const SUN_ROTATION := Vector3(-32, 24, 0)
 const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1], [1766, 1826, -1], [2380, 2426, -1]]
 
 
@@ -23,6 +26,7 @@ static func sky_material() -> ShaderMaterial:
 	var sky := ShaderMaterial.new()
 	sky.shader = SKY_SHADER
 	sky.set_shader_parameter("cloud_map", CLOUD)
+	sky.set_shader_parameter("sun_direction", Basis.from_euler(SUN_ROTATION*PI/180.0).z)
 	return sky
 
 
@@ -35,9 +39,12 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	var hillside := ShaderMaterial.new()
 	hillside.shader = TURF_SHADER
 	hillside.set_shader_parameter("turf_detail", TURF)
+	hillside.set_shader_parameter("terrain_cover", GROUND_COVER)
 	var verge := ShaderMaterial.new()
 	verge.shader = VERGE_SHADER
 	verge.set_shader_parameter("turf_detail", TURF)
+	var mesh_wire := ShaderMaterial.new()
+	mesh_wire.shader = FENCE_SHADER
 	var pavement := _pavement(track, quality) if track != null and quality != "low" else null
 	var overrides := 0
 	for mesh_instance: MeshInstance3D in track_root.find_children("*", "MeshInstance3D", true, false):
@@ -52,6 +59,9 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 				continue
 			if kind == "verge" and quality != "low":
 				mesh_instance.set_surface_override_material(surface, verge)
+				continue
+			if kind == "net":
+				mesh_instance.set_surface_override_material(surface, mesh_wire)
 				continue
 			var source := mesh_instance.mesh.surface_get_material(surface) as StandardMaterial3D
 			if source == null:
@@ -82,12 +92,12 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 
 
 static func replaces_instance(source: String) -> bool:
-	if source in ["start-lights", "Mesh_023", "Mesh_028", "Mesh_029", "Mesh_034"]:
+	if source in ["start-lights", "pit-control-room-mullions", "Mesh_023", "Mesh_028", "Mesh_029", "Mesh_034"]:
 		return true
 	if source.begins_with("Mesh_") and source.trim_prefix("Mesh_").is_valid_int():
 		var index := source.trim_prefix("Mesh_").to_int()
-		return index >= 59 and index <= 106
-	for prefix: String in ["grandstand-spectator", "distant-forest", "distant-oak", "distant-pine", "oak-leaf-detail", "verge-grass-detail"]:
+		return (index >= 48 and index <= 56) or (index >= 59 and index <= 106)
+	for prefix: String in ["corner-tire-stacks", "grandstand-spectator", "distant-forest", "distant-oak", "distant-pine", "oak-leaf-detail", "verge-grass-detail"]:
 		if source.begins_with(prefix):
 			return true
 	return false
@@ -155,10 +165,6 @@ static func _polish_material(source: StandardMaterial3D, kind: String, quality: 
 			material.albedo_color = Color("829096")
 			material.roughness = .53
 			material.metallic = .29
-		"net":
-			material.albedo_color = Color("79858c")
-			material.albedo_color.a = .73
-			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		"verge", "outfield":
 			material.albedo_color = _tint(material.albedo_color, Color("a7c684"))
 			if quality != "low":
@@ -175,8 +181,10 @@ static func _polish_material(source: StandardMaterial3D, kind: String, quality: 
 			material.albedo_color = Color("b6b7ad")
 			material.roughness = .84
 		"roof":
-			material.albedo_color = Color("65747a")
-			material.roughness = .76
+			material.albedo_color = Color("505b5f")
+			material.roughness = .88
+			material.metallic = .06
+			material.metallic_specular = .14
 		"glazing":
 			material.albedo_color = Color("385667")
 			material.roughness = .34

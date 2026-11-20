@@ -19,7 +19,7 @@ func _initialize() -> void:
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
 	var venue := load("res://assets/tracks/apex-park-venue.glb") as PackedScene
 	check(venue != null, "Pack loads the Blender modules for APEX Park")
-	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation"]:
+	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation", "terrain-cover"]:
 		var texture := load("res://assets/tracks/apex-park-%s.png" % map) as Texture2D
 		check(texture != null, "Pack loads the APEX Park map "+map)
 	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))

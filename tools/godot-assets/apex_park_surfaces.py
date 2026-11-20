@@ -106,46 +106,48 @@ def clouds():
     edge_noise = edge_noise[:, np.arange(width)%512]
     masks = np.zeros((height, width), dtype=np.float32)
     weights = np.zeros_like(masks)
-    sun_angle = .7
+    rng = np.random.default_rng(3872)
+    sun_angle = .88
     clouds_to_draw = []
-    for index in range(21):
-        angle = index/21*2*np.pi+RNG.uniform(-.11, .11)
-        dist = RNG.uniform(475, 1700)
-        altitude = RNG.uniform(95, 183)
-        if index % 4 == 0:
-            dist = RNG.uniform(400, 750)
-            altitude = RNG.uniform(175, 240)
-        spread = RNG.uniform(29, 75)
-        if dist > 1200:
-            spread *= 1.56
-        clouds_to_draw.append((dist, angle, altitude, spread))
-    for dist, angle, altitude, spread in sorted(clouds_to_draw, reverse=True):
+    # Low, compressed banks at the horizon, broken cumulus at mid altitude,
+    # and a few broad thin clouds high in the sky.
+    for count, distance_range, altitude_range, spans, profile in (
+        (23, (2100, 4900), (140, 295), (47, 122), .48),
+        (18, (950, 2180), (160, 355), (32, 92), .94),
+        (7, (520, 1180), (330, 620), (32, 102), .62),
+    ):
+        spin = rng.uniform(0, 6.28)
+        for index in range(count):
+            angle = spin+index/count*2*np.pi+rng.uniform(-.135, .135)
+            clouds_to_draw.append((rng.uniform(*distance_range), angle, rng.uniform(*altitude_range),
+                                   rng.uniform(*spans), profile*rng.uniform(.72,1.28)))
+    for dist, angle, altitude, spread, profile in sorted(clouds_to_draw, reverse=True):
         relative = azimuth-angle
         direction_x = horiz*np.sin(relative)
         direction_z = horiz*np.cos(relative)
         sun_x = np.sin(sun_angle-angle)
         sun_z = -np.cos(sun_angle-angle)
         puffs = []
-        for i in range(RNG.integers(8, 12)):
-            along = RNG.uniform(-1.12, 1.12)
-            size = RNG.uniform(.23, .47) * spread
-            y = altitude + (1-abs(along)) * spread*.34 + RNG.uniform(-.17,.18)*spread
-            puffs.append((dist+RNG.uniform(-.46,.46)*spread, along*spread, y, size))
-        puffs += [(dist+4, 0, altitude-spread*.18, spread*.61),
-                  (dist-8, -spread*.22, altitude+spread*.26, spread*.47)]
+        for i in range(rng.integers(10, 17)):
+            along = rng.uniform(-1.26, 1.26)
+            size = rng.uniform(.15, .43) * spread
+            y = altitude + (1-abs(along))*spread*.39*profile + rng.uniform(-.21,.28)*spread*profile
+            puffs.append((dist+rng.uniform(-.64,.64)*spread, along*spread, y, size))
+        puffs += [(dist+4, 0, altitude-spread*.16*profile, spread*.65),
+                  (dist-8, -spread*.22, altitude+spread*.28*profile, spread*.45)]
         for z, x, y, size in sorted(puffs, reverse=True):
             # Solve the ray/ellipsoid intersection in normalized puff space.
-            rx, ry, rz = size*1.4, size*.77, size*1.16
+            rx, ry, rz = size*(1.56-.25*profile), size*.89*profile, size*1.33
             dx, dy, dz = direction_x/rx, camera_y/ry, direction_z/rz
             a = dx*dx+dy*dy+dz*dz
             b = dx*x/rx+dy*y/ry+dz*z/rz
             c = (x/rx)**2+(y/ry)**2+(z/rz)**2
-            inside = 1.0-c+b*b/a + edge_noise*.97
-            covered = np.clip((inside+.07)*2.5, 0, 1) * (b > 0)
+            inside = 1.0-c+b*b/a + edge_noise*1.48
+            covered = np.clip((inside+.045)*2.35, 0, 1) * (b > 0)
             opacity = covered*covered*(3-2*covered)*.98
             t = (b - np.sqrt(np.maximum(0, a*inside)))/a
             nx, ny, nz = dx*t-x/rx, dy*t-y/ry, dz*t-z/rz
-            light = np.clip(.51 + nx*sun_x*.27 + ny*.40 + nz*sun_z*.17, 0, 1)
+            light = np.clip(.53 + nx*sun_x*.22 + ny*.35 + nz*sun_z*.12, 0, 1)
             light = np.clip(light + edge_noise*.18, 0, 1)
             weights[:height//2] = weights[:height//2]*(1-opacity)+light*opacity
             masks[:height//2] = masks[:height//2]*(1-opacity)+opacity

@@ -129,28 +129,30 @@ func _build_world(track_data: Dictionary) -> void:
 	config.ambient_light_energy = 0.65
 	if is_apex_park:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		config.ambient_light_color = Color("e0e6ee")
+		config.ambient_light_color = Color("dce7ef")
 		config.ambient_light_sky_contribution = 0.0
-		config.ambient_light_energy = .48
+		config.ambient_light_energy = .51
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 		config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	config.tonemap_exposure = 1.1 if not is_apex_park else .90
 	config.fog_enabled = true
-	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("b2c9d8")
-	config.fog_density = 0.00022 if not is_apex_park else 0.000085
+	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("adc5d2")
+	config.fog_density = 0.00022 if not is_apex_park else 0.00023
 	environment.environment = config
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
-	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else Vector3(-43,36,0)
-	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffefda")
-	sun.light_energy = 1.45 if not is_apex_park else 1.11
+	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else ParkArt.SUN_ROTATION
+	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffe4c0")
+	sun.light_energy = 1.45 if not is_apex_park else 1.15
 	sun.shadow_enabled = app.settings.quality not in ["low","medium"]
 	sun.directional_shadow_max_distance = 170 if not is_apex_park else 128
 	if is_apex_park and app.settings.quality != "cinematic":
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_split_1 = .28
+		sun.directional_shadow_blend_splits = true
+		sun.shadow_blur = 1.35
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
 	if ResourceLoader.exists(path):

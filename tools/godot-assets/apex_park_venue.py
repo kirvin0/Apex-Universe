@@ -9,6 +9,7 @@ import math
 import random
 
 import bpy
+import bmesh
 from mathutils import Vector
 
 
@@ -57,15 +58,24 @@ def finish(obj, name, color):
 
 
 def box(name, p, size, color, bevel=0):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=xyz(p))
-    obj = bpy.context.object
-    obj.scale = (size[0], size[2], size[1])
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    # Author in local space so repeated modules don't evaluate the complete
+    # scene once per panel, and pivots remain usable when editing the Blend.
+    x,y,z = (part*.5 for part in size)
+    points = [(-x,-y,-z),(x,-y,-z),(x,y,-z),(-x,y,-z),
+              (-x,-y,z),(x,-y,z),(x,y,z),(-x,y,z)]
+    faces = [(0,3,2,1),(4,5,6,7),(0,1,5,4),(3,7,6,2),(0,4,7,3),(1,2,6,5)]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([xyz(point) for point in points], [], faces)
     if bevel:
-        modifier = obj.modifiers.new("Folded edge", "BEVEL")
-        modifier.width = bevel
-        modifier.segments = 1
-        bpy.ops.object.modifier_apply(modifier=modifier.name)
+        cage = bmesh.new()
+        cage.from_mesh(mesh)
+        bmesh.ops.bevel(cage, geom=list(cage.edges), offset=min(bevel,min(x,y,z)*.96),
+                        segments=1, affect="EDGES", clamp_overlap=True)
+        cage.to_mesh(mesh)
+        cage.free()
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    obj.location = xyz(p)
     return finish(obj, name, color)
 
 
@@ -149,22 +159,6 @@ def gantry():
             box("Flush luminaire", (x, 9.62, direction*.7), (1.7, .085, .25), WHITE)
 
 
-def control():
-    module("ControlCladding")
-    for x in (-5.1, 5.1):
-        for z in (-4.6, 4.6):
-            box("Corner mullion", (x, 0, z), (.17, 4.3, .18), ALLOY)
-    box("Facility fascia", (0, -2.42, -4.56), (10.5, 1.28, .24), BLACK, .04)
-    label("RACE CONTROL", 0, -2.39, -4.695, .62, 9.3, rear=True)
-    for x in (-3.9, -2.6, -1.3, 0, 1.3, 2.6, 3.9):
-        box("Window mullion", (x, .1, -4.64), (.08, 4.24, .12), ALLOY)
-    box("Horizontal mullion", (0, .35, -4.64), (10.55, .075, .13), ALLOY)
-    box("Observation ledge", (0, -2.96, -4.83), (11.6, .24, .72), ORANGE, .038)
-    beam("Radio mast", (-2.5, 2.18, 1.35), (-2.5, 6.4, 1.35), .11, .11, ALLOY)
-    beam("Radio dipole", (-3.45, 5.58, 1.35), (-1.55, 5.58, 1.35), .06, .06, ALLOY)
-    box("Communications housing", (2.8, 2.5, 1.2), (1.35, .8, .9), STEEL, .07)
-
-
 def marshal():
     module("MarshalPost")
     box("Leveling slab", (0, .10, 0), (4.5, .26, 3.9), CONCRETE, .05)
@@ -241,6 +235,10 @@ def fence_brace():
     box("Post shoe", (0, .09, 0), (.34, .18, .37), ALLOY, .025)
     box("Post splice", (0, .37, 0), (.14, .63, .14), STEEL)
     beam("Raking brace", (0, .04, .6), (0, 1.55, 0), .10, .1, ALLOY)
+    box("Galvanized clamping band", (0,.66,-.048), (.205,.088,.20), ALLOY)
+    for x in (-.109,.109):
+        box("Clamp bolt", (x,.66,-.13), (.05,.056,.049), "b0b5aa", .01)
+    box("Amber strap reflector", (0,.31,-.109), (.084,.183,.055), "dca950", .02)
 
 
 def pit_bay():
@@ -253,6 +251,83 @@ def pit_bay():
     label("APEX  /  PIT SERVICES", -.26, 5.21, -.437, .56, 9.49, rear=True)
     for x in (-3.5, 3.5):
         box("Workshop light", (x, 4.49, -.96), (1.2, .13, .35), WHITE, .035)
+    box("Service door reveal", (0,2.19,-.10), (10.8,4.30,.30), "454d51", .09)
+    box("Roller garage door", (0,2.11,-.27), (8.84,3.90,.09), "626c6c", .045)
+    for y in (.40,.91,1.42,1.93,2.44,2.95,3.46):
+        box("Recessed shutter rib", (0,y,-.33), (8.51,.036,.035), "3b444a")
+    for x in (-4.86,4.86):
+        box("Frosted personnel panel", (x,2.73,-.268), (.59,1.12,.054), GLASS_LIT, .02)
+        box("Safe entry bumper", (x,.55,-.68), (.13,1.30,.13), ORANGE, .022)
+    box("Garage smoke vent", (0,3.96,-.336), (8.81,.28,.06), BLACK)
+    for x in (-3.48,-2.31,-1.15,0,1.15,2.31,3.48):
+        box("Shutter window", (x,3.23,-.33), (.86,.25,.035), "354b50", .015)
+
+
+def paddock_architecture():
+    module("ControlSuite")
+    box("Recessed concrete plinth", (0,.50,0), (13.7,3.4,10.8), "8b8b80", .14)
+    box("Operations core", (0,5.24,0), (13.5,10.44,10.6), "535c5d", .16)
+    box("Mezzanine lintel", (0,7.66,-5.38), (13.8,.36,.58), ALLOY, .07)
+    for i in range(7):
+        x = (i-3)*1.83
+        color = ("435f68","536c73","35535e")[i%3]
+        box("Lower insulated glass panel", (x,5.78,-5.348), (1.68,2.94,.11), color, .06)
+        box("Upper reflected glazing", (x,6.78,-5.421), (1.56,.61,.015), "6b8384")
+        box("Service spandrel seam", (x,2.88,-5.38), (1.63,.035,.052), "707970")
+        box("Recessed lower vent", (x,9.27,-5.343), (.87,.77,.099), BLACK, .055)
+        for y in (9.09,9.28,9.47):
+            box("Vent louver", (x,y,-5.419), (.72,.056,.047), "78827e")
+    box("Cantilevered glazed command floor", (0,12.93,-.21), (17.15,4.37,13.52), "36505d", .24)
+    for z in (-6.989,6.56):
+        for bay in range(9):
+            x=(bay-4)*1.78
+            tint=("416170","526d7a","668494","486572")[bay%4]
+            box("Command suite glazing", (x,12.90,z), (1.69,3.57,.083), tint, .031)
+            box("High reflected sky band", (x,14.06,z+math.copysign(.053,z)), (1.61,.78,.021), "7d949e")
+            box("Deck mullion", (x-.88,12.93,z+math.copysign(.045,z)), (.10,4.08,.12), STEEL)
+        box("Bottom command ring", (0,10.94,z), (17.1,.23,.24), ALLOY)
+    for x in (-8.58,8.58):
+        for z in (-4.95,-2.5,0,2.5,4.95):
+            box("Side viewing panel", (x,12.91,z), (.056,3.57,2.39), "4d6a74", .034)
+            box("Side glazing joint", (x+math.copysign(.05,x),12.92,z-1.24), (.079,3.99,.065), STEEL)
+    box("Command deck fascia", (0,10.40,-6.96), (17.88,.64,.64), BLACK, .09)
+    box("Safety orange strip", (0,10.17,-7.315), (17.63,.083,.062), ORANGE)
+    label("APEX PARK   /   RACE CONTROL",0,10.45,-7.33,.49,15.92,rear=True)
+    box("Command wing roof", (0,15.38,-.21), (18.15,.64,14.32), "4b585e", .16)
+    for x in (-4.47,3.89):
+        box("Roof chiller", (x,16.07,1.12), (2.68,1.07,2.7), "7e8581", .12)
+        for offset in (-.72,0,.72):
+            box("Chiller louver", (x+offset,16.04,-.257), (.37,.66,.035), BLACK)
+    beam("Antenna support mast", (-5.7,15.66,-.12), (-5.7,20.12,-.12), .116,.103, ALLOY)
+    beam("Radio antenna", (-7,19.22,-.12), (-4.4,19.22,-.12), .052,.056, ALLOY)
+
+    module("PitGallery")
+    box("Facade mounting rail", (0,0,-.14), (15.16,4.82,.20), STEEL)
+    for i in range(7):
+        x = (i-3)*2.12
+        tint = ("466371","55707c","5e7884","3b5765")[i%4]
+        box("Timing gallery glass", (x,.17,-.254), (2.02,3.89,.075), tint, .04)
+        box("Glazing daylight band", (x,1.44,-.306), (1.88,.69,.026), "79919a")
+        box("Glazing mullion", (x-1.06,.21,-.327), (.115,4.22,.19), "657481")
+    box("Upper metal brise soleil", (0,2.30,-.51), (15.16,.22,.85), "333e46", .05)
+    box("Gallery glazing guard", (0,-.90,-.42), (15.15,.078,.14), ALLOY)
+    box("Gallery orange datum", (0,-2.13,-.35), (15.15,.108,.143), ORANGE)
+
+    module("TeamAwning")
+    box("Flush hardstanding", (0,-.46,0), (7.3,.95,8.4), "99998b", .08)
+    for x in (-2.96,2.96):
+        for z in (-3.20,3.20):
+            box("Modular canopy upright", (x,1.60,z), (.135,3.2,.135), ALLOY)
+    solid("Fabric hip awning", [(-3.21,3.11,-3.54),(3.21,3.11,-3.54),(3.21,3.11,3.54),(-3.21,3.11,3.54),
+                                (0,4.04,-2.4),(0,4.04,2.4)],[(0,1,4),(1,2,5,4),(2,3,5),(3,0,4,5)], "d1d4c6")
+    box("Awning badge band", (0,2.96,-3.55), (6.43,.25,.088), BLACK)
+    label("APEX   /   TEAM PADDOCK",0,2.97,-3.608,.19,5.85,rear=True)
+    for x in (-2.02,1.8):
+        box("Low tool cabinet", (x,.58,.42), (1.3,1.11,1.25), "3c4546", .048)
+        box("Toolbox panel", (x,.78,-.228), (1.13,.27,.065), ORANGE, .02)
+    box("Timing equipment table", (0,.90,1.84), (2.43,.13,1.07), "847b67")
+    for x in (-.91,.91):
+        box("Table pedestal", (x,.45,1.84), (.23,.86,.86), BLACK)
 
 
 def grandstands():
@@ -317,6 +392,9 @@ def grandstands():
                                             (a,h-.27,-6), (b,k-.27,-6), (b,k-.27,6), (a,h-.27,6)],
                       [(3,2,1,0), (4,5,6,7), (0,1,5,4), (1,2,6,5), (2,3,7,6), (3,0,4,7)], BLACK)
             box("Orange canopy nose", (-1.49, top+3.28, 0), (.082, .14, width-.055), ORANGE)
+            box("Folded rain gutter", (-1.44, top+3.18, 0), (.23,.12,width), ALLOY)
+            for x in (1.35,4.4,7.65):
+                box("Roof seam and drainage band", (x, top+3.79 if x < 5 else top+3.85, 0), (.15,.11,width-.03), "46555c")
             box("Canopy light rail", (1.50, top+3.73, 0), (.125, .12, width-.40), WHITE)
             z = -5.77
             beam("Rear cantilever mast", (back_x+1.48, -.75, z), (back_x+1.6, top+3.23, z), .39, .37, STEEL)
@@ -325,6 +403,23 @@ def grandstands():
         else:
             for z in (-5.4, 5.4):
                 box("Terrace access post", (back_x+1.63, top+.70, z), (.21, 1.77, .19), ORANGE)
+        if aisle:
+            label("APEX CLUB" if covered else "RIDGE", 0, 1.13, -.115, .35, 1.65, rear=True).rotation_euler.z += math.pi/2
+
+        module(name+"Far")
+        for row in range(rows):
+            x, y = .68+row*.91, .67+row*.51
+            box("Far spectator tier", (x,(y-.74)/2,0), (.91,y+.74,width), "787a74")
+            for i in range(4):
+                z=(i-1.5)*2.88
+                span=1.88 if aisle and i in (1,2) else 2.61
+                box("Seat band", (x+.04,y+.23,z), (.59,.43,span), ("687e84","a88b54","8d7864","556873")[(i+row)%4])
+        box("Front rail", (.10,.97,0), (.25,.85,width), STEEL)
+        box("Orange rail cap", (.10,1.41,0), (.25,.11,width), ORANGE)
+        if covered:
+            box("Main canopy silhouette", (5.46,top+3.18,0), (13.79,.37,width), BLACK)
+            box("Raised canopy span", (4.48,top+3.67,0), (9.40,.24,width), "3c4a52")
+            box("Rear load-bearing blade", (back_x+1.61,top*.65,0), (.30,top+3.0,width), "3f484d")
 
     for name, run, top, text in (("ClubEnd", 12.17, 6.65, "APEX  /  CLUB GRANDSTAND"),
                                  ("RidgeEnd", 8.54, 4.61, "APEX  /  RIDGE TERRACE")):
@@ -361,15 +456,6 @@ def painted_blocks(name, blocks):
 
 
 def trackside():
-    module("ControlFront")
-    box("Window band", (0, 2.79, 0), (8.50, 2.12, .18), GLASS, .065)
-    for x in (-4.2, -2.1, 0, 2.1, 4.2):
-        box("Facade mullion", (x, 2.79, .105), (.10, 2.18, .16), ALLOY)
-    box("Balcony deck", (0, 1.55, .33), (8.68, .31, .78), STEEL, .07)
-    box("Race control fascia", (0, 1.0, .114), (8.36, .60, .097), BLACK, .038)
-    label("APEX     /     RACE CONTROL", 0, 1.014, .165, .46, 7.74)
-    box("Fascia edging", (0, .634, .169), (8.24, .09, .06), ORANGE)
-
     module("WallSponsor")
     box("Folded sponsor panel", (0, .0, 0), (5.1, .75, .15), BLACK, .025)
     for i in range(3):
@@ -562,6 +648,155 @@ def park_landmarks():
               [(0,1,2),(0,2,3)],rng.choice(["798647","a89454","637741","7e8b45"]))
 
 
+def circuit_equipment():
+    for distance in (200,150,100,50):
+        module("Distance"+str(distance))
+        box("Galvanised post", (0,1.36,.07), (.098,3.48,.106), "838f92", .015)
+        box("Powder coated back plate", (0,2.66,0), (1.10,.90,.087), STEEL, .05)
+        box("Technical white face", (0,2.66,-.055), (1.02,.81,.037), "e4e5d9", .035)
+        label(str(distance),0,2.70,-.079,.58,.86,BLACK,True)
+        box("Visibility strip", (0,2.319,-.080), (.91,.058,.029), ORANGE)
+        for x in (-.444,.444):
+            box("Recessed screw", (x,2.942,-.080), (.044,.042,.015), STEEL, .008)
+    for number in range(1,9):
+        module(f"Turn{number:02d}")
+        for x in (-.58,.58):
+            box("Track board foot", (x,.74,.075), (.104,2.04,.12), ALLOY)
+        box("Black enamel sign", (0,2.38,0), (1.80,.79,.10), BLACK, .055)
+        box("Turn index accent", (.67,2.38,-.064), (.41,.64,.062), ORANGE, .024)
+        label(str(number),.67,2.395,-.103,.51,.33,BLACK,True)
+        label("TURN",-.29,2.39,-.066,.36,.94,WHITE,True)
+
+    module("RunoffTyres")
+    rng = random.Random(3065)
+    for col in range(3):
+        x = (col-1)*.91
+        for tier in range(3 if col != 2 else 2):
+            bpy.ops.mesh.primitive_torus_add(major_segments=12, minor_segments=5,
+                                             location=xyz((x,.18+tier*.294,rng.uniform(-.035,.035))),
+                                             major_radius=.35,minor_radius=.14)
+            ring = bpy.context.object
+            ring.scale.z = 1.12
+            finish(ring, "Stacked sacrificial tyre", ("623533","a24435","2d3336","383e42")[(tier+col*3)%4])
+            box("Tensioned stack belt", (x,.185+tier*.294,-.468), (.13,.29,.025), "32363a")
+    box("Chassis restraint beam", (0,.033,.28), (3.27,.18,.39), "43484a", .04)
+    box("Safety zone reflector", (0,1.10,.29), (1.34,.19,.07), STEEL,.036)
+    box("Yellow visibility stripe", (0,1.10,.246), (1.10,.101,.025), YELLOW)
+
+    module("ConcreteShield")
+    for i in range(3):
+        x=(i-1)*1.39
+        profile=[(-.37,-.16),(.37,-.16),(.32,.35),(.15,1.0),(-.15,1.0),(-.32,.35)]
+        vertices=[(x+b,y,z) for b in (-.67,.67) for z,y in profile]
+        solid("Profiled concrete block", vertices, [(5,4,3,2,1,0),(6,7,8,9,10,11)]+
+              [(j,(j+1)%6,(j+1)%6+6,j+6) for j in range(6)], "aca899" if i%2==0 else "8c938d")
+        box("Chamfer pad", (x,.82,-.172), (1.08,.15,.057), "363e43", .018)
+    for x in (-1.74,1.74):
+        box("Safety shield stripe", (x,.78,-.181), (.23,.136,.038), ORANGE)
+
+    module("FloodlightMast")
+    box("Light mast pad", (0,-.30,0), (3.1,1.20,3.14), "848d87", .14)
+    tapered_branch("Tapered galvanized pole",(.02,-.2,0),(.17,20.3,.31),.52,.22,"65717a",10)
+    for y,r in ((.73,.59),(6.8,.44),(13.63,.34)):
+        box("Poles' access collars", (.07,y,.08), (r*2.07,.20,r*2.15), "949d97", .045)
+    box("Service personnel landing", (.08,17.86,.33), (1.95,.19,1.44), "434d51", .06)
+    for x in (-.85,.88):
+        box("Landing safety post", (x,18.44,.70), (.074,1.20,.081), ALLOY)
+        beam("Cantilever arm", (.10,19.05,.28),(x*2.17,20.34,-.22),.19,.18,STEEL)
+    box("Service landing top rail", (0,19.01,.70), (1.83,.072,.071), ALLOY)
+    box("Stadium luminaire driver", (.02,20.23,.23), (4.37,1.61,.65), "535e63", .14)
+    for x in (-1.77,-1.05,-.35,.35,1.05,1.77):
+        for y in (19.95,20.55):
+            box("LED frame housing", (x,y,-.19), (.61,.43,.27), "354349", .056)
+            box("Luma lens", (x,y,-.353), (.47,.31,.049), "d4d6c1", .035)
+    for z in (-.49,.52):
+        beam("Access ladder rail", (.48,.70,z), (.20,17.92,z), .070,.072, ALLOY)
+    for i in range(21):
+        box("Ladder rung", (.44-i*.009,1.2+i*.77,.02), (.071,.066,1.04), "889496")
+
+    module("CircuitBoard")
+    box("Timing gantry base", (0,-.36,0), (7.05,1.12,2.8), "8d9389", .16)
+    for x in (-2.38,2.38):
+        box("Board steel stanchion", (x,2.26,0), (.32,4.63,.49), STEEL, .046)
+        beam("Raked rear strut", (x,-.11,.94), (x,4.38,.11), .19,.23, STEEL)
+    box("Vented screen enclosure", (0,4.72,-.07), (6.70,2.62,.62), BLACK,.11)
+    box("Display pixels background", (0,4.72,-.41), (6.20,2.17,.064), "273a3e",.045)
+    label("APEX PARK",0,5.17,-.458,.62,5.4,WHITE,True)
+    label("RACE CONTROL",0,4.39,-.458,.36,5.22,"beccba",True)
+    box("Display yellow keyline", (0,4.82,-.459), (5.26,.052,.032), YELLOW)
+    box("Equipment service case", (2.82,.60,.64), (.44,1.19,.96), "576361",.085)
+
+    module("TrackUtility")
+    box("Technical hardstanding", (0,-.23,0), (3.17,.59,1.87), "909486", .077)
+    box("Communications pedestal", (-.84,.60,.06), (.62,1.19,.61), "485e63", .057)
+    box("Deck cabinet", (.47,.56,.19), (1.07,1.12,.62), "616d68", .053)
+    box("Cabinet latch", (.72,.69,-.148), (.14,.062,.052), ALLOY, .018)
+    box("Cable duct", (-.15,.12,.24), (1.57,.16,.35), BLACK, .05)
+    box("Reflector and socket", (-.84,.77,-.266), (.35,.18,.061), "d09e42", .018)
+
+
+def woodland_terrace():
+    for suffix in ("","Far"):
+        module("WoodlandTerrace"+suffix)
+        rng = random.Random(8803)
+        far = bool(suffix)
+        box("Terrace base and footing", (4,-.50,0), (10.5,1.86,30.85), "93988b", .11)
+        box("Public walkway ledge", (-.80,.27,0), (2.78,.32,30.81), "b0a797", .08)
+        blocks = []
+        for row in range(7):
+            x,y = .61+row*.94,.60+row*.46
+            box("Raised concrete bleacher tier", (x,y*.5-.42,0), (.94,y+.84,30.7), "8b9188")
+            for bay in range(3):
+                span = (bay-1)*10.2
+                step = 2.7 if far else .55
+                for i in range(3 if far else 16):
+                    z = span+(i-(1 if far else 7.5))*step
+                    hue = ("486267","6d8482","988649","bc984f","536d67")[(bay*2+row+i%4)%5]
+                    blocks.append(((x,y+.24,z),(.51,.40,2.61 if far else .43),hue))
+                    if not far and rng.random()<.23:
+                        coat = rng.choice(("aa6036","cbab53","566d89","ded9c9","605b51"))
+                        blocks.append(((x-.09,y+.49,z),(.23,.35,.29),coat))
+                        blocks.append(((x-.10,y+.76,z),(.17,.17,.17),"a98360"))
+                if not far and bay < 2:
+                    box("Stair access tread", (x-.245,y-.16,span+5.08), (.40,.33,1.25), "99958c")
+        painted_blocks("Seat bands" if far else "Terrace seats and crowd",blocks)
+        for z in (-14.24,-5.05,5.05,14.24):
+            beam("Terrace roof stanchion", (6.91,.10,z), (6.98,6.46,z), .37,.36, STEEL)
+            if not far:
+                beam("Diagonal roof brace", (6.91,4.18,z), (2.28,6.17,z), .16,.19, ALLOY)
+        solid("Raked terrace canopy",[(-.65,6.05,-15.54),(7.68,6.54,-15.54),(7.68,6.54,15.54),(-.65,6.05,15.54),
+                                        (-.65,5.72,-15.54),(7.68,6.21,-15.54),(7.68,6.21,15.54),(-.65,5.72,15.54)],
+              [(3,2,1,0),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)],"3d4a4d")
+        box("Terrace name fascia", (-.71,5.75,0), (.14,.49,30.95), BLACK,.042)
+        box("Terrace orange line", (-.79,5.53,0), (.06,.10,30.6), ORANGE)
+        for z in (-9.0,0,9.0):
+            obj=label("APEX  /  WOODLAND TERRACE",0,5.83,z,.37,8.15,rear=True)
+            # This facade faces across the circuit, along the model's -X axis.
+            obj.location = xyz((-.79,5.83,z))
+            obj.rotation_euler.z += math.pi/2
+        box("Continuous pedestrian front rail", (-1.46,1.28,0), (.11,.092,30.69), STEEL)
+        for z in range(-14,15,2):
+            box("Front rail post",(-1.46,.83,z),(.075,.91,.087),ALLOY)
+
+
+def meadow_flowers():
+    rng = random.Random(2219)
+    for name, pollen in (("FlowerLawn", ("ead5a0","e1dfcc","e1b249")),
+                          ("FlowerSlope", ("c2a4be","ede8cf","e5b74b"))):
+        module(name)
+        for i in range(33):
+            x = rng.uniform(-.86,.86)
+            z = rng.uniform(-2.73,2.73)
+            h = rng.uniform(.19,.54)
+            sway = rng.uniform(-.14,.14)
+            beam("Wildflower stem",(x,-.07,z),(x+sway,h,z), .031,.026, "627b3c")
+            if i%4 < 2:
+                leaf_shell("Small flower head",rng,(x+sway,h,z),(.075,.046,.079),pollen,5,[(-.12,.63),(.34,1)])
+            else:
+                solid("Grass and broad leaves",[(x,-.026,z),(x+.074,h*.45,z+.026),(x+sway,h*.95,z-.071),(x-.07,h*.38,z+.03)],
+                      [(0,1,2),(0,2,3)],rng.choice(("80954b","6e8742","a0a653")))
+
+
 def tapered_branch(name, start, end, r0, r1, color, sides):
     stem = Vector(end) - Vector(start)
     u = stem.normalized().cross(Vector((0, 0, 1))).normalized()
@@ -617,9 +852,10 @@ def trees():
         ("Birch", ["566a39","76934e","9db167"], "b2aa92", 6.2, 1.71),
         ("Fir", ["3d5638","57734b","7e955f"], "645139", 6.2, 1.91),
         ("FirBlue", ["355546","51775e","769784"], "54483c", 7.13, 1.59),
+        ("DwarfFir", ["435e3e","688157","899c61"], "675240", 3.60, 1.48),
     )
     for species, palette, bark, height, radius in signatures:
-        is_fir = species.startswith("Fir")
+        is_fir = species.startswith("Fir") or species=="DwarfFir"
         is_birch = species == "Birch"
         for suffix in ("", "Far"):
             module(species+suffix)
@@ -645,7 +881,7 @@ def trees():
                 tapered_branch("Trunk silhouette",stem[0],stem[-1],trunk,.07,bark,5)
 
             if is_fir:
-                bands = 7 if near else 4
+                bands = (5 if species=="DwarfFir" else 7) if near else 4
                 for i in range(bands):
                     f = i/(bands-1)
                     width = radius*(1-.84*f)*rng.uniform(.93,1.12)
@@ -714,7 +950,7 @@ def run():
     font = bpy.data.fonts.load(str(font_path)) if font_path.exists() else bpy.data.fonts.get("Bfont")
     gantry()
     grandstands()
-    control()
+    paddock_architecture()
     marshal()
     hospitality()
     banner()
@@ -723,6 +959,9 @@ def run():
     pit_bay()
     trackside()
     park_landmarks()
+    circuit_equipment()
+    woodland_terrace()
+    meadow_flowers()
     landscape()
     SOURCE.parent.mkdir(parents=True, exist_ok=True)
     if font.users == 0 and font_path.exists():

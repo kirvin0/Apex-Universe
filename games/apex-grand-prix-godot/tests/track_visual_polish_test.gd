@@ -77,6 +77,26 @@ func run() -> void:
 	if venue == null or venue.get_node_or_null("WoodlandBridge") == null or result.venue.get("near_trees", 0) < 1000 or result.venue.get("landmarks", 0) < 18 or venue.find_children("Birch*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The circuit needs its varied woodland and distinct visitor areas around the full lap")
 		failures += 1
+	var equipment: Dictionary = result.venue.get("equipment", {})
+	if equipment.get("turns") != 8 or equipment.get("distance_boards") != 32 or equipment.get("floodlights") != 9 or not Polish.replaces_instance("Mesh_055"):
+		push_error("Roadside equipment must provide a complete replacement for the legacy distance boards and masts")
+		failures += 1
+	var old_control := park.find_child("Mesh_046", true, false) as Node3D
+	if old_control == null or old_control.visible or venue.get_node_or_null("ControlSuite") == null or venue.find_children("PitGallery*", "MultiMeshInstance3D", true, false).is_empty():
+		push_error("The new control centre and glazed pit frontage need to share the original paddock")
+		failures += 1
+	var terrace := venue.get_node_or_null("WoodlandTerrace") as MeshInstance3D
+	var terrace_far := venue.get_node_or_null("WoodlandTerraceFar") as MeshInstance3D
+	if terrace == null or terrace_far == null or terrace.visibility_range_end != terrace_far.visibility_range_begin or terrace_far.mesh.surface_get_array_index_len(0) >= terrace.mesh.surface_get_array_index_len(0)*.55:
+		push_error("The woodland terrace must switch to a materially simpler distance mesh")
+		failures += 1
+	var net := park.find_child("catch-fence-net-1",true,false) as MeshInstance3D
+	var wire := net.get_active_material(0) as ShaderMaterial if net else null
+	var meadow := terrain.get_child(0) as MeshInstance3D if terrain else null
+	var cover_shader := meadow.get_active_material(0) as ShaderMaterial if meadow else null
+	if wire == null or wire.shader != Polish.FENCE_SHADER or cover_shader == null or cover_shader.get_shader_parameter("terrain_cover") != Polish.GROUND_COVER or result.venue.get("meadow_patches", 0) < 150:
+		push_error("The meadow cover and wire panels need their authored rendering and planted verges")
+		failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
 	var original_batches: Array = instance_data.get("batches", [])
 	var merged_batches: Array = Assets.coalesce_track_batches(original_batches, 512.0)
@@ -139,7 +159,7 @@ func run() -> void:
 	if not retained_names.has("catch-fence-supports") or retained_names.any(Polish.replaces_instance) or retained.get_child_count() >= merged_batches.size():
 		push_error("The new venue should skip replaced scenery batches and still load the original fence supports")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "19 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "23 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)
