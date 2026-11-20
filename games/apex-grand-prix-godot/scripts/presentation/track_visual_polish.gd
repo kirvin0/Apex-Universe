@@ -1,82 +1,257 @@
 extends RefCounted
-## Visual-only art direction for APEX Park. It never edits the NativeTrack data,
-## road mesh, collision shapes, checkpoints, or race rules.
+## Art direction for APEX Park's imported visual scene. Surface overrides
+## and decorative ribbons leave the source road and NativeTrack intact.
 
-const ASPHALT_GRAIN: Texture2D = preload("res://assets/tracks/apex-park-asphalt-grain.png")
-const ASPHALT_NORMAL: Texture2D = preload("res://assets/tracks/apex-park-asphalt-normal.png")
+const PAVING = preload("res://assets/tracks/apex-park-paving.png")
+const PAVING_NORMAL = preload("res://assets/tracks/apex-park-paving-normal.png")
+const PAVING_ROUGH = preload("res://assets/tracks/apex-park-paving-rough.png")
+const KERB = preload("res://assets/tracks/apex-park-painted-kerb.png")
+const RAIL = preload("res://assets/tracks/apex-park-barrier-rail.png")
+const TURF = preload("res://assets/tracks/apex-park-turf-detail.png")
+const CLOUD = preload("res://assets/tracks/apex-park-cloud-noise.png")
+const SKY_SHADER = preload("res://scripts/presentation/apex_park_sky.gdshader")
+const TURF_SHADER = preload("res://scripts/presentation/apex_park_turf.gdshader")
+const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
+const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1], [1766, 1826, -1], [2380, 2426, -1]]
 
-static func apply(track_root: Node3D, track_id: String, quality: String) -> Dictionary:
+
+static func sky_material() -> ShaderMaterial:
+	var sky := ShaderMaterial.new()
+	sky.shader = SKY_SHADER
+	sky.set_shader_parameter("cloud_map", CLOUD)
+	return sky
+
+
+static func apply(track_root: Node3D, track_id: String, quality: String, track = null) -> Dictionary:
 	if track_root == null or track_id != "apex-park":
 		return {"applied": false, "overrides": 0}
 	var material_cache: Dictionary = {}
+	var hillside := ShaderMaterial.new()
+	hillside.shader = TURF_SHADER
+	hillside.set_shader_parameter("turf_detail", TURF)
 	var overrides := 0
-	var touched_meshes := 0
 	for mesh_instance: MeshInstance3D in track_root.find_children("*", "MeshInstance3D", true, false):
 		if mesh_instance.mesh == null:
 			continue
 		var kind := _surface_kind(str(mesh_instance.name))
 		if kind.is_empty():
 			continue
-		var mesh_touched := false
 		for surface in mesh_instance.mesh.get_surface_count():
-			var source := mesh_instance.get_active_material(surface) as StandardMaterial3D
+			if kind in ["outfield", "infield"] and quality != "low":
+				mesh_instance.set_surface_override_material(surface, hillside)
+				continue
+			var source := mesh_instance.mesh.surface_get_material(surface) as StandardMaterial3D
 			if source == null:
 				continue
-			var cache_key := "%d:%s:%s" % [source.get_instance_id(), kind, quality]
+			var cache_key := "%d:%s" % [source.get_instance_id(), kind]
 			var polished: StandardMaterial3D = material_cache.get(cache_key)
 			if polished == null:
 				polished = _polish_material(source, kind, quality)
 				material_cache[cache_key] = polished
 			mesh_instance.set_surface_override_material(surface, polished)
-			overrides += 1
-			mesh_touched = true
-		if mesh_touched:
-			touched_meshes += 1
-	track_root.set_meta("apex_park_visual_polish", 1)
-	return {"applied": true, "meshes": touched_meshes, "overrides": overrides}
+		overrides += 1
+	var venue_info := {}
+	if track != null and not track_root.has_node("APEXParkVenue"):
+		var legacy_rubber := track_root.find_child("racing-line-rubber-deposits", true, false) as Node3D
+		if legacy_rubber:
+			legacy_rubber.hide()
+		venue_info = VENUE.attach(track_root, track, quality)
+		var props := track_root.get_node_or_null("NativeTrackInstances")
+		if props:
+			for instance: MultiMeshInstance3D in props.get_children():
+				if str(instance.get_meta("source_name", "")) == "start-lights":
+					instance.hide()
+		_build_track_dressing(track_root, track, quality)
+	track_root.set_meta("apex_park_visual_polish", 3)
+	return {"applied": true, "overrides": overrides, "venue": venue_info}
+
 
 static func _surface_kind(node_name: String) -> String:
 	if node_name == "Mesh":
 		return "asphalt"
+	if node_name in ["Mesh_002", "Mesh_003"]:
+		return "edge"
+	if node_name in ["Mesh_004", "Mesh_005"]:
+		return "kerb"
 	if node_name in ["Mesh_006", "Mesh_007", "Mesh_008", "Mesh_009"]:
 		return "outfield"
+	if node_name in ["Mesh_010", "Mesh_012"]:
+		return "wall"
+	if node_name in ["Mesh_011", "Mesh_013"] or node_name.begins_with("catch-fence-rail"):
+		return "metal"
+	if node_name.begins_with("catch-fence-net"):
+		return "net"
 	if node_name.begins_with("infield-terrain-tile"):
 		return "infield"
-	if node_name in ["Mesh_057", "Mesh_058"]:
+	if node_name == "Mesh_057":
 		return "hills"
-	if node_name == "racing-line-rubber-deposits":
-		return "rubber"
+	if node_name == "Mesh_058":
+		return "hills_distant"
+	if node_name in ["Mesh_035", "Mesh_038", "Mesh_045"]:
+		return "concrete"
+	if node_name in ["Mesh_027", "Mesh_033", "Mesh_036", "Mesh_047"]:
+		return "roof"
+	if node_name in ["Mesh_037", "Mesh_046"]:
+		return "glazing"
 	return ""
+
 
 static func _polish_material(source: StandardMaterial3D, kind: String, quality: String) -> StandardMaterial3D:
 	var material := source.duplicate() as StandardMaterial3D
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	match kind:
 		"asphalt":
-			material.albedo_color = _multiply_color(material.albedo_color, Color(0.78, 0.75, 0.68, 1.0))
-			material.roughness = 0.96
+			material.albedo_color = Color("9b9b9d")
+			material.albedo_texture = PAVING
+			material.uv1_scale = Vector3(1.45, 1.45, 1.0)
+			material.roughness = .93
 			material.metallic = 0.0
+			material.metallic_specular = .19
+			material.detail_enabled = false
+			material.normal_enabled = quality != "low"
+			material.normal_scale = .22
+			material.normal_texture = PAVING_NORMAL
+			material.roughness_texture = null if quality == "low" else PAVING_ROUGH
+		"edge":
+			material.albedo_color = Color("e7e5da")
+			material.roughness = .85
+		"kerb":
+			material.albedo_texture = KERB
+			material.albedo_color = Color.WHITE
+			material.roughness = .76
+		"wall":
+			material.albedo_texture = RAIL
+			material.roughness = .76
+		"metal":
+			material.albedo_color = Color("829096")
+			material.roughness = .53
+			material.metallic = .29
+		"net":
+			material.albedo_color = Color("79858c")
+			material.albedo_color.a = .73
+			material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		"outfield":
+			material.albedo_color = _tint(material.albedo_color, Color("a7c684"))
 			if quality != "low":
 				material.detail_enabled = true
-				material.detail_albedo = ASPHALT_GRAIN
+				material.detail_albedo = TURF
 				material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-				material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1
-				# The track UVs already map one texture tile to roughly six metres.
-				if quality in ["high", "ultra"]:
-					material.detail_normal = ASPHALT_NORMAL
-		"outfield":
-			material.albedo_color = _multiply_color(material.albedo_color, Color(0.72, 0.68, 0.66, 1.0))
-			material.roughness = 1.0
 		"infield":
-			material.albedo_color = _multiply_color(material.albedo_color, Color(0.73, 0.77, 0.65, 1.0))
-			material.roughness = 1.0
+			material.albedo_color = _tint(material.albedo_color, Color("afc191"))
 		"hills":
-			material.albedo_color = _multiply_color(material.albedo_color, Color(0.86, 0.88, 0.86, 1.0))
-			material.roughness = 1.0
-		"rubber":
-			var source_color := material.albedo_color
-			material.albedo_color = Color(source_color.r * 0.62, source_color.g * 0.62, source_color.b * 0.62, minf(source_color.a * 1.8, 0.36))
-			material.roughness = 0.98
+			material.albedo_color = _tint(material.albedo_color, Color("485931"))
+		"hills_distant":
+			material.albedo_color = _tint(material.albedo_color, Color("566e61"))
+		"concrete":
+			material.albedo_color = Color("b6b7ad")
+			material.roughness = .84
+		"roof":
+			material.albedo_color = Color("65747a")
+			material.roughness = .76
+		"glazing":
+			material.albedo_color = Color("385667")
+			material.roughness = .34
+			material.metallic = .17
 	return material
 
-static func _multiply_color(color: Color, tint: Color) -> Color:
-	return Color(color.r * tint.r, color.g * tint.g, color.b * tint.b, color.a)
+
+static func _tint(base: Color, tint: Color) -> Color:
+	return Color(base.r*tint.r, base.g*tint.g, base.b*tint.b, base.a)
+
+
+static func _build_track_dressing(parent: Node3D, track, quality: String) -> void:
+	var gravel := SurfaceTool.new()
+	gravel.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for zone in RUNOFFS:
+		var start: int = zone[0]
+		var finish: int = zone[1]-posmod(zone[1]-start, 2)
+		var side: int = zone[2]
+		for s in range(start, finish, 2):
+			var w0 := 2.75 * sin(PI * float(s-start) / float(finish-start)) ** .72
+			var w1 := 2.75 * sin(PI * float(s+2-start) / float(finish-start)) ** .72
+			_quad(gravel, track, s, s+2, side*12.16, side*(12.16-w0), side*12.16, side*(12.16-w1), Color.WHITE, Color.WHITE, false)
+	var gravel_mat := StandardMaterial3D.new()
+	gravel_mat.albedo_color = Color("b9a37d")
+	gravel_mat.albedo_texture = PAVING_ROUGH
+	gravel_mat.roughness = 1.0
+	_mount(parent, "GravelSafetyAprons", gravel, gravel_mat)
+
+	var grid := SurfaceTool.new()
+	grid.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for slot in range(8):
+		var s: float = track.length-36.0-slot*15.0
+		var centre := -3.40 if slot%2 == 0 else 3.40
+		for edge in [centre-1.30, centre+1.18]:
+			_quad(grid, track, s-1.65, s+1.05, edge, edge+.12, edge, edge+.12, Color.WHITE, Color.WHITE)
+		_quad(grid, track, s+1.05, s+1.20, centre-1.30, centre+1.30, centre-1.30, centre+1.30, Color.WHITE, Color.WHITE)
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color("e0e0d7")
+	white.roughness = .84
+	_mount(parent, "StartingGridPaint", grid, white)
+
+	if quality == "low":
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 92117
+	var rubber_mat := StandardMaterial3D.new()
+	rubber_mat.vertex_color_use_as_albedo = true
+	rubber_mat.vertex_color_is_srgb = true
+	rubber_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	rubber_mat.roughness = 1.0
+	var zone_index := 0
+	# Braking approached from the existing AI racing line, broken up into
+	# feathered strokes. Worn lines follow corners without a continuous seam.
+	for turn: int in [54, 347, 441, 554, 647, 733, 872, 936, 1037, 1135, 1263, 1392, 1498, 1582, 1686, 1734, 1818, 1922, 2088, 2170, 2308, 2422, 2510, 2649]:
+		var rubber := SurfaceTool.new()
+		rubber.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for mark in range(6):
+			var start := turn-rng.randi_range(15, 66)
+			var finish := start+rng.randi_range(10, 36)*2
+			var lateral := rng.randf_range(.40, 1.18)*(-1.0 if mark%2 == 0 else 1.0)
+			var width := rng.randf_range(.10, .42)
+			var opacity := rng.randf_range(.12, .32)
+			for s in range(start, finish, 2):
+				var u0 := float(s-start) / float(finish-start)
+				var u1 := float(s+2-start) / float(finish-start)
+				var o0 := float(track.line_offset[track.idx(s)])+lateral+u0*sin(turn+mark)*.42
+				var o1 := float(track.line_offset[track.idx(s+2)])+lateral+u1*sin(turn+mark)*.42
+				var c0 := Color(.08, .075, .073, sin(PI*u0)*opacity)
+				var c1 := Color(.08, .075, .073, sin(PI*u1)*opacity)
+				_quad(rubber, track, s, s+2, o0-width, o0, o1-width, o1, c0, c1, true, true)
+				_quad(rubber, track, s, s+2, o0+width, o0, o1+width, o1, c0, c1, true, true)
+		var marks := _mount(parent, "BrakingRubber%d" % zone_index, rubber, rubber_mat)
+		marks.visibility_range_end = 235.0
+		zone_index += 1
+
+
+static func _quad(tool: SurfaceTool, track, s0: float, s1: float, a0: float, b0: float, a1: float, b1: float, c0: Color, c1: Color, road: bool = true, feather: bool = false) -> void:
+	var f0: Dictionary = track.at(s0)
+	var f1: Dictionary = track.at(s1)
+	var points := [_point(track, f0, a0, road), _point(track, f0, b0, road), _point(track, f1, a1, road), _point(track, f1, b1, road)]
+	var colors := [Color(c0, 0.0) if feather else c0, c0, Color(c1, 0.0) if feather else c1, c1]
+	for i in [0, 1, 3, 0, 3, 2]:
+		var point: Vector3 = points[i]
+		tool.set_color(colors[i])
+		tool.set_normal(Vector3.UP)
+		tool.set_uv(Vector2(point.x, point.z)*.28)
+		tool.add_vertex(point)
+
+
+static func _point(track, frame: Dictionary, lateral: float, road: bool) -> Vector3:
+	if road:
+		lateral = clampf(lateral, -track.half_width+.58, track.half_width-.58)
+	var surface := -.012
+	if road:
+		surface = .034 + .05 * maxf(0.0, 1.0-pow(lateral/track.half_width, 2))
+	return Vector3(frame.x+frame.rx*lateral, frame.y+surface, frame.z+frame.rz*lateral)
+
+
+static func _mount(parent: Node3D, name: String, tool: SurfaceTool, material: StandardMaterial3D) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name = name
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tool.set_material(material)
+	node.mesh = tool.commit()
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node

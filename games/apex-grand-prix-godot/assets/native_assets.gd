@@ -33,7 +33,13 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 	for node in prototypes.find_children("prototype_*", "MeshInstance3D", true, false):
 		meshes[String(node.name)] = node.mesh
 	var index := 0
-	for batch in data.get("batches", []):
+	var batches: Array = data.get("batches", [])
+	if track_id == "apex-park":
+		# APEX Park's authored 128 m chunks contain many tiny batches for the same
+		# prototype. Coalesce those into 512 m sectors to cut draw calls while
+		# keeping enough spatial bounds for useful frustum culling.
+		batches = coalesce_track_batches(batches, 512.0)
+	for batch in batches:
 		if not meshes.has(batch.prototype):
 			push_error("Missing native track prototype: " + String(batch.prototype))
 			continue
@@ -55,6 +61,15 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 		node.name = "%s_%d" % [batch.get("name", "Props"), index]
 		node.multimesh = multimesh
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch.get("cast_shadow", true) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if track_id == "apex-park":
+			var source_name := str(batch.get("source_name", batch.get("name", "")))
+			node.set_meta("source_name", source_name)
+			if source_name.begins_with("oak-leaf-detail"):
+				node.visibility_range_end = 125.0
+			elif source_name.begins_with("verge-grass-detail"):
+				node.visibility_range_end = 122.0
+			elif source_name.begins_with("grandstand-spectator"):
+				node.visibility_range_end = 250.0
 		if colors is Array:
 			for surface in range(multimesh.mesh.get_surface_count()):
 				var material := multimesh.mesh.surface_get_material(surface) as BaseMaterial3D
@@ -65,3 +80,52 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 	prototypes.free()
 	track_root.add_child(parent)
 	return parent
+
+static func coalesce_track_batches(batches: Array, cell_size: float) -> Array:
+	var groups: Dictionary = {}
+	var sector_size := maxf(64.0, cell_size)
+	for source in batches:
+		if not source is Dictionary:
+			continue
+		var transforms: Array = source.get("transforms", [])
+		var source_colors = source.get("colors")
+		var has_colors := source_colors is Array
+		var colors: Array = source_colors if has_colors else []
+		var prototype := str(source.get("prototype", ""))
+		var source_name := str(source.get("name", ""))
+		var casts_shadow := bool(source.get("cast_shadow", true))
+		# Grass blades and leaf clumps are culled at close range. Their AABBs
+		# need to be tighter than the sectors used for persistent props.
+		var chunk_size := minf(sector_size, 128.0) if source_name.begins_with("oak-leaf-detail") or source_name.begins_with("verge-grass-detail") else sector_size
+		for instance_index in range(int(transforms.size() / 16)):
+			var offset := instance_index * 16
+			var cell_x := floori(float(transforms[offset + 12]) / chunk_size)
+			var cell_z := floori(float(transforms[offset + 14]) / chunk_size)
+			var key := "%s|%d|%d|%d|%d" % [prototype, cell_x, cell_z, int(casts_shadow), int(has_colors)]
+			if not groups.has(key):
+				groups[key] = {
+					"prototype": prototype,
+					"name": "APEX_%s_%d_%d" % [prototype, cell_x, cell_z],
+					"source_name": source_name,
+					"cell_size": chunk_size,
+					"cell_x": cell_x,
+					"cell_z": cell_z,
+					"cast_shadow": casts_shadow,
+					"transforms": [],
+					"colors": [] if has_colors else null
+				}
+			var merged: Dictionary = groups[key]
+			var merged_transforms: Array = merged["transforms"]
+			for value_index in range(16):
+				merged_transforms.append(transforms[offset + value_index])
+			if has_colors:
+				var merged_colors: Array = merged["colors"]
+				var color_offset := instance_index * 4
+				for channel in range(4):
+					merged_colors.append(colors[color_offset + channel])
+	var result: Array = []
+	var keys: Array = groups.keys()
+	keys.sort()
+	for key in keys:
+		result.append(groups[key])
+	return result

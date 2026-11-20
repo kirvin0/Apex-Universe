@@ -2,6 +2,7 @@ extends Node3D
 const UI = preload("res://scripts/presentation/ui.gd")
 const Simulation = preload("res://scripts/driving/native_race.gd")
 const Assets = preload("res://assets/native_assets.gd")
+const ParkArt = preload("res://scripts/presentation/track_visual_polish.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
 const CockpitPresentation = preload("res://scripts/presentation/cockpit_presentation.gd")
@@ -47,6 +48,7 @@ var player_index := 0
 var visual_roster_signature := ""
 var minimap: Control
 var sun_light: DirectionalLight3D
+var park_start_lights: MultiMesh
 var pulses: Dictionary = {}
 var touch_panel: Control
 var frame_ewma := 0.0167
@@ -115,36 +117,50 @@ func _build_world(track_data: Dictionary) -> void:
 	config.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("2c6aa7") if not is_apex_park else Color("3c6280").srgb_to_linear()
-	sky_material.sky_horizon_color = Color("bdd5e4") if not is_apex_park else Color("8ca7b8").srgb_to_linear()
-	sky_material.ground_horizon_color = Color("b0bec7") if not is_apex_park else Color("758274").srgb_to_linear()
-	sky_material.ground_bottom_color = Color("55634c") if not is_apex_park else Color("444f40").srgb_to_linear()
-	sky.sky_material = sky_material
+	sky_material.sky_top_color = Color("2c6aa7")
+	sky_material.sky_horizon_color = Color("bdd5e4")
+	sky_material.ground_horizon_color = Color("b0bec7")
+	sky_material.ground_bottom_color = Color("55634c")
+	sky.sky_material = ParkArt.sky_material() if is_apex_park else sky_material
 	config.sky = sky
 	config.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	config.ambient_light_energy = 0.65 if not is_apex_park else 0.52
+	config.ambient_light_energy = 0.65
+	if is_apex_park:
+		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		config.ambient_light_color = Color("dce0e5")
+		config.ambient_light_sky_contribution = 0.0
+		config.ambient_light_energy = .43
+		config.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	config.tonemap_exposure = 1.1 if not is_apex_park else 0.86
+	config.tonemap_exposure = 1.1 if not is_apex_park else .90
 	config.fog_enabled = true
-	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a6b5b0").srgb_to_linear()
-	config.fog_density = 0.00022 if not is_apex_park else 0.00008
+	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("b2c9d8")
+	config.fog_density = 0.00022 if not is_apex_park else 0.000085
 	environment.environment = config
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
-	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else Vector3(-37,-40,0)
-	sun.light_color = Color("fff0d9") if not is_apex_park else Color("fff0de").srgb_to_linear()
-	sun.light_energy = 1.45 if not is_apex_park else 1.05
+	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else Vector3(-48,52,0)
+	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffefda")
+	sun.light_energy = 1.45 if not is_apex_park else 1.09
 	sun.shadow_enabled = app.settings.quality not in ["low","medium"]
-	sun.directional_shadow_max_distance = 170 if not is_apex_park else 150
+	sun.directional_shadow_max_distance = 170 if not is_apex_park else 128
+	if is_apex_park and app.settings.quality != "cinematic":
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1 = .28
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
 	if ResourceLoader.exists(path):
 		var circuit := (load(path) as PackedScene).instantiate() as Node3D
 		add_child(circuit)
 		Assets.apply_source_visibility(circuit)
-		preload("res://scripts/presentation/track_visual_polish.gd").apply(circuit, str(track_data.get("id", "")), str(app.settings.get("quality", "medium")))
 		Assets.attach_track_instances(circuit,track_data.id)
+		if is_apex_park:
+			ParkArt.apply(circuit, track_data.id, str(app.settings.get("quality", "medium")), sim.track)
+			var lamps := circuit.get_node_or_null("APEXParkVenue/GantryStartLights") as MultiMeshInstance3D
+			if lamps:
+				park_start_lights = lamps.multimesh
 
 func _build_cars() -> void:
 	if is_instance_valid(cockpit_presentation):
@@ -383,6 +399,10 @@ static func sensor_text(vehicle) -> String:
 
 func _update_hud() -> void:
 	var player = sim.player
+	if park_start_lights:
+		var lamp_count := 2*clampi(int(sim.lights), 0, 5) if sim.state == "countdown" else 0
+		if park_start_lights.visible_instance_count != lamp_count:
+			park_start_lights.visible_instance_count = lamp_count
 	speed_label.text = "%03d" % roundi(player.speed_kmh)
 	gear_label.text = "R" if player.forward_speed < -0.3 else "N" if player.gear<=0 else str(player.gear)
 	position_label.text = "МЕСТО   %d / %d" % [player.position,sim.cars.size()]
