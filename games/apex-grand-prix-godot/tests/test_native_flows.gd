@@ -21,7 +21,10 @@ func run() -> void:
 	app.selected_car = "aurora"
 	app.viewed_index = 0
 	await process_frame
-	check(app.world.current_model != null,"Native showroom must instantiate the actual car")
+	check(app.screen=="home" and not app.world.visible,"Paddock uses the curated showroom photograph")
+	app.show_screen("garage")
+	await process_frame
+	check(app.world.current_model != null and app.world.visible,"Native garage must instantiate and show the actual car")
 	var ui = load("res://scripts/presentation/ui.gd")
 	check(ui.font(750).get_string_size("Aurora S1",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x > ui.font(500).get_string_size("Aurora S1",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x,"The reference title must use its real bold font variation")
 	for destination in ["garage","races","career","settings","workshop","home"]:
@@ -72,7 +75,7 @@ func run() -> void:
 	check(app.profile.data.credits==paid,"Repeating practice cannot silently become a paid race")
 	view.leave("home")
 	await process_frame
-	check(app.world.visible and app.race_view==null,"Leaving a session must restore showroom and free race view")
+	check(app.screen=="home" and not app.world.visible and app.race_view==null,"Leaving a session must restore the paddock and free the race view")
 	app.queue_free()
 	await process_frame
 	print("NATIVE_UI_FLOWS: ",checks," checks, ",failures," failures")

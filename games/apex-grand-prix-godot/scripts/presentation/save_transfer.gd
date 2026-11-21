@@ -8,32 +8,49 @@ const MAX_BYTES = 16000000
 const PRACTICE_PATH = "user://practice-history.json"
 
 static func build(app) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1010,470)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation",16)
-	var description := UI.label("Перенеси карьеру из браузера или сохрани резервную копию игры. В файл входят гараж, прогресс, настройки и архив практики.",23,UI.MUTED)
-	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	description.custom_minimum_size.x = 865
-	content.add_child(description)
-	var actions := UI.row(content,16)
-	actions.add_child(UI.button("Импортировать JSON",_choose_import.bind(app),true))
-	actions.add_child(UI.button("Экспортировать JSON",_choose_export.bind(app)))
-	content.add_child(HSeparator.new())
-	var browser := UI.label("Из браузерной игры: открой страницу переноса в том же браузере и по тому же адресу, где играл. Скачай JSON и выбери его здесь.",22,UI.MUTED)
-	browser.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	browser.custom_minimum_size.x = 865
-	content.add_child(browser)
-	var origins := UI.row(content,16)
-	origins.add_child(UI.button("Открыть 127.0.0.1:8123",func(): OS.shell_open("http://127.0.0.1:8123/save-transfer.html")))
-	origins.add_child(UI.button("Открыть localhost:8123",func(): OS.shell_open("http://localhost:8123/save-transfer.html")))
-	var note := UI.label("Импорт заменяет текущую карьеру. Экспорт сохраняет отдельную копию. Перед записью проверяются формат и данные файла.",21,UI.GOLD)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size.x = 865
-	var notice := PanelContainer.new()
-	notice.add_theme_stylebox_override("panel",UI.box(Color("302d27"),Color("554a39"),3))
-	note.custom_minimum_size.x = 785
-	content.add_child(notice)
-	notice.add_child(note)
-	app.dialog("Сохранение и перенос",content)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	content.add_theme_constant_override("separation",18)
+	var overview := UI.label("Файл JSON содержит гараж, прогресс карьеры, настройки и архив практики.",20,UI.MUTED)
+	overview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(overview)
+
+	var actions := UI.row(content,18)
+	var import_section := _transfer_section(actions,"Загрузить сохранение","Заменяет текущую карьеру после проверки выбранного файла.")
+	import_section.add_child(UI.button("Импортировать JSON",_choose_import.bind(app),true))
+
+	var export_section := _transfer_section(actions,"Создать копию","Сохраняет текущую карьеру в отдельном файле для переноса или восстановления.")
+	export_section.add_child(UI.button("Экспортировать JSON",_choose_export.bind(app)))
+
+	var browser := _transfer_section(content,"Перенос из браузера","Открой страницу переноса в том же браузере и по тому же адресу, где играл. Скачай JSON и выбери его при импорте.")
+	var origins := UI.row(browser,12)
+	origins.add_child(UI.button("127.0.0.1:8123  ↗",func(): OS.shell_open("http://127.0.0.1:8123/save-transfer.html")))
+	origins.add_child(UI.button("localhost:8123  ↗",func(): OS.shell_open("http://localhost:8123/save-transfer.html")))
+	app.dialog("Сохранение и перенос",scroll)
+
+static func _transfer_section(parent: Node,title: String,description: String) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var style := UI.box(UI.PANEL,UI.LINE,8)
+	style.content_margin_left = 23
+	style.content_margin_right = 23
+	style.content_margin_top = 19
+	style.content_margin_bottom = 19
+	panel.add_theme_stylebox_override("panel",style)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+	var section := UI.column(panel,12)
+	section.add_child(UI.label(title,28))
+	var body := UI.label(description,20,UI.MUTED)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size.y = 54
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	section.add_child(body)
+	return section
 
 static func _choose_import(app) -> void:
 	var picker := FileDialog.new()

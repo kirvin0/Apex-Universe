@@ -14,7 +14,7 @@ func check(ok: bool, message: String) -> void:
 
 func click(control: Node, caption: String) -> bool:
 	for button in control.find_children("*","Button",true,false):
-		if button.text == caption:
+		if button.text == caption or button.accessibility_name == caption:
 			button.pressed.emit()
 			return true
 	return false
@@ -33,7 +33,7 @@ func run() -> void:
 	check(app.profile.save(),"Save legacy guest career")
 	app.settings.fps = 30
 	app._save_settings()
-	check(click(app.top,"Профиль · Гость"),"Pilot switcher is accessible from the header")
+	check(click(app.top,"Профили пилотов"),"Pilot switcher is accessible from the header")
 	check(is_instance_valid(app.popup),"Pilot management opens in the native menu")
 	if not is_instance_valid(app.popup):
 		quit(1)

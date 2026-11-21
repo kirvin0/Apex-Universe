@@ -18,6 +18,7 @@ var join_button: Button
 var start_button: Button
 var leave_button: Button
 var room_label: Label
+var copy_button: Button
 
 static func build(owner_app):
 	var controller = new()
@@ -25,116 +26,162 @@ static func build(owner_app):
 	return controller
 
 func _field(parent: Node,title: String,control: Control) -> void:
-	var column := UI.column(parent,5)
-	column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	column.add_child(UI.label(title,18,UI.MUTED))
-	control.custom_minimum_size.y=44
-	control.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var column := UI.column(parent,6)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_child(UI.label(title,17,UI.MUTED))
+	control.accessibility_name = title
+	control.custom_minimum_size.y = 46
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_child(control)
 
+func _section(parent: Node,title: String) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var style := UI.box(UI.PANEL,UI.LINE,8)
+	style.content_margin_left = 21
+	style.content_margin_right = 21
+	style.content_margin_top = 17
+	style.content_margin_bottom = 17
+	panel.add_theme_stylebox_override("panel",style)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+	var section := UI.column(panel,11)
+	section.add_child(UI.label(title,28))
+	return section
+
 func _build(owner_app) -> void:
-	app=owner_app
-	if app.online_session==null:
-		app.online_session=Session.new(app.catalog)
-		var pilots=app.get("accounts")
+	app = owner_app
+	if app.online_session == null:
+		app.online_session = Session.new(app.catalog)
+		var pilots = app.get("accounts")
 		if pilots and not pilots.state.active.is_empty():
-			app.online_session.config["name"]=pilots.display_name().left(14)
-	session=app.online_session
+			app.online_session.config["name"] = pilots.display_name().left(14)
+	session = app.online_session
+
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size=Vector2(900,480)
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	content=UI.column(scroll,10)
-	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	server_edit=LineEdit.new()
-	server_edit.name="OnlineServer"
-	server_edit.text=str(session.config.get("server_url",Session.DEFAULT_URL))
-	server_edit.placeholder_text="ws://127.0.0.1:8123/ws"
-	var pilot_panel := PanelContainer.new()
-	content.add_child(pilot_panel)
-	var identity := UI.row(pilot_panel,16)
-	name_edit=LineEdit.new()
-	name_edit.name="OnlineName"
-	name_edit.max_length=14
-	name_edit.text=str(session.config.get("name","Пилот"))
-	_field(identity,"Имя пилота",name_edit)
-	car_select=OptionButton.new()
-	car_select.name="OnlineCar"
+	scroll.custom_minimum_size = Vector2(1050,624)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	content = UI.column(scroll,16)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var details := UI.row(content,16)
+	var entry := _section(details,"Подключение")
+	entry.custom_minimum_size.x = 460
+	name_edit = LineEdit.new()
+	name_edit.name = "OnlineName"
+	name_edit.max_length = 14
+	name_edit.text = str(session.config.get("name","Пилот"))
+	_field(entry,"Имя пилота",name_edit)
+
+	car_select = OptionButton.new()
+	car_select.name = "OnlineCar"
 	for spec in app.catalog.cars:
 		car_select.add_item(spec.name)
 		car_select.set_item_metadata(car_select.item_count-1,spec.id)
-		if spec.id==session.config.get("car_id",app.selected_car): car_select.select(car_select.item_count-1)
-	_field(identity,"Машина",car_select)
-	var connection := UI.row(content,12)
-	room_edit=LineEdit.new()
-	room_edit.name="OnlineRoom"
-	room_edit.max_length=8
-	room_edit.placeholder_text="Код комнаты"
-	room_edit.text=session.room
-	room_edit.custom_minimum_size=Vector2(210,48)
-	room_edit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		if spec.id == session.config.get("car_id",app.selected_car):
+			car_select.select(car_select.item_count-1)
+	_field(entry,"Машина",car_select)
+
+	var connection := UI.row(entry,9)
+	room_edit = LineEdit.new()
+	room_edit.name = "OnlineRoom"
+	room_edit.max_length = 8
+	room_edit.placeholder_text = "Код приглашения"
+	room_edit.text = session.room
+	room_edit.custom_minimum_size = Vector2(196,46)
+	room_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_edit.accessibility_name = "Код приглашения"
 	connection.add_child(room_edit)
-	create_button=UI.button("Создать комнату",_create,true)
-	create_button.name="OnlineCreate"
-	connection.add_child(create_button)
-	join_button=UI.button("Войти по коду",_join)
-	join_button.name="OnlineJoin"
+	join_button = UI.button("Войти по коду",_join)
+	join_button.name = "OnlineJoin"
 	connection.add_child(join_button)
-	host_plays=CheckBox.new()
-	host_plays.name="OnlineHostPlays"
-	host_plays.text="Участвовать в гонке за рулём при создании комнаты"
-	host_plays.button_pressed=bool(session.config.get("host_plays",true))
-	content.add_child(host_plays)
-	room_label=UI.label("",24,UI.GOLD)
-	room_label.name="OnlineRoomStatus"
-	var room_panel := PanelContainer.new()
-	room_panel.add_theme_stylebox_override("panel",UI.box(Color("242a2b"),UI.LINE,3))
-	content.add_child(room_panel)
-	var room_info := UI.column(room_panel,4)
-	room_info.add_child(room_label)
-	status_label=UI.label("",20,UI.MUTED)
-	status_label.name="OnlineStatus"
-	status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	room_info.add_child(status_label)
-	roster_list=ItemList.new()
-	roster_list.name="OnlineRoster"
-	roster_list.custom_minimum_size=Vector2(0,100)
-	roster_list.select_mode=ItemList.SELECT_SINGLE
-	room_info.add_child(roster_list)
-	var browser_row := UI.row(content,12)
-	rooms_select=OptionButton.new()
-	rooms_select.name="OnlineRooms"
-	rooms_select.add_item("Комнаты в локальной сети")
-	rooms_select.set_item_metadata(0,"")
-	rooms_select.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	rooms_select.item_selected.connect(_choose_room)
-	browser_row.add_child(rooms_select)
-	var refresh:=UI.button("Обновить",_refresh)
-	refresh.name="OnlineRefresh"
-	browser_row.add_child(refresh)
-	var actions := UI.row(content,12)
-	start_button=UI.button("Начать гонку",_start,true)
-	start_button.name="OnlineStart"
-	start_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	room_edit.text_submitted.connect(func(_text: String):
+		if not join_button.disabled:
+			_join())
+
+	entry.add_child(HSeparator.new())
+	create_button = UI.button("Создать комнату",_create,true)
+	create_button.name = "OnlineCreate"
+	entry.add_child(create_button)
+	host_plays = CheckBox.new()
+	host_plays.name = "OnlineHostPlays"
+	host_plays.text = "Хост участвует в гонке"
+	host_plays.button_pressed = bool(session.config.get("host_plays",true))
+	entry.add_child(host_plays)
+
+	var room := _section(details,"Комната")
+	room.custom_minimum_size.x = 505
+	var room_header := UI.row(room,10)
+	room_label = UI.label("",25,UI.GOLD)
+	room_label.name = "OnlineRoomStatus"
+	room_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_header.add_child(room_label)
+	copy_button = UI.button("Копировать код",_copy_room)
+	room_header.add_child(copy_button)
+
+	status_label = UI.label("",18,UI.MUTED)
+	status_label.name = "OnlineStatus"
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.custom_minimum_size.y = 46
+	room.add_child(status_label)
+	roster_list = ItemList.new()
+	roster_list.name = "OnlineRoster"
+	roster_list.accessibility_name = "Участники комнаты"
+	roster_list.custom_minimum_size = Vector2(0,126)
+	roster_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roster_list.add_theme_font_size_override("font_size",17)
+	roster_list.select_mode = ItemList.SELECT_SINGLE
+	room.add_child(roster_list)
+	var actions := UI.row(room,10)
+	start_button = UI.button("Начать гонку",_start,true)
+	start_button.name = "OnlineStart"
+	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(start_button)
-	leave_button=UI.button("Выйти из комнаты",_leave)
-	leave_button.name="OnlineLeave"
-	leave_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	leave_button = UI.button("Выйти",_leave)
+	leave_button.name = "OnlineLeave"
 	actions.add_child(leave_button)
+
+	var network := _section(content,"Локальная сеть")
+	var browser_row := UI.row(network,10)
+	rooms_select = OptionButton.new()
+	rooms_select.name = "OnlineRooms"
+	rooms_select.accessibility_name = "Найденные комнаты"
+	rooms_select.item_selected.connect(_choose_room)
+	rooms_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	browser_row.add_child(rooms_select)
+	var refresh := UI.button("Обновить список",_refresh)
+	refresh.name = "OnlineRefresh"
+	browser_row.add_child(refresh)
+
 	var server_options := CheckButton.new()
-	server_options.text = "Настроить адрес сервера"
-	content.add_child(server_options)
-	var address := UI.column(content,4)
+	server_options.text = "Другой адрес сервера"
+	network.add_child(server_options)
+	var address := UI.column(network,4)
+	server_edit = LineEdit.new()
+	server_edit.name = "OnlineServer"
+	server_edit.text = str(session.config.get("server_url",Session.DEFAULT_URL))
+	server_edit.placeholder_text = "ws://127.0.0.1:8123/ws"
 	_field(address,"Адрес подключения",server_edit)
 	address.hide()
-	server_options.toggled.connect(address.set_visible)
+	server_options.toggled.connect(func(expanded: bool):
+		address.visible = expanded
+		if expanded:
+			server_edit.grab_focus.call_deferred())
+
 	app.dialog("Заезд с друзьями",scroll)
-	if is_instance_valid(app.popup): app.popup.set_meta("lobby_controller",self)
+	if is_instance_valid(app.popup):
+		app.popup.set_meta("lobby_controller",self)
 	session.status_changed.connect(_render_status)
 	session.roster_changed.connect(_render_roster)
 	session.rooms_changed.connect(_render_rooms)
 	_render_status(session.status)
 	_render_roster(session.roster)
 	_render_rooms(session.rooms)
+
+func _copy_room() -> void:
+	if session.room.is_empty():
+		return
+	DisplayServer.clipboard_set(session.room)
+	copy_button.text = "Код скопирован"
 
 func _config() -> Dictionary:
 	return {"server_url":server_edit.text.strip_edges(),"name":name_edit.text.strip_edges() if not name_edit.text.strip_edges().is_empty() else "Пилот",
@@ -177,8 +224,9 @@ func _render_status(value: String) -> void:
 	status_label.text=str(messages.get(value,value))
 	if value in ["refused","bad-url"] and not session.error_text.is_empty(): status_label.text=session.error_text
 	if value=="waiting" and session.role=="host": status_label.text="Комната открыта. Пригласи пилотов и начни гонку."
-	room_label.text="Комната "+session.room if not session.room.is_empty() else ""
-	room_label.visible = not session.room.is_empty()
+	room_label.text=session.room if not session.room.is_empty() else "Нет подключения"
+	copy_button.visible = not session.room.is_empty()
+	if session.room.is_empty(): copy_button.text = "Копировать код"
 	start_button.disabled=session.role!="host" or not session.connected or session.race==null or session.race.cars.is_empty() or session.race.state not in ["idle","finished"]
 	leave_button.disabled=session.role.is_empty()
 	var locked: bool = not session.role.is_empty() and session.connected
@@ -198,13 +246,15 @@ func _render_roster(value: Dictionary) -> void:
 				break
 		var kind := "ИИ" if entry.get("k","")=="a" else "пилот"
 		roster_list.add_item(str(entry.get("n","Пилот"))+" · "+car_name+" · "+kind)
-	roster_list.visible = roster_list.item_count>0
+	if roster_list.item_count == 0:
+		roster_list.add_item("Участников пока нет",null,false)
+		roster_list.set_item_custom_fg_color(0,UI.MUTED)
 	_render_status(session.status)
 
 func _render_rooms(values: Array) -> void:
 	if not is_instance_valid(rooms_select): return
 	rooms_select.clear()
-	rooms_select.add_item("Комнаты в локальной сети" if values.is_empty() else "Выбери комнату")
+	rooms_select.add_item("Нажми «Обновить список»" if values.is_empty() else "Выбери комнату")
 	rooms_select.set_item_metadata(0,"")
 	for room_data in values:
 		var code := str(room_data.get("code",room_data.get("room","")))

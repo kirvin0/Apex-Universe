@@ -2,13 +2,19 @@ extends RefCounted
 const UI = preload("res://scripts/presentation/ui.gd")
 const Chart = preload("res://scripts/presentation/line_chart.gd")
 const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
+const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd")
+const TrackMap = preload("res://scripts/presentation/track_map.gd")
+const ACCENT := RaceInstruments.ACCENT
+const SURFACE := Color("1c232b")
+const COLUMN_WIDTHS := [78,469,212,201]
 
 static func build(view,rows: Array) -> void:
 	var app = view.app
 	for child in view.overlay.get_children():
+		view.overlay.remove_child(child)
 		child.queue_free()
 	var background := ColorRect.new()
-	background.color = Color("101416f7")
+	background.color = Color("11171dfc")
 	UI.place(background,view.overlay,Rect2(0,0,1920,1080))
 	if not view.session_kind.is_empty():
 		_practice(view,rows)
@@ -23,51 +29,70 @@ static func build(view,rows: Array) -> void:
 	var reward: Dictionary = receipt.get("reward",{})
 	if app.weekend:
 		app.weekend.cancel()
-	UI.rule(view.overlay,Rect2(72,61,116,6),UI.GOLD)
-	UI.place(UI.label("ФИНИШ",20,UI.GOLD),view.overlay,Rect2(72,83,600,40))
-	UI.place(UI.label("Победа" if view.sim.player.position==1 else "Заезд завершён",68),view.overlay,Rect2(67,129,1320,94))
-	UI.place(UI.label(view.source_track.name+" · "+view.source_car.name,25,UI.MUTED),view.overlay,Rect2(72,229,1300,42))
-	UI.place(UI.label("ИТОГОВАЯ ПОЗИЦИЯ",17,UI.MUTED),view.overlay,Rect2(1460,78,380,30))
-	UI.place(UI.label("P%02d" % view.sim.player.position,78,UI.GOLD),view.overlay,Rect2(1454,108,380,116))
-	UI.rule(view.overlay,Rect2(72,292,1776,1))
-	var table := UI.column(view.overlay,4)
-	table.position = Vector2(72,336)
-	_result_row(table,["Поз.","Пилот","Время","Лучший круг"],false,true)
+	_title(view,"ФИНИШ","Победа" if view.sim.player.position == 1 and not spectator else "Заезд завершён")
+	var route := TrackMap.new()
+	UI.place(route,view.overlay,Rect2(875,57,249,168))
+	route.configure(view.source_track,[])
+	_metrics(view.overlay,[
+		["ПОЗИЦИЯ","%02d / %02d" % [view.sim.player.position,view.sim.cars.size()]],
+		["МАКС. СКОРОСТЬ","%.0f км/ч" % result.topSpeedKmh if not spectator else "—"],
+		["ДИСТАНЦИЯ","%.2f км" % result.distanceKm if not spectator else "—"],
+	])
+	UI.place(UI.label("Классификация",32),view.overlay,Rect2(72,287,1050,50))
+	var drag: bool = view.sim.settings.mode == "drag"
+	var heading := UI.column(view.overlay,0)
+	heading.position = Vector2(72,345)
+	_result_row(heading,["Поз.","Пилот","Время","На финише" if drag else "Лучший круг"],false,true)
+	var scroller := ScrollContainer.new()
+	scroller.name = "Classification"
+	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.place(scroller,view.overlay,Rect2(72,393,1052,492))
+	var table := UI.column(scroller,0)
 	var classified := rows.duplicate()
 	classified.sort_custom(func(a,b): return a.position < b.position)
 	for row in classified:
-		_result_row(table,["%02d" % row.position,row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),UI.format_time(row.get("best_lap",0))],row.get("is_player",false))
+		var final_column := UI.format_time(row.get("best_lap",0))
+		if drag:
+			var speed := float(row.get("dragTrapSpeedKmh",0.0))
+			final_column = "%.0f км/ч" % speed if speed > 0.0 else "—"
+		_result_row(table,["%02d" % row.position,row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),final_column],row.get("is_player",false))
 	var panel := PanelContainer.new()
-	UI.place(panel,view.overlay,Rect2(1208,336,640,0))
-	var card := UI.box(Color("202628"),UI.LINE,3)
+	UI.place(UI.label("Наблюдение" if spectator else "Прогресс пилота",32),view.overlay,Rect2(1174,287,674,50))
+	UI.place(panel,view.overlay,Rect2(1174,345,674,0))
+	var card := UI.box(SURFACE,UI.LINE,10)
 	card.content_margin_left = 30
 	card.content_margin_right = 30
 	card.content_margin_top = 22
 	card.content_margin_bottom = 22
 	panel.add_theme_stylebox_override("panel",card)
-	var column := UI.column(panel,14)
-	column.add_child(UI.label("Наблюдение за гонкой" if spectator else "Твой прогресс",33))
-	var credit_label := UI.label("+0 CR",50,UI.GOLD)
-	column.add_child(credit_label)
-	var xp_label := UI.label("+0 XP",30)
-	column.add_child(xp_label)
+	var column := UI.column(panel,19)
+	if spectator:
+		column.add_child(UI.label("Итоги гонки доступны всем участникам комнаты.",22,UI.MUTED))
+		_actions(view)
+		return
+	var reward_row := UI.row(column,28)
+	var credit_label := UI.label("+0 CR",42,ACCENT)
+	reward_row.add_child(credit_label)
+	var xp_label := UI.label("+0 XP",29)
+	reward_row.add_child(xp_label)
 	var level_label := UI.label("Уровень %d" % app.career.level(app.profile.data.xp),25,UI.MUTED)
 	column.add_child(level_label)
 	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(560,15)
+	bar.custom_minimum_size.y = 10
 	bar.max_value = 1
 	bar.show_percentage = false
+	bar.add_theme_stylebox_override("fill",UI.rail(ACCENT))
 	column.add_child(bar)
 	var feedback: Dictionary = reward.get("leagueFeedback",{})
 	var rating := int(feedback.get("ratingAdded",0))
-	column.add_child(UI.label("Рейтинг лиги: +%d" % rating,26,UI.GOLD if rating>0 else UI.MUTED))
+	column.add_child(UI.label("Рейтинг лиги +%d" % rating,22,ACCENT if rating>0 else UI.MUTED))
 	if rating==0 and not view.event.is_empty():
 		var explanation := UI.label("Рейтинг растёт при улучшении лучшего результата события.",20,UI.MUTED)
 		explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(explanation)
 	if not receipt.get("ok",false):
 		var reasons := {"already-recorded":"Награда за этот заезд уже сохранена.","save-failed":"Не удалось сохранить прогресс. Освободи место на диске и повтори сохранение.","missing-session-id":"Не удалось определить заезд.","invalid-result":"Результат заезда не прошёл проверку.","invalid-session-id":"Не удалось определить заезд.","engineering-session":"Инженерные сессии проходят без денежных наград."}
-		var failure := UI.label(reasons.get(receipt.get("reason",""),"Не удалось сохранить награду"),20,UI.GOLD)
+		var failure := UI.label(reasons.get(receipt.get("reason",""),"Не удалось сохранить награду"),20,ACCENT)
 		failure.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(failure)
 		if receipt.get("reason")=="save-failed":
@@ -87,22 +112,44 @@ static func build(view,rows: Array) -> void:
 
 static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:
 	var band := PanelContainer.new()
-	var row_style := UI.box(Color("38352d") if player else Color("202527") if heading else Color.TRANSPARENT,Color.TRANSPARENT,0,0)
+	var background := Color("3b352a") if player else SURFACE if heading else Color.TRANSPARENT
+	var row_style := UI.box(background,ACCENT if player else Color.TRANSPARENT,4,0)
+	row_style.border_width_left = 3 if player else 0
 	row_style.content_margin_left = 15
 	row_style.content_margin_right = 15
-	row_style.content_margin_top = 3
-	row_style.content_margin_bottom = 3
+	row_style.content_margin_top = 4
+	row_style.content_margin_bottom = 4
 	band.add_theme_stylebox_override("panel",row_style)
 	table.add_child(band)
 	var row := UI.row(band,14)
 	for index in values.size():
-		var cell := UI.label(str(values[index]),18 if heading else 25,UI.MUTED if heading else UI.GOLD if player else UI.WHITE)
-		cell.custom_minimum_size = Vector2([70,420,210,220][index],35)
+		var cell := UI.label(str(values[index]),17 if heading else 21,UI.MUTED if heading else ACCENT if player else UI.WHITE)
+		cell.custom_minimum_size = Vector2(COLUMN_WIDTHS[index],38)
+		cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		row.add_child(cell)
 	var line := ColorRect.new()
 	line.color = UI.LINE
 	line.custom_minimum_size.y = 1
 	table.add_child(line)
+
+static func _title(view,eyebrow: String,heading: String) -> void:
+	UI.rule(view.overlay,Rect2(72,57,42,3),ACCENT)
+	UI.place(UI.label(eyebrow,16,ACCENT),view.overlay,Rect2(72,69,790,29))
+	UI.place(UI.label(heading,61),view.overlay,Rect2(68,107,800,75))
+	UI.place(UI.label(view.source_track.name+" · "+view.source_car.name,22,UI.MUTED),view.overlay,Rect2(72,189,790,34))
+	UI.rule(view.overlay,Rect2(72,256,1776,1))
+
+static func _metrics(parent: Control,values: Array) -> void:
+	var surface := Panel.new()
+	surface.add_theme_stylebox_override("panel",UI.box(SURFACE,UI.LINE,10))
+	UI.place(surface,parent,Rect2(1174,57,674,168))
+	var width := surface.size.x/values.size()
+	for index in values.size():
+		var left := index*width+18
+		if index > 0:
+			UI.rule(surface,Rect2(left-18,25,1,118))
+		UI.place(UI.label(values[index][0],14,UI.MUTED),surface,Rect2(left,42,width-36,28))
+		UI.place(UI.label(values[index][1],32,ACCENT if index==0 else UI.WHITE),surface,Rect2(left,81,width-31,48))
 
 static func _actions(view) -> void:
 	var actions := UI.row(view.overlay,20)
@@ -141,32 +188,37 @@ static func _practice(view,rows: Array) -> void:
 	Telemetry.save_history(history,app.practice_history_path)
 	if view.session_kind=="qualifying" and app.weekend:
 		app.weekend.accept_qualification(rows)
-	UI.rule(view.overlay,Rect2(70,46,116,6),UI.GOLD)
-	UI.place(UI.label("КВАЛИФИКАЦИЯ" if view.session_kind=="qualifying" else "ИНЖЕНЕРНАЯ ПРАКТИКА",25,UI.MUTED),view.overlay,Rect2(70,65,1500,50))
-	UI.place(UI.label("Сессия завершена",65),view.overlay,Rect2(65,135,1600,95))
-	UI.place(UI.label("%s · %.1f с · %.0f км/ч · лучший круг %s" % [view.source_car.name,run.time,run.top,UI.format_time(run.bestLap)],26,UI.MUTED),view.overlay,Rect2(70,250,1750,55))
+	_title(view,"КВАЛИФИКАЦИЯ" if view.session_kind=="qualifying" else "ИНЖЕНЕРНАЯ ПРАКТИКА","Сессия завершена")
+	_metrics(view.overlay,[
+		["ЛУЧШИЙ КРУГ",UI.format_time(run.bestLap)],
+		["МАКС. СКОРОСТЬ","%.0f км/ч" % run.top],
+		["ДЛИТЕЛЬНОСТЬ","%.1f с" % run.time],
+	])
 	var factory: Dictionary = Telemetry.replay_factory(view.source_car,run)
 	var comparison: Dictionary = Telemetry.comparison_window(run,previous)
-	UI.rule(view.overlay,Rect2(70,318,1780,1))
-	UI.place(UI.label("Скорость",27),view.overlay,Rect2(70,329,860,40))
-	UI.place(UI.label("Температура охлаждения",27),view.overlay,Rect2(990,329,860,40))
-	var speed_chart := Chart.new()
-	UI.place(speed_chart,view.overlay,Rect2(70,370,860,420))
-	var speed_lines := [{"name":"Этот заезд","color":UI.GOLD,"values":_points(run,"speed")}]
+	var speed_lines := [{"name":"Этот заезд","color":ACCENT,"values":_points(run,"speed")}]
 	if comparison.get("available",false):
 		speed_lines.append({"name":"Предыдущая настройка","color":Color("8aabc4"),"values":_points(previous,"speed")})
-	speed_chart.set_series(speed_lines,"км/ч")
-	var heat_chart := Chart.new()
-	UI.place(heat_chart,view.overlay,Rect2(990,370,860,420))
-	var heat_lines := [{"name":"Эта настройка","color":UI.GOLD,"values":_points(run,"coolant")}]
+	_chart(view.overlay,Rect2(72,296,874,498),"Скорость",speed_lines,"км/ч")
+	var heat_lines := [{"name":"Эта настройка","color":ACCENT,"values":_points(run,"coolant")}]
 	if factory.get("available",false):
 		heat_lines.append({"name":"Заводская комплектация","color":Color("8aabc4"),"values":_points(factory,"coolant")})
-	heat_chart.set_series(heat_lines,"°C")
+	_chart(view.overlay,Rect2(974,296,874,498),"Температура охлаждения",heat_lines,"°C")
 	var note := "Заводской график: тепловой расчёт по записанной нагрузке."
 	if not factory.get("available",false):
 		note = str(factory.get("reason","Недостаточно данных для заводского сравнения"))
 	UI.place(UI.label(note,21,UI.MUTED),view.overlay,Rect2(70,825,1750,50))
 	_actions(view)
+
+static func _chart(parent: Control,rect: Rect2,title: String,lines: Array,unit: String) -> void:
+	var surface := Panel.new()
+	surface.add_theme_stylebox_override("panel",UI.box(SURFACE,UI.LINE,10))
+	UI.place(surface,parent,rect)
+	UI.place(UI.label(title,29),surface,Rect2(24,20,rect.size.x-48,48))
+	UI.rule(surface,Rect2(24,80,rect.size.x-48,1))
+	var chart := Chart.new()
+	UI.place(chart,surface,Rect2(24,108,rect.size.x-48,rect.size.y-127))
+	chart.set_series(lines,unit)
 
 static func _points(run: Dictionary,key: String) -> Array:
 	var points: Array = []

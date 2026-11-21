@@ -1,10 +1,10 @@
 extends RefCounted
 
-const WHITE = Color("f7f5ed")
-const MUTED = Color("b4bdc7")
-const GOLD = Color("f0cca0")
-const PANEL = Color("191e25")
-const LINE = Color("414953")
+const WHITE = Color("f1f3f6")
+const MUTED = Color("abb7c6")
+const GOLD = Color("f2d4a5")
+const PANEL = Color("1b222b")
+const LINE = Color("3d4855")
 static var font_cache: Dictionary = {}
 
 class LockIcon extends Control:
@@ -37,12 +37,21 @@ static func theme() -> Theme:
 		result.set_stylebox("hover",kind,hover)
 		result.set_stylebox("pressed",kind,selected_box())
 		result.set_stylebox("focus",kind,focus)
-		result.set_stylebox("disabled",kind,box(Color("242622"),Color("373a35"),4))
-		result.set_color("font_disabled_color",kind,Color("91958d"))
+		result.set_stylebox("disabled",kind,box(Color("1d232a"),Color("303942"),3))
+		result.set_color("font_disabled_color",kind,Color("8793a2"))
+		result.set_color("font_focus_color",kind,WHITE)
 		result.set_color("font_hover_color",kind,WHITE)
 		result.set_color("font_pressed_color",kind,GOLD)
 	for kind in ["PanelContainer","Panel","PopupPanel","PopupMenu","TabContainer","ItemList"]:
 		result.set_stylebox("panel",kind,surface)
+	var field := box(Color("111820"),LINE,3)
+	result.set_stylebox("normal","LineEdit",field)
+	result.set_stylebox("read_only","LineEdit",box(Color("212832"),LINE,3))
+	result.set_color("font_placeholder_color","LineEdit",MUTED)
+	var separator := StyleBoxLine.new()
+	separator.color = LINE
+	separator.thickness = 1
+	result.set_stylebox("separator","HSeparator",separator)
 	for kind in ["TabContainer","TabBar"]:
 		result.set_stylebox("tab_selected",kind,selected_box())
 		result.set_stylebox("tab_unselected",kind,surface)
@@ -60,7 +69,7 @@ static func theme() -> Theme:
 	result.set_stylebox("hover","PopupMenu",hover)
 	result.set_stylebox("background","ProgressBar",rail(Color("343933")))
 	result.set_stylebox("fill","ProgressBar",rail(GOLD))
-	result.set_stylebox("slider","HSlider",rail(Color("484c45")))
+	result.set_stylebox("slider","HSlider",rail(Color("3d4957")))
 	result.set_stylebox("grabber_area","HSlider",rail(GOLD))
 	result.set_stylebox("grabber_area_highlight","HSlider",rail(GOLD.lightened(0.16)))
 	return result
@@ -76,7 +85,7 @@ static func rail(color: Color) -> StyleBoxFlat:
 	return style
 
 static func selected_box() -> StyleBoxFlat:
-	var style := box(Color("39362f"),Color("595246"),4)
+	var style := box(Color("38342e"),Color("595246"),3)
 	style.border_color = GOLD
 	style.set_border_width_all(0)
 	style.border_width_bottom = 3
@@ -112,7 +121,7 @@ static func label(text: String, font_size: int = 22, color: Color = WHITE) -> La
 static func button(text: String, callback: Callable, primary: bool = false) -> Button:
 	var item := Button.new()
 	item.text = text
-	item.add_theme_font_override("font",font(650))
+	item.add_theme_font_override("font",font(620))
 	item.custom_minimum_size.y = 44
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if primary:

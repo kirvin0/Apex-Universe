@@ -1,92 +1,133 @@
 extends RefCounted
+
 const UI = preload("res://scripts/presentation/ui.gd")
 
-const CATEGORIES = [["Управление","controls"],["Графика","graphics"],["Звук","audio"],["Интерфейс","hud"]]
+const CATEGORIES = [
+	["Управление", "controls", "Коробка, обзор и сенсорный ввод"],
+	["Графика", "graphics", "Качество и частота кадров"],
+	["Звук", "audio", "Микшер и воспроизведение"],
+	["Интерфейс", "hud", "Что видно во время гонки"],
+]
 
 static func build(app,parent: Control,category: String = "controls") -> void:
-	UI.place(UI.label("ПАРАМЕТРЫ ИГРЫ",19,UI.GOLD),parent,Rect2(70,122,780,28))
-	UI.place(UI.label("Настройки",60),parent,Rect2(68,151,950,78))
-	UI.rule(parent,Rect2(70,247,1780,1))
+	UI.place(UI.label("Настройки",64),parent,Rect2(70,125,850,88))
+	var save_status := UI.label("Изменения сохраняются автоматически",20,UI.MUTED)
+	save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.place(save_status,parent,Rect2(1190,154,660,55))
+	UI.rule(parent,Rect2(70,238,1780,1))
+
+	var sidebar := VBoxContainer.new()
+	sidebar.add_theme_constant_override("separation",9)
+	UI.place(sidebar,parent,Rect2(70,270,317,560))
 	var title := ""
-	for index in CATEGORIES.size():
-		var entry: Array = CATEGORIES[index]
-		var choice := UI.button(entry[0],_change_category.bind(app,parent,entry[1]))
-		var active: bool = entry[1]==category
+	for entry in CATEGORIES:
+		var active: bool = entry[1] == category
+		var choice := UI.button(entry[0],_change_category.bind(app,parent,entry[1]),active)
+		choice.name = "SettingsTab_"+entry[1]
 		choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		choice.add_theme_stylebox_override("normal",UI.box(Color("292c27") if active else Color.TRANSPARENT))
-		choice.add_theme_color_override("font_color",UI.WHITE if active else UI.MUTED)
-		UI.place(choice,parent,Rect2(70,278+index*67,318,59))
+		choice.custom_minimum_size.y = 52
+		sidebar.add_child(choice)
+		var inset := MarginContainer.new()
+		inset.add_theme_constant_override("margin_left",18)
+		inset.add_theme_constant_override("margin_bottom",9)
+		sidebar.add_child(inset)
+		inset.add_child(UI.label(entry[2],16,UI.MUTED))
 		if active:
 			title = entry[0]
-			UI.rule(parent,Rect2(70,278+index*67,3,59),UI.GOLD)
-	UI.rule(parent,Rect2(70,622,318,1))
-	var transfer := UI.button("Импорт / экспорт сохранения",app._save_transfer)
-	transfer.add_theme_font_size_override("font_size",18)
-	UI.place(transfer,parent,Rect2(70,641,318,54))
-	UI.rule(parent,Rect2(417,276,1,736))
-	UI.place(UI.label(title,43),parent,Rect2(461,272,1100,62))
+	var transfer := UI.button("Сохранение и перенос  →",app._save_transfer)
+	transfer.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	transfer.custom_minimum_size.y = 52
+	sidebar.add_child(transfer)
+
+	UI.rule(parent,Rect2(413,270,1,732))
+	UI.place(UI.label(title,43),parent,Rect2(455,261,1100,66))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	UI.place(scroll,parent,Rect2(463,361,1387,651))
-	var fields := UI.column(scroll,12)
+	scroll.follow_focus = true
+	UI.place(scroll,parent,Rect2(455,343,1395,659))
+	var fields := UI.column(scroll,18)
 	fields.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if category == "audio":
-		var split := UI.row(fields,36)
-		var mix := UI.column(split,10)
-		mix.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var split := UI.row(fields,20)
+		var mix := _group(split,"Микшер")
 		mix.set_meta("mixer",true)
-		mix.add_child(UI.label("Микшер",25))
 		_audio_levels(app,mix)
-		var output := UI.column(split,16)
-		output.custom_minimum_size.x = 480
+		var output := _group(split,"Воспроизведение")
+		output.custom_minimum_size.x = 475
 		output.set_meta("stacked",true)
-		output.add_child(UI.label("Воспроизведение",25))
 		_audio_output(app,output)
 	else:
 		_category_controls(app,fields,category)
+
 static func _change_category(app,parent: Control,category: String) -> void:
 	for child in parent.get_children():
 		parent.remove_child(child)
 		child.queue_free()
 	build(app,parent,category)
+	var selected := parent.find_child("SettingsTab_"+category,true,false) as Control
+	if selected:
+		selected.grab_focus()
 
 static func build_controls(app,parent: Node,width: float = 820) -> void:
 	var tabs := TabContainer.new()
-	tabs.custom_minimum_size = Vector2(width,565 if width>900 else 490)
+	tabs.custom_minimum_size = Vector2(width,565 if width > 900 else 490)
 	parent.add_child(tabs)
 	for category in CATEGORIES:
 		var scroll := ScrollContainer.new()
 		scroll.name = category[0]
 		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.follow_focus = true
 		tabs.add_child(scroll)
-		var column := UI.column(scroll,22)
-		column.custom_minimum_size.x = width-54
+		var column := UI.column(scroll,16)
+		column.custom_minimum_size.x = width-52
 		_category_controls(app,column,category[1])
-	parent.add_child(UI.button("Импорт / экспорт сохранения",app._save_transfer))
+	parent.add_child(UI.button("Сохранение и перенос",app._save_transfer))
+
+static func _group(parent: Node,title: String) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var style := UI.box(UI.PANEL,UI.LINE,8)
+	style.content_margin_left = 25
+	style.content_margin_right = 25
+	style.content_margin_top = 19
+	style.content_margin_bottom = 20
+	panel.add_theme_stylebox_override("panel",style)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+	var fields := UI.column(panel,9)
+	fields.add_child(UI.label(title,27,UI.GOLD))
+	return fields
 
 static func _category_controls(app,column: VBoxContainer,category: String) -> void:
 	match category:
 		"controls":
-			_select(app,column,"Коробка передач","transmission",[["auto","Автомат"],["manual","Механика"]])
-			_select(app,column,"Камера","camera",[["chase","Сзади"],["cockpit","Салон"],["hood","Капот"],["tv","ТВ-камера"]])
-			_toggle(app,column,"Показывать сенсорное управление","touch")
-			_select(app,column,"Сенсорный руль","touch_style",[["buttons","Кнопки"],["wheel","Руль"]])
-			column.add_child(UI.button("Справочник управления",app._controls))
+			var driving := _group(column,"Вождение")
+			_select(app,driving,"Коробка передач","transmission",[["auto","Автомат"],["manual","Механика"]])
+			_select(app,driving,"Камера","camera",[["chase","Сзади"],["cockpit","Салон"],["hood","Капот"],["tv","ТВ-камера"]])
+			var touch := _group(column,"Сенсорный экран")
+			_toggle(app,touch,"Показывать сенсорное управление","touch")
+			_select(app,touch,"Сенсорный руль","touch_style",[["buttons","Кнопки"],["wheel","Руль"]])
+			var help := UI.button("Справочник управления  →",app._controls)
+			help.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			column.add_child(help)
 		"graphics":
-			_select(app,column,"Качество графики","quality",[["low","Низкое"],["medium","Среднее"],["high","Высокое"],["cinematic","Кинематографическое"]])
-			_select(app,column,"Частота кадров","fps",[[30,"30 FPS"],[60,"60 FPS"],[0,"По частоте монитора"]])
-			_toggle(app,column,"Автоматически снижать нагрузку при падении FPS","adaptive")
-			_select(app,column,"Режим окна","window_mode",[["window","Оконный"],["fullscreen","Полный экран"]])
-			_toggle(app,column,"Вертикальная синхронизация","vsync")
+			var performance := _group(column,"Производительность")
+			_select(app,performance,"Качество графики","quality",[["low","Низкое"],["medium","Среднее"],["high","Высокое"],["cinematic","Кинематографическое"]])
+			_select(app,performance,"Частота кадров","fps",[[30,"30 FPS"],[60,"60 FPS"],[0,"По частоте монитора"]])
+			_toggle(app,performance,"Автоматически снижать нагрузку при падении FPS","adaptive")
+			var display := _group(column,"Экран")
+			_select(app,display,"Режим окна","window_mode",[["window","Оконный"],["fullscreen","Полный экран"]])
+			_toggle(app,display,"Вертикальная синхронизация","vsync")
 		"audio":
-			_audio_levels(app,column)
-			_audio_output(app,column)
+			_audio_levels(app,_group(column,"Микшер"))
+			_audio_output(app,_group(column,"Воспроизведение"))
 		"hud":
-			_select(app,column,"Информация в гонке","hud",[["full","Полная"],["compact","Компактная"],["minimal","Минимальная"]])
-			_slider(app,column,"Размер интерфейса гонки","hud_scale",0.8,1.3,0.05)
-			_toggle(app,column,"Карта трассы","map")
-			_toggle(app,column,"Гоночные уведомления","notices")
-			_toggle(app,column,"Уменьшить движение интерфейса","reduced_motion")
+			var display := _group(column,"Во время гонки")
+			_select(app,display,"Информация в гонке","hud",[["full","Полная"],["compact","Компактная"],["minimal","Минимальная"]])
+			_slider(app,display,"Размер интерфейса гонки","hud_scale",0.8,1.3,0.05)
+			_toggle(app,display,"Карта трассы","map")
+			_toggle(app,display,"Гоночные уведомления","notices")
+			var motion := _group(column,"Движение")
+			_toggle(app,motion,"Уменьшить движение интерфейса","reduced_motion")
 
 static func _audio_levels(app,column: VBoxContainer) -> void:
 	_slider(app,column,"Общая громкость","master",0,1,0.01)
@@ -105,13 +146,10 @@ static func _field(parent: Node,title: String) -> BoxContainer:
 	divider.custom_minimum_size.y = 1
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(divider)
-	var row: BoxContainer
-	if parent.has_meta("stacked"):
-		row = UI.column(parent,5)
-	else:
-		row = UI.row(parent,20)
-	var label := UI.label(title,21,UI.WHITE)
-	label.custom_minimum_size = Vector2(176 if parent.has_meta("mixer") or parent.has_meta("stacked") else 305,32)
+	var stacked := parent.has_meta("stacked")
+	var row: BoxContainer = UI.column(parent,5) if stacked else UI.row(parent,16)
+	var label := UI.label(title,20,UI.WHITE)
+	label.custom_minimum_size = Vector2(176 if parent.has_meta("mixer") or stacked else 250,34)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)
@@ -120,7 +158,9 @@ static func _field(parent: Node,title: String) -> BoxContainer:
 static func _select(app,parent: Node,title: String,key: String,values: Array) -> void:
 	var row := _field(parent,title)
 	var selector := OptionButton.new()
-	selector.custom_minimum_size = Vector2(340,48)
+	selector.name = "Setting_"+key
+	selector.accessibility_name = title
+	selector.custom_minimum_size = Vector2(320,47)
 	for index in values.size():
 		selector.add_item(values[index][1])
 		selector.set_item_metadata(index,values[index][0])
@@ -132,25 +172,30 @@ static func _select(app,parent: Node,title: String,key: String,values: Array) ->
 static func _slider(app,parent: Node,title: String,key: String,minimum: float,maximum: float,step: float) -> void:
 	var row := _field(parent,title)
 	var slider := HSlider.new()
+	slider.name = "Setting_"+key
+	slider.accessibility_name = title
 	slider.min_value = minimum
 	slider.max_value = maximum
 	slider.step = step
 	slider.value = float(app.settings.get(key,1.0))
-	slider.custom_minimum_size = Vector2(280,38)
+	slider.custom_minimum_size = Vector2(252,47)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(slider)
-	var value := UI.label("%d%%" % roundi(slider.value*100),20)
-	value.custom_minimum_size.x = 60
+	var value := UI.label("%d%%" % roundi(slider.value*100),20,UI.GOLD)
+	value.custom_minimum_size.x = 58
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
-	slider.value_changed.connect(func(amount: float):value.text="%d%%" % roundi(amount*100);app.set_setting(key,amount))
+	slider.value_changed.connect(func(amount: float):
+		value.text = "%d%%" % roundi(amount*100)
+		app.set_setting(key,amount))
 
 static func _toggle(app,parent: Node,title: String,key: String) -> void:
 	var row := _field(parent,title)
 	var toggle := CheckButton.new()
+	toggle.name = "Setting_"+key
 	toggle.tooltip_text = title
 	toggle.accessibility_name = title
 	toggle.button_pressed = bool(app.settings.get(key,false))
-	toggle.custom_minimum_size.y = 46
+	toggle.custom_minimum_size.y = 47
 	toggle.toggled.connect(func(value: bool):app.set_setting(key,value))
 	row.add_child(toggle)

@@ -6,48 +6,81 @@ const Profile = preload("res://scripts/domain/native_profile.gd")
 const Accounts = preload("res://scripts/domain/native_accounts.gd")
 
 static func build(app) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1000,568)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation",16)
-	var active_panel := PanelContainer.new()
-	active_panel.add_theme_stylebox_override("panel",UI.box(Color("272c2d"),UI.LINE,3))
-	content.add_child(active_panel)
-	var active_row := UI.row(active_panel,20)
-	active_row.add_child(UI.label("СЕЙЧАС ЗА РУЛЁМ",15,UI.MUTED))
-	active_row.add_child(UI.label(app.accounts.display_name(),29,UI.GOLD))
-	content.add_child(UI.label("Профили хранятся на этом устройстве. Для переноса сохрани копию.",21,UI.MUTED))
-	var selection := UI.row(content,14)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(content)
+	content.add_theme_constant_override("separation",18)
+
+	var active := _section(content,true)
+	active.add_child(UI.label("АКТИВНЫЙ ПИЛОТ",16,UI.GOLD))
+	var active_name := UI.label(app.accounts.display_name(),41)
+	active_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	active.add_child(active_name)
+	active.add_child(UI.label("Карьера и настройки хранятся на этом устройстве.",19,UI.MUTED))
+
+	var options := UI.row(content,18)
+	var selection := _section(options)
+	selection.add_child(UI.label("Сменить пилота",29))
 	var players := OptionButton.new()
-	players.custom_minimum_size = Vector2(320,52)
+	players.custom_minimum_size.y = 50
+	players.fit_to_longest_item = false
+	players.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	players.accessibility_name = "Выбрать локальный профиль"
 	players.add_item("Гость")
 	players.set_item_metadata(0,"")
 	for id in app.accounts.state.players:
 		players.add_item(app.accounts.state.players[id])
 		players.set_item_metadata(players.item_count-1,id)
-		if id == app.accounts.state.active: players.select(players.item_count-1)
+		if id == app.accounts.state.active:
+			players.select(players.item_count-1)
 	selection.add_child(players)
-	selection.add_child(UI.button("Продолжить",func(): _select(app,players.get_selected_metadata()),true))
-	content.add_child(HSeparator.new())
-	content.add_child(UI.label("Новый пилот",25))
-	var creation := UI.row(content,14)
+	selection.add_child(UI.button("Продолжить с профилем",func(): _select(app,players.get_selected_metadata()),true))
+
+	var creation := _section(options)
+	creation.add_child(UI.label("Новый пилот",29))
 	var nickname := LineEdit.new()
 	nickname.name = "PilotName"
-	nickname.custom_minimum_size = Vector2(320,52)
+	nickname.custom_minimum_size.y = 50
 	nickname.max_length = 28
 	nickname.placeholder_text = "Имя пилота"
+	nickname.accessibility_name = "Имя нового пилота"
 	creation.add_child(nickname)
 	var carry_guest := CheckBox.new()
-	carry_guest.text = "Продолжить гостевую карьеру"
+	carry_guest.text = "Перенести гостевую карьеру"
 	carry_guest.visible = app.accounts.state.active.is_empty()
 	carry_guest.button_pressed = carry_guest.visible
-	creation.add_child(UI.button("Создать профиль",func(): _create(app,nickname.text,carry_guest.button_pressed)))
-	nickname.text_submitted.connect(func(_value): _create(app,nickname.text,carry_guest.button_pressed))
-	content.add_child(carry_guest)
-	content.add_child(HSeparator.new())
-	var backup := UI.row(content,14)
+	creation.add_child(carry_guest)
+	var create := UI.button("Создать профиль",func(): _create(app,nickname.text,carry_guest.button_pressed))
+	create.disabled = true
+	nickname.text_changed.connect(func(value: String): create.disabled = value.strip_edges().is_empty())
+	nickname.text_submitted.connect(func(_value):
+		if not create.disabled:
+			_create(app,nickname.text,carry_guest.button_pressed))
+	creation.add_child(create)
+
+	var backup := _section(content)
+	backup.add_child(UI.label("Резервная копия профиля",26))
+	var actions := UI.row(backup,12)
 	if not app.accounts.state.active.is_empty():
-		backup.add_child(UI.button("Сохранить копию",func(): Transfer._choose_export(app)))
-	backup.add_child(UI.button("Восстановить профиль",func(): _restore_dialog(app)))
-	app.dialog("Профили пилотов",content)
+		actions.add_child(UI.button("Сохранить копию",func(): Transfer._choose_export(app)))
+	actions.add_child(UI.button("Восстановить профиль",func(): _restore_dialog(app)))
+	app.dialog("Профили пилотов",scroll)
+
+static func _section(parent: Node,emphasis: bool = false) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var style := UI.box(Color("292b2d") if emphasis else UI.PANEL,UI.LINE,8)
+	style.content_margin_left = 23
+	style.content_margin_right = 23
+	style.content_margin_top = 16
+	style.content_margin_bottom = 17
+	panel.add_theme_stylebox_override("panel",style)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+	return UI.column(panel,10)
 
 static func _select(app, id: String) -> void:
 	if id == app.accounts.state.active:
