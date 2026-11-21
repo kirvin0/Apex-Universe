@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import * as THREE from '../../games/apex-grand-prix/vendor/three.module.js';
+import { veloceHardpoints } from '../../games/apex-grand-prix/src/models/veloce-running-gear.js';
 
 const pendingImages = new Set();
 const imageFailures = [];
@@ -69,12 +70,25 @@ export function nameCarNodes(root) {
   if (d.cockpit) d.cockpit.name = 'Cockpit';
   if (d.greenhouse) d.greenhouse.name = 'Glass';
   if (d.cockpit?.userData.steering) { d.cockpit.userData.steering.name = 'cockpit_steering'; d.cockpit.userData.steering.userData.native_role = 'cockpit_steering'; }
+  if (d.spec?.id === 'veloce' && d.driverBody) d.driverBody.userData.native_role = 'driver_figure';
   for (const wheel of d.wheels || []) {
     const side = (wheel.userData.hx ?? wheel.position.x) > 0 ? 'l' : 'r';
     const axle = (wheel.userData.front ?? wheel.position.z > 0) ? 'f' : 'r';
     wheel.name = `wheel_${axle}${side}`;
     wheel.userData.native_role = 'wheel_steer';
     if (wheel.userData.spin) { wheel.userData.spin.name = `wheel_spin_${axle}${side}`; wheel.userData.spin.userData.native_role = 'wheel_spin'; }
+  }
+  if (d.spec?.id === 'veloce') {
+    const {body, phys} = d.spec;
+    const rearWheel = d.wheels.find(wheel => !wheel.userData.front);
+    root.userData.vehicle_geometry = {
+      schema_version: 1, wheelbase: phys.wb, track: body.track,
+      rear_track: 2 * Math.abs(rearWheel.position.x),
+      wheel_radius: body.wheelR, wheel_width: .225, rear_wheel_width: .244,
+      wheel_center_y: body.wheelR, axles_z: [phys.wb / 2, -phys.wb / 2],
+      steer_limit_deg: phys.steer, suspension_jounce: .065, suspension_rebound: .055,
+      ...veloceHardpoints(d.spec),
+    };
   }
   for (const [role, material] of Object.entries(d.lamps || {})) if (material) material.name = `lamp_${role}`;
   if (d.paint) { d.paint.name = 'exterior_paint'; d.paint.userData.native_role = 'exterior_paint'; }

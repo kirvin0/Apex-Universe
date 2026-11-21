@@ -36,6 +36,7 @@ func run() -> void:
 	var duration := 12.0
 	var warmup := 3.0
 	var track_id := "apex-park"
+	var car_id := "aurora"
 	var msaa_samples := 4
 	var baseline_cache := ""
 	var cache_records: Array=[]
@@ -44,6 +45,7 @@ func run() -> void:
 		if arg.begins_with("--output="): output=arg.trim_prefix("--output=")
 		if arg.begins_with("--seconds="): duration=maxf(3.0,float(arg.trim_prefix("--seconds=")))
 		if arg.begins_with("--track="): track_id=arg.trim_prefix("--track=")
+		if arg.begins_with("--car="): car_id=arg.trim_prefix("--car=")
 		if arg.begins_with("--msaa="): msaa_samples=int(arg.trim_prefix("--msaa="))
 		if arg.begins_with("--baseline-cache="): baseline_cache=arg.trim_prefix("--baseline-cache=")
 	if msaa_samples not in [2,4,8]:
@@ -101,7 +103,11 @@ func run() -> void:
 	root.add_child(viewport)
 	var app := BenchmarkApp.new()
 	app.catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
-	var spec: Dictionary=app.car("aurora")
+	var spec: Dictionary=app.car(car_id)
+	if spec.id != car_id or (car_id != "aurora" and not baseline_cache.is_empty()):
+		push_error("Unknown benchmark car or incompatible baseline cache")
+		quit(2)
+		return
 	var track_data: Dictionary={}
 	for entry in app.catalog.tracks:
 		if entry.id==track_id: track_data=entry
@@ -109,7 +115,7 @@ func run() -> void:
 		push_error("Unknown benchmark track: "+track_id)
 		quit(2)
 		return
-	# Eight actual Aurora assets exercise both detailed player and production race LOD.
+	# Use the selected model for the player and all seven rivals.
 	app.catalog.cars=[spec]
 	app.career=load("res://scripts/domain/native_career.gd").new(app.catalog,app.catalog.default_profile.duplicate(true))
 	viewport.add_child(app)
@@ -215,7 +221,8 @@ func run() -> void:
 	report.max_visual_wheel_travel_m=max_travel
 	report.max_rigid_link_endpoint_residual_m=max_constraint_residual
 	report.unreachable_steering_frames=unreachable_steering_frames
-	report.suspension_model="existing native axle forces; kinematic rigid-arm/common-rack/anti-roll closure; no independent four-corner multibody force solve"
+	report.asset_ids=[car_id+"-player",car_id+"-race"]
+	report.suspension_model="Existing native axle forces and visual suspension rig"
 	report.asset_override_caches=cache_records
 	var rig_batches := 0
 	var rig_sources := 0

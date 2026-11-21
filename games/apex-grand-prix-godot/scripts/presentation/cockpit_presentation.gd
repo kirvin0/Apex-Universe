@@ -31,6 +31,9 @@ var modified_surfaces: Array=[]
 var window_surfaces: Array=[]
 var status_text := ""
 var body_length := 4.115
+var last_paddle_gear := -1
+var paddle_pulse := 0.0
+var active_paddle := ""
 
 static func data(node: Node,key: String,fallback=null):
 	if node.has_meta(key):return node.get_meta(key)
@@ -74,7 +77,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	dashboard=Dashboard.new()
 	dashboard.configure(spec,wide_instruments)
 	dashboard_view.add_child(dashboard)
-	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false,wide_instruments)
+	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false,wide_instruments or bool(data(roles.cluster_screen.node,"flip_vertical",false)))
 	_bind_auxiliary(spec)
 	for role in ["mirror_center","mirror_left","mirror_right"]:
 		if not roles.has(role):continue
@@ -100,7 +103,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		var entry:={"role":role,"viewport":viewport,"camera":camera,"size":size,"clock":0.0,"visible":false,"render_requests":0}
 		mirrors.append(entry)
 		_configure_mirror_target(entry)
-		_bind_texture(roles[role],viewport.get_texture(),true)
+		_bind_texture(roles[role],viewport.get_texture(),true,_mirror_uv_rises(face))
 	_bind_windows()
 	for side in [-1,1]:
 		var light:=SpotLight3D.new()
@@ -186,6 +189,21 @@ func _update_windows() -> void:
 		var point: Vector3=model.global_transform*Vector3(0,entry.belt,0)
 		entry.material.set_shader_parameter("track_offset",displacement)
 		entry.material.set_shader_parameter("cassette_plane",Vector4(up.x,up.y,up.z,-up.dot(point)))
+
+func _mirror_uv_rises(face: MeshInstance3D) -> bool:
+	if face==null or face.mesh==null:return false
+	var arrays: Array=face.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
+	if points.size()<2 or uv.size()!=points.size():return false
+	# The mirror camera uses the face's local +Y as its up direction.
+	# Web canvas and Blender-authored faces have opposite vertical UV origins.
+	var highest:=0
+	var lowest:=0
+	for i in range(1,points.size()):
+		if points[i].y>points[highest].y:highest=i
+		if points[i].y<points[lowest].y:lowest=i
+	return uv[highest].y>uv[lowest].y
 
 func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool,flip_vertical: bool=false) -> void:
 	var face: MeshInstance3D=entry.face
@@ -288,11 +306,22 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	_pose("handbrake",Vector3.RIGHT,-.5 if handbrake else 0.0,dt)
 	var gear:=int(Dashboard.number(vehicle,"gear"))
 	var reverse:=Dashboard.number(vehicle,"forward_speed")<-.3
+	if roles.has("paddle_up") or roles.has("paddle_down"):
+		if last_paddle_gear>=1 and gear>=1 and gear!=last_paddle_gear:
+			active_paddle="paddle_up" if gear>last_paddle_gear else "paddle_down"
+			paddle_pulse=.14
+		last_paddle_gear=gear
+		for paddle in ["paddle_up","paddle_down"]:
+			_pose(paddle,Vector3.RIGHT,-.18 if paddle==active_paddle and paddle_pulse>0.0 else 0.0,dt)
+		paddle_pulse=maxf(0.0,paddle_pulse-dt)
 	if roles.has("shifter"):
 		var entry: Dictionary=roles.shifter
 		var lateral:= -.040 if reverse else (.020 if gear in [1,2] else -.020 if gear in [5,6] else 0.0)
 		var longitudinal:= -.025 if reverse or gear in [2,4,6] else .025 if gear>0 else 0.0
 		var target:=Vector3(longitudinal/.155,0,-lateral/.155)
+		if data(entry.node,"selector_type","")=="dct":
+			# A DCT selector stays in Drive while the clutches change ratios.
+			target=Vector3(-.15 if reverse else .12 if gear>0 else 0.0,0,0)
 		entry.value=lerpf(float(entry.value),1.0,1-exp(-16*dt))
 		var desired: Transform3D=entry.base*Transform3D(Basis.from_euler(target),Vector3.ZERO)
 		entry.node.transform=entry.node.transform.interpolate_with(desired,1-exp(-16*dt))
@@ -310,6 +339,8 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		_pose(role,Vector3(axis[0],axis[1],axis[2]).normalized(),angle,dt)
 	for pair in [["lights_switch",switches.lights],["wipers_switch",switches.wipers!=0],["lamp_switch",switches.lamp]]:
 		_pose(pair[0],Vector3.RIGHT,-.35 if pair[1] else .18,dt)
+	if roles.has("hazard_switch"):
+		_pose("hazard_switch",Vector3.RIGHT,-.18 if switches.hazards else 0.0,dt)
 	_pose("fan_dial",Vector3.BACK,float(switches.fan)*.64,dt)
 	_pose("temperature_dial",Vector3.BACK,(float(switches.temperature)-1)*.8,dt)
 	_pose("distribution_dial",Vector3.BACK,(float(switches.distribution)-1)*.8,dt)

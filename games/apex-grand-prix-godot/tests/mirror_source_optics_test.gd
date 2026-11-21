@@ -99,9 +99,11 @@ func run() -> void:
 		var arrays: Array=face.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 		var mapping_error:=0.0
+		var live:=face.material_override as StandardMaterial3D
 		for index in points.size():
 			var projected: Vector2=entry.camera.unproject_position(face.global_transform*points[index])/Vector2(entry.viewport.size)
-			mapping_error=maxf(mapping_error,projected.distance_to(Vector2(1-uv[index].x,uv[index].y)))
+			var mapped:=uv[index]*Vector2(live.uv1_scale.x,live.uv1_scale.y)+Vector2(live.uv1_offset.x,live.uv1_offset.y)
+			mapping_error=maxf(mapping_error,projected.distance_to(mapped))
 		check(mapping_error<.006,"Actual imported mirror UVs preserve horizontal orientation and upright projection: "+entry.role)
 		print("MIRROR_SOURCE_OPTICS ",entry.role," horizon=",horizon," uv_error=",mapping_error)
 	rig.shutdown()

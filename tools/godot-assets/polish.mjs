@@ -6,8 +6,9 @@ import { createHash } from 'node:crypto';
 import { parseGlb } from './pipeline.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
-const assets = path.resolve(directory, '../../games/apex-grand-prix-godot/assets');
+
 const argument = key => process.argv.slice(2).find(value => value.startsWith(`--${key}=`))?.slice(key.length + 3);
+const assets = path.resolve(argument('destination') || path.resolve(directory, '../../games/apex-grand-prix-godot/assets'));
 const blender = argument('blender') || process.env.BLENDER_BIN || 'blender';
 const selected = argument('id');
 const kind = argument('kind') || 'cars';
@@ -29,7 +30,10 @@ for (const entry of entries) {
   const log = path.join(directory, 'work', `polish-${entry.id}-${entry.section || 'car'}.log`);
   const output = await fs.open(log, 'w');
   const code = await new Promise((resolve, reject) => {
-    const process = spawn(blender, ['--factory-startup', '--background', '--threads', '2', '--python', path.join(directory, 'polish.py'), '--', original, filename], { windowsHide: true, stdio: ['ignore', output.fd, output.fd] });
+    const master = kind === 'cars' && entry.id === 'veloce'
+      ? argument('master') || path.resolve(directory, '../../art/vehicles/veloce/Veloce-GT.blend')
+      : undefined;
+    const process = spawn(blender, ['--factory-startup', '--background', '--threads', '2', '--python-exit-code', '1', '--python', path.join(directory, 'polish.py'), '--', original, filename, ...(master ? ['--master', master] : [])], { windowsHide: true, stdio: ['ignore', output.fd, output.fd] });
     process.on('error', reject); process.on('close', resolve);
   });
   await output.close();
@@ -46,6 +50,11 @@ for (const entry of entries) {
   entry.exported_textures = json.images?.length || 0;
   entry.bytes = glb.length;
   entry.file_sha256 = createHash('sha256').update(glb).digest('hex');
+  if (kind === 'cars' && entry.id === 'veloce') {
+    const master = argument('master') || path.resolve(directory, '../../art/vehicles/veloce/Veloce-GT.blend');
+    entry.art_revision = 2;
+    entry.art_source_sha256 = createHash('sha256').update(await fs.readFile(master)).digest('hex');
+  }
   if (report.race_file) {
     const raceFile = path.join(path.dirname(filename), report.race_file);
     const { json: race } = parseGlb(await fs.readFile(raceFile));

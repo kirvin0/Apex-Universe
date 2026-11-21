@@ -416,6 +416,9 @@ function spokeGeometry(len, rootW, tipW, rootT, tipT) {
 export function mergeMeshes(parent, { recursive = false, exclude = [], target = parent } = {}) {
   parent.updateWorldMatrix(true, true);
   target.updateWorldMatrix(true, true);
+  for (let node = parent; node; node = node.parent) {
+    if (node.userData.preserveEditableParts) return;
+  }
   const parentInverse = target.matrixWorld.clone().invert();
   const batches = new Map();
   const sources = [];

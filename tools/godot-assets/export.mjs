@@ -5,9 +5,10 @@ import { installCanvasDOM, nameCarNodes, prepareForExport, expandInstances, extr
 import { setStaticInstancesEnabled } from '../../games/apex-grand-prix/src/spatialbatches.js';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
-const destination = path.join(repo, 'games/apex-grand-prix-godot/assets');
+
 const args = process.argv.slice(2);
 const option = (key, fallback) => args.find(v => v.startsWith(`--${key}=`))?.split('=')[1] || fallback;
+const destination = path.resolve(option('destination', path.join(repo, 'games/apex-grand-prix-godot/assets')));
 const kind = option('kind', 'all'), selected = option('id', 'all');
 // Source procedural noise/crowds use Math.random in a few places. Pin that stream
 // before module initialization so a full run always produces the same scene.
@@ -41,7 +42,7 @@ function record(type, entry) {
   return fs.writeFile(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
 }
 if (kind === 'all' || kind === 'cars') for (const spec of CAR_SPECS.filter(s => selected === 'all' || selected === s.id)) {
-  const root = buildCarModel(spec, 1, { detail: 'full' });
+  const root = buildCarModel(spec, 1, { detail: 'full', authoring: spec.id === 'veloce' });
   nameCarNodes(root);
   expandInstances(root);
   await record('cars', await save(root, `cars/${spec.id}.glb`, { id: spec.id, name: spec.name, eye: root.userData.eye, cockpit_layout: root.userData.cockpitLayout }));

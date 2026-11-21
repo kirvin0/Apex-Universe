@@ -3,9 +3,10 @@ from pathlib import Path
 import bpy
 
 
-def bind_baked_materials(materials, texture_directory):
+def bind_baked_materials(materials, texture_directory, mapping=None):
     directory=Path(texture_directory)
-    mapping={'Aurora woven seat textile':('seat_fabric',8,.65),
+    if mapping is None:
+        mapping={'Aurora woven seat textile':('seat_fabric',8,.65),
              'Soft dashboard polymer':('dashboard_polymer',18,.28),
              'Cast iron':('cast_metal',10,.32)}
     scales={}

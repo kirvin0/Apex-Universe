@@ -19,6 +19,12 @@ test('all ten native cars have detailed player and material-batched AI race mode
     assert.ok(player.nodes.some(node => node.name === 'cockpit_steering'), `${car.id}: player steering retained`);
     const triangleCount = gltf => gltf.nodes.filter(node => node.mesh !== undefined).flatMap(node => gltf.meshes[node.mesh].primitives).reduce((sum, primitive) => sum + gltf.accessors[primitive.indices ?? primitive.attributes.POSITION].count / 3, 0);
     const authoredAurora = car.id === 'aurora' && car.art_revision >= 2;
+    if (car.id === 'veloce') {
+      assert.ok(full.nodes.some(n => n.name === 'V6-30TT'), 'Fitted V6 in the editable car');
+      assert.ok(full.nodes.some(n => n.extras?.native_motion === 'spring'), 'Articulated fitted springs');
+      assert.ok(player.nodes.some(n => n.extras?.native_cockpit_role === 'cluster_screen'), 'Player instruments');
+      assert.ok(!race.nodes.some(n => n.extras?.omit_ai_internals), 'AI skips sealed powertrain');
+    }
     if (authoredAurora) {
       assert.ok(triangleCount(player)>250000 && triangleCount(player)<triangleCount(full), 'Aurora native game mesh keeps the detailed visible car while omitting hidden cutaway internals');
       assert.ok(full.images?.length>0,'Aurora woven cabin normal texture must be embedded');

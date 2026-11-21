@@ -36,7 +36,8 @@ static func resolve(model: Node3D, spec: Dictionary) -> Dictionary:
 static func expected_centers(geometry: Dictionary) -> Dictionary:
 	var centers := {}
 	for tag in TAGS:
-		centers[tag]=Vector3(float(geometry.track)*0.5*(1.0 if tag.ends_with("l") else -1.0),float(geometry.wheel_center_y),float(geometry.axles_z[0 if tag.begins_with("f") else 1]))
+		var track: float=geometry.track if tag.begins_with("f") else geometry.get("rear_track",geometry.track)
+		centers[tag]=Vector3(track*0.5*(1.0 if tag.ends_with("l") else -1.0),float(geometry.wheel_center_y),float(geometry.axles_z[0 if tag.begins_with("f") else 1]))
 	return centers
 
 static func _relative(node: Node3D, model: Node3D) -> Transform3D:
@@ -54,10 +55,27 @@ static func bounds(model: Node3D, subtree: Node3D = null) -> AABB:
 	for node in [origin]+origin.find_children("*","MeshInstance3D",true,false):
 		if not node is MeshInstance3D or node.mesh==null: continue
 		if not _source_visible(node,model): continue
-		var box: AABB=_relative(node,model)*node.get_aabb()
+		var relative:=_relative(node,model)
+		var box: AABB=relative*node.get_aabb()
+		# Material batches can be expressed in the frame of their first part.
+		# Rotating the enclosing box can put its empty corners under the road.
+		# Measure those oblique meshes from their actual imported vertices.
+		var basis:=relative.basis.orthonormalized()
+		if not (_axis_aligned(basis.x) and _axis_aligned(basis.y) and _axis_aligned(basis.z)):
+			var first_point:=true
+			for surface in node.mesh.get_surface_count():
+				var points: PackedVector3Array=node.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+				for point in points:
+					var actual:=relative*point
+					box=AABB(actual,Vector3.ZERO) if first_point else box.expand(actual)
+					first_point=false
 		result=box if first else result.merge(box)
 		first=false
 	return result
+
+static func _axis_aligned(axis: Vector3) -> bool:
+	var absolute:=axis.abs()
+	return absolute.is_equal_approx(Vector3.RIGHT) or absolute.is_equal_approx(Vector3.UP) or absolute.is_equal_approx(Vector3.BACK)
 
 static func _source_visible(node: Node, model: Node) -> bool:
 	var current: Node=node
@@ -109,7 +127,8 @@ static func validate(model: Node3D, spec: Dictionary) -> Dictionary:
 			checks+=2
 			var wheel_bounds := bounds(model,spin)
 			if absf(wheel_bounds.size.y-float(geometry.wheel_radius)*2.0)>0.035 or absf(wheel_bounds.size.z-float(geometry.wheel_radius)*2.0)>0.035: errors.append("Imported tyre diameter differs from native rolling radius: "+tag)
-			if absf(wheel_bounds.size.x-float(geometry.wheel_width))>0.045: errors.append("Imported tyre width differs from source contract: "+tag)
+			var tyre_width: float=geometry.wheel_width if tag.begins_with("f") else geometry.get("rear_wheel_width",geometry.wheel_width)
+			if absf(wheel_bounds.size.x-tyre_width)>0.045: errors.append("Imported tyre width differs from source contract: "+tag)
 	var box := bounds(model)
 	checks+=2
 	if box.position.y< -0.025: errors.append("Visible imported geometry extends below the ground plane")
@@ -571,8 +590,9 @@ static func _apply_links(state: Dictionary) -> void:
 				var chassis := rest_chassis
 				if bool(data.get("steer_follows",false)): chassis.x+=float(state.rack_travel)
 				var rest_wheel: Vector3=data.wheel_mount
-				var wheel: Vector3=wheel_frame*rest_wheel if bool(data.get("steer_follows",false)) else rest_wheel+current.origin-corner.model_base.origin
-				if tag.begins_with("f") and role in ["spring","spring_seat_lower","spring_seat_upper"]:
+				var motion_ratio: float=float(data.get("wheel_motion_ratio",1.0))
+				var wheel: Vector3=wheel_frame*rest_wheel if bool(data.get("steer_follows",false)) else rest_wheel+(current.origin-corner.model_base.origin)*motion_ratio
+				if not data.has("wheel_motion_ratio") and tag.begins_with("f") and role in ["spring","spring_seat_lower","spring_seat_upper"]:
 					var hardpoints: Dictionary=state.geometry.get("corners",{}).get(tag,{})
 					if hardpoints.has("strut_top") and hardpoints.has("strut_bottom"):
 						var strut_top := _vector(hardpoints.strut_top)

@@ -16,15 +16,20 @@ import bmesh
 parser = argparse.ArgumentParser()
 parser.add_argument("source")
 parser.add_argument("destination")
+parser.add_argument("--master", type=Path)
 args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:])
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.scene.render.threads_mode = 'FIXED'
 bpy.context.scene.render.threads = 2
-bpy.ops.import_scene.gltf(filepath=str(Path(args.source).resolve()))
+loaded_master = args.master and args.master.is_file()
+if loaded_master:
+    bpy.ops.wm.open_mainfile(filepath=str(args.master.resolve()), load_ui=False)
+else:
+    bpy.ops.import_scene.gltf(filepath=str(Path(args.source).resolve()))
 refined = []
 seen = set()
 for obj in list(bpy.context.scene.objects):
-    if obj.type != 'MESH' or obj.data in seen:
+    if loaded_master or obj.type != 'MESH' or obj.data in seen:
         continue
     seen.add(obj.data)
     mesh = obj.data
@@ -98,6 +103,14 @@ for material in bpy.data.materials:
         material['native_role'] = 'exterior_paint'
 
 destination = Path(args.destination).resolve()
+if destination.name == 'veloce.glb' and not loaded_master:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from veloce_materials import finish_veloce
+    finish_veloce()
+    if args.master:
+        args.master.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.file.pack_all()
+        bpy.ops.wm.save_as_mainfile(filepath=str(args.master.resolve()), compress=True)
 destination.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=str(destination), export_format='GLB', export_yup=True,
     export_apply=True, export_extras=True, export_normals=True, export_tangents=True,
@@ -114,13 +127,18 @@ if destination.parent.name == 'cars':
     groups = {}
     protected = {'Shell', 'Glass', 'Cockpit', 'cockpit_steering', 'active_wing', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr', 'wheel_spin_fl', 'wheel_spin_fr', 'wheel_spin_rl', 'wheel_spin_rr'}
     # Keep the pilot independently hideable for eye cameras, as in the source.
+    has_driver_anchor = any(obj.get('native_role') == 'driver_figure' for obj in bpy.context.scene.objects)
     for obj in bpy.context.scene.objects:
-        if obj.type == 'EMPTY' and 'driver' in obj.name.lower() and not any(word in obj.name.lower() for word in ('wind', 'mirror', 'door')):
+        if obj.get('native_cockpit_role') or obj.get('omit_ai_internals') or obj.get('native_role') == 'driver_figure':
+            protected.add(obj.name)
+        if not has_driver_anchor and obj.type == 'EMPTY' and 'driver' in obj.name.lower() and not any(word in obj.name.lower() for word in ('wind', 'mirror', 'door')):
             protected.add(obj.name)
             obj['native_role'] = 'driver_figure'
     omitted = []
     for obj in list(bpy.context.scene.objects):
-        if obj.type != 'MESH':
+        # Live screens and mirror faces must keep their own local coordinate
+        # frame, UVs and material surface; cockpit cameras sample this mesh.
+        if obj.type != 'MESH' or obj.get('native_display_surface') or obj.get('native_motion'):
             continue
         anchor = obj.parent
         while anchor and anchor.name not in protected:
@@ -163,7 +181,7 @@ if destination.parent.name == 'cars':
         ancestor = obj
         omit = False
         while ancestor:
-            if ancestor.name == 'Cockpit' or ancestor.get('source_visible', True) is False:
+            if ancestor.name == 'Cockpit' or ancestor.get('omit_ai_internals') or ancestor.get('source_visible', True) is False:
                 omit = True
                 break
             ancestor = ancestor.parent

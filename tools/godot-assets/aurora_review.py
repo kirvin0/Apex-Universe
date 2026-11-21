@@ -57,6 +57,7 @@ def _positive(value):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--master", required=True)
+    parser.add_argument("--root", default="Aurora_S1", help="Asset root object in the master")
     parser.add_argument("--output", required=True)
     parser.add_argument("--samples", type=_positive, default=24)
     parser.add_argument("--size", type=_positive, default=1400, help="image width; height is 0.625 times width")
@@ -157,9 +158,9 @@ def render_review(args):
     try:
         bpy.ops.wm.open_mainfile(filepath=str(master), load_ui=False)
         scene = bpy.context.scene
-        root = bpy.data.objects.get("Aurora_S1")
+        root = bpy.data.objects.get(args.root)
         if root is None:
-            raise ValueError("The master has no Aurora_S1 asset root")
+            raise ValueError("Missing asset root " + args.root)
         asset = [root] + list(root.children_recursive)
         asset_set = set(asset)
         base_hidden = {ob: ob.hide_render for ob in scene.objects}
@@ -269,8 +270,16 @@ def render_review(args):
         specs = {shot["name"]: shot for shot in shot_specs()}
         for name in args.shots:
             shot = specs[name]
+            if args.root == "car-veloce" and name == "cabin-reference":
+                shot = dict(shot, position=(0, 1.11, -.63), target=(0, .78, .57), lens=23)
             for ob in asset:
-                ob.hide_render = base_hidden.get(ob, False) or source_hidden(ob)
+                pilot = False
+                if name in ("cabin-reference", "cockpit"):
+                    node = ob
+                    while node and not pilot:
+                        pilot = node.get("native_role") == "driver_figure"
+                        node = node.parent
+                ob.hide_render = base_hidden.get(ob, False) or source_hidden(ob) or pilot
             missing = []
             for group_name in shot["hide_groups"]:
                 group = bpy.data.objects.get(group_name)
