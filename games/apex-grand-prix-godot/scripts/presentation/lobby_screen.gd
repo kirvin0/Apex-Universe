@@ -34,7 +34,11 @@ func _field(parent: Node,title: String,control: Control) -> void:
 
 func _build(owner_app) -> void:
 	app=owner_app
-	if app.online_session==null: app.online_session=Session.new(app.catalog)
+	if app.online_session==null:
+		app.online_session=Session.new(app.catalog)
+		var pilots=app.get("accounts")
+		if pilots and not pilots.state.active.is_empty():
+			app.online_session.config["name"]=pilots.display_name().left(14)
 	session=app.online_session
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size=Vector2(900,480)
@@ -45,7 +49,6 @@ func _build(owner_app) -> void:
 	server_edit.name="OnlineServer"
 	server_edit.text=str(session.config.get("server_url",Session.DEFAULT_URL))
 	server_edit.placeholder_text="ws://127.0.0.1:8123/ws"
-	_field(content,"Сервер",server_edit)
 	var identity := UI.row(content,16)
 	name_edit=LineEdit.new()
 	name_edit.name="OnlineName"
@@ -76,7 +79,7 @@ func _build(owner_app) -> void:
 	connection.add_child(join_button)
 	host_plays=CheckBox.new()
 	host_plays.name="OnlineHostPlays"
-	host_plays.text="ПК играет"
+	host_plays.text="Участвовать в гонке за рулём при создании комнаты"
 	host_plays.button_pressed=bool(session.config.get("host_plays",true))
 	content.add_child(host_plays)
 	room_label=UI.label("",24,UI.GOLD)
@@ -111,7 +114,14 @@ func _build(owner_app) -> void:
 	leave_button.name="OnlineLeave"
 	leave_button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	actions.add_child(leave_button)
-	app.dialog("Онлайн",scroll)
+	var server_options := CheckButton.new()
+	server_options.text = "Настроить адрес сервера"
+	content.add_child(server_options)
+	var address := UI.column(content,4)
+	_field(address,"Адрес подключения",server_edit)
+	address.hide()
+	server_options.toggled.connect(address.set_visible)
+	app.dialog("Заезд с друзьями",scroll)
 	if is_instance_valid(app.popup): app.popup.set_meta("lobby_controller",self)
 	session.status_changed.connect(_render_status)
 	session.roster_changed.connect(_render_roster)

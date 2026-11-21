@@ -54,13 +54,13 @@ class CurvePlot extends Control:
 			var x := area.position.x+float(sample.get("t",0))/max_t*area.size.x
 			points.append(Vector2(x,area.end.y-float(sample.get("powerKw",0))/max_power*area.size.y))
 			wheels.append(Vector2(x,area.end.y-float(sample.get("wheelPowerKw",0))/max_power*area.size.y))
-		draw_polyline(points,Color("f4dab0"),2,true)
-		draw_polyline(wheels,Color("a9b0ba"),1.5,true)
+		draw_polyline(points,UI.GOLD,2,true)
+		draw_polyline(wheels,UI.MUTED,1.5,true)
 		var font := ThemeDB.fallback_font
-		draw_string(font,Vector2(2,22),"%d" % roundi(max_power),HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("a9b0ba"))
-		draw_string(font,Vector2(5,area.end.y),"0",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("a9b0ba"))
-		draw_string(font,Vector2(area.position.x,area.end.y+23),"0 с",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("a9b0ba"))
-		draw_string(font,Vector2(area.end.x-55,area.end.y+23),"%.1f с" % max_t,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("a9b0ba"))
+		draw_string(font,Vector2(2,22),"%d" % roundi(max_power),HORIZONTAL_ALIGNMENT_LEFT,-1,13,UI.MUTED)
+		draw_string(font,Vector2(5,area.end.y),"0",HORIZONTAL_ALIGNMENT_LEFT,-1,13,UI.MUTED)
+		draw_string(font,Vector2(area.position.x,area.end.y+23),"0 с",HORIZONTAL_ALIGNMENT_LEFT,-1,13,UI.MUTED)
+		draw_string(font,Vector2(area.end.x-55,area.end.y+23),"%.1f с" % max_t,HORIZONTAL_ALIGNMENT_LEFT,-1,13,UI.MUTED)
 
 class ThermalPlot extends Control:
 	var current: Array=[]
@@ -77,7 +77,7 @@ class ThermalPlot extends Control:
 			var line:=PackedVector2Array()
 			for point in current if index==0 else factory:
 				if point.get(key) is float or point.get(key) is int: line.append(Vector2(45+float(point.t)/end*(size.x-60),size.y-30-float(point[key])/maximum*(size.y-45)))
-			if line.size()>1:draw_polyline(line,Color("f4dab0") if index==0 else Color("a9b0ba"),2,true)
+			if line.size()>1:draw_polyline(line,UI.GOLD if index==0 else UI.MUTED,2,true)
 
 func build(owner_app) -> void:
 	app = owner_app
@@ -93,19 +93,19 @@ func build(owner_app) -> void:
 	debounce.wait_time = 0.25
 	add_child(debounce)
 	debounce.timeout.connect(_flush_pending)
-	UI.place(UI.label("ИНЖЕНЕРНАЯ МАСТЕРСКАЯ",20,UI.MUTED),self,Rect2(70,119,1000,32))
-	UI.place(UI.label(spec.name,44),self,Rect2(67,155,950,62))
+	UI.place(UI.label("ИНЖЕНЕРНАЯ МАСТЕРСКАЯ",20,UI.GOLD),self,Rect2(70,119,1000,32))
+	UI.place(UI.label(spec.name,50),self,Rect2(67,155,950,62))
 	mode_button = UI.button("Подробно" if not expert else "Просто",_toggle_expert)
 	UI.place(mode_button,self,Rect2(1610,141,240,54))
 	for index in SECTIONS.size():
 		var item: Array = SECTIONS[index]
 		var button := UI.button(item[1],_select_section.bind(item[0]))
 		button.custom_minimum_size.y = 48
-		if item[0] == section: button.add_theme_color_override("font_color",UI.GOLD)
+		_mark_tab(button,item[0] == section)
 		section_buttons[item[0]]=button
 		UI.place(button,self,Rect2(70+index*298,221,284,52))
 	var left := Panel.new()
-	left.add_theme_stylebox_override("panel",UI.box(Color(0.055,0.075,0.10,0.94),UI.LINE,8))
+	left.add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.LINE,4))
 	UI.place(left,self,Rect2(70,292,590,652))
 	for index in 5:
 		var labels := ["Настройки","Детали","Наборы","Допуск","Данные"]
@@ -116,8 +116,12 @@ func build(owner_app) -> void:
 		UI.place(button,self,Rect2(83+index*114,303,107,48))
 	pane = Control.new()
 	UI.place(pane,self,Rect2(88,368,554,558))
-	UI.place(UI.button("↶",_undo),self,Rect2(70,962,72,57))
-	UI.place(UI.button("↷",_redo),self,Rect2(153,962,72,57))
+	var undo_button := UI.button("↶",_undo)
+	undo_button.tooltip_text = "Отменить изменение"
+	UI.place(undo_button,self,Rect2(70,962,72,57))
+	var redo_button := UI.button("↷",_redo)
+	redo_button.tooltip_text = "Повторить изменение"
+	UI.place(redo_button,self,Rect2(153,962,72,57))
 	UI.place(UI.button("Сохранить набор",_save_dialog,true),self,Rect2(239,962,263,57))
 	UI.place(UI.button("Гараж",app.show_screen.bind("garage")),self,Rect2(514,962,146,57))
 	forecast_label = UI.label("",20,UI.GOLD)
@@ -134,9 +138,9 @@ func build(owner_app) -> void:
 		button.add_theme_font_size_override("font_size",17)
 		UI.place(button,self,Rect2(710+index*140,674,131,46))
 	var lower := Panel.new()
-	lower.add_theme_stylebox_override("panel",UI.box(Color(0.055,0.075,0.10,0.91),UI.LINE,8))
-	UI.place(lower,self,Rect2(710,741,1140,203))
-	UI.place(UI.label("МОЩНОСТЬ НА СТЕНДЕ · кВт",17,UI.MUTED),self,Rect2(728,754,490,27))
+	lower.add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.LINE,4))
+	UI.place(lower,self,Rect2(710,759,1140,185))
+	UI.place(UI.label("МОЩНОСТЬ НА СТЕНДЕ · кВт",17,UI.MUTED),self,Rect2(728,766,490,27))
 	var air := SpinBox.new()
 	air.min_value=15
 	air.max_value=40
@@ -144,16 +148,16 @@ func build(owner_app) -> void:
 	air.suffix="°C"
 	air.tooltip_text="Температура воздуха на стенде"
 	air.value_changed.connect(func(value):ambient=value; _reset_bench())
-	UI.place(air,self,Rect2(1503,752,154,34))
+	UI.place(air,self,Rect2(1503,766,154,34))
 	var reset_button:=UI.button("Сброс",_reset_bench)
 	reset_button.custom_minimum_size.y=34
 	reset_button.add_theme_font_size_override("font_size",16)
-	UI.place(reset_button,self,Rect2(1673,752,156,34))
+	UI.place(reset_button,self,Rect2(1673,766,156,34))
 	plot = CurvePlot.new()
 	plot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(plot,self,Rect2(716,786,620,145))
+	UI.place(plot,self,Rect2(716,799,620,132))
 	metrics = UI.label("",18)
-	UI.place(metrics,self,Rect2(1355,790,470,140))
+	UI.place(metrics,self,Rect2(1355,812,470,115))
 	mode_selector = OptionButton.new()
 	for definition in Bench.MODES: mode_selector.add_item(definition.name)
 	mode_selector.selected = 0
@@ -165,16 +169,23 @@ func build(owner_app) -> void:
 	UI.place(UI.button("Квалификация",_start_session.bind("qualifying")),self,Rect2(1473,962,216,57))
 	UI.place(UI.button("Гонка",app._start_race),self,Rect2(1703,962,147,57))
 	status = UI.label("",17,UI.MUTED)
-	UI.place(status,self,Rect2(710,712,1140,27))
+	UI.place(status,self,Rect2(710,730,1140,27))
 	_show_model()
 	_reset_bench()
 	_render_panel()
 	_update_forecast()
 
+func _mark_tab(button: Button,active: bool) -> void:
+	button.add_theme_color_override("font_color",UI.GOLD if active else UI.WHITE)
+	if active:
+		button.add_theme_stylebox_override("normal",UI.selected_box())
+	else:
+		button.remove_theme_stylebox_override("normal")
+
 func _select_section(id: String) -> void:
 	_flush_pending()
 	section = id
-	for key in section_buttons: section_buttons[key].add_theme_color_override("font_color",UI.GOLD if key==section else UI.WHITE)
+	for key in section_buttons: _mark_tab(section_buttons[key],key==section)
 	app.set("workshop_section",id)
 	bench_mode = "gearing" if id in ["gearing","brakes"] else "suspension" if id in ["suspension","chassis"] else "vehicle" if id == "vehicle" else "pull"
 	for index in Bench.MODES.size():
@@ -202,7 +213,7 @@ func _toggle_expert() -> void:
 	_render_panel()
 
 func _render_panel() -> void:
-	for key in tab_buttons: tab_buttons[key].add_theme_color_override("font_color",UI.GOLD if key==tab else UI.WHITE)
+	for key in tab_buttons: _mark_tab(tab_buttons[key],key==tab)
 	for child in pane.get_children():
 		pane.remove_child(child)
 		child.queue_free()

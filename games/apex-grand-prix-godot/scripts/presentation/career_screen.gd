@@ -2,18 +2,21 @@ extends RefCounted
 const UI = preload("res://scripts/presentation/ui.gd")
 
 static func build(app, parent: Control) -> void:
-	UI.place(UI.label("КАРЬЕРА ПИЛОТА",24,UI.MUTED),parent,Rect2(70,143,1000,40))
-	UI.place(UI.label("Твой путь к APEX Elite",54),parent,Rect2(66,195,1400,85))
+	UI.place(UI.label("ЧЕМПИОНАТ",20,UI.GOLD),parent,Rect2(70,117,1000,34))
+	UI.place(UI.label("Карьера пилота",58),parent,Rect2(67,153,1250,80))
+	var xp := UI.label("Уровень %d" % app.career.level(app.profile.data.xp),29)
+	xp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.place(xp,parent,Rect2(1470,170,378,52))
 	var tabs := [["leagues","Лиги"],["events","События"],["contracts","Контракты"],["venues","Мастерство трасс"],["profile","Профиль"]]
 	for index in tabs.size():
 		var tab: Array = tabs[index]
 		var button := UI.button(tab[1],_tab.bind(app,tab[0]))
 		if app.career_tab == tab[0]:
-			button.add_theme_stylebox_override("normal",UI.box(Color("343b44"),UI.GOLD,6))
-		UI.place(button,parent,Rect2(70+index*340,302,320,57))
+			button.add_theme_stylebox_override("normal",UI.selected_box())
+		UI.place(button,parent,Rect2(70+index*358,259,344,57))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	UI.place(scroll,parent,Rect2(70,390,1780,620))
+	UI.place(scroll,parent,Rect2(70,343,1780,682))
 	var content := UI.column(scroll,18)
 	content.custom_minimum_size.x = 1750
 	match app.career_tab:
@@ -29,7 +32,7 @@ static func _tab(app,id: String) -> void:
 
 static func _card(parent: Node) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel",UI.box(Color(0.06,0.085,0.12,0.96),UI.LINE,8))
+	panel.add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.LINE,4))
 	parent.add_child(panel)
 	return UI.column(panel,12)
 
@@ -50,7 +53,7 @@ static func _leagues(app,parent: Node) -> void:
 	var row := UI.row(parent,16)
 	for league in app.catalog.career.LEAGUES:
 		var block := _card(row)
-		block.custom_minimum_size = Vector2(327,190)
+		block.custom_minimum_size = Vector2(290,164)
 		block.add_child(UI.label(str(league.get("name",league.id)),27))
 		block.add_child(UI.label("Рейтинг: %d" % app.profile.data.leagueProgress.ratingByLeague.get(league.id,0),21,UI.MUTED))
 		block.add_child(UI.label("Очки: %d" % app.profile.data.leagueProgress.championshipPointsByLeague.get(league.id,0),21,UI.MUTED))
@@ -97,12 +100,12 @@ static func _contracts(app,parent: Node) -> void:
 	var sponsors := UI.row(parent,18)
 	for sponsor in app.catalog.programs.SPONSORS:
 		var card := _card(sponsors)
-		card.custom_minimum_size = Vector2(565,250)
+		card.custom_minimum_size = Vector2(515,235)
 		var progress: Dictionary = app.career.sponsor_progress(sponsor.id)
 		card.add_child(UI.label(sponsor.name,29))
 		var description := UI.label(sponsor.description,20,UI.MUTED)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		description.custom_minimum_size.x = 510
+		description.custom_minimum_size.x = 475
 		card.add_child(description)
 		var active: bool = app.profile.data.programs.activeSponsor == sponsor.id
 		card.add_child(UI.label("Активный контракт" if active else "Контракт спонсора",20,UI.GOLD if active else UI.MUTED))

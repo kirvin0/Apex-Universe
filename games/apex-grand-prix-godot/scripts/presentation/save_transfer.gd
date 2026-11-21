@@ -65,12 +65,17 @@ static func _choose_export(app) -> void:
 	picker.popup_centered(Vector2i(1000,680))
 
 static func export_envelope(app, options: Dictionary = {}) -> Dictionary:
-	var path = options.get("practice_path",PRACTICE_PATH)
+	var path = options.get("practice_path",app.get("practice_history_path") if app.get("practice_history_path") is String else PRACTICE_PATH)
 	var practice: Dictionary = {"version":1,"records":[]}
 	if FileAccess.file_exists(path):
 		var raw = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if _practice_valid(raw): practice = raw
-	return {"format":"apex-save","version":1,"career":app.profile.data.duplicate(true),"settings":app.settings.duplicate(true),"practice":practice.duplicate(true)}
+	var envelope := {"format":"apex-save","version":1,"career":app.profile.data.duplicate(true),"settings":app.settings.duplicate(true),"practice":practice.duplicate(true)}
+
+	var accounts = app.get("accounts")
+	if accounts and not accounts.state.active.is_empty():
+		envelope["player"] = {"id":accounts.state.active,"name":accounts.display_name()}
+	return envelope
 
 static func export_file(app, path: String, options: Dictionary = {}) -> Dictionary:
 	var payload = JSON.stringify(export_envelope(app,options),"\t")
@@ -104,7 +109,7 @@ static func import_payload(app, raw, options: Dictionary = {}) -> Dictionary:
 	if not prepared._replace(checked.career): return _failure("Не удалось проверить импортированную карьеру.")
 	var new_settings = _settings(checked.settings,app.settings) if checked.has_settings else app.settings.duplicate(true)
 	if new_settings.get("car","aurora") not in prepared.data.ownedCars: new_settings.car = "aurora"
-	var practice_path = str(options.get("practice_path",PRACTICE_PATH))
+	var practice_path = str(options.get("practice_path",app.get("practice_history_path") if app.get("practice_history_path") is String else PRACTICE_PATH))
 	var writes: Array = [{"path":app.profile.path,"payload":JSON.stringify(prepared.data,"\t")}]
 	if checked.has_settings: writes.append({"path":app.settings_path,"payload":JSON.stringify(new_settings,"\t")})
 	if checked.has_practice: writes.append({"path":practice_path,"payload":JSON.stringify(checked.practice)})
@@ -165,7 +170,7 @@ static func _settings_valid(raw, catalog: Dictionary) -> bool:
 	var enums = {"car":ids,"quality":["low","medium","high","cinematic"],"camera":["chase","hood","cockpit","tv"],"hud":["full","compact","minimal"],"hudMode":["full","compact","minimal"],"transmission":["auto","manual"],"frameRate":["auto","30","60"],"hudScale":["normal","large"],"difficulty":["easy","normal","hard","insane"]}
 	for key in enums:
 		if raw.has(key) and raw[key] not in enums[key]: return false
-	if raw.has("fps") and (not Telemetry._finite(raw.fps) or raw.fps not in [0,30,60,120]): return false
+	if raw.has("fps") and (not Telemetry._finite(raw.fps) or float(raw.fps) not in [0.0,30.0,60.0,120.0]): return false
 	for key in ["master","engine","tyres","music","ui","volume","engineVolume","roadVolume","uiVolume"]:
 		if raw.has(key) and (not Telemetry._finite(raw[key]) or raw[key] < 0 or raw[key] > 1): return false
 	if raw.has("hud_scale") and (not Telemetry._finite(raw.hud_scale) or raw.hud_scale < 0.5 or raw.hud_scale > 2): return false

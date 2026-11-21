@@ -67,6 +67,7 @@ try {
             'res://tests/domain/test_engineering.gd',
             'res://tests/domain/test_sessions.gd',
             'res://tests/domain/test_transfer.gd',
+            'res://tests/domain/test_accounts.gd',
             'res://scripts/driving/tests/test_driving.gd',
             'res://scripts/driving/tests/test_source_parity.gd',
             'res://tests/vehicle_geometry_test.gd',

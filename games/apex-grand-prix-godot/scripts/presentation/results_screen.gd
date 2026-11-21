@@ -8,7 +8,7 @@ static func build(view,rows: Array) -> void:
 	for child in view.overlay.get_children():
 		child.queue_free()
 	var background := ColorRect.new()
-	background.color = Color(0.025,0.045,0.07,0.96)
+	background.color = Color("161916f4")
 	UI.place(background,view.overlay,Rect2(0,0,1920,1080))
 	if not view.session_kind.is_empty():
 		_practice(view,rows)
@@ -23,15 +23,16 @@ static func build(view,rows: Array) -> void:
 	var reward: Dictionary = receipt.get("reward",{})
 	if app.weekend:
 		app.weekend.cancel()
-	UI.place(UI.label("ФИНИШ",25,UI.MUTED),view.overlay,Rect2(70,70,600,45))
+	UI.place(UI.label("ФИНИШ",22,UI.GOLD),view.overlay,Rect2(70,70,600,45))
 	UI.place(UI.label("Победа" if view.sim.player.position==1 else "Заезд завершён",72),view.overlay,Rect2(64,132,1450,110))
 	UI.place(UI.label(view.source_track.name+" · "+view.source_car.name,27,UI.MUTED),view.overlay,Rect2(70,256,1300,52))
-	var table := VBoxContainer.new()
-	table.add_theme_constant_override("separation",7)
-	UI.place(table,view.overlay,Rect2(70,360,1080,490))
-	for row in rows:
-		var label := UI.label("%02d   %-25s   %s   ·   %s" % [row.position,row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),UI.format_time(row.get("best_lap",0))],24,UI.GOLD if row.get("is_player",false) else UI.WHITE)
-		table.add_child(label)
+	var table := UI.column(view.overlay,5)
+	table.position = Vector2(70,330)
+	_result_row(table,["Поз.","Пилот","Время","Лучший круг"],false,true)
+	var classified := rows.duplicate()
+	classified.sort_custom(func(a,b): return a.position < b.position)
+	for row in classified:
+		_result_row(table,["%02d" % row.position,row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),UI.format_time(row.get("best_lap",0))],row.get("is_player",false))
 	var panel := PanelContainer.new()
 	UI.place(panel,view.overlay,Rect2(1210,355,640,490))
 	var column := UI.column(panel,22)
@@ -73,6 +74,17 @@ static func build(view,rows: Array) -> void:
 			bar.value = float(progress.get("fraction",progress.get("progress",0.0)))
 		,0.0,1.0,0.1 if app.settings.reduced_motion else 1.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_actions(view)
+
+static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:
+	var row := UI.row(table,14)
+	for index in values.size():
+		var cell := UI.label(str(values[index]),18 if heading else 25,UI.MUTED if heading else UI.GOLD if player else UI.WHITE)
+		cell.custom_minimum_size = Vector2([70,420,210,220][index],38)
+		row.add_child(cell)
+	var line := ColorRect.new()
+	line.color = UI.LINE
+	line.custom_minimum_size.y = 1
+	table.add_child(line)
 
 static func _actions(view) -> void:
 	var actions := UI.row(view.overlay,20)

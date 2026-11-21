@@ -10,6 +10,10 @@ func check(okay: bool, message: String) -> void:
 		push_error(message)
 
 func _initialize() -> void:
+	for path in ["res://scripts/domain/native_accounts.gd","res://scripts/presentation/accounts_screen.gd"]:
+		var account_script = load(path)
+		check(account_script != null and account_script.can_instantiate(), "Pack includes player profiles: "+path)
+	check(load("res://assets/brand/icon.png") is Texture2D,"Pack loads the application icon")
 	check(FileAccess.file_exists("res://data/catalog.json"),"Pack includes the complete game catalog")
 	check(FileAccess.file_exists("res://assets/manifest.json"),"Pack includes the asset manifest")
 	check(FileAccess.file_exists("res://assets/fonts/OFL.txt"),"Pack includes the Inter font license")
