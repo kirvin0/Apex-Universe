@@ -17,6 +17,7 @@ static func build(app) -> void:
 	var actions := UI.row(content,16)
 	actions.add_child(UI.button("Импортировать JSON",_choose_import.bind(app),true))
 	actions.add_child(UI.button("Экспортировать JSON",_choose_export.bind(app)))
+	content.add_child(HSeparator.new())
 	var browser := UI.label("Из браузерной игры: открой страницу переноса в том же браузере и по тому же адресу, где играл. Скачай JSON и выбери его здесь.",22,UI.MUTED)
 	browser.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	browser.custom_minimum_size.x = 865
@@ -27,7 +28,11 @@ static func build(app) -> void:
 	var note := UI.label("Импорт заменяет текущую карьеру. Экспорт сохраняет отдельную копию. Перед записью проверяются формат и данные файла.",21,UI.GOLD)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 865
-	content.add_child(note)
+	var notice := PanelContainer.new()
+	notice.add_theme_stylebox_override("panel",UI.box(Color("302d27"),Color("554a39"),3))
+	note.custom_minimum_size.x = 785
+	content.add_child(notice)
+	notice.add_child(note)
 	app.dialog("Сохранение и перенос",content)
 
 static func _choose_import(app) -> void:

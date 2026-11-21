@@ -23,7 +23,8 @@ var motion
 var plot
 var metrics: Label
 var status: Label
-var forecast_label: Label
+var forecast_values: Array[Label] = []
+var display_buttons: Array[Button] = []
 var pane: Control
 var undo_stack: Array = []
 var redo_stack: Array = []
@@ -93,54 +94,50 @@ func build(owner_app) -> void:
 	debounce.wait_time = 0.25
 	add_child(debounce)
 	debounce.timeout.connect(_flush_pending)
-	UI.place(UI.label("ИНЖЕНЕРНАЯ МАСТЕРСКАЯ",20,UI.GOLD),self,Rect2(70,119,1000,32))
-	UI.place(UI.label(spec.name,50),self,Rect2(67,155,950,62))
+	UI.place(UI.label("ИНЖЕНЕРНАЯ МАСТЕРСКАЯ",18,UI.GOLD),self,Rect2(70,117,760,28))
+	UI.place(UI.label(spec.name,48),self,Rect2(68,145,880,62))
 	mode_button = UI.button("Подробно" if not expert else "Просто",_toggle_expert)
-	UI.place(mode_button,self,Rect2(1610,141,240,54))
+	UI.place(mode_button,self,Rect2(1667,140,183,51))
+	UI.rule(self,Rect2(70,214,1780,1))
 	for index in SECTIONS.size():
 		var item: Array = SECTIONS[index]
 		var button := UI.button(item[1],_select_section.bind(item[0]))
-		button.custom_minimum_size.y = 48
+		button.custom_minimum_size.y = 44
 		_mark_tab(button,item[0] == section)
 		section_buttons[item[0]]=button
-		UI.place(button,self,Rect2(70+index*298,221,284,52))
+		UI.place(button,self,Rect2(70+index*215,224,207,45))
 	var left := Panel.new()
-	left.add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.LINE,4))
-	UI.place(left,self,Rect2(70,292,590,652))
+	left.add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.LINE,2))
+	UI.place(left,self,Rect2(70,290,590,636))
 	for index in 5:
 		var labels := ["Настройки","Детали","Наборы","Допуск","Данные"]
 		var ids := ["settings","parts","saved","inspection","history"]
 		var button := UI.button(labels[index],_select_tab.bind(ids[index]))
 		tab_buttons[ids[index]]=button
 		button.add_theme_font_size_override("font_size",16)
-		UI.place(button,self,Rect2(83+index*114,303,107,48))
+		button.custom_minimum_size.y = 44
+		UI.place(button,self,Rect2(81+index*114,300,110,44))
+	UI.rule(self,Rect2(88,354,554,1))
 	pane = Control.new()
-	UI.place(pane,self,Rect2(88,368,554,558))
-	var undo_button := UI.button("↶",_undo)
-	undo_button.tooltip_text = "Отменить изменение"
-	UI.place(undo_button,self,Rect2(70,962,72,57))
-	var redo_button := UI.button("↷",_redo)
-	redo_button.tooltip_text = "Повторить изменение"
-	UI.place(redo_button,self,Rect2(153,962,72,57))
-	UI.place(UI.button("Сохранить набор",_save_dialog,true),self,Rect2(239,962,263,57))
-	UI.place(UI.button("Гараж",app.show_screen.bind("garage")),self,Rect2(514,962,146,57))
-	forecast_label = UI.label("",20,UI.GOLD)
-	UI.place(forecast_label,self,Rect2(710,288,1138,40))
-	var views := [["front","Спереди"],["rear","Сзади"],["side","Сбоку"],["top","Сверху"],["cockpit","Салон"]]
-	for index in views.size():
-		var button := UI.button(views[index][1],app.world.view.bind(views[index][0]))
-		button.add_theme_font_size_override("font_size",18)
-		UI.place(button,self,Rect2(1133+index*145,674,135,46))
+	UI.place(pane,self,Rect2(88,370,554,540))
+	var inspector := Panel.new()
+	inspector.add_theme_stylebox_override("panel",UI.box(Color("191c19f2"),UI.LINE,2))
+	UI.place(inspector,self,Rect2(1465,290,385,636))
+	UI.place(UI.label("Прогноз настройки",26),self,Rect2(1486,309,344,37))
 	for index in 3:
-		var captions := ["Механизм","Разборка","Нагрев"]
-		var actions := [_toggle_working_view,_toggle_explosion,_toggle_heat]
-		var button:=UI.button(captions[index],actions[index])
-		button.add_theme_font_size_override("font_size",17)
-		UI.place(button,self,Rect2(710+index*140,674,131,46))
-	var lower := Panel.new()
-	lower.add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.LINE,4))
-	UI.place(lower,self,Rect2(710,759,1140,185))
-	UI.place(UI.label("МОЩНОСТЬ НА СТЕНДЕ · кВт",17,UI.MUTED),self,Rect2(728,766,490,27))
+		var captions := ["Мощность","Масса","Макс. скорость"]
+		UI.rule(self,Rect2(1487,363+index*55,339,1))
+		UI.place(UI.label(captions[index],17,UI.MUTED),self,Rect2(1487,365+index*55,170,51))
+		var reading := UI.label("",24)
+		reading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UI.place(reading,self,Rect2(1657,365+index*55,169,51))
+		forecast_values.append(reading)
+	UI.rule(self,Rect2(1487,540,339,1))
+	UI.place(UI.label("Данные стенда",26),self,Rect2(1487,553,339,38))
+	metrics = UI.label("",18)
+	UI.place(metrics,self,Rect2(1487,604,339,148))
+	UI.rule(self,Rect2(1487,765,339,1))
+	UI.place(UI.label("Температура воздуха",17,UI.MUTED),self,Rect2(1487,783,195,39))
 	var air := SpinBox.new()
 	air.min_value=15
 	air.max_value=40
@@ -148,28 +145,55 @@ func build(owner_app) -> void:
 	air.suffix="°C"
 	air.tooltip_text="Температура воздуха на стенде"
 	air.value_changed.connect(func(value):ambient=value; _reset_bench())
-	UI.place(air,self,Rect2(1503,766,154,34))
-	var reset_button:=UI.button("Сброс",_reset_bench)
-	reset_button.custom_minimum_size.y=34
-	reset_button.add_theme_font_size_override("font_size",16)
-	UI.place(reset_button,self,Rect2(1673,766,156,34))
+	UI.place(air,self,Rect2(1684,783,142,39))
+	var reset_button:=UI.button("Сброс стенда",_reset_bench)
+	reset_button.custom_minimum_size.y=42
+	reset_button.add_theme_font_size_override("font_size",17)
+	UI.place(reset_button,self,Rect2(1487,850,339,46))
+	UI.place(UI.label(app.track().name,22),self,Rect2(686,294,660,39))
+	var views := [["front","Спереди"],["rear","Сзади"],["side","Сбоку"],["top","Сверху"],["cockpit","Салон"]]
+	for index in views.size():
+		var button := UI.button(views[index][1],app.world.view.bind(views[index][0]))
+		button.add_theme_font_size_override("font_size",16)
+		button.custom_minimum_size.y = 40
+		UI.place(button,self,Rect2(686+index*153,655,146,40))
+	for index in 3:
+		var captions := ["Механизм","Разборка","Нагрев"]
+		var actions := [_toggle_working_view,_toggle_explosion,_toggle_heat]
+		var button:=UI.button(captions[index],actions[index])
+		button.add_theme_font_size_override("font_size",16)
+		button.custom_minimum_size.y = 40
+		UI.place(button,self,Rect2(686+index*153,704,146,40))
+		display_buttons.append(button)
+	var lower := Panel.new()
+	lower.add_theme_stylebox_override("panel",UI.box(UI.PANEL,UI.LINE,2))
+	UI.place(lower,self,Rect2(686,763,754,163))
+	UI.place(UI.label("Мощность на стенде · кВт",19),self,Rect2(706,770,425,30))
+	status = UI.label("",16,UI.MUTED)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.place(status,self,Rect2(1063,770,356,30))
 	plot = CurvePlot.new()
 	plot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(plot,self,Rect2(716,799,620,132))
-	metrics = UI.label("",18)
-	UI.place(metrics,self,Rect2(1355,812,470,115))
+	UI.place(plot,self,Rect2(695,802,730,119))
+	UI.rule(self,Rect2(70,946,1780,1))
+	var undo_button := UI.button("↶",_undo)
+	undo_button.tooltip_text = "Отменить изменение"
+	UI.place(undo_button,self,Rect2(70,964,65,54))
+	var redo_button := UI.button("↷",_redo)
+	redo_button.tooltip_text = "Повторить изменение"
+	UI.place(redo_button,self,Rect2(142,964,65,54))
+	UI.place(UI.button("Сохранить набор",_save_dialog),self,Rect2(217,964,264,54))
+	UI.place(UI.button("Гараж",app.show_screen.bind("garage")),self,Rect2(491,964,169,54))
 	mode_selector = OptionButton.new()
 	for definition in Bench.MODES: mode_selector.add_item(definition.name)
 	mode_selector.selected = 0
 	mode_selector.item_selected.connect(func(index): bench_mode=Bench.MODES[index].id; _reset_bench())
-	UI.place(mode_selector,self,Rect2(710,962,350,57))
-	play_button = UI.button("Запустить",_toggle_bench,true)
-	UI.place(play_button,self,Rect2(1075,962,192,57))
-	UI.place(UI.button("Практика",_start_session.bind("practice")),self,Rect2(1281,962,178,57))
-	UI.place(UI.button("Квалификация",_start_session.bind("qualifying")),self,Rect2(1473,962,216,57))
-	UI.place(UI.button("Гонка",app._start_race),self,Rect2(1703,962,147,57))
-	status = UI.label("",17,UI.MUTED)
-	UI.place(status,self,Rect2(710,730,1140,27))
+	UI.place(mode_selector,self,Rect2(686,964,335,54))
+	play_button = UI.button("Запустить",_toggle_bench)
+	UI.place(play_button,self,Rect2(1031,964,186,54))
+	UI.place(UI.button("Практика",_start_session.bind("practice")),self,Rect2(1241,964,180,54))
+	UI.place(UI.button("Квалификация",_start_session.bind("qualifying")),self,Rect2(1431,964,236,54))
+	UI.place(UI.button("Гонка",app._start_race,true),self,Rect2(1677,964,173,54))
 	_show_model()
 	_reset_bench()
 	_render_panel()
@@ -180,7 +204,7 @@ func _mark_tab(button: Button,active: bool) -> void:
 	if active:
 		button.add_theme_stylebox_override("normal",UI.selected_box())
 	else:
-		button.remove_theme_stylebox_override("normal")
+		button.add_theme_stylebox_override("normal",UI.box(Color("20231ff2"),Color.TRANSPARENT,2))
 
 func _select_section(id: String) -> void:
 	_flush_pending()
@@ -198,6 +222,7 @@ func _show_model() -> void:
 	pose_dirty=true
 	app.world.working = false
 	app.world.show_assembly(app.selected_car,section)
+	app.world.zoom(3.0 if section == "vehicle" else 1.7)
 	if is_instance_valid(app.world.current_model):
 		Motion.install_components(app.world.current_model,app.selected_car,section,setup.components)
 		motion.configure(app.world.current_model,spec)
@@ -219,7 +244,7 @@ func _render_panel() -> void:
 		child.queue_free()
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	UI.place(scroll,pane,Rect2(0,0,554,558))
+	UI.place(scroll,pane,Rect2(0,0,554,540))
 	var column := UI.column(scroll,16)
 	column.custom_minimum_size.x = 532
 	match tab:
@@ -247,10 +272,10 @@ func _parameters(column: VBoxContainer) -> void:
 		column.add_child(block)
 		var heading := HBoxContainer.new()
 		block.add_child(heading)
-		var caption := UI.label(parameter.label,17)
+		var caption := UI.label(parameter.label,19)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		heading.add_child(caption)
-		var value_label := UI.label(_value(setup.values[parameter.key],parameter.unit),17,UI.GOLD)
+		var value_label := UI.label(_value(setup.values[parameter.key],parameter.unit),19,UI.GOLD)
 		heading.add_child(value_label)
 		var slider := HSlider.new()
 		slider.min_value = parameter.min
@@ -533,13 +558,16 @@ func _trace_dialog(record: Dictionary, records: Array) -> void:
 
 func _update_forecast() -> void:
 	var forecast:=Tuning.forecast(Tuning.tuned_car(spec,setup.installed),setup)
-	forecast_label.text="%.0f кВт  ·  %.0f кг  ·  %.0f км/ч  ·  %s" % [forecast.powerKw,forecast.mass,forecast.topKmh,app.track().name]
+	forecast_values[0].text = "%.0f кВт" % forecast.powerKw
+	forecast_values[1].text = "%.0f кг" % forecast.mass
+	forecast_values[2].text = "%.0f км/ч" % forecast.topKmh
 
 func _reset_bench() -> void:
 	pose_dirty=true
 	running=false
 	working_view=false
 	bench=Bench.new(spec,setup,{"mode":bench_mode,"ambient":ambient})
+	_mark_tab(display_buttons[0],working_view)
 	if play_button: play_button.text="Запустить"
 	if plot: plot.samples=bench.samples; plot.queue_redraw()
 	if app and app.world: app.world.working=false
@@ -550,6 +578,7 @@ func _toggle_bench() -> void:
 	if bench.frame().finished: bench.reset()
 	running=not running
 	if running: working_view=true
+	_mark_tab(display_buttons[0],working_view)
 	play_button.text="Пауза" if running else "Продолжить"
 	_render_panel()
 
@@ -557,14 +586,17 @@ func _toggle_explosion() -> void:
 	pose_dirty=true
 	exploded=not exploded
 	app.world.exploded=exploded
+	_mark_tab(display_buttons[1],exploded)
 
 func _toggle_working_view() -> void:
 	pose_dirty=true
 	working_view=not working_view
+	_mark_tab(display_buttons[0],working_view)
 
 func _toggle_heat() -> void:
 	pose_dirty=true
 	heat=not heat
+	_mark_tab(display_buttons[2],heat)
 
 func _start_session(kind: String) -> void:
 	_flush_pending()

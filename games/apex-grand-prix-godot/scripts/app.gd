@@ -26,6 +26,7 @@ var settings: Dictionary = {}
 var toast: Label
 var toast_tween: Tween
 var popup: Control
+var dialog_opener: Control
 var race_view: Node3D
 var workshop
 var settings_path := "user://settings.json"
@@ -212,122 +213,136 @@ func _build_background_shade() -> void:
 	shade.material = material
 	canvas.add_child(shade)
 
+func _nav_button(caption: String, callback: Callable) -> Button:
+	var item := UI.button(caption,callback)
+	item.add_theme_font_size_override("font_size",20)
+	item.add_theme_stylebox_override("normal",UI.box(Color.TRANSPARENT))
+	item.add_theme_stylebox_override("hover",UI.box(Color("323530")))
+	return item
+
+func _picture(parent: Control, path: String, rect: Rect2, cover: bool = false) -> TextureRect:
+	var image := TextureRect.new()
+	image.texture = load(path)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(image,parent,rect)
+	return image
+
 func _build_header() -> void:
 	top = Control.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(top)
-	var header := ColorRect.new()
-	header.color = Color("121513f5")
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(header,top,Rect2(0,0,1920,90))
-	var line := ColorRect.new()
-	line.color = Color(0.35,0.4,0.47,0.25)
-	UI.place(line,top,Rect2(0,89,1920,1))
-	var logo := TextureRect.new()
-	logo.texture = load("res://assets/brand/logo.png")
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var logo_shader := Shader.new()
-	logo_shader.code = "shader_type canvas_item; void fragment(){vec4 tex=texture(TEXTURE,UV);COLOR=vec4(vec3(0.96),tex.a);}"
-	var logo_material := ShaderMaterial.new()
-	logo_material.shader = logo_shader
-	logo.material = logo_material
-	UI.place(logo,top,Rect2(38,7,268,76))
-	var names := [["home","Главная"],["races","Гонки"],["garage","Гараж"],["career","Карьера"],["settings","Настройки"]]
-	for index in names.size():
-		var id: String = names[index][0]
-		var button := UI.button(names[index][1],show_screen.bind(id))
-		button.add_theme_font_size_override("font_size",22)
-		button.add_theme_stylebox_override("normal",UI.box(Color.TRANSPARENT,Color.TRANSPARENT))
+	UI.rule(top,Rect2(0,0,1920,84),Color("141615"))
+	UI.rule(top,Rect2(0,83,1920,1),Color("383a35"))
+	var logo := _picture(top,"res://assets/brand/logo.png",Rect2(48,8,198,66))
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item; void fragment(){COLOR=vec4(vec3(0.96),texture(TEXTURE,UV).a);}"
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	logo.material = material
+	UI.rule(top,Rect2(283,28,1,28))
+	var sections := [["home","Главная"],["races","Гонки"],["garage","Гараж"],["career","Карьера"],["settings","Настройки"]]
+	for index in sections.size():
+		var id: String = sections[index][0]
+		var button := _nav_button(sections[index][1],show_screen.bind(id))
+		var x := 312+index*147
+		UI.place(button,top,Rect2(x,12,145,58))
 		if screen == id or (id == "garage" and screen == "workshop"):
 			button.add_theme_color_override("font_color",UI.GOLD)
-			UI.rule(top,Rect2(378+index*165,86,130,3),UI.GOLD)
-		UI.place(button,top,Rect2(360+index*165,13,165,62))
-	var pilot := UI.button("Профиль · " + accounts.display_name(),_accounts)
+			UI.rule(top,Rect2(x+34,79,77,4),UI.GOLD)
+	var pilot := _nav_button("Профиль · "+accounts.display_name(),_accounts)
 	pilot.tooltip_text = "Профили пилотов"
 	pilot.clip_text = true
-	UI.place(pilot,top,Rect2(1355,19,264,52))
-	wallet = UI.label(UI.money(profile.data.credits),23,UI.GOLD)
+	UI.place(pilot,top,Rect2(1370,12,276,58))
+	UI.rule(top,Rect2(1661,28,1,28))
+	wallet = UI.label(UI.money(profile.data.credits),22,UI.WHITE)
 	wallet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(wallet,top,Rect2(1639,17,211,56))
+	UI.place(wallet,top,Rect2(1673,13,185,56))
 
 func _home() -> void:
-	UI.place(UI.label("APEX",108),body,Rect2(64,180,620,141))
-	UI.place(UI.label("GRAND PRIX",78),body,Rect2(68,310,660,102))
-	UI.rule(body,Rect2(73,449,68,4),UI.GOLD)
-	UI.place(UI.label(car().name,42),body,Rect2(70,487,660,65))
-	UI.place(UI.label(car().klass,24,UI.MUTED),body,Rect2(73,554,640,37))
-	UI.place(UI.button("Подготовить заезд",show_screen.bind("races"),true),body,Rect2(72,646,390,72))
-	UI.place(UI.button("С друзьями",_online),body,Rect2(72,731,390,60))
-	UI.rule(body,Rect2(72,887,1778,1))
+	UI.place(UI.label("APEX GRAND PRIX",23,UI.GOLD),body,Rect2(72,155,525,35))
+	UI.place(UI.label("Паддок",91),body,Rect2(66,191,620,125))
+	var spec := car()
+	UI.rule(body,Rect2(72,650,52,3),UI.GOLD)
+	UI.place(UI.label(spec.name,58),body,Rect2(70,666,590,80))
+	UI.place(UI.label(spec.klass,24,UI.MUTED),body,Rect2(74,747,630,37))
+	UI.rule(body,Rect2(0,836,1920,244),Color("171a18"))
+	UI.rule(body,Rect2(0,836,1920,1))
 	var progress := [["Уровень пилота",career.level(profile.data.xp)],["Заезды",profile.data.races],["Победы",profile.data.wins]]
 	for index in progress.size():
-		var x: float = 72+index*240
-		UI.place(UI.label(progress[index][0],19,UI.MUTED),body,Rect2(x,919,220,35))
-		UI.place(UI.label(str(int(progress[index][1])),34),body,Rect2(x,957,220,53))
-	UI.place(UI.button("Управление",_controls),body,Rect2(1600,925,250,60))
+		var x: float = 72+index*196
+		UI.place(UI.label(str(int(progress[index][1])),46),body,Rect2(x,902,180,66))
+		UI.place(UI.label(progress[index][0],19,UI.MUTED),body,Rect2(x,970,180,32))
+	UI.rule(body,Rect2(698,893,1,114))
+	UI.place(_nav_button("Управление",_controls),body,Rect2(744,915,218,64))
+	UI.place(UI.button("С друзьями",_online),body,Rect2(1224,910,245,72))
+	UI.place(UI.button("Подготовить заезд",show_screen.bind("races"),true),body,Rect2(1490,910,360,72))
 
 func _garage() -> void:
 	var spec: Dictionary = catalog.cars[viewed_index]
-	UI.place(UI.label("КОЛЛЕКЦИЯ МАШИН",21,UI.GOLD),body,Rect2(72,180,510,38))
-	UI.place(UI.label(spec.name,78),body,Rect2(66,226,1080,112))
-	UI.place(UI.label(spec.klass,36,UI.MUTED),body,Rect2(73,343,750,60))
+	UI.place(UI.label("ГАРАЖ",22,UI.GOLD),body,Rect2(72,137,530,36))
+	UI.place(UI.label(spec.name,72),body,Rect2(67,176,820,99))
+	UI.place(UI.label(spec.klass,26,UI.MUTED),body,Rect2(73,276,630,42))
 	var model: Dictionary = spec.powertrain
-	var stats := [["Мощность","%d кВт" % roundi(spec.forecast.get("powerKw",spec.forecast.get("power",163)))],["Привод",str(model.drive)],["Масса","%d кг" % roundi(model.mass)]]
-	UI.rule(body,Rect2(72,453,640,1))
+	var stats := [
+		["Мощность","%d кВт" % roundi(spec.forecast.powerKw)],
+		["Привод",str(model.drive)],
+		["Масса","%d кг" % roundi(model.mass)]
+	]
 	for index in stats.size():
-		var x: float = 72+index*215
-		UI.place(UI.label(stats[index][0],20,UI.MUTED),body,Rect2(x,477,210,32))
-		UI.place(UI.label(stats[index][1],31),body,Rect2(x,519,215,52))
+		var y := 370+index*65
+		UI.rule(body,Rect2(72,y,348,1))
+		UI.place(UI.label(stats[index][0],19,UI.MUTED),body,Rect2(72,y+6,158,49))
+		var value := UI.label(stats[index][1],24)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UI.place(value,body,Rect2(229,y+6,191,49))
 	var owned: bool = spec.id in profile.data.ownedCars
 	var chosen: bool = spec.id == selected_car
 	var action := "Выбрана" if chosen else "Выбрать машину" if owned else "Купить машину"
-	var choose := UI.button(action,_choose_viewed,true)
-	choose.disabled = chosen
-	UI.place(choose,body,Rect2(72,672,335,65))
-	var tune_button := UI.button("Тюнинг",_open_viewed_workshop)
-	tune_button.disabled = not owned
-	UI.place(tune_button,body,Rect2(423,672,216,65))
 	if not owned:
 		var status: Dictionary = career.car_status(spec.id)
-		var price: float = float(status.get("price",_catalog_car_price(spec.id)))
-		UI.place(UI.label(UI.money(price),27,UI.GOLD),body,Rect2(82,592,500,45))
-	UI.place(UI.label("%02d / %02d" % [viewed_index+1,catalog.cars.size()],29),body,Rect2(64,802,400,50))
-	var strip := ColorRect.new()
-	strip.color = Color("141714f4")
-	UI.place(strip,body,Rect2(0,864,1920,216))
-	var strip_line := ColorRect.new()
-	strip_line.color = UI.LINE
-	UI.place(strip_line,body,Rect2(0,864,1920,1))
+		action = "Купить · "+UI.money(float(status.get("price",_catalog_car_price(spec.id))))
+	var choose := UI.button(action,_choose_viewed,true)
+	choose.disabled = chosen
+	UI.place(choose,body,Rect2(72,627,294,65))
+	var tune_button := _nav_button("Тюнинг",_open_viewed_workshop)
+	tune_button.disabled = not owned
+	UI.place(tune_button,body,Rect2(382,627,149,65))
+	UI.rule(body,Rect2(0,773,1920,307),Color("151816"))
+	UI.rule(body,Rect2(0,773,1920,1))
+	UI.place(UI.label("Коллекция машин",28),body,Rect2(72,792,340,54))
+	var position_label := UI.label("%02d / %02d" % [viewed_index+1,catalog.cars.size()],20,UI.MUTED)
+	position_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.place(position_label,body,Rect2(1572,792,130,56))
+	for direction in [-1,1]:
+		var arrow := _nav_button("‹" if direction < 0 else "›",_view_car.bind(viewed_index+direction))
+		arrow.accessibility_name = "Предыдущая машина" if direction < 0 else "Следующая машина"
+		arrow.disabled = viewed_index+direction < 0 or viewed_index+direction >= catalog.cars.size()
+		arrow.add_theme_font_size_override("font_size",32)
+		UI.place(arrow,body,Rect2(1724 if direction < 0 else 1790,789,58,57))
 	var scroll := ScrollContainer.new()
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	UI.place(scroll,body,Rect2(64,889,1810,174))
-	var cards := UI.row(scroll,18)
+	UI.place(scroll,body,Rect2(72,853,1776,206))
+	var cards := UI.row(scroll,14)
 	for index in catalog.cars.size():
 		var entry: Dictionary = catalog.cars[index]
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(340,155)
+		card.custom_minimum_size = Vector2(342,174)
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		card.accessibility_name = entry.name
-		card.add_theme_stylebox_override("normal",UI.selected_box() if index==viewed_index else UI.box(UI.PANEL,UI.LINE,4))
-		card.add_theme_stylebox_override("hover",UI.box(Color("323731"),UI.GOLD,4))
+		card.add_theme_stylebox_override("normal",UI.selected_box() if index==viewed_index else UI.box(Color("202421"),Color("363a35"),2))
+		card.add_theme_stylebox_override("hover",UI.box(Color("343831"),UI.GOLD,2))
 		cards.add_child(card)
-		var image := TextureRect.new()
-		var image_path := "res://assets/thumbnails/%s.png" % entry.id
-		image.texture = load(image_path if ResourceLoader.exists(image_path) else "res://assets/thumbnails/%s.webp" % entry.id)
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UI.place(image,card,Rect2(8,0,324,112))
-		UI.place(UI.label(entry.name,18),card,Rect2(16,112,305,34))
+		var path := "res://assets/thumbnails/%s.png" % entry.id
+		_picture(card,path if ResourceLoader.exists(path) else "res://assets/thumbnails/%s.webp" % entry.id,Rect2(6,2,330,124))
+		UI.place(UI.label(entry.name,21),card,Rect2(19,128,300,33))
 		if entry.id not in profile.data.ownedCars:
 			var lock := UI.LockIcon.new()
 			lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			UI.place(lock,card,Rect2(304,12,22,24))
+			UI.place(lock,card,Rect2(306,12,22,24))
 		card.pressed.connect(_view_car.bind(index))
-	if viewed_index > 4:
-		scroll.set_deferred("scroll_horizontal",(viewed_index-3)*358)
+	scroll.set_deferred("scroll_horizontal",maxi(viewed_index-2,0)*356)
 
 func _catalog_car_price(id: String) -> float:
 	for item in catalog.career.CAR_CATALOG:
@@ -366,37 +381,82 @@ func _panel(rect: Rect2) -> VBoxContainer:
 	UI.place(panel,body,rect)
 	return UI.column(panel,18)
 
+func _track_outline(entry: Dictionary, rect: Rect2) -> void:
+	var points := PackedVector2Array()
+	var xs: Array = entry.px
+	var zs: Array = entry.pz
+	var stride := maxi(1,xs.size()/240)
+	for index in range(0,xs.size(),stride):
+		points.append(Vector2(xs[index],zs[index]))
+	points.append(Vector2(xs.back(),zs.back()))
+	if entry.mode == "circuit":
+		points.append(points[0])
+	var bounds := Rect2(points[0],Vector2.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	var factor := minf(rect.size.x/maxf(bounds.size.x,1),rect.size.y/maxf(bounds.size.y,1))
+	var center := rect.get_center()-bounds.get_center()*factor
+	for index in points.size():
+		points[index] = center+points[index]*factor
+	var outline := Line2D.new()
+	outline.points = points
+	outline.width = 3.5
+	outline.antialiased = true
+	outline.default_color = UI.WHITE
+	body.add_child(outline)
+
+func _race_field(caption: String, y: int, values: Array, labels: Array, selected: String, callback: Callable) -> void:
+	UI.rule(body,Rect2(1332,y,516,1))
+	UI.place(UI.label(caption,21,UI.MUTED),body,Rect2(1332,y+7,218,58))
+	var choice := OptionButton.new()
+	choice.accessibility_name = caption
+	choice.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for index in values.size():
+		choice.add_item(str(labels[index]))
+		if str(values[index]) == selected:
+			choice.select(index)
+	choice.item_selected.connect(func(index: int): callback.call(str(values[index])))
+	UI.place(choice,body,Rect2(1564,y+8,284,56))
+
 func _races() -> void:
-	UI.place(UI.label("СВОБОДНЫЙ ЗАЕЗД",20,UI.GOLD),body,Rect2(70,120,900,40))
-	UI.place(UI.label("Выбор трассы",62),body,Rect2(66,160,1500,85))
-	var tracks := UI.row(body,20)
-	tracks.position = Vector2(70,272)
-	for entry in catalog.tracks:
+	var venue := track()
+	UI.place(UI.label("СВОБОДНЫЙ ЗАЕЗД",21,UI.GOLD),body,Rect2(72,117,950,35))
+	UI.place(UI.label("Выбор трассы",58),body,Rect2(68,152,1110,83))
+	_picture(body,"res://assets/venues/%s.webp" % venue.id,Rect2(72,265,1188,469),true)
+	var tint := ColorRect.new()
+	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item; void fragment(){float a=smoothstep(0.19,1.0,UV.y);COLOR=vec4(0.044,0.052,0.048,0.08+0.84*a);}"
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	tint.material = material
+	UI.place(tint,body,Rect2(72,265,1188,469))
+	UI.place(UI.label("%.2f КМ" % (venue.length/1000.0),20,UI.GOLD),body,Rect2(111,553,550,38))
+	UI.place(UI.label(venue.name,59),body,Rect2(107,588,850,81))
+	UI.place(UI.label(venue.description,20),body,Rect2(112,674,855,38))
+	_track_outline(venue,Rect2(1000,560,210,125))
+	for index in catalog.tracks.size():
+		var entry: Dictionary = catalog.tracks[index]
 		var selected: bool = entry.id == track_id
-		var card := UI.button("",_select_track.bind(entry.id))
-		card.custom_minimum_size = Vector2(430,277)
-		card.tooltip_text = entry.name
-		card.accessibility_name = entry.name
-		card.add_theme_stylebox_override("normal",UI.selected_box() if selected else UI.box(UI.PANEL,UI.LINE,4))
-		tracks.add_child(card)
-		var image := TextureRect.new()
-		image.texture = load("res://assets/venues/%s.webp" % entry.id)
-		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UI.place(image,card,Rect2(9,9,412,165))
-		UI.place(UI.label(entry.name,28,UI.GOLD if selected else UI.WHITE),card,Rect2(18,183,390,42))
-		UI.place(UI.label("%.2f км · %s" % [entry.length/1000.0,entry.get("short",entry.name)],18,UI.MUTED),card,Rect2(20,226,390,35))
-	var conditions := _panel(Rect2(70,610,1115,328))
-	_options(conditions,"Кругов",["2","3","5","8"],str(laps),_set_laps)
-	_options(conditions,"Соперников",["0","1","3","5","7"],str(opponents),_set_opponents)
-	_options(conditions,"Сложность",["easy","normal","hard","insane"],difficulty,_set_difficulty,["Новичок","Средняя","Быстрые","Эксперты"])
-	_options(conditions,"Коробка",["auto","manual"],transmission,_set_transmission,["Автомат","Механика"])
-	var summary := _panel(Rect2(1210,610,640,328))
-	summary.add_child(UI.label(car().name,35))
-	summary.add_child(UI.label("%s · %d кругов · %d соперников" % [track().name,laps,opponents],22,UI.MUTED))
-	summary.add_child(UI.button("На старт",_start_race,true))
-	summary.add_child(UI.button("Инженерная практика",_start_engineering_practice))
+		var tile := UI.button("",_select_track.bind(entry.id))
+		tile.tooltip_text = entry.name
+		tile.accessibility_name = entry.name
+		tile.add_theme_stylebox_override("normal",UI.selected_box() if selected else UI.box(UI.PANEL,UI.LINE,2))
+		var x: int = 72+index*300
+		UI.place(tile,body,Rect2(x,758,288,225))
+		_picture(tile,"res://assets/venues/%s.webp" % entry.id,Rect2(2,2,284,146),true)
+		UI.place(UI.label(entry.name,23,UI.GOLD if selected else UI.WHITE),tile,Rect2(16,157,258,46))
+	UI.rule(body,Rect2(1296,265,1,718))
+	UI.place(UI.label("Параметры заезда",31),body,Rect2(1332,265,516,64))
+	_race_field("Кругов",356,["2","3","5","8"],["2","3","5","8"],str(laps),_set_laps)
+	_race_field("Соперников",437,["0","1","3","5","7"],["0","1","3","5","7"],str(opponents),_set_opponents)
+	_race_field("Сложность",518,["easy","normal","hard","insane"],["Новичок","Средняя","Быстрые","Эксперты"],difficulty,_set_difficulty)
+	_race_field("Коробка",599,["auto","manual"],["Автомат","Механика"],transmission,_set_transmission)
+	UI.rule(body,Rect2(1332,679,516,1))
+	UI.place(UI.label(car().name,35),body,Rect2(1332,704,516,58))
+	UI.place(UI.label(car().klass,20,UI.MUTED),body,Rect2(1333,766,515,34))
+	UI.place(UI.button("На старт",_start_race,true),body,Rect2(1332,830,516,69))
+	UI.place(_nav_button("Инженерная практика",_start_engineering_practice),body,Rect2(1332,914,516,62))
 
 func _options(parent: Node, caption: String, values: Array, selected: String, callback: Callable, labels: Array = []) -> void:
 	var row := UI.row(parent,12)
@@ -551,40 +611,90 @@ func notify(message: String) -> void:
 func dialog(title: String, content: Control) -> VBoxContainer:
 	if is_instance_valid(popup):
 		popup.queue_free()
+	else:
+		dialog_opener = get_viewport().gui_get_focus_owner()
 	popup = Control.new()
-	canvas.add_child(popup)
-	popup.size = Vector2(1920,1080)
-	var dim := ColorRect.new()
-	dim.color = Color("0c0e0ce5")
-	UI.place(dim,popup,Rect2(0,0,1920,1080))
+	UI.place(popup,canvas,Rect2(0,0,1920,1080))
+	UI.rule(popup,Rect2(0,0,1920,1080),Color("080a09cf"))
 	var panel := PanelContainer.new()
-	UI.place(panel,popup,Rect2(480,200,960,660))
+	var style := UI.box(Color("1b1e1c"),UI.LINE,4)
+	style.content_margin_left = 36
+	style.content_margin_right = 36
+	style.content_margin_top = 25
+	style.content_margin_bottom = 24
+	panel.add_theme_stylebox_override("panel",style)
+	UI.place(panel,popup,Rect2(399,146,1122,788))
 	var column := UI.column(panel,20)
-	column.add_child(UI.label(title,38))
-	column.add_child(content)
-	column.add_child(UI.button("Закрыть",func():popup.queue_free();popup=null))
+	var heading := UI.row(column,20)
+	var name_label := UI.label(title,38)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(name_label)
+	var close := _nav_button("Закрыть",_close_dialog)
+	heading.add_child(close)
+	column.add_child(HSeparator.new())
+	if content is ScrollContainer:
+		content.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.add_child(content)
+	else:
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		column.add_child(scroll)
+		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(content)
+	var content_min := content.get_combined_minimum_size()
+	var dialog_width := clampf(maxf(content_min.x,heading.get_combined_minimum_size().x)+84,760,1220)
+	var dialog_height := clampf(content_min.y+160,254,788)
+	panel.size = Vector2(dialog_width,dialog_height)
+	panel.position = ((Vector2(1920,1080)-panel.size)*0.5).floor()
+	var last: Control = close
+	for child in content.find_children("*","Control",true,false):
+		if child.focus_mode == Control.FOCUS_ALL and child.is_visible_in_tree():
+			last = child
+	close.focus_previous = close.get_path_to(last)
+	last.focus_next = last.get_path_to(close)
+	close.grab_focus()
 	return column
 
+func _close_dialog() -> void:
+	if is_instance_valid(popup):
+		popup.queue_free()
+		popup = null
+	if is_instance_valid(dialog_opener) and dialog_opener.is_visible_in_tree():
+		dialog_opener.grab_focus()
+	dialog_opener = null
+
 func _controls() -> void:
-	var text := UI.label("W / ↑ — газ\nS / ↓ — тормоз и задний ход\nA / D — руль\nПробел — ручной тормоз\nShift / Ctrl — передачи\nC — камера · R — вернуть машину\nEsc — пауза\n\nВ гараже: перетаскивание мышью — обзор, колесо — масштаб.",26,UI.MUTED)
-	dialog("Управление",text)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation",4)
+	for binding in [["W / ↑","Газ"],["S / ↓","Тормоз и задний ход"],["A / D","Руль"],["Пробел","Ручной тормоз"],["Shift / Ctrl","Передачи"],["C","Камера"],["R","Вернуть машину"],["Esc","Пауза"],["Правая кнопка мыши","Обзор в гараже"],["Колесо мыши","Масштаб в гараже"]]:
+		var row := UI.row(content,32)
+		var key := UI.label(binding[0],21,UI.GOLD)
+		key.custom_minimum_size = Vector2(330,45)
+		row.add_child(key)
+		row.add_child(UI.label(binding[1],21))
+		content.add_child(HSeparator.new())
+	dialog("Управление",content)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(popup):
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			_close_dialog()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			dragging = event.pressed
-		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
-			world.zoom(-0.35)
-		if event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			world.zoom(0.35)
+		if screen in ["home","garage","workshop"] and event.pressed and get_viewport().gui_get_hovered_control() in [null,canvas]:
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				world.zoom(-0.35)
+			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				world.zoom(0.35)
 	if event is InputEventMouseMotion and dragging and screen in ["home","garage","workshop"]:
 		world.orbit_camera(event.relative)
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if is_instance_valid(popup):
-			popup.queue_free()
-			popup = null
-		elif screen != "race":
-			show_screen("home")
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and screen != "race":
+		show_screen("home")
+		get_viewport().set_input_as_handled()
 
 func _start_race() -> void:
 	if not active_event.is_empty():

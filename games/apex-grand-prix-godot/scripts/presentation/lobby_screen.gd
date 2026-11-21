@@ -43,13 +43,15 @@ func _build(owner_app) -> void:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size=Vector2(900,480)
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	content=UI.column(scroll,12)
+	content=UI.column(scroll,10)
 	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	server_edit=LineEdit.new()
 	server_edit.name="OnlineServer"
 	server_edit.text=str(session.config.get("server_url",Session.DEFAULT_URL))
 	server_edit.placeholder_text="ws://127.0.0.1:8123/ws"
-	var identity := UI.row(content,16)
+	var pilot_panel := PanelContainer.new()
+	content.add_child(pilot_panel)
+	var identity := UI.row(pilot_panel,16)
 	name_edit=LineEdit.new()
 	name_edit.name="OnlineName"
 	name_edit.max_length=14
@@ -84,16 +86,20 @@ func _build(owner_app) -> void:
 	content.add_child(host_plays)
 	room_label=UI.label("",24,UI.GOLD)
 	room_label.name="OnlineRoomStatus"
-	content.add_child(room_label)
+	var room_panel := PanelContainer.new()
+	room_panel.add_theme_stylebox_override("panel",UI.box(Color("242a2b"),UI.LINE,3))
+	content.add_child(room_panel)
+	var room_info := UI.column(room_panel,4)
+	room_info.add_child(room_label)
 	status_label=UI.label("",20,UI.MUTED)
 	status_label.name="OnlineStatus"
 	status_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	content.add_child(status_label)
+	room_info.add_child(status_label)
 	roster_list=ItemList.new()
 	roster_list.name="OnlineRoster"
 	roster_list.custom_minimum_size=Vector2(0,100)
 	roster_list.select_mode=ItemList.SELECT_SINGLE
-	content.add_child(roster_list)
+	room_info.add_child(roster_list)
 	var browser_row := UI.row(content,12)
 	rooms_select=OptionButton.new()
 	rooms_select.name="OnlineRooms"
@@ -172,6 +178,7 @@ func _render_status(value: String) -> void:
 	if value in ["refused","bad-url"] and not session.error_text.is_empty(): status_label.text=session.error_text
 	if value=="waiting" and session.role=="host": status_label.text="Комната открыта. Пригласи пилотов и начни гонку."
 	room_label.text="Комната "+session.room if not session.room.is_empty() else ""
+	room_label.visible = not session.room.is_empty()
 	start_button.disabled=session.role!="host" or not session.connected or session.race==null or session.race.cars.is_empty() or session.race.state not in ["idle","finished"]
 	leave_button.disabled=session.role.is_empty()
 	var locked: bool = not session.role.is_empty() and session.connected
@@ -191,6 +198,7 @@ func _render_roster(value: Dictionary) -> void:
 				break
 		var kind := "ИИ" if entry.get("k","")=="a" else "пилот"
 		roster_list.add_item(str(entry.get("n","Пилот"))+" · "+car_name+" · "+kind)
+	roster_list.visible = roster_list.item_count>0
 	_render_status(session.status)
 
 func _render_rooms(values: Array) -> void:

@@ -8,7 +8,7 @@ static func build(view,rows: Array) -> void:
 	for child in view.overlay.get_children():
 		child.queue_free()
 	var background := ColorRect.new()
-	background.color = Color("161916f4")
+	background.color = Color("101416f7")
 	UI.place(background,view.overlay,Rect2(0,0,1920,1080))
 	if not view.session_kind.is_empty():
 		_practice(view,rows)
@@ -23,19 +23,29 @@ static func build(view,rows: Array) -> void:
 	var reward: Dictionary = receipt.get("reward",{})
 	if app.weekend:
 		app.weekend.cancel()
-	UI.place(UI.label("ФИНИШ",22,UI.GOLD),view.overlay,Rect2(70,70,600,45))
-	UI.place(UI.label("Победа" if view.sim.player.position==1 else "Заезд завершён",72),view.overlay,Rect2(64,132,1450,110))
-	UI.place(UI.label(view.source_track.name+" · "+view.source_car.name,27,UI.MUTED),view.overlay,Rect2(70,256,1300,52))
-	var table := UI.column(view.overlay,5)
-	table.position = Vector2(70,330)
+	UI.rule(view.overlay,Rect2(72,61,116,6),UI.GOLD)
+	UI.place(UI.label("ФИНИШ",20,UI.GOLD),view.overlay,Rect2(72,83,600,40))
+	UI.place(UI.label("Победа" if view.sim.player.position==1 else "Заезд завершён",68),view.overlay,Rect2(67,129,1320,94))
+	UI.place(UI.label(view.source_track.name+" · "+view.source_car.name,25,UI.MUTED),view.overlay,Rect2(72,229,1300,42))
+	UI.place(UI.label("ИТОГОВАЯ ПОЗИЦИЯ",17,UI.MUTED),view.overlay,Rect2(1460,78,380,30))
+	UI.place(UI.label("P%02d" % view.sim.player.position,78,UI.GOLD),view.overlay,Rect2(1454,108,380,116))
+	UI.rule(view.overlay,Rect2(72,292,1776,1))
+	var table := UI.column(view.overlay,4)
+	table.position = Vector2(72,336)
 	_result_row(table,["Поз.","Пилот","Время","Лучший круг"],false,true)
 	var classified := rows.duplicate()
 	classified.sort_custom(func(a,b): return a.position < b.position)
 	for row in classified:
 		_result_row(table,["%02d" % row.position,row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),UI.format_time(row.get("best_lap",0))],row.get("is_player",false))
 	var panel := PanelContainer.new()
-	UI.place(panel,view.overlay,Rect2(1210,355,640,490))
-	var column := UI.column(panel,22)
+	UI.place(panel,view.overlay,Rect2(1208,336,640,0))
+	var card := UI.box(Color("202628"),UI.LINE,3)
+	card.content_margin_left = 30
+	card.content_margin_right = 30
+	card.content_margin_top = 22
+	card.content_margin_bottom = 22
+	panel.add_theme_stylebox_override("panel",card)
+	var column := UI.column(panel,14)
 	column.add_child(UI.label("Наблюдение за гонкой" if spectator else "Твой прогресс",33))
 	var credit_label := UI.label("+0 CR",50,UI.GOLD)
 	column.add_child(credit_label)
@@ -76,10 +86,18 @@ static func build(view,rows: Array) -> void:
 	_actions(view)
 
 static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:
-	var row := UI.row(table,14)
+	var band := PanelContainer.new()
+	var row_style := UI.box(Color("38352d") if player else Color("202527") if heading else Color.TRANSPARENT,Color.TRANSPARENT,0,0)
+	row_style.content_margin_left = 15
+	row_style.content_margin_right = 15
+	row_style.content_margin_top = 3
+	row_style.content_margin_bottom = 3
+	band.add_theme_stylebox_override("panel",row_style)
+	table.add_child(band)
+	var row := UI.row(band,14)
 	for index in values.size():
 		var cell := UI.label(str(values[index]),18 if heading else 25,UI.MUTED if heading else UI.GOLD if player else UI.WHITE)
-		cell.custom_minimum_size = Vector2([70,420,210,220][index],38)
+		cell.custom_minimum_size = Vector2([70,420,210,220][index],35)
 		row.add_child(cell)
 	var line := ColorRect.new()
 	line.color = UI.LINE
@@ -88,7 +106,8 @@ static func _result_row(table: VBoxContainer,values: Array,player: bool,heading 
 
 static func _actions(view) -> void:
 	var actions := UI.row(view.overlay,20)
-	actions.position = Vector2(70,925)
+	UI.rule(view.overlay,Rect2(72,905,1776,1))
+	actions.position = Vector2(72,938)
 	for item in [["Ещё заезд","restart"],["В гараж","garage"],["Главная","home"]]:
 		var button := UI.button(item[0],_action.bind(view,item[1]),item[1]=="restart")
 		button.custom_minimum_size.x = 300
@@ -122,11 +141,15 @@ static func _practice(view,rows: Array) -> void:
 	Telemetry.save_history(history,app.practice_history_path)
 	if view.session_kind=="qualifying" and app.weekend:
 		app.weekend.accept_qualification(rows)
+	UI.rule(view.overlay,Rect2(70,46,116,6),UI.GOLD)
 	UI.place(UI.label("КВАЛИФИКАЦИЯ" if view.session_kind=="qualifying" else "ИНЖЕНЕРНАЯ ПРАКТИКА",25,UI.MUTED),view.overlay,Rect2(70,65,1500,50))
 	UI.place(UI.label("Сессия завершена",65),view.overlay,Rect2(65,135,1600,95))
 	UI.place(UI.label("%s · %.1f с · %.0f км/ч · лучший круг %s" % [view.source_car.name,run.time,run.top,UI.format_time(run.bestLap)],26,UI.MUTED),view.overlay,Rect2(70,250,1750,55))
 	var factory: Dictionary = Telemetry.replay_factory(view.source_car,run)
 	var comparison: Dictionary = Telemetry.comparison_window(run,previous)
+	UI.rule(view.overlay,Rect2(70,318,1780,1))
+	UI.place(UI.label("Скорость",27),view.overlay,Rect2(70,329,860,40))
+	UI.place(UI.label("Температура охлаждения",27),view.overlay,Rect2(990,329,860,40))
 	var speed_chart := Chart.new()
 	UI.place(speed_chart,view.overlay,Rect2(70,370,860,420))
 	var speed_lines := [{"name":"Этот заезд","color":UI.GOLD,"values":_points(run,"speed")}]

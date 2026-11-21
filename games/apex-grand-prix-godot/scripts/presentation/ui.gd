@@ -1,10 +1,10 @@
 extends RefCounted
 
 const WHITE = Color("f7f5ed")
-const MUTED = Color("bcc1ba")
-const GOLD = Color("ffbc80")
-const PANEL = Color("1b1e1c")
-const LINE = Color("494d47")
+const MUTED = Color("b4bdc7")
+const GOLD = Color("f0cca0")
+const PANEL = Color("191e25")
+const LINE = Color("414953")
 static var font_cache: Dictionary = {}
 
 class LockIcon extends Control:
@@ -26,16 +26,16 @@ static func font(weight: int = 500) -> Font:
 static func theme() -> Theme:
 	var result := Theme.new()
 	result.default_font = font(500)
-	result.default_font_size = 22
+	result.default_font_size = 21
 	for kind in ["Label","Button","OptionButton","LineEdit","CheckBox","CheckButton","PopupMenu","ItemList"]:
 		result.set_color("font_color",kind,WHITE)
-	var surface := box(PANEL, LINE, 4)
-	var hover := box(Color("353934"), Color("757a71"), 4)
-	var focus := box(Color.TRANSPARENT,GOLD,4,2)
+	var surface := box(PANEL, LINE, 2)
+	var hover := box(Color("303841"), Color("737e89"), 2)
+	var focus := box(Color.TRANSPARENT,GOLD,2,2)
 	for kind in ["Button","OptionButton","LineEdit"]:
 		result.set_stylebox("normal",kind,surface)
 		result.set_stylebox("hover",kind,hover)
-		result.set_stylebox("pressed",kind,box(Color("3c3832"),GOLD,4))
+		result.set_stylebox("pressed",kind,selected_box())
 		result.set_stylebox("focus",kind,focus)
 		result.set_stylebox("disabled",kind,box(Color("242622"),Color("373a35"),4))
 		result.set_color("font_disabled_color",kind,Color("91958d"))
@@ -43,11 +43,20 @@ static func theme() -> Theme:
 		result.set_color("font_pressed_color",kind,GOLD)
 	for kind in ["PanelContainer","Panel","PopupPanel","PopupMenu","TabContainer","ItemList"]:
 		result.set_stylebox("panel",kind,surface)
-	result.set_stylebox("tab_selected","TabContainer",selected_box())
-	result.set_stylebox("tab_unselected","TabContainer",surface)
-	result.set_stylebox("tab_hovered","TabContainer",hover)
-	result.set_color("font_selected_color","TabContainer",GOLD)
-	result.set_color("font_unselected_color","TabContainer",MUTED)
+	for kind in ["TabContainer","TabBar"]:
+		result.set_stylebox("tab_selected",kind,selected_box())
+		result.set_stylebox("tab_unselected",kind,surface)
+		result.set_stylebox("tab_hovered",kind,hover)
+		result.set_color("font_selected_color",kind,GOLD)
+		result.set_color("font_unselected_color",kind,MUTED)
+	for kind in ["VScrollBar","HScrollBar"]:
+		result.set_stylebox("scroll",kind,rail(Color("20252b")))
+		result.set_stylebox("grabber",kind,rail(Color("697582")))
+		result.set_stylebox("grabber_highlight",kind,rail(MUTED))
+		result.set_stylebox("grabber_pressed",kind,rail(GOLD))
+	result.set_color("caret_color","LineEdit",GOLD)
+	result.set_color("selection_color","LineEdit",Color("485664"))
+	result.set_constant("v_separation","PopupMenu",10)
 	result.set_stylebox("hover","PopupMenu",hover)
 	result.set_stylebox("background","ProgressBar",rail(Color("343933")))
 	result.set_stylebox("fill","ProgressBar",rail(GOLD))
@@ -62,6 +71,8 @@ static func rail(color: Color) -> StyleBoxFlat:
 	style.set_corner_radius_all(2)
 	style.content_margin_top = 3
 	style.content_margin_bottom = 3
+	style.content_margin_left = 3
+	style.content_margin_right = 3
 	return style
 
 static func selected_box() -> StyleBoxFlat:
@@ -102,12 +113,13 @@ static func button(text: String, callback: Callable, primary: bool = false) -> B
 	var item := Button.new()
 	item.text = text
 	item.add_theme_font_override("font",font(650))
-	item.custom_minimum_size.y = 56
+	item.custom_minimum_size.y = 44
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if primary:
-		item.add_theme_stylebox_override("normal", box(WHITE, WHITE, 4))
-		item.add_theme_stylebox_override("hover", box(Color("ffcf9e"), Color("ffcf9e"), 6))
-		item.add_theme_stylebox_override("pressed", box(Color("e1a671"), Color("e1a671"), 6))
+		item.add_theme_stylebox_override("normal", box(GOLD, GOLD, 2))
+		item.add_theme_stylebox_override("hover", box(WHITE, WHITE, 2))
+		item.add_theme_stylebox_override("pressed", box(Color("dfb584"), Color("dfb584"), 2))
+		item.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, Color("fff9ee"), 2, 3))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			item.add_theme_color_override(state, Color("171914"))
 	item.pressed.connect(callback)

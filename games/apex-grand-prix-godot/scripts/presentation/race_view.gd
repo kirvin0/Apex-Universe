@@ -19,6 +19,13 @@ var wheel_nodes: Array = []
 var camera: Camera3D
 var overlay: Control
 var hud: Control
+var timing_panel: Control
+var pause_button: Button
+var finish_button: Button
+var standings_panel: Control
+var instruments: Control
+var rpm_strip: Array[ColorRect] = []
+var lit_segments := -1
 var speed_label: Label
 var gear_label: Label
 var position_label: Label
@@ -239,46 +246,61 @@ func _build_hud() -> void:
 	hud = Control.new()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(hud)
-	position_label = UI.label("МЕСТО   1 / 8",32)
-	UI.place(position_label,hud,Rect2(42,35,295,55))
-	lap_label = UI.label("КРУГ   1 / 3",25,UI.MUTED)
-	UI.place(lap_label,hud,Rect2(42,95,295,48))
-	time_label = UI.label("0:00.000",38)
-	time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(time_label,hud,Rect2(1570,35,300,65))
+	standings_panel = _hud_plate(Rect2(48,40,330,100))
+	UI.rule(standings_panel,Rect2(0,0,6,100),UI.GOLD)
+	UI.place(UI.label("ПОЗИЦИЯ",14,UI.MUTED),standings_panel,Rect2(23,9,120,27))
+	position_label = UI.label("",38)
+	UI.place(position_label,standings_panel,Rect2(20,33,135,56))
+	UI.rule(standings_panel,Rect2(165,18,1,64))
+	lap_label = UI.label("",23)
+	UI.place(lap_label,standings_panel,Rect2(185,12,143,75))
+	timing_panel = _hud_plate(Rect2(1588,40,282,100))
+	UI.place(UI.label("ВРЕМЯ ЗАЕЗДА",14,UI.MUTED),timing_panel,Rect2(17,8,246,27))
+	time_label = UI.label("0:00.000",39)
+	UI.place(time_label,timing_panel,Rect2(15,32,256,57))
 	var map := preload("res://scripts/presentation/track_map.gd").new()
 	minimap = map
-	UI.place(map,hud,Rect2(1600,260,260,185))
+	map.scale = Vector2(0.82,0.82)
+	UI.place(map,hud,Rect2(1656,228,260,185))
 	map.configure(source_track,sim.cars)
-	speed_label = UI.label("000",100)
+	instruments = _hud_plate(Rect2(1470,868,400,144))
+	UI.rule(instruments,Rect2(255,25,1,75))
+	speed_label = UI.label("000",66)
 	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(speed_label,hud,Rect2(1480,844,290,128))
-	var unit := UI.label("КМ/Ч",22,UI.WHITE)
-	unit.add_theme_color_override("font_outline_color",Color("171914"))
-	unit.add_theme_constant_override("outline_size",5)
-	UI.place(unit,hud,Rect2(1660,984,200,35))
-	gear_label = UI.label("N",55,UI.GOLD)
-	UI.place(gear_label,hud,Rect2(1805,897,100,90))
+	UI.place(speed_label,instruments,Rect2(8,6,156,100))
+	UI.place(UI.label("км/ч",21,UI.MUTED),instruments,Rect2(174,45,78,48))
+	UI.place(UI.label("ПЕРЕДАЧА",14,UI.MUTED),instruments,Rect2(276,11,113,28))
+	gear_label = UI.label("N",46,UI.GOLD)
+	UI.place(gear_label,instruments,Rect2(274,34,106,66))
+	rpm_strip.clear()
+	lit_segments = -1
+	for index in 16:
+		var segment := ColorRect.new()
+		segment.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.place(segment,instruments,Rect2(17+index*23,115,19,8))
+		rpm_strip.append(segment)
 	center_label = UI.label("",80,UI.GOLD)
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UI.place(center_label,hud,Rect2(600,300,720,160))
-	sensor_label = UI.label("",20)
-	UI.place(sensor_label,hud,Rect2(42,865,850,140))
-	UI.place(UI.button("Пауза",_pause),hud,Rect2(42,177,150,52))
+	sensor_label = UI.label("",19)
+	UI.place(sensor_label,hud,Rect2(48,892,1010,124))
+	pause_button = UI.button("Пауза",_pause)
+	UI.place(pause_button,hud,Rect2(48,156,147,56))
 	if not session_kind.is_empty():
-		UI.place(UI.button("Завершить сессию",sim.finish_session),hud,Rect2(1555,164,310,52))
-	for readout in [position_label,lap_label,time_label,speed_label,gear_label]:
-		var plate := UI.box(Color("151814d9"),Color.TRANSPARENT,4,0)
-		plate.content_margin_left = 12
-		plate.content_margin_right = 12
-		plate.content_margin_top = 0
-		plate.content_margin_bottom = 0
-		readout.add_theme_stylebox_override("normal",plate)
+		finish_button = UI.button("Завершить сессию",sim.finish_session)
+		UI.place(finish_button,hud,Rect2(1560,152,310,56))
 	center_label.add_theme_color_override("font_outline_color",Color("171914"))
 	center_label.add_theme_constant_override("outline_size",7)
 	sensor_label.add_theme_color_override("font_outline_color",Color("171914"))
 	sensor_label.add_theme_constant_override("outline_size",5)
 	_build_touch()
+
+func _hud_plate(rect: Rect2) -> Panel:
+	var panel := Panel.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel",UI.box(Color("101415de"),Color("82898466"),3))
+	UI.place(panel,hud,rect)
+	return panel
 
 func _build_touch() -> void:
 	if is_instance_valid(touch_panel):
@@ -430,9 +452,15 @@ func _update_hud() -> void:
 		if park_start_lights.visible_instance_count != lamp_count:
 			park_start_lights.visible_instance_count = lamp_count
 	speed_label.text = "%03d" % roundi(player.speed_kmh)
+	var lit := ceili(clampf(player.rpm,0.0,1.0)*rpm_strip.size())
+	if lit != lit_segments:
+		lit_segments = lit
+		for index in rpm_strip.size():
+			var lit_color := Color("ff7055") if index>=13 else UI.GOLD if index>=9 else UI.WHITE
+			rpm_strip[index].color = lit_color if index<lit else Color("475052")
 	gear_label.text = "R" if player.forward_speed < -0.3 else "N" if player.gear<=0 else str(player.gear)
-	position_label.text = "МЕСТО   %d / %d" % [player.position,sim.cars.size()]
-	lap_label.text = "ДРАГ   402 М" if sim.settings.mode=="drag" else "КРУГ   %d / %d" % [mini(player.lap,sim.laps),sim.laps]
+	position_label.text = "%d / %d" % [player.position,sim.cars.size()]
+	lap_label.text = "ДРАГ\n402 М" if sim.settings.mode=="drag" else "КРУГ\n%d / %d" % [mini(player.lap,sim.laps),sim.laps]
 	time_label.text = UI.format_time(sim.race_clock*1000) if sim.race_clock>0 else "0:00.000"
 	center_label.text = str(5-sim.lights) if sim.state=="countdown" else "ВНЕ ТРАССЫ" if player.off_track and app.settings.get("notices",true) else ""
 	if not session_kind.is_empty():
@@ -505,12 +533,20 @@ func _pause() -> void:
 	cockpit_looking=false
 	overlay.add_child(pause_panel)
 	var dim := ColorRect.new()
-	dim.color = Color("101310db")
+	dim.color = Color("0c1013bf")
 	UI.place(dim,pause_panel,Rect2(0,0,1920,1080))
 	var panel := PanelContainer.new()
-	UI.place(panel,pause_panel,Rect2(640,240,640,620))
-	var column := UI.column(panel,20)
-	column.add_child(UI.label("Пауза",46))
+	UI.place(panel,pause_panel,Rect2(150,0,634,0))
+	var pause_style := UI.box(Color("171b1df5"),UI.LINE,4)
+	pause_style.content_margin_left = 32
+	pause_style.content_margin_right = 32
+	pause_style.content_margin_top = 28
+	pause_style.content_margin_bottom = 28
+	pause_style.border_width_top = 4
+	pause_style.border_color = UI.GOLD
+	panel.add_theme_stylebox_override("panel",pause_style)
+	var column := UI.column(panel,13)
+	column.add_child(UI.label("Пауза",52))
 	column.add_child(UI.label(source_track.name+" · "+source_car.name,24,UI.MUTED))
 	column.add_child(UI.button("Продолжить",_resume,true))
 	column.add_child(UI.button("Перезапустить",_restart))
@@ -519,6 +555,8 @@ func _pause() -> void:
 		column.add_child(UI.button("Завершить сессию",func():_resume();sim.finish_session()))
 	column.add_child(UI.button("Управление",app._controls))
 	column.add_child(UI.button("Выйти в меню",_confirm_leave))
+	panel.size.y = panel.get_combined_minimum_size().y
+	panel.position.y = (1080-panel.size.y)*0.5
 
 func _resume() -> void:
 	if is_instance_valid(pause_panel):
@@ -542,18 +580,30 @@ func apply_settings() -> void:
 		sun_light.shadow_enabled = app.settings.quality in ["high","cinematic"]
 	if minimap:
 		minimap.visible = bool(app.settings.get("map",true)) and app.settings.hud!="minimal"
-	if lap_label:
-		lap_label.visible = app.settings.hud!="minimal"
-	if position_label:
-		position_label.visible = app.settings.hud!="minimal"
-	if time_label:
-		time_label.visible = app.settings.hud=="full"
+	if standings_panel:
+		standings_panel.visible = app.settings.hud!="minimal"
+	if timing_panel:
+		timing_panel.visible = app.settings.hud=="full"
 	camera_mode = str(app.settings.camera)
 	did_position_camera = false
 	if sim and sim.player and sim.player.is_player:
 		sim.player.manual = not sim.player.powertrain.electric and (sim.settings.mode=="drag" or app.settings.transmission=="manual")
 		sim.settings.transmission = "manual" if sim.player.manual else "auto"
 	if hud:
+		var factor := clampf(float(app.settings.hud_scale),0.5,2.0)
+		for panel in [standings_panel,timing_panel,instruments]:
+			panel.scale = Vector2.ONE*factor
+		timing_panel.position.x = 1870-timing_panel.size.x*factor
+		instruments.position = Vector2(1870,1012)-instruments.size*factor
+		if DisplayServer.is_touchscreen_available() or bool(app.settings.get("touch",false)):
+			instruments.position.y = 655-instruments.size.y*factor
+		pause_button.position.y = 56+standings_panel.size.y*factor if standings_panel.visible else 40
+		var timing_bottom := 56+timing_panel.size.y*factor if timing_panel.visible else 40.0
+		if is_instance_valid(finish_button):
+			finish_button.position.y = timing_bottom
+			timing_bottom += 72
+		if minimap:
+			minimap.position.y = timing_bottom
 		for control in hud.get_children():
 			if control is Label:
 				if not control.has_meta("font_size"): control.set_meta("font_size",control.get_theme_font_size("font_size"))
@@ -588,8 +638,11 @@ func _confirm_leave() -> void:
 	if not is_instance_valid(pause_panel):
 		_pause()
 	var text := UI.label("Текущий заезд не будет засчитан.",26,UI.MUTED)
-	var dialog: VBoxContainer = app.dialog("Выйти из заезда?",text)
-	dialog.add_child(UI.button("Выйти",leave.bind("home"),true))
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation",24)
+	content.add_child(text)
+	content.add_child(UI.button("Выйти в меню",leave.bind("home"),true))
+	app.dialog("Выйти из заезда?",content)
 
 func _finished(rows: Array) -> void:
 	if results_shown:
