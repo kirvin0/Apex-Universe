@@ -1,0 +1,339 @@
+{
+  "cars": {
+    "aurora": {
+      "steady": [
+        {
+          "file": "aurora-steady-1004",
+          "rpm": 1004,
+          "reference": "estimated from recording",
+          "seconds": 14.49,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav"
+        },
+        {
+          "file": "aurora-steady-2852",
+          "rpm": 2852,
+          "reference": "estimated from recording",
+          "seconds": 72.57,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav"
+        },
+        {
+          "file": "aurora-steady-4244",
+          "rpm": 4244,
+          "reference": "estimated from recording",
+          "seconds": 75.33,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav"
+        }
+      ],
+      "coast": [
+        {
+          "file": "aurora-coast-1000",
+          "rpm": 1000,
+          "reference": "recordist label",
+          "seconds": 1.5,
+          "source": "Nox Sound Essentials CC0 / Vehicle_Car_Engine_1000_RPM_Rear_Exterior_Loop_Mono.wav"
+        },
+        {
+          "file": "aurora-coast-2000",
+          "rpm": 2000,
+          "reference": "recordist label",
+          "seconds": 1.5,
+          "source": "Nox Sound Essentials CC0 / Vehicle_Car_Engine_2000_RPM_Rear_Exterior_Loop_Mono.wav"
+        }
+      ],
+      "ignition": "ignition"
+    },
+    "veloce": {
+      "steady": [
+        {
+          "file": "veloce-steady-980",
+          "rpm": 980,
+          "reference": "estimated from recording",
+          "seconds": 322.29,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav"
+        },
+        {
+          "file": "veloce-steady-2000",
+          "rpm": 2000,
+          "reference": "recordist label",
+          "seconds": 1.5,
+          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Macan S 11 - Designed - 2k RPM loop mono.wav"
+        },
+        {
+          "file": "veloce-steady-2948",
+          "rpm": 2948,
+          "reference": "estimated from recording",
+          "seconds": 279.21,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav"
+        }
+      ]
+    },
+    "nord": {
+      "steady": [
+        {
+          "file": "nord-steady-2012",
+          "rpm": 2012,
+          "reference": "estimated from recording",
+          "seconds": 90.0,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav"
+        },
+        {
+          "file": "nord-steady-4436",
+          "rpm": 4436,
+          "reference": "estimated from recording",
+          "seconds": 62.85,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav"
+        },
+        {
+          "file": "nord-steady-6452",
+          "rpm": 6452,
+          "reference": "estimated from recording",
+          "seconds": 57.09,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav"
+        }
+      ],
+      "coast": [
+        {
+          "file": "nord-coast-800",
+          "rpm": 800,
+          "reference": "estimated from recording",
+          "seconds": 20.85,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav"
+        },
+        {
+          "file": "nord-coast-1628",
+          "rpm": 1628,
+          "reference": "estimated from recording",
+          "seconds": 74.37,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav"
+        },
+        {
+          "file": "nord-coast-2900",
+          "rpm": 2900,
+          "reference": "estimated from recording",
+          "seconds": 117.81,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav"
+        }
+      ]
+    },
+    "tempest": {
+      "steady": [
+        {
+          "file": "tempest-steady-2000",
+          "rpm": 2000,
+          "reference": "recordist label",
+          "seconds": 1.5,
+          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Cayenne I 4.8 V8 engine 2k rpm loop mono.wav"
+        },
+        {
+          "file": "tempest-steady-5000",
+          "rpm": 5000,
+          "reference": "recordist label",
+          "seconds": 1.5,
+          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Cayenne I 4.8 V8 engine 5k rpm loop mono.wav"
+        }
+      ]
+    },
+    "pinnacle": {
+      "steady": [
+        {
+          "file": "pinnacle-steady-1340",
+          "rpm": 1340,
+          "reference": "estimated from recording",
+          "seconds": 172.41,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav"
+        },
+        {
+          "file": "pinnacle-steady-1844",
+          "rpm": 1844,
+          "reference": "estimated from recording",
+          "seconds": 225.09,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav"
+        }
+      ],
+      "coast": [
+        {
+          "file": "pinnacle-coast-1028",
+          "rpm": 1028,
+          "reference": "estimated from recording",
+          "seconds": 15.81,
+          "source": "Sonniss 2019, part 3 / Pole Position / Aston_Martin_DB9_t7_Onbrd_Start_Idle_Blips_Steadies_in_Neutral_Off_Engine_Right_DPA4062.wav"
+        },
+        {
+          "file": "pinnacle-coast-2876",
+          "rpm": 2876,
+          "reference": "estimated from recording",
+          "seconds": 49.77,
+          "source": "Sonniss 2019, part 3 / Pole Position / Aston_Martin_DB9_t7_Onbrd_Start_Idle_Blips_Steadies_in_Neutral_Off_Engine_Right_DPA4062.wav"
+        },
+        {
+          "file": "pinnacle-coast-5468",
+          "rpm": 5468,
+          "reference": "estimated from recording",
+          "seconds": 133.65,
+          "source": "Sonniss 2019, part 3 / Pole Position / Aston_Martin_DB9_t7_Onbrd_Start_Idle_Blips_Steadies_in_Neutral_Off_Engine_Right_DPA4062.wav"
+        }
+      ]
+    },
+    "kerbside": {
+      "steady": [
+        {
+          "file": "kerbside-steady-932",
+          "rpm": 932,
+          "reference": "estimated from recording",
+          "seconds": 184.53,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+        },
+        {
+          "file": "kerbside-steady-2012",
+          "rpm": 2012,
+          "reference": "estimated from recording",
+          "seconds": 104.73,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+        },
+        {
+          "file": "kerbside-steady-2948",
+          "rpm": 2948,
+          "reference": "estimated from recording",
+          "seconds": 30.45,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+        },
+        {
+          "file": "kerbside-steady-4364",
+          "rpm": 4364,
+          "reference": "estimated from recording",
+          "seconds": 20.13,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+        },
+        {
+          "file": "kerbside-steady-6668",
+          "rpm": 6668,
+          "reference": "estimated from recording",
+          "seconds": 82.05,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+        }
+      ]
+    },
+    "cinder": {
+      "steady": [
+        {
+          "file": "cinder-steady-1028",
+          "rpm": 1028,
+          "reference": "estimated from recording",
+          "seconds": 81.69,
+          "source": "Sonniss 2016, part 3 / Pole Position / Dodge_Challenger_Hemi_-70_t3_onboard_driving_steady_rpms_shutdown_Interior_L.wav"
+        },
+        {
+          "file": "cinder-steady-1772",
+          "rpm": 1772,
+          "reference": "estimated from recording",
+          "seconds": 68.01,
+          "source": "Sonniss 2020, part 2 / aXLsound / Mustang_Mach1 - 010 ONBOARD drive fast - engine B.wav"
+        },
+        {
+          "file": "cinder-steady-2996",
+          "rpm": 2996,
+          "reference": "estimated from recording",
+          "seconds": 46.53,
+          "source": "Sonniss 2020, part 2 / aXLsound / Mustang_Mach1 - 010 ONBOARD drive fast - engine B.wav"
+        }
+      ]
+    },
+    "stratos": {
+      "steady": [
+        {
+          "file": "stratos-steady-850",
+          "rpm": 850,
+          "reference": "estimated from recording",
+          "seconds": 1.0,
+          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Idle, Loop 07 (NTG4) Exhaust.wav"
+        },
+        {
+          "file": "stratos-steady-2156",
+          "rpm": 2156,
+          "reference": "estimated from recording",
+          "seconds": 14.13,
+          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Acceleration Medium, Driving At Constant Speed 06 (3ch Mix).wav"
+        },
+        {
+          "file": "stratos-steady-2924",
+          "rpm": 2924,
+          "reference": "estimated from recording",
+          "seconds": 12.0,
+          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Acceleration Medium, Driving At Constant Speed 06 (3ch Mix).wav"
+        }
+      ]
+    },
+    "volt": {
+      "steady": [
+        {
+          "file": "volt-steady-6000",
+          "rpm": 6000,
+          "reference": "reference for motor texture",
+          "seconds": 4.0,
+          "source": "Sonniss 2019, part 1 / 3maze / motor_long_006.wav"
+        }
+      ]
+    },
+    "apex-gt": {
+      "steady": [
+        {
+          "file": "apex-gt-steady-1124",
+          "rpm": 1124,
+          "reference": "estimated from recording",
+          "seconds": 116.73,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+        },
+        {
+          "file": "apex-gt-steady-1820",
+          "rpm": 1820,
+          "reference": "estimated from recording",
+          "seconds": 135.69,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+        },
+        {
+          "file": "apex-gt-steady-2660",
+          "rpm": 2660,
+          "reference": "estimated from recording",
+          "seconds": 73.29,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+        },
+        {
+          "file": "apex-gt-steady-4124",
+          "rpm": 4124,
+          "reference": "estimated from recording",
+          "seconds": 81.0,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+        },
+        {
+          "file": "apex-gt-steady-5420",
+          "rpm": 5420,
+          "reference": "estimated from recording",
+          "seconds": 95.73,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+        }
+      ]
+    }
+  },
+  "events": {
+    "gravel": {
+      "file": "gravel",
+      "source": "Nox Sound Essentials CC0 / Footsteps_Gravel_Run_01.wav"
+    },
+    "horn": {
+      "file": "horn",
+      "source": "Nox Sound Essentials CC0 / Vehicle_Car_Horn_Exterior_Mono.wav"
+    },
+    "ignition": {
+      "file": "ignition",
+      "source": "Nox Sound Essentials CC0 / Vehicle_Car_Start_Engine_Exterior_Mono.wav"
+    },
+    "manual_shift": {
+      "file": "manual_shift",
+      "source": "Rasterloom Drive & Destroy SFX Lite / DD_gear_shift_01.wav"
+    },
+    "skid": {
+      "file": "skid",
+      "source": "Rasterloom Drive & Destroy SFX Lite / DD_skid_short_01.wav"
+    }
+  }
+}

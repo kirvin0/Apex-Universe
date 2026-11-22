@@ -3,6 +3,20 @@ extends RefCounted
 
 const Model = preload("res://scripts/audio/native_audio_model.gd")
 const RATE := 22050.0
+
+class EngineLoop:
+	var bank: String
+	var rpm: float
+	var gain: float
+	var samples: PackedFloat32Array
+	var start: int
+	var rate: float
+	var cursor: float
+	var level := 0.0
+	var target := 0.0
+	var step := 1.0
+	var target_step := 1.0
+
 var profile_id := ""
 var profile: Dictionary = {}
 var parameters: Dictionary = {}
@@ -26,13 +40,17 @@ var boost := 0.0
 var smooth_level := 0.0
 var active := false
 var applied := {}
-var anchors: Array[Dictionary] = []
+var anchors: Array[EngineLoop] = []
+var field_mix := 0.0
+var field_samples := PackedFloat32Array()
+var has_field_bank := false
 var use_anchors := false
 var target_car: WeakRef
 var output := PackedVector2Array()
 
 func _init() -> void:
 	output.resize(256)
+	field_samples.resize(256)
 
 func configure(id_value: String) -> void:
 	if profile_id==id_value: return
@@ -43,16 +61,25 @@ func configure(id_value: String) -> void:
 	exhaust_wave=waves[0]
 	intake_wave=waves[1]
 	var record_bank: Dictionary=data.recordings.get(id_value,{})
+	var field: Dictionary = Model.field_bank().cars.get(id_value, {})
 	anchors.clear()
-	for bank in ["coast","power"]:
-		var clips: Array = record_bank.get(bank,[])
+	for bank in ["steady", "coast", "power"]:
+		var clips: Array = field.get(bank, []) if not field.is_empty() else record_bank.get(bank, [])
 		for item in clips:
-			var source := Model.clip(item.file)
+			var source := Model.field_loop(item.file) if not field.is_empty() else Model.clip(item.file)
 			if source.is_empty(): continue
-			anchors.append({"bank":bank,"rpm":float(item.rpm),"gain":float(item.get("gain",1.0)),
-				"data":source.samples,"start":source.loop_start,"rate":source.sample_rate,
-				"cursor":float(source.loop_start),"level":0.0,"target":0.0,"step":1.0})
-	var clip := Model.clip(str(record_bank.get("texture","")))
+			var anchor := EngineLoop.new()
+			anchor.bank = bank
+			anchor.rpm = float(item.rpm)
+			anchor.gain = float(item.get("gain", 1.0))
+			anchor.samples = source.samples
+			anchor.start = source.loop_start
+			anchor.rate = source.sample_rate
+			anchor.cursor = anchor.start
+			anchors.append(anchor)
+	has_field_bank = not field.is_empty() and not anchors.is_empty()
+	field_mix = 0.0
+	var clip := {} if has_field_bank else Model.clip(str(record_bank.get("texture","")))
 	recording=clip.get("samples",PackedFloat32Array())
 	recording_rate=float(clip.get("sample_rate",32000.0))
 	loop_start=int(clip.get("loop_start",0))
@@ -88,36 +115,58 @@ func _select_anchors(doppler: float) -> void:
 	var load: float=signal_state.load
 	for anchor in anchors:
 		anchor.target=0.0
-		anchor.step=clampf(rpm/anchor.rpm,.69,1.46)*doppler*anchor.rate/RATE
-	for bank in ["coast","power"]:
-		var lower: Dictionary={}
-		var upper: Dictionary={}
+		var ratio := lerpf(.76, 1.54, signal_state.rev) if profile.electric else rpm / anchor.rpm
+		anchor.target_step=clampf(ratio,.68,1.48)*doppler*anchor.rate/RATE
+	var has_coast := false
+	for anchor in anchors:
+		has_coast = has_coast or anchor.bank == "coast"
+	for bank in ["steady", "coast","power"]:
+		var lower: EngineLoop
+		var upper: EngineLoop
 		for anchor in anchors:
 			if anchor.bank!=bank: continue
 			if anchor.rpm<=rpm: lower=anchor
-			if anchor.rpm>=rpm and upper.is_empty(): upper=anchor
-		if lower.is_empty() and upper.is_empty(): continue
-		if lower.is_empty(): lower=upper
-		if upper.is_empty(): upper=lower
+			if anchor.rpm>=rpm and upper==null: upper=anchor
+		if lower==null and upper==null: continue
+		if lower==null: lower=upper
+		if upper==null: upper=lower
 		var power_mix := sqrt(load if bank=="power" else 1.0-load)
+		if bank=="steady":
+			power_mix=lerpf(.57, 1.0, load)
+			if has_coast: power_mix*=sqrt(lerpf(.13, 1.0, load))
+			if profile.electric: power_mix=clampf(.10+signal_state.effort*.62+signal_state.coast*.42,0.0,1.0)
 		var blend := 0.0 if lower.rpm==upper.rpm else clampf((rpm-lower.rpm)/(upper.rpm-lower.rpm),0,1)
-		lower.target=power_mix*sqrt(1.0-blend)*lower.gain
-		if blend>0.0: upper.target=power_mix*sqrt(blend)*upper.gain
+		lower.target=power_mix*sqrt(1.0-blend)*lower.gain*_pitch_coverage(lower, rpm)
+		if blend>0.0: upper.target=power_mix*sqrt(blend)*upper.gain*_pitch_coverage(upper, rpm)
 
-func _recorded_combustion() -> float:
-	var output_sample := 0.0
+func _pitch_coverage(anchor: EngineLoop, rpm: float) -> float:
+	if not has_field_bank or profile.electric: return 1.0
+	var ratio := rpm / anchor.rpm
+	return 1.0 - smoothstep(1.38, 2.15, maxf(ratio, 1.0 / maxf(.05, ratio))) * .75
+
+func _mix_recorded_block() -> void:
+	field_samples.fill(0.0)
 	for anchor in anchors:
 		var target: float=anchor.target if use_anchors and active else 0.0
-		anchor.level=lerpf(anchor.level,target,.0022)
-		if anchor.level<.0001: continue
-		var samples: PackedFloat32Array=anchor.data
-		var at: float=anchor.cursor
-		var i := int(at)
-		var next: int=i+1 if i+1<samples.size() else anchor.start
-		output_sample+=lerpf(samples[i],samples[next],at-i)*anchor.level
-		anchor.cursor=at+anchor.step
-		if anchor.cursor>=samples.size(): anchor.cursor=anchor.start+fmod(anchor.cursor-anchor.start,samples.size()-anchor.start)
-	return output_sample
+		var gain := anchor.level
+		if target+gain<.0001: continue
+		var samples := anchor.samples
+		var size := samples.size()
+		var start := anchor.start
+		var cursor := anchor.cursor
+		var step := anchor.step if gain>.001 else anchor.target_step
+		var step_change := (anchor.target_step-step)/256.0
+		for frame in range(256):
+			gain += (target-gain)*.0022
+			var index := int(cursor)
+			var next := index+1 if index+1<size else start
+			field_samples[frame] += lerpf(samples[index], samples[next], cursor-index)*gain
+			step += step_change
+			cursor += step
+			if cursor>=size: cursor=start+fmod(cursor-start,size-start)
+		anchor.cursor=cursor
+		anchor.level=gain
+		anchor.step=step
 
 func render_block() -> PackedVector2Array:
 	if (not active and smooth_level<.00003) or parameters.is_empty():
@@ -161,6 +210,14 @@ func render_block() -> PackedVector2Array:
 	var turbo_step := TAU*turbo_frequency/RATE
 	var turbo_level: float=boost*profile.whistleGain*0.46
 	var turbo_phase := phase_turbo
+	if not anchors.is_empty(): _mix_recorded_block()
+	var target_mix := 0.0
+	if use_anchors and has_field_bank:
+		for anchor in anchors: target_mix += anchor.target*anchor.target
+		target_mix = minf(.91, sqrt(target_mix)*1.27)
+		if profile.electric: target_mix *= .63
+	var recorded_blend := field_mix
+	var recorded_gain := 1.46 if has_field_bank else .92
 	for i in range(256):
 		var eidx := int(phase_e)
 		var iidx := int(phase_i)
@@ -182,7 +239,9 @@ func render_block() -> PackedVector2Array:
 			record_high+=(texture-record_high)*a_record_high
 			texture=(record_low-record_high)*texture_gain
 		var raw := filtered_e*exhaust_gain+filtered_i*intake_gain+texture
-		if not anchors.is_empty(): raw+=_recorded_combustion()*.92
+		if not anchors.is_empty():
+			recorded_blend += (target_mix-recorded_blend)*.0022
+			raw = raw*(1.0-recorded_blend*.82) + field_samples[i]*recorded_gain
 		if turbo_level>0.000001:
 			raw+=sin(turbo_phase)*turbo_level
 			turbo_phase+=turbo_step
@@ -203,4 +262,5 @@ func render_block() -> PackedVector2Array:
 	hp_low=high_pass
 	smooth_level=level
 	phase_turbo=turbo_phase
+	field_mix=recorded_blend
 	return output

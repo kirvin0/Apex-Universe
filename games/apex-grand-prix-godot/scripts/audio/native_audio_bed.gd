@@ -19,6 +19,11 @@ var tyre_gains := PackedFloat32Array([0,0,0,0])
 var tyre_pan := PackedFloat32Array([-.4,.4,-.4,.4])
 var tyre_smooth := PackedFloat64Array([0,0,0,0])
 var rolling_pan := 0.0
+var gravel := PackedFloat32Array()
+var gravel_gain := 0.0
+var gravel_rate := 1.0
+var gravel_cursor := 0.0
+var gravel_level := 0.0
 var mono := false
 var coefficients := PackedFloat64Array([0,0,0,0,0,0])
 var levels := PackedFloat32Array([0,0,0,0,0,0])
@@ -40,7 +45,8 @@ func render_block() -> PackedVector2Array:
 	if kind=="road" and not scrub.is_empty() and not slide.is_empty():
 		for wheel in range(4):
 			if tyre_gains[wheel]+tyre_smooth[wheel]>.00003: active_wheels.append(wheel)
-	if active_bands.is_empty() and active_wheels.is_empty():
+	var gravel_active := gravel_gain+gravel_level>.00003 and not gravel.is_empty()
+	if active_bands.is_empty() and active_wheels.is_empty() and not gravel_active:
 		output.fill(Vector2.ZERO)
 		return output
 	for frame in range(256):
@@ -74,5 +80,13 @@ func render_block() -> PackedVector2Array:
 			var pan := tyre_pan[wheel] if not mono else 0.0
 			left+=sample*(1.0-pan)
 			right+=sample*(1.0+pan)
+		if gravel_active:
+			gravel_level += (gravel_gain-gravel_level)*.0014
+			var index := int(gravel_cursor)
+			var sample := lerpf(gravel[index], gravel[(index+1)%gravel.size()], gravel_cursor-index)*gravel_level
+			gravel_cursor=fmod(gravel_cursor+gravel_rate, gravel.size())
+			var pan := 0.0 if mono else rolling_pan
+			left += sample*(1.0-pan)
+			right += sample*(1.0+pan)
 		output[frame]=Vector2(left,right).clamp(Vector2(-.95,-.95),Vector2(.95,.95))
 	return output

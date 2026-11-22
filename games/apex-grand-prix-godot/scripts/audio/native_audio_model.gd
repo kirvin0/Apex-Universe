@@ -7,6 +7,29 @@ const TYRE_TONE := {"aurora":0.035,"veloce":-0.035,"nord":-0.015,"tempest":0.0,"
 static var library: Dictionary = {}
 static var wave_cache: Dictionary = {}
 static var clip_cache: Dictionary = {}
+static var recorded_library: Dictionary = {}
+static var recorded_cache: Dictionary = {}
+
+static func field_bank() -> Dictionary:
+	if recorded_library.is_empty():
+		recorded_library = JSON.parse_string(FileAccess.get_file_as_string("res://assets/audio/recorded/bank.json"))
+	return recorded_library
+
+static func field_stream(file: String) -> AudioStreamWAV:
+	if file.is_empty(): return null
+	return ResourceLoader.load("res://assets/audio/recorded/" + file + ".wav") as AudioStreamWAV
+
+static func field_loop(file: String) -> Dictionary:
+	if not recorded_cache.has(file):
+		var stream := field_stream(file)
+		if stream == null or stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS: return {}
+		var pcm := stream.data
+		var samples := PackedFloat32Array()
+		samples.resize(pcm.size() / 2)
+		for i in range(samples.size()):
+			samples[i] = pcm.decode_s16(i * 2) / 32768.0
+		recorded_cache[file] = {"samples": samples, "sample_rate": float(stream.mix_rate), "loop_start": 0}
+	return recorded_cache[file]
 
 static func load_library() -> Dictionary:
 	if library.is_empty(): library=JSON.parse_string(FileAccess.get_file_as_string("res://data/audio.json"))

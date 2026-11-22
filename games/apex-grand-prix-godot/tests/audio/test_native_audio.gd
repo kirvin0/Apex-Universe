@@ -101,6 +101,7 @@ func run() -> void:
 		audio.configure(spec,{"master":0.5})
 		identities.append(audio.profiles[spec.id].layout)
 	check(identities.size()==10 and identities[6]!=identities[0] and identities[7]=="electric-awd","Cinder, Stratos, Apex GT and EV use distinct source identities")
+	_check_recorded_banks(catalog.cars, audio, Model)
 	audio.update_bench({"rpm":3600.0,"throttle":0.7,"load":0.8,"speedKmh":75.0},catalog.cars[7])
 	check(audio.debug_render_finite(256),"Loaded bench can render the electric profile without race nodes")
 	audio.stop_all()
@@ -110,3 +111,37 @@ func run() -> void:
 	await create_timer(0.5).timeout
 	print("NATIVE AUDIO CHECKS: %d, failures: %d"%[checks,failures.size()])
 	quit(0 if failures.is_empty() else 1)
+
+func _check_recorded_banks(cars: Array, audio, model) -> void:
+	var hashes := {}
+	for car in cars:
+		var bank: Dictionary = model.field_bank().cars.get(car.id, {})
+		check(not bank.is_empty(), car.id+" has a native field recording bank")
+		for mode in ["steady", "coast", "power"]:
+			var last_rpm := 0.0
+			for clip in bank.get(mode, []):
+				var recording: Dictionary = model.field_loop(clip.file)
+				var samples: PackedFloat32Array = recording.get("samples", PackedFloat32Array())
+				check(clip.rpm > last_rpm and not str(clip.source).is_empty(), clip.file+" has a sorted, credited anchor")
+				last_rpm = clip.rpm
+				check(samples.size()>4096, clip.file+" is an imported PCM loop")
+				if samples.is_empty(): continue
+				var hash_value := hash(samples)
+				check(not hashes.has(hash_value), clip.file+" has a distinct waveform")
+				hashes[hash_value] = true
+				var squared := 0.0
+				for sample in samples: squared += sample*sample
+				var nearby_steps := PackedFloat32Array()
+				for offset in range(-128, 128):
+					if offset != -1: nearby_steps.append(absf(samples[offset]-samples[offset+1]))
+				nearby_steps.sort()
+				var seam := absf(samples[-1]-samples[0])
+				check(sqrt(squared/samples.size())>.045 and seam<=maxf(.1,nearby_steps[248]), clip.file+" has usable level and a continuous loop boundary")
+		audio.update_bench({"rpm":car.powertrain.idle+2300.0,"throttle":.8,"load":.8,"speedKmh":110.0}, car)
+		var voice = audio.voices[0]
+		for _block in range(16): voice.render_block()
+		check(voice.has_field_bank and voice.field_mix>.22, car.id+" mixes its recordings into the active engine")
+		var recorded_energy := 0.0
+		for sample in voice.field_samples: recorded_energy += sample*sample
+		check(recorded_energy>0.22, car.id+" produces a prominent recorded component")
+	check(audio.event_cache.has("skid") and audio.event_cache.has("manual_shift"), "Rasterloom transients are available in the game mixer")

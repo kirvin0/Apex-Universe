@@ -52,6 +52,8 @@ var _impact_previous := 0.0
 var _start_pending := true
 var _contact: Dictionary = {}
 var _road_shock := 0.0
+var _previous_tyre_slip := 0.0
+var _skid_cooldown := 0.0
 var _suspension_cooldown := 0.0
 var _bus_mutes: Dictionary = {}
 var _previous_reverse := false
@@ -102,6 +104,9 @@ func _setup() -> void:
 	# only select cached arrays; no disk access or waveform construction in play.
 	for id_value in profiles: Model.wave_bank(id_value)
 	for path in data.clips: Model.clip(path)
+	for field in Model.field_bank().cars.values():
+		for bank in ["steady", "coast", "power"]:
+			for anchor in field.get(bank, []): Model.field_loop(anchor.file)
 	noise.resize(65536)
 	var rng := RandomNumberGenerator.new()
 	rng.seed=918271
@@ -122,6 +127,8 @@ func _setup() -> void:
 	beds[0].slide=slide.samples
 	beds[0].scrub_rate=scrub.sample_rate
 	beds[0].slide_rate=slide.sample_rate
+	var gravel := Model.field_loop("gravel")
+	beds[0].gravel=gravel.get("samples", PackedFloat32Array())
 	for i in range(4):
 		var clip := scrub if i<2 else slide
 		beds[0].tyre_phases[i]=clip.loop_start+(clip.samples.size()-clip.loop_start)*(.19+.17*i)
@@ -136,6 +143,9 @@ func _setup() -> void:
 		event_players.append(player)
 	for kind in ["click","back","select","error","countdown","go","lap","finish","respawn","horn","contact","wall","suspension","reverse","hold","release"]:
 		event_cache[kind]=_make_event(kind,{})
+	for kind in Model.field_bank().events:
+		var stream := Model.field_stream(Model.field_bank().events[kind].file)
+		if stream != null: event_cache[kind]=stream
 	_initialized=true
 
 func _make_buses() -> void:
@@ -233,6 +243,7 @@ func update_vehicle(player,others: Array,dt: float, frame: Dictionary = {}) -> v
 	_suspension_cooldown=maxf(0.0,_suspension_cooldown-dt)
 	_impact_cooldown=maxf(0.0,_impact_cooldown-dt)
 	_pop_cooldown=maxf(0.0,_pop_cooldown-dt)
+	_skid_cooldown=maxf(0.0,_skid_cooldown-dt)
 	_limiter_cooldown=maxf(0.0,_limiter_cooldown-dt)
 	var cabin := camera_mode=="cockpit"
 	var mode_tone: Dictionary={"chase":{"level":1.0,"lp":7200.0,"rear":0.95},"cockpit":{"level":0.91,"lp":2800.0,"rear":0.42},"hood":{"level":0.95,"lp":8200.0,"rear":0.1},"tv":{"level":0.8,"lp":5200.0,"rear":0.7}}.get(camera_mode,{"level":1.0,"lp":7200.0,"rear":0.95})
@@ -345,6 +356,8 @@ func _update_beds(car,_dt: float) -> void:
 	road.frequencies[0]=145.0+speed*3.0+clampf(absf(float(Model.value(car,"last_lat_accel",0.0)))/3.4,0.0,1.0)*28.0+contact.rough*160.0
 	road.gains[1]=contact.runoff*clampf(speed/32.0,0.0,1.0)*0.079*cabin
 	road.frequencies[1]=175.0+speed*10.0
+	road.gravel_gain=contact.runoff*smoothstep(4.0, 34.0, speed)*0.16*cabin
+	road.gravel_rate=lerpf(.75, 1.48, clampf(speed/45.0, 0.0, 1.0))
 	road.gains[2]=contact.kerb*clampf(speed/24.0,0.0,1.0)*(0.045+0.022*sin(float(Model.value(car,"surface",{}).get("s",0.0))*6.0))*cabin
 	road.frequencies[2]=105.0+speed*6.0
 	var thermal: Dictionary=Model.value(car,"thermal",{})
@@ -366,6 +379,11 @@ func _update_beds(car,_dt: float) -> void:
 	var setup: Dictionary=Model.value(car,"setup",{})
 	var temperatures: Array=Model.value(car,"tyre_temp",[65.0,65.0])
 	var wear: Array=Model.value(car,"tyre_wear",[0.0,0.0])
+	var tyre_slip: float = maxf(slips.x, slips.y)*(contact.road + contact.kerb*.45)
+	if tyre_slip>.56 and _previous_tyre_slip<.43 and _skid_cooldown<=0.0:
+		_play_event("skid", "roadVolume", (.16 if camera_mode=="cockpit" else .27)*tyre_slip)
+		_skid_cooldown=.7
+	_previous_tyre_slip=lerpf(_previous_tyre_slip, tyre_slip, .37)
 	var optimum := float({"road":55.0,"sport":65.0,"soft":80.0,"hard":85.0}.get(setup.get("compound","sport"),65.0))
 	var surface_pan := 0.0
 	var car_position: Vector3=Model.value(car,"pos",Vector3.ZERO)
@@ -555,7 +573,11 @@ func _prepare_profile_events(profile: Dictionary) -> void:
 	var id_value := str(configured_spec.get("id","aurora"))
 	for kind in ["shift","bov","pop","ignition"]:
 		var key: String = kind+":"+id_value
-		if not event_cache.has(key): event_cache[key]=_make_event(kind,profile)
+		if event_cache.has(key): continue
+		var file: String = Model.field_bank().cars.get(id_value, {}).get(kind, "")
+		var recorded := Model.field_stream(file)
+		if recorded == null and kind=="shift": recorded=event_cache.get("manual_shift")
+		event_cache[key]=recorded if recorded!=null else _make_event(kind,profile)
 
 func _play_event(key: String,bus_key: String,gain: float=1.0,pitch: float=1.0) -> void:
 	if not event_cache.has(key) or not is_inside_tree() or _focus_suspended: return
@@ -618,7 +640,7 @@ func diagnostics(car = null) -> String:
 	var temperatures := ("Мотор %.0f °C · инвертор %.0f °C"%[thermal.motor,thermal.inverter] if voices[0].profile.electric else
 		"ОЖ %.0f °C · масло %.0f °C · тормоза %.0f °C"%[thermal.coolant,thermal.oil,thermal.brakes]) if thermal.has("brakes") else "Температуры —"
 	var electric: bool=voices[0].profile.electric
-	var sample_state := "Запись + синтез" if not voices[0].recording.is_empty() or not voices[0].anchors.is_empty() else "Синтез"
+	var sample_state := "Многослойная запись" if voices[0].has_field_bank and not electric else "Запись электромеханики + синтез" if voices[0].has_field_bank else "Синтез"
 	var layers: String="%s · мотор %.2f · инвертор %.2f · рекуперация %.0f%%"%[sample_state,voices[0].parameters.exhaust_gain,voices[0].parameters.intake_gain,state.coast*100.0] if electric else "%s · впуск %.2f · выпуск %.2f · наддув %.2f"%[sample_state,voices[0].parameters.intake_gain,voices[0].parameters.exhaust_gain,voices[0].boost]
 	var gear := "R" if Model.value(car,"reverse",false) else "D" if electric else str(Model.value(car,"gear",1))
 	var event_label := str({"ignition":"Запуск","shift":"Смена передачи","reverse":"Задний ход","bov":"Сброс наддува","pop":"Выхлоп","lap":"Круг","go":"Старт","finish":"Финиш","countdown":"Стартовые огни","wall":"Ограждение","contact":"Касание машин","suspension":"Подвеска","error":"Предупреждение","click":"Нажатие","select":"Выбор"}.get(last_event.get_slice(":",0),"—"))
