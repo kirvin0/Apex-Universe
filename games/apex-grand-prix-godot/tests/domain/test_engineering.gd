@@ -21,6 +21,74 @@ func same(actual, expected, label: String) -> void:
 		for index in mini(actual.size(),expected.size()): same(actual[index],expected[index],label+"[%d]" % index)
 	else: check(actual==expected,label+": %s != %s" % [actual,expected])
 
+func test_brake_program(bench_script: Script, car: Dictionary) -> void:
+	var bench = bench_script.new(car,car.setup,{"mode":"brakes"})
+	check(bench.mode == "brakes" and bench.frame().get("stage") == "ready","Brake bench starts with rollers gaining speed")
+	var cold: float = bench.thermal.brakes
+	var application: Dictionary = bench.step(5)
+	check(application.get("stage") == "braking" and application.brake > 0,"Brake bench applies the pedal after bringing up roller speed")
+	check(application.get("brakeForceN",0.0) > 0 and bench.thermal.brakes > cold,"Applied brakes have a force demand and heat the rotor reservoir")
+	same(application.get("brakeDemandMS2"),10.625,"Cold Aurora brake demand in m/s²")
+	same(application.get("brakeForceN"),12537.5,"Cold Aurora brake demand in newtons")
+	check(bench.samples[-1].get("brakeForceN",0.0) == application.get("brakeForceN") and bench.samples[-1].t == 5,"Brake chart uses the current modeled force at whole-second intervals")
+	var reduced_force: Dictionary = car.setup.duplicate(true)
+	reduced_force.values.brakeForce = 80.0
+	var reduced: Dictionary = bench_script.new(car,reduced_force,{"mode":"brakes"}).step(5)
+	check(reduced.get("brakeForceN",0.0) < application.get("brakeForceN",0.0),"Reducing brake force reduces the demanded force on the rollers")
+	var rear_bias: Dictionary = car.setup.duplicate(true)
+	rear_bias.values.brakeBias = 50.0
+	var distributed: Dictionary = bench_script.new(car,rear_bias,{"mode":"brakes"}).step(5)
+	check(distributed.get("brakeForceFrontN",0.0) < application.get("brakeForceFrontN",0.0) and distributed.get("brakeForceRearN",0.0) > application.get("brakeForceRearN",0.0),"Brake bias redistributes total force between axles")
+	var released: Dictionary = bench.step(4)
+	check(released.get("stage") == "cooling" and released.brake == 0 and released.get("brakeForceN") == 0 and released.speedKmh < application.speedKmh,"Brake rig releases at a lower roller speed")
+	var brake_temp: float = bench.thermal.brakes
+	bench.step(1)
+	check(bench.thermal.brakes < brake_temp,"Temperature falls when the pedal is released")
+	bench.step(bench.duration)
+	var upgraded_cooling: Dictionary = car.setup.duplicate(true)
+	upgraded_cooling.components.brakeCooling = 2
+	var cooled = bench_script.new(car,upgraded_cooling,{"mode":"brakes"})
+	cooled.step(cooled.duration)
+	check(bench.frame().finished and bench.thermal.brakes > cooled.thermal.brakes,"Brake duct upgrades reduce heat buildup in a full cycle test")
+	check(bench.samples.size() == int(bench.duration)+1 and bench.samples[-1].get("stage") == "cooling","Brake bench ends with the final release sample")
+
+func test_chassis_program(bench_script: Script, car: Dictionary) -> void:
+	var bench = bench_script.new(car,car.setup,{"mode":"chassis"})
+	var start: Dictionary = bench.frame()
+	check(bench.mode == "chassis" and start.get("stage") == "accelerating","Chassis program starts with an airflow sweep")
+	var holding: Dictionary = bench.step(10)
+	check(holding.get("stage") == "holding" and holding.speedKmh > start.speedKmh and holding.get("downforceN",0.0) > start.get("downforceN",0.0),"Higher airflow increases the aero load estimate")
+	same(holding.get("downforceN"),3038.6475,"Stock Veloce aero load in newtons at 180 km/h")
+	check(bench.samples[-1].get("downforceN") == holding.get("downforceN") and bench.samples[-1].t == 10,"Chassis load is recorded at the rig cadence")
+	var higher_wing: Dictionary = car.setup.duplicate(true)
+	higher_wing.values.wing = 17.0
+	var with_wing: Dictionary = bench_script.new(car,higher_wing,{"mode":"chassis"}).step(10)
+	check(with_wing.speedKmh == holding.speedKmh and with_wing.get("downforceN",0.0) > holding.get("downforceN",0.0),"Increasing wing angle raises estimated load at the same airflow speed")
+	var forward_balance: Dictionary = car.setup.duplicate(true)
+	forward_balance.values.aeroBalance = 55.0
+	var distributed: Dictionary = bench_script.new(car,forward_balance,{"mode":"chassis"}).step(10)
+	check(distributed.get("downforceFrontN",0.0) > holding.get("downforceFrontN",0.0) and distributed.get("downforceRearN",0.0) < holding.get("downforceRearN",0.0),"Aero balance redistributes total estimate between axles")
+	var coasting: Dictionary = bench.step(8)
+	check(coasting.get("stage") == "coasting" and coasting.get("downforceN",0.0) < holding.get("downforceN",0.0),"Aero load falls during the declining airflow stage")
+	var different_step = bench_script.new(car,car.setup,{"mode":"chassis"})
+	for index in 540: different_step.step(1.0/30.0)
+	check(different_step.samples == bench.samples,"Chassis samples agree at different render frame rates")
+
+func test_suspension_contact(bench_script: Script, car: Dictionary) -> void:
+	var bench = bench_script.new(car,car.setup,{"mode":"suspension"})
+	check(bench.frame().get("contactF") == 1.0 and bench.frame().get("contactR") == 1.0,"Suspension test starts at rested contact")
+	var normal: Dictionary = bench.step(2)
+	check(normal.get("contactF",0.0) >= 0.65 and normal.get("contactF",0.0) < 1.0,"Road excitation lowers the bounded axle contact factor")
+	check(bench.samples[-1].get("contactF") == normal.get("contactF"),"Suspension samples record the integrated contact factor")
+	var stiffer_setup: Dictionary = car.setup.duplicate(true)
+	stiffer_setup.values.springF = 130.0
+	var stiffer: Dictionary = bench_script.new(car,stiffer_setup,{"mode":"suspension"}).step(2)
+	check(stiffer.get("contactF",0.0) < normal.get("contactF",0.0) and stiffer.get("contactR") == normal.get("contactR"),"Stiffer front springs change front axle contact under the same road input")
+	var different_step = bench_script.new(car,car.setup,{"mode":"suspension"})
+	for index in 60: different_step.step(1.0/30.0)
+	check(different_step.samples == bench.samples,"Suspension contact and temperature share the deterministic fixed step")
+	check(bench.reset().get("contactF") == 1.0 and bench.samples.size() == 1,"Suspension reset restores rested contact and clears previous samples")
+
 func _initialize() -> void:
 	var bench_script = load("res://scripts/engineering/native_bench.gd")
 	var telemetry_script = load("res://scripts/engineering/native_telemetry.gd")
@@ -30,6 +98,9 @@ func _initialize() -> void:
 		return
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var car: Dictionary = catalog.cars[0]
+	test_brake_program(bench_script,car)
+	test_chassis_program(bench_script,catalog.cars[1])
+	test_suspension_contact(bench_script,car)
 	var bench = bench_script.new(car,car.setup,{"mode":"pull"})
 	var first: Dictionary = bench.frame()
 	check(first.elapsed == 0 and not first.finished,"Bench starts cold and stopped")
@@ -65,9 +136,16 @@ func _initialize() -> void:
 			if item.id == fixture.id: spec = item
 		var rig = bench_script.new(spec,fixture.setup,{"mode":fixture.mode,"ambient":fixture.ambient})
 		rig.step(rig.duration)
-		same(rig.frame(),fixture.frame,"rig "+fixture.id+"/"+fixture.mode)
+		var frame: Dictionary = rig.frame()
+		var sampled: Array = [rig.samples[0],rig.samples[floori(rig.samples.size()/2.0)],rig.samples[-1]].duplicate(true)
+		if fixture.mode == "suspension":
+			# The legacy snapshot predates suspension contact. Its existing data still matches exactly.
+			for point in sampled + [frame]:
+				point.erase("contactF")
+				point.erase("contactR")
+		same(frame,fixture.frame,"rig "+fixture.id+"/"+fixture.mode)
 		same(rig.power_peaks(),fixture.peaks,"rig peaks")
-		same([rig.samples[0],rig.samples[floori(rig.samples.size()/2.0)],rig.samples[-1]],fixture.samples,"rig sampled history")
+		same(sampled,fixture.samples,"rig sampled history")
 	for fixture in goldens.replays:
 		var spec: Dictionary = {}
 		for item in catalog.cars:

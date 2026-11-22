@@ -134,6 +134,7 @@ try {
     $engineLicense = Join-Path (Split-Path -Parent $GodotPath) 'LICENSE.txt'
     if (Test-Path -LiteralPath $engineLicense) { Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $buildRoot 'Godot-LICENSE.txt') -Force }
     Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\fonts\OFL.txt') -Destination (Join-Path $buildRoot 'Inter-OFL.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\fonts\GolosText-OFL.txt') -Destination $buildRoot -Force
     # Use the runtime directly: inherited PSModulePath can prevent the Windows
     # PowerShell utility module (and Get-FileHash) from loading in build hosts.
     $hashAlgorithm = [Security.Cryptography.SHA256]::Create()

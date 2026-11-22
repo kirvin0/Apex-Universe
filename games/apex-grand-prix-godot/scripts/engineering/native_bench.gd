@@ -8,9 +8,13 @@ const MODES = [
 	{"id":"endurance","name":"Проверка охлаждения","duration":180,"section":"engine"},
 	{"id":"gearing","name":"Разгон и торможение","duration":120,"section":"gearing"},
 	{"id":"suspension","name":"Проверка на неровностях","duration":150,"section":"suspension"},
-	{"id":"vehicle","name":"Машина на роликах","duration":18,"section":"vehicle"}]
+	{"id":"vehicle","name":"Машина на роликах","duration":18,"section":"vehicle"},
+	{"id":"brakes","name":"Циклы торможения","duration":72,"section":"brakes"},
+	{"id":"chassis","name":"Проверка прижимной силы","duration":48,"section":"chassis"}]
 const LIVE_VALUES = {"ecu":{"min":0.75,"max":1.0,"step":0.01},"fanDuty":{"min":30.0,"max":100.0,"step":1},"coolingDuct":{"min":25.0,"max":100.0,"step":1}}
 const TICK = 1.0 / 60.0
+const GRAVITY = 9.81
+const AXLES = ["F","R"]
 var spec: Dictionary
 var setup: Dictionary
 var model: Dictionary
@@ -22,6 +26,7 @@ var ticks: int = 0
 var thermal: Dictionary = {}
 var samples: Array = []
 var control_changes: Array = []
+var contact := Vector2.ONE
 
 func _init(car: Dictionary, configuration: Dictionary = {}, options: Dictionary = {}) -> void:
 	setup = (car.setup if configuration.is_empty() else configuration).duplicate(true)
@@ -44,13 +49,16 @@ func reset() -> Dictionary:
 	ticks = 0
 	control_changes.clear()
 	thermal = Thermal.create(ambient)
+	contact = Vector2.ONE
 	samples.clear()
 	record_sample(0)
 	return frame()
 
 func frame() -> Dictionary:
 	var output = {"elapsed":elapsed,"duration":duration,"finished":elapsed >= duration,"liveAdjusted":not control_changes.is_empty(),"thermal":thermal.duplicate(true)}
-	output.merge(sample_model(model,mode,elapsed,ambient,thermal.powerFactor),true)
+	var point := sample_model(model,mode,elapsed,ambient,thermal.powerFactor)
+	output.merge(point,true)
+	output.merge(program_metrics(point),true)
 	return output
 
 func power_peaks() -> Dictionary:
@@ -87,6 +95,8 @@ func record_sample(time: float) -> void:
 	sample.merge(thermal,true)
 	for key in ["rpm","gear","powerKw","powerHp","wheelPowerKw","wheelPowerHp","torqueNm","suspensionPhase","shifting"]: sample[key] = point[key]
 	sample.merge(point.input,true)
+	if point.has("stage"): sample.stage = point.stage
+	sample.merge(program_metrics(point),true)
 	samples.append(sample)
 	if samples.size() > 360: samples.pop_front()
 
@@ -98,9 +108,46 @@ func step(dt: float) -> Dictionary:
 	while ticks < target:
 		var point = sample_model(model,mode,(ticks + 0.5)*TICK,ambient)
 		Thermal.step(thermal,spec,model.effects,point.input,TICK)
+		if mode == "suspension": step_suspension_contact(point.roadLoad)
 		ticks += 1
 		if ticks % 60 == 0: record_sample(ticks*TICK)
 	return frame()
+
+func step_suspension_contact(road_load: float) -> void:
+	# Recover the rig's vertical excitation from the game's thermal road-load mapping
+	# for a straight road. Apply the same contact and rebound response used in driving.
+	var road_rate := (road_load - 0.04) / 0.02
+	var support: float = model.effects.damperSupport * thermal.damperFactor
+	var values: Dictionary = setup.values
+	for index in AXLES.size():
+		var axle: String = AXLES[index]
+		var bump: float = values.get("bump"+axle,4.0)
+		var spring: float = values.get("spring"+axle,70.0)
+		var ride: float = values.get("ride"+axle,100.0)
+		var rebound: float = values.get("rebound"+axle,6.0)
+		var target := clampf(1.0 - road_rate * 0.006 * (bump / 4.0) * (spring / 70.0) * (100.0 / ride) / support, 0.65, 1.0)
+		contact[index] = lerpf(contact[index],target,1.0 - exp(-TICK * (12.0 / (rebound / 6.0))))
+
+func program_metrics(point: Dictionary) -> Dictionary:
+	var values: Dictionary = setup.values
+	match mode:
+		"suspension":
+			return {"contactF":contact.x,"contactR":contact.y}
+		"brakes":
+			# Axle demand from the driving model on clean pavement before tyre limits.
+			# Roller speed follows its own programmed profile.
+			var demand: float = point.brake * spec.phys.brake * values.get("brakeForce",100.0) / 100.0 * thermal.brakeFactor
+			var force: float = model.mass * demand
+			var front: float = force * values.get("brakeBias",60.0) / 100.0
+			return {"brakeDemandMS2":demand,"brakeForceN":force,"brakeForceFrontN":front,"brakeForceRearN":force-front}
+		"chassis":
+			# Driving-model aero load at a fixed setup wing angle and the prescribed air speed.
+			var air_speed: float = point.speedKmh / 3.6
+			var wing: float = values.get("wing",10.0)
+			var force: float = model.mass * GRAVITY * spec.phys.down * air_speed * air_speed * (1.0 + (wing - 10.0) * 0.035)
+			var front: float = force * values.get("aeroBalance",45.0) / 100.0
+			return {"downforceN":force,"downforceFrontN":front,"downforceRearN":force-front}
+	return {}
 
 static func sample_model(motor: Dictionary, id: String, seconds: float, air_temperature: float = 25, power_factor: float = 1) -> Dictionary:
 	var definition = mode_definition(id)
@@ -114,6 +161,7 @@ static func sample_model(motor: Dictionary, id: String, seconds: float, air_temp
 	var speed_kmh = 0.0
 	var suspension_phase = 0.0
 	var shifting = false
+	var stage := ""
 	if definition.id == "endurance":
 		fraction = 0.88 + 0.035*sin(time*PI/12)
 	elif definition.id == "gearing":
@@ -138,6 +186,39 @@ static func sample_model(motor: Dictionary, id: String, seconds: float, air_temp
 		fraction = 0.42
 		throttle = 0.3
 		speed_kmh = 45
+	elif definition.id == "brakes":
+		# Rollers spin the wheels up, slow under commanded braking, then hold cooling speed.
+		var phase := 12.0 if time == definition.duration else fmod(time,12.0)
+		gear = 0
+		fraction = 0.0
+		throttle = 0.0
+		road_load = 0.0
+		if phase < 4.0:
+			stage = "ready"
+			speed_kmh = lerpf(60.0,160.0,phase / 4.0)
+		elif phase < 8.0:
+			stage = "braking"
+			brake = 0.85
+			speed_kmh = lerpf(160.0,60.0,(phase - 4.0) / 4.0)
+		else:
+			stage = "cooling"
+			speed_kmh = 60.0
+	elif definition.id == "chassis":
+		# A fixed-wing sweep isolates aero response from the powertrain and road inputs.
+		var phase := 24.0 if time == definition.duration else fmod(time,24.0)
+		gear = 0
+		fraction = 0.0
+		throttle = 0.0
+		road_load = 0.0
+		if phase < 9.0:
+			stage = "accelerating"
+			speed_kmh = lerpf(65.0,180.0,phase / 9.0)
+		elif phase < 15.0:
+			stage = "holding"
+			speed_kmh = 180.0
+		else:
+			stage = "coasting"
+			speed_kmh = lerpf(180.0,65.0,(phase - 15.0) / 9.0)
 	var rpm = maxf(motor.idle,motor.redline*fraction)
 	if definition.id == "vehicle": speed_kmh = Tuning.speed_at(motor,rpm,gear)*3.6
 	var torque_nm = Tuning.torque_at(motor,rpm)*throttle*power_factor
@@ -146,4 +227,5 @@ static func sample_model(motor: Dictionary, id: String, seconds: float, air_temp
 	var input = {"rpmFraction":rpm/motor.redline,"throttle":throttle,"speedKmh":speed_kmh,"brake":brake,"slip":slip,"roadLoad":road_load,"ambient":air_temperature}
 	var out = {"input":input,"rpm":rpm,"gear":gear,"shifting":shifting,"powerKw":power_kw,"powerHp":power_kw/Tuning.KW_PER_METRIC_HP,"wheelPowerKw":wheel_power,"wheelPowerHp":wheel_power/Tuning.KW_PER_METRIC_HP,"torqueNm":torque_nm,"suspensionPhase":suspension_phase}
 	out.merge(input,true)
+	if not stage.is_empty(): out.stage = stage
 	return out

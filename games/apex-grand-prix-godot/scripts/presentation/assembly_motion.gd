@@ -31,7 +31,7 @@ static func install_components(model: Node3D, car_id: String, section: String, c
 				node.free()
 		for node in variant.find_children("*","Node3D",true,false):
 			var data: Dictionary=node.get_meta("extras",{})
-			if data.get("componentCategory")!=category: continue
+			if data.get("componentCategory")!=category or _inside_component(node,variant,category): continue
 			var parent := model.find_child(String(node.get_parent().name),true,false)
 			if parent==null and node.get_parent()==variant: parent=model
 			if parent:
@@ -53,6 +53,15 @@ static func install_components(model: Node3D, car_id: String, section: String, c
 						material.roughness=0.28
 						node.set_surface_override_material(surface,material)
 		variant.free()
+
+static func _inside_component(node: Node, variant: Node, category: String) -> bool:
+	var parent := node.get_parent()
+	while parent != variant:
+		var data: Dictionary = parent.get_meta("extras",{})
+		if data.get("componentCategory") == category:
+			return true
+		parent = parent.get_parent()
+	return false
 
 func configure(model: Node3D, car: Dictionary = {}) -> void:
 	root = model
@@ -107,8 +116,10 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			node.position += _vector(data.explosion)
 		var reveal = data.get("revealAt")
 		node.visible = bool(data.get("source_visible", true)) if reveal == null else running or working_view or exploded
-		if node is GeometryInstance3D and data.has("cutawayOpacity"):
-			node.transparency = 1.0 - float(data.cutawayOpacity) if running or working_view else 0.0
+		# Compatibility ignores instance transparency. Hide the authored covers
+		# for the cutaway and keep them visible as separate parts in exploded view.
+		if node is GeometryInstance3D and data.has("cutawayOpacity") and (running or working_view) and not exploded:
+			node.visible = false
 		var role := str(data.get("motion", ""))
 		var p := phase + float(data.get("phase", 0))
 		var axis := Vector3.BACK if data.get("axis", "z") == "z" else Vector3.RIGHT if data.get("axis") == "x" else Vector3.UP
