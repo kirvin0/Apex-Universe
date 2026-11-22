@@ -102,6 +102,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	_install_woodland_terrace(venue, track, meshes, terrain, quality)
 	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality)
 	var forest_trees := _dress_forest_belts(track, batches, terrain, quality)
+	forest_trees += _dress_camera_groves(track, batches, terrain, quality)
 	var facilities := _dress_racing_equipment(track, batches, terrain, quality)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain)
@@ -271,6 +272,31 @@ static func _dress_forest_belts(track, batches: Dictionary, terrain, quality: St
 				_queue(batches,model,pose,caster)
 				planted += 1
 		station += stride
+	return planted
+
+
+static func _dress_camera_groves(track, batches: Dictionary, terrain, quality: String) -> int:
+	# Tall groups just beyond the catch fencing make the woodland readable from
+	# the chase and cockpit cameras, rather than only from the aerial overview.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 86410
+	var planted := 0
+	for section: float in [454.0, 818.0]:
+		for index in range(19):
+			var station := section + index * 7.7 + rng.randf_range(-2.0, 2.0)
+			for side: float in [-1.0, 1.0]:
+				if rng.randf() > (.72 if quality in ["high", "cinematic"] else .54):
+					continue
+				var lateral := side * (28.5 + rng.randf_range(-3.0, 17.0))
+				var pose := _roadside(track, station, lateral)
+				if not _clear_of_course(track, pose.origin, track.apron + 8.0):
+					continue
+				pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z) - .30
+				var scale := rng.randf_range(1.08, 1.54)
+				pose.basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale, scale * rng.randf_range(.94, 1.09), scale))
+				var species := "Aspen" if index % 8 == 0 else "SpruceTall" if index % 3 == 0 else "PineTall"
+				_queue(batches, species, pose)
+				planted += 1
 	return planted
 
 
