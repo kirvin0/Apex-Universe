@@ -111,7 +111,15 @@ func _replace(raw) -> bool:
 			if not mastery.is_empty():
 				var entry = {}
 				for key in ["xp","races","wins","bestLapMs"]: entry[key] = Programs.integer(mastery.get(key), 86400000 if key == "bestLapMs" else 1000000000000)
-				entry.claimedMilestones = Programs.unique(mastery.get("claimedMilestones"), [2,4,6])
+				entry.claimedMilestones = []
+				var claimed = mastery.get("claimedMilestones")
+				if claimed is Array:
+					# JSON decodes integer levels as floats; keep the domain's integer representation.
+					for value in claimed:
+						if (value is float or value is int) and float(value) in [2.0,4.0,6.0]:
+							var level := int(value)
+							if level not in entry.claimedMilestones:
+								entry.claimedMilestones.append(level)
 				normalized.mastery[id] = entry
 			normalized.dragRecords[id] = Programs.integer(_dict(raw.get("dragRecords")).get(id), 86400000)
 			var workshop = _dict(_dict(raw.get("workshop")).get(id))

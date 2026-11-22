@@ -55,8 +55,14 @@ func _initialize() -> void:
 	check(not transfer.validate_payload(invalid,app.catalog).ok,"Malformed nested career containers are rejected before import")
 	var imported: Dictionary = envelope.duplicate(true)
 	imported.career.credits = 4321
+	imported.career.mastery.aurora = {"xp":6200,"races":12,"wins":8,"bestLapMs":65231,"claimedMilestones":[2,4,4,5,4.5,"6"]}
 	imported.settings.master = 0.25
-	check(transfer.import_payload(app,imported,options).ok,"A complete valid envelope imports successfully")
+	var browser_file := "user://transfer-test-browser.json"
+	check(transfer._write_atomic(browser_file,JSON.stringify(imported)) and transfer.import_file(app,browser_file,options).ok,"A complete browser JSON file imports successfully")
+	check(app.profile.data.mastery.aurora.claimedMilestones == [2,4],"Import preserves valid claimed mastery milestones from JSON numbers")
+	var reopened = load("res://scripts/domain/native_profile.gd").new(app.catalog)
+	check(reopened.load_from(app.profile.path) and reopened.data.mastery.aurora.claimedMilestones == [2,4],"Claimed mastery milestones persist after reloading the transferred profile")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(browser_file))
 	check(app.career.profile.credits == 4321 and app.settings.master == 0.25,"Import preserves the live career domain reference and preferences")
 	var stable: Dictionary = app.profile.data.duplicate(true)
 	var blocker_path := "user://transfer-write-blocker"
