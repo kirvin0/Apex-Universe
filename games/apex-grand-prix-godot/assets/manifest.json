@@ -1905,13 +1905,13 @@
         "cluster": {
           "position": [
             0.348,
-            1.152,
-            0.244
+            1.06,
+            0.221
           ],
           "binnacle": [
             0.348,
-            1.151,
-            0.298
+            1.059,
+            0.275
           ]
         },
         "mirrors": {
@@ -1977,11 +1977,11 @@
         }
       },
       "path": "res://assets/cars/volt.glb",
-      "bytes": 2808372,
-      "meshes": 603,
-      "instances": 603,
-      "triangles": 29274,
-      "vertices": 34579,
+      "bytes": 2822152,
+      "meshes": 609,
+      "instances": 609,
+      "triangles": 29344,
+      "vertices": 34729,
       "materials": 54,
       "textures": 6,
       "bounds": {
@@ -1996,7 +1996,7 @@
           2.244999885559082
         ]
       },
-      "geometry_sha256": "327fc29c9cb02133bc8e6c3e26f5869ed6ede22dc6f5aa14afe8035949ae7533",
+      "geometry_sha256": "c3338662208aeccde07f2e13ffcd55f338da1163cfd028f5e7b8208fcf0bbae4",
       "refinement": {
         "file": "volt.glb",
         "bevelled_components": 112,
@@ -2122,13 +2122,13 @@
         "race_file": "volt-race.glb",
         "race_batches": 93
       },
-      "exported_unique_meshes": 551,
-      "exported_meshes": 603,
-      "exported_triangles": 48482,
+      "exported_unique_meshes": 557,
+      "exported_meshes": 609,
+      "exported_triangles": 48552,
       "exported_textures": 8,
-      "file_sha256": "7e658ad038f00706158904cc52b491a108c3a09a8c2d4f674379a0ea48eb0513",
+      "file_sha256": "61b31786865322b93190f6f81d51c71e51d0eb9401715f3c0ac7a0aeb07b9518",
       "art_revision": 2,
-      "art_source_sha256": "d2e7d14285eaa78a7e1ad273230b5c584c26d9710b01ed26ef45a41adb1f0a12",
+      "art_source_sha256": "2e18ee1e8170c891a5a77d54e30e3a74508eebce533076f60e20ecf491d05079",
       "race_path": "res://assets/cars/volt-race.glb",
       "race_meshes": 53,
       "race_surfaces": 53,
@@ -2136,7 +2136,7 @@
       "player_path": "res://assets/cars/volt-player.glb",
       "player_meshes": 96,
       "player_surfaces": 96,
-      "player_bytes": 2628808
+      "player_bytes": 2637848
     },
     {
       "id": "stratos",

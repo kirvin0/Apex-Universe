@@ -61,7 +61,7 @@ COCKPIT_LAYOUTS.volt={
   eye:{x:.348,y:1.278,z:-.384},eyeRelief:.067,lookPitch:-.041,
   hood:{x:0,y:1.107,z:1.05},chaseOffset:.26,keepRoof:true,
   wheel:{position:[.348,.926,.087],rake:.29,width:.348,rimThickness:.018},
-  cluster:{position:[.348,1.152,.244],binnacle:[.348,1.151,.298]},
+  cluster:{position:[.348,1.060,.221],binnacle:[.348,1.059,.275]},
   mirrors:{left:[.972,.993,.409],right:[-.972,.993,.409],centre:[.017,1.361,.105]},
   mirrorMount:[.017,1.429,-.089],
   rear:{...rearDefaults,position:[0,1.286,-2.253]}

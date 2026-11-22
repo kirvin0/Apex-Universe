@@ -334,7 +334,7 @@ function displays(cabin,m,layout,spec){
     return {...data,lastUpdate:-Infinity};
   };
   const left=screen('cockpit-instrument-display',.303,.104,layout.cluster.position);
-  const right=screen('volt-energy-display',.282,.127,[-.397,.952,.339]);
+  const right=screen('volt-energy-display',.282,.127,[-.397,.952,.271]);
   left.draw=car=>{
     const {soc=1,driveKw=0,limitKw=0,regenKw=0,packC=29}=car.electric??{};
     const speed=Math.round(Math.abs(car.speed??0)*3.6),mode=car.reverse||car.forwardSpeed<-.5?'R':'D';
@@ -362,7 +362,15 @@ function displays(cabin,m,layout,spec){
   };
   cabin.userData.cockpitDisplay=left;
   chamfered(cabin,'low-volt-driver-display-housing',.350,.143,.100,.024,layout.cluster.binnacle,m.black);
-  chamfered(cabin,'volt-energy-display-housing',.316,.157,.093,.021,[-.397,.952,.390],m.black);
+  chamfered(cabin,'volt-energy-display-housing',.316,.157,.093,.021,[-.397,.952,.322],m.black);
+  const hood=facets(cabin,'volt-stitched-instrument-cowl');
+  const rail=[[.150,1.011],[.159,1.112],[.208,1.146],[.477,1.146],[.530,1.111],[.545,1.006]];
+  for(let i=1;i<rail.length;i++){
+    const [x0,y0]=rail[i-1],[x1,y1]=rail[i];
+    hood.polygon(m.fabric,[[x0,y0,.217],[x1,y1,.217],[x1,y1-.032,.413],[x0,y0-.032,.413]]);
+    link(cabin,'binnacle-edge-stitch',[x0,y0,.216],[x1,y1,.216],.0014,m.mint);
+  }
+  hood.finish();
   const preview=createElectricState(spec.batteryKwh),motor=drivetrain(spec,spec.setup);
   electricDemand(preview,motor,0,0,0,spec.setup?.values??{},false);
   updateCockpitDisplay(left,{speed:0,electric:preview});
