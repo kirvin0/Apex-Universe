@@ -1,6 +1,10 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled, shadows_disabled;
 
+void vertex() {
+	NORMAL = vec3(0.0, 1.0, 0.0);
+}
+
 void fragment() {
 	float shoulder = smoothstep(0.0, 0.16, UV.x) * smoothstep(0.0, 0.16, 1.0 - UV.x);
 	float tread = 0.85 + 0.15 * smoothstep(-0.72, -0.18, sin(UV.x * 24.5));

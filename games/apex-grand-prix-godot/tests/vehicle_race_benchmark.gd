@@ -35,6 +35,7 @@ func run() -> void:
 	var output := "user://vehicle-race-benchmark.json"
 	var duration := 12.0
 	var warmup := 3.0
+	var quality := "high"
 	var track_id := "apex-park"
 	var car_id := "aurora"
 	var msaa_samples := 4
@@ -44,12 +45,13 @@ func run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--output="): output=arg.trim_prefix("--output=")
 		if arg.begins_with("--seconds="): duration=maxf(3.0,float(arg.trim_prefix("--seconds=")))
+		if arg.begins_with("--quality="): quality=arg.trim_prefix("--quality=")
 		if arg.begins_with("--track="): track_id=arg.trim_prefix("--track=")
 		if arg.begins_with("--car="): car_id=arg.trim_prefix("--car=")
 		if arg.begins_with("--msaa="): msaa_samples=int(arg.trim_prefix("--msaa="))
 		if arg.begins_with("--baseline-cache="): baseline_cache=arg.trim_prefix("--baseline-cache=")
-	if msaa_samples not in [2,4,8]:
-		push_error("Benchmark MSAA must be 2,4 or8 samples")
+	if msaa_samples not in [0,2,4,8]:
+		push_error("Benchmark MSAA must be 0, 2, 4 or 8 samples")
 		quit(2)
 		return
 	if DisplayServer.get_name()=="headless":
@@ -99,9 +101,10 @@ func run() -> void:
 	viewport.size=Vector2i(1920,1080)
 	viewport.own_world_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
-	viewport.msaa_3d=Viewport.MSAA_2X if msaa_samples==2 else Viewport.MSAA_8X if msaa_samples==8 else Viewport.MSAA_4X
+	viewport.msaa_3d=Viewport.MSAA_DISABLED if msaa_samples==0 else Viewport.MSAA_2X if msaa_samples==2 else Viewport.MSAA_8X if msaa_samples==8 else Viewport.MSAA_4X
 	root.add_child(viewport)
 	var app := BenchmarkApp.new()
+	app.settings.quality = quality
 	app.catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var spec: Dictionary=app.car(car_id)
 	if spec.id != car_id or (car_id != "aurora" and not baseline_cache.is_empty()):
@@ -201,7 +204,7 @@ func run() -> void:
 			color_range.x=minf(color_range.x,luma)
 			color_range.y=maxf(color_range.y,luma)
 	var visual_ok := color_range.y-color_range.x>0.15
-	var report := {"schema_version":1,"viewport":"offscreen SubViewport UPDATE_ALWAYS","resolution":[1920,1080],"vsync":false,"adaptive":false,"quality":"high","shadows":true,"msaa":"2x","renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_vendor":RenderingServer.get_video_adapter_vendor(),"cpu":OS.get_processor_name(),"godot":Engine.get_version_info().string,"track":track_id,"cars":view.sim.cars.size(),"asset_ids":["aurora-player","aurora-race"],"cameras":cameras,"warmup_seconds":warmup,"sample_seconds":duration,"samples":frames.size(),"frame_median_ms":percentile(frames,0.5),"frame_p95_ms":percentile(frames,0.95),"frame_p99_ms":percentile(frames,0.99),"cpu_median_ms":percentile(cpu_frames,0.5),"cpu_p95_ms":percentile(cpu_frames,0.95),"draw_calls_median":percentile(draws,0.5),"draw_calls_p95":percentile(draws,0.95),"primitives_median":percentile(primitives,0.5),"static_memory_peak_bytes":peak_memory,"video_memory_peak_bytes":peak_video_memory,"race_clock":view.sim.race_clock,"max_player_speed_kmh":max_speed,"max_player_steer_deg":rad_to_deg(max_steer),"max_player_brake":max_brake,"capture_luma_range":color_range.y-color_range.x,"rendered_image_nonblank":visual_ok,"save_profile_written":false}
+	var report := {"schema_version":1,"viewport":"offscreen SubViewport UPDATE_ALWAYS","resolution":[1920,1080],"vsync":false,"adaptive":false,"quality":quality,"shadows":view.sun_light.shadow_enabled,"msaa":"2x","renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_vendor":RenderingServer.get_video_adapter_vendor(),"cpu":OS.get_processor_name(),"godot":Engine.get_version_info().string,"track":track_id,"cars":view.sim.cars.size(),"asset_ids":["aurora-player","aurora-race"],"cameras":cameras,"warmup_seconds":warmup,"sample_seconds":duration,"samples":frames.size(),"frame_median_ms":percentile(frames,0.5),"frame_p95_ms":percentile(frames,0.95),"frame_p99_ms":percentile(frames,0.99),"cpu_median_ms":percentile(cpu_frames,0.5),"cpu_p95_ms":percentile(cpu_frames,0.95),"draw_calls_median":percentile(draws,0.5),"draw_calls_p95":percentile(draws,0.95),"primitives_median":percentile(primitives,0.5),"static_memory_peak_bytes":peak_memory,"video_memory_peak_bytes":peak_video_memory,"race_clock":view.sim.race_clock,"max_player_speed_kmh":max_speed,"max_player_steer_deg":rad_to_deg(max_steer),"max_player_brake":max_brake,"capture_luma_range":color_range.y-color_range.x,"rendered_image_nonblank":visual_ok,"save_profile_written":false}
 	report.rendered_frames_including_warmup=Engine.get_frames_drawn()-draw_start
 	report.rendered_frames_sampled=Engine.get_frames_drawn()-sampled_draw_start
 	report.render_sample_valid=report.rendered_frames_sampled>=frames.size()-1
@@ -211,7 +214,7 @@ func run() -> void:
 	report.car_mesh_instances=car_mesh_counts
 	report.authored_geometry_cars=authored_cars
 	report.msaa=["disabled","2x","4x","8x"][viewport.msaa_3d]
-	report.msaa_matches_requested=report.msaa=="%dx"%msaa_samples
+	report.msaa_matches_requested=report.msaa==("disabled" if msaa_samples==0 else "%dx"%msaa_samples)
 	report.average_fps=frames.size()/duration
 	report.max_native_body_pitch_deg=rad_to_deg(max_pitch)
 	report.max_native_body_roll_deg=rad_to_deg(max_roll)
@@ -255,4 +258,4 @@ func run() -> void:
 		camera_capture.save_png(output.get_basename()+"-"+camera_mode+".png")
 		if camera_mode=="chase": camera_capture.save_png(output.get_basename()+".png")
 	print("VEHICLE_RACE_BENCHMARK ",JSON.stringify(report))
-	quit(0 if visual_ok and frames.size()>20 and view.sim.cars.size()>=8 and track_batches>0 and car_mesh_counts.all(func(count):return count>0) and max_constraint_residual<0.0005 and unreachable_steering_frames==0 and report.msaa_matches_requested and report.render_sample_valid else 1)
+	quit(0 if visual_ok and frames.size()>20 and view.sim.cars.size()==(2 if track_id=="drag-strip" else 8) and track_batches>0 and car_mesh_counts.all(func(count):return count>0) and max_constraint_residual<0.0005 and unreachable_steering_frames==0 and report.msaa_matches_requested and report.render_sample_valid else 1)

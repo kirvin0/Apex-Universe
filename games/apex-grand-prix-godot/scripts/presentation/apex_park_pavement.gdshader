@@ -6,6 +6,7 @@ uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D line_map : filter_linear, repeat_enable;
 uniform float lap_length = 2658.0;
 uniform float half_width = 7.4;
+uniform vec4 surface_tint : source_color = vec4(1.0);
 uniform bool use_bump = true;
 
 void fragment() {
@@ -31,7 +32,7 @@ void fragment() {
 	float segment = fract(station * .014 + step(0.0, across) * .39);
 	float patch = smoothstep(.52, .57, segment) * (1.0 - smoothstep(.78, .82, segment));
 	float tone = .089 * clamp(1.0 + weather + margin - rubber - outer_patch * patch * .12, .40, 1.60);
-	ALBEDO = vec3(tone * 1.01, tone * 1.02, tone * 1.07);
+	ALBEDO = vec3(tone * 1.01, tone * 1.02, tone * 1.07) * surface_tint.rgb;
 	ROUGHNESS = clamp(.92 - lane * .065 + weather * .25, .77, .98);
 	SPECULAR = .22;
 	if (use_bump) {

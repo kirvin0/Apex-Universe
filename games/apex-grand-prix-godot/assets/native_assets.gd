@@ -131,3 +131,16 @@ static func coalesce_track_batches(batches: Array, cell_size: float) -> Array:
 	for key in keys:
 		result.append(groups[key])
 	return result
+
+static func finish_car_paint(paint: StandardMaterial3D, quality: String) -> void:
+	# The lacquer has a tighter highlight than the metallic base beneath it.
+	paint.metallic_specular = .52
+	paint.roughness = clampf(paint.roughness, .21, .34)
+	paint.clearcoat_enabled = quality in ["high", "cinematic"]
+	paint.clearcoat = .65
+	paint.clearcoat_roughness = .18
+
+static func contact_material() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/presentation/contact_shadow.gdshader")
+	return material

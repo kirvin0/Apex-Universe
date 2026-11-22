@@ -17,5 +17,27 @@ func run() -> void:
 		failures+=1
 		push_error("Cinematic retains its explicit8xAA mode")
 	world.free()
+	for id in ["apex-park", "drag-strip", "port-aurora", "sierra-alta"]:
+		var view = preload("res://scripts/presentation/race_view.gd").new()
+		root.add_child(view)
+		view.set_process(false)
+		var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/%s.json" % id))
+		view.sim = {"track": NativeTrack.new(raw)}
+		view.app = {"settings": {"quality": "low"}}
+		view._build_world({"id": id})
+		for quality in ["cinematic", "high", "medium", "low"]:
+			view.app.settings.quality = quality
+			view._apply_race_quality()
+			var detailed: bool = quality in ["high", "cinematic"]
+			checks += 1
+			var valid: bool = view.road_mesh != null and view.tyre_marks != null and view.grid_probe != null
+			if valid:
+				valid = (view.road_mesh.get_active_material(0) == (view.road_source if quality == "low" else view.road_finish)
+					and view.road_finish.get_shader_parameter("use_bump") == detailed
+					and view.sun_light.shadow_enabled == detailed and view.grid_probe.visible == (quality == "cinematic"))
+			if not valid:
+				failures += 1
+				push_error("Race graphics preset %s on %s" % [quality, id])
+		view.free()
 	print("GRAPHICS_QUALITY_TEST ",checks," checks, ",failures," failures")
 	quit(failures)

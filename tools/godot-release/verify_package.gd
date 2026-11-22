@@ -33,6 +33,9 @@ func _initialize() -> void:
 	else:
 		check(catalog.cars.size() == 10,"Pack includes ten car definitions")
 		check(catalog.tracks.size() == 4,"Pack includes four venue definitions")
+		for circuit in catalog.tracks:
+			var scene_path := "res://assets/tracks/%s.glb" % circuit.id
+			check(load(scene_path) is PackedScene, "Pack opens circuit geometry "+scene_path)
 		for car in catalog.cars:
 			for suffix in ["","-player","-race"]:
 				var path = "res://assets/cars/%s%s.glb" % [car.id,suffix]

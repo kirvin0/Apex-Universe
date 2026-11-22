@@ -17,6 +17,10 @@ var cells: Dictionary = {}
 var dirty: Dictionary = {}
 var contacts: Dictionary = {}
 var sequence := 0
+var cell_budget := CELL_LIMIT
+var strip_budget := STROKES_PER_CELL
+var upload_interval := .040
+var max_distance_squared := 6400.0
 var upload_clock := 0.0
 
 
@@ -26,9 +30,24 @@ func _init(road: NativeTrack) -> void:
 	material.shader = INK
 
 
+func configure(quality: String) -> void:
+	cell_budget = 12 if quality == "low" else 24 if quality == "medium" else CELL_LIMIT
+	strip_budget = 96 if quality == "low" else 160 if quality == "medium" else STROKES_PER_CELL
+	upload_interval = .10 if quality == "low" else .066 if quality == "medium" else .040
+	max_distance_squared = 900.0 if quality == "low" else 2500.0 if quality == "medium" else 6400.0
+
+	# A mid-race downgrade must also release geometry already above the budget.
+	for key: Vector2i in cells.keys():
+		var cell: Dictionary = cells[key]
+		if cells.size() > cell_budget or cell.points.size() > strip_budget * 4:
+			cell.node.queue_free()
+			cells.erase(key)
+			dirty.erase(key)
+
+
 func deposit(car, binding: Dictionary, player_position: Vector3) -> void:
 	var id: int = car.get_instance_id()
-	if car.ghost or binding.get("placement_changed", false) or car.pos.distance_squared_to(player_position) > 6400.0:
+	if car.ghost or binding.get("placement_changed", false) or car.pos.distance_squared_to(player_position) > max_distance_squared:
 		contacts.erase(id)
 		return
 	var slip := AUDIO.tyre_slip_levels(car)
@@ -98,7 +117,7 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 	var key := Vector2i(floori(point.x/CELL), floori(point.z/CELL))
 	sequence += 1
 	if not cells.has(key):
-		if cells.size() == CELL_LIMIT:
+		while cells.size() >= cell_budget:
 			var oldest: Vector2i = cells.keys()[0]
 			for id: Vector2i in cells:
 				if cells[id].last < cells[oldest].last:
@@ -110,46 +129,42 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 		node.mesh = ArrayMesh.new()
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
-		cells[key] = {"node": node, "strips": [], "cursor": 0, "last": 0}
+		cells[key] = {"node": node, "points": PackedVector3Array(), "colors": PackedColorArray(),
+			"uv": PackedVector2Array(), "indices": PackedInt32Array(), "cursor": 0, "last": 0}
 	var cell: Dictionary = cells[key]
-	var strip := [start[0], start[1], end[0], end[1], alpha_start, alpha_end, distance_start, distance_end]
-	if cell.strips.size() < STROKES_PER_CELL:
-		cell.strips.append(strip)
+	var count: int = cell.points.size() / 4
+	var slot := count
+	if count < strip_budget:
+		var first := count * 4
+		cell.points.resize(first + 4)
+		cell.colors.resize(first + 4)
+		cell.uv.resize(first + 4)
+		cell.indices.append_array([first, first+1, first+2, first+1, first+3, first+2])
 	else:
-		cell.strips[cell.cursor] = strip
-		cell.cursor = (cell.cursor+1)%STROKES_PER_CELL
+		slot = cell.cursor
+		cell.cursor = (slot + 1) % count
+	for i in 4:
+		var vertex := slot * 4 + i
+		cell.points[vertex] = start[i] if i < 2 else end[i-2]
+		cell.colors[vertex] = Color(1, 1, 1, alpha_start if i < 2 else alpha_end)
+		cell.uv[vertex] = Vector2(i % 2, distance_start if i < 2 else distance_end)
 	cell.last = sequence
 	dirty[key] = true
 
 
 func update_meshes(delta: float) -> void:
 	upload_clock += delta
-	if upload_clock < .032 or dirty.is_empty():
+	if upload_clock < upload_interval or dirty.is_empty():
 		return
 	upload_clock = 0.0
 	for key: Vector2i in dirty:
 		var cell: Dictionary = cells[key]
-		var points := PackedVector3Array()
-		var normals := PackedVector3Array()
-		var colors := PackedColorArray()
-		var uv := PackedVector2Array()
-		var indices := PackedInt32Array()
-		for strip: Array in cell.strips:
-			var first := points.size()
-			for i in 4:
-				var finish := i >= 2
-				points.append(strip[i])
-				normals.append(Vector3.UP)
-				colors.append(Color(1.0, 1.0, 1.0, strip[5 if finish else 4]))
-				uv.append(Vector2(i%2, strip[7 if finish else 6]))
-			indices.append_array([first, first+1, first+2, first+1, first+3, first+2])
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = points
-		arrays[Mesh.ARRAY_NORMAL] = normals
-		arrays[Mesh.ARRAY_COLOR] = colors
-		arrays[Mesh.ARRAY_TEX_UV] = uv
-		arrays[Mesh.ARRAY_INDEX] = indices
+		arrays[Mesh.ARRAY_VERTEX] = cell.points
+		arrays[Mesh.ARRAY_COLOR] = cell.colors
+		arrays[Mesh.ARRAY_TEX_UV] = cell.uv
+		arrays[Mesh.ARRAY_INDEX] = cell.indices
 		var mesh: ArrayMesh = cell.node.mesh
 		mesh.clear_surfaces()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

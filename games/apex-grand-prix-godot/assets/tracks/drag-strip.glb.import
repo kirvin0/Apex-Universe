@@ -4,11 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://clnl1hfwyqyrf"
-valid=false
+path="res://.godot/imported/drag-strip.glb-e50853a1451e5fe500e796dba6863169.scn"
 
 [deps]
 
 source_file="res://assets/tracks/drag-strip.glb"
+dest_files=["res://.godot/imported/drag-strip.glb-e50853a1451e5fe500e796dba6863169.scn"]
 
 [params]
 
@@ -23,9 +24,9 @@ nodes/import_as_skeleton_bones=false
 nodes/use_name_suffixes=true
 nodes/use_node_type_suffixes=true
 meshes/ensure_tangents=true
-meshes/generate_lods=true
+meshes/generate_lods=false
 meshes/create_shadow_meshes=true
-meshes/light_baking=1
+meshes/light_baking=0
 meshes/lightmap_texel_size=0.2
 meshes/force_disable_compression=false
 skins/use_named_skins=true

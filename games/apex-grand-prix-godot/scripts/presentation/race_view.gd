@@ -72,6 +72,12 @@ var player_index := 0
 var visual_roster_signature := ""
 var minimap: Control
 var sun_light: DirectionalLight3D
+var road_mesh: MeshInstance3D
+var road_source: Material
+var road_finish: ShaderMaterial
+var car_paints: Array[StandardMaterial3D] = []
+var grid_probe: ReflectionProbe
+const TRACK_REFLECTION_LAYER := 1 << 18
 var park_start_lights: MultiMesh
 var tyre_marks: ParkTyreMarks
 var pulses: Dictionary = {}
@@ -146,19 +152,26 @@ func _build_world(track_data: Dictionary) -> void:
 	sky_material.sky_horizon_color = Color("bdd5e4")
 	sky_material.ground_horizon_color = Color("b0bec7")
 	sky_material.ground_bottom_color = Color("55634c")
+	if track_data.id == "sierra-alta":
+		sky_material.sky_top_color = Color("366caf")
+		sky_material.ground_bottom_color = Color("4f513f")
+	elif track_data.id == "port-aurora":
+		sky_material.sky_horizon_color = Color("c4d9df")
+		sky_material.ground_bottom_color = Color("47575c")
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.sky_material = ParkArt.sky_material() if is_apex_park else sky_material
 	config.sky = sky
 	config.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	config.ambient_light_energy = 0.65
+	config.ambient_light_energy = .54
 	if is_apex_park:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		config.ambient_light_color = Color("dce7ef")
 		config.ambient_light_sky_contribution = 0.0
 		config.ambient_light_energy = .51
-		config.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		config.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	config.tonemap_exposure = 1.1 if not is_apex_park else .90
+	config.tonemap_exposure = .93 if not is_apex_park else .90
 	config.fog_enabled = true
 	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("adc5d2")
 	config.fog_density = 0.00022 if not is_apex_park else 0.00023
@@ -168,14 +181,13 @@ func _build_world(track_data: Dictionary) -> void:
 	sun_light = sun
 	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else ParkArt.SUN_ROTATION
 	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffe7c6")
-	sun.light_energy = 1.45 if not is_apex_park else 1.15
-	sun.shadow_enabled = app.settings.quality not in ["low","medium"]
-	sun.directional_shadow_max_distance = 170 if not is_apex_park else 128
-	if is_apex_park and app.settings.quality != "cinematic":
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		sun.directional_shadow_split_1 = .28
-		sun.directional_shadow_blend_splits = true
-		sun.shadow_blur = 1.35
+	sun.light_energy = 1.22 if not is_apex_park else 1.15
+	if track_data.id == "port-aurora":
+		sun.rotation_degrees = Vector3(-28, -62, 0)
+		sun.light_color = Color("ffdfbb")
+	elif track_data.id == "sierra-alta":
+		sun.rotation_degrees = Vector3(-38, 48, 0)
+		sun.light_color = Color("fff5e6")
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
 	if ResourceLoader.exists(path):
@@ -186,11 +198,51 @@ func _build_world(track_data: Dictionary) -> void:
 		Assets.attach_track_instances(circuit,track_data.id,null,{},exclude)
 		if is_apex_park:
 			ParkArt.apply(circuit, track_data.id, str(app.settings.get("quality", "medium")), sim.track)
-			tyre_marks = ParkTyreMarks.new(sim.track)
-			add_child(tyre_marks)
 			var lamps := circuit.get_node_or_null("APEXParkVenue/GantryStartLights") as MultiMeshInstance3D
 			if lamps:
 				park_start_lights = lamps.multimesh
+
+		road_mesh = circuit.find_child("Mesh", true, false) as MeshInstance3D
+		if road_mesh and road_mesh.mesh:
+			road_source = road_mesh.mesh.surface_get_material(0)
+			road_finish = road_mesh.get_surface_override_material(0) as ShaderMaterial
+			if not road_finish:
+				road_finish = ParkArt._pavement(sim.track, str(app.settings.quality))
+			road_finish.set_shader_parameter("surface_tint", Color("f0eee9") if track_data.id == "sierra-alta" else Color.WHITE)
+		tyre_marks = ParkTyreMarks.new(sim.track)
+		add_child(tyre_marks)
+		# Capture stationary scenery only, so cars never remain in the cubemap.
+		for geometry: GeometryInstance3D in circuit.find_children("*", "GeometryInstance3D", true, false):
+			if geometry.layers & 1:
+				geometry.layers |= TRACK_REFLECTION_LAYER
+		grid_probe = ReflectionProbe.new()
+		grid_probe.name = "GridReflection"
+		grid_probe.cull_mask = TRACK_REFLECTION_LAYER
+		grid_probe.size = Vector3(112, 32, 112)
+		var grid: Dictionary = sim.track.at(0)
+		grid_probe.position = Vector3(grid.x, grid.y + 3.0, grid.z)
+		grid_probe.intensity = .72
+		grid_probe.visible = app.settings.quality == "cinematic"
+		add_child(grid_probe)
+	_apply_race_quality()
+
+func _apply_race_quality() -> void:
+	var quality := str(app.settings.quality)
+	var detailed := quality in ["high", "cinematic"]
+	sun_light.shadow_enabled = detailed and not reduced_load
+	sun_light.directional_shadow_max_distance = 175.0 if quality == "cinematic" else 105.0
+	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == "cinematic" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun_light.directional_shadow_split_1 = .28
+	sun_light.directional_shadow_blend_splits = true
+	if road_finish:
+		road_finish.set_shader_parameter("use_bump", detailed)
+		road_mesh.set_surface_override_material(0, road_source if quality == "low" else road_finish)
+	for paint in car_paints:
+		paint.clearcoat_enabled = detailed
+	if grid_probe:
+		grid_probe.visible = quality == "cinematic"
+	if tyre_marks:
+		tyre_marks.configure(quality)
 
 func _build_cars() -> void:
 	if is_instance_valid(cockpit_presentation):
@@ -202,9 +254,11 @@ func _build_cars() -> void:
 		if is_instance_valid(node):
 			node.queue_free()
 	car_nodes.clear()
+	car_paints.clear()
 	wheel_nodes.clear()
 	player_index = 0
 	visual_roster_signature = _roster_signature()
+	var contact_finish := Assets.contact_material()
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]
 		var id: String = str(vehicle.spec.id)
@@ -217,6 +271,15 @@ func _build_cars() -> void:
 		add_child(root)
 		var visual := (load(path) as PackedScene).instantiate() as Node3D
 		root.add_child(visual)
+		if not vehicle.ghost:
+			var footprint := MeshInstance3D.new()
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(float(vehicle.spec.body.W) * 1.14, float(vehicle.spec.body.L) * 1.06)
+			footprint.mesh = plane
+			footprint.position.y = .041
+			footprint.material_override = contact_finish
+			footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(footprint)
 		Assets.apply_source_visibility(visual)
 		if vehicle.is_player:
 			var cabin=CockpitPresentation.new()
@@ -228,14 +291,19 @@ func _build_cars() -> void:
 			else:
 				remove_child(cabin)
 				cabin.free()
-		if vehicle.is_player:
-			for mesh in visual.find_children("*","MeshInstance3D",true,false):
-				for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
-					var material = mesh.get_active_material(surface)
-					if material is StandardMaterial3D and material.resource_name=="exterior_paint":
-						var paint_material = material.duplicate()
-						paint_material.albedo_color = app.paint_color(id)
-						mesh.set_surface_override_material(surface,paint_material)
+		var paints := {}
+		for mesh: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
+			for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
+				var original := mesh.get_active_material(surface) as StandardMaterial3D
+				if original and original.resource_name == "exterior_paint":
+					if not paints.has(original):
+						var finish := original.duplicate() as StandardMaterial3D
+						if vehicle.is_player:
+							finish.albedo_color = app.paint_color(id)
+						Assets.finish_car_paint(finish, str(app.settings.quality))
+						car_paints.append(finish)
+						paints[original] = finish
+					mesh.set_surface_override_material(surface, paints[original])
 		var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
 		binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 		wheel_nodes.append(binding)
@@ -447,7 +515,7 @@ func _process(delta: float) -> void:
 	frame_ewma = lerpf(frame_ewma,minf(delta,0.1),0.02)
 	adaptive_time += delta
 	if adaptive_time>3.0:
-		reduced_load = bool(app.settings.get("adaptive",true)) and frame_ewma>0.028
+		reduced_load = bool(app.settings.get("adaptive",true)) and frame_ewma > (.022 if reduced_load else .030)
 		sun_light.shadow_enabled = not reduced_load and app.settings.quality in ["high","cinematic"]
 		adaptive_time = 0.0
 	# The existing native tyre model uses positive steering for driver-right.
@@ -494,8 +562,13 @@ func _update_visuals(delta: float) -> void:
 		if index==player_index and wheels.get("placement_changed",false):
 			camera_motion=CameraMotion.new()
 			did_position_camera=false
-		VehicleGeometry.apply(wheels,vehicle,0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta,sim.track)
-		VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
+		# Wheel contact and body motion stay continuous. Only small suspension
+		# linkages on distant rivals can reuse their last rendered pose.
+		var far_rival: bool = index != player_index and vehicle.pos.distance_squared_to(sim.player.pos) > 24.0 * 24.0
+		var solve_links: bool = not far_rival or (Engine.get_process_frames() + index) % 3 == 0 or delta == 0.0 or bool(wheels.get("placement_changed", false))
+		VehicleGeometry.apply(wheels,vehicle,0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta,sim.track,solve_links)
+		if solve_links:
+			VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
 		if lay_rubber:
 			tyre_marks.deposit(vehicle, wheels, sim.player.pos)
 	if lay_rubber:
@@ -706,7 +779,7 @@ func apply_settings() -> void:
 		return
 	if is_instance_valid(cockpit_presentation):cockpit_presentation.configure_quality(app.settings.get("quality","medium"))
 	if sun_light:
-		sun_light.shadow_enabled = app.settings.quality in ["high","cinematic"]
+		_apply_race_quality()
 	if minimap:
 		minimap.visible = bool(app.settings.get("map",true)) and app.settings.hud!="minimal"
 	if standings_panel:

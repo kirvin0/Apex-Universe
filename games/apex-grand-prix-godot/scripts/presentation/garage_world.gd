@@ -310,11 +310,7 @@ func _build_contact_shadow() -> void:
 	shadow.mesh=plane
 	shadow.position.y=0.006
 	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var shader:=Shader.new()
-	shader.code="shader_type spatial; render_mode unshaded, blend_mix, depth_draw_never, cull_disabled; void fragment(){vec2 p=abs(UV*2.0-1.0);float r=pow(p.x,4.0)+pow(p.y,4.0);ALBEDO=vec3(0.006,0.009,0.014);ALPHA=(1.0-smoothstep(0.10,1.0,r))*0.46;}"
-	var material:=ShaderMaterial.new()
-	material.shader=shader
-	shadow.material_override=material
+	shadow.material_override = preload("res://assets/native_assets.gd").contact_material()
 	garage_root.add_child(shadow)
 
 func show_car(id: String) -> void:
@@ -403,7 +399,13 @@ func set_stage_active(active: bool) -> void:
 	if environment_node:
 		environment_node.environment = garage_environment if active else null
 
+var showroom_quality := "high"
+var showroom_paints: Array[StandardMaterial3D] = []
+
 func apply_quality(quality: String) -> void:
+	showroom_quality = quality
+	for finish in showroom_paints:
+		finish.clearcoat_enabled = quality in ["high", "cinematic"]
 	reflection_enabled = quality not in ["low","medium"]
 	if key_light:
 		key_light.shadow_enabled = quality not in ["low","medium"]
@@ -413,6 +415,7 @@ func paint(color: Color) -> void:
 	if not current_model:
 		return
 	reflection_geometry_dirty = true
+	showroom_paints.clear()
 	var materials := {}
 	for node in current_model.find_children("*","MeshInstance3D",true,false):
 		for index in node.mesh.get_surface_count():
@@ -421,6 +424,8 @@ func paint(color: Color) -> void:
 				if not materials.has(original):
 					var copy := original.duplicate() as StandardMaterial3D
 					copy.albedo_color = color
+					preload("res://assets/native_assets.gd").finish_car_paint(copy, showroom_quality)
+					showroom_paints.append(copy)
 					materials[original] = copy
 				node.set_surface_override_material(index,materials[original])
 

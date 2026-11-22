@@ -326,7 +326,7 @@ static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -
 	state.body_pose_scale=amount
 	model.transform=desired
 
-static func apply(state: Dictionary, vehicle, delta: float, track = null) -> void:
+static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_links := true) -> void:
 	var model: Node3D=state.model
 	if not is_instance_valid(model): return
 	var geometry: Dictionary=state.geometry
@@ -375,7 +375,7 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null) -> voi
 		if is_instance_valid(pad.node):
 			pad.node.transform=pad.base
 			pad.node.position.x+=float(pad.side)*clampf(_number(vehicle,"brake"),0.0,1.0)*float(pad.stroke)
-	if geometry.authored: _apply_links(state)
+	if geometry.authored and solve_links: _apply_links(state)
 
 static func _vector(value) -> Vector3:
 	if value is Vector3: return value
