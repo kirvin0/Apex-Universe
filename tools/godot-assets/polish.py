@@ -103,7 +103,7 @@ for material in bpy.data.materials:
         material['native_role'] = 'exterior_paint'
 
 destination = Path(args.destination).resolve()
-if destination.name in {'veloce.glb', 'tempest.glb', 'pinnacle.glb'} and not loaded_master:
+if destination.name in {'veloce.glb', 'tempest.glb', 'pinnacle.glb', 'volt.glb'} and not loaded_master:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     if destination.stem == "pinnacle":
         from pinnacle_finish import finish_pinnacle

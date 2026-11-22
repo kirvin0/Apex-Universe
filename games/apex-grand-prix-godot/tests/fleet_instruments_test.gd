@@ -41,6 +41,16 @@ func run() -> void:
 		vehicle.throttle=.65;vehicle.brake=.2;vehicle.progress=1234.0;vehicle.wing_angle=17.0;vehicle.setup.values.frontSplit=35.0
 		if not vehicle.electric.is_empty():vehicle.electric.soc=.68;vehicle.electric.packC=46.0
 		rig.tick(vehicle,.1,true)
+		if spec.id == "volt":
+			check(rig.dashboard.get_script()==preload("res://scripts/presentation/volt_dashboard.gd"), "Volt electric cluster binds")
+			check(rig.mirrors.size()==3, "Volt has three rear views")
+			for mirror in rig.mirrors:
+				check(rig._mirror_projection(mirror), "Volt mirror projects toward driver: "+mirror.role)
+			for role in ["pedal_throttle","pedal_brake","shifter"]:
+				check(rig.roles.has(role) and not rig.roles[role].node.transform.is_equal_approx(rig.roles[role].base), "Volt actuator follows input: "+role)
+			for role in ["fan_dial","hazard_switch","wipers_switch"]:
+				check(rig.activate(role), "Volt switchgear responds: "+role)
+			check(rig.roles.has("wiper_left") and rig.roles.has("wiper_right"), "Volt paired blades bind")
 		if spec.id == "pinnacle":
 			check(rig.dashboard.get_script()==preload("res://scripts/presentation/pinnacle_dashboard.gd"), "V12 analogue cluster is active")
 			check(rig.mirrors.size()==3, "V12 mirror surfaces remain independent")

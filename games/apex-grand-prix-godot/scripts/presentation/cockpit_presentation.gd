@@ -77,6 +77,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	match spec.get("id"):
 		"tempest": dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new()
 		"pinnacle": dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
+		"volt": dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
 		_: dashboard=Dashboard.new()
 	dashboard.configure(spec,wide_instruments)
 	dashboard_view.add_child(dashboard)

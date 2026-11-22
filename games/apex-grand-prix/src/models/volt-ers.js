@@ -1,3 +1,5 @@
+import { voltConsole, voltSeat } from './volt-cabin.js';
+import { aimMirror } from './mirror-aim.js';
 import * as THREE from '../../vendor/three.module.js';
 import { wheelAssembly, updateCockpitDisplay, mergeMeshes, getArtMobile } from '../carart.js';
 import { createElectricState, electricDemand } from '../electric-drive.js';
@@ -90,12 +92,27 @@ function flankAndHood(shell,m,spec,reduced,number){
       const a=rails(stations[i-1]),b=rails(stations[i]),z=(a[0][2]+b[0][2])*.5;
       const band=[a[1],b[1],b[2],a[2]];
       if(z> -1.33&&z<1.24)graphic(band);else face(m.paint,band);
-      face(m.paint,[a[2],b[2],b[3],a[3]]);
+
       if(onArch(z))face(m.arch,[a[0],b[0],b[1],a[1]]);
       const inside=([,y,z])=>[.664,y-.016,z];
       face(m.black,[a[0],inside(a[0]),inside(b[0]),b[0]]);
       if(onArch(z))face(m.black,[inside(a[0]),[.664,.197,a[0][2]],[.664,.197,b[0][2]],inside(b[0])]);
     }
+    const pos=[],idx=[],steps=8;
+    for(const [row,z] of stations.entries()){
+      const [, , low,high]=rails(z);
+      for(let j=0;j<=steps;j++){
+        const a=j/steps*Math.PI/2;
+        pos.push(side*lerp(high[0],low[0],Math.cos(a)),lerp(low[1],high[1],Math.sin(a)),lerp(low[2],high[2],j/steps));
+        if(row && j){
+          const b=row*(steps+1)+j,t=b-steps-1;
+          idx.push(...(side===1?[t-1,b,b-1,t-1,t,b]:[t-1,b-1,b,t-1,b,t]));
+        }
+      }
+    }
+    const panel=new THREE.BufferGeometry();
+    panel.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));panel.setIndex(idx);panel.computeVertexNormals();
+    const shoulder=new THREE.Mesh(panel,m.paint);shoulder.name='rolled-fender-and-shoulder';shoulder.castShadow=true;shell.add(shoulder);
     const rocker=[[.807,.204,.991],[.827,.222,-.986],[.899,.151,-1.047],[.869,.143,1.044]];
     face(m.graphite,rocker);
     face(m.black,[rocker[3],rocker[2],[.876,.108,-1.049],[.845,.110,1.047]]);
@@ -127,6 +144,10 @@ function flankAndHood(shell,m,spec,reduced,number){
       const rail=z=>[lerp(.695,.723,(z+1.98)/2.64),section(z)[1]+.005,z];
       hood.polygon(m.paint,reflect([edge(a),rail(a),rail(b),edge(b)],side));
     }
+  }
+  for(const side of [-1,1])for(let i=0;i<5;i++){
+    const z=.744+i*.068;const a=hoodPoint(z,side*.59),b=hoodPoint(z,side*.78);
+    a[1]+=.005;b[1]+=.005;link(shell,'bonnet-heat-exchanger-louvre',a,b,.008,m.graphite,.012);
   }
   const emblem=BOLT.map(([x,z])=>{
     const at=1.83-z*.274;
@@ -165,6 +186,16 @@ function fascias(shell,m){
   for(let i=0;i<4;i++){
     const j=(i+1)%4;frontSkin(m.arch,[mouth[i],mouth[j],recessed[j],recessed[i]]);
   }
+  for(let row=0;row<4;row++){
+    const y=.186+row*.031;
+    for(let col=-15;col<=15;col++){
+      const x=col*.035+(row%2)*.0175;
+      if(Math.abs(x)>.54-row*.018)continue;
+      const a=front(x-.0175,y,-.069),b=front(x,y+.018,-.069),c=front(x+.0175,y,-.069);
+      link(shell,'radiator-diamond-lattice',a,b,.0028,m.graphite);
+      link(shell,'radiator-diamond-lattice',b,c,.0028,m.graphite);
+    }
+  }
   const lip=[[-.904,.134,2.039],[-.780,.125,2.150],[-.542,.124,2.230],[.542,.124,2.230],
     [.780,.125,2.150],[.904,.134,2.039]];
   nose.polygon(m.graphite,[...lip,[.842,.157,1.914],[-.842,.157,1.914]]);
@@ -193,7 +224,7 @@ function fascias(shell,m){
     f(m.paint,[[.535,.333],[.702,.425],[.837,.531],[.880,.390,-.029],[.822,.181,-.010],[.643,.177]]);
     f(m.deep,[[.714,.404,.014],[.797,.412,.014],[.860,.202,.010],[.794,.176,.013]]);
     f(m.black,[[.731,.383,.020],[.782,.397,.020],[.839,.209,.021],[.800,.193,.024]]);
-    f(m.glow,[[.738,.378,.025],[.763,.386,.025],[.831,.210,.027],[.804,.201,.027]]);
+    f(m.head,[[.738,.378,.025],[.763,.386,.025],[.831,.210,.027],[.804,.201,.027]]);
     nose.polygon(m.paint,reflect([[.762,.666,endZ(2.153,.762)],front(.762,.622),front(.837,.531),[.805,.541,endZ(2.153,.805)]],side));
     nose.polygon(m.paint,reflect([[.805,.541,endZ(2.153,.805)],front(.837,.531),front(.822,.181,-.010),[.770,.207,endZ(2.153,.770)]],side));
     t(m.red,[[.747,.796,.011],[.835,.779,.016],[.865,.714,.016],[.744,.709,.016]]);
@@ -229,6 +260,13 @@ function canopy(shell,m){
   const a=[[-front[0],front[1],front[2]],front,top,[-top[0],top[1],top[2]]];
   glass.polygon(m.glass,a);driver.polygon(m.clear,a);
   glass.polygon(m.glass,[rearTop,[-rearTop[0],rearTop[1],rearTop[2]],[-rearBase[0],rearBase[1],rearBase[2]],rearBase]);
+  for(const [x,role] of [[.41,'wiper_left'],[-.19,'wiper_right']]){
+    const pivot=region(shell,'volt-'+role);
+    pivot.position.set(x,.951,.649);
+    pivot.userData.native_cockpit_role=role;
+    link(pivot,'wiper-arm',[0,0,0],[-.16,.041,-.061],.009,m.graphite);
+    link(pivot,'wiper-blade',[-.37,.050,-.075],[.06,.038,-.057],.010,m.graphite,.012);
+  }
   const rows=[
     [top[2],top[0],top[1],1.462],[-.370,.622,1.476,1.502],[-.81,.644,1.479,1.506],
     [-1.250,.629,1.456,1.484],[-1.487,.606,1.429,1.457],[rearTop[2],rearTop[0],rearTop[1],1.412],
@@ -260,15 +298,14 @@ function canopy(shell,m){
       link(shell,'volt-'+name+'-pillar',[side*a[0],a[1],a[2]],[side*b[0],b[1],b[2]],w,m.deep,.035);
     }
     link(shell,'volt-window-seal',[side*.723,.933,.66],[side*.707,1.001,-1.714],.018,m.black,.023);
-    // Low aero blades sit on the roof skin, with a single mint accent.
-    const air=region(roof,'volt-roof-aero-blade');
-    const fin=facets(air,'volt-roof-blade');
-    const p=[[.390,1.488,-.351],[.434,1.507,-.400],[.434,1.520,-.517],[.427,1.515,-.992],
-      [.414,1.490,-1.164],[.374,1.477,-1.209]];
-    const inner=p.map(([x,y,z])=>[x-.052,y-.011,z+.010]);
-    fin.polygon(m.arch,reflect(p,side));fin.polygon(m.arch,reflect(inner,side));
-    for(let j=0;j<p.length;j++){const k=(j+1)%p.length;fin.polygon(j===2?m.glow:m.deep,reflect([p[j],p[k],inner[k],inner[j]],side));}
-    fin.finish();
+    const supports=[[side*.502,1.465,-.22],[side*.524,1.500,-.38],[side*.532,1.512,-.85],[side*.507,1.481,-1.37],[side*.478,1.445,-1.55]];
+    const guide=new THREE.CatmullRomCurve3(supports.map(([x,y,z],i)=>new THREE.Vector3(x,y+(i===0||i===4?.006:.042),z)));
+    const bar=new THREE.Mesh(new THREE.TubeGeometry(guide,30,.014,10,false),m.graphite);
+    bar.name='satin-longitudinal-roof-rail';roof.add(bar);
+    for(const i of [0,2,4]){
+      const [x,y,z]=supports[i];
+      link(roof,'roof-rail-foot',[x,y-.030,z],[x,y+(i===2?.044:.006),z],.032,m.black,.063);
+    }
   }
   const spoiler=facets(shell,'volt-tailgate-spoiler');
   const sections=[
@@ -297,7 +334,7 @@ function displays(cabin,m,layout,spec){
     return {...data,lastUpdate:-Infinity};
   };
   const left=screen('cockpit-instrument-display',.303,.104,layout.cluster.position);
-  const right=screen('volt-energy-display',.282,.127,[-.079,1.111,.296]);
+  const right=screen('volt-energy-display',.282,.127,[-.397,.952,.339]);
   left.draw=car=>{
     const {soc=1,driveKw=0,limitKw=0,regenKw=0,packC=29}=car.electric??{};
     const speed=Math.round(Math.abs(car.speed??0)*3.6),mode=car.reverse||car.forwardSpeed<-.5?'R':'D';
@@ -325,7 +362,7 @@ function displays(cabin,m,layout,spec){
   };
   cabin.userData.cockpitDisplay=left;
   chamfered(cabin,'low-volt-driver-display-housing',.350,.143,.100,.024,layout.cluster.binnacle,m.black);
-  chamfered(cabin,'volt-energy-display-housing',.316,.157,.093,.021,[-.079,1.111,.347],m.black);
+  chamfered(cabin,'volt-energy-display-housing',.316,.157,.093,.021,[-.397,.952,.390],m.black);
   const preview=createElectricState(spec.batteryKwh),motor=drivetrain(spec,spec.setup);
   electricDemand(preview,motor,0,0,0,spec.setup?.values??{},false);
   updateCockpitDisplay(left,{speed:0,electric:preview});
@@ -354,15 +391,7 @@ function cockpit(shell,m,layout,reduced,mirrors,spec){
     for(const row of [0,1]){
       const x=side*.348,z=row===0?-.380:-1.347,y=row===0?.430:.451;
       const seat=region(cabin,row?'volt-rear-seat-'+side:'volt-front-seat-'+side);
-      chamfered(seat,'moulded-cushion',row?.388:.428,.102,row?.395:.497,.038,[x,y,z],m.fabric);
-      const back=chamfered(seat,'bolstered-back',row?.363:.402,row?.434:.522,.112,.037,[x,y+(row?.242:.288),z-.216],m.fabric);
-      back.rotation.x=-.21;
-      chamfered(seat,'integrated-headrest',row?.160:.215,.142,.116,.022,[x,y+(row?.500:.606),z-.276],m.arch);
-      for(const n of [-1,1]){
-        link(seat,'seat-thigh-bolster',[x+n*.166,y+.038,z+.178],[x+n*.174,y+.065,z-.171],.066,m.arch,.061);
-        link(seat,'seat-side-bolster',[x+n*.153,y+.095,z-.154],[x+n*.160,y+.462,z-.235],.053,m.arch,.065);
-      }
-      link(seat,'mint-seat-inlay',[x,y+.09,z-.144],[x,y+.461,z-.210],.016,m.mint,.009);
+      voltSeat(seat,x,y,z,row===1,m);
       if(!reduced)link(trim,'volt-shoulder-belt',[side*.655,y+.60,z-.31],[x-side*.168,y+.040,z-.11],.027,m.black,.009);
       mergeMeshes(seat,{recursive:true});seats.push(seat);
     }
@@ -381,25 +410,35 @@ function cockpit(shell,m,layout,reduced,mirrors,spec){
   dash.finish();
   const screens=displays(cabin,m,layout,spec);
   const bridge=chamfered(cabin,'volt-raised-console-bridge',.244,.206,.965,.035,[0,.580,-.143],m.arch);
-  bridge.rotation.x=-.28;
-  chamfered(cabin,'volt-mode-selector-bezel',.123,.032,.153,.018,[0,.728,.106],m.alloy);
-  chamfered(cabin,'volt-mode-selector',.105,.040,.117,.016,[0,.749,.118],m.black);
-  box(cabin,'volt-illuminated-drive-selector',[.052,.009,.016],[0,.772,.090],m.glow);
-  for(const x of [-.149,-.075,-.002])chamfered(cabin,'volt-haptic-key',.038,.018,.021,.004,[x,1.011,.290],m.alloy);
-  for(const [x,w] of [[.289,.067],[.395,.044]]){
-    link(cabin,'volt-pedal-arm',[x,.548,.651],[x,.397,.550],.015,m.black);
-    chamfered(cabin,'volt-pedal',w,.070,.016,.007,[x,.403,.545],m.alloy);
-  }
+  bridge.rotation.x=-.17;
+  const controls=voltConsole(cabin,m);
   const steering=buildSteeringWheel(layout.wheel,{reduced});
+  const badge=steering.getObjectByName('wheel-embossed-brand');
+  if(badge)badge.removeFromParent();
+  const shape=new THREE.Shape(BOLT.map(([x,y])=>new THREE.Vector2(x*.043,y*.043)));
+  const emblem=new THREE.Mesh(new THREE.ShapeGeometry(shape),m.emblem);
+  emblem.name='lightning-wheel-badge';emblem.rotation.y=Math.PI;emblem.position.set(0,-.006,-.035);steering.add(emblem);
+  for(const node of steering.children){
+    if(node.name==='round-steering-rim'){
+      const position=node.geometry.attributes.position;
+      for(let i=0;i<position.count;i++){
+        const y=position.getY(i);if(y<-.106)position.setY(i,-.106+(y+.106)*.55);
+      }
+      node.geometry.computeVertexNormals();
+    }
+  }
   box(steering,'mint-centre-mark',[.019,.012,.018],[0,layout.wheel.width*.5-.007,-.011],m.mint);
   cabin.add(steering);cabin.userData.steering=steering;cabin.userData.eye={...layout.eye};
   const [x,y,z]=layout.wheel.position;
   link(cabin,'volt-steering-column',[x,y,z+.024],[x,y-.041,.518],.045,m.arch);
   const mirror=buildInteriorMirror({position:layout.mirrors.centre,mount:layout.mirrorMount,width:.196,height:.053,glassWidth:.181,glassHeight:.042});
+  aimMirror(mirror.group,mirror.surface,'mirror_center',layout,0);
+  mirror.group.userData.mirror_size=[.181,.042];
   cabin.add(mirror.group);mirrors.push({mesh:mirror.surface,region:'centre'});
-  mergeMeshes(cabin,{recursive:true,exclude:[...seats,...screens,steering,lod,mirror.group]});
+  mergeMeshes(cabin,{recursive:true,exclude:[...seats,...screens,controls,steering,lod,mirror.group]});
   mergeMeshes(trim,{recursive:true});
   const driver=region(cabin,'volt-driver');
+  driver.userData.native_role='driver_figure';
   const helmet=new THREE.Mesh(new THREE.IcosahedronGeometry(.085,reduced?0:1),m.arch);
   helmet.position.set(.348,1.199,-.585);driver.add(helmet);
   chamfered(driver,'volt-driver-suit',.272,.257,.159,.026,[.348,1.007,-.553],m.fabric);
@@ -413,21 +452,21 @@ function aeroDisc(r,width,_style,_spokes,_color,side,detail){
   const dark=material(0x232e38,'volt-aero-disc-recess',.52,.46);
   const metal=material(0x8a979f,'volt-aero-disc-satin',.40,.56);
   const mint=material(0x94ffe8,'volt-disc-mint',.48,.24);
-  const back=new THREE.Mesh(new THREE.CylinderGeometry(r*.988,r*.988,width*.083,reduced?20:36),dark);
-  back.rotation.z=-side*Math.PI/2;back.position.x=side*width*.393;g.add(back);
+  const barrel=new THREE.Mesh(new THREE.LatheGeometry([[.86,-.38],[.98,-.38],[1,.36],[.976,.468],[.914,.467],[.865,.36]].map(([k,t])=>new THREE.Vector2(r*k,width*t)),reduced?28:56),dark);
+  barrel.name='open-aero-rim-barrel';barrel.rotation.z=-side*Math.PI/2;g.add(barrel);
   const disc=facets(g,'five-closed-volt-aero-sectors');
   const at=(ratio,angle,d)=>[side*width*d,r*ratio*Math.cos(angle),r*ratio*Math.sin(angle)];
   for(let i=0;i<5;i++){
     const a=i*Math.PI*2/5;
-    const outer=[-.51,-.27,0,.27,.51].map(t=>at(.946,a+t,.461));
-    const sector=[at(.255,a-.415,.451),...outer,at(.255,a+.455,.451)];
-    disc.polygon(metal,sector);
+    const outer=[-.285,-.11,.04,.17,.26].map(t=>at(.946,a+t,.461));
+    const sector=[at(.202,a-.49,.432),...outer,at(.217,a+.20,.440)];
+    disc.polygon(dark,sector);
     for(let j=0;j<sector.length;j++){
       const n=(j+1)%sector.length;
       const under=([,y,z])=>[side*width*.418,y,z];
       disc.polygon(dark,[sector[j],sector[n],under(sector[n]),under(sector[j])]);
     }
-    disc.polygon(mint,[at(.36,a+.568,.464),at(.875,a+.565,.464),at(.876,a+.596,.464),at(.36,a+.626,.464)]);
+    disc.polygon(metal,[at(.24,a+.175,.454),at(.946,a+.245,.465),at(.946,a+.266,.465),at(.24,a+.207,.454)]);
   }
   const hub=new THREE.Mesh(new THREE.CylinderGeometry(r*.247,r*.272,width*.093,reduced?10:16),dark);
   hub.rotation.z=-side*Math.PI/2;hub.position.x=side*width*.439;g.add(hub);
@@ -440,19 +479,20 @@ function aeroDisc(r,width,_style,_spokes,_color,side,detail){
   return g;
 }
 
-export function buildVoltERS(spec,common,{detail,number=1,showroom=false}={}){
+export function buildVoltERS(spec,common,{detail,number=1,showroom=false,authoring=false}={}){
   const reduced=detail==='reduced'||getArtMobile(),layout=getCockpitLayout(spec);
   const root=new THREE.Group(),shell=region(root,'volt-independent-electric-hatch');
+  if(authoring)root.userData.preserveEditableParts=true;
   const m={
     paint:material(spec.color,'volt-mint-paint',.39,.14),
     deep:material(0x0e5f5e,'volt-deep-teal',.57,.17),
     arch:material(0x1a3039,'volt-moulded-arch',.63,.12),
     graphite:material(0x485360,'volt-graphite',.51,.22),
     black:material(0x10181d,'volt-matte-black',.75),
-    fabric:material(0x36434d,'volt-technical-fabric',.86),
+    fabric:material(0x292b2e,'volt-technical-fabric',.86),
     alloy:material(0x9daeb9,'volt-alloy',.38,.47),
-    mint:material(0x94ffe8,'volt-mint-trim',.51),
-    glow:material(0x94ffe8,'volt-mint-accent',.57),
+    mint:material(0x18b9bd,'volt-mint-trim',.51),
+    glow:material(0x31ddd8,'volt-mint-accent',.57),
     emblem:material(0xe2fff6,'volt-bolt-emblem',.48,.32),
     red:common.redlight,tail:common.tailEmitter,reverse:common.reverseLens,head:common.headlightEmitter,
     glass:new THREE.MeshStandardMaterial({name:'volt-neutral-tinted-glass',color:0x253449,opacity:.57,roughness:.21,
@@ -474,6 +514,7 @@ export function buildVoltERS(spec,common,{detail,number=1,showroom=false}={}){
     link(shell,'short-volt-door-mirror-stalk',[side*.830,.893,.408],
       [pos[0]-side*.049,pos[1]-.027,pos[2]+.036],.033,m.black,.047);
     const {group,surface}=buildSideMirror({side,position:pos,material:m.paint,frameMaterial:m.black,yaw:.21});
+    aimMirror(group,surface,'mirror_'+key,layout,side);
     shell.add(group);housings.push(group);mirrors.push({mesh:surface,region:key});
   }
   mergeMeshes(shell,{recursive:true,exclude:[cabin,roof,glazing,...housings]});

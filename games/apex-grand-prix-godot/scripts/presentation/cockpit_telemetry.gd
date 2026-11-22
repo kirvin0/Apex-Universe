@@ -32,6 +32,7 @@ static func source_face(model: Node3D,id: String) -> MeshInstance3D:
 		for point in points:bounds=bounds.expand(relative*point)
 		var expected: Array=LEGACY[id]
 		var center_matches := bounds.get_center().distance_to(expected[0])<=.001
+		if id=="volt":center_matches=center_matches or bounds.get_center().distance_to(Vector3(-.397,.952,.339))<=.001
 		if id=="pinnacle":center_matches=center_matches or bounds.get_center().distance_to(Vector3(-.299,.659,.322))<=.001
 		if not center_matches or Vector2(bounds.size.x,bounds.size.y).distance_to(expected[1])>.001 or bounds.size.z>.001:continue
 		var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
