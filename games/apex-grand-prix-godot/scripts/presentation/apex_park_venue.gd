@@ -6,10 +6,12 @@ const MODULES := "res://assets/tracks/apex-park-venue.glb"
 const BANK_OFFSETS := [12.7, 19.0, 30.0, 46.0, 68.0, 100.0]
 const BANK_DROP := [0.002, 0.035, 0.11, 0.30, 0.63, 1.0]
 const CELL_METRES := 180.0
+const FOREST_CELL_METRES := 288.0
+const DISTANT_FOREST_CELL_METRES := 416.0
 const VERGE_CELL_METRES := 62.0
 const BRIDGE_STATION := 1970.0
 const TERRACE_STATION := 755.0
-const TREE_SPECIES := ["Oak", "OakAmber", "Birch", "Fir", "FirBlue", "DwarfFir"]
+const TREE_SPECIES := ["Oak", "OakAmber", "Birch", "Fir", "FirBlue", "DwarfFir", "PineTall", "SpruceTall", "Aspen"]
 const LANDMARKS := [
 	[357.0, -24.0, "FanSquare"], [529.0, 26.0, "ForestDeck"],
 	[681.0, -31.0, "MeadowBanks"],
@@ -99,6 +101,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	var landscape_props := _dress_landmarks(venue, track, batches, meshes, terrain)
 	_install_woodland_terrace(venue, track, meshes, terrain, quality)
 	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality)
+	var forest_trees := _dress_forest_belts(track, batches, terrain, quality)
 	var facilities := _dress_racing_equipment(track, batches, terrain, quality)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain)
@@ -124,10 +127,10 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			if batch.casts and quality in ["high", "cinematic"]:
 				near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if landscape:
-				_add_instances(venue, key+"_far", meshes[name+"Far"], poses, lod_distance, 0.0 if name in TREE_SPECIES else 390.0)
+				_add_instances(venue, key+"_far", meshes[name+"Far"], poses, lod_distance, 580.0 if name in ["PineTall", "SpruceTall", "Aspen"] else 0.0 if name in TREE_SPECIES else 390.0)
 		count += poses.size()
 	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(),
-		"stand_bays": stands, "near_trees": near_trees, "landmarks": landscape_props,
+		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props,
 		"equipment": facilities, "meadow_patches": garden_count}
 
 
@@ -215,18 +218,60 @@ static func _dress_woodland(track, batches: Dictionary, quality: String, terrain
 		Vector4(-562, 231, 121, 45), Vector4(-439, 388, 120, 44), Vector4(-152, 113, 33, 34),
 		Vector4(23, 22, 33, 51), Vector4(172, 128, 76, 34), Vector4(-119, -99, 58, 52),
 		Vector4(725, 735, 156, 83), Vector4(89, 828, 228, 70), Vector4(-659, 741, 139, 77),
+		Vector4(-312, 336, 175, 124), Vector4(-126, 293, 117, 87),
+		Vector4(412, 379, 134, 82), Vector4(219, -356, 143, 82),
 	]
 	for grove: Vector4 in groves:
-		for index in range(40 if quality == "low" else 89):
+		for index in range(48 if quality == "low" else 108 if quality == "medium" else 163):
 			var yaw := rng.randf_range(0.0, TAU)
 			var radius := sqrt(rng.randf())
 			var ground := Vector3(grove.x+cos(yaw)*radius*grove.z, 0, grove.y+sin(yaw)*radius*grove.w)
 			if not _clear_of_course(track, ground, 36.0):
 				continue
 			ground.y = terrain.height_at(ground.x, ground.z)-.24
-			var scale := rng.randf_range(.64, 1.83)
-			var tree := "FirFar" if index%7 < 4 else "FirBlueFar" if index%7 < 6 else "OakFar"
+			var scale := rng.randf_range(.77, 1.77)
+			var tree := "AspenFar" if index%11 == 0 else "PineTallFar"
 			_queue(batches, tree, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE*scale), ground))
+
+
+static func _dress_forest_belts(track, batches: Dictionary, terrain, quality: String) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 68722
+	var planted := 0
+	var stride := 21.0 if quality == "low" else 15.0 if quality == "medium" else 11.0
+	var rows := [34.0, 50.0, 68.0, 90.0, 117.0, 149.0, 188.0]
+	var station := 0.0
+	while station < track.length:
+		var grove := .5+.5*sin(station*.0107+1.4)*sin(station*.0041-.5)
+		for side: float in [-1.0, 1.0]:
+			for row in rows.size():
+				if quality == "low" and row%2 != 0:
+					continue
+				if quality == "medium" and row == 6:
+					continue
+				var density := .27 + grove*.48 + (.08 if row >= 2 else 0.0)
+				if station < 280.0 or station > track.length-170.0:
+					density *= .43 if row < 3 else .77
+				if rng.randf() > density:
+					continue
+				var s := station + rng.randf_range(-stride*.47,stride*.47)
+				var lateral: float = side*(rows[row]+rng.randf_range(-7.0,7.0))
+				var pose := _roadside(track,s,lateral)
+				if not _clear_of_course(track,pose.origin,track.apron+8.0):
+					continue
+				pose.origin.y = terrain.height_at(pose.origin.x,pose.origin.z)-.30
+				var scale := rng.randf_range(.80,1.38)
+				if row >= 4:
+					scale *= rng.randf_range(.82,1.19)
+				pose.basis = Basis(Vector3.UP,rng.randf_range(0.0,TAU)).scaled(Vector3(scale,scale*rng.randf_range(.91,1.12),scale))
+				var pick := rng.randf()
+				var species := "PineTall" if pick < .49 else "SpruceTall" if pick < .81 else "Aspen"
+				var caster := quality in ["high","cinematic"] and row == 0 and int(station/stride)%6 == 0
+				var model := species if row < 3 else "AspenFar" if species == "Aspen" and rng.randf() < .55 else "PineTallFar"
+				_queue(batches,model,pose,caster)
+				planted += 1
+		station += stride
+	return planted
 
 
 static func _dress_trackside(track, batches: Dictionary, quality: String, terrain) -> void:
@@ -293,6 +338,15 @@ static func _dress_landmarks(venue: Node3D, track, batches: Dictionary, meshes: 
 		if not _clear_of_course(track, pose.origin, track.apron+8.1):
 			continue
 		pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)
+		_queue(batches, entry[2], pose)
+		count += 1
+	for entry in [[472.0,49.0,"WoodlandEscarpment"], [570.0,-43.0,"ForestLookout"],
+		[840.0,56.0,"WoodlandEscarpment"], [1220.0,-49.0,"WoodlandEscarpment"],
+		[1810.0,52.0,"ForestLookout"], [2334.0,53.0,"WoodlandEscarpment"]]:
+		var pose := _roadside(track, entry[0], entry[1], true)
+		if not _clear_of_course(track, pose.origin, track.apron+14.0):
+			continue
+		pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)-.23
 		_queue(batches, entry[2], pose)
 		count += 1
 	return count
@@ -418,7 +472,7 @@ static func _dress_meadows(track, batches: Dictionary, terrain, quality: String)
 			var side: float = entry[1]
 			var distance := rng.randf_range(track.half_width+2.46, track.apron-1.04) if i < 6 else rng.randf_range(18.4, 24.0)
 			var pose := _roadside(track, s, distance*side)
-			var scale := rng.randf_range(.60, 1.19)
+			var scale := rng.randf_range(1.25, 1.73) if i >= 6 else rng.randf_range(.95, 1.31)
 			pose.basis = pose.basis.scaled_local(Vector3(scale, scale, scale))
 			pose.origin.y = float(track.at(s).y)-.029 if i < 6 else terrain.height_at(pose.origin.x, pose.origin.z)
 			_queue(batches, "FlowerLawn" if i < 6 else "FlowerSlope", pose)
@@ -459,7 +513,8 @@ static func _clear_of_course(track, position: Vector3, clearance: float) -> bool
 
 static func _queue(batches: Dictionary, name: String, pose: Transform3D, casts: bool = false) -> void:
 	var close_detail := name.begins_with("Verge") or name.begins_with("Flower")
-	var cell_size := VERGE_CELL_METRES if close_detail else CELL_METRES
+	var forest := name in TREE_SPECIES or (name.ends_with("Far") and name.trim_suffix("Far") in TREE_SPECIES)
+	var cell_size := VERGE_CELL_METRES if close_detail else DISTANT_FOREST_CELL_METRES if forest and name.ends_with("Far") else FOREST_CELL_METRES if forest else CELL_METRES
 	var key := "%s_%d_%d%s" % [name, floori(pose.origin.x/cell_size), floori(pose.origin.z/cell_size), "_shadow" if casts else ""]
 	if not batches.has(key):
 		var poses: Array[Transform3D] = []

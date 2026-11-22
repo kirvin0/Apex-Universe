@@ -261,6 +261,22 @@ def pit_bay():
     box("Garage smoke vent", (0,3.96,-.336), (8.81,.28,.06), BLACK)
     for x in (-3.48,-2.31,-1.15,0,1.15,2.31,3.48):
         box("Shutter window", (x,3.23,-.33), (.86,.25,.035), "354b50", .015)
+    # A complete second-storey frontage changes the pit building silhouette
+    # from both the grid and the spectator bank. It remains visual only.
+    box("Suspended race deck", (0,5.82,-1.66), (11.82,.31,3.21), "45515a", .09)
+    box("Deep upper curtain wall", (0,7.62,-1.46), (11.28,3.32,.32), BLACK, .065)
+    for x in (-4.44,-2.66,-.88,.88,2.66,4.44):
+        tint = ("63818c", "355663", "54717b")[round((x+4.44)/1.78)%3]
+        box("Glazed race suite", (x,7.65,-1.641), (1.66,2.93,.055), tint, .028)
+        box("Sky reflection", (x,8.58,-1.677), (1.53,.46,.017), "91a8aa")
+        box("Facade solar fin", (x-.89,7.55,-1.71), (.105,3.56,.34), "d2d2c8", .034)
+    box("Continuous roof blade", (0,9.48,-1.70), (12.04,.39,3.69), "e4e4d7", .085)
+    box("Roof shadow reveal", (0,9.21,-2.65), (11.68,.11,.18), BLACK)
+    box("Race suite balcony", (0,5.96,-2.88), (11.43,.14,.57), ALLOY, .035)
+    for x in (-5.35,-3.2,-1.07,1.07,3.2,5.35):
+        box("Balcony glass guard", (x,6.49,-3.13), (2.02,1.0,.055), "7794a0")
+        box("Guard cap", (x,7.01,-3.13), (2.11,.061,.083), "d7d9d0")
+    box("Garage bay number plaque", (-5.06,4.47,-.465), (.87,.70,.062), ORANGE, .025)
 
 
 def paddock_architecture():
@@ -294,6 +310,18 @@ def paddock_architecture():
     box("Safety orange strip", (0,10.17,-7.315), (17.63,.083,.062), ORANGE)
     label("APEX PARK   /   RACE CONTROL",0,10.45,-7.33,.49,15.92,rear=True)
     box("Command wing roof", (0,15.38,-.21), (18.15,.64,14.32), "4b585e", .16)
+    box("Floating roof visor", (0,15.72,-2.16), (20.45,.39,13.21), "e7e8df", .13)
+    box("Track-facing white frame", (0,12.82,-7.31), (18.64,4.46,.27), "d9ddd6", .11)
+    box("Inset panoramic glass", (0,12.84,-7.49), (17.23,3.83,.075), "426473", .055)
+    for x in (-6.9,-4.6,-2.3,0,2.3,4.6,6.9):
+        box("Deep vertical sunshade", (x,12.81,-7.70), (.16,4.12,.51), "37434a", .035)
+    box("Command balcony deck", (0,10.60,-8.34), (18.35,.21,1.94), "798b91", .065)
+    box("Continuous balcony rail", (0,11.29,-9.15), (18.25,.075,.075), WHITE)
+    for x in (-8.6,-5.75,-2.87,0,2.87,5.75,8.6):
+        box("Balcony glass screen", (x,11.01,-9.15), (2.7,.51,.05), "688995")
+    box("Tower vertical race spine", (-6.2,6.28,-5.56), (1.09,11.81,.38), "e1e1d5", .08)
+    for y in (3.6,5.5,7.4,9.3):
+        box("Technical spine reveal", (-6.2,y,-5.78), (.65,.18,.055), ORANGE)
     for x in (-4.47,3.89):
         box("Roof chiller", (x,16.07,1.12), (2.68,1.07,2.7), "7e8581", .12)
         for offset in (-.72,0,.72):
@@ -312,6 +340,9 @@ def paddock_architecture():
     box("Upper metal brise soleil", (0,2.30,-.51), (15.16,.22,.85), "333e46", .05)
     box("Gallery glazing guard", (0,-.90,-.42), (15.15,.078,.14), ALLOY)
     box("Gallery orange datum", (0,-2.13,-.35), (15.15,.108,.143), ORANGE)
+    box("Race gallery projecting canopy", (0,2.47,-1.01), (15.28,.23,2.13), "d9dcd4", .06)
+    for x in (-6.4,-3.2,0,3.2,6.4):
+        box("Canopy steel bracket", (x,2.04,-1.07), (.13,.62,1.83), "58666b")
 
     module("TeamAwning")
     box("Flush hardstanding", (0,-.46,0), (7.3,.95,8.4), "99998b", .08)
@@ -632,6 +663,50 @@ def park_landmarks():
                    (radius*1.40,radius*.62,radius*.79),["6a6e64","8e8b77","aca58b"],7,
                    [(-.54,.59),(-.10,1.0),(.38,.92)])
 
+    module("WoodlandEscarpment")
+    # One low, broad limestone face reads as part of a hillside at racing
+    # speed. The uneven overhang and separate talus break up the green plane.
+    ridge = [(-11,-.58,-3.8),(-8,2.5,-3.1),(-4,4.9,-3.5),(1,6.1,-3.2),
+             (5,4.6,-3.6),(10,2.0,-3.0),(12,-.55,-3.9)]
+    front = [(x,y,z+4.0+(i%3)*.47) for i,(x,y,z) in enumerate(ridge)]
+    for i in range(len(ridge)-1):
+        solid("Layered cliff face", [ridge[i],ridge[i+1],front[i+1],front[i]],
+              [(0,1,2,3)], ("6e746b","a5a695","858f86","bac0ae")[i%4])
+        solid("Bedding plane",[(ridge[i][0],ridge[i][1]*.55,ridge[i][2]+4.02),
+               (ridge[i+1][0],ridge[i+1][1]*.55,ridge[i+1][2]+4.02),
+               (front[i+1][0],front[i+1][1]*.55,front[i+1][2]+.04),
+               (front[i][0],front[i][1]*.55,front[i][2]+.04)],[(0,1,2,3)],"5e6c64")
+    for i in range(13):
+        x = rng.uniform(-10.8,10.8)
+        z = rng.uniform(.1,5.4)
+        radius = rng.uniform(.45,1.2)
+        leaf_shell("Talus and ledge",rng,(x,.11,z),(radius*1.25,radius*.46,radius),
+                   ["73766b","9a9a87","bec0ad"],7,[(-.45,.71),(.13,1),(.66,.63)])
+    for i in range(9):
+        x = rng.uniform(-10,10)
+        z = rng.uniform(1.2,4.9)
+        leaf_shell("Cliff-side scrub",rng,(x,.62,z),(.47,.57,.49),
+                   ["3c643a","60834c","98ac66"],6,[(-.6,.71),(.12,1),(.74,.62)])
+
+    module("ForestLookout")
+    box("Pavilion terrace",(0,-.16,0),(18.0,.62,8.2),"8b8e83",.09)
+    for x in (-8.3,8.3):
+        box("Glazed end wall",(x,2.1,0),(.16,4.35,7.25),"4a6b73")
+    for x in (-6.4,-3.8,-1.2,1.4,4.0,6.6):
+        box("Vertical facade post",(x,2.26,-3.68),(.17,4.7,.28),"48545a")
+        box("Panoramic front panel",(x+1.22,2.18,-3.69),(2.24,3.74,.083),
+            ("65808a","415f6b","79929a")[int((x+6.4)/2.6)%3])
+        box("Solar screen",(x,4.72,-4.35),(.11,.22,1.24),"e4e2d1")
+    box("Floating asymmetric roof",(0,5.06,-.26),(19.22,.54,9.34),"39484b",.11)
+    box("Canopy white leading edge",(0,4.88,-4.99),(19.04,.20,.23),"e9e9de")
+    box("Club fascia",(0,4.31,-4.12),(17.76,.60,.15),BLACK,.04)
+    label("APEX  /  WOODLAND CLUB",0,4.31,-4.23,.45,13.6,rear=True)
+    for x in (-7.8,-5.2,-2.6,0,2.6,5.2,7.8):
+        box("Terrace guard screen",(x,1.22,-5.01),(2.46,1.22,.07),"718d96")
+    box("Terrace guard top",(0,1.86,-5.01),(18.0,.075,.10),"e4e2d3")
+    for x in (-5.7,0,5.7):
+        box("Roof beacon",(x,5.44,-2.21),(.23,.28,.23),ORANGE,.035)
+
     module("WoodlandFloor")
     for i in range(7):
         a = i*2.399
@@ -853,10 +928,13 @@ def trees():
         ("Fir", ["3d5638","57734b","7e955f"], "645139", 6.2, 1.91),
         ("FirBlue", ["355546","51775e","769784"], "54483c", 7.13, 1.59),
         ("DwarfFir", ["435e3e","688157","899c61"], "675240", 3.60, 1.48),
+        ("PineTall", ["254b39","38674a","72915e"], "57493a", 11.8, 2.85),
+        ("SpruceTall", ["294c44","3a6654","74937d"], "544939", 10.5, 2.70),
+        ("Aspen", ["557342","759753","aac074"], "b8b39c", 9.1, 2.16),
     )
     for species, palette, bark, height, radius in signatures:
-        is_fir = species.startswith("Fir") or species=="DwarfFir"
-        is_birch = species == "Birch"
+        is_fir = species.startswith("Fir") or species in ("DwarfFir", "PineTall", "SpruceTall")
+        is_birch = species in ("Birch", "Aspen")
         for suffix in ("", "Far"):
             module(species+suffix)
             near = not suffix
@@ -886,8 +964,9 @@ def trees():
                     f = i/(bands-1)
                     width = radius*(1-.84*f)*rng.uniform(.93,1.12)
                     y = height*(.34+f*.71)
+                    bough_height = (1.70 if near else 2.62) if species in ("PineTall", "SpruceTall") else (1.04 if near else 1.52)
                     leaf_shell("Irregular needle boughs",rng,(.32*f,y,.10*math.sin(i*1.9)),
-                               (width,1.04 if near else 1.52,width*.91),palette,12 if near else 8,
+                               (width,bough_height,width*.91),palette,12 if near else 8,
                                [(-.62,.96),(-.17,1.02),(.57,.43)] if near else [(-.55,1),(.12,.62)],True)
                     if near and i < 5:
                         a = i*2.399

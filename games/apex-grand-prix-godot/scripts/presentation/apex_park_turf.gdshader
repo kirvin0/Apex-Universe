@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled;
 
 uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D terrain_cover : filter_linear_mipmap, repeat_disable;
+uniform sampler2D biome_map : filter_linear_mipmap, repeat_disable;
 uniform vec3 low_ground : source_color = vec3(0.207, 0.286, 0.129);
 uniform vec3 grass : source_color = vec3(0.286, 0.383, 0.171);
 varying vec3 world_position;
@@ -20,6 +21,7 @@ void fragment() {
 	float mottles = texture(turf_detail, vec2(field.x + field.y * 0.43, field.y - field.x * 0.28) / 61.0).r;
 	float swept = sin(field.x * 0.017 + field.y * 0.073 + sin(field.x * 0.04));
 	vec3 cover = texture(terrain_cover, field / 3592.0 + 0.5).rgb;
+	vec3 biome = texture(biome_map, field / 3592.0 + 0.5).rgb;
 	float sunlight = smoothstep(0.82, 0.99, normalize(world_normal).y);
 	float crown = smoothstep(-17.0, 36.0, world_position.y);
 	vec3 palette = mix(low_ground, grass, crown);
@@ -29,6 +31,14 @@ void fragment() {
 	float weathering = smoothstep(0.11, 0.64, cover.g * (0.69 + mottles*0.47));
 	palette = mix(palette, vec3(0.35, 0.29, 0.16), weathering * 0.72);
 	palette = mix(palette, vec3(0.36, 0.37, 0.30), cover.b * (0.31 + mottles*0.42));
+	// Broad forest, pasture and stone zones are legible even when the
+	// individual MultiMesh trees merge into the distant panorama.
+	palette = mix(palette, vec3(0.075, 0.195, 0.104), biome.r * 0.81);
+	palette = mix(palette, vec3(0.44, 0.415, 0.211), biome.g * 0.49);
+	palette = mix(palette, vec3(0.40, 0.405, 0.38), biome.b * 0.69);
+	float alpine = smoothstep(55.0, 103.0, world_position.y) * smoothstep(430.0, 850.0, length(field));
+	palette = mix(palette, vec3(0.64, 0.69, 0.67), alpine * (0.28 + biome.b * 0.60));
+	palette = mix(palette, vec3(0.83, 0.86, 0.85), smoothstep(92.0, 118.0, world_position.y) * alpine * 0.86);
 	float variation = (aggregate - 0.85) * 0.55 + (mottles - 0.83) * 0.49 + swept * 0.024 + sunlight * 0.040;
 	float distance_fade = smoothstep(365.0, 1610.0, length(VERTEX));
 	float upland = smoothstep(31.0, 135.0, world_position.y);

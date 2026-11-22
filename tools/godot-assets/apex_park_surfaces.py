@@ -112,9 +112,9 @@ def clouds():
     # Low, compressed banks at the horizon, broken cumulus at mid altitude,
     # and a few broad thin clouds high in the sky.
     for count, distance_range, altitude_range, spans, profile in (
-        (23, (2100, 4900), (140, 295), (47, 122), .48),
-        (18, (950, 2180), (160, 355), (32, 92), .94),
-        (7, (520, 1180), (330, 620), (32, 102), .62),
+        (17, (1950, 4500), (210, 410), (110, 270), .53),
+        (13, (900, 2130), (190, 410), (75, 185), .96),
+        (5, (540, 1200), (315, 560), (67, 145), .66),
     ):
         spin = rng.uniform(0, 6.28)
         for index in range(count):

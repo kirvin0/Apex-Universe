@@ -97,6 +97,12 @@ func run() -> void:
 	if wire == null or wire.shader != Polish.FENCE_SHADER or cover_shader == null or cover_shader.get_shader_parameter("terrain_cover") != Polish.GROUND_COVER or result.venue.get("meadow_patches", 0) < 150:
 		push_error("The meadow cover and wire panels need their authored rendering and planted verges")
 		failures += 1
+	if cover_shader == null or cover_shader.get_shader_parameter("biome_map") != Polish.BIOMES:
+		push_error("The APEX Park hillside must load the authored woodland and rocky upland zones")
+		failures += 1
+	if result.venue.get("forest_trees", 0) < 1500 or result.venue.get("landmarks", 0) < 25 or venue.find_children("ForestLookout*", "MultiMeshInstance3D", true, false).is_empty() or venue.find_children("WoodlandEscarpment*", "MultiMeshInstance3D", true, false).is_empty():
+		push_error("The rebuilt landscape must place full forest belts and visible larger visitor landmarks")
+		failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
 	var original_batches: Array = instance_data.get("batches", [])
 	var merged_batches: Array = Assets.coalesce_track_batches(original_batches, 512.0)
@@ -159,7 +165,7 @@ func run() -> void:
 	if not retained_names.has("catch-fence-supports") or retained_names.any(Polish.replaces_instance) or retained.get_child_count() >= merged_batches.size():
 		push_error("The new venue should skip replaced scenery batches and still load the original fence supports")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "23 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "25 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

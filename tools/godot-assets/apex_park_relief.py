@@ -23,13 +23,14 @@ RIDGES = [
     (-362, 391, 177, 94, 27, .15),
     (-116, 55, 88, 71, 20, .26), (57, 115, 101, 64, 15, -.32),
     (-201, -85, 96, 85, 17, -.12), (194, 26, 115, 69, 15, -.48),
-    (530, 887, 398, 175, 87, -.43), (-226, 875, 335, 166, 68, .28),
+    (530, 887, 398, 175, 120, -.43), (-226, 875, 335, 166, 103, .28),
+    (-352, 856, 91, 82, 41, .16), (-79, 929, 82, 70, 39, -.34),
     (-940, 391, 227, 285, 81, .38), (-939, -431, 255, 277, 96, -.33),
     (-411, -967, 311, 213, 89, .22), (258, -963, 340, 192, 82, -.38),
     (942, -591, 233, 316, 89, .31), (1182, 154, 219, 409, 74, -.42),
     (1050, 1128, 393, 344, 106, -.59), (1378, 770, 267, 354, 124, -.42),
     (443, 1510, 373, 269, 127, -.27), (-218, 1452, 279, 293, 133, .29),
-    (-804, 1330, 362, 241, 109, .33), (-1332, 933, 304, 350, 132, .57),
+    (-804, 1330, 362, 241, 142, .33), (-1332, 933, 304, 350, 132, .57),
     (-1472, 279, 251, 410, 117, .19), (-1444, -489, 279, 317, 149, -.35),
     (-1130, -1113, 330, 271, 126, -.63), (-449, -1470, 431, 286, 138, .26),
     (485, -1445, 320, 263, 152, -.26), (1207, -1165, 342, 306, 137, .43),
@@ -86,6 +87,18 @@ def run():
     soil = blend(.13,.52,broad*.55+broken*.44+fine*.22)*blend(19,47,distance)
     rock = blend(.22,.68,slope+broken*.29)*blend(41,95,distance)
     png("terrain-cover", np.stack([maintained, soil, rock], axis=2)*255)
+    # Macro colour zones follow the continuous terrain rather than using
+    # randomly tinted individual tiles. The protected road corridor stays
+    # free of the woodland mask; all physical height samples remain intact.
+    woodland = np.clip((broad*.61+broken*.83
+                        +np.sin(x*.009+z*.003)*.085
+                        +np.sin(z*.014-x*.004)*.045+.095)*3.4,0,1)
+    woodland *= blend(43,105,distance)*(1-rock*.45)
+    meadow = np.clip((broad*.37+broken*.27
+                      +np.sin(x*.006-z*.008)*.11+.035)*2.8,0,1)
+    meadow *= (1-woodland*.74)*blend(19,64,distance)
+    stone = np.clip(rock*.83+blend(65,165,height)*slope*.58,0,1)
+    png("biomes", np.stack([woodland,meadow,stone],axis=2)*255)
     print(f"Baked {size} x {size} APEX Park elevation samples")
 
 
