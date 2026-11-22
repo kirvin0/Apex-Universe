@@ -52,6 +52,52 @@ func check_showroom_orbit(app: Node, page: String) -> void:
 	var far_size: float = world.camera.unproject_position(target).distance_to(world.camera.unproject_position(top))
 	check(is_equal_approx(world.distance,13.0) and far_size < close_size * 0.8,page + " scroll still zooms out near the window")
 
+func check_workshop(app: Node) -> void:
+	app.show_screen("workshop")
+	var workshop = app.workshop
+	workshop.set_process(false)
+	var expected := {
+		"engine":["pull","powerHp","torqueNm"],
+		"gearing":["gearing","gear","gearbox"],
+		"suspension":["suspension","damperF","contactF"],
+		"chassis":["chassis","downforceFrontN","speedKmh"],
+		"brakes":["brakes","brakes","brakeForceFrontN"],
+		"vehicle":["vehicle","powerHp","speedKmh"]
+	}
+	for section in expected:
+		workshop.section_buttons[section].pressed.emit()
+		var definition: Array = expected[section]
+		check(workshop.bench.mode == definition[0] and app.world.assembly_section == section,"Workshop opens the matching assembly and mode: " + section)
+		workshop.play_button.pressed.emit()
+		workshop._process(6.0)
+		workshop.play_button.pressed.emit()
+		if section == "gearing":
+			var visible_gears := 0
+			var hidden_covers := 0
+			for entry in workshop.motion.entries:
+				if entry.data.get("motion") == "gearshaft" and entry.node is MeshInstance3D and entry.node.is_visible_in_tree():
+					visible_gears += 1
+				if entry.data.has("cutawayOpacity") and not entry.node.visible:
+					hidden_covers += 1
+			check(visible_gears > 0 and hidden_covers > 0,"The transmission cutaway exposes the rotating gears on the Compatibility renderer")
+		var elapsed: float = workshop.bench.elapsed
+		workshop._process(0.25)
+		check(workshop.bench.elapsed == elapsed and not workshop.running,"Pausing the selected test holds its measurements: " + section)
+		for index in 2:
+			var chart: Control = workshop.charts[index]
+			var key: String = definition[index+1]
+			check(chart._series[0].key == key and chart._readings[-1].has(key),"The visible chart uses live measurements in " + section + ": " + key)
+	check(workshop.camera_menu.is_item_disabled(5) and not workshop.camera_menu.is_item_disabled(7),"Vehicle view offers the cockpit and hides axle views")
+	workshop._select_section("suspension")
+	check(not workshop.camera_menu.is_item_disabled(5) and workshop.camera_menu.is_item_disabled(7),"The suspension offers front and rear views")
+	workshop.camera_menu.item_selected.emit(5)
+	var front: float = app.world.camera_target.z
+	workshop.camera_menu.item_selected.emit(6)
+	check(front > 0.0 and app.world.camera_target.z < 0.0,"Axle views focus on opposing ends of the car")
+	workshop._queue_value("springF",72.0)
+	app.show_screen("garage")
+	check(is_equal_approx(app.career.active_setup(app.selected_car).values.springF,72.0),"Leaving the workshop saves a pending adjustment")
+
 func run() -> void:
 	var app := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(app)
@@ -98,6 +144,7 @@ func run() -> void:
 		app.show_screen(destination)
 		await process_frame
 		check(app.screen==destination and app.body.get_child_count()>0,"Native route must build: "+destination)
+	check_workshop(app)
 	for tab in ["leagues","events","contracts","venues","profile"]:
 		app.career_tab = tab
 		app.show_screen("career")

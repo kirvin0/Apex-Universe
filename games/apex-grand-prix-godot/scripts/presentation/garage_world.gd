@@ -26,6 +26,7 @@ var environment_node: WorldEnvironment
 var garage_environment: Environment
 var animated_nodes: Array = []
 var key_light: SpotLight3D
+var workshop_light: OmniLight3D
 var contact_shadow: MeshInstance3D
 var stage_floor: ShaderMaterial
 var reflection_surface: SubViewport
@@ -157,6 +158,14 @@ func _build_garage() -> void:
 	fill.light_specular = 0.15
 	fill.light_color = Color("bdcbdc")
 	garage_root.add_child(fill)
+	workshop_light = OmniLight3D.new()
+	workshop_light.position = Vector3(2.3,3.2,-0.8)
+	workshop_light.omni_range = 9.0
+	workshop_light.light_color = Color("fff0db")
+	workshop_light.light_energy = 0.95
+	workshop_light.light_cull_mask = 2
+	workshop_light.visible = false
+	garage_root.add_child(workshop_light)
 	var background_fill := OmniLight3D.new()
 	background_fill.position = Vector3(1,3.0,4.5)
 	background_fill.omni_range = 18
@@ -310,6 +319,7 @@ func _build_contact_shadow() -> void:
 
 func show_car(id: String) -> void:
 	camera_target = CAR_FOCUS
+	workshop_light.visible = false
 	if current_id == id and assembly_section.is_empty():
 		return
 	current_id = id
@@ -325,6 +335,7 @@ func show_car(id: String) -> void:
 
 func show_assembly(id: String, section: String) -> void:
 	camera_target = Vector3(0,0.5,0)
+	workshop_light.visible = true
 	current_id = id
 	assembly_section = section
 	stage_floor.set_shader_parameter("display_radius",2.92 if section in ["vehicle","suspension","chassis"] else 1.35)

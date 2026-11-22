@@ -2,7 +2,7 @@
 param(
     [string]$GameDirectory,
     [string]$OutputDirectory,
-    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version = '1.3.2',
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version = '1.4.0',
     [string]$Compiler
 )
 
@@ -11,7 +11,7 @@ $root = Split-Path -Parent $PSScriptRoot
 if (-not $GameDirectory) { $GameDirectory = Join-Path $root 'games\apex-grand-prix-godot\build' }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'build\installer' }
 
-foreach ($name in 'APEXGrandPrix.exe', 'Godot-LICENSE.txt', 'Inter-OFL.txt') {
+foreach ($name in 'APEXGrandPrix.exe', 'Godot-LICENSE.txt', 'Inter-OFL.txt', 'GolosText-OFL.txt') {
     if (-not (Test-Path -LiteralPath (Join-Path $GameDirectory $name) -PathType Leaf)) {
         throw "Missing native release file: $name in $GameDirectory"
     }

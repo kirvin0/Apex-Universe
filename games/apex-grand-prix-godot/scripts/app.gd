@@ -249,6 +249,8 @@ func clear_controls() -> void:
 	catalog_rows = null
 
 func show_screen(next: String) -> void:
+	if screen == "workshop" and is_instance_valid(workshop):
+		workshop._flush_pending()
 	var changed := not is_instance_valid(body) or screen != next
 	screen = next
 	clear_controls()
@@ -332,7 +334,16 @@ func _build_background_shade() -> void:
 			}
 		"""
 	else:
-		shader.code = "shader_type canvas_item; void fragment(){float edge=max(1.0-smoothstep(0.19,0.39,UV.x),smoothstep(0.66,0.86,UV.x));float top=1.0-smoothstep(0.09,0.39,UV.y);float bottom=smoothstep(0.49,1.0,UV.y);COLOR=vec4(vec3(0.045,0.088,0.123),max(max(edge*0.91,top*0.60),bottom*0.77));}"
+		shader.code = """
+			shader_type canvas_item;
+			void fragment() {
+				float sides = smoothstep(0.17,0.29,abs(UV.x-0.5));
+				float header = 1.0-smoothstep(0.25,0.43,UV.y);
+				float floor = smoothstep(0.47,0.71,UV.y);
+				float shade = max(max(sides,header),floor);
+				COLOR = vec4(vec3(0.041,0.069,0.094),mix(0.15,0.99,shade));
+			}
+		"""
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	shade.material = material
@@ -1130,7 +1141,7 @@ func _build_showroom_input() -> void:
 	match screen:
 		"home": UI.place(surface,body,Rect2(420,105,1460,817))
 		"garage": UI.place(surface,body,Rect2(409,327,971,601))
-		"workshop": UI.place(surface,body,Rect2(597,352,773,306))
+		"workshop": UI.place(surface,body,Rect2(538,327,859,312))
 
 func _showroom_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton and event.pressed) or is_instance_valid(popup):

@@ -1,6 +1,6 @@
 ﻿; Build with tools/build-installer.ps1 after exporting the native game.
 #ifndef GameVersion
-  #define GameVersion "1.3.2"
+  #define GameVersion "1.4.0"
 #endif
 #ifndef GameDir
   #define GameDir "..\..\games\apex-grand-prix-godot\build"
@@ -52,6 +52,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#GameDir}\APEXGrandPrix.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#GameDir}\Godot-LICENSE.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "{#GameDir}\Inter-OFL.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
+Source: "{#GameDir}\GolosText-OFL.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "{#BrandDir}\apex.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

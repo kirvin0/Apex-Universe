@@ -33,6 +33,26 @@ Source texture requests decode the actual local PBR files and fail on missing
 images. A real Canvas 2D implementation preserves text, alpha and pixels. Tests
 decode image pixels from GLB; a nonempty PNG alone is insufficient validation.
 
+## Blender workshop assemblies
+
+To stage the detached Aurora and Veloce hardware from their editable Blender
+masters, use Blender 5.3 with the assembly exporter:
+
+```powershell
+blender --background --factory-startup --threads 2 --python-exit-code 1 --python workshop_assemblies.py -- --output E:/APEX-workshop-assemblies
+```
+
+Use `--car`, `--sections` and `--tiers` to limit a rebuild. The output contains
+stock, tier 1 and tier 2 GLBs for the Veloce engine and each car's gearbox,
+suspension, chassis and brakes. The Aurora engine continues to use
+`aurora_export.py`. Validate the staged assets before replacing the runtime
+copies and refresh their manifest entries from the binary GLBs.
+
+Suspension and chassis keep the original vehicle coordinate frame and wheel
+pivots. The renderer can frame either axle at its authored wheelbase position.
+The models include the exposed hub and brake packages, while the wheel geometry
+stays in the complete vehicle. Gearbox views contain the transmission pack.
+
 ## Runtime contract
 
 All transforms retain source metres, +Y up, +Z vehicle nose, +X left/driver side.
@@ -80,9 +100,10 @@ Small native GPU preview scripts are available; they do not render during rebuil
 
 ## Provenance
 
-All car, subsystem and track geometry derives from this repository's existing
-procedural model factories. Existing project textures are reused. Poly Haven PBR
-and HDR assets are CC0; original attribution is retained in
+Car, subsystem and track geometry derives from this repository's model factories
+and editable Blender masters. The workshop exporter adds detail at the authored
+assembly hardpoints. Existing project textures are reused. Poly Haven PBR and
+HDR assets are CC0. Original attribution is retained in
 `assets/ASSET_SOURCES.md`. No third-party car model has been substituted.
 
 References: [Godot glTF import](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html),
