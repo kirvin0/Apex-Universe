@@ -57,8 +57,8 @@ func power_peaks() -> Dictionary:
 	var peaks = {"powerKw":0.0,"wheelPowerKw":0.0,"torqueNm":0.0}
 	for sample in samples:
 		for key in ["powerKw","wheelPowerKw","torqueNm"]: peaks[key] = maxf(peaks[key],Tuning.number(sample.get(key)))
-	peaks.powerHp = peaks.powerKw / 0.73549875
-	peaks.wheelPowerHp = peaks.wheelPowerKw / 0.73549875
+	peaks.powerHp = peaks.powerKw / Tuning.KW_PER_METRIC_HP
+	peaks.wheelPowerHp = peaks.wheelPowerKw / Tuning.KW_PER_METRIC_HP
 	return peaks
 
 func set_live_values(values: Dictionary, options: Dictionary = {}) -> bool:
@@ -144,6 +144,6 @@ static func sample_model(motor: Dictionary, id: String, seconds: float, air_temp
 	var power_kw = torque_nm*rpm*PI/30000
 	var wheel_power = power_kw*motor.efficiency
 	var input = {"rpmFraction":rpm/motor.redline,"throttle":throttle,"speedKmh":speed_kmh,"brake":brake,"slip":slip,"roadLoad":road_load,"ambient":air_temperature}
-	var out = {"input":input,"rpm":rpm,"gear":gear,"shifting":shifting,"powerKw":power_kw,"powerHp":power_kw/0.73549875,"wheelPowerKw":wheel_power,"wheelPowerHp":wheel_power/0.73549875,"torqueNm":torque_nm,"suspensionPhase":suspension_phase}
+	var out = {"input":input,"rpm":rpm,"gear":gear,"shifting":shifting,"powerKw":power_kw,"powerHp":power_kw/Tuning.KW_PER_METRIC_HP,"wheelPowerKw":wheel_power,"wheelPowerHp":wheel_power/Tuning.KW_PER_METRIC_HP,"torqueNm":torque_nm,"suspensionPhase":suspension_phase}
 	out.merge(input,true)
 	return out

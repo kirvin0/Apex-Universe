@@ -60,13 +60,13 @@ class CurvePlot extends Control:
 			return
 		var max_t := maxf(1,float(samples[-1].get("t",1)))
 		var max_power := 1.0
-		for sample in samples: max_power = maxf(max_power,float(sample.get("powerKw",0)))
+		for sample in samples: max_power = maxf(max_power,float(sample.get("powerHp",0)))
 		var points := PackedVector2Array()
 		var wheels := PackedVector2Array()
 		for sample in samples:
 			var x := area.position.x+float(sample.get("t",0))/max_t*area.size.x
-			points.append(Vector2(x,area.end.y-float(sample.get("powerKw",0))/max_power*area.size.y))
-			wheels.append(Vector2(x,area.end.y-float(sample.get("wheelPowerKw",0))/max_power*area.size.y))
+			points.append(Vector2(x,area.end.y-float(sample.get("powerHp",0))/max_power*area.size.y))
+			wheels.append(Vector2(x,area.end.y-float(sample.get("wheelPowerHp",0))/max_power*area.size.y))
 		draw_polyline(points,UI.GOLD,2,true)
 		draw_polyline(wheels,UI.MUTED,1.5,true)
 		var font := ThemeDB.fallback_font
@@ -173,7 +173,7 @@ func build(owner_app) -> void:
 		UI.place(button,self,Rect2(620+index*170,675,166,44))
 		display_buttons.append(button)
 
-	UI.place(UI.label("Мощность · кВт",21),self,Rect2(630,739,290,39))
+	UI.place(UI.label("Мощность · л.с.",21),self,Rect2(630,739,290,39))
 	UI.rule(self,Rect2(1105,754,27,2),UI.GOLD)
 	UI.place(UI.label("Двигатель",15,UI.MUTED),self,Rect2(1143,735,108,40))
 	UI.rule(self,Rect2(1256,754,27,2),UI.MUTED)
@@ -786,11 +786,12 @@ func _trace_dialog(record: Dictionary, records: Array) -> void:
 func _update_forecast() -> void:
 	var forecast:=Tuning.forecast(Tuning.tuned_car(spec,setup.installed),setup)
 	var keys := ["powerKw","mass","topKmh"]
-	var units := ["кВт","кг","км/ч"]
+	var units := ["л.с.","кг","км/ч"]
 	for index in keys.size():
 		var key: String = keys[index]
-		var value := roundi(forecast[key])
-		var change := value-roundi(factory[key])
+		var conversion := Tuning.KW_PER_METRIC_HP if key == "powerKw" else 1.0
+		var value := roundi(forecast[key]/conversion)
+		var change := value-roundi(factory[key]/conversion)
 		forecast_values[index].text = "%d %s" % [value,units[index]]
 		preview_labels[index].text = "%+d к заводу" % change if change else "Завод"
 		preview_labels[index].add_theme_color_override("font_color",UI.GOLD if change else UI.MUTED)
@@ -866,7 +867,7 @@ func _process(delta: float) -> void:
 	sample.merge(frame,true)
 	sample.actualRpm=frame.rpm
 	var focus := "chassis" if section in ["brakes","chassis"] else "engine" if section == "vehicle" else section
-	var lines: Array=["%.0f об/мин · %.1f кВт · %.0f Н·м" % [frame.rpm,frame.powerKw,frame.torqueNm]]
+	var lines: Array=["%.0f об/мин · %.1f л.с. · %.0f Н·м" % [frame.rpm,frame.powerHp,frame.torqueNm]]
 	for metric in Telemetry.metrics(spec,sample,focus):
 		if metric.key=="actualRpm":continue
 		var label: String = str(metric.label).replace("Охлаждающая жидкость","Температура ОЖ")

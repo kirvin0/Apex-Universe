@@ -1,4 +1,5 @@
 extends Node3D
+const CAR_FOCUS = Vector3(0.68,0.42,0.0)
 
 var camera: Camera3D
 var vehicle_root: Node3D
@@ -8,6 +9,7 @@ var current_id := ""
 var orbit := 0.0
 var distance := 7.0
 var height := 1.7
+var camera_target := CAR_FOCUS
 var showroom := true
 var car_manifest: Dictionary = {}
 var assembly_section := ""
@@ -302,6 +304,7 @@ func _build_contact_shadow() -> void:
 	garage_root.add_child(shadow)
 
 func show_car(id: String) -> void:
+	camera_target = CAR_FOCUS
 	if current_id == id and assembly_section.is_empty():
 		return
 	current_id = id
@@ -316,6 +319,7 @@ func show_car(id: String) -> void:
 	_camera_pose()
 
 func show_assembly(id: String, section: String) -> void:
+	camera_target = Vector3(0,0.5,0)
 	current_id = id
 	assembly_section = section
 	stage_floor.set_shader_parameter("display_radius",2.92 if section in ["vehicle","suspension","chassis"] else 1.35)
@@ -410,8 +414,7 @@ func _camera_pose() -> void:
 	var base := Vector3(0.86,height / distance,-0.51).normalized() * distance if assembly_section.is_empty() else Vector3(0.69,height / distance,-0.73).normalized()*distance
 	base = base.rotated(Vector3.UP,orbit)
 	camera.position = base
-	var target := Vector3(0.68,0.42,0) if assembly_section.is_empty() else Vector3(0,0.5,0)
-	camera.look_at(target,Vector3.UP)
+	camera.look_at(camera_target,Vector3.UP)
 
 func view(mode: String) -> void:
 	match mode:

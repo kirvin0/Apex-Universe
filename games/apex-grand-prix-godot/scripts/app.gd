@@ -97,7 +97,9 @@ var race_view: Node3D
 var workshop
 var settings_path := "user://settings.json"
 var practice_history_path := "user://practice-history.json"
-var dragging := false
+var orbit_button := MOUSE_BUTTON_NONE
+var catalog_scroll: ScrollContainer
+var catalog_rows: VBoxContainer
 var career_tab := "leagues"
 var workshop_section := "overview"
 var weekend
@@ -133,6 +135,7 @@ func _ready() -> void:
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(canvas)
 	get_viewport().size_changed.connect(_layout)
+	get_window().focus_exited.connect(func(): orbit_button = MOUSE_BUTTON_NONE)
 	_layout()
 	if "--garage" in OS.get_cmdline_user_args():
 		screen = "garage"
@@ -241,7 +244,9 @@ func clear_controls() -> void:
 	popup = null
 	toast = null
 	dialog_opener = null
-	dragging = false
+	orbit_button = MOUSE_BUTTON_NONE
+	catalog_scroll = null
+	catalog_rows = null
 
 func show_screen(next: String) -> void:
 	var changed := not is_instance_valid(body) or screen != next
@@ -269,6 +274,8 @@ func show_screen(next: String) -> void:
 	body = Control.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(body)
+	if showroom_visible:
+		_build_showroom_input()
 	match screen:
 		"garage": _garage()
 		"races": _races()
@@ -476,10 +483,11 @@ func _home() -> void:
 	]
 	for index in stats.size():
 		var y := 554+index*62
-		_menu_icon(body,stats[index][0],Vector2(74,y+13),MIST,1.03)
-		_menu_text(body,stats[index][1],Rect2(145,y+18,213,40),18,MIST)
-		var value := _menu_text(body,str(int(stats[index][2])),Rect2(295,y+10,98,44),29,PAPER,610)
+		_menu_icon(body,stats[index][0],Vector2(74,y+15),MIST,1.03)
+		_menu_text(body,stats[index][1],Rect2(145,y,213,60),18,MIST).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var value := _menu_text(body,str(int(stats[index][2])),Rect2(295,y,98,60),29,PAPER,610)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		UI.rule(body,Rect2(71,y+60,328,1),Color(0.42,0.54,0.64,0.34))
 
 	var footer := Polygon2D.new()
@@ -535,8 +543,8 @@ func _frame_home_camera(id: String) -> void:
 	world.distance = 6.73+(length-4.4)*0.70
 	world.height = 1.96
 	world.orbit = 0.09
+	world.camera_target = Vector3(0,roof*0.56,0)
 	world._camera_pose()
-	world.camera.look_at(Vector3(0,roof*0.56,0),Vector3.UP)
 	world.camera.h_offset = -0.85
 	world.camera.v_offset = -0.31
 
@@ -565,11 +573,19 @@ func _garage() -> void:
 	var owned: bool = spec.id in profile.data.ownedCars
 	var chosen: bool = spec.id == selected_car
 	_menu_text(body,"Гараж",Rect2(54,112,970,86),63,PAPER,730)
-	var count := _menu_text(body,"%d / %d машин в коллекции" % [profile.data.ownedCars.size(),catalog.cars.size()],Rect2(1295,129,567,54),22,MIST)
+	var count := _menu_text(body,"%d / %d машин в коллекции" % [profile.data.ownedCars.size(),catalog.cars.size()],Rect2(1295,112,567,86),22,MIST)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	UI.rule(body,Rect2(56,211,1806,1),SEAM)
 	_menu_text(body,"КАТАЛОГ МАШИН",Rect2(56,229,350,30),16,MIST,680)
 
+	catalog_scroll = ScrollContainer.new()
+	catalog_scroll.name = "GarageCatalog"
+	catalog_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	catalog_scroll.follow_focus = true
+	UI.place(catalog_scroll,body,Rect2(56,275,336,687))
+	catalog_rows = UI.column(catalog_scroll,7)
+	catalog_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for index in catalog.cars.size():
 		var entry: Dictionary = catalog.cars[index]
 		var focused: bool = index == viewed_index
@@ -579,19 +595,18 @@ func _garage() -> void:
 		tile.tooltip_text = entry.name
 		var tile_fill := Color(0.14,0.24,0.32,0.79) if focused else Color(0.045,0.10,0.15,0.62)
 		tile.add_theme_stylebox_override("normal",UI.box(tile_fill,Color(0.29,0.37,0.44,0.59),3))
-		UI.place(tile,body,Rect2(56,276+index*69,333,63))
-		_picture(tile,"res://assets/thumbnails/%s.png" % entry.id,Rect2(3,2,110,58),true)
-		_menu_text(tile,entry.name,Rect2(119,12,179,38),18,PAPER if focused else MIST,630 if focused else 500)
+		tile.custom_minimum_size = Vector2(0,62)
+		catalog_rows.add_child(tile)
+		_picture(tile,"res://assets/thumbnails/%s.png" % entry.id,Rect2(4,3,110,56),true)
+		_menu_text(tile,entry.name,Rect2(124,0,165,62),18,PAPER if focused else MIST,630 if focused else 500).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if entry.id not in profile.data.ownedCars:
 			var lock := UI.LockIcon.new()
 			lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			UI.place(lock,tile,Rect2(302,18,22,24))
+			UI.place(lock,tile,Rect2(294,19,20,24))
 		elif entry.id == selected_car:
-			UI.rule(tile,Rect2(308,27,9,9),UI.GOLD)
+			UI.rule(tile,Rect2(299,27,8,8),UI.GOLD)
 		if focused:
-			UI.rule(tile,Rect2(0,0,3,63),UI.GOLD)
-		elif index < catalog.cars.size()-1:
-			UI.rule(tile,Rect2(119,62,196,1),SEAM)
+			UI.rule(tile,Rect2(0,0,3,62),UI.GOLD)
 
 	_menu_text(body,"САЛОН И КУЗОВ",Rect2(429,229,520,30),16,MIST,680)
 	for index in 3:
@@ -602,7 +617,7 @@ func _garage() -> void:
 		if id == garage_angle:
 			_active_button(angle)
 		UI.place(angle,body,Rect2(429+index*149,270,139,50))
-	_menu_text(body,"Правая кнопка мыши — вращение   ·   Колесо — масштаб",Rect2(429,941,944,41),17,MIST)
+	_menu_text(body,"Перетащи мышью, чтобы повернуть  ·  Колесо — масштаб",Rect2(429,941,944,41),17,MIST)
 
 	UI.rule(body,Rect2(1394,228,468,754),Color(0.043,0.091,0.129,0.67))
 	UI.rule(body,Rect2(1394,228,1,754),Color(0.32,0.43,0.53,0.51))
@@ -611,23 +626,20 @@ func _garage() -> void:
 	_menu_text(body,spec.klass,Rect2(1424,379,410,34),23,MIST)
 	UI.rule(body,Rect2(1423,440,411,1),SEAM)
 	var stats := [
-		["Мощность","%d кВт" % roundi(spec.forecast.powerKw)],
+		["Мощность","%d л.с." % roundi(spec.forecast.powerKw/tuning.KW_PER_METRIC_HP)],
 		["Масса","%d кг" % roundi(spec.powertrain.mass)],
 		["Привод",str(spec.powertrain.drive)],
 		["Макс. скорость","%d км/ч" % roundi(spec.forecast.topKmh)]
 	]
 	for index in stats.size():
 		var y := 450+index*68
-		_menu_text(body,stats[index][0],Rect2(1424,y,200,55),20,MIST)
+		_menu_text(body,stats[index][0],Rect2(1424,y,200,55),20,MIST).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var value := _menu_text(body,stats[index][1],Rect2(1627,y,208,55),25,PAPER,680)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		UI.rule(body,Rect2(1423,y+58,411,1),SEAM)
 
 	if owned:
-		if not chosen:
-			var choose := _menu_button("Выбрать машину",_choose_viewed,true)
-			UI.slanted(choose,true)
-			UI.place(choose,body,Rect2(1424,806,408,60))
 		var tune := _menu_button("Открыть мастерскую  →",_open_viewed_workshop,chosen)
 		UI.slanted(tune,chosen)
 		UI.place(tune,body,Rect2(1424,879,408,67))
@@ -677,12 +689,18 @@ func _catalog_car_price(id: String) -> float:
 	return 0
 
 func _view_car(index: int) -> void:
-	if index == viewed_index:
+	var id: String = catalog.cars[index].id
+	var owned: bool = id in profile.data.ownedCars
+	if index == viewed_index and (id == selected_car or not owned):
 		return
+	var scroll_offset := catalog_scroll.scroll_vertical if is_instance_valid(catalog_scroll) else 0
 	garage_angle = "body"
 	viewed_index = index
+	if owned:
+		_select_owned_car(id)
 	show_screen("garage")
-	var tile := body.get_node_or_null("Car%d" % index) as Button
+	catalog_scroll.set_deferred("scroll_vertical",scroll_offset)
+	var tile := catalog_rows.get_node_or_null("Car%d" % index) as Button
 	if tile:
 		tile.grab_focus()
 
@@ -696,16 +714,22 @@ func _choose_viewed() -> void:
 		if result is bool and not result:
 			notify("Проверь уровень пилота и баланс")
 			return
-	selected_car = id
-	settings.car = id
-	_save_settings()
+	_select_owned_car(id)
 	show_screen("garage")
 
 func _open_viewed_workshop() -> void:
-	selected_car = str(catalog.cars[viewed_index].id)
-	settings.car = selected_car
-	_save_settings()
+	var id: String = catalog.cars[viewed_index].id
+	if id not in profile.data.ownedCars:
+		return
+	_select_owned_car(id)
 	show_screen("workshop")
+
+func _select_owned_car(id: String) -> void:
+	if id == selected_car:
+		return
+	selected_car = id
+	settings.car = id
+	_flush_settings()
 
 func _panel(rect: Rect2) -> VBoxContainer:
 	var panel := PanelContainer.new()
@@ -1073,7 +1097,7 @@ func _close_dialog() -> void:
 func _controls() -> void:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation",4)
-	for binding in [["W / ↑","Газ"],["S / ↓","Тормоз и задний ход"],["A / D","Руль"],["Пробел","Ручной тормоз"],["Shift / Ctrl","Передачи"],["C","Камера"],["R","Вернуть машину"],["Esc","Пауза"],["Правая кнопка мыши","Обзор в гараже"],["Колесо мыши","Масштаб в гараже"]]:
+	for binding in [["W / ↑","Газ"],["S / ↓","Тормоз и задний ход"],["A / D","Руль"],["Пробел","Ручной тормоз"],["Shift / Ctrl","Передачи"],["C","Камера"],["R","Вернуть машину"],["Esc","Пауза"],["Перетаскивание мышью","Вращать машину в меню"],["Колесо мыши","Менять масштаб модели"]]:
 		var row := UI.row(content,32)
 		var key := UI.label(binding[0],21,PAPER)
 		key.custom_minimum_size = Vector2(330,45)
@@ -1088,29 +1112,42 @@ func _input(event: InputEvent) -> void:
 			_close_dialog()
 			get_viewport().set_input_as_handled()
 		return
-	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_RIGHT:
-			dragging = event.pressed and _can_move_showroom(event.position)
-		if event.pressed and _can_move_showroom(event.position):
-			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
-				world.zoom(-0.35)
-			if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				world.zoom(0.35)
-	if event is InputEventMouseMotion and dragging:
-		if screen == "garage" and garage_angle == "cockpit":
-			_set_garage_angle("body")
+	if event is InputEventMouseButton and not event.pressed and event.button_index == orbit_button:
+		orbit_button = MOUSE_BUTTON_NONE
+	if event is InputEventMouseMotion and orbit_button != MOUSE_BUTTON_NONE:
+		var mask := MOUSE_BUTTON_MASK_LEFT if orbit_button == MOUSE_BUTTON_LEFT else MOUSE_BUTTON_MASK_RIGHT
+		if not (event.button_mask & mask):
+			orbit_button = MOUSE_BUTTON_NONE
+			return
 		world.orbit_camera(event.relative)
+		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and screen != "race":
 		show_screen("home")
 		get_viewport().set_input_as_handled()
 
-func _can_move_showroom(pointer: Vector2) -> bool:
-	if screen not in ["garage","workshop"]:
-		return false
-	if get_viewport().gui_get_hovered_control() not in [null,canvas]:
-		return false
-	var local_pointer := canvas.get_global_transform_with_canvas().affine_inverse()*pointer
-	return screen == "workshop" or Rect2(399,324,987,614).has_point(local_pointer)
+func _build_showroom_input() -> void:
+	var surface := Control.new()
+	surface.name = "ShowroomInput"
+	surface.mouse_filter = Control.MOUSE_FILTER_STOP
+	surface.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	surface.gui_input.connect(_showroom_input)
+	match screen:
+		"home": UI.place(surface,body,Rect2(420,105,1460,817))
+		"garage": UI.place(surface,body,Rect2(409,327,971,601))
+		"workshop": UI.place(surface,body,Rect2(597,352,773,306))
+
+func _showroom_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.pressed) or is_instance_valid(popup):
+		return
+	match event.button_index:
+		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
+			if screen == "garage" and garage_angle == "cockpit":
+				_set_garage_angle("body")
+			orbit_button = event.button_index
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+			if screen == "garage" and garage_angle == "cockpit":
+				_set_garage_angle("body")
+			world.zoom(-0.35 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.35)
 
 func _start_race() -> void:
 	if not active_event.is_empty():

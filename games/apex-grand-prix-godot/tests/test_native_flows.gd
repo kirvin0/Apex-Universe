@@ -26,6 +26,24 @@ func run() -> void:
 	app.show_screen("garage")
 	await process_frame
 	check(app.world.current_model != null and app.world.visible,"Native garage must instantiate and show the actual car")
+	var surface := app.body.get_node_or_null("ShowroomInput") as Control
+	check(is_instance_valid(surface),"Garage must expose an interactive model area")
+	if surface:
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		var move := InputEventMouseMotion.new()
+		move.relative = Vector2(60,12)
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		var starting_yaw: float = app.world.orbit
+		surface.gui_input.emit(press)
+		app._input(move)
+		check(not is_equal_approx(app.world.orbit,starting_yaw),"Dragging with the left button rotates the garage model")
+		press.pressed = false
+		app._input(press)
+		starting_yaw = app.world.orbit
+		app._input(move)
+		check(is_equal_approx(app.world.orbit,starting_yaw),"Releasing the button stops rotating the garage model")
 	var ui = load("res://scripts/presentation/ui.gd")
 	check(ui.font(750).get_string_size("Aurora S1",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x > ui.font(500).get_string_size("Aurora S1",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x,"The reference title must use its real bold font variation")
 	for destination in ["garage","races","career","settings","workshop","home"]:
@@ -42,15 +60,16 @@ func run() -> void:
 	app._choose_viewed()
 	check(app.profile.data.credits==before.credits and app.selected_car=="aurora","Unavailable car cannot charge or select")
 	app.profile.data.ownedCars.append("veloce")
-	app._choose_viewed()
+	app._view_car(0)
+	app.catalog_rows.get_node("Car1").pressed.emit()
+	check(app.selected_car=="veloce" and app.world.current_id=="veloce","One click selects an owned car from the catalog")
 	app._view_car(3)
 	app.show_screen("home")
 	check(app.selected_car=="veloce" and app.world.current_id=="veloce" and app.world.current_model!=null,"Paddock follows the owned selection after previewing a locked car")
 	app._flush_settings()
 	var stored_settings: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(app.settings_path))
 	check(stored_settings.car=="veloce","The owned selection persists in the active pilot's settings")
-	app.viewed_index = 0
-	app._choose_viewed()
+	app._view_car(0)
 	app.opponents = 1
 	app.active_event = {}
 	app._start_race()

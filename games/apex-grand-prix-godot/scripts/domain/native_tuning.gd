@@ -5,6 +5,7 @@ const CATEGORIES = ["induction", "internals", "cooling", "transmission", "clutch
 const PARTS = ["engine", "tyres", "brakes", "aero"]
 const PARC_ALLOWED = ["brakeBias", "brakeForce", "pressureF", "pressureR", "tc"]
 const COMPOUNDS = ["road", "sport", "soft", "hard"]
+const KW_PER_METRIC_HP = 0.73549875
 
 static func number(value, fallback: float = 0.0) -> float:
 	return float(value) if (value is float or value is int) and is_finite(float(value)) else fallback
