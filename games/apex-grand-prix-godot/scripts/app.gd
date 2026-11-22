@@ -254,9 +254,7 @@ func show_screen(next: String) -> void:
 	clear_controls()
 	var showroom_visible := screen in ["home","garage","workshop"]
 	world.set_stage_active(showroom_visible)
-	world.camera.fov = 38.0
-	world.camera.h_offset = 0.0
-	world.camera.v_offset = 0.0
+	world.orbit_offset = Vector2.ZERO
 	if showroom_visible:
 		var display_car := str(catalog.cars[viewed_index].id) if screen == "garage" else selected_car
 		var model_changed: bool = world.current_id != display_car or not world.assembly_section.is_empty()
@@ -544,9 +542,8 @@ func _frame_home_camera(id: String) -> void:
 	world.height = 1.96
 	world.orbit = 0.09
 	world.camera_target = Vector3(0,roof*0.56,0)
+	world.orbit_offset = Vector2(-0.85,-0.31)
 	world._camera_pose()
-	world.camera.h_offset = -0.85
-	world.camera.v_offset = -0.31
 
 func _photo_shade(parent: Control, rect: Rect2) -> void:
 	var shade := ColorRect.new()
@@ -680,8 +677,7 @@ func _set_garage_angle(angle: String) -> void:
 			button.add_theme_stylebox_override("normal",UI.box(SURFACE,SEAM,5))
 
 func _frame_garage_camera() -> void:
-	world.camera.h_offset = 0.77 if garage_angle != "cockpit" else 0.0
-	world.camera.v_offset = 0.74 if garage_angle != "cockpit" else 0.0
+	world.orbit_offset = Vector2.ZERO if garage_angle == "cockpit" else Vector2(0.77,0.74)
 func _catalog_car_price(id: String) -> float:
 	for item in catalog.career.CAR_CATALOG:
 		if item.id == id:

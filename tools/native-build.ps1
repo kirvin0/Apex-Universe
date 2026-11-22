@@ -74,6 +74,7 @@ try {
             'res://tests/vehicle_geometry_profile_test.gd',
             'res://tests/vehicle_render_batch_test.gd',
             'res://tests/graphics_quality_test.gd',
+            'res://tests/test_native_flows.gd',
             'res://tests/driver_controls_test.gd',
             'res://tests/cockpit_presentation_test.gd',
             'res://tests/cockpit_import_test.gd',

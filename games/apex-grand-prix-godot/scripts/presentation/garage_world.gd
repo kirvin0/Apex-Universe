@@ -1,5 +1,9 @@
 extends Node3D
 const CAR_FOCUS = Vector3(0.68,0.42,0.0)
+const SHOWROOM_FOV := 38.0
+# Inner clearance from the window frames, displays, floor and hanging lights.
+const ORBIT_MIN := Vector3(-8.85,0.24,-24.0)
+const ORBIT_MAX := Vector3(24.0,4.02,6.36)
 
 var camera: Camera3D
 var vehicle_root: Node3D
@@ -10,6 +14,7 @@ var orbit := 0.0
 var distance := 7.0
 var height := 1.7
 var camera_target := CAR_FOCUS
+var orbit_offset := Vector2.ZERO
 var showroom := true
 var car_manifest: Dictionary = {}
 var assembly_section := ""
@@ -43,7 +48,7 @@ func _ready() -> void:
 	vehicle_root = Node3D.new()
 	add_child(vehicle_root)
 	camera = Camera3D.new()
-	camera.fov = 38
+	camera.fov = SHOWROOM_FOV
 	camera.near = 0.07
 	camera.far = 120
 	camera.current = true
@@ -200,7 +205,7 @@ func _refresh_reflection() -> void:
 	var shift := Vector2(camera.h_offset,camera.v_offset)
 	var screen_size := get_viewport().get_visible_rect().size
 	var reflection_size := Vector2i(640,clampi(roundi(640*screen_size.y/maxf(screen_size.x,1.0)),128,640))
-	if not reflection_geometry_dirty and pose.is_equal_approx(reflection_camera_pose) and shift.is_equal_approx(reflection_camera_shift) and reflection_size == reflection_surface.size:
+	if not reflection_geometry_dirty and pose.is_equal_approx(reflection_camera_pose) and shift.is_equal_approx(reflection_camera_shift) and is_equal_approx(camera.fov,reflection_camera.fov) and reflection_size == reflection_surface.size:
 		return
 	reflection_geometry_dirty = false
 	reflection_camera_pose = pose
@@ -411,10 +416,26 @@ func paint(color: Color) -> void:
 func _camera_pose() -> void:
 	if not is_instance_valid(camera):
 		return
-	var base := Vector3(0.86,height / distance,-0.51).normalized() * distance if assembly_section.is_empty() else Vector3(0.69,height / distance,-0.73).normalized()*distance
-	base = base.rotated(Vector3.UP,orbit)
-	camera.position = base
-	camera.look_at(camera_target,Vector3.UP)
+	var direction := Vector3(0.86,height / distance,-0.51) if assembly_section.is_empty() else Vector3(0.69,height / distance,-0.73)
+	var requested_position := direction.normalized().rotated(Vector3.UP,orbit) * distance
+	var arm := requested_position - camera_target
+	var camera_basis := Basis.looking_at(-arm)
+	var offset := camera_basis * Vector3(orbit_offset.x,orbit_offset.y,0)
+	var eye_start := camera_target + offset
+	var eye := eye_start + arm
+	var fraction := 1.0
+	for axis in 3:
+		# Shorten the orbit along the sightline when the actual eye would leave the room.
+		var boundary := clampf(eye[axis],ORBIT_MIN[axis],ORBIT_MAX[axis])
+		var distance_to_boundary := boundary - eye_start[axis]
+		if boundary != eye[axis] and distance_to_boundary * arm[axis] > 0.0:
+			fraction = minf(fraction,distance_to_boundary / arm[axis])
+	var safe_eye := (eye_start + arm * fraction).clamp(ORBIT_MIN,ORBIT_MAX)
+	camera.transform = Transform3D(camera_basis,safe_eye - offset)
+	camera.h_offset = orbit_offset.x
+	camera.v_offset = orbit_offset.y
+	# Compensate for the shorter orbit so zoom and framing remain continuous.
+	camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(SHOWROOM_FOV * 0.5)) / fraction))
 
 func view(mode: String) -> void:
 	match mode:
@@ -425,6 +446,10 @@ func view(mode: String) -> void:
 		"cockpit":
 			var info: Dictionary = car_manifest.get(current_id,{})
 			var eye: Dictionary = info.get("eye",{"x":0.35,"y":1.15,"z":-0.32})
+			orbit_offset = Vector2.ZERO
+			camera.h_offset = 0.0
+			camera.v_offset = 0.0
+			camera.fov = SHOWROOM_FOV
 			camera.position = Vector3(eye.x,eye.y,eye.z)
 			camera.look_at(camera.position+Vector3(0,-0.04,3))
 			return

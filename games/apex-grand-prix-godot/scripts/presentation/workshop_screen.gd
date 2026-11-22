@@ -156,10 +156,7 @@ func build(owner_app) -> void:
 			app.notify("Салон доступен во вкладке «Машина»")
 		elif index > 0:
 			app.world.view(views[index-1][0])
-			if views[index-1][0] == "cockpit":
-				app.world.camera.h_offset = 0.0
-				app.world.camera.v_offset = 0.0
-			else:
+			if views[index-1][0] != "cockpit":
 				_frame_model(app.world.current_model)
 		else:
 			_show_model()
@@ -328,8 +325,8 @@ func _frame_model(model: Node3D) -> void:
 	if not is_instance_valid(model):
 		return
 	var camera: Camera3D = app.world.camera
-	camera.h_offset = 0.0
-	camera.v_offset = 0.0
+	app.world.orbit_offset = Vector2.ZERO
+	app.world._camera_pose()
 	var target_size := Vector2(570,247) if section == "engine" else Vector2(656,265)
 	var viewport_scale := camera.get_viewport().get_visible_rect().size / Vector2(1920,1080)
 	var bounds := _projected_model_bounds(model,camera)
@@ -342,8 +339,8 @@ func _frame_model(model: Node3D) -> void:
 	var reference_center := Vector2(985,493) * viewport_scale
 	var depth := maxf(0.1,-camera.to_local(model.global_position).z)
 	var correction := camera.project_position(bounds.get_center(),depth) - camera.project_position(reference_center,depth)
-	camera.h_offset = correction.dot(camera.global_basis.x)
-	camera.v_offset = correction.dot(camera.global_basis.y)
+	app.world.orbit_offset = Vector2(correction.dot(camera.global_basis.x),correction.dot(camera.global_basis.y))
+	app.world._camera_pose()
 	var ring_radius := 1.06 if section == "engine" else 1.13
 	app.world.stage_floor.set_shader_parameter("display_radius",ring_radius * app.world.distance / 4.7)
 

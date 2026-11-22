@@ -11,6 +11,47 @@ func check(condition: bool,message: String) -> void:
 func _initialize() -> void:
 	call_deferred("run")
 
+func check_showroom_orbit(app: Node, page: String) -> void:
+	app.show_screen(page)
+	var world = app.world
+	var surface: Control = app.body.get_node("ShowroomInput")
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_RIGHT
+	press.pressed = true
+	surface.gui_input.emit(press)
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_RIGHT
+	var covers_full_orbit := true
+	var clears_studio := true
+	for zoom_level in [2.4, world.distance, 13.0]:
+		world.zoom(zoom_level - world.distance)
+		for tilt in [0.5, 2.2, 6.5]:
+			for step in 72:
+				var yaw := -TAU * float(step) / 72.0
+				move.relative = Vector2((world.orbit - yaw) / 0.006, (tilt - world.height) / 0.012)
+				app._input(move)
+				covers_full_orbit = covers_full_orbit and absf(world.orbit - yaw) < 0.0001
+				var eye: Vector3 = world.to_local(world.camera.get_camera_transform().origin)
+				# Stay clear of the glazing frame, wall displays, floor and hanging fixtures.
+				clears_studio = clears_studio and eye.z < 6.625 and eye.x > -9.115 and eye.y > 0.07 and eye.y < 4.305
+	press.pressed = false
+	app._input(press)
+	check(covers_full_orbit, page + " drag still covers a full turn at every zoom and tilt")
+	check(clears_studio, page + " effective camera stays inside the showroom across the full orbit")
+	world.orbit = -2.105
+	world.height = 2.2
+	world.zoom(8.0 - world.distance)
+	var target: Vector3 = world.to_global(world.camera_target)
+	var top: Vector3 = target + world.camera.global_basis.y
+	var close_size: float = world.camera.unproject_position(target).distance_to(world.camera.unproject_position(top))
+	var wheel := InputEventMouseButton.new()
+	wheel.pressed = true
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	for click in 15:
+		surface.gui_input.emit(wheel)
+	var far_size: float = world.camera.unproject_position(target).distance_to(world.camera.unproject_position(top))
+	check(is_equal_approx(world.distance,13.0) and far_size < close_size * 0.8,page + " scroll still zooms out near the window")
+
 func run() -> void:
 	var app := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(app)
@@ -44,6 +85,13 @@ func run() -> void:
 		starting_yaw = app.world.orbit
 		app._input(move)
 		check(is_equal_approx(app.world.orbit,starting_yaw),"Releasing the button stops rotating the garage model")
+	check_showroom_orbit(app, "home")
+	check_showroom_orbit(app, "garage")
+	app._set_garage_angle("body")
+	check(is_equal_approx(app.world.camera.fov, 38.0) and is_equal_approx(app.world.camera.h_offset, 0.77),"Resetting to the garage overview restores its original lens and framing")
+	app._set_garage_angle("cockpit")
+	var eye: Dictionary = app.world.car_manifest.aurora.eye
+	check(app.world.camera.position.is_equal_approx(Vector3(eye.x,eye.y,eye.z)) and is_zero_approx(app.world.camera.h_offset),"Cockpit camera uses the car's interior viewpoint")
 	var ui = load("res://scripts/presentation/ui.gd")
 	check(ui.font(750).get_string_size("Aurora S1",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x > ui.font(500).get_string_size("Aurora S1",HORIZONTAL_ALIGNMENT_LEFT,-1,100).x,"The reference title must use its real bold font variation")
 	for destination in ["garage","races","career","settings","workshop","home"]:
