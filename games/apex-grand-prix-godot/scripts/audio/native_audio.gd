@@ -73,6 +73,10 @@ func _ready() -> void:
 	if _initialized and race_active: _start_players()
 
 func configure(car_spec: Dictionary,audio_settings: Dictionary = {}) -> void:
+	if car_spec.get("id")!=configured_spec.get("id"):
+		last_event=""
+		for player in event_players:
+			if is_instance_valid(player) and player.bus!=bus_names.uiVolume: player.stop()
 	configured_spec=car_spec
 	if not _initialized: _setup()
 	apply_settings(audio_settings)
@@ -613,16 +617,20 @@ func diagnostics(car = null) -> String:
 		wheels.append("%s %.0f%%"%[wheel.material,wheel.load*100.0])
 	var temperatures := ("Мотор %.0f °C · инвертор %.0f °C"%[thermal.motor,thermal.inverter] if voices[0].profile.electric else
 		"ОЖ %.0f °C · масло %.0f °C · тормоза %.0f °C"%[thermal.coolant,thermal.oil,thermal.brakes]) if thermal.has("brakes") else "Температуры —"
-	var sample_state := "Запись + синтез" if not voices[0].recording.is_empty() else "Синтез"
+	var electric: bool=voices[0].profile.electric
+	var sample_state := "Запись + синтез" if not voices[0].recording.is_empty() or not voices[0].anchors.is_empty() else "Синтез"
+	var layers: String="%s · мотор %.2f · инвертор %.2f · рекуперация %.0f%%"%[sample_state,voices[0].parameters.exhaust_gain,voices[0].parameters.intake_gain,state.coast*100.0] if electric else "%s · впуск %.2f · выпуск %.2f · наддув %.2f"%[sample_state,voices[0].parameters.intake_gain,voices[0].parameters.exhaust_gain,voices[0].boost]
+	var gear := "R" if Model.value(car,"reverse",false) else "D" if electric else str(Model.value(car,"gear",1))
+	var event_label := str({"ignition":"Запуск","shift":"Смена передачи","reverse":"Задний ход","bov":"Сброс наддува","pop":"Выхлоп","lap":"Круг","go":"Старт","finish":"Финиш","countdown":"Стартовые огни","wall":"Ограждение","contact":"Касание машин","suspension":"Подвеска","error":"Предупреждение","click":"Нажатие","select":"Выбор"}.get(last_event.get_slice(":",0),"—"))
 	return "\n".join([
 		"%s · %s"%[spec.get("name","APEX"),voices[0].profile.layout],
 		"%d об/мин · газ %.0f%% · нагрузка %.0f%% · %.0f Н·м"%[state.rpm,state.throttle*100,state.load*100,state.torque],
-		"Передача %s · %.0f км/ч · %s"%["R" if Model.value(car,"reverse",false) else str(Model.value(car,"gear",1)),absf(float(Model.value(car,"speed")))*3.6,setup.get("compound","—")],
+		"Передача %s · %.0f км/ч · %s"%[gear,absf(float(Model.value(car,"speed")))*3.6,setup.get("compound","—")],
 		"Проскальзывание осей %.2f / %.2f · увод %.1f° / %.1f°"%[Model.value(car,"kap_f"),Model.value(car,"kap_r"),rad_to_deg(Model.value(car,"af_rel")),rad_to_deg(Model.value(car,"ar_rel"))],
 		"ЛП / ПП / ЛЗ / ПЗ   "+" · ".join(wheels),temperatures,
-		"%s · впуск %.2f · выпуск %.2f · наддув %.2f"%[sample_state,voices[0].parameters.intake_gain,voices[0].parameters.exhaust_gain,voices[0].boost],
+		layers,
 		"Машины %d · микс %.1f дБ · синтез %.2f мс/кадр · пропуски %d"%[active_rivals+1,_last_peak_db,render_ms,skipped_frames],
-		"Последнее событие   "+last_event
+		"Последнее событие   "+event_label
 	])
 
 func debug_render_finite(frames: int = 512) -> bool:
