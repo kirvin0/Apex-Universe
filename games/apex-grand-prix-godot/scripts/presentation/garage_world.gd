@@ -20,6 +20,14 @@ var garage_environment: Environment
 var animated_nodes: Array = []
 var key_light: SpotLight3D
 var contact_shadow: MeshInstance3D
+var stage_floor: ShaderMaterial
+var reflection_surface: SubViewport
+var reflection_camera: Camera3D
+var reflection_geometry_dirty := true
+var reflection_camera_pose := Transform3D()
+var reflection_camera_shift := Vector2.ZERO
+var reflection_enabled := true
+var reflection_visible := false
 
 func _ready() -> void:
 	var manifest_path := "res://assets/manifest.json"
@@ -66,8 +74,8 @@ func _build_garage() -> void:
 	setup.background_mode = Environment.BG_COLOR
 	setup.background_color = Color("10151d")
 	setup.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	setup.ambient_light_color = Color("aab6c6")
-	setup.ambient_light_energy = 0.7
+	setup.ambient_light_color = Color("b8cfe5")
+	setup.ambient_light_energy = 0.86
 	var sky := Sky.new()
 	var studio_sky := ProceduralSkyMaterial.new()
 	studio_sky.sky_top_color = Color("333d4d")
@@ -82,31 +90,26 @@ func _build_garage() -> void:
 	environment.environment = setup
 	garage_environment = setup
 	garage_root.add_child(environment)
-	var floor_material := _material(Color("343942"), 0.72, 0.035)
-	floor_material.metallic_specular = 0.25
-	floor_material.albedo_texture = load("res://assets/materials/floor-albedo.jpg")
-	floor_material.roughness_texture = load("res://assets/materials/floor-roughness.jpg")
-	floor_material.normal_enabled = true
-	floor_material.normal_texture = load("res://assets/materials/floor-normal.jpg")
-	floor_material.normal_scale = 0.09
-	floor_material.uv1_scale = Vector3(7, 7, 7)
-	_box(garage_root, Vector3(60,0.12,60), Vector3(0,-0.06,0), floor_material).name="ShowroomFloor"
-	var wall := _material(Color("202631"), 0.84, 0.05)
-	_box(garage_root, Vector3(40,9,0.2), Vector3(0,4,6.2), wall)
-	_box(garage_root, Vector3(0.3,9,26), Vector3(-12,4,0), wall)
-	_box(garage_root, Vector3(0.3,9,26), Vector3(12,4,0), wall)
-	_box(garage_root, Vector3(24,0.15,22), Vector3(0,6,1), _material(Color("151a23"),0.9))
-	var beam := _material(Color("222b35"), 0.45, 0.6)
-	for x in [-10,-5,0,5,10]:
-		_box(garage_root, Vector3(0.11,5.4,0.3), Vector3(x,2.65,6.0), beam)
+	stage_floor = ShaderMaterial.new()
+	stage_floor.shader = preload("res://scripts/presentation/showroom_floor.gdshader")
+	stage_floor.set_shader_parameter("concrete",load("res://assets/materials/floor-albedo.jpg"))
+	var floor_plane := PlaneMesh.new()
+	floor_plane.size = Vector2(52,52)
+	var floor_node := MeshInstance3D.new()
+	floor_node.name = "ShowroomFloor"
+	floor_node.mesh = floor_plane
+	floor_node.material_override = stage_floor
+	floor_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	garage_root.add_child(floor_node)
+	_build_architecture()
 	var led := _material(Color("faf1df"), 0.3)
 	led.emission_enabled = true
 	led.emission = Color("ffe8cf")
 	led.emission_energy_multiplier = 2.0
-	for x in [-6.5,-1.0,4.5,10.0]:
-		for bar in [_box(garage_root, Vector3(3.4,0.035,0.075), Vector3(x,2.5,2.2), led),_box(garage_root, Vector3(3.4,0.035,0.075), Vector3(x,2.5,5.0), led)]:
-			bar.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			bar.rotation.y=-0.99
+	for z in [-1.8,1.25,4.3]:
+		var bar := _box(garage_root,Vector3(2.5,0.03,0.11),Vector3(-6.6,4.32,z),led)
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bar.rotation.y = -0.20
 	# Broad overhead reflectors are seen by the static cubemap; this gives the
 	# paint a soft studio strip instead of a point-light white hotspot.
 	var reflector := _material(Color("e6e9ef"),0.6)
@@ -120,7 +123,7 @@ func _build_garage() -> void:
 	key_light = key
 	key.position = Vector3(1.8,5.5,-1.3)
 	key.light_color = Color("fff0dc")
-	key.light_energy = 4.0
+	key.light_energy = 3.0
 	key.light_specular = 0.35
 	key.spot_range = 17
 	key.spot_angle = 65
@@ -133,8 +136,8 @@ func _build_garage() -> void:
 	key.look_at(Vector3(0,0.6,0))
 	var rim := SpotLight3D.new()
 	rim.position = Vector3(-3.5,4.2,4.2)
-	rim.light_color = Color("dbe5f4")
-	rim.light_energy = 2.8
+	rim.light_color = Color("b8dbf7")
+	rim.light_energy = 2.05
 	rim.light_specular = 0.3
 	rim.spot_range = 18
 	rim.spot_angle = 70
@@ -150,7 +153,7 @@ func _build_garage() -> void:
 	var background_fill := OmniLight3D.new()
 	background_fill.position = Vector3(1,3.0,4.5)
 	background_fill.omni_range = 18
-	background_fill.light_energy = 2.2
+	background_fill.light_energy = 1.55
 	background_fill.light_specular = 0.0
 	background_fill.light_cull_mask=1
 	background_fill.light_color = Color("aab8cb")
@@ -168,6 +171,119 @@ func _build_garage() -> void:
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	garage_root.add_child(probe)
 	_build_contact_shadow()
+	_build_floor_reflection()
+
+func _build_floor_reflection() -> void:
+	reflection_surface = SubViewport.new()
+	reflection_surface.name = "ShowroomReflection"
+	reflection_surface.transparent_bg = true
+	reflection_surface.size = Vector2i(640,360)
+	reflection_surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(reflection_surface)
+	reflection_camera = Camera3D.new()
+	reflection_camera.cull_mask = 2
+	reflection_camera.current = true
+	reflection_surface.add_child(reflection_camera)
+	stage_floor.set_shader_parameter("reflected_car",reflection_surface.get_texture())
+
+func _refresh_reflection() -> void:
+	var wants_reflection := reflection_enabled and visible and assembly_section.is_empty() and camera.position.length() > 2.0 and is_instance_valid(current_model)
+	if wants_reflection != reflection_visible:
+		reflection_visible = wants_reflection
+		stage_floor.set_shader_parameter("reflection_strength",0.34 if wants_reflection else 0.0)
+		reflection_geometry_dirty = true
+	if not wants_reflection:
+		return
+	var pose := camera.global_transform
+	var shift := Vector2(camera.h_offset,camera.v_offset)
+	var screen_size := get_viewport().get_visible_rect().size
+	var reflection_size := Vector2i(640,clampi(roundi(640*screen_size.y/maxf(screen_size.x,1.0)),128,640))
+	if not reflection_geometry_dirty and pose.is_equal_approx(reflection_camera_pose) and shift.is_equal_approx(reflection_camera_shift) and reflection_size == reflection_surface.size:
+		return
+	reflection_geometry_dirty = false
+	reflection_camera_pose = pose
+	reflection_camera_shift = shift
+	reflection_surface.size = reflection_size
+	var mirror := Vector3(1,-1,1)
+	reflection_camera.global_position = pose.origin * mirror
+	reflection_camera.look_at(reflection_camera.global_position - pose.basis.z * mirror,pose.basis.y * mirror)
+	reflection_camera.fov = camera.fov
+	reflection_camera.h_offset = -shift.x
+	reflection_camera.v_offset = shift.y
+	reflection_surface.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if not RenderingServer.frame_post_draw.is_connected(_cache_reflection):
+		RenderingServer.frame_post_draw.connect(_cache_reflection,CONNECT_ONE_SHOT)
+
+func _cache_reflection() -> void:
+	reflection_surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+func _build_architecture() -> void:
+	var wall := _material(Color("152738"),0.72,0.10)
+	var frame := _material(Color("182834"),0.40,0.55)
+	var wall_panels := ShaderMaterial.new()
+	wall_panels.shader = preload("res://scripts/presentation/showroom_wall.gdshader")
+	_box(garage_root,Vector3(30,6,0.22),Vector3(0,2.9,7.0),wall)
+	_box(garage_root,Vector3(0.22,6,23),Vector3(-9.4,2.9,-3),wall_panels)
+	_box(garage_root,Vector3(25,0.19,23),Vector3(0,5.15,-3),frame)
+
+	var glazing := ShaderMaterial.new()
+	glazing.shader = preload("res://scripts/presentation/showroom_glazing.gdshader")
+	glazing.set_shader_parameter("venue",load("res://assets/venues/apex-park.webp"))
+	_quad(Vector2(14.4,4.0),Vector3(-0.5,2.55,6.87),glazing)
+	for x in range(-8,8,2):
+		_box(garage_root,Vector3(0.13,4.18,0.27),Vector3(x,2.55,6.76),frame)
+	for y in [0.53,1.13,4.57]:
+		_box(garage_root,Vector3(14.9,0.10,0.24),Vector3(-0.5,y,6.76),frame)
+	var display_housing := _material(Color("163344"),0.57,0.16)
+	_box(garage_root,Vector3(0.17,1.65,4.28),Vector3(-9.24,2.62,3.49),display_housing)
+	_box(garage_root,Vector3(0.17,1.65,2.5),Vector3(-9.24,2.62,-0.12),display_housing)
+	var display := _quad(Vector2(2.34,1.46),Vector3(-9.13,2.62,-0.12),glazing)
+	display.rotation.y = PI*0.5
+	var tick_material := _material(Color("3b5e74"),0.8)
+	tick_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for column in [-1.67,1.65]:
+		for index in 8:
+			var width := 0.24+float((index*3)%5)*0.064
+			_box(garage_root,Vector3(0.006,0.016,width),Vector3(-9.144,2.13+index*0.13,3.49+column),tick_material)
+	_build_circuit_display()
+
+func _quad(dimensions: Vector2, location: Vector3, material: Material) -> MeshInstance3D:
+	var quad := QuadMesh.new()
+	quad.size = dimensions
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.position = location
+	node.material_override = material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	garage_root.add_child(node)
+	return node
+
+func _build_circuit_display() -> void:
+	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var track: Dictionary = catalog.tracks[0]
+	var points := PackedVector2Array()
+	for index in range(0,track.px.size(),12):
+		points.append(Vector2(track.px[index],-track.pz[index]))
+	if points.size() < 2:
+		return
+	var bounds := Rect2(points[0],Vector2.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	var fit := minf(2.8/maxf(1,bounds.size.x),1.12/maxf(1,bounds.size.y))
+	var display_material := _material(Color("76a7bd"))
+	display_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	display_material.albedo_color = Color("8ab0c2")
+	var outline := ImmediateMesh.new()
+	outline.surface_begin(Mesh.PRIMITIVE_LINE_STRIP,display_material)
+	points.append(points[0])
+	for point in points:
+		var position := (point-bounds.get_center())*fit
+		outline.surface_add_vertex(Vector3(-9.115,2.62+position.y,3.49+position.x))
+	outline.surface_end()
+	var display := MeshInstance3D.new()
+	display.mesh = outline
+	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	garage_root.add_child(display)
 
 func _build_contact_shadow() -> void:
 	var shadow:=MeshInstance3D.new()
@@ -190,6 +306,7 @@ func show_car(id: String) -> void:
 		return
 	current_id = id
 	assembly_section = ""
+	stage_floor.set_shader_parameter("display_radius",2.92)
 	var path := "res://assets/cars/%s-player.glb" % id
 	_replace_model(path if ResourceLoader.exists(path) else "res://assets/cars/%s.glb" % id)
 	vehicle_root.rotation = Vector3.ZERO
@@ -201,6 +318,7 @@ func show_car(id: String) -> void:
 func show_assembly(id: String, section: String) -> void:
 	current_id = id
 	assembly_section = section
+	stage_floor.set_shader_parameter("display_radius",2.92 if section in ["vehicle","suspension","chassis"] else 1.35)
 	var path := "res://assets/assemblies/%s/%s.glb" % [id,section]
 	if not ResourceLoader.exists(path):
 		path = "res://assets/cars/%s.glb" % id
@@ -211,6 +329,7 @@ func show_assembly(id: String, section: String) -> void:
 	_camera_pose()
 
 func _replace_model(path: String) -> void:
+	reflection_geometry_dirty = true
 	if is_instance_valid(current_model):
 		vehicle_root.remove_child(current_model)
 		current_model.queue_free()
@@ -265,6 +384,7 @@ func set_stage_active(active: bool) -> void:
 		environment_node.environment = garage_environment if active else null
 
 func apply_quality(quality: String) -> void:
+	reflection_enabled = quality not in ["low","medium"]
 	if key_light:
 		key_light.shadow_enabled = quality not in ["low","medium"]
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if quality=="low" else Viewport.MSAA_8X if quality=="cinematic" else Viewport.MSAA_2X
@@ -272,6 +392,7 @@ func apply_quality(quality: String) -> void:
 func paint(color: Color) -> void:
 	if not current_model:
 		return
+	reflection_geometry_dirty = true
 	var materials := {}
 	for node in current_model.find_children("*","MeshInstance3D",true,false):
 		for index in node.mesh.get_surface_count():
@@ -316,6 +437,7 @@ func zoom(amount: float) -> void:
 	_camera_pose()
 
 func _process(delta: float) -> void:
+	_refresh_reflection()
 	if not is_instance_valid(current_model) or assembly_section.is_empty() or not working:
 		return
 	assembly_elapsed += delta

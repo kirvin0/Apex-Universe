@@ -22,10 +22,14 @@ static func build(app) -> void:
 
 	var actions := UI.row(content,18)
 	var import_section := _transfer_section(actions,"Загрузить сохранение","Заменяет текущую карьеру после проверки выбранного файла.")
-	import_section.add_child(UI.button("Импортировать JSON",_choose_import.bind(app),true))
+	var import_button := UI.button("Импортировать JSON",_choose_import.bind(app))
+	UI.slanted(import_button,true)
+	import_section.add_child(import_button)
 
 	var export_section := _transfer_section(actions,"Создать копию","Сохраняет текущую карьеру в отдельном файле для переноса или восстановления.")
-	export_section.add_child(UI.button("Экспортировать JSON",_choose_export.bind(app)))
+	var export_button := UI.button("Экспортировать JSON",_choose_export.bind(app))
+	UI.slanted(export_button)
+	export_section.add_child(export_button)
 
 	var browser := _transfer_section(content,"Перенос из браузера","Открой страницу переноса в том же браузере и по тому же адресу, где играл. Скачай JSON и выбери его при импорте.")
 	var origins := UI.row(browser,12)
@@ -35,7 +39,9 @@ static func build(app) -> void:
 
 static func _transfer_section(parent: Node,title: String,description: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL,UI.LINE,8)
+	var style := UI.box(Color("1a304544"),UI.LINE,5)
+	style.set_border_width_all(0)
+	style.border_width_top = 1
 	style.content_margin_left = 23
 	style.content_margin_right = 23
 	style.content_margin_top = 19

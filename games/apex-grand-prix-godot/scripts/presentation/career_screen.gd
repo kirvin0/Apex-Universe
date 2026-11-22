@@ -12,20 +12,22 @@ const GOALS = {"finishes":"Финиши", "clean":"Чистые заезды", "
 
 static func build(app, parent: Control) -> void:
 	var data: Dictionary = app.profile.data
-	UI.place(UI.label("Карьера",64),parent,Rect2(70,125,840,88))
+	UI.place(UI.label("Карьера",53),parent,Rect2(70,112,840,87))
 	var badge := UI.label("УРОВЕНЬ %d     ·     %d XP" % [app.career.level(data.xp),data.xp],22,UI.GOLD)
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(badge,parent,Rect2(1420,155,430,52))
-	UI.rule(parent,Rect2(70,238,1780,1))
+	UI.place(badge,parent,Rect2(1420,133,430,52))
+	UI.rule(parent,Rect2(70,223,1780,1))
 
 	var sidebar := VBoxContainer.new()
 	sidebar.add_theme_constant_override("separation",9)
-	UI.place(sidebar,parent,Rect2(70,270,317,540))
+	UI.place(sidebar,parent,Rect2(70,258,317,540))
 	for tab in TABS:
 		var active: bool = app.career_tab == tab[0]
-		var choice := UI.button(tab[1],_tab.bind(app,tab[0]),active)
+		var choice := UI.button(tab[1],_tab.bind(app,tab[0]))
+		UI.slanted(choice,active)
 		choice.name = "CareerTab_"+tab[0]
 		choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		choice.get_theme_stylebox("normal").content_margin_left = 30
 		choice.custom_minimum_size.y = 52
 		sidebar.add_child(choice)
 		var detail := UI.label(tab[2],17,UI.MUTED)
@@ -34,12 +36,12 @@ static func build(app, parent: Control) -> void:
 		inset.add_theme_constant_override("margin_bottom",9)
 		sidebar.add_child(inset)
 		inset.add_child(detail)
-	UI.rule(parent,Rect2(413,270,1,732))
+	UI.rule(parent,Rect2(413,258,1,744))
 
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	UI.place(scroll,parent,Rect2(455,270,1395,732))
+	UI.place(scroll,parent,Rect2(455,258,1395,744))
 	var content := UI.column(scroll,20)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	match app.career_tab:
@@ -58,7 +60,9 @@ static func _tab(app,id: String) -> void:
 
 static func _card(parent: Node, emphasis: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("292b2d") if emphasis else UI.PANEL,UI.LINE,8)
+	var style := UI.box(Color("24425c65") if emphasis else Color("1a304544"),UI.GOLD if emphasis else UI.LINE,5)
+	style.set_border_width_all(0)
+	style.border_width_top = 1
 	style.content_margin_left = 26
 	style.content_margin_right = 26
 	style.content_margin_top = 22

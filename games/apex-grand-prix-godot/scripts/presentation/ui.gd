@@ -1,10 +1,11 @@
 extends RefCounted
 
-const WHITE = Color("f1f3f6")
-const MUTED = Color("abb7c6")
-const GOLD = Color("f2d4a5")
-const PANEL = Color("1b222b")
-const LINE = Color("3d4855")
+const WHITE = Color("f1f4f8")
+const MUTED = Color("a8bbcc")
+const GOLD = Color("f4d8ab")
+const PANEL = Color("112435dc")
+const LINE = Color("59758b8c")
+const RIBBON = preload("res://scripts/presentation/ribbon.gdshader")
 static var font_cache: Dictionary = {}
 
 class LockIcon extends Control:
@@ -30,7 +31,7 @@ static func theme() -> Theme:
 	for kind in ["Label","Button","OptionButton","LineEdit","CheckBox","CheckButton","PopupMenu","ItemList"]:
 		result.set_color("font_color",kind,WHITE)
 	var surface := box(PANEL, LINE, 2)
-	var hover := box(Color("303841"), Color("737e89"), 2)
+	var hover := box(Color("25435bd9"), Color("85a0b3ac"), 4)
 	var focus := box(Color.TRANSPARENT,GOLD,2,2)
 	for kind in ["Button","OptionButton","LineEdit"]:
 		result.set_stylebox("normal",kind,surface)
@@ -44,7 +45,7 @@ static func theme() -> Theme:
 		result.set_color("font_pressed_color",kind,GOLD)
 	for kind in ["PanelContainer","Panel","PopupPanel","PopupMenu","TabContainer","ItemList"]:
 		result.set_stylebox("panel",kind,surface)
-	var field := box(Color("111820"),LINE,3)
+	var field := box(Color("0a1d2bc9"),LINE,5)
 	result.set_stylebox("normal","LineEdit",field)
 	result.set_stylebox("read_only","LineEdit",box(Color("212832"),LINE,3))
 	result.set_color("font_placeholder_color","LineEdit",MUTED)
@@ -85,7 +86,7 @@ static func rail(color: Color) -> StyleBoxFlat:
 	return style
 
 static func selected_box() -> StyleBoxFlat:
-	var style := box(Color("38342e"),Color("595246"),3)
+	var style := box(Color("273e50b3"),Color("607480"),3)
 	style.border_color = GOLD
 	style.set_border_width_all(0)
 	style.border_width_bottom = 3
@@ -133,6 +134,40 @@ static func button(text: String, callback: Callable, primary: bool = false) -> B
 			item.add_theme_color_override(state, Color("171914"))
 	item.pressed.connect(callback)
 	return item
+
+static func slanted(item: Button, primary: bool = false) -> void:
+	item.set_meta("ribbon_primary",primary)
+	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
+		item.add_theme_color_override(state,Color("20170f") if primary else WHITE)
+	if item.has_meta("ribbon_background"):
+		item.queue_redraw()
+		return
+	var background := ColorRect.new()
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background.show_behind_parent = true
+	var material := ShaderMaterial.new()
+	material.shader = RIBBON
+	background.material = material
+	item.add_child(background)
+	item.set_meta("ribbon_background",true)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var padding := StyleBoxEmpty.new()
+	padding.content_margin_left = 17
+	padding.content_margin_right = 17
+	for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+		item.add_theme_stylebox_override(state,padding)
+	var focus := StyleBoxFlat.new()
+	focus.draw_center = false
+	focus.border_color = GOLD
+	focus.border_width_bottom = 2
+	item.add_theme_stylebox_override("focus",focus)
+	item.draw.connect(func():
+		var mode := item.get_draw_mode()
+		material.set_shader_parameter("extent",background.size.max(Vector2.ONE))
+		material.set_shader_parameter("filled",bool(item.get_meta("ribbon_primary")) and not item.disabled)
+		material.set_shader_parameter("opacity",0.52 if item.disabled else 1.0)
+		material.set_shader_parameter("emphasis",1.0 if mode in [BaseButton.DRAW_HOVER,BaseButton.DRAW_PRESSED,BaseButton.DRAW_HOVER_PRESSED] else 0.0)
+	)
 
 static func place(node: Control, parent: Node, rect: Rect2) -> Control:
 	parent.add_child(node)

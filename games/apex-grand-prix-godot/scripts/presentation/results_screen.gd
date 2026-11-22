@@ -5,7 +5,7 @@ const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
 const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd")
 const TrackMap = preload("res://scripts/presentation/track_map.gd")
 const ACCENT := RaceInstruments.ACCENT
-const SURFACE := Color("1c232b")
+const SURFACE := Color("19232dda")
 const COLUMN_WIDTHS := [78,469,212,201]
 
 static func build(view,rows: Array) -> void:
@@ -14,7 +14,7 @@ static func build(view,rows: Array) -> void:
 		view.overlay.remove_child(child)
 		child.queue_free()
 	var background := ColorRect.new()
-	background.color = Color("11171dfc")
+	background.color = Color("0d141de9")
 	UI.place(background,view.overlay,Rect2(0,0,1920,1080))
 	if not view.session_kind.is_empty():
 		_practice(view,rows)
@@ -34,7 +34,7 @@ static func build(view,rows: Array) -> void:
 	UI.place(route,view.overlay,Rect2(875,57,249,168))
 	route.configure(view.source_track,[])
 	_metrics(view.overlay,[
-		["ПОЗИЦИЯ","%02d / %02d" % [view.sim.player.position,view.sim.cars.size()]],
+		["ПОЗИЦИЯ","%d / %d" % [view.sim.player.position,view.sim.cars.size()]],
 		["МАКС. СКОРОСТЬ","%.0f км/ч" % result.topSpeedKmh if not spectator else "—"],
 		["ДИСТАНЦИЯ","%.2f км" % result.distanceKm if not spectator else "—"],
 	])
@@ -96,18 +96,23 @@ static func build(view,rows: Array) -> void:
 		failure.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(failure)
 		if receipt.get("reason")=="save-failed":
-			column.add_child(UI.button("Повторить сохранение",func():build(view,rows)))
+			var retry := UI.button("Повторить сохранение",func():build(view,rows))
+			UI.slanted(retry)
+			column.add_child(retry)
 	else:
-		var tween: Tween = view.create_tween()
 		var starting_xp := float(receipt.get("before",{}).get("xp",app.profile.data.xp-reward.get("xp",0)))
-		tween.tween_method(func(fraction: float):
+		var update_reward := func(fraction: float):
 			credit_label.text = "+"+UI.money(float(reward.get("credits",0))*fraction)
 			xp_label.text = "+%d XP" % roundi(float(reward.get("xp",0))*fraction)
 			var xp := starting_xp+float(reward.get("xp",0))*fraction
 			var progress: Dictionary = app.career.xp_progress(xp)
 			level_label.text = "Уровень %d" % app.career.level(xp)
 			bar.value = float(progress.get("fraction",progress.get("progress",0.0)))
-		,0.0,1.0,0.1 if app.settings.reduced_motion else 1.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		if app.settings.reduced_motion:
+			update_reward.call(1.0)
+		else:
+			var tween: Tween = view.create_tween()
+			tween.tween_method(update_reward,0.0,1.0,1.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_actions(view)
 
 static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:
@@ -133,30 +138,42 @@ static func _result_row(table: VBoxContainer,values: Array,player: bool,heading 
 	table.add_child(line)
 
 static func _title(view,eyebrow: String,heading: String) -> void:
-	UI.rule(view.overlay,Rect2(72,57,42,3),ACCENT)
-	UI.place(UI.label(eyebrow,16,ACCENT),view.overlay,Rect2(72,69,790,29))
-	UI.place(UI.label(heading,61),view.overlay,Rect2(68,107,800,75))
+	var badge := Control.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(badge,view.overlay,Rect2(62,58,282,38))
+	RaceInstruments.glass(badge,Color("202b37ef"),15,0.50,false,7.0)
+	var status := UI.label(eyebrow,16,ACCENT)
+	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UI.place(status,badge,Rect2(18,0,246,38))
+	var title := UI.label(heading,61)
+	title.add_theme_font_override("font",RaceInstruments.italic(710))
+	UI.place(title,view.overlay,Rect2(69,107,800,75))
 	UI.place(UI.label(view.source_track.name+" · "+view.source_car.name,22,UI.MUTED),view.overlay,Rect2(72,189,790,34))
 	UI.rule(view.overlay,Rect2(72,256,1776,1))
 
 static func _metrics(parent: Control,values: Array) -> void:
-	var surface := Panel.new()
-	surface.add_theme_stylebox_override("panel",UI.box(SURFACE,UI.LINE,10))
-	UI.place(surface,parent,Rect2(1174,57,674,168))
-	var width := surface.size.x/values.size()
+	var surface := Control.new()
+	UI.place(surface,parent,Rect2(1160,57,688,168))
+	RaceInstruments.glass(surface,SURFACE,30,0.41)
+	var width := (surface.size.x-54)/values.size()
 	for index in values.size():
-		var left := index*width+18
+		var left := index*width+35
 		if index > 0:
 			UI.rule(surface,Rect2(left-18,25,1,118))
 		UI.place(UI.label(values[index][0],14,UI.MUTED),surface,Rect2(left,42,width-36,28))
-		UI.place(UI.label(values[index][1],32,ACCENT if index==0 else UI.WHITE),surface,Rect2(left,81,width-31,48))
+		var reading := UI.label(values[index][1],32,ACCENT if index==0 else UI.WHITE)
+		reading.add_theme_font_override("font",RaceInstruments.italic(620))
+		UI.place(reading,surface,Rect2(left,81,width-31,48))
 
 static func _actions(view) -> void:
 	var actions := UI.row(view.overlay,20)
 	UI.rule(view.overlay,Rect2(72,905,1776,1))
 	actions.position = Vector2(72,938)
 	for item in [["Ещё заезд","restart"],["В гараж","garage"],["Главная","home"]]:
-		var button := UI.button(item[0],_action.bind(view,item[1]),item[1]=="restart")
+		var primary: bool = item[1] == "restart"
+		var button := UI.button(item[0],_action.bind(view,item[1]),primary)
+		UI.slanted(button,primary)
 		button.custom_minimum_size.x = 300
 		actions.add_child(button)
 

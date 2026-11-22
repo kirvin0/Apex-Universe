@@ -9,9 +9,7 @@ var projected := PackedVector2Array()
 var projected_size := Vector2.ZERO
 var minimum := Vector2.ZERO
 var extent := Vector2.ONE
-var start_direction := Vector2.RIGHT
 var timer := 0.0
-var face := UI.box(Color("182027df"),RaceInstruments.BORDER,9)
 
 func configure(track_data: Dictionary,cars: Array,focus = null) -> void:
 	vehicles = cars
@@ -35,12 +33,10 @@ func configure(track_data: Dictionary,cars: Array,focus = null) -> void:
 		minimum = minimum.min(point)
 		maximum = maximum.max(point)
 	extent = maximum-minimum
-	var next := mini(track_data.px.size()-1,4)
-	start_direction = points[0].direction_to(Vector2(track_data.px[next],track_data.pz[next]))
 	queue_redraw()
 
 func _point(point: Vector2) -> Vector2:
-	var usable := (size - Vector2(50,43)).max(Vector2.ONE)
+	var usable := (size - Vector2(22,22)).max(Vector2.ONE)
 	var factor := minf(usable.x/maxf(extent.x,1),usable.y/maxf(extent.y,1))
 	return (size - extent*factor)*0.5+(point-minimum)*factor
 
@@ -53,7 +49,6 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
-	draw_style_box(face,Rect2(Vector2.ZERO,size))
 	if points.size() < 2:
 		return
 	if size != projected_size:
@@ -61,21 +56,29 @@ func _draw() -> void:
 		for point in points:
 			projected.append(_point(point))
 		projected_size = size
-	draw_polyline(projected,Color("070c12"),7,true)
-	draw_polyline(projected,Color("a6b1be"),2.5,true)
-	var start := projected[0]
-	var across := start_direction.orthogonal()*7
-	draw_line(start-across,start+across,Color("121921"),6,true)
-	draw_line(start-across,start+across,UI.WHITE,2.5,true)
+	draw_polyline(projected,Color("12182147"),10,true)
+	draw_polyline(projected,Color("12182185"),6,true)
+	draw_polyline(projected,Color("fff0d5"),2.8,true)
+	_finish_marker(projected[0])
 	for car in vehicles:
 		if car != followed_car:
 			_marker(car,false)
 	if followed_car != null:
 		_marker(followed_car,true)
 
+func _finish_marker(point: Vector2) -> void:
+	draw_rect(Rect2(point-Vector2(8,8),Vector2(16,16)),Color("16212c"))
+	for row in 4:
+		for column in 4:
+			var cell := Rect2(point-Vector2(6,6)+Vector2(column,row)*3.0,Vector2(3,3))
+			draw_rect(cell,Color("fff5e2") if (row+column)%2 == 0 else Color("323a43"))
+
 func _marker(car,focused: bool) -> void:
-	var point := _point(Vector2(car.pos.x,car.pos.z)).clamp(Vector2(10,10),size-Vector2(10,10))
-	draw_circle(point,8 if focused else 4,Color("121921"),true,-1,true)
+	var point := _point(Vector2(car.pos.x,car.pos.z)).clamp(Vector2(8,8),size-Vector2(8,8))
 	if focused:
-		draw_arc(point,8,0,TAU,20,RaceInstruments.ACCENT,1.25,true)
-	draw_circle(point,4 if focused else 2.4,RaceInstruments.ACCENT if focused else Color("e4e8ed"),true,-1,true)
+		draw_circle(point,10,Color("f3ae6a38"),true,-1,true)
+		draw_circle(point,7,Color("f6b177"),true,-1,true)
+		draw_circle(point,4.5,Color("fff4e5"),true,-1,true)
+	else:
+		draw_circle(point,3.8,Color("12192195"),true,-1,true)
+		draw_circle(point,2.4,Color("e9edf0c9"),true,-1,true)

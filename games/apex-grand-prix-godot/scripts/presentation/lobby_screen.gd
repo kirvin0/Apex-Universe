@@ -36,7 +36,9 @@ func _field(parent: Node,title: String,control: Control) -> void:
 
 func _section(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL,UI.LINE,8)
+	var style := UI.box(Color("1a304544"),UI.LINE,5)
+	style.set_border_width_all(0)
+	style.border_width_top = 1
 	style.content_margin_left = 21
 	style.content_margin_right = 21
 	style.content_margin_top = 17
@@ -92,6 +94,7 @@ func _build(owner_app) -> void:
 	room_edit.accessibility_name = "Код приглашения"
 	connection.add_child(room_edit)
 	join_button = UI.button("Войти по коду",_join)
+	UI.slanted(join_button)
 	join_button.name = "OnlineJoin"
 	connection.add_child(join_button)
 	room_edit.text_submitted.connect(func(_text: String):
@@ -99,7 +102,8 @@ func _build(owner_app) -> void:
 			_join())
 
 	entry.add_child(HSeparator.new())
-	create_button = UI.button("Создать комнату",_create,true)
+	create_button = UI.button("Создать комнату",_create)
+	UI.slanted(create_button,true)
 	create_button.name = "OnlineCreate"
 	entry.add_child(create_button)
 	host_plays = CheckBox.new()
@@ -116,6 +120,7 @@ func _build(owner_app) -> void:
 	room_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_header.add_child(room_label)
 	copy_button = UI.button("Копировать код",_copy_room)
+	UI.slanted(copy_button)
 	room_header.add_child(copy_button)
 
 	status_label = UI.label("",18,UI.MUTED)
@@ -132,11 +137,13 @@ func _build(owner_app) -> void:
 	roster_list.select_mode = ItemList.SELECT_SINGLE
 	room.add_child(roster_list)
 	var actions := UI.row(room,10)
-	start_button = UI.button("Начать гонку",_start,true)
+	start_button = UI.button("Начать гонку",_start)
+	UI.slanted(start_button,true)
 	start_button.name = "OnlineStart"
 	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(start_button)
 	leave_button = UI.button("Выйти",_leave)
+	UI.slanted(leave_button)
 	leave_button.name = "OnlineLeave"
 	actions.add_child(leave_button)
 

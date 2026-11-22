@@ -38,7 +38,9 @@ static func build(app) -> void:
 		if id == app.accounts.state.active:
 			players.select(players.item_count-1)
 	selection.add_child(players)
-	selection.add_child(UI.button("Продолжить с профилем",func(): _select(app,players.get_selected_metadata()),true))
+	var proceed := UI.button("Продолжить с профилем",func(): _select(app,players.get_selected_metadata()))
+	UI.slanted(proceed,true)
+	selection.add_child(proceed)
 
 	var creation := _section(options)
 	creation.add_child(UI.label("Новый пилот",29))
@@ -55,6 +57,7 @@ static func build(app) -> void:
 	carry_guest.button_pressed = carry_guest.visible
 	creation.add_child(carry_guest)
 	var create := UI.button("Создать профиль",func(): _create(app,nickname.text,carry_guest.button_pressed))
+	UI.slanted(create)
 	create.disabled = true
 	nickname.text_changed.connect(func(value: String): create.disabled = value.strip_edges().is_empty())
 	nickname.text_submitted.connect(func(_value):
@@ -72,7 +75,9 @@ static func build(app) -> void:
 
 static func _section(parent: Node,emphasis: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("292b2d") if emphasis else UI.PANEL,UI.LINE,8)
+	var style := UI.box(Color("24425c70") if emphasis else Color("1a304544"),UI.GOLD if emphasis else UI.LINE,5)
+	style.set_border_width_all(0)
+	style.border_width_top = 1
 	style.content_margin_left = 23
 	style.content_margin_right = 23
 	style.content_margin_top = 16

@@ -10,21 +10,23 @@ const CATEGORIES = [
 ]
 
 static func build(app,parent: Control,category: String = "controls") -> void:
-	UI.place(UI.label("Настройки",64),parent,Rect2(70,125,850,88))
+	UI.place(UI.label("Настройки",53),parent,Rect2(70,112,850,87))
 	var save_status := UI.label("Изменения сохраняются автоматически",20,UI.MUTED)
 	save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(save_status,parent,Rect2(1190,154,660,55))
-	UI.rule(parent,Rect2(70,238,1780,1))
+	UI.place(save_status,parent,Rect2(1190,133,660,52))
+	UI.rule(parent,Rect2(70,223,1780,1))
 
 	var sidebar := VBoxContainer.new()
 	sidebar.add_theme_constant_override("separation",9)
-	UI.place(sidebar,parent,Rect2(70,270,317,560))
+	UI.place(sidebar,parent,Rect2(70,258,317,560))
 	var title := ""
 	for entry in CATEGORIES:
 		var active: bool = entry[1] == category
-		var choice := UI.button(entry[0],_change_category.bind(app,parent,entry[1]),active)
+		var choice := UI.button(entry[0],_change_category.bind(app,parent,entry[1]))
+		UI.slanted(choice,active)
 		choice.name = "SettingsTab_"+entry[1]
 		choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		choice.get_theme_stylebox("normal").content_margin_left = 30
 		choice.custom_minimum_size.y = 52
 		sidebar.add_child(choice)
 		var inset := MarginContainer.new()
@@ -35,16 +37,18 @@ static func build(app,parent: Control,category: String = "controls") -> void:
 		if active:
 			title = entry[0]
 	var transfer := UI.button("Сохранение и перенос  →",app._save_transfer)
+	UI.slanted(transfer)
 	transfer.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	transfer.get_theme_stylebox("normal").content_margin_left = 30
 	transfer.custom_minimum_size.y = 52
 	sidebar.add_child(transfer)
 
-	UI.rule(parent,Rect2(413,270,1,732))
-	UI.place(UI.label(title,43),parent,Rect2(455,261,1100,66))
+	UI.rule(parent,Rect2(413,258,1,744))
+	UI.place(UI.label(title,37),parent,Rect2(455,250,1100,66))
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	UI.place(scroll,parent,Rect2(455,343,1395,659))
+	UI.place(scroll,parent,Rect2(455,330,1395,672))
 	var fields := UI.column(scroll,18)
 	fields.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if category == "audio":
@@ -85,7 +89,9 @@ static func build_controls(app,parent: Node,width: float = 820) -> void:
 
 static func _group(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL,UI.LINE,8)
+	var style := UI.box(Color("1a304544"),UI.LINE,5)
+	style.set_border_width_all(0)
+	style.border_width_top = 1
 	style.content_margin_left = 25
 	style.content_margin_right = 25
 	style.content_margin_top = 19

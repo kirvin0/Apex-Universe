@@ -5,7 +5,9 @@ const Tuning = preload("res://scripts/domain/native_tuning.gd")
 const Bench = preload("res://scripts/engineering/native_bench.gd")
 const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
 const Motion = preload("res://scripts/presentation/assembly_motion.gd")
+const Geometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const SECTIONS = [["engine","Двигатель"],["gearing","Трансмиссия"],["suspension","Подвеска"],["chassis","Шасси"],["brakes","Тормоза"],["vehicle","Машина"]]
+const GLASS_LINE = Color("62758480")
 const SIMPLE = ["ecu","tc","coolingDuct","fanDuty","finalDrive","shiftRpm","powerLock","coastLock","rideF","rideR","springF","springR","camberF","camberR","pressureF","pressureR","wing","brakeBias","brakeForce"]
 var app
 var spec: Dictionary
@@ -106,36 +108,45 @@ func build(owner_app) -> void:
 	debounce.wait_time = 0.25
 	add_child(debounce)
 	debounce.timeout.connect(_flush_pending)
-	UI.place(UI.label("Гараж  /  Тюнинг",20,UI.MUTED),self,Rect2(66,103,720,33))
-	UI.place(UI.label(spec.name,55),self,Rect2(63,136,840,73))
-	var venue := UI.label(app.track().name,24,UI.MUTED)
+	var breadcrumb := UI.label("Г А Р А Ж   /   Т Ю Н И Н Г",14)
+	UI.place(breadcrumb,self,Rect2(74,102,560,34))
+	_heading_mark(Vector2(68,151),36,3)
+	UI.place(UI.label(spec.name,54),self,Rect2(142,135,840,76))
+	var venue := UI.label(app.track().name.to_upper(),17)
 	venue.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(venue,self,Rect2(1339,148,515,52))
+	UI.place(venue,self,Rect2(1460,122,412,41))
+	UI.rule(self,Rect2(1822,167,50,2),UI.GOLD)
 	for index in SECTIONS.size():
 		var item: Array = SECTIONS[index]
 		var button := UI.button(item[1],_select_section.bind(item[0]))
-		_mark_tab(button,item[0] == section)
+		UI.slanted(button,item[0] == section)
+		button.add_theme_font_override("font",UI.font(530))
 		section_buttons[item[0]] = button
-		UI.place(button,self,Rect2(65+index*300,225,288,52))
-	_surface(Rect2(65,296,530,638))
+		UI.place(button,self,Rect2(57+index*303,226,301,54))
+
 	var tabs := [["settings","Регулировки"],["parts","Детали"],["saved","Наборы"],["inspection","Допуск"],["history","История"]]
+	UI.rule(self,Rect2(75,358,478,1),GLASS_LINE)
+	UI.rule(self,Rect2(75,900,478,1),GLASS_LINE)
 	for index in tabs.size():
 		var item: Array = tabs[index]
 		var button := UI.button(item[1],_select_tab.bind(item[0]))
 		tab_buttons[item[0]] = button
-		button.add_theme_font_size_override("font_size",19)
+		button.add_theme_font_size_override("font_size",18 if index < 3 else 16)
+		button.custom_minimum_size.y = 0
+		button.add_theme_font_override("font",UI.font(525))
 		if index < 3:
-			UI.place(button,self,Rect2(83+index*167,313,158,46))
+			UI.place(button,self,Rect2(75+index*159,311,158,49))
 		else:
-			UI.place(button,self,Rect2(83+(index-3)*253,873,246,43))
-	UI.rule(self,Rect2(83,368,494,1))
+			UI.place(button,self,Rect2(75+(index-3)*118,900,111,39))
 	pane = Control.new()
-	UI.place(pane,self,Rect2(83,382,494,474))
+	UI.place(pane,self,Rect2(75,379,478,515))
 
-	section_title = UI.label("",32)
-	UI.place(section_title,self,Rect2(624,309,706,52))
+	_heading_mark(Vector2(619,314),29)
+	section_title = UI.label("",33)
+	UI.place(section_title,self,Rect2(674,302,474,53))
 	var views := [["front","Спереди"],["rear","Сзади"],["side","Сбоку"],["top","Сверху"],["cockpit","Салон"]]
 	camera_menu = OptionButton.new()
+	camera_menu.add_theme_font_size_override("font_size",18)
 	camera_menu.add_item("Обзор модели")
 	for item in views:
 		camera_menu.add_item(item[1])
@@ -145,55 +156,76 @@ func build(owner_app) -> void:
 			app.notify("Салон доступен во вкладке «Машина»")
 		elif index > 0:
 			app.world.view(views[index-1][0])
+			if views[index-1][0] == "cockpit":
+				app.world.camera.h_offset = 0.0
+				app.world.camera.v_offset = 0.0
+			else:
+				_frame_model(app.world.current_model)
 		else:
 			_show_model()
 	)
-	UI.place(camera_menu,self,Rect2(1150,310,214,46))
+	UI.place(camera_menu,self,Rect2(1154,308,213,44))
 	for index in 3:
 		var caption: String = ["Механизм","Разборка","Нагрев"][index]
 		var action: Callable = [_toggle_working_view,_toggle_explosion,_toggle_heat][index]
-		var button := UI.button(caption,action)
+		var button := _action_button(caption,action)
 		button.add_theme_font_size_override("font_size",18)
-		UI.place(button,self,Rect2(624+index*164,674,154,42))
+		UI.place(button,self,Rect2(620+index*170,675,166,44))
 		display_buttons.append(button)
 
-	_surface(Rect2(624,732,740,202))
-	UI.place(UI.label("Мощность · кВт",20),self,Rect2(646,745,296,34))
-	UI.rule(self,Rect2(1062,761,22,2),UI.GOLD)
-	UI.place(UI.label("Двигатель",16,UI.MUTED),self,Rect2(1091,745,102,34))
-	UI.rule(self,Rect2(1204,761,22,2),UI.MUTED)
-	UI.place(UI.label("Колёса",16,UI.MUTED),self,Rect2(1233,745,96,34))
+	UI.place(UI.label("Мощность · кВт",21),self,Rect2(630,739,290,39))
+	UI.rule(self,Rect2(1105,754,27,2),UI.GOLD)
+	UI.place(UI.label("Двигатель",15,UI.MUTED),self,Rect2(1143,735,108,40))
+	UI.rule(self,Rect2(1256,754,27,2),UI.MUTED)
+	UI.place(UI.label("Колёса",15,UI.MUTED),self,Rect2(1293,735,78,40))
 	plot = CurvePlot.new()
 	plot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(plot,self,Rect2(641,786,703,140))
+	UI.place(plot,self,Rect2(630,782,740,140))
 	_build_bench_panel()
 
-	UI.rule(self,Rect2(65,954,1790,1))
-	undo_button = UI.button("↶",_undo)
+	UI.rule(self,Rect2(57,946,1816,1),GLASS_LINE)
+	UI.place(_action_button("↓   Сохранить набор",_save_dialog),self,Rect2(57,974,279,54))
+	UI.place(_action_button("↑   Загрузить набор",_select_tab.bind("saved")),self,Rect2(335,974,279,54))
+	UI.rule(self,Rect2(629,984,1,35),GLASS_LINE)
+	UI.place(_action_button("←   Гараж",app.show_screen.bind("garage")),self,Rect2(644,974,176,54))
+	undo_button = _action_button("↶",_undo)
+	undo_button.accessibility_name = "Отменить изменение"
 	undo_button.tooltip_text = "Отменить изменение · Ctrl+Z"
-	UI.place(undo_button,self,Rect2(65,978,60,54))
-	redo_button = UI.button("↷",_redo)
+	UI.place(undo_button,self,Rect2(835,980,54,42))
+	redo_button = _action_button("↷",_redo)
+	redo_button.accessibility_name = "Повторить изменение"
 	redo_button.tooltip_text = "Повторить изменение · Ctrl+Y"
-	UI.place(redo_button,self,Rect2(135,978,60,54))
-	UI.place(UI.button("Сохранить набор",_save_dialog),self,Rect2(208,978,240,54))
-	UI.place(UI.button("← Гараж",app.show_screen.bind("garage")),self,Rect2(461,978,134,54))
-	UI.place(UI.label("НА ТРАССУ",17,UI.MUTED),self,Rect2(1096,978,138,54))
-	UI.place(UI.button("Практика",_start_session.bind("practice"),true),self,Rect2(1234,978,186,54))
-	UI.place(UI.button("Квалификация",_start_session.bind("qualifying")),self,Rect2(1432,978,223,54))
-	UI.place(UI.button("Гонка",app._start_race),self,Rect2(1667,978,187,54))
+	UI.place(redo_button,self,Rect2(892,980,54,42))
+	UI.place(UI.label("Н А   Т Р А С С У",14,UI.MUTED),self,Rect2(1043,974,135,54))
+	var practice := _action_button("Практика",_start_session.bind("practice"),true)
+	practice.get_theme_stylebox("normal").content_margin_left = 54
+	app._menu_icon(practice,"flag",Vector2(50,12),Color("20170f"),0.75)
+	UI.place(practice,self,Rect2(1180,974,234,54))
+	UI.place(_action_button("Квалификация",_start_session.bind("qualifying")),self,Rect2(1413,974,270,54))
+	UI.place(_action_button("Гонка",app._start_race),self,Rect2(1682,974,193,54))
 	_select_section(section)
 	_update_forecast()
 
-func _surface(rect: Rect2) -> void:
-	var panel := Panel.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel",UI.box(Color("1b2128f7"),UI.LINE,5))
-	UI.place(panel,self,rect)
+func _heading_mark(origin: Vector2, height: float, count: int = 2) -> void:
+	for index in count:
+		var stripe := Polygon2D.new()
+		stripe.position = origin + Vector2(index * 12,0)
+		stripe.polygon = PackedVector2Array([Vector2(18,0),Vector2(24,0),Vector2(6,height),Vector2(0,height)])
+		stripe.antialiased = true
+		stripe.color = UI.GOLD if index == count - 1 else Color("5086a5") if index == count - 2 else Color("285372")
+		add_child(stripe)
+
+func _action_button(caption: String, callback: Callable, primary: bool = false) -> Button:
+	var button := UI.button(caption,callback)
+	button.custom_minimum_size.y = 0
+	button.add_theme_font_size_override("font_size",20)
+	button.add_theme_font_override("font",UI.font(535))
+	UI.slanted(button,primary)
+	return button
 
 func _build_bench_panel() -> void:
-	_surface(Rect2(1393,296,461,638))
-	UI.rule(self,Rect2(1393,296,461,2),UI.GOLD)
-	UI.place(UI.label("Испытательный стенд",29),self,Rect2(1416,316,413,44))
+	_heading_mark(Vector2(1423,314),29)
+	UI.place(UI.label("Испытательный стенд",29),self,Rect2(1475,302,400,54))
 	mode_selector = OptionButton.new()
 	mode_selector.accessibility_name = "Программа испытаний"
 	for definition in Bench.MODES:
@@ -203,16 +235,16 @@ func _build_bench_panel() -> void:
 		bench_mode = Bench.MODES[index].id
 		_reset_bench()
 	)
-	UI.place(mode_selector,self,Rect2(1416,370,415,48))
-	play_button = UI.button("Запустить тест",_toggle_bench,true)
-	UI.place(play_button,self,Rect2(1416,430,278,50))
-	var reset := UI.button("Сбросить",func():
+	UI.place(mode_selector,self,Rect2(1434,368,441,47))
+	play_button = _action_button("Запустить тест",_toggle_bench,true)
+	UI.place(play_button,self,Rect2(1422,432,272,48))
+	var reset := _action_button("⟳   Сбросить",func():
 		_flush_pending()
 		_reset_bench()
 	)
 	reset.tooltip_text = "Очистить график и вернуть узлы к температуре воздуха"
-	UI.place(reset,self,Rect2(1704,430,127,50))
-	UI.place(UI.label("Воздух на стенде",18,UI.MUTED),self,Rect2(1416,495,253,38))
+	UI.place(reset,self,Rect2(1692,432,183,48))
+	UI.place(UI.label("Воздух на стенде",18,UI.MUTED),self,Rect2(1434,499,250,42))
 	var air := SpinBox.new()
 	air.min_value = 15
 	air.max_value = 40
@@ -224,42 +256,45 @@ func _build_bench_panel() -> void:
 		ambient = value
 		_reset_bench()
 	)
-	UI.place(air,self,Rect2(1694,494,137,39))
-	status = UI.label("",17,UI.MUTED)
-	UI.place(status,self,Rect2(1416,546,415,31))
+	UI.place(air,self,Rect2(1736,498,139,43))
+	status = UI.label("",18,UI.MUTED)
+	UI.place(status,self,Rect2(1434,548,441,31))
 	progress = ProgressBar.new()
 	progress.show_percentage = false
 	progress.max_value = 1
-	UI.place(progress,self,Rect2(1416,583,415,6))
+	UI.place(progress,self,Rect2(1434,589,441,6))
 	metrics = UI.label("",19)
-	UI.place(metrics,self,Rect2(1416,602,415,146))
-	UI.rule(self,Rect2(1416,775,415,1))
-	UI.place(UI.label("Прогноз от настройки",22),self,Rect2(1416,781,415,38))
+	metrics.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	UI.place(metrics,self,Rect2(1434,613,441,129))
+	UI.rule(self,Rect2(1434,748,441,1),GLASS_LINE)
+	UI.place(UI.label("Прогноз от настройки",22),self,Rect2(1438,758,430,36))
 	var captions := ["Мощность","Масса","Макс. скорость"]
 	for index in 3:
-		var x := 1416+index*140
-		var reading := UI.label("",29)
-		UI.place(reading,self,Rect2(x,823,140,38))
+		var x := 1438+index*157
+		var reading := UI.label("",27)
+		UI.place(reading,self,Rect2(x,800,143,42))
 		forecast_values.append(reading)
-		UI.place(UI.label(captions[index],16,UI.MUTED),self,Rect2(x,861,140,23))
-		var comparison := UI.label("",16,UI.GOLD)
-		UI.place(comparison,self,Rect2(x,891,140,23))
+		UI.place(UI.label(captions[index],16,UI.MUTED),self,Rect2(x,839,143,25))
+		var comparison := UI.label("",17,UI.GOLD)
+		UI.place(comparison,self,Rect2(x,868,143,29))
 		preview_labels.append(comparison)
 
-
-func _mark_tab(button: Button,active: bool) -> void:
+func _mark_panel_tab(button: Button, active: bool) -> void:
+	var base := UI.box(Color.TRANSPARENT,Color.TRANSPARENT,0,0)
+	var selected := base.duplicate() as StyleBoxFlat
+	selected.border_color = UI.GOLD
+	selected.border_width_bottom = 2
+	button.add_theme_stylebox_override("normal",selected if active else base)
+	button.add_theme_stylebox_override("hover",UI.box(Color("263e5270"),Color.TRANSPARENT,4,0))
+	button.add_theme_stylebox_override("pressed",selected)
 	button.add_theme_color_override("font_color",UI.GOLD if active else UI.WHITE)
-	if active:
-		button.add_theme_stylebox_override("normal",UI.selected_box())
-	else:
-		button.add_theme_stylebox_override("normal",UI.box(Color("232a33f4"),Color("333c47"),3))
 
 func _select_section(id: String) -> void:
 	_flush_pending()
 	section = id
 	camera_menu.select(0)
 	camera_menu.set_item_disabled(camera_menu.item_count-1,section != "vehicle")
-	for key in section_buttons: _mark_tab(section_buttons[key],key==section)
+	for key in section_buttons: UI.slanted(section_buttons[key],key==section)
 	for item in SECTIONS:
 		if item[0] == id:
 			section_title.text = item[1]
@@ -276,11 +311,57 @@ func _show_model() -> void:
 	pose_dirty=true
 	app.world.working = false
 	app.world.show_assembly(app.selected_car,section)
-	var fit: Dictionary = {"engine":1.7,"gearing":1.9,"brakes":3.0,"suspension":4.9,"chassis":4.9,"vehicle":5.8}
-	app.world.zoom(float(fit.get(section,1.7)))
+	var overview_zoom := {"engine":1.9,"gearing":3.4,"brakes":3.0,"suspension":5.5,"chassis":5.5,"vehicle":5.9}
+	app.world.zoom(float(overview_zoom.get(section,1.9)))
 	if is_instance_valid(app.world.current_model):
-		Motion.install_components(app.world.current_model,app.selected_car,section,setup.components)
-		motion.configure(app.world.current_model,spec)
+		var model: Node3D = app.world.current_model
+		Motion.install_components(model,app.selected_car,section,setup.components)
+		var bounds := Geometry.bounds(model)
+		model.position.y -= maxf(0.0,bounds.position.y)
+		if section != "vehicle" and bounds.has_volume():
+			app.world.contact_shadow.visible = true
+			app.world.contact_shadow.scale = Vector3(bounds.size.x * 0.62,1,bounds.size.z * 0.31)
+		motion.configure(model,spec)
+		_frame_model(model)
+
+func _frame_model(model: Node3D) -> void:
+	if not is_instance_valid(model):
+		return
+	var camera: Camera3D = app.world.camera
+	camera.h_offset = 0.0
+	camera.v_offset = 0.0
+	var target_size := Vector2(570,247) if section == "engine" else Vector2(656,265)
+	var viewport_scale := camera.get_viewport().get_visible_rect().size / Vector2(1920,1080)
+	var bounds := _projected_model_bounds(model,camera)
+	if not bounds.has_area():
+		return
+	var ratio := maxf(bounds.size.x / (target_size.x * viewport_scale.x),bounds.size.y / (target_size.y * viewport_scale.y))
+	if ratio > 1.0:
+		app.world.zoom(app.world.distance * (ratio - 1.0))
+		bounds = _projected_model_bounds(model,camera)
+	var reference_center := Vector2(985,493) * viewport_scale
+	var depth := maxf(0.1,-camera.to_local(model.global_position).z)
+	var correction := camera.project_position(bounds.get_center(),depth) - camera.project_position(reference_center,depth)
+	camera.h_offset = correction.dot(camera.global_basis.x)
+	camera.v_offset = correction.dot(camera.global_basis.y)
+	var ring_radius := 1.06 if section == "engine" else 1.13
+	app.world.stage_floor.set_shader_parameter("display_radius",ring_radius * app.world.distance / 4.7)
+
+func _projected_model_bounds(model: Node3D, camera: Camera3D) -> Rect2:
+	var edges := Rect2()
+	var first := true
+	for instance in model.find_children("*","MeshInstance3D",true,false):
+		if not instance.is_visible_in_tree() or instance.mesh == null:
+			continue
+		var box: AABB = instance.get_aabb()
+		for corner in 8:
+			var point: Vector3 = instance.global_transform * box.get_endpoint(corner)
+			if camera.is_position_behind(point):
+				continue
+			var projected := camera.unproject_position(point)
+			edges = Rect2(projected,Vector2.ZERO) if first else edges.expand(projected)
+			first = false
+	return edges
 
 func _select_tab(id: String) -> void:
 	_flush_pending()
@@ -293,7 +374,7 @@ func _toggle_expert() -> void:
 	_render_panel()
 
 func _render_panel() -> void:
-	for key in tab_buttons: _mark_tab(tab_buttons[key],key==tab)
+	for key in tab_buttons: _mark_panel_tab(tab_buttons[key],key==tab)
 	var scroll_position := panel_scroll.scroll_vertical if is_instance_valid(panel_scroll) else 0
 	for child in pane.get_children():
 		pane.remove_child(child)
@@ -302,7 +383,7 @@ func _render_panel() -> void:
 	panel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel_scroll.follow_focus = true
 	UI.place(panel_scroll,pane,Rect2(Vector2.ZERO,pane.size))
-	var column := UI.column(panel_scroll,7)
+	var column := UI.column(panel_scroll,10)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	match tab:
 		"parts": _parts(column)
@@ -315,10 +396,11 @@ func _render_panel() -> void:
 
 func _parameters(column: VBoxContainer) -> void:
 	var heading_row := UI.row(column,6)
-	var parameter_title := UI.label("Параметры узла",25)
+	var parameter_title := UI.label("Параметры узла",22)
 	parameter_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading_row.add_child(parameter_title)
-	var mode_button := UI.button("Основные" if expert else "Расширенные",_toggle_expert)
+	var mode_button := UI.button(("Основные" if expert else "Расширенные") + "  ›",_toggle_expert)
+	mode_button.flat = true
 	mode_button.add_theme_font_size_override("font_size",17)
 	heading_row.add_child(mode_button)
 	var presets := OptionButton.new()
@@ -333,7 +415,8 @@ func _parameters(column: VBoxContainer) -> void:
 		_render_panel()
 	)
 	presets.disabled = _locked() or running
-	presets.custom_minimum_size.y = 47
+	presets.add_theme_font_size_override("font_size",18)
+	presets.custom_minimum_size.y = 43
 	column.add_child(presets)
 	if _locked(): _paragraph(column,"Закрытый парк: доступны тормозной баланс, усилие, давление шин и помощь при пробуксовке.",UI.GOLD)
 	for parameter in spec.schema:
@@ -345,17 +428,25 @@ func _parameters(column: VBoxContainer) -> void:
 		column.add_child(block)
 		var heading := HBoxContainer.new()
 		block.add_child(heading)
-		var caption := UI.label(parameter.label,20)
+		var caption := UI.label(parameter.label,18)
 		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		heading.add_child(caption)
 		if parameter.key in Bench.LIVE_VALUES:
-			heading.add_child(UI.label("Под нагрузкой",14,UI.GOLD if running else UI.MUTED))
+			heading.add_child(UI.label("Под нагрузкой",14,UI.GOLD))
 		var help := Button.new()
 		help.text = "?"
 		help.tooltip_text = parameter.help
 		help.accessibility_name = "Что меняет параметр: "+str(parameter.label)
-		help.custom_minimum_size = Vector2(35,31)
+		help.custom_minimum_size = Vector2(25,25)
+		var help_face := UI.box(Color.TRANSPARENT,GLASS_LINE,14)
+		for side in [SIDE_LEFT,SIDE_TOP,SIDE_RIGHT,SIDE_BOTTOM]:
+			help_face.set_content_margin(side,0)
+		var help_hover := help_face.duplicate() as StyleBoxFlat
+		help_hover.bg_color = Color("263e5270")
+		help_hover.border_color = UI.GOLD
+		help.add_theme_stylebox_override("normal",help_face)
+		help.add_theme_stylebox_override("hover",help_hover)
 		help.add_theme_font_size_override("font_size",16)
 		help.pressed.connect(_parameter_help.bind(parameter))
 		heading.add_child(help)
@@ -379,7 +470,8 @@ func _parameters(column: VBoxContainer) -> void:
 		value_field.editable = slider.editable
 		value_field.suffix = parameter.unit
 		value_field.accessibility_name = str(parameter.label) + " · точное значение"
-		value_field.custom_minimum_size.x = 148
+		value_field.custom_minimum_size.x = 199 if parameter.unit.length() > 4 else 152 if parameter.unit.length() > 2 else 134
+		value_field.get_line_edit().add_theme_font_size_override("font_size",19)
 		slider.value_changed.connect(func(value):
 			value_field.set_value_no_signal(value)
 			_queue_value(parameter.key,value)
@@ -389,6 +481,9 @@ func _parameters(column: VBoxContainer) -> void:
 		fields.add_child(slider)
 		fields.add_child(value_field)
 		var line := HSeparator.new()
+		var seam := StyleBoxLine.new()
+		seam.color = Color("62758449")
+		line.add_theme_stylebox_override("separator",seam)
 		block.add_child(line)
 	if section in ["chassis","vehicle"]:
 		column.add_child(UI.label("Состав шин",18))
@@ -711,7 +806,7 @@ func _reset_bench() -> void:
 	running=false
 	working_view=false
 	bench=Bench.new(spec,setup,{"mode":bench_mode,"ambient":ambient})
-	_mark_tab(display_buttons[0],working_view)
+	UI.slanted(display_buttons[0],working_view)
 	if play_button: play_button.text="Запустить тест"
 	if plot: plot.samples=bench.samples; plot.queue_redraw()
 	if app and app.world: app.world.working=false
@@ -724,25 +819,25 @@ func _toggle_bench() -> void:
 	if bench.frame().finished: bench.reset()
 	running=not running
 	if running: working_view=true
-	_mark_tab(display_buttons[0],working_view)
-	play_button.text="Пауза" if running else "Продолжить"
+	UI.slanted(display_buttons[0],working_view)
+	play_button.text="Ⅱ   Пауза" if running else "Продолжить"
 	_render_panel()
 
 func _toggle_explosion() -> void:
 	pose_dirty=true
 	exploded=not exploded
 	app.world.exploded=exploded
-	_mark_tab(display_buttons[1],exploded)
+	UI.slanted(display_buttons[1],exploded)
 
 func _toggle_working_view() -> void:
 	pose_dirty=true
 	working_view=not working_view
-	_mark_tab(display_buttons[0],working_view)
+	UI.slanted(display_buttons[0],working_view)
 
 func _toggle_heat() -> void:
 	pose_dirty=true
 	heat=not heat
-	_mark_tab(display_buttons[2],heat)
+	UI.slanted(display_buttons[2],heat)
 
 func _start_session(kind: String) -> void:
 	_flush_pending()

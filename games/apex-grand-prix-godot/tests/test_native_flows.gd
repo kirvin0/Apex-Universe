@@ -20,8 +20,9 @@ func run() -> void:
 	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
 	app.selected_car = "aurora"
 	app.viewed_index = 0
+	app.show_screen("home")
 	await process_frame
-	check(app.screen=="home" and not app.world.visible,"Paddock uses the curated showroom photograph")
+	check(app.screen=="home" and app.world.visible and app.world.current_id=="aurora" and app.world.current_model!=null,"Paddock shows the selected starter car in the live showroom")
 	app.show_screen("garage")
 	await process_frame
 	check(app.world.current_model != null and app.world.visible,"Native garage must instantiate and show the actual car")
@@ -40,7 +41,16 @@ func run() -> void:
 	app._view_car(1)
 	app._choose_viewed()
 	check(app.profile.data.credits==before.credits and app.selected_car=="aurora","Unavailable car cannot charge or select")
+	app.profile.data.ownedCars.append("veloce")
+	app._choose_viewed()
+	app._view_car(3)
+	app.show_screen("home")
+	check(app.selected_car=="veloce" and app.world.current_id=="veloce" and app.world.current_model!=null,"Paddock follows the owned selection after previewing a locked car")
+	app._flush_settings()
+	var stored_settings: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(app.settings_path))
+	check(stored_settings.car=="veloce","The owned selection persists in the active pilot's settings")
 	app.viewed_index = 0
+	app._choose_viewed()
 	app.opponents = 1
 	app.active_event = {}
 	app._start_race()
@@ -75,7 +85,7 @@ func run() -> void:
 	check(app.profile.data.credits==paid,"Repeating practice cannot silently become a paid race")
 	view.leave("home")
 	await process_frame
-	check(app.screen=="home" and not app.world.visible and app.race_view==null,"Leaving a session must restore the paddock and free the race view")
+	check(app.screen=="home" and app.world.visible and app.world.current_id=="aurora" and app.race_view==null,"Leaving a session restores the paddock showroom and frees the race view")
 	app.queue_free()
 	await process_frame
 	print("NATIVE_UI_FLOWS: ",checks," checks, ",failures," failures")
