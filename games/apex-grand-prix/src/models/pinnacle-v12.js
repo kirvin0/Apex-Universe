@@ -466,7 +466,7 @@ function cockpit(shell,m,layout,reduced) {
   cabin.userData.cockpitDisplay=display;
   updateCockpitDisplay(display,{speed:0,gear:1,revFrac:0});
   const console=chamfered(cabin,'low-central-carbon-spine',.193,.157,.974,.026,[0,.345,-.165],m.carbon);
-  console.rotation.x=-.23;
+  console.rotation.x=-.09;
   const fittings=buildPinnacleCabinTrim(cabin,m);
   const wheel=pinnacleWheel(layout.wheel,m,reduced);
   cabin.add(wheel);cabin.userData.steering=wheel;cabin.userData.eye={...layout.eye};
