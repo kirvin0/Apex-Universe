@@ -48,6 +48,13 @@ func run() -> void:
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
 	check(audio.active_rivals<=4,"High quality bounds rival voices at four")
 	check(audio.debug_render_finite(512),"All generated stereo buffers contain finite bounded samples")
+	var close_rival = race.cars[1]
+	close_rival.vz=26.0
+	close_rival.refresh_frames()
+	close_rival.kap_r=.7
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(audio._rival_skid.playing and audio._rival_skid.global_position.is_equal_approx(close_rival.pos),"Nearby rival slip uses a spatial native stream")
+	close_rival.kap_r=0.0
 	var wet_contact: Dictionary=Model.contact_mix({"contact":[0.0,1.0],"off_track":1.0})
 	check(wet_contact.road==0.0 and is_equal_approx(wet_contact.runoff,.5), "Missing front contact does not amplify the remaining axle")
 	check(wet_contact.wheels.size()==4 and wet_contact.wheels[0].load==0.0 and wet_contact.wheels[3].load>0.0,"Contact has four independent positions and correct axle lift")
@@ -67,6 +74,15 @@ func run() -> void:
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
 	check(audio.beds[0].tyre_gains[0]==0.0 and audio.beds[0].tyre_gains[2]>0.0,"Loaded rear can squeal while airborne front is quiet")
 	check(audio.beds[1].gains[1]>0.0,"Heat requests a cooling fan layer")
+	check(audio._venue_ambience.playing and audio._ambience_id=="grandstand","Start area of APEX Park uses the recorded grandstand")
+	audio.contact_event(.6,race.player.pos+Vector3(1.2,0.35,0.0))
+	check(audio.last_event=="contact" and audio._impact_player.stream==audio.event_cache["impact-panel"],"Panel impact uses the vehicle source position and material recording")
+	audio._impact_cooldown=0.0
+	race.player.wall_impact=.75
+	race.player.wall_contact=race.player.pos+Vector3(-2.0,.3,0.0)
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(audio.last_event=="wall" and audio._impact_player.stream==audio.event_cache["impact-barrier"] and audio._impact_player.global_position.is_equal_approx(race.player.wall_contact),"Barrier uses its own source and material")
+	race.player.wall_impact=0.0
 	audio.apply_camera("tv")
 	audio.update_vehicle(race.player,race.cars,1.0/60.0,{"position":race.player.pos+Vector3(90,6,0),"right":Vector3.RIGHT})
 	check(audio.voices[0].parameters.level<.04,"Distant television camera attenuates the player")
@@ -101,6 +117,7 @@ func run() -> void:
 		audio.configure(spec,{"master":0.5})
 		identities.append(audio.profiles[spec.id].layout)
 	check(identities.size()==10 and identities[6]!=identities[0] and identities[7]=="electric-awd","Cinder, Stratos, Apex GT and EV use distinct source identities")
+	_check_shift_timing(catalog, audio, Race)
 	_check_recorded_banks(catalog.cars, audio, Model)
 	audio.update_bench({"rpm":3600.0,"throttle":0.7,"load":0.8,"speedKmh":75.0},catalog.cars[7])
 	check(audio.debug_render_finite(256),"Loaded bench can render the electric profile without race nodes")
@@ -144,4 +161,50 @@ func _check_recorded_banks(cars: Array, audio, model) -> void:
 		var recorded_energy := 0.0
 		for sample in voice.field_samples: recorded_energy += sample*sample
 		check(recorded_energy>0.22, car.id+" produces a prominent recorded component")
-	check(audio.event_cache.has("skid") and audio.event_cache.has("manual_shift"), "Rasterloom transients are available in the game mixer")
+	check(audio.event_cache.has("skid"), "Rasterloom skid transient is available in the game mixer")
+	for field in model.field_bank().ambience.values():
+		check(load("res://assets/audio/environment/"+field.file) is AudioStreamOggVorbis, field.file+" is available in the native runtime")
+
+func _check_shift_timing(catalog: Dictionary, audio, race_class) -> void:
+	var waveforms := {}
+	for car_spec in catalog.cars:
+		var race = race_class.create(car_spec, catalog.tracks[0], {"opponents": 0, "transmission": "manual", "skip_countdown": true})
+		var car = race.player
+		audio.stop_all()
+		audio.configure(car_spec, {"camera": "cockpit"})
+		var dt := 1.0/120.0
+		var wheel_speed: float=car.powertrain.redline*.72*TAU*car.powertrain.radius/(60.0*car.powertrain.ratios[0]*car.powertrain.final)
+		car.throttle=.83
+		car.driven_wheel_speed=wheel_speed
+		car.vz=wheel_speed
+		for _step in range(40): car.step_gearbox(dt, wheel_speed, wheel_speed)
+		audio.update_vehicle(car, [], dt)
+		if car_spec.powertrain.electric:
+			check(not car.shift_up() and not audio.shift_waves.has(car_spec.id+":up") and audio.voices[0].parameters.shift_gain==1.0, "Volt does not fake a gear change")
+			continue
+		var settled_rpm: float=car.rpm
+		check(car.shift_up(), car_spec.id+" can request a manual shift")
+		car.step_gearbox(dt, wheel_speed, wheel_speed)
+		audio.update_vehicle(car, [], dt)
+		check(audio._pending_shift==2 and not audio.last_event.begins_with("shift:") and audio.voices[0].parameters.shift_gain<1.0, car_spec.id+" cuts engine sound before mechanical engagement")
+		var fired := 0
+		for _step in range(30):
+			var ready: bool=audio._pending_shift>0
+			car.step_gearbox(dt, wheel_speed, wheel_speed)
+			audio.update_vehicle(car, [], dt)
+			if ready and audio._pending_shift==0: fired+=1
+		check(fired==1 and audio.last_event=="shift:up" and car.rpm<settled_rpm, car_spec.id+" engages once after the upshift and drops RPM")
+		var up: PackedFloat32Array=audio.shift_waves[car_spec.id+":up"]
+		var down: PackedFloat32Array=audio.shift_waves[car_spec.id+":down"]
+		check(not up.is_empty() and hash(up)!=hash(down) and not waveforms.has(hash(up)), car_spec.id+" has distinct upshift and downshift waveforms")
+		waveforms[hash(up)]=true
+		check(car.shift_down(), car_spec.id+" can request a downshift")
+		for _step in range(30):
+			car.step_gearbox(dt, wheel_speed, wheel_speed)
+			audio.update_vehicle(car, [], dt)
+		check(audio.last_event=="shift:down", car_spec.id+" has its own downshift event")
+		car.manual=false
+		wheel_speed=(car.powertrain.shiftRpm+100.0)*TAU*car.powertrain.radius/(60.0*car.powertrain.ratios[0]*car.powertrain.final)
+		car.step_gearbox(dt, wheel_speed, wheel_speed)
+		audio.update_vehicle(car, [], dt)
+		check(car.gear==2 and audio._pending_shift==2, car_spec.id+" uses the same audio timing in automatic mode")

@@ -24,6 +24,9 @@ var gravel_gain := 0.0
 var gravel_rate := 1.0
 var gravel_cursor := 0.0
 var gravel_level := 0.0
+var engagement := PackedFloat32Array()
+var engagement_frame := 0
+var engagement_gain := 0.0
 var mono := false
 var coefficients := PackedFloat64Array([0,0,0,0,0,0])
 var levels := PackedFloat32Array([0,0,0,0,0,0])
@@ -34,6 +37,11 @@ func _init(bed_kind: String = "road",shared_noise: PackedFloat32Array = PackedFl
 	kind=bed_kind
 	noise=shared_noise
 	output.resize(256)
+
+func play_engagement(samples: PackedFloat32Array, gain: float) -> void:
+	engagement = samples
+	engagement_frame = 0
+	engagement_gain = gain
 
 func render_block() -> PackedVector2Array:
 	active_bands.clear()
@@ -46,7 +54,7 @@ func render_block() -> PackedVector2Array:
 		for wheel in range(4):
 			if tyre_gains[wheel]+tyre_smooth[wheel]>.00003: active_wheels.append(wheel)
 	var gravel_active := gravel_gain+gravel_level>.00003 and not gravel.is_empty()
-	if active_bands.is_empty() and active_wheels.is_empty() and not gravel_active:
+	if active_bands.is_empty() and active_wheels.is_empty() and not gravel_active and engagement_frame>=engagement.size():
 		output.fill(Vector2.ZERO)
 		return output
 	for frame in range(256):
@@ -89,4 +97,11 @@ func render_block() -> PackedVector2Array:
 			left += sample*(1.0-pan)
 			right += sample*(1.0+pan)
 		output[frame]=Vector2(left,right).clamp(Vector2(-.95,-.95),Vector2(.95,.95))
+	var remaining := mini(256,engagement.size()-engagement_frame)
+	if remaining>0:
+		var limit := Vector2(.95,.95)
+		for frame in range(remaining):
+			var sample := engagement[engagement_frame+frame]*engagement_gain
+			output[frame]=(output[frame]+Vector2(sample,sample)).clamp(-limit,limit)
+		engagement_frame+=remaining
 	return output

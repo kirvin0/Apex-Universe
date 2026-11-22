@@ -188,7 +188,8 @@ func render_block() -> PackedVector2Array:
 	var pan := clampf(applied.pan,-1.0,1.0)
 	var left := sqrt((1.0-pan)*0.5)
 	var right := sqrt((1.0+pan)*0.5)
-	var target_level: float=parameters.level if active else 0.0
+	var target_level: float=parameters.level*parameters.shift_gain if active else 0.0
+	var level_smoothing := .0038 if parameters.shift_gain<.99 else .001007
 	var exhaust_gain: float=applied.exhaust_gain
 	var intake_gain: float=applied.intake_gain
 	var texture_gain: float=applied.texture_gain
@@ -248,7 +249,7 @@ func render_block() -> PackedVector2Array:
 			if turbo_phase>=TAU: turbo_phase-=TAU
 		low+=(raw-low)*a_sum
 		high_pass+=(low-high_pass)*a_hp
-		level+=(target_level-level)*0.001007
+		level+=(target_level-level)*level_smoothing
 		var mixed := clampf((low-high_pass)*level,-0.95,0.95)
 		output[i]=Vector2(mixed*left,mixed*right)
 	phase_exhaust=phase_e

@@ -59,6 +59,8 @@ var drift_state := 0.0
 var drifting := 0.0
 var disc_glow := 0.0
 var impact := 0.0
+var wall_impact := 0.0
+var wall_contact := Vector3.ZERO
 var off_track := 0.0
 var delivered_wheel_kw := 0.0
 var driveline_torque_nm := 0.0
@@ -227,6 +229,7 @@ func place_at(x: float,z: float,heading: float) -> void:
 	wing_angle=float(setup.values.get("wing",10.0))
 	off_track=clampf((absf(surface.lateral)-track.half_width)/(track.apron-track.half_width),0.0,1.0)
 	impact=0.0
+	wall_impact=0.0
 	last_s=surface.s
 	drag_last_s=surface.s
 	refresh_frames()
@@ -420,6 +423,7 @@ func _resolve_wall(dt: float) -> void:
 		var vt := -vx*nz+vz*nx
 		if vn< -0.12:
 			hit=minf(1.0,-vn/18.0)
+			wall_contact=pos-Vector3(nx,0.0,nz)*float(spec.body.get("W",1.75))*.5
 			var rest := lerpf(0.32,0.08,hit)
 			var tang_loss := 1.0-minf(0.45,hit*0.5)
 			vx=nx*(-vn*rest)-nz*vt*tang_loss
@@ -436,6 +440,7 @@ func _resolve_wall(dt: float) -> void:
 			vz=nz*(-vn)+nx*t_after
 		surface=track.project(pos.x,pos.z,surface.index)
 	impact=maxf(impact*exp(-6.0*dt),hit)
+	wall_impact=maxf(wall_impact*exp(-6.0*dt),hit)
 
 func _update_road_pose() -> void:
 	var wb: float=phys.wb

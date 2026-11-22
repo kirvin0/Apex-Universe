@@ -327,13 +327,43 @@
       "file": "ignition",
       "source": "Nox Sound Essentials CC0 / Vehicle_Car_Start_Engine_Exterior_Mono.wav"
     },
-    "manual_shift": {
-      "file": "manual_shift",
-      "source": "Rasterloom Drive & Destroy SFX Lite / DD_gear_shift_01.wav"
-    },
     "skid": {
       "file": "skid",
       "source": "Rasterloom Drive & Destroy SFX Lite / DD_skid_short_01.wav"
+    },
+    "handbrake": {
+      "file": "handbrake",
+      "source": "Nox Sound Essentials CC0 / Vehicle_Car_Hand_Brake_Mono_02.wav"
+    },
+    "impact-panel": {
+      "file": "impact-panel",
+      "source": "Sonniss 2019, part 1 / BlueZone / Bluezone_BC0251_heavy_metal_impact_metal_plate_medium.wav"
+    },
+    "impact-barrier": {
+      "file": "impact-barrier",
+      "source": "Sonniss 2017, part 8 / SoundBits / Metal_Jolt_Rattle_Scrape_52.wav"
+    }
+  },
+  "ambience": {
+    "forest": {
+      "file": "venue-forest.ogg",
+      "seconds": 3.1,
+      "source": "Nox Sound Essentials CC0 / Ambiance_Forest_Birds_Loop_Stereo.wav"
+    },
+    "harbor": {
+      "file": "venue-harbor.ogg",
+      "seconds": 5.0,
+      "source": "Nox Sound Essentials CC0 / Ambiance_Sea_Loop_Stereo.wav"
+    },
+    "mountain": {
+      "file": "venue-mountain.ogg",
+      "seconds": 7.0,
+      "source": "Nox Sound Essentials CC0 / Ambiance_Wind_Forest_Loop_Stereo.wav"
+    },
+    "grandstand": {
+      "file": "venue-grandstand.ogg",
+      "seconds": 2.4,
+      "source": "Sonniss 2016, part 2 / Game Audio Factory / GAF SFX03 - Audience Reactions - Small Crowd Men, Cheer Applause, Long, Decrescendo, Crescendo, EN - ORTF.wav"
     }
   }
 }

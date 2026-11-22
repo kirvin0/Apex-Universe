@@ -4,6 +4,12 @@ extends RefCounted
 const BUS_KEYS := ["engineVolume","rivalVolume","gearboxVolume","roadVolume","impactVolume","ambientVolume","uiVolume"]
 const ALIASES := {"engineVolume":"engine","rivalVolume":"rivals","gearboxVolume":"gearbox","roadVolume":"tyres","impactVolume":"impact","ambientVolume":"ambient","uiVolume":"ui"}
 const TYRE_TONE := {"aurora":0.035,"veloce":-0.035,"nord":-0.015,"tempest":0.0,"pinnacle":-0.025,"kerbside":0.05,"cinder":0.03,"volt":-0.045,"stratos":0.015,"apex-gt":-0.03}
+const SHIFT_PROFILES := {
+	"road": {"cut": .38, "body": .070, "mesh": .035, "tail": .051},
+	"dct": {"cut": .16, "body": .026, "mesh": .014, "tail": .026},
+	"sequential": {"cut": .46, "body": .086, "mesh": .059, "tail": .037},
+	"rally": {"cut": .41, "body": .082, "mesh": .049, "tail": .061},
+}
 static var library: Dictionary = {}
 static var wave_cache: Dictionary = {}
 static var clip_cache: Dictionary = {}
@@ -118,14 +124,30 @@ static func voice_parameters(car,profile: Dictionary,options: Dictionary = {}) -
 	var rear := float(options.get("rear",0.6))
 	var cut := 0.47+0.16*sin(float(options.get("time",0.0))*171.0) if bool(value(car,"over_rev",false)) and not electric and float(value(car,"power_cut",1.0))<0.2 else 1.0
 	var output := clampf((rev*0.55+effort*0.24+coast*0.18)*0.9,0.0,0.72) if electric else cut*(0.52+rev*0.17+load*0.42)
+	var shift_gain := 1.0
+	if not electric and float(value(car,"shift_flash",0.0))>0.0:
+		shift_gain-=gearbox_transition(car, profile).dip
 	var result := {"state":state,"exhaust_hz":fundamental*float(options.get("dop",1.0)),"intake_hz":(155.0+fundamental*(2.05+0.18*coast) if electric else fundamental)*float(options.get("dop",1.0)),
 		"exhaust_gain":0.072+effort*0.15+coast*0.09 if electric else (0.14+load*0.31+coast*0.052)*(0.65+rear*0.56),
 		"intake_gain":(effort*0.076+coast*0.035 if electric else (0.03+profile.intakeGain*(0.09+load*0.31))*(1.25-rear*0.5)) if options.get("intake",true) else 0.0,
 		"exhaust_lp":680.0+2450.0*rev+540.0*coast if electric else profile.pipeHz+profile.pipeSweep*(0.23+rev*0.67+load*0.34),
 		"intake_lp":1700.0+rev*2400.0 if electric else profile.intakeHz+rev*profile.intakeSweep,
-		"level":minf(0.88,output*float(options.get("level",1.0))),"lp":float(options.get("lp",6500.0)),"pan":float(options.get("pan",0.0)),
+		"level":minf(0.88,output*float(options.get("level",1.0))),"lp":float(options.get("lp",6500.0)),"pan":float(options.get("pan",0.0)), "shift_gain": shift_gain,
 		"texture_gain":profile.sampleGain*(0.035+load*0.17) if not electric and options.get("recordings",true) else 0.0,"texture_rate":(0.82+rev*0.43)*float(options.get("dop",1.0))}
 	return result
+
+static func gearbox_transition(car, profile: Dictionary) -> Dictionary:
+	if profile.electric or bool(value(car, "reverse", false)):
+		return {"remaining": 0.0, "progress": 1.0, "dip": 0.0}
+	var motor: Dictionary = value(car, "powertrain", {})
+	var duration := maxf(.02, float(motor.get("effects", {}).get("shiftTime", .12)))
+	var remaining := clampf(float(value(car, "shift_flash", 0.0)), 0.0, duration)
+	var progress := 1.0 - remaining/duration
+	var cut := 1.0-clampf(float(value(car, "power_cut", 1.0)), 0.0, 1.0)
+	var throttle := clampf(float(value(car, "throttle", 0.0)), 0.0, 1.0)
+	var character: Dictionary = SHIFT_PROFILES.get(profile.gearbox, SHIFT_PROFILES.road)
+	var dip: float = character.cut*cut*lerpf(.17, 1.0, throttle)*(1.0-smoothstep(.71, 1.0, progress))
+	return {"remaining": remaining, "progress": progress, "dip": dip}
 
 static func tyre_slip_levels(car, all_surfaces: bool=false) -> Vector2:
 	var moving := clampf((absf(float(value(car,"speed",0.0)))-1.5)/8.0,0.0,1.0)
