@@ -361,7 +361,7 @@ func _update_beds(car,_dt: float) -> void:
 		_play_event("suspension","gearboxVolume",clampf(shock*.55,.2,1.0))
 	_road_shock=shock
 	road.frequencies[3]=1100.0+speed*18.0
-	var slips := Model.tyre_slip_levels(car)
+	var slips := Model.tyre_slip_levels(car,true)
 	var spec: Dictionary=Model.value(car,"spec",{})
 	var setup: Dictionary=Model.value(car,"setup",{})
 	var temperatures: Array=Model.value(car,"tyre_temp",[65.0,65.0])

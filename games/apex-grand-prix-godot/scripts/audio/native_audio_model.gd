@@ -104,12 +104,15 @@ static func voice_parameters(car,profile: Dictionary,options: Dictionary = {}) -
 		"texture_gain":profile.sampleGain*(0.035+load*0.17) if not electric and options.get("recordings",true) else 0.0,"texture_rate":(0.82+rev*0.43)*float(options.get("dop",1.0))}
 	return result
 
-static func tyre_slip_levels(car) -> Vector2:
+static func tyre_slip_levels(car, all_surfaces: bool=false) -> Vector2:
 	var moving := clampf((absf(float(value(car,"speed",0.0)))-1.5)/8.0,0.0,1.0)
-	var spin_speed := absf(float(value(car,"driven_wheel_speed",0.0)))
-	moving = maxf(moving, clampf((spin_speed - 2.0) / 12.0, 0.0, 1.0))
-	var scrub_at_launch := clampf(float(value(car,"throttle",0.0))*maxf(float(value(car,"kap_f",0.0)),float(value(car,"kap_r",0.0))),0.0,0.7)
-	moving = maxf(moving,scrub_at_launch)
+	if all_surfaces:
+		var spin_speed := absf(float(value(car,"driven_wheel_speed",0.0)))
+		moving = maxf(moving, clampf((spin_speed - 2.0) / 12.0, 0.0, 1.0))
+		var scrub_at_launch := clampf(float(value(car,"throttle",0.0))*maxf(float(value(car,"kap_f",0.0)),float(value(car,"kap_r",0.0))),0.0,0.7)
+		moving = maxf(moving,scrub_at_launch)
+	else:
+		moving *= 1.0-clampf(float(value(car,"off_track",0.0))*2.5,0.0,1.0)
 	var front := maxf((absf(float(value(car,"af_rel",0.0)))-0.075)/0.21,(absf(float(value(car,"kap_f",0.0)))-0.13)/0.42)
 	var rear := maxf(maxf((absf(float(value(car,"ar_rel",value(car,"slip_rear",value(car,"slip",0.0)))))-0.085)/0.25,(absf(float(value(car,"kap_r",0.0)))-0.14)/0.48),float(value(car,"drifting",0.0))*0.96)
 	return Vector2(clampf(front,0.0,1.0)*moving,clampf(rear,0.0,1.0)*moving)
