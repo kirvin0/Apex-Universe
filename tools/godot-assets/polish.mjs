@@ -29,10 +29,11 @@ for (const entry of entries) {
   if (!entry.refinement) await fs.copyFile(filename, original);
   const log = path.join(directory, 'work', `polish-${entry.id}-${entry.section || 'car'}.log`);
   const output = await fs.open(log, 'w');
+  const masterNames = { veloce: 'Veloce-GT', tempest: 'Tempest-X' };
+  const master = kind === 'cars' && masterNames[entry.id]
+    ? argument('master') || path.resolve(directory, '../../art/vehicles', entry.id, masterNames[entry.id] + '.blend')
+    : undefined;
   const code = await new Promise((resolve, reject) => {
-    const master = kind === 'cars' && entry.id === 'veloce'
-      ? argument('master') || path.resolve(directory, '../../art/vehicles/veloce/Veloce-GT.blend')
-      : undefined;
     const process = spawn(blender, ['--factory-startup', '--background', '--threads', '2', '--python-exit-code', '1', '--python', path.join(directory, 'polish.py'), '--', original, filename, ...(master ? ['--master', master] : [])], { windowsHide: true, stdio: ['ignore', output.fd, output.fd] });
     process.on('error', reject); process.on('close', resolve);
   });
@@ -50,8 +51,7 @@ for (const entry of entries) {
   entry.exported_textures = json.images?.length || 0;
   entry.bytes = glb.length;
   entry.file_sha256 = createHash('sha256').update(glb).digest('hex');
-  if (kind === 'cars' && entry.id === 'veloce') {
-    const master = argument('master') || path.resolve(directory, '../../art/vehicles/veloce/Veloce-GT.blend');
+  if (master) {
     entry.art_revision = 2;
     entry.art_source_sha256 = createHash('sha256').update(await fs.readFile(master)).digest('hex');
   }

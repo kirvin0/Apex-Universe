@@ -74,7 +74,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	dashboard_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(dashboard_view)
 	viewports.append(dashboard_view)
-	dashboard=Dashboard.new()
+	dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new() if spec.get("id")=="tempest" else Dashboard.new()
 	dashboard.configure(spec,wide_instruments)
 	dashboard_view.add_child(dashboard)
 	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false,wide_instruments or bool(data(roles.cluster_screen.node,"flip_vertical",false)))
@@ -348,6 +348,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		if role.begins_with("vent_"):_pose(role,Vector3.RIGHT,(float(switches.distribution)-1)*.28,dt)
 	_update_lights()
 	if not cockpit_visible or paused:
+		instrument_clock=.08 # Refresh immediately on the first visible frame.
 		for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		for entry in mirrors:entry.clock=0.0;entry.visible=false
 		return

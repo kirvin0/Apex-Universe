@@ -41,6 +41,13 @@ func run() -> void:
 		vehicle.throttle=.65;vehicle.brake=.2;vehicle.progress=1234.0;vehicle.wing_angle=17.0;vehicle.setup.values.frontSplit=35.0
 		if not vehicle.electric.is_empty():vehicle.electric.soc=.68;vehicle.electric.packC=46.0
 		rig.tick(vehicle,.1,true)
+		if spec.id == "tempest":
+			check(rig.dashboard.compact and rig.mirrors.size()==3, "Tempest instruments and mirrors bind")
+			for mirror in rig.mirrors:
+				check(rig._mirror_projection(mirror), "Tempest mirror projects toward driver: "+mirror.role)
+			for role in ["pedal_throttle","pedal_brake","shifter"]:
+				check(rig.roles.has(role) and not rig.roles[role].node.transform.is_equal_approx(rig.roles[role].base), "Tempest moving control: "+role)
+			check(rig.activate("fan_dial") and rig.activate("hazard_switch"), "Tempest switchgear responds")
 		var auxiliary_face: MeshInstance3D
 		var auxiliary_original: Material
 		if Telemetry.LEGACY.has(spec.id):

@@ -103,7 +103,7 @@ for material in bpy.data.materials:
         material['native_role'] = 'exterior_paint'
 
 destination = Path(args.destination).resolve()
-if destination.name == 'veloce.glb' and not loaded_master:
+if destination.name in {'veloce.glb', 'tempest.glb'} and not loaded_master:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from veloce_materials import finish_veloce
     finish_veloce()
@@ -119,7 +119,7 @@ bpy.ops.export_scene.gltf(filepath=str(destination), export_format='GLB', export
 report = {'file': destination.name, 'bevelled_components': len(refined), 'components': refined,
     'max_bevel_metres': .0025, 'bevel_segments': 2, 'threads': 2}
 
-if destination.parent.name == 'cars':
+if Path(args.destination).parent.name == 'cars':
     # AI race model: retain the exact refined exterior, group identical finishes
     # below independent steering/spin/aero anchors, and omit the cockpit pass.
     # The full file above retains every named interior and exterior component.

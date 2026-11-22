@@ -6,6 +6,8 @@ import { buildSideMirror } from './side-mirror.js';
 import { buildInteriorMirror } from './interior-mirror.js';
 import { buildSteeringWheel } from './steering-wheel.js';
 
+import { fitTempestCabin } from './tempest-cabin.js';
+
 const {lerp}=THREE.MathUtils;
 const NOSE=2.31, TAIL=-2.31, SILL=.141, ARCH=.421;
 // Longitudinal hard points for the wedge. Each section independently controls the
@@ -140,6 +142,14 @@ function topSurfaces(shell,mats,reduced) {
       lerp(crown+.018,archShoulder,(x-.54)/.28):lerp(archShoulder,shoulder,(x-.82)/.18);
     return [u*(w-.031),y,z];
   }
+  for(const side of [-1,1]){
+    for(let index=0;index<7;index++){
+      const z=.865+index*.094;
+      const a=upper(z,side*.418),b=upper(z,side*.574);
+      a[1]+=.006;b[1]+=.006;
+      link(shell,'bonnet-extractor-louvre',a,b,.008,mats.graphite,.017);
+    }
+  }
   const bands=[-1,-.82,-.58,-.41,-.155,-.137,0,.137,.155,.41,.58,.82,1];
   function patch(part,a,b,point,kind){
     for(let i=1;i<bands.length;i++){
@@ -263,7 +273,7 @@ function aeroEnds(shell,mats,reduced) {
   logo.name='apex-rear-badge';logo.rotation.y=Math.PI;logo.position.set(0,.555,-2.322);tail.add(logo);
   if(!reduced){
     for(const x of [-.20,0,.20]) {
-      const strut=box(nose,'intake-vertical-fin',[.024,.160,.085],[x,.218,2.171],mats.carbon);
+      const strut=box(nose,'intake-vertical-fin',[.016,.215,.111],[x,.218,2.237],mats.carbon);
       strut.rotation.x=-.18;
     }
   }
@@ -287,6 +297,25 @@ function rearWing(shell,mats) {
     chamfered(wing,'blade-endplate',.039,.084,.259,.016,[side*.965,1.088,-2.028],mats.paint);
   }
   foil.finish();mergeMeshes(wing,{recursive:true});return wing;
+}
+
+// Aim the optical normal halfway between the driver and the rear lane.
+function aimMirror(group,surface,role,layout,side){
+  const eye=new THREE.Vector3(layout.eye.x,layout.eye.y,layout.eye.z);
+  const centre=group.position.clone();
+  const target=new THREE.Vector3(side*2.1,1,-18);
+  const aim=eye.sub(centre).normalize().add(target.sub(centre).normalize()).normalize();
+  const stem=group.getObjectByName('short-ceiling-mirror-stem');
+  const oldStem=stem?.position.clone(),oldRotation=stem?.quaternion.clone();
+  group.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,-1),aim);
+  if(stem){
+    const inverse=group.quaternion.clone().invert();
+    stem.position.copy(oldStem).applyQuaternion(inverse);
+    stem.quaternion.copy(inverse).multiply(oldRotation);
+  }
+  Object.assign(group.userData,{native_cockpit_role:role,mirror_radius:side?.95:0,
+    mirror_size:side?[.166,.064]:[.200,.046]});
+  surface.userData.native_display_surface=true;
 }
 
 function cockpit(shell,mats,layout,reduced,mirrors) {
@@ -321,8 +350,8 @@ function cockpit(shell,mats,layout,reduced,mirrors) {
       link(seat,'shoulder-bolster',[x+n*.168,.389,-.530],[x+n*.201,.752,-.577],.054,mats.carbon,.074);
     }
     if(!reduced){
-      link(detail,'seat-back-yellow-inlay',[x,.392,-.524],[x,.767,-.584],.016,mats.paint,.006);
-      link(detail,'seat-base-yellow-inlay',[x,.381,-.168],[x,.397,-.494],.016,mats.paint,.006);
+      link(detail,'seat-back-yellow-inlay',[x,.392,-.524],[x,.767,-.584],.035,mats.welt,.006);
+      link(detail,'seat-base-yellow-inlay',[x,.381,-.168],[x,.397,-.494],.035,mats.welt,.006);
     }
     mergeMeshes(seat,{recursive:true});seats.push(seat);
   }
@@ -366,27 +395,19 @@ function cockpit(shell,mats,layout,reduced,mirrors) {
   const spine=chamfered(cabin,'raised-supercar-tunnel',.245,.218,1.10,.030,[0,.415,.017],mats.carbon);
   spine.rotation.x=-.21;
   chamfered(cabin,'selector-machined-surround',.109,.032,.189,.012,[0,.550,.190],mats.graphite);
-  link(cabin,'sequential-selector',[0,.565,.207],[0,.625,.223],.027,mats.silver);
-  chamfered(cabin,'sequential-selector-grip',.058,.033,.053,.009,[0,.633,.224],mats.carbon);
-  chamfered(cabin,'red-engine-start-switch',.043,.013,.040,.008,[-.048,.540,.073],mats.red);
-  for(const x of [-.143,-.055,.033]){
-    const knob=new THREE.Mesh(new THREE.CylinderGeometry(.019,.019,.014,reduced?8:12),mats.silver);
-    knob.rotation.x=Math.PI/2;knob.position.set(x,.667,.436);cabin.add(knob);
-  }
-  for(const [i,x] of [.262,.353,.447].entries()){
-    link(cabin,'pedal-link',[x,.432,.806],[x,.307,.724],.014,mats.carbon);
-    chamfered(cabin,'alloy-pedal',i===2?.037:.051,.061,.015,.007,[x,.321,.719],mats.silver);
-  }
+  const controls=fitTempestCabin(cabin,mats,layout);
   const steering=buildSteeringWheel(layout.wheel,{reduced});
   box(steering,'yellow-wheel-centre-stripe',[.023,.013,.017],[0,layout.wheel.width*.5-.010,-.013],mats.paint);
   cabin.add(steering);cabin.userData.steering=steering;cabin.userData.eye={...layout.eye};
   const [wx,wy,wz]=layout.wheel.position;
   link(cabin,'steering-column',[wx,wy,wz+.022],[wx,wy-.071,.554],.043,mats.carbon);
   const part=buildInteriorMirror({position:layout.mirrors.centre,mount:layout.mirrorMount,width:.215,height:.057,glassWidth:.200,glassHeight:.046});
+  aimMirror(part.group,part.surface,'mirror_center',layout,0);
   cabin.add(part.group);mirrors.push({mesh:part.surface,region:'centre'});
-  mergeMeshes(cabin,{recursive:true,exclude:[...seats,steering,lod,part.group,cabin.getObjectByName('cockpit-instrument-display')]});
+  mergeMeshes(cabin,{recursive:true,exclude:[...seats,controls.assembly,steering,lod,part.group,cabin.getObjectByName('cockpit-instrument-display')]});
   mergeMeshes(detail,{recursive:true});
   const driver=region(cabin,'tempest-helmet-and-suit');
+  driver.userData.native_role='driver_figure';
   const helmet=new THREE.Mesh(new THREE.IcosahedronGeometry(.096,reduced?0:1),mats.graphite);
   helmet.position.set(.344,.969,-.476);driver.add(helmet);
   chamfered(driver,'helmet-visor',.134,.046,.025,.008,[.344,.988,-.393],mats.deep);
@@ -395,17 +416,19 @@ function cockpit(shell,mats,layout,reduced,mirrors) {
   return {cabin,lod};
 }
 
-export function buildTempestX(spec,common,{detail,number=1}={}) {
+export function buildTempestX(spec,common,{detail,number=1,authoring=false}={}) {
   const reduced=detail==='reduced',layout=getCockpitLayout(spec);
   const root=new THREE.Group(), shell=region(root,'tempest-independent-mid-engine-wedge');
+  if(authoring)root.userData.preserveEditableParts=true;
   const mats={
     paint:material(spec.color,'golden-yellow',.38,.12),
-    stripe:material(0xd9dde3,'silver-grey-stripe',.50,.11),
+    welt:material(0xdeaa17,'woven-gold-welt',.86),
+    stripe:material(0xf0f0ed,'silver-grey-stripe',.50,.11),
     graphite:material(0x515b69,'aero-graphite',.56,.17),
     carbon:material(0x1e2328,'charcoal-carbon',.61),
     deep:material(0x10141a,'duct-interior',.86),
     silver:material(0xaab3c1,'machined-alloy',.39,.51),
-    fabric:material(0x343d4b,'sport-fabric',.87),
+    fabric:material(0x26272a,'sport-fabric',.87),
     red:material(0xbc2d37,'ignition-switch',.60),
     glass:new THREE.MeshStandardMaterial({name:'smoke-laminated-glass',color:0x26364d,roughness:.22,opacity:.60,
       transparent:true,side:THREE.DoubleSide,depthWrite:false,forceSinglePass:true}),
@@ -426,6 +449,7 @@ export function buildTempestX(spec,common,{detail,number=1}={}) {
     const key=side===1?'left':'right',p=layout.mirrors[key];
     link(shell,'aero-mirror-mount',[side*.747,.727,.568],[p[0]-side*.043,p[1]-.021,p[2]+.051],.027,mats.carbon,.043);
     const {group,surface}=buildSideMirror({side,position:p,material:mats.carbon,frameMaterial:mats.deep,yaw:.24});
+    aimMirror(group,surface,'mirror_'+key,layout,side);
     shell.add(group);mirrorCases.push(group);mirrors.push({mesh:surface,region:key});
   }
   const ducts=shell.children.filter(o=>o.name.startsWith('deep-side-intake'));
@@ -434,8 +458,8 @@ export function buildTempestX(spec,common,{detail,number=1}={}) {
   for(const front of [true,false])for(const side of [-1,1]){
     const pivot=region(root,'tempest-wheel-pivot');
     const x=side*(front?spec.body.track:1.78)/2,z=spec.phys.wb*(front?.5:-.5);
-    const assembly=wheelAssembly({r:spec.body.wheelR,width:front?.237:.267,dir:side,spokes:7,rimRatio:.80,
-      hubColor:spec.color,caliper:0xc08c22,detail:reduced?'reduced':'full',surfaceDetail:false});
+    const assembly=wheelAssembly({r:spec.body.wheelR,width:front?.237:.267,dir:side,spokes:6,rimRatio:.80,
+      hubColor:spec.color,caliper:0xeeb21b,detail:reduced?'reduced':'full',surfaceDetail:false});
     pivot.position.set(x,spec.body.wheelR,z);pivot.add(assembly);
     pivot.userData={front,hx:x,hz:z,spin:assembly.userData.spin,discMat:assembly.userData.discMat};
     wheels.push(pivot);

@@ -60,6 +60,7 @@ var drifting := 0.0
 var disc_glow := 0.0
 var impact := 0.0
 var off_track := 0.0
+var delivered_wheel_kw := 0.0
 var last_lat_accel := 0.0
 var engine_load := 0.0
 var lf := 0.0
@@ -335,6 +336,7 @@ func step(dt: float,input: Dictionary) -> void:
 		brake_a*=thermal.brakeFactor
 		axle_limit*=thermal.powerFactor
 		regen_a*=thermal.powerFactor
+	delivered_wheel_kw = absf(drive_a) * m.mass * driven_wheel_speed / 1000.0
 	var damper_support: float=1.0 if network_stock else float(m.effects.get("damperSupport",1.0))*thermal.damperFactor
 	var axle_grips := [1.0,1.0]
 	for i in range(2):
