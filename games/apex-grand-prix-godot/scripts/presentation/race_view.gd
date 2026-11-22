@@ -1,6 +1,7 @@
 extends Node3D
 const UI = preload("res://scripts/presentation/ui.gd")
 const Simulation = preload("res://scripts/driving/native_race.gd")
+const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const Assets = preload("res://assets/native_assets.gd")
 const ParkArt = preload("res://scripts/presentation/track_visual_polish.gd")
 const ParkTyreMarks = preload("res://scripts/presentation/apex_park_tyre_marks.gd")
@@ -15,6 +16,8 @@ const HUD_LEFT := 25.0
 const HUD_RIGHT := 1895.0
 const HUD_BOTTOM := 1071.0
 var camera_motion=CameraMotion.new()
+var player_glazing: Array[ShaderMaterial]=[]
+var glazing_in_cabin := false
 var cockpit_presentation
 var cockpit_look := Vector2.ZERO
 var cockpit_looking := false
@@ -259,6 +262,8 @@ func _build_cars() -> void:
 	car_paints.clear()
 	wheel_nodes.clear()
 	player_index = 0
+	player_glazing.clear()
+	glazing_in_cabin=false
 	visual_roster_signature = _roster_signature()
 	var contact_finish := Assets.contact_material()
 	for index in sim.cars.size():
@@ -283,7 +288,9 @@ func _build_cars() -> void:
 			footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(footprint)
 		Assets.apply_source_visibility(visual)
+		var glass := Glazing.apply(visual)
 		if vehicle.is_player:
+			player_glazing=glass
 			var cabin=CockpitPresentation.new()
 			add_child(cabin)
 			cabin.configure_quality(app.settings.get("quality","medium"))
@@ -543,13 +550,13 @@ func _process(delta: float) -> void:
 		adaptive_time = 0.0
 	# The existing native tyre model uses positive steering for driver-right.
 	var steer := float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
-	var gas := maxf(float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)),float(touch_input.throttle))
-	var brake := maxf(float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)),float(touch_input.brake))
+	var gas := maxf(float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)),float(touch_input.get("throttle",0.0)))
+	var brake := maxf(float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)),float(touch_input.get("brake",0.0)))
 	if Input.get_connected_joypads().size()>0:
 		steer = Input.get_joy_axis(0,JOY_AXIS_LEFT_X)
 		gas = maxf(gas,maxf(0,Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT)))
 		brake = maxf(brake,maxf(0,Input.get_joy_axis(0,JOY_AXIS_TRIGGER_LEFT)))
-	controls = {"throttle":gas,"brake":brake,"steer":steer+float(touch_input.steer),"handbrake":Input.is_physical_key_pressed(KEY_SPACE),"reverse":brake>0.5 and sim.player.speed_kmh<2}
+	controls = {"throttle":gas,"brake":brake,"steer":steer+float(touch_input.get("steer",0.0)),"handbrake":Input.is_physical_key_pressed(KEY_SPACE),"reverse":brake>0.5 and sim.player.speed_kmh<2}
 	controls.merge(pulses,true)
 	pulses.clear()
 	if not sim.player.is_player:
@@ -581,6 +588,10 @@ func _process(delta: float) -> void:
 		_finished(sim.results())
 
 func _update_visuals(delta: float) -> void:
+	var cabin_view := camera_mode=="cockpit" or camera_mode=="hood"
+	if glazing_in_cabin!=cabin_view:
+		glazing_in_cabin=cabin_view
+		Glazing.set_cabin(player_glazing,cabin_view)
 	var lay_rubber: bool = tyre_marks != null and delta > 0.0 and sim.state == "racing" and not is_instance_valid(pause_panel)
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]

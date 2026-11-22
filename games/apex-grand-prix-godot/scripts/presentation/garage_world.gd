@@ -37,6 +37,10 @@ var reflection_camera_shift := Vector2.ZERO
 var reflection_enabled := true
 var reflection_visible := false
 
+const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
+var car_glass: Array[ShaderMaterial]=[]
+var glass_from_cabin := false
+
 func _ready() -> void:
 	var manifest_path := "res://assets/manifest.json"
 	if FileAccess.file_exists(manifest_path):
@@ -350,6 +354,8 @@ func _replace_model(path: String) -> void:
 		vehicle_root.remove_child(current_model)
 		current_model.queue_free()
 	current_model = null
+	car_glass.clear()
+	glass_from_cabin=false
 	original_transforms.clear()
 	if not ResourceLoader.exists(path):
 		return
@@ -394,6 +400,8 @@ func _replace_model(path: String) -> void:
 		if not assembly_section.is_empty() and ("spin" in key or "gear" in key or "pulley" in key or "fan" in key or "rotor" in key or "shaft" in key or "roller" in key or "piston" in key or "spring" in key or "damper" in key or "wheel" in key):
 			animated_nodes.append(node)
 
+	if assembly_section in ["","vehicle"]: car_glass=Glazing.apply(current_model,true)
+
 func set_stage_active(active: bool) -> void:
 	visible = active
 	if environment_node:
@@ -432,6 +440,9 @@ func paint(color: Color) -> void:
 func _camera_pose() -> void:
 	if not is_instance_valid(camera):
 		return
+	if glass_from_cabin:
+		glass_from_cabin=false
+		Glazing.set_cabin(car_glass,false)
 	var direction := Vector3(0.86,height / distance,-0.51) if assembly_section.is_empty() else Vector3(0.69,height / distance,-0.73)
 	var requested_position := direction.normalized().rotated(Vector3.UP,orbit) * distance
 	var arm := requested_position - camera_target
@@ -460,6 +471,8 @@ func view(mode: String) -> void:
 		"side": orbit = PI * 0.5
 		"top": height = distance * 0.94
 		"cockpit":
+			glass_from_cabin=true
+			Glazing.set_cabin(car_glass,true)
 			var info: Dictionary = car_manifest.get(current_id,{})
 			var eye: Dictionary = info.get("eye",{"x":0.35,"y":1.15,"z":-0.32})
 			orbit_offset = Vector2.ZERO

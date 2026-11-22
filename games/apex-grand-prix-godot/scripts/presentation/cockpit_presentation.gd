@@ -2,7 +2,7 @@ extends Node3D
 ## Player-only adapter. Named source parts remain authoritative geometry.
 const Dashboard=preload("res://scripts/presentation/cockpit_dashboard.gd")
 const Telemetry=preload("res://scripts/presentation/cockpit_telemetry.gd")
-const WindowShader=preload("res://scripts/presentation/cockpit_window.gdshader")
+const Glazing=preload("res://scripts/presentation/vehicle_glazing.gd")
 const MIRROR_LAYER=16
 var model: Node3D
 var roles := {}
@@ -21,6 +21,8 @@ var mirror_quality := "medium"
 var mirror_refresh_hz := 15.0
 var mirror_frame_time := 1.0/60.0
 var instrument_clock := 1.0
+var auxiliary_clock := .04
+var window_cabin_view := false
 var next_mirror := 0
 var main_camera: Camera3D
 var switches := {"lights":false,"wipers":0,"lamp":false,"hazards":false,"window_left":0.0,"window_right":0.0,"fan":0,"temperature":1,"distribution":1}
@@ -166,7 +168,7 @@ func _bind_windows() -> void:
 			var relative: Transform3D=model.global_transform.affine_inverse()*node.global_transform
 			for surface in node.mesh.get_surface_count():
 				var source=node.get_active_material(surface)
-				if not source is StandardMaterial3D:continue
+				if not source is StandardMaterial3D and not (source is ShaderMaterial and source.shader==Glazing.GLASS_SHADER):continue
 				var arrays: Array=node.mesh.surface_get_arrays(surface)
 				var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 				var local: Array=[];var mean:=Vector3.ZERO;var belt:=INF
@@ -176,10 +178,8 @@ func _bind_windows() -> void:
 				mean/=local.size()
 				var variance:=0.0;var covariance:=0.0
 				for p: Vector3 in local:variance+=(p.y-mean.y)*(p.y-mean.y);covariance+=(p.y-mean.y)*(p.x-mean.x)
-				var material:=ShaderMaterial.new();material.shader=WindowShader
-				material.set_shader_parameter("glass_tint",source.albedo_color)
-				material.set_shader_parameter("glass_roughness",source.roughness)
-				material.set_shader_parameter("glass_metallic",source.metallic)
+				var material: ShaderMaterial=source.duplicate() if source is ShaderMaterial else Glazing.finish("clear",false)
+				material.set_shader_parameter("moving_window",true)
 				modified_surfaces.append({"mesh":node,"surface":surface,"original":node.get_surface_override_material(surface)})
 				node.set_surface_override_material(surface,material)
 				window_surfaces.append({"role":role,"mesh":node,"material":material,"belt":belt-.002,"track":-covariance/maxf(.000001,variance)})
@@ -275,7 +275,6 @@ func _update_mirrors(delta: float) -> void:
 			continue
 		entry.clock=minf(float(entry.clock)+delta,interval*2) if entry.visible else interval
 		entry.visible=true
-	var passes:=0
 	for attempt in mirrors.size():
 		var entry: Dictionary=mirrors[next_mirror]
 		next_mirror=(next_mirror+1)%mirrors.size()
@@ -287,8 +286,7 @@ func _update_mirrors(delta: float) -> void:
 		entry.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 		entry.render_requests+=1
 		mirror_render_requests+=1
-		passes+=1
-		if passes==2:break
+		break # One extra 3D view per main frame.
 
 func _pose(role: String,axis: Vector3,target: float,delta: float) -> void:
 	if not roles.has(role):return
@@ -336,6 +334,10 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		entry.value=lerpf(float(entry.value),float(switches[role]),1-exp(-5*dt))
 		entry.node.transform=entry.base
 		entry.node.position.y-=float(entry.value)*float(data(entry.node,"cockpit_travel",.48))
+	if window_cabin_view!=cockpit_visible:
+		window_cabin_view=cockpit_visible
+		for entry in window_surfaces:
+			entry.material.set_shader_parameter("cabin_view",cockpit_visible)
 	_update_windows()
 	for role in ["wiper_left","wiper_right"]:
 		if not roles.has(role):continue
@@ -354,27 +356,31 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	_update_lights()
 	if not cockpit_visible or paused:
 		instrument_clock=.08 # Refresh immediately on the first visible frame.
+		auxiliary_clock=.04
 		for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		for entry in mirrors:entry.clock=0.0;entry.visible=false
 		return
 	instrument_clock+=dt
+	auxiliary_clock+=dt
 	if instrument_clock>=.08:
 		instrument_clock=0
 		dashboard.set_readings(vehicle,switches.lights,switches.hazards and fmod(elapsed,1.0)<.5)
 		dashboard_view.render_target_update_mode=SubViewport.UPDATE_ONCE
-		if is_instance_valid(auxiliary_view):
-			auxiliary_dashboard.set_readings(vehicle)
-			auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+		if is_instance_valid(auxiliary_view): auxiliary_dashboard.set_readings(vehicle)
+	elif auxiliary_clock>=.08 and is_instance_valid(auxiliary_view):
+		auxiliary_clock=0.0
+		auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	_update_mirrors(dt)
 
 func _mirror_projection(entry: Dictionary) -> bool:
 	var face: MeshInstance3D=roles[entry.role].face
 	if face==null or face.mesh==null:return false
 	var center: Vector3=face.global_transform*face.mesh.get_aabb().get_center()
-	var arrays: Array=face.mesh.surface_get_arrays(0)
-	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
-	if normals.is_empty():return false
-	var normal: Vector3=(face.global_basis.inverse().transposed()*normals[0]).normalized()
+	if not entry.has("normal"):
+		var normals: PackedVector3Array=face.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		if normals.is_empty():return false
+		entry.normal=normals[0]
+	var normal: Vector3=(face.global_basis.inverse().transposed()*entry.normal).normalized()
 	var up: Vector3=(face.global_basis*Vector3.UP).normalized()
 	up=(up-normal*up.dot(normal)).normalized()
 	var right: Vector3=up.cross(-normal).normalized()

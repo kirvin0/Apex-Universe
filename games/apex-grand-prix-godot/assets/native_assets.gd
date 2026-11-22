@@ -41,6 +41,8 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 		# prototype. Coalesce those into 512 m sectors to cut draw calls while
 		# keeping enough spatial bounds for useful frustum culling.
 		batches = coalesce_track_batches(batches, 512.0)
+	elif track_id == "sierra-alta":
+		batches = coalesce_track_batches(batches, 256.0)
 	for batch in batches:
 		if not meshes.has(batch.prototype):
 			push_error("Missing native track prototype: " + String(batch.prototype))

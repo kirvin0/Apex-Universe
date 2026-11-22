@@ -57,7 +57,7 @@ func run() -> void:
 	advance(rig,90,1.0/20.0)
 	counts=advance(rig,40,1.0/20.0)
 	print("MIRROR_REFRESH_COUNTS sustained_slow=",counts)
-	check(counts.all(func(count):return count>=22 and count<=25),"Sustained slow frames reduce each high-quality mirror to a bounded 12Hz target")
+	check(counts.all(func(count):return count>=12 and count<=14) and int(counts[0])+int(counts[1])+int(counts[2])<=40,"At 20 FPS three mirrors share a single reflection pass per frame")
 	var requests: int=rig.mirror_render_requests
 	rig.tick(sample,.1,true,true)
 	check(rig.mirror_render_requests==requests and rig.mirrors.all(func(entry):return entry.viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED),"Pause requests no mirror passes")
@@ -67,7 +67,7 @@ func run() -> void:
 	advance(rig,12,1.0/60.0)
 	check(rig.mirror_render_requests==requests,"Offscreen mirrors request no passes")
 	camera.look_at(Vector3(0,1,0));rig.tick(sample,1.0/60.0,true)
-	check(rig.mirror_render_requests>requests and rig.mirror_render_requests-requests<=2,"Returning to a mirror refreshes it promptly within the frame budget")
+	check(rig.mirror_render_requests>requests and rig.mirror_render_requests-requests==1,"Returning to a mirror refreshes it promptly within the frame budget")
 	rig.shutdown()
 	for frame in 2:await process_frame
 	check(rig.viewports.is_empty() and rig.get_child_count()==0,"Mirror quality and refresh state retain no resources after teardown")
