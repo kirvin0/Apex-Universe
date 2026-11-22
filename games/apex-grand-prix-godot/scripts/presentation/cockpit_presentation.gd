@@ -74,7 +74,10 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	dashboard_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(dashboard_view)
 	viewports.append(dashboard_view)
-	dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new() if spec.get("id")=="tempest" else Dashboard.new()
+	match spec.get("id"):
+		"tempest": dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new()
+		"pinnacle": dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
+		_: dashboard=Dashboard.new()
 	dashboard.configure(spec,wide_instruments)
 	dashboard_view.add_child(dashboard)
 	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false,wide_instruments or bool(data(roles.cluster_screen.node,"flip_vertical",false)))

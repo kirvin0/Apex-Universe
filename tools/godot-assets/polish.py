@@ -103,10 +103,14 @@ for material in bpy.data.materials:
         material['native_role'] = 'exterior_paint'
 
 destination = Path(args.destination).resolve()
-if destination.name in {'veloce.glb', 'tempest.glb'} and not loaded_master:
+if destination.name in {'veloce.glb', 'tempest.glb', 'pinnacle.glb'} and not loaded_master:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from veloce_materials import finish_veloce
-    finish_veloce()
+    if destination.stem == "pinnacle":
+        from pinnacle_finish import finish_pinnacle
+        finish_pinnacle()
+    else:
+        from veloce_materials import finish_veloce
+        finish_veloce()
     if args.master:
         args.master.parent.mkdir(parents=True, exist_ok=True)
         bpy.ops.file.pack_all()

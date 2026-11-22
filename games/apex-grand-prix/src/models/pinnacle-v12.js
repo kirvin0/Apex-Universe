@@ -1,9 +1,12 @@
+import { buildPinnacleCabinTrim } from './pinnacle-cabin.js';
+import { aimMirror } from './mirror-aim.js';
+import { buildInteriorMirror } from './interior-mirror.js';
 import * as THREE from '../../vendor/three.module.js';
 import { wheelAssembly, updateCockpitDisplay, mergeMeshes, getArtMobile } from '../carart.js';
 import { getCockpitLayout } from '../cockpit-layout.js';
 import { facets, region, drawTexture, material, box, link, chamfered } from './mesh-parts.js';
 import { buildSideMirror } from './side-mirror.js';
-import { buildSteeringWheel } from './steering-wheel.js';
+import { pinnacleWheel } from './pinnacle-steering.js';
 
 const AXLE=1.31, END=2.36, ARCH=.423, SILL=.123;
 const {lerp}=THREE.MathUtils;
@@ -82,6 +85,24 @@ function wheelPods(shell,m,spec,reduced,number) {
       const p=mirror(q,side);
       body.polygon(graphic,p,p.map(([,y,z])=>[(END-z)/(2*END),y]));
     };
+    // Share vertices across each painted fender, preserving the hard carbon shoulder.
+    const vertices=[],indices=[],segments=10;
+    for(const [row,z] of sorted.entries()){
+      const profileRow=profile(z),outer=profileRow[2],crest=profileRow[3],inner=profileRow[4];
+      for(let j=0;j<=segments;j++){
+        const t=j/segments,k=t*(1-t);
+        const x=lerp(inner[0],outer[0],t);
+        const y=lerp(inner[1],outer[1],t)+4*k*(crest[1]-(inner[1]+outer[1])*.5);
+        vertices.push(side*x,y,z);
+        if(row && j){
+          const b=row*(segments+1)+j,a=b-segments-1;
+          indices.push(...(side===1?[a-1,b-1,b,a-1,b,a]:[a-1,b,b-1,a-1,a,b]));
+        }
+      }
+    }
+    const skin=new THREE.BufferGeometry();
+    skin.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));skin.setIndex(indices);skin.computeVertexNormals();
+    const fender=new THREE.Mesh(skin,m.paint);fender.name='continuous-sculpted-wheel-pod';fender.castShadow=true;shell.add(fender);
     for(let i=1;i<sorted.length;i++){
       const a=profile(sorted[i-1]),b=profile(sorted[i]),z=(sorted[i-1]+sorted[i])/2;
       const cut=z>cutStart&&z<cutEnd;
@@ -104,11 +125,21 @@ function wheelPods(shell,m,spec,reduced,number) {
       }else if(z>cutEnd&&z<.82)print([a[0],b[0],b[1],a[1]]);
       else face(m.carbon,[a[0],b[0],b[1],a[1]]);
       face(z>-.92&&z<.84?m.paint:m.carbon,[a[1],b[1],b[2],a[2]]);
-      face(m.paint,[a[2],b[2],b[3],a[3]]);
-      face(m.paint,[a[3],b[3],b[4],a[4]]);
+
       const inner=([,y,z])=>Math.abs(Math.abs(z)-AXLE)<ARCH+1e-8?[.704,y-.057,z]:[.628,y-.017,z];
       face(m.tub,[a[0],inner(a[0]),inner(b[0]),b[0]]);
       if(Math.abs(Math.abs(z)-AXLE)<ARCH)face(m.void,[inner(a[0]),[.704,SILL,a[0][2]],[.704,SILL,b[0][2]],inner(b[0])]);
+    }
+    for(let i=0;i<6;i++){
+      const z=1.12+i*.078;
+      const edge=(z,t)=>{
+        const row=profile(z),a=row[4],b=row[2],c=row[3];
+        return [side*lerp(a[0],b[0],t),lerp(a[1],b[1],t)+4*t*(1-t)*(c[1]-(a[1]+b[1])*.5)+.004,z];
+      };
+      const vent=facets(shell,'wheel-arch-pressure-extractor');
+      vent.polygon(m.void,[edge(z,.56),edge(z,.81),edge(z+.064,.81),edge(z+.064,.56)]);
+      vent.finish();
+      link(shell,'extractor-blade',edge(z+.055,.57),edge(z+.055,.80),.009,m.graphite,.013);
     }
     const s=points=>mirror(points,side);
     bottom.polygon(m.graphite,s([[.646,.121,1.01],[.877,.111,.829],[.919,.101,-1.01],[.724,.131,-.96]]));
@@ -162,9 +193,19 @@ function nose(shell,m) {
     q(nose,m.carbon,[[.385,.303,2.241],[.793,.382,2.234],[.838,.416,2.155],[.412,.340,2.204]]);
     q(nose,m.graphite,[[.417,.314,2.245],[.789,.391,2.235],[.813,.407,2.191],[.433,.335,2.220]]);
     q(nose,m.head,[[.433,.321,2.246],[.786,.394,2.237],[.799,.404,2.212],[.443,.333,2.225]]);
-    q(ducts,m.paint,[[.730,.359,2.218],[.767,.369,2.229],[.849,.113,2.247],[.813,.111,2.251]]);
+    q(ducts,m.head,[[.730,.359,2.218],[.767,.369,2.229],[.849,.113,2.247],[.813,.111,2.251]]);
     q(ducts,m.carbon,[[.848,.110,2.246],[.924,.112,2.035],[.926,.295,2.063],[.864,.248,2.216]]);
     q(ducts,m.graphite,[[.453,.101,2.307],[.475,.111,2.307],[.388,.276,2.221],[.365,.273,2.223]]);
+  }
+  // Two interleaved diagonals behind the splitter, clipped to each duct.
+  for(const [cx,width,z,y0,y1] of [[0,.57,2.110,.132,.274],[-.598,.25,2.000,.145,.260],[.598,.25,2.000,.145,.260]]){
+    const height=y1-y0;
+    for(const direction of [-1,1])for(let offset=-height;offset<width+height;offset+=.024){
+      const start=Math.max(0,direction===1?-offset:offset-width);
+      const end=Math.min(height,direction===1?width-offset:offset);
+      if(end-start<.004)continue;
+      link(shell,'radiator-expanded-mesh',[cx-width/2+offset+direction*start,y0+start,z],[cx-width/2+offset+direction*end,y0+end,z],.0032,m.graphite,.0032);
+    }
   }
   nose.finish();ducts.finish();
 }
@@ -318,6 +359,7 @@ function canopy(shell,m) {
       const q=[a[j-1],a[j],b[j],b[j-1]];
       const crown=j>1&&j<6;
       if(crown&&i>=4&&i<=5){
+        if(j===3||j===4)continue;
         roofMesh.polygon(m.carbon,q);
         roofMesh.polygon(m.fabric,q.map(([x,y,z])=>[x,y-.021,z]).reverse());
       }else if(crown&&i>5)roofMesh.polygon(m.carbon,q);
@@ -340,6 +382,10 @@ function canopy(shell,m) {
         [side*b[0],b[1],b[2]],.020,m.carbon,.026);
     }
     link(shell,'pinnacle-rear-canopy-spar',[side*.555,.668,-.756],[side*.455,.933,-.615],.025,m.carbon,.039);
+  }
+  for(const station of [3,5]){
+    const row=ring(sections[station]);
+    for(let i=2;i<=5;i++)link(roof,'targa-crossmember',row[i-1],row[i],.024,m.carbon,.032);
   }
   g.finish();clear.finish();roofMesh.finish();
   return {roof,glass};
@@ -400,7 +446,7 @@ function cockpit(shell,m,layout,reduced) {
     return {...data,label:'PINNACLE / V12',accent:'#5be6ce',lastUpdate:-Infinity};
   };
   const display=panel('cockpit-instrument-display',.250,.068,cluster.position);
-  const data=panel('pinnacle-aero-display',.222,.061,[-.068,.730,.286]);
+  const data=panel('pinnacle-aero-display',.222,.061,[-.299,.659,.322]);
   chamfered(cabin,'floating-screen-bezel',.254,.101,.090,.013,[-.068,.731,.335],m.tub);
   display.updateExtra=car=>{
     const wing=Math.round((car.wingAngle??10)*2)/2,throttle=Math.round((car.throttle??0)*20)*5;
@@ -417,31 +463,24 @@ function cockpit(shell,m,layout,reduced) {
   updateCockpitDisplay(display,{speed:0,gear:1,revFrac:0});
   const console=chamfered(cabin,'low-central-carbon-spine',.193,.157,.974,.026,[0,.345,-.165],m.carbon);
   console.rotation.x=-.23;
-  chamfered(cabin,'titanium-selector-plate',.118,.026,.210,.012,[0,.461,.088],m.titanium);
-  chamfered(cabin,'short-sequential-selector',.061,.054,.087,.013,[0,.493,.119],m.tub);
-  chamfered(cabin,'red-ignition-cover',.044,.018,.052,.006,[0,.438,-.067],m.red);
-  for(const x of [-.121,-.027]){
-    const dial=new THREE.Mesh(new THREE.CylinderGeometry(.017,.017,.015,reduced?8:12),m.titanium);
-    dial.rotation.x=Math.PI/2;dial.position.set(x,.658,.294);cabin.add(dial);
-  }
-  for(const [i,x] of [.229,.327,.404].entries()){
-    link(cabin,'pedal-mount',[x,.383,.573],[x,.256,.489],.014,m.carbon);
-    chamfered(cabin,'milled-pedal',i===2?.037:.051,.056,.015,.006,[x,.266,.480],m.titanium);
-  }
-  const wheel=buildSteeringWheel(layout.wheel,{reduced});
-  box(wheel,'pinnacle-rim-centre-mark',[.016,.010,.018],[0,layout.wheel.width/2-.007,-.011],m.accent);
+  const fittings=buildPinnacleCabinTrim(cabin,m);
+  const wheel=pinnacleWheel(layout.wheel,m,reduced);
   cabin.add(wheel);cabin.userData.steering=wheel;cabin.userData.eye={...layout.eye};
   const [x,y,z]=layout.wheel.position;
   link(cabin,'pinnacle-steering-column',[x,y,z+.025],[x,y-.057,.493],.039,m.carbon);
+  const rearMirror=buildInteriorMirror({position:[0,.977,-.120],mount:[0,1.033,-.174],width:.156,height:.044,glassWidth:.146,glassHeight:.036});
+  aimMirror(rearMirror.group,rearMirror.surface,'mirror_center',layout,0);
+  rearMirror.group.userData.mirror_size=[.146,.036];cabin.add(rearMirror.group);
   const screens=['cockpit-instrument-display','pinnacle-aero-display'].map(name=>cabin.getObjectByName(name));
-  mergeMeshes(cabin,{recursive:true,exclude:[...seats,wheel,lod,...screens]});
+  mergeMeshes(cabin,{recursive:true,exclude:[...seats,wheel,lod,rearMirror.group,fittings,...screens]});
   mergeMeshes(trim,{recursive:true});
   const driver=region(cabin,'pinnacle-driver');
+  driver.userData.native_role='driver_figure';
   const helmet=new THREE.Mesh(new THREE.IcosahedronGeometry(.083,reduced?0:1),m.fabric);
   helmet.position.set(.282,.899,-.551);driver.add(helmet);
   chamfered(driver,'driver-suit',.261,.245,.167,.032,[.282,.683,-.516],m.carbon);
   cabin.userData.driver=driver;cabin.userData.driverBody=driver;
-  return {cabin,lod};
+  return {cabin,lod,rearMirror};
 }
 
 function turbineRim(r,width,_style,_spokes,color,side,detail){
@@ -458,11 +497,11 @@ function turbineRim(r,width,_style,_spokes,color,side,detail){
   ring.rotateZ(-Math.PI/2);
   if(side<0)ring.rotateY(Math.PI);
   const rim=new THREE.Mesh(ring,silver);root.add(rim);
-  const blades=facets(root,'pinnacle-five-forged-spokes');
+  const blades=facets(root,'pinnacle-seven-forged-spokes');
   const polar=(rho,angle,depth)=>[side*width*depth,r*rho*Math.cos(angle),r*rho*Math.sin(angle)];
-  for(let i=0;i<5;i++){
-    const a=i*2*Math.PI/5;
-    const front=[polar(.193,a-.36,.403),polar(.88,a-.236,.415),polar(.942,a+.143,.412),
+  for(let i=0;i<7;i++){
+    const a=i*2*Math.PI/7;
+    const front=[polar(.193,a-.36,.403),polar(.88,a-.100,.415),polar(.942,a+.096,.412),
       polar(.79,a+.237,.392),polar(.20,a+.35,.392)];
     const back=front.map(([x,y,z])=>[x-side*.025,y,z]);
     blades.polygon(silver,front);
@@ -481,19 +520,20 @@ function turbineRim(r,width,_style,_spokes,color,side,detail){
   return root;
 }
 
-export function buildPinnacleV12(spec,common,{detail,number=1,showroom=false}={}){
+export function buildPinnacleV12(spec,common,{detail,number=1,showroom=false,authoring=false}={}){
   const reduced=detail==='reduced'||getArtMobile();
   const layout=getCockpitLayout(spec);
   const root=new THREE.Group(),shell=region(root,'pinnacle-independent-carbon-monocoque');
+  if(authoring)root.userData.preserveEditableParts=true;
   const mats={
     paint:material(spec.color,'teal-gloss',.36,.17),
     accent:material(0x14b8a6,'teal-interior',.58),
-    carbon:material(0x111827,'satin-carbon',.57,.13),
+    carbon:material(0x18191b,'satin-carbon',.57,.13),
     tub:material(0x0f172a,'carbon-monocoque',.48,.13),
     graphite:material(0x5c6574,'graphite-edge',.54,.19),
     void:material(0x0b0e15,'duct-shadow',.89),
     titanium:material(0x9ca3af,'brushed-titanium',.34,.49),
-    fabric:material(0x363f4a,'cockpit-technical-fabric',.88),
+    fabric:material(0x29282a,'cockpit-technical-fabric',.88),
     red:common.redlight,tail:common.tailEmitter,reverse:common.reverseLens,head:common.headlightEmitter,
     glass:new THREE.MeshStandardMaterial({name:'pinnacle-smoked-glass',color:0x30435c,opacity:.58,roughness:.21,
       transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}),
@@ -508,12 +548,13 @@ export function buildPinnacleV12(spec,common,{detail,number=1,showroom=false}={}
   engineDeck(shell,mats,reduced);
   const {roof,glass}=canopy(shell,mats);
   const activeWing=rearAndWing(shell,mats,spec,reduced);
-  const {cabin,lod}=cockpit(shell,mats,layout,reduced);
-  const housings=[],mirrors=[];
+  const {cabin,lod,rearMirror}=cockpit(shell,mats,layout,reduced);
+  const housings=[],mirrors=[{mesh:rearMirror.surface,region:"centre"}];
   for(const side of [-1,1]){
     const key=side===1?'left':'right',pos=layout.mirrors[key];
     link(shell,'pinnacle-slim-mirror-stalk',[side*.671,.633,.438],[pos[0]-side*.046,pos[1]-.022,pos[2]+.045],.023,mats.carbon,.039);
     const {group,surface}=buildSideMirror({side,position:pos,material:mats.carbon,frameMaterial:mats.tub,yaw:.26});
+    aimMirror(group,surface,"mirror_"+key,layout,side);
     shell.add(group);housings.push(group);mirrors.push({mesh:surface,region:key});
   }
   mergeMeshes(shell,{recursive:true,exclude:[cabin,roof,glass,activeWing,...housings]});
@@ -522,7 +563,7 @@ export function buildPinnacleV12(spec,common,{detail,number=1,showroom=false}={}
     const pivot=region(root,'pinnacle-wheel-upright');
     const x=side*(front?spec.body.track:1.67)*.5,z=spec.phys.wb*(front?.5:-.5);
     const assembly=wheelAssembly({r:spec.body.wheelR,width:front?.245:.282,dir:side,rimRatio:.805,
-      hubColor:0x14b8a6,caliper:0xbac8cf,discColor:0x565155,buildRim:turbineRim,
+      hubColor:0x14b8a6,caliper:0x11bab9,discColor:0x565155,buildRim:turbineRim,
       detail:reduced?'reduced':'full',surfaceDetail:showroom&&!reduced});
     pivot.position.set(x,spec.body.wheelR,z);pivot.add(assembly);
     pivot.userData={front,hx:x,hz:z,spin:assembly.userData.spin,discMat:assembly.userData.discMat};

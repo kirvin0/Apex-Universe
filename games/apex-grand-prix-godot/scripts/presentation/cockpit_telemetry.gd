@@ -31,7 +31,9 @@ static func source_face(model: Node3D,id: String) -> MeshInstance3D:
 		var bounds:=AABB(relative*points[0],Vector3.ZERO)
 		for point in points:bounds=bounds.expand(relative*point)
 		var expected: Array=LEGACY[id]
-		if bounds.get_center().distance_to(expected[0])>.001 or Vector2(bounds.size.x,bounds.size.y).distance_to(expected[1])>.001 or bounds.size.z>.001:continue
+		var center_matches := bounds.get_center().distance_to(expected[0])<=.001
+		if id=="pinnacle":center_matches=center_matches or bounds.get_center().distance_to(Vector3(-.299,.659,.322))<=.001
+		if not center_matches or Vector2(bounds.size.x,bounds.size.y).distance_to(expected[1])>.001 or bounds.size.z>.001:continue
 		var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 		if uv.size()!=4 or not uv.has(Vector2.ZERO)or not uv.has(Vector2.ONE):continue
 		candidates.append(mesh)

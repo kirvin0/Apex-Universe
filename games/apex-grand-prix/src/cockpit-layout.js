@@ -53,7 +53,7 @@ COCKPIT_LAYOUTS.pinnacle={
   eye:{x:.282,y:.923,z:-.335},eyeRelief:.073,lookPitch:-.035,
   hood:{x:0,y:.812,z:1.135},chaseOffset:.37,keepRoof:true,
   wheel:{position:[.282,.620,.091],rake:.31,width:.320,rimThickness:.016},
-  cluster:{position:[.282,.808,.278],binnacle:[.282,.804,.351]},
+  cluster:{position:[.282,.750,.221],binnacle:[.282,.749,.295]},
   mirrors:{left:[.852,.797,.452],right:[-.852,.797,.452]},
   rear:{...rearDefaults,position:[0,1.04,-2.38]}
 };

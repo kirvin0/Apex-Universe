@@ -42,7 +42,7 @@ function record(type, entry) {
   return fs.writeFile(manifestFile, JSON.stringify(manifest, null, 2) + '\n');
 }
 if (kind === 'all' || kind === 'cars') for (const spec of CAR_SPECS.filter(s => selected === 'all' || selected === s.id)) {
-  const root = buildCarModel(spec, 1, { detail: 'full', authoring: ['veloce', 'tempest'].includes(spec.id) });
+  const root = buildCarModel(spec, 1, { detail: 'full', authoring: ['veloce', 'tempest', 'pinnacle'].includes(spec.id) });
   nameCarNodes(root);
   expandInstances(root);
   await record('cars', await save(root, `cars/${spec.id}.glb`, { id: spec.id, name: spec.name, eye: root.userData.eye, cockpit_layout: root.userData.cockpitLayout }));

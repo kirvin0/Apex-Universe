@@ -41,6 +41,15 @@ func run() -> void:
 		vehicle.throttle=.65;vehicle.brake=.2;vehicle.progress=1234.0;vehicle.wing_angle=17.0;vehicle.setup.values.frontSplit=35.0
 		if not vehicle.electric.is_empty():vehicle.electric.soc=.68;vehicle.electric.packC=46.0
 		rig.tick(vehicle,.1,true)
+		if spec.id == "pinnacle":
+			check(rig.dashboard.get_script()==preload("res://scripts/presentation/pinnacle_dashboard.gd"), "V12 analogue cluster is active")
+			check(rig.mirrors.size()==3, "V12 mirror surfaces remain independent")
+			for mirror in rig.mirrors:
+				check(rig._mirror_projection(mirror), "V12 mirror faces the driver: "+mirror.role)
+			for role in ["pedal_throttle","pedal_brake","shifter"]:
+				check(rig.roles.has(role) and not rig.roles[role].node.transform.is_equal_approx(rig.roles[role].base), "V12 actuator follows input: "+role)
+			for role in ["fan_dial","temperature_dial","distribution_dial","hazard_switch"]:
+				check(rig.activate(role), "V12 console control responds: "+role)
 		if spec.id == "tempest":
 			check(rig.dashboard.compact and rig.mirrors.size()==3, "Tempest instruments and mirrors bind")
 			for mirror in rig.mirrors:
