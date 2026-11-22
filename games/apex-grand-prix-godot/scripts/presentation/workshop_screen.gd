@@ -399,10 +399,10 @@ func _focus_axle(front: bool) -> void:
 	world.camera_target = Vector3(0,0.48,axle_z)
 	world.distance = 5.15
 	world.height = 1.75
-	world.orbit = PI if front else 0.0
+	world.orbit = 0.41 + (PI if front else 0.0)
 	world.orbit_offset = Vector2.ZERO
 	world._camera_pose()
-	_center_model_on_screen(world.to_global(world.camera_target),MODEL_CENTER-Vector2(0,22))
+	_center_model_on_screen(world.to_global(world.camera_target),MODEL_CENTER-Vector2(0,60))
 
 func _refit_model() -> void:
 	if not is_instance_valid(camera_menu) or not is_instance_valid(app.world.current_model):
