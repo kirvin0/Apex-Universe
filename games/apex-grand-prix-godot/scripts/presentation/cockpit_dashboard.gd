@@ -4,10 +4,12 @@ const UI=preload("res://scripts/presentation/ui.gd")
 var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":25.0,"oil":25.0,"lights":false,"hazard":false}
 var car_title:="APEX"
 var compact:=false
+var nord_cluster := false
 
 func configure(spec: Dictionary,wide: bool=false) -> void:
 	car_title=str(spec.get("name","APEX")).to_upper()
 	compact=wide
+	nord_cluster = spec.get("id", "") == "nord"
 
 static func number(vehicle,key: String,fallback: float=0.0) -> float:
 	var value=vehicle.get(key)
@@ -45,7 +47,10 @@ func text(value: String,position: Vector2,size: int,color: Color,centered: bool=
 
 func _draw() -> void:
 	if compact:
-		_draw_compact()
+		if nord_cluster:
+			_draw_nord()
+		else:
+			_draw_compact()
 		return
 	draw_rect(Rect2(0,0,512,256),Color("080b0e"))
 	var center:=Vector2(256,136)
@@ -98,3 +103,30 @@ func _draw_compact() -> void:
 		for sensor in [[64,"ОХЛАЖДЕНИЕ",readings.coolant,118.0],[89,"МАСЛО",readings.oil,142.0]]:
 			text("%s  %.0f°C"%[sensor[1],sensor[2]],Vector2(240,sensor[0]),13,Color("e7614e")if sensor[2]>=sensor[3] else Color("c9d2d8"),false)
 		if readings.lights:text("СВЕТ",Vector2(240,113),11,Color("9fcaad"),false)
+
+func _draw_nord() -> void:
+	var ink := Color("ecf3ef")
+	var lime := Color("cee93e")
+	var muted := Color("94a6a2")
+	draw_rect(Rect2(0,0,512,128), Color("10191a"))
+	var scale_max: float = readings.get("scale_max",8000.0)
+	for i in 32:
+		var t := float(i)/31.0
+		var y := 42.0 - 26.0 * sin(t*PI*.5)
+		var lit: bool = (i+.5)*scale_max/32.0 <= readings.rpm
+		var col := Color("35433d")
+		if lit:
+			col = Color("f86846") if t*scale_max >= readings.redline-.04*scale_max else lime
+		draw_rect(Rect2(164+i*10,y,8,11),col)
+	text("%d"%readings.speed,Vector2(282,103),61,ink)
+	text("км/ч",Vector2(349,98),16,muted)
+	draw_rect(Rect2(424,55,58,50),lime,false,2)
+	text(readings.gear,Vector2(453,94),35,ink)
+	for row in [[36,"ОЖ",readings.coolant,118.0],[74,"МАСЛО",readings.oil,142.0]]:
+		text(row[1],Vector2(12,row[0]),14,muted,false)
+		text("%.0f °C"%row[2],Vector2(78,row[0]),17,Color("ff805a") if row[2]>=row[3] else ink,false)
+	draw_line(Vector2(12,91),Vector2(146,91),Color("41504e"),1)
+	text("NORD  /  RS",Vector2(12,117),14,lime,false)
+	text("%d об/мин"%readings.rpm,Vector2(329,124),13,muted)
+	if readings.hazard: text("△",Vector2(489,122),16,Color("ff805a"))
+	if readings.lights: text("СВЕТ",Vector2(193,123),11,ink)

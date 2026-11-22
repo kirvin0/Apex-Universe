@@ -711,7 +711,7 @@
         }
       },
       "path": "res://assets/cars/nord.glb",
-      "bytes": 2851864,
+      "bytes": 6341012,
       "meshes": 252,
       "instances": 252,
       "triangles": 53234,
@@ -731,6 +731,21 @@
         ]
       },
       "geometry_sha256": "6821f34b04d05b62886261e6506207fb9600ff10ad22026be14dddd10a68e205",
+      "exported_meshes": 426,
+      "exported_triangles": 101277,
+      "exported_textures": 10,
+      "file_sha256": "7a6662cc34d5d9bb488f8104e537c66010ea16c84f5a028896506d6dfac521a1",
+      "race_path": "res://assets/cars/nord-race.glb",
+      "race_meshes": 58,
+      "race_surfaces": 58,
+      "race_bytes": 3049004,
+      "player_path": "res://assets/cars/nord-player.glb",
+      "player_meshes": 108,
+      "player_surfaces": 111,
+      "player_bytes": 6234808,
+      "exported_unique_meshes": 374,
+      "art_revision": 2,
+      "art_source_sha256": "5d29996a4ab055ac47fb0c85044bd011bd787fb192d956d31c99231c8d550189",
       "refinement": {
         "file": "nord.glb",
         "bevelled_components": 114,
@@ -854,23 +869,10 @@
         "bevel_segments": 2,
         "threads": 2,
         "player_file": "nord-player.glb",
-        "player_batches": 66,
+        "player_batches": 100,
         "race_file": "nord-race.glb",
-        "race_batches": 66
-      },
-      "exported_meshes": 252,
-      "exported_triangles": 73826,
-      "exported_textures": 7,
-      "file_sha256": "df3a515d542c0f1f8c365a275b2c4c2888f493520b2dfe895d8ec74d92b7e1fc",
-      "race_path": "res://assets/cars/nord-race.glb",
-      "race_meshes": 51,
-      "race_surfaces": 51,
-      "race_bytes": 2464500,
-      "player_path": "res://assets/cars/nord-player.glb",
-      "player_meshes": 66,
-      "player_surfaces": 66,
-      "player_bytes": 2904120,
-      "exported_unique_meshes": 200
+        "race_batches": 100
+      }
     },
     {
       "id": "tempest",

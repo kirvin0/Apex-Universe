@@ -41,6 +41,7 @@ static func data(node: Node,key: String,fallback=null):
 	return extras.get(key,fallback) if extras is Dictionary else fallback
 
 func _face(node: Node) -> MeshInstance3D:
+	if node is MeshInstance3D and bool(data(node,"native_display_surface",false)):return node
 	for child in node.find_children("*","MeshInstance3D",true,false):
 		if bool(data(child,"native_display_surface",false)):return child
 	return null

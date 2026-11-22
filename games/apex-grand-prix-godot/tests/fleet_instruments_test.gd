@@ -41,6 +41,31 @@ func run() -> void:
 		vehicle.throttle=.65;vehicle.brake=.2;vehicle.progress=1234.0;vehicle.wing_angle=17.0;vehicle.setup.values.frontSplit=35.0
 		if not vehicle.electric.is_empty():vehicle.electric.soc=.68;vehicle.electric.packC=46.0
 		rig.tick(vehicle,.1,true)
+		if spec.id == "nord":
+			check(rig.dashboard.nord_cluster and rig.dashboard.compact, "Nord uses its wide RS instrument face")
+			for role in ["pedal_throttle","pedal_brake","shifter"]:
+				check(rig.roles.has(role) and not rig.roles[role].node.transform.is_equal_approx(rig.roles[role].base), "Moving Nord control: "+role)
+			check(rig.activate("hazard_switch") and rig.activate("fan_dial"), "Nord switchgear responds to input")
+			check(rig.mirrors.size()==3, "Nord has three separately rendered mirrors")
+			for mirror in rig.mirrors:
+				check(rig._mirror_projection(mirror), "Nord mirror faces the driver's eye: "+mirror.role)
+			check(rig.activate("wipers_switch"), "Nord wiper switch starts both blades")
+			var tips := {}
+			for role in ["wiper_left","wiper_right"]:
+				check(rig.roles.has(role), "Nord wiper spindle binds: "+role)
+				if not rig.roles.has(role):continue
+				var spindle: Node3D=rig.roles[role].node
+				var farthest:=Vector3.ZERO
+				for child in spindle.find_children("*","MeshInstance3D",true,false):
+					for vertex in child.mesh.get_faces():
+						var point:=spindle.to_local(child.to_global(vertex))
+						if point.length_squared()>farthest.length_squared():farthest=point
+				check(farthest.length()>.4, "Nord blade reaches across screen: "+role)
+				tips[role]=[farthest,spindle.to_global(farthest)]
+			for frame in 6:rig.tick(vehicle,.1,true)
+			for role in tips:
+				var tip: Vector3=rig.roles[role].node.to_global(tips[role][0])
+				check(tip.y>tips[role][1].y+.15 and tip.z<tips[role][1].z-.10, "Nord blade sweeps up the glass: "+role)
 		if spec.id == "volt":
 			check(rig.dashboard.get_script()==preload("res://scripts/presentation/volt_dashboard.gd"), "Volt electric cluster binds")
 			check(rig.mirrors.size()==3, "Volt has three rear views")

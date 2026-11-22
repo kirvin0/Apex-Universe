@@ -29,7 +29,7 @@ for (const entry of entries) {
   if (!entry.refinement) await fs.copyFile(filename, original);
   const log = path.join(directory, 'work', `polish-${entry.id}-${entry.section || 'car'}.log`);
   const output = await fs.open(log, 'w');
-  const masterNames = { veloce: 'Veloce-GT', tempest: 'Tempest-X', pinnacle: 'Pinnacle-V12', volt: 'Volt-E-RS' };
+  const masterNames = { veloce: 'Veloce-GT', nord: 'Nord-RS', tempest: 'Tempest-X', pinnacle: 'Pinnacle-V12', volt: 'Volt-E-RS' };
   const master = kind === 'cars' && masterNames[entry.id]
     ? argument('master') || path.resolve(directory, '../../art/vehicles', entry.id, masterNames[entry.id] + '.blend')
     : undefined;
