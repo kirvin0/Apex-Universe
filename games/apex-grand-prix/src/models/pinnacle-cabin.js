@@ -52,7 +52,7 @@ export function buildPinnacleCabinTrim(cabin, m) {
   plate('recessed-switch-panel',.223,.110,.045,-.008,.577,.294,m.tub);
   for(let i=0;i<7;i++) {
     const x=(i-3)*.028-.008;
-    const role=['lights_switch',null,'hazard_switch','lamp_switch',null,null,null][i];
+    const role=['lights_switch','wipers_switch','hazard_switch','lamp_switch',null,null,null][i];
     const sw=role? actuator(role,[x,.607,.265],[.022,.033,.025]):region(trim,'auxiliary-toggle');
     sw.position.set(x,.607,.265);
     const ring=ball(sw,'toggle-collar',[0,0,0],.009,m.titanium);

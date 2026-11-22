@@ -387,6 +387,11 @@ function canopy(shell,m) {
     const row=ring(sections[station]);
     for(let i=2;i<=5;i++)link(roof,'targa-crossmember',row[i-1],row[i],.024,m.carbon,.032);
   }
+  const wiper=region(shell,'windscreen-wiper-pivot');
+  wiper.position.set(.187,.594,.715);
+  wiper.userData.native_cockpit_role='wiper_left';
+  link(wiper,'wiper-alloy-arm',[0,0,0],[-.142,.040,-.062],.008,m.tub);
+  link(wiper,'silicone-wiper-blade',[-.348,.043,-.081],[.074,.037,-.051],.010,m.void,.012);
   g.finish();clear.finish();roofMesh.finish();
   return {roof,glass};
 }
@@ -447,7 +452,6 @@ function cockpit(shell,m,layout,reduced) {
   };
   const display=panel('cockpit-instrument-display',.250,.068,cluster.position);
   const data=panel('pinnacle-aero-display',.222,.061,[-.299,.659,.322]);
-  chamfered(cabin,'floating-screen-bezel',.254,.101,.090,.013,[-.068,.731,.335],m.tub);
   display.updateExtra=car=>{
     const wing=Math.round((car.wingAngle??10)*2)/2,throttle=Math.round((car.throttle??0)*20)*5;
     if(wing===data.wing&&throttle===data.throttle)return;
