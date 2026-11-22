@@ -25,6 +25,9 @@ var hp_low := 0.0
 var boost := 0.0
 var smooth_level := 0.0
 var active := false
+var applied := {}
+var anchors: Array[Dictionary] = []
+var use_anchors := false
 var target_car: WeakRef
 var output := PackedVector2Array()
 
@@ -39,12 +42,23 @@ func configure(id_value: String) -> void:
 	var waves := Model.wave_bank(id_value)
 	exhaust_wave=waves[0]
 	intake_wave=waves[1]
-	var clip := Model.clip(str(data.recordings.get(id_value,{}).get("texture","")))
+	var record_bank: Dictionary=data.recordings.get(id_value,{})
+	anchors.clear()
+	for bank in ["coast","power"]:
+		var clips: Array = record_bank.get(bank,[])
+		for item in clips:
+			var source := Model.clip(item.file)
+			if source.is_empty(): continue
+			anchors.append({"bank":bank,"rpm":float(item.rpm),"gain":float(item.get("gain",1.0)),
+				"data":source.samples,"start":source.loop_start,"rate":source.sample_rate,
+				"cursor":float(source.loop_start),"level":0.0,"target":0.0,"step":1.0})
+	var clip := Model.clip(str(record_bank.get("texture","")))
 	recording=clip.get("samples",PackedFloat32Array())
 	recording_rate=float(clip.get("sample_rate",32000.0))
 	loop_start=int(clip.get("loop_start",0))
 	recording_cursor=loop_start+(recording.size()-loop_start)*0.23
 	boost=0.0
+	applied.clear()
 	exhaust_filtered=0.0
 	intake_filtered=0.0
 	recording_low=0.0
@@ -61,38 +75,74 @@ func set_vehicle(car,options: Dictionary,dt: float) -> void:
 	var spool: float=profile.spoolIn if target>boost else profile.spoolOut
 	boost=lerpf(boost,target,1.0-exp(-minf(0.12,maxf(0.0,dt))/maxf(0.01,spool)))
 	active=true
+	use_anchors=not anchors.is_empty() and options.get("recordings",true)
+	if use_anchors: _select_anchors(float(options.get("dop",1.0)))
 
 func quiet() -> void:
 	active=false
-	smooth_level=0.0
 	boost=0.0
 	target_car=null
 
-static func _sample(wave: PackedFloat32Array,cursor: float) -> float:
-	var i := int(cursor)
-	return lerpf(wave[i],wave[(i+1)%wave.size()],cursor-i)
+func _select_anchors(doppler: float) -> void:
+	var rpm: float=signal_state.rpm
+	var load: float=signal_state.load
+	for anchor in anchors:
+		anchor.target=0.0
+		anchor.step=clampf(rpm/anchor.rpm,.69,1.46)*doppler*anchor.rate/RATE
+	for bank in ["coast","power"]:
+		var lower: Dictionary={}
+		var upper: Dictionary={}
+		for anchor in anchors:
+			if anchor.bank!=bank: continue
+			if anchor.rpm<=rpm: lower=anchor
+			if anchor.rpm>=rpm and upper.is_empty(): upper=anchor
+		if lower.is_empty() and upper.is_empty(): continue
+		if lower.is_empty(): lower=upper
+		if upper.is_empty(): upper=lower
+		var power_mix := sqrt(load if bank=="power" else 1.0-load)
+		var blend := 0.0 if lower.rpm==upper.rpm else clampf((rpm-lower.rpm)/(upper.rpm-lower.rpm),0,1)
+		lower.target=power_mix*sqrt(1.0-blend)*lower.gain
+		if blend>0.0: upper.target=power_mix*sqrt(blend)*upper.gain
+
+func _recorded_combustion() -> float:
+	var output_sample := 0.0
+	for anchor in anchors:
+		var target: float=anchor.target if use_anchors and active else 0.0
+		anchor.level=lerpf(anchor.level,target,.0022)
+		if anchor.level<.0001: continue
+		var samples: PackedFloat32Array=anchor.data
+		var at: float=anchor.cursor
+		var i := int(at)
+		var next: int=i+1 if i+1<samples.size() else anchor.start
+		output_sample+=lerpf(samples[i],samples[next],at-i)*anchor.level
+		anchor.cursor=at+anchor.step
+		if anchor.cursor>=samples.size(): anchor.cursor=anchor.start+fmod(anchor.cursor-anchor.start,samples.size()-anchor.start)
+	return output_sample
 
 func render_block() -> PackedVector2Array:
-	if not active or parameters.is_empty():
+	if (not active and smooth_level<.00003) or parameters.is_empty():
 		output.fill(Vector2.ZERO)
 		return output
-	var exhaust_step: float=parameters.exhaust_hz/RATE*exhaust_wave.size()
-	var intake_step: float=parameters.intake_hz/RATE*intake_wave.size()
-	var recording_step: float=parameters.texture_rate*recording_rate/RATE
-	var a_ex := 1.0-exp(-TAU*minf(9000.0,parameters.exhaust_lp)/RATE)
-	var a_in := 1.0-exp(-TAU*minf(9000.0,parameters.intake_lp)/RATE)
-	var a_sum := 1.0-exp(-TAU*minf(9000.0,parameters.lp)/RATE)
+	if applied.is_empty(): applied=parameters.duplicate()
+	for key in ["exhaust_hz","intake_hz","exhaust_lp","intake_lp","exhaust_gain","intake_gain","lp","pan","texture_gain","texture_rate"]:
+		applied[key]=lerpf(applied[key],parameters[key],.31)
+	var exhaust_step: float=applied.exhaust_hz/RATE*exhaust_wave.size()
+	var intake_step: float=applied.intake_hz/RATE*intake_wave.size()
+	var recording_step: float=applied.texture_rate*recording_rate/RATE
+	var a_ex := 1.0-exp(-TAU*minf(9000.0,applied.exhaust_lp)/RATE)
+	var a_in := 1.0-exp(-TAU*minf(9000.0,applied.intake_lp)/RATE)
+	var a_sum := 1.0-exp(-TAU*minf(9000.0,applied.lp)/RATE)
 	var a_hp := 1.0-exp(-TAU*42.0/RATE)
 	var texture_center: float=profile.bump*3.0+signal_state.rev*1250.0
 	var a_record_low := 1.0-exp(-TAU*minf(9000.0,texture_center*1.65)/RATE)
 	var a_record_high := 1.0-exp(-TAU*texture_center*0.48/RATE)
-	var pan := clampf(parameters.pan,-1.0,1.0)
+	var pan := clampf(applied.pan,-1.0,1.0)
 	var left := sqrt((1.0-pan)*0.5)
 	var right := sqrt((1.0+pan)*0.5)
-	var target_level: float=parameters.level
-	var exhaust_gain: float=parameters.exhaust_gain
-	var intake_gain: float=parameters.intake_gain
-	var texture_gain: float=parameters.texture_gain
+	var target_level: float=parameters.level if active else 0.0
+	var exhaust_gain: float=applied.exhaust_gain
+	var intake_gain: float=applied.intake_gain
+	var texture_gain: float=applied.texture_gain
 	var exhaust_size := exhaust_wave.size()
 	var intake_size := intake_wave.size()
 	var recording_size := recording.size()
@@ -125,13 +175,14 @@ func render_block() -> PackedVector2Array:
 		var texture := 0.0
 		if use_recording:
 			var ridx := int(cursor)
-			texture=lerpf(recording[ridx],recording[(ridx+1)%recording_size],cursor-ridx)
+			texture=lerpf(recording[ridx],recording[ridx+1 if ridx+1<recording_size else loop_start],cursor-ridx)
 			cursor+=recording_step
 			if cursor>=recording_size: cursor=loop_start+(cursor-recording_size)
 			record_low+=(texture-record_low)*a_record_low
 			record_high+=(texture-record_high)*a_record_high
 			texture=(record_low-record_high)*texture_gain
 		var raw := filtered_e*exhaust_gain+filtered_i*intake_gain+texture
+		if not anchors.is_empty(): raw+=_recorded_combustion()*.92
 		if turbo_level>0.000001:
 			raw+=sin(turbo_phase)*turbo_level
 			turbo_phase+=turbo_step

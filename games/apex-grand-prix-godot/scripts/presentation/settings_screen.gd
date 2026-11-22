@@ -145,6 +145,15 @@ static func _audio_output(app,column: VBoxContainer) -> void:
 	_select(app,column,"Устройство прослушивания","audio_output",[["headphones","Наушники"],["speakers","Колонки"],["mono","Моно"]])
 	_select(app,column,"Динамический диапазон","audio_range",[["full","Полный"],["night","Ночной"]])
 	_select(app,column,"Звуковой профиль","audio_preset",[["standard","Стандартный"],["competitive","Соревнование"],["cinema","Кино"]])
+	var preview := UI.button("Проверить звучание", _audio_bench.bind(app))
+	preview.name="OpenAudioBench"
+	column.add_child(preview)
+
+static func _audio_bench(app) -> void:
+	var bench = load("res://scripts/audio/audio_bench.gd").new()
+	app.add_child(bench)
+	bench.open(app.catalog.cars,app.settings)
+
 
 static func _field(parent: Node,title: String) -> BoxContainer:
 	var divider := ColorRect.new()

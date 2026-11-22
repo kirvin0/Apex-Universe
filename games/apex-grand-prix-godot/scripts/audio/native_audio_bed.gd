@@ -13,12 +13,17 @@ var scrub := PackedFloat32Array()
 var slide := PackedFloat32Array()
 var scrub_rate := 48000.0
 var slide_rate := 48000.0
-var tyre_phases := PackedFloat64Array([0,0])
-var tyre_rates := PackedFloat32Array([1,1])
-var tyre_gains := PackedFloat32Array([0,0])
+var tyre_phases := PackedFloat64Array([0,0,0,0])
+var tyre_rates := PackedFloat32Array([1,1,1,1])
+var tyre_gains := PackedFloat32Array([0,0,0,0])
+var tyre_pan := PackedFloat32Array([-.4,.4,-.4,.4])
+var tyre_smooth := PackedFloat64Array([0,0,0,0])
+var rolling_pan := 0.0
 var mono := false
 var coefficients := PackedFloat64Array([0,0,0,0,0,0])
-var tyre_smooth := PackedFloat64Array([0,0])
+var levels := PackedFloat32Array([0,0,0,0,0,0])
+var active_bands: Array[int] = []
+var active_wheels: Array[int] = []
 
 func _init(bed_kind: String = "road",shared_noise: PackedFloat32Array = PackedFloat32Array()) -> void:
 	kind=bed_kind
@@ -26,33 +31,48 @@ func _init(bed_kind: String = "road",shared_noise: PackedFloat32Array = PackedFl
 	output.resize(256)
 
 func render_block() -> PackedVector2Array:
-	for c in range(6): coefficients[c]=1.0-exp(-TAU*minf(9000.0,frequencies[c])/RATE)
-	for i in range(256):
-		var value := 0.0
-		for c in range(6):
-			if gains[c]<=0.00001: continue
+	active_bands.clear()
+	for band in range(6):
+		if gains[band] + levels[band] <= .00003: continue
+		active_bands.append(band)
+		coefficients[band]=1.0-exp(-TAU*minf(9000.0,frequencies[band])/RATE)
+	active_wheels.clear()
+	if kind=="road" and not scrub.is_empty() and not slide.is_empty():
+		for wheel in range(4):
+			if tyre_gains[wheel]+tyre_smooth[wheel]>.00003: active_wheels.append(wheel)
+	if active_bands.is_empty() and active_wheels.is_empty():
+		output.fill(Vector2.ZERO)
+		return output
+	for frame in range(256):
+		var left := 0.0
+		var right := 0.0
+		for band in active_bands:
 			var sample := 0.0
-			if kind=="gearbox":
-				sample=sin(phases[c])
-				phases[c]=fmod(phases[c]+TAU*frequencies[c]/RATE,TAU)
+			if kind=="gearbox" and band==0:
+				sample=sin(phases[band])
+				phases[band]=fmod(phases[band]+TAU*frequencies[band]/RATE,TAU)
 			else:
-				sample=noise[int(phases[c])%noise.size()]
-				phases[c]=fmod(phases[c]+1.0,noise.size())
-			filtered[c]+=(sample-filtered[c])*coefficients[c]
-			value+=filtered[c]*gains[c]
-		var front := 0.0
-		var rear := 0.0
-		for axle in range(2): tyre_smooth[axle]+=(tyre_gains[axle]-tyre_smooth[axle])*(0.001295 if tyre_gains[axle]>tyre_smooth[axle] else 0.000432)
-		if tyre_smooth[0]>0.00001 and not scrub.is_empty():
-			front=scrub[int(tyre_phases[0])]*tyre_smooth[0]
-			tyre_phases[0]+=tyre_rates[0]*scrub_rate/RATE
-			if tyre_phases[0]>=scrub.size(): tyre_phases[0]=int(scrub_rate*0.075)+fmod(tyre_phases[0]-int(scrub_rate*0.075),scrub.size()-int(scrub_rate*0.075))
-		if tyre_smooth[1]>0.00001 and not slide.is_empty():
-			rear=slide[int(tyre_phases[1])]*tyre_smooth[1]
-			tyre_phases[1]+=tyre_rates[1]*slide_rate/RATE
-			if tyre_phases[1]>=slide.size(): tyre_phases[1]=int(slide_rate*0.075)+fmod(tyre_phases[1]-int(slide_rate*0.075),slide.size()-int(slide_rate*0.075))
-		var left := clampf(value+front*0.75+rear*0.66,-0.95,0.95)
-		var right := clampf(value+front*0.66+rear*0.75,-0.95,0.95)
-		if mono: left=(left+right)*0.5; right=left
-		output[i]=Vector2(left,right)
+				var offset := int(phases[band])
+				sample=noise[offset]
+				phases[band]=(offset+1)%noise.size()
+			filtered[band]+=(sample-filtered[band])*coefficients[band]
+			levels[band]+=(gains[band]-levels[band])*.002
+			var pan := rolling_pan if kind=="road" and band in [1,2,4] and not mono else 0.0
+			left+=filtered[band]*levels[band]*(1.0-pan)
+			right+=filtered[band]*levels[band]*(1.0+pan)
+		for wheel in active_wheels:
+			var clip := scrub if wheel<2 else slide
+			var rate := scrub_rate if wheel<2 else slide_rate
+			var cursor := tyre_phases[wheel]
+			var index := int(cursor)
+			var start := int(rate*.075)
+			var next := index+1 if index+1<clip.size() else start
+			var sample := lerpf(clip[index],clip[next],cursor-index)*tyre_smooth[wheel]
+			tyre_smooth[wheel]+=(tyre_gains[wheel]-tyre_smooth[wheel])*(.0018 if tyre_gains[wheel]>tyre_smooth[wheel] else .00055)
+			cursor+=tyre_rates[wheel]*rate/RATE
+			tyre_phases[wheel]=cursor if cursor<clip.size() else start+fmod(cursor-start,clip.size()-start)
+			var pan := tyre_pan[wheel] if not mono else 0.0
+			left+=sample*(1.0-pan)
+			right+=sample*(1.0+pan)
+		output[frame]=Vector2(left,right).clamp(Vector2(-.95,-.95),Vector2(.95,.95))
 	return output

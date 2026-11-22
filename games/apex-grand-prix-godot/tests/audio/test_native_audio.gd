@@ -48,6 +48,41 @@ func run() -> void:
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
 	check(audio.active_rivals<=4,"High quality bounds rival voices at four")
 	check(audio.debug_render_finite(512),"All generated stereo buffers contain finite bounded samples")
+	var wet_contact: Dictionary=Model.contact_mix({"contact":[0.0,1.0],"off_track":1.0})
+	check(wet_contact.road==0.0 and is_equal_approx(wet_contact.runoff,.5), "Missing front contact does not amplify the remaining axle")
+	check(wet_contact.wheels.size()==4 and wet_contact.wheels[0].load==0.0 and wet_contact.wheels[3].load>0.0,"Contact has four independent positions and correct axle lift")
+	var left: Vector3=Model.spatial(Vector3(-8,0,4),Vector3(12,0,-6),Vector3.RIGHT,10.0)
+	var right: Vector3=Model.spatial(Vector3(8,0,4),Vector3(12,0,6),Vector3.RIGHT,10.0)
+	check(left.y<0.0 and right.y>0.0 and left.z>1.0 and right.z<1.0,"Passing sound pans and Doppler changes sign")
+	var low_load: Dictionary=Model.engine_state({"spec":catalog.cars[0],"driveline_torque_nm":35.0,"powertrain":catalog.cars[0].powertrain,"throttle":1.0,"rpm":.5,"speed":20.0},audio.voices[0].profile)
+	check(low_load.torque==35.0 and low_load.load<.25,"Full pedal retains actual torque cut in engine mix")
+	race.player.thermal.coolant=109.0
+	race.player.kap_f=.42
+	race.player.kap_r=.58
+	race.player.contact=[0.0,1.0]
+	race.player.vx=0
+	race.player.vz=22
+	race.player.speed=22
+	race.player.surface={}
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(audio.beds[0].tyre_gains[0]==0.0 and audio.beds[0].tyre_gains[2]>0.0,"Loaded rear can squeal while airborne front is quiet")
+	check(audio.beds[1].gains[1]>0.0,"Heat requests a cooling fan layer")
+	audio.apply_camera("tv")
+	audio.update_vehicle(race.player,race.cars,1.0/60.0,{"position":race.player.pos+Vector3(90,6,0),"right":Vector3.RIGHT})
+	check(audio.voices[0].parameters.level<.04,"Distant television camera attenuates the player")
+	audio.apply_camera("chase")
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	audio.set_bus_solo("roadVolume")
+	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(audio.bus_names.engineVolume)) and not AudioServer.is_bus_mute(AudioServer.get_bus_index(audio.bus_names.roadVolume)),"Monitor isolates selected source bus")
+	audio.set_bus_solo("")
+	audio._set_window_focus(false)
+	check(audio.players[0].stream_paused,"Window focus loss suspends sound")
+	audio._set_window_focus(true)
+	check(not audio.players[0].stream_paused,"Focus resumes active stream")
+	audio.stop_all()
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(audio.race_active and audio.playbacks[0]!=null,"Race restarts with a clean generator queue")
+
 	var render_start := Time.get_ticks_usec()
 	for _block in range(32):
 		for source in audio.voices+audio.beds: source.render_block()

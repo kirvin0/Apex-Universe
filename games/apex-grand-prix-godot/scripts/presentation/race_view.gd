@@ -56,6 +56,8 @@ var session_kind := ""
 var event: Dictionary = {}
 var controls: Dictionary = {}
 var native_audio
+var audio_monitor: PanelContainer
+var audio_monitor_at := 0.0
 var race_options: Dictionary
 var source_car: Dictionary
 var source_track: Dictionary
@@ -496,6 +498,27 @@ func _audio() -> void:
 	native_audio = preload("res://scripts/audio/native_audio.gd").new()
 	add_child(native_audio)
 	native_audio.configure(source_car,app.settings)
+	sim.player_contact.connect(native_audio.contact_event)
+
+func _update_audio_monitor() -> void:
+	if not is_instance_valid(audio_monitor) or not audio_monitor.visible: return
+	if visual_time<audio_monitor_at: return
+	audio_monitor_at=visual_time+.22
+	audio_monitor.get_node("Readings").text = native_audio.diagnostics(sim.player)
+
+func _toggle_audio_monitor() -> void:
+	if is_instance_valid(audio_monitor):
+		audio_monitor.visible=not audio_monitor.visible
+		return
+	audio_monitor=PanelContainer.new()
+	audio_monitor.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	audio_monitor.position=Vector2(24.0,205.0)
+	audio_monitor.z_index=15
+	var readings := Label.new()
+	readings.name="Readings"
+	readings.add_theme_font_size_override("font_size",14)
+	audio_monitor.add_child(readings)
+	add_child(audio_monitor)
 
 func _process(delta: float) -> void:
 	if sim == null:
@@ -547,8 +570,13 @@ func _process(delta: float) -> void:
 	_update_visuals(delta)
 	_update_hud()
 	if native_audio:
-		native_audio.set_paused(sim.state=="paused")
-		native_audio.update_vehicle(sim.player,sim.cars,delta)
+		native_audio.set_paused(sim.state=="paused" or is_instance_valid(pause_panel))
+		native_audio.apply_camera(camera_mode)
+		native_audio.update_vehicle(sim.player,sim.cars,delta,{
+			"position":camera.global_position,"right":camera.global_basis.x,"forward":-camera.global_basis.z,
+			"lights":sim.lights,"state":sim.state,
+			"window":maxf(cockpit_presentation.switches.window_left,cockpit_presentation.switches.window_right) if is_instance_valid(cockpit_presentation) else 0.0})
+		_update_audio_monitor()
 	if sim.state=="finished" and not results_shown:
 		_finished(sim.results())
 
@@ -686,10 +714,15 @@ func _unhandled_input(event_input: InputEvent) -> void:
 		return
 	if event_input is InputEventMouseButton and event_input.pressed and event_input.button_index==MOUSE_BUTTON_LEFT:
 		if cockpit_presentation.interact(camera,event_input.position):
+			if is_instance_valid(native_audio): native_audio.ui_event("click")
 			app.notify(cockpit_presentation.status_text)
 			get_viewport().set_input_as_handled()
 
 func _unhandled_key_input(event_input: InputEvent) -> void:
+	if event_input is InputEventKey and event_input.pressed and not event_input.echo and event_input.physical_keycode==KEY_F8 and is_instance_valid(native_audio):
+		_toggle_audio_monitor()
+		get_viewport().set_input_as_handled()
+		return
 	if not event_input.is_pressed() or event_input.is_echo():
 		return
 	match event_input.keycode:
@@ -870,7 +903,7 @@ func _finished(rows: Array) -> void:
 	results_shown = true
 	set_process(network_session!=null)
 	if native_audio:
-		native_audio.stop_all()
+		native_audio.finish_race()
 	var Results = load("res://scripts/presentation/results_screen.gd")
 	if Results:
 		Results.build(self,rows)

@@ -69,6 +69,7 @@ class MenuIcon extends Control:
 						draw_line(leaf,leaf+Vector2(side*3, -5),tint,stroke,true)
 				draw_line(Vector2(12,28),Vector2(22,28),tint,stroke,true)
 var catalog: Dictionary
+var _menu_audio: Node
 var profile
 var accounts = preload("res://scripts/domain/native_accounts.gd").new()
 var career
@@ -248,7 +249,16 @@ func clear_controls() -> void:
 	catalog_scroll = null
 	catalog_rows = null
 
+func _menu_sound(kind: String) -> void:
+	if float(settings.get("master",.75))*float(settings.get("ui",.55))<.001: return
+	if not is_instance_valid(_menu_audio):
+		_menu_audio=preload("res://scripts/audio/native_audio.gd").new()
+		add_child(_menu_audio)
+	_menu_audio.apply_settings(settings)
+	_menu_audio.ui_event(kind)
+
 func show_screen(next: String) -> void:
+	if is_instance_valid(body) and screen!=next: _menu_sound("select")
 	if screen == "workshop" and is_instance_valid(workshop):
 		workshop._flush_pending()
 	var changed := not is_instance_valid(body) or screen != next
@@ -696,6 +706,7 @@ func _catalog_car_price(id: String) -> float:
 	return 0
 
 func _view_car(index: int) -> void:
+	if index!=viewed_index: _menu_sound("click")
 	var id: String = catalog.cars[index].id
 	var owned: bool = id in profile.data.ownedCars
 	if index == viewed_index and (id == selected_car or not owned):

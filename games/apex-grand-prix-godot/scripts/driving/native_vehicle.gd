@@ -61,6 +61,8 @@ var disc_glow := 0.0
 var impact := 0.0
 var off_track := 0.0
 var delivered_wheel_kw := 0.0
+var driveline_torque_nm := 0.0
+var brake_modulation := 0.0
 var last_lat_accel := 0.0
 var engine_load := 0.0
 var lf := 0.0
@@ -336,6 +338,7 @@ func step(dt: float,input: Dictionary) -> void:
 		brake_a*=thermal.brakeFactor
 		axle_limit*=thermal.powerFactor
 		regen_a*=thermal.powerFactor
+	driveline_torque_nm = absf(drive_a) * m.mass * m.radius / maxf(0.01, m.ratios[gear - 1] * m.final * m.efficiency)
 	delivered_wheel_kw = absf(drive_a) * m.mass * driven_wheel_speed / 1000.0
 	var damper_support: float=1.0 if network_stock else float(m.effects.get("damperSupport",1.0))*thermal.damperFactor
 	var axle_grips := [1.0,1.0]
@@ -491,11 +494,13 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 		x_f=clampf(x_f,-limit,limit)
 		x_r=clampf(x_r,-limit,limit)
 	var regen_share := 0.0
+	brake_modulation = 0.0
 	if brk>0.0005:
 		var room := maxf(0.0,0.62*(peak_f+peak_r)-maxf(0.0,t.coast*sgn))
 		var bb := -minf(brk,room)
 		var hold_f := 1.0/(1.0+maxf(0.0,absf(kap_f)-0.14)*11.0)
 		var hold_r := 1.0/(1.0+maxf(0.0,absf(kap_r)-0.14)*11.0)
+		brake_modulation = 1.0 - (hold_f * t.brakeBias + hold_r * (1.0 - t.brakeBias))
 		if not electric.is_empty(): regen_share=minf(t.regen/brk,1.0)*(-bb)*(t.brakeBias*hold_f+(1.0-t.brakeBias)*hold_r)
 		x_f+=sgn*bb*t.brakeBias*hold_f
 		x_r+=sgn*bb*(1.0-t.brakeBias)*hold_r

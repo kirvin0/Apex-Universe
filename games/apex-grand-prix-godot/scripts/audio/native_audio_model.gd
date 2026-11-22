@@ -72,11 +72,16 @@ static func engine_state(car,profile: Dictionary) -> Dictionary:
 		var curve := minf(1.0,0.42/maxf(0.1,ratio)) if motor.electric else 0.62+0.38*sin(PI*clampf((ratio-0.08)/1.23,0.0,1.0))
 		normalized_torque=0.0 if rpm>motor.redline*1.015 else curve*float(motor.get("ecu",1.0))
 	var effort := float(ev.effort) if electric and ev.has("effort") else throttle*normalized_torque*cut
+	var actual_torque = value(car, "driveline_torque_nm", null)
+	if actual_torque != null:
+		effort = clampf(float(actual_torque) / maxf(1.0, float(motor.get("peakTorque", 0.0))), 0.0, 1.25)
+	if electric and ev.has("driveKw") and not ev.has("effort"):
+		effort = maxf(effort, clampf((float(ev.driveKw) - 0.62) / maxf(1.0, float(ev.limitKw)), 0.0, 1.0))
 	var engagement := 0.0 if bool(value(car,"audio_free_rev",value(car,"audioFreeRev",false))) else cut if float(value(car,"shift_flash",value(car,"shiftFlash",0.0)))>0.0 else 1.0
 	var coupled := engagement*clampf(wheel_speed/9.0,0.0,1.0)
 	var load := clampf(effort*(0.23+0.77*coupled)+coast*0.09,0.0,1.0)
 	return {"rpm":rpm,"rev":rev,"load":load,"throttle":throttle,"coast":coast,"effort":effort,"engagement":engagement,
-		"torque":effort*float(motor.get("peakTorque",0.0)),"wheelSpeed":wheel_speed,"meshHz":wheel_speed*float(motor.get("final",3.5))*18.0/(TAU*float(motor.get("radius",0.33))),
+		"torque":float(actual_torque) if actual_torque != null else effort*float(motor.get("peakTorque",0.0)),"wheelSpeed":wheel_speed,"meshHz":wheel_speed*float(motor.get("final",3.5))*18.0/(TAU*float(motor.get("radius",0.33))),
 		"boost":0.0 if electric else profile.turbo*clampf(rev*0.54+load*0.82-0.25,0.0,1.0)}
 
 static func voice_parameters(car,profile: Dictionary,options: Dictionary = {}) -> Dictionary:
@@ -101,47 +106,61 @@ static func voice_parameters(car,profile: Dictionary,options: Dictionary = {}) -
 
 static func tyre_slip_levels(car) -> Vector2:
 	var moving := clampf((absf(float(value(car,"speed",0.0)))-1.5)/8.0,0.0,1.0)
-	var asphalt := 1.0-clampf(float(value(car,"off_track",0.0))*2.5,0.0,1.0)
+	var spin_speed := absf(float(value(car,"driven_wheel_speed",0.0)))
+	moving = maxf(moving, clampf((spin_speed - 2.0) / 12.0, 0.0, 1.0))
+	var scrub_at_launch := clampf(float(value(car,"throttle",0.0))*maxf(float(value(car,"kap_f",0.0)),float(value(car,"kap_r",0.0))),0.0,0.7)
+	moving = maxf(moving,scrub_at_launch)
 	var front := maxf((absf(float(value(car,"af_rel",0.0)))-0.075)/0.21,(absf(float(value(car,"kap_f",0.0)))-0.13)/0.42)
 	var rear := maxf(maxf((absf(float(value(car,"ar_rel",value(car,"slip_rear",value(car,"slip",0.0)))))-0.085)/0.25,(absf(float(value(car,"kap_r",0.0)))-0.14)/0.48),float(value(car,"drifting",0.0))*0.96)
-	return Vector2(clampf(front,0.0,1.0)*moving*asphalt,clampf(rear,0.0,1.0)*moving*asphalt)
+	return Vector2(clampf(front,0.0,1.0)*moving,clampf(rear,0.0,1.0)*moving)
 
+# Force/slip are axle totals in the driving model. Split only the contact
+# footprint and lateral weight transfer by corner; never fabricate four sensors.
 static func contact_mix(car) -> Dictionary:
-	var track=value(car,"track",null)
-	var off := clampf(float(value(car,"off_track",0.0)),0.0,1.0)
-	var result := {"road":1.0-off,"kerb":0.0,"runoff":off,"left":0.0,"right":0.0,"rough":0.18,"material":"гравий"}
-	if track==null: return result
-	var theme := str(value(track,"theme","park"))
-	result.rough=1.0 if theme=="mountain" else 0.54 if theme=="harbor" else 0.18
-	result.material="портовый отсев" if theme=="harbor" else "гравий"
-	var surface: Dictionary=value(car,"surface",{})
-	if surface.is_empty(): return result
-	var body: Dictionary=value(car,"spec",{}).get("body",{})
-	var phys: Dictionary=value(car,"phys",{})
-	var i := int(surface.get("index",0))
-	var car_right: Vector3=value(car,"right",Vector3(-1,0,0))
-	var car_forward: Vector3=value(car,"forward",Vector3(0,0,1))
-	var side: float=(car_right.x*track.rx[i]+car_right.z*track.rz[i])*float(body.get("track",1.55))/2.0
-	var axle: float=(car_forward.x*track.rx[i]+car_forward.z*track.rz[i])*float(phys.get("wb",2.5))/2.0
-	var contact: Array=value(car,"contact",[1.0,1.0])
-	result.road=0.0
-	result.runoff=0.0
-	var total := 0.0
-	var grass := 0.0
-	for corner in range(4):
-		var left := corner%2==0
-		var front := corner<2
-		var lateral := absf(surface.get("lateral",0.0)+(-side if left else side)+(axle if front else -axle))
-		var weight := float(contact[0 if front else 1])
-		var wheel_off := clampf((lateral-track.half_width+0.08)/0.16,0.0,1.0)
-		var kerb := wheel_off*clampf((track.half_width+float(value(track,"kerb_width",1.6))+0.08-lateral)/0.16,0.0,1.0) if track.radius[i]<=250.0 else 0.0
-		total+=weight
-		if lateral>track.apron and theme in ["park","drag"]: grass+=weight
-		result.road+=(1.0-wheel_off)*weight
-		result.kerb+=kerb*weight
-		result.runoff+=(wheel_off-kerb)*weight
-		if left: result.left+=kerb*weight
-		else: result.right+=kerb*weight
-	if grass>result.runoff*0.5: result.material="трава"
-	for key in ["road","kerb","runoff","left","right"]: result[key]/=maxf(0.01,total)
+	var track = value(car, "track", null)
+	var surface: Dictionary = value(car, "surface", {})
+	var axle_contact: Array = value(car, "contact", [1.0, 1.0])
+	var body: Dictionary = value(car, "spec", {}).get("body", {})
+	var width := float(body.get("track", 1.55))
+	var wb := float(value(car, "phys", {}).get("wb", 2.5))
+	var right: Vector3 = value(car, "right", Vector3(-1, 0, 0))
+	var forward: Vector3 = value(car, "forward", Vector3(0, 0, 1))
+	var lateral_accel := float(value(car, "last_lat_accel", 0.0))
+	var lateral_transfer := clampf(lateral_accel * 0.08, -0.37, 0.37)
+	var longitudinal := clampf(float(value(car, "throttle")) * .12 - float(value(car, "brake")) * .21,-.21,.12)
+	var theme := str(value(track, "theme", "park"))
+	var rough := 1.0 if theme == "mountain" else 0.54 if theme == "harbor" else 0.18
+	var result := {"road":0.0,"kerb":0.0,"runoff":0.0,"grass":0.0,"rough":rough,"wheels":[]}
+	for index in range(4):
+		var side := -1.0 if index%2==0 else 1.0
+		var axle := index/2
+		var front := axle==0
+		var offset := right*side*width*.5 + forward*(wb*.5 if front else -wb*.5)
+		var off := clampf(float(value(car,"off_track")),0.0,1.0)
+		var kerb := 0.0
+		var grass := 0.0
+		if track != null and not surface.is_empty():
+			var i := int(surface.index)
+			var lateral := absf(surface.lateral + offset.dot(Vector3(track.rx[i], 0.0, track.rz[i])))
+			off = smoothstep(track.half_width-.08,track.half_width+.08,lateral)
+			if track.radius[i]<=250.0:
+				kerb = off*(1.0-smoothstep(track.half_width+track.kerb_width-.08,track.half_width+track.kerb_width+.08,lateral))
+			if theme in ["park","drag"]: grass = (off-kerb)*smoothstep(track.apron-.2,track.apron+.2,lateral)
+		var weight := clampf(float(axle_contact[axle]),0.0,1.0) * (1.0+side*lateral_transfer) * (1.0-longitudinal if front else 1.0+longitudinal)
+		var road := 1.0-off
+		var gravel := off-kerb-grass
+		var material := "асфальт"
+		if off>.5:
+			material = "поребрик" if kerb>=maxf(grass,gravel) else "трава" if grass>=gravel else "гравий"
+		result.wheels.append({"offset":offset,"load":weight,"road":road,"kerb":kerb,"gravel":gravel,"grass":grass,"material":material})
+		result.road += road*weight*.25
+		result.kerb += kerb*weight*.25
+		result.runoff += gravel*weight*.25
+		result.grass += grass*weight*.25
 	return result
+
+static func spatial(offset: Vector3, relative_velocity: Vector3, listener_right: Vector3, reference: float) -> Vector3:
+	var distance := maxf(0.5, offset.length())
+	var ray := offset / distance
+	var recession := relative_velocity.dot(ray)
+	return Vector3(1.0/(1.0+pow(distance/reference,2.0)),clampf(ray.dot(listener_right),-0.95,.95),clampf(343.0/(343.0+recession),.83,1.2))

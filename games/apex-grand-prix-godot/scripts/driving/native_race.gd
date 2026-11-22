@@ -9,6 +9,7 @@ const PARKED := {"throttle":0.0,"brake":1.0,"steer":0.0,"handbrake":false,"rever
 signal state_changed(new_state: String)
 signal lap_completed(car_index: int,lap_ms: float,valid: bool)
 signal race_finished(final_results: Array)
+signal player_contact(strength: float)
 var track
 var cars: Array = []
 var ai: Array = []
@@ -418,6 +419,7 @@ func resolve_collisions() -> void:
 				var strength := minf(1.0,absf(relative_normal)/13.0)
 				a.impact=maxf(a.impact,strength)
 				b.impact=maxf(b.impact,strength)
+				if a==player or b==player: player_contact.emit(strength)
 				if player!=null and player.is_player and (a==player or b==player) and strength>0.3 and state=="racing" and not player.finished and clock-session_stats.last_collision_clock>0.8:
 					session_stats.collisions+=1
 					session_stats.last_collision_clock=clock

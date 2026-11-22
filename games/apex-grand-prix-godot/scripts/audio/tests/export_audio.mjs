@@ -35,10 +35,18 @@ function clip(path,engine){
   if(engine){let energy=0,peak=0;for(const value of samples){energy+=value*value;peak=Math.max(peak,Math.abs(value));}const gain=Math.min(2.1,.13/Math.max(.001,Math.sqrt(energy/samples.length)),.88/Math.max(.001,peak));for(let i=0;i<samples.length;i++)samples[i]*=gain;}
   return {sample_rate:rate,frames:samples.length,loop_start:engine?fade:Math.floor(rate*.075),pcm:Buffer.from(samples.buffer).toString('base64')};
 }
+// The native Veloce model has a twin-turbo V6 and DCT.
+const nativeProfiles={
+  veloce: {layout:'twin-turbo-v6',gearbox:'dct',pulses:[1,.84,.97,.89,1,.82],lope:.47,pipeHz:620,pipeSweep:1320},
+};
 const profiles={},waves={},clips={},fixtures=[];
 for(const spec of catalog.cars){
-  const profile=engineProfile(spec);profiles[spec.id]=profile;waves[spec.id]={exhaust:wave(profile,true),intake:wave(profile,false)};
-  const recording=ENGINE_RECORDINGS[spec.id];if(recording?.texture)clips[recording.texture]=clip(recording.texture,true);
+  const profile={...engineProfile(spec),...nativeProfiles[spec.id]};profiles[spec.id]=profile;waves[spec.id]={exhaust:wave(profile,true),intake:wave(profile,false)};
+  const recording=ENGINE_RECORDINGS[spec.id];
+  if(recording?.texture)clips[recording.texture]=clip(recording.texture,true);
+  for(const key of ['power','coast']){
+    for(const anchor of recording?.[key]??[])clips[anchor.file]=clip(anchor.file,true);
+  }
   for(const rev of [0,.5,1]){
     const car={spec,powertrain:spec.powertrain,rpm:rev,throttle:.7,powerCut:1,drivenWheelSpeed:32,speed:30,shiftFlash:0};
     if(spec.id==='volt')car.electric={effort:.65,regenKw:0};
