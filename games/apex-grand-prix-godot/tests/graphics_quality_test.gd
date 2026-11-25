@@ -34,6 +34,9 @@ func run() -> void:
 			if valid:
 				valid = (view.road_mesh.get_active_material(0) == (view.road_source if quality == "low" else view.road_finish)
 					and view.road_finish.get_shader_parameter("use_bump") == detailed
+					and view.race_sky.sky_material.get_shader_parameter("surroundings").resource_path == "res://assets/reflections/%s.jpg" % id
+					and view.race_sky.sky_material.get_shader_parameter("visible_sky").resource_path == "res://assets/reflections/%s-sky.jpg" % id
+					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low")
 					and view.sun_light.shadow_enabled == detailed and view.grid_probe.visible == (quality == "cinematic"))
 			if not valid:
 				failures += 1

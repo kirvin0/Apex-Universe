@@ -26,19 +26,11 @@ void fragment() {
 	}
 	float edge = 1.0 - clamp(dot(normal, view), 0.0, 1.0);
 	float fresnel = edge * edge * edge * edge * edge;
-	vec3 ray = mat3(INV_VIEW_MATRIX) * reflect(-view, normal);
-	float sky = smoothstep(-.06, .6, ray.y);
-	vec3 reflection = mix(vec3(.13,.18,.23), vec3(.56,.73,.92), sky);
-	if (studio) {
-		// World-space softboxes follow the viewing angle without a screen copy.
-		float strip = smoothstep(.921, .971, dot(ray, normalize(vec3(.37,.9,.28))));
-		float rim = smoothstep(.942, .984, dot(ray, normalize(vec3(-.6,.73,-.3))));
-		reflection = mix(vec3(.12,.18,.24), vec3(.91,.87,.78), max(strip, rim*.77));
-	}
-	ALBEDO = glass_tint * .65;
-	ROUGHNESS = .075;
-	METALLIC = 0.0;
-	SPECULAR = .45;
-	EMISSION = reflection * (cabin_view ? .16 + .10 * fresnel : .21 + .26 * fresnel);
-	ALPHA = cabin_view ? .024 + .095 * fresnel : tint_strength + .26 * fresnel;
+	// Let the environment and local probes supply the reflected image.
+	NORMAL = normal;
+	ALBEDO = glass_tint * .28;
+	ROUGHNESS = studio ? .065 : .085;
+	METALLIC = cabin_view ? .18 : .68;
+	SPECULAR = .58;
+	ALPHA = cabin_view ? .019 + .075 * fresnel : tint_strength + .43 * fresnel;
 }

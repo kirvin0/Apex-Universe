@@ -76,6 +76,7 @@ var network_session
 var player_index := 0
 var visual_roster_signature := ""
 var minimap: Control
+var race_sky: Sky
 var sun_light: DirectionalLight3D
 var road_mesh: MeshInstance3D
 var road_source: Material
@@ -220,21 +221,26 @@ func _build_world(track_data: Dictionary) -> void:
 	var environment := WorldEnvironment.new()
 	var config := Environment.new()
 	config.background_mode = Environment.BG_SKY
-	var sky := Sky.new()
-	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("2c6aa7")
-	sky_material.sky_horizon_color = Color("bdd5e4")
-	sky_material.ground_horizon_color = Color("b0bec7")
-	sky_material.ground_bottom_color = Color("55634c")
+	race_sky = Sky.new()
+	var atmosphere := ParkArt.sky_material()
+	var capture_path := "res://assets/reflections/%s.jpg" % track_data.id
+	if ResourceLoader.exists(capture_path):
+		atmosphere.set_shader_parameter("surroundings", load(capture_path))
+		atmosphere.set_shader_parameter("captured_horizon", true)
+	var sky_path := "res://assets/reflections/%s-sky.jpg" % track_data.id
+	if ResourceLoader.exists(sky_path):
+		atmosphere.set_shader_parameter("visible_sky", load(sky_path))
+		atmosphere.set_shader_parameter("use_baked", true)
 	if track_data.id == "sierra-alta":
-		sky_material.sky_top_color = Color("366caf")
-		sky_material.ground_bottom_color = Color("4f513f")
+		atmosphere.set_shader_parameter("zenith", Color("437cb6"))
+		atmosphere.set_shader_parameter("cloud_cover", .62)
 	elif track_data.id == "port-aurora":
-		sky_material.sky_horizon_color = Color("c4d9df")
-		sky_material.ground_bottom_color = Color("47575c")
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
-	sky.sky_material = ParkArt.sky_material() if is_apex_park else sky_material
-	config.sky = sky
+		atmosphere.set_shader_parameter("horizon", Color("e3cbba"))
+		atmosphere.set_shader_parameter("cloud_light", Color("fff1d6"))
+		atmosphere.set_shader_parameter("cloud_cover", .77)
+	race_sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	race_sky.sky_material = atmosphere
+	config.sky = race_sky
 	config.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	config.ambient_light_energy = .54
 	if is_apex_park:
@@ -243,7 +249,7 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_sky_contribution = 0.0
 		config.ambient_light_energy = .51
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-		config.fog_sky_affect = 0.0
+	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	config.tonemap_exposure = .93 if not is_apex_park else .90
 	config.fog_enabled = true
@@ -262,6 +268,7 @@ func _build_world(track_data: Dictionary) -> void:
 	elif track_data.id == "sierra-alta":
 		sun.rotation_degrees = Vector3(-38, 48, 0)
 		sun.light_color = Color("fff5e6")
+	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
 	if ResourceLoader.exists(path):
@@ -305,6 +312,8 @@ func _build_world(track_data: Dictionary) -> void:
 func _apply_race_quality() -> void:
 	var quality := str(app.settings.quality)
 	var detailed := quality in ["high", "cinematic"]
+	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
+	(race_sky.sky_material as ShaderMaterial).set_shader_parameter("draw_clouds", quality != "low")
 	sun_light.shadow_enabled = detailed and not reduced_load
 	sun_light.directional_shadow_max_distance = 175.0 if quality == "cinematic" else 105.0
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == "cinematic" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

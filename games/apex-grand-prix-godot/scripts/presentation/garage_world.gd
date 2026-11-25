@@ -89,11 +89,9 @@ func _build_garage() -> void:
 	setup.ambient_light_color = Color("b8cfe5")
 	setup.ambient_light_energy = 0.86
 	var sky := Sky.new()
-	var studio_sky := ProceduralSkyMaterial.new()
-	studio_sky.sky_top_color = Color("333d4d")
-	studio_sky.sky_horizon_color = Color("697585")
-	studio_sky.ground_horizon_color = Color("373e49")
-	studio_sky.ground_bottom_color = Color("111720")
+	var studio_sky := ShaderMaterial.new()
+	studio_sky.shader = preload("res://scripts/presentation/studio_radiance.gdshader")
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	sky.sky_material = studio_sky
 	setup.sky = sky
 	setup.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -217,7 +215,8 @@ func _refresh_reflection() -> void:
 	var pose := camera.global_transform
 	var shift := Vector2(camera.h_offset,camera.v_offset)
 	var screen_size := get_viewport().get_visible_rect().size
-	var reflection_size := Vector2i(640,clampi(roundi(640*screen_size.y/maxf(screen_size.x,1.0)),128,640))
+	var width := 960 if showroom_quality == "cinematic" else 640
+	var reflection_size := Vector2i(width,clampi(roundi(width*screen_size.y/maxf(screen_size.x,1.0)),128,width))
 	if not reflection_geometry_dirty and pose.is_equal_approx(reflection_camera_pose) and shift.is_equal_approx(reflection_camera_shift) and is_equal_approx(camera.fov,reflection_camera.fov) and reflection_size == reflection_surface.size:
 		return
 	reflection_geometry_dirty = false
