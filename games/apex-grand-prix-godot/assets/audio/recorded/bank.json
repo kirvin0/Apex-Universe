@@ -47,23 +47,84 @@
         {
           "file": "veloce-steady-980",
           "rpm": 980,
-          "reference": "estimated from recording",
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
           "seconds": 322.29,
-          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav"
+          "sourceRpm": 980,
+          "reference": "estimated from recording"
         },
         {
-          "file": "veloce-steady-2000",
-          "rpm": 2000,
-          "reference": "recordist label",
-          "seconds": 1.5,
-          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Macan S 11 - Designed - 2k RPM loop mono.wav"
+          "file": "veloce-steady-1964",
+          "rpm": 1964,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 312.33,
+          "sourceRpm": 1964,
+          "reference": "estimated from recording"
         },
         {
           "file": "veloce-steady-2948",
           "rpm": 2948,
-          "reference": "estimated from recording",
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
           "seconds": 279.21,
-          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav"
+          "sourceRpm": 2948,
+          "reference": "estimated from recording"
+        },
+        {
+          "file": "veloce-steady-4064",
+          "rpm": 4064,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 332.61,
+          "sourceRpm": 2540,
+          "reference": "pitch-extended from recorded reference"
+        },
+        {
+          "file": "veloce-steady-5464",
+          "rpm": 5464,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 333.69,
+          "sourceRpm": 2732,
+          "reference": "pitch-extended from recorded reference"
+        },
+        {
+          "file": "veloce-steady-6486",
+          "rpm": 6486,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 279.21,
+          "sourceRpm": 2948,
+          "reference": "pitch-extended from recorded reference"
+        }
+      ],
+      "coast": [
+        {
+          "file": "veloce-coast-980",
+          "rpm": 980,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 74.25,
+          "sourceRpm": 980,
+          "reference": "estimated from recording"
+        },
+        {
+          "file": "veloce-coast-1628",
+          "rpm": 1628,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 255.09,
+          "sourceRpm": 1628,
+          "reference": "estimated from recording"
+        },
+        {
+          "file": "veloce-coast-2516",
+          "rpm": 2516,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 258.69,
+          "sourceRpm": 2516,
+          "reference": "estimated from recording"
+        },
+        {
+          "file": "veloce-coast-4529",
+          "rpm": 4529,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 258.69,
+          "sourceRpm": 2516,
+          "reference": "pitch-extended from recorded reference"
         }
       ]
     },

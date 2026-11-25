@@ -88,11 +88,44 @@ var tyre_marks: ParkTyreMarks
 var pulses: Dictionary = {}
 var touch_panel: Control
 var frame_ewma := 0.0167
+var loading_card: ColorRect
+var loading_stage: Label
+var loading_bar: ProgressBar
+
+func _loading_screen(track_data: Dictionary, car_name: String) -> void:
+	loading_card = ColorRect.new()
+	loading_card.color = Color("101d29")
+	UI.place(loading_card, app.canvas, Rect2(0,0,1920,1080))
+	var layout := TrackMap.new()
+	UI.place(layout,loading_card,Rect2(870,140,820,495))
+	layout.configure(track_data,[])
+	var stripe := ColorRect.new()
+	stripe.color = RaceInstruments.ACCENT
+	UI.place(stripe, loading_card, Rect2(112,695,80,4))
+	UI.place(UI.label(track_data.name, 78, UI.WHITE), loading_card, Rect2(110,720,1680,105))
+	UI.place(UI.label(car_name, 31, Color("cad5df")), loading_card, Rect2(115,832,1600,52))
+	loading_stage = UI.label("", 23, Color("d6dee6"))
+	UI.place(loading_stage, loading_card, Rect2(115,950,1600,42))
+	loading_bar = ProgressBar.new()
+	loading_bar.show_percentage = false
+	UI.place(loading_bar, loading_card, Rect2(115,1006,1690,8))
+
+func _loading_step(caption: String, percent: float) -> void:
+	loading_stage.text = caption
+	loading_bar.value = percent
+	await RenderingServer.frame_post_draw
+
 var adaptive_time := 0.0
 var reduced_load := false
 
 func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary) -> void:
 	app = owner_app
+	var present := bool(options.get("present_loading", false)) and DisplayServer.get_name() != "headless"
+	if present:
+		set_process(false)
+		set_process_unhandled_key_input(false)
+		_loading_screen(track_data, spec.name)
+		await _loading_step("Подготовка старта", 0)
 	network_session = options.get("network_session")
 	source_car = spec
 	source_track = track_data
@@ -116,8 +149,26 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	sim = network_session.race if network_session else Simulation.create(tuned,track_data,options)
 	session_id = "%d-%d" % [int(Time.get_unix_time_from_system()*1000),Time.get_ticks_usec()]
 	_new_recorder()
-	_build_world(track_data)
-	_build_cars()
+	var resources: Array[Resource] = []
+	if present:
+		var paths: Array[String] = ["res://assets/tracks/%s.glb" % track_data.id, "res://assets/tracks/%s-instances.glb" % track_data.id]
+		for vehicle in sim.cars:
+			var path := "res://assets/cars/%s-%s.glb" % [vehicle.spec.id, "player" if vehicle.is_player else "race"]
+			if not paths.has(path): paths.append(path)
+		var pending: Array[String] = []
+		for path in paths:
+			if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+				pending.append(path)
+		while not pending.is_empty():
+			for path in pending.duplicate():
+				var status := ResourceLoader.load_threaded_get_status(path)
+				if status == ResourceLoader.THREAD_LOAD_LOADED:
+					resources.append(ResourceLoader.load_threaded_get(path))
+				if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS: pending.erase(path)
+			await _loading_step("Загружаем трассу и автомобили", 10.0 + 45.0 * (1.0 - float(pending.size()) / paths.size()))
+		await _loading_step("Готовим трассу", 57)
+	await _build_world(track_data)
+	await _build_cars()
 	if network_session:
 		network_session.roster_changed.connect(_roster_changed)
 	camera = Camera3D.new()
@@ -126,9 +177,27 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	camera.far = 2800
 	camera.fov = 64
 	add_child(camera)
+	if present:
+		var banks: Dictionary = NativeAudioModel.field_bank().cars
+		var warmed := {}
+		for vehicle in sim.cars:
+			var id: String = vehicle.spec.id
+			if warmed.has(id): continue
+			warmed[id] = true
+			await _loading_step("Настраиваем звук · " + str(vehicle.spec.name), 91.0+5.0*warmed.size()/sim.cars.size())
+			var bank: Dictionary = banks.get(id,{})
+			for channel in ["steady","power","coast"]:
+				for clip in bank.get(channel,[]): NativeAudioModel.field_loop(clip.file)
 	_build_hud()
 	apply_settings()
 	_audio()
+	if present:
+		app.canvas.move_child(loading_card,-1)
+		await _loading_step("Стартовая решётка готова",100)
+		loading_card.hide()
+		loading_card.queue_free()
+		loading_card = null
+		set_process_unhandled_key_input(true)
 	sim.race_finished.connect(_finished)
 	set_process(true)
 
@@ -198,10 +267,12 @@ func _build_world(track_data: Dictionary) -> void:
 	if ResourceLoader.exists(path):
 		var circuit := (load(path) as PackedScene).instantiate() as Node3D
 		add_child(circuit)
+		if is_instance_valid(loading_card): await _loading_step("Устанавливаем объекты трассы", 59)
 		Assets.apply_source_visibility(circuit)
 		var exclude := ParkArt.replaces_instance if is_apex_park else Callable()
 		Assets.attach_track_instances(circuit,track_data.id,null,{},exclude)
 		if is_apex_park:
+			if is_instance_valid(loading_card): await _loading_step("Готовим покрытие и трибуны", 62)
 			ParkArt.apply(circuit, track_data.id, str(app.settings.get("quality", "medium")), sim.track)
 			var lamps := circuit.get_node_or_null("APEXParkVenue/GantryStartLights") as MultiMeshInstance3D
 			if lamps:
@@ -267,6 +338,8 @@ func _build_cars() -> void:
 	visual_roster_signature = _roster_signature()
 	var contact_finish := Assets.contact_material()
 	for index in sim.cars.size():
+		if is_instance_valid(loading_card):
+			await _loading_step("Машины на стартовой решётке   %d / %d" % [index+1,sim.cars.size()], 65.0+25.0*index/sim.cars.size())
 		var vehicle = sim.cars[index]
 		var id: String = str(vehicle.spec.id)
 		if vehicle.is_player:
@@ -331,6 +404,7 @@ func _roster_changed(_roster: Dictionary) -> void:
 			minimap.configure(source_track,sim.cars,sim.player)
 		if is_instance_valid(hud):
 			_layout_order(float(standings_panel.scale.x))
+			_update_camera_hud()
 
 func _build_hud() -> void:
 	if is_instance_valid(overlay):
@@ -672,7 +746,7 @@ func _update_hud() -> void:
 	best_label.text = ("Финиш  " if drag else "Лучший  ")+UI.format_time(best_time) if best_time > 0 else ""
 	if order_panel.visible:
 		_update_order()
-	start_panel.visible = sim.state == "countdown"
+	start_panel.visible = camera_mode != "cockpit" and sim.state == "countdown"
 	var lights: int = sim.lights if start_panel.visible else -1
 	if lights != displayed_lights:
 		displayed_lights = lights
@@ -745,6 +819,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			camera_mode = modes[(modes.find(camera_mode)+1)%modes.size()]
 			did_position_camera = false
 			app.settings.camera = camera_mode
+			_update_camera_hud()
 			if native_audio: native_audio.apply_settings({"camera":camera_mode})
 			app._save_settings()
 		KEY_R:
@@ -861,8 +936,24 @@ func apply_settings() -> void:
 		center_label.add_theme_font_size_override("font_size",roundi(22*factor))
 		_update_order()
 		_build_touch()
+		_update_camera_hud()
 	if native_audio:
 		native_audio.apply_settings(app.settings)
+
+func _update_camera_hud() -> void:
+	if not hud: return
+	var cabin := camera_mode == "cockpit"
+	var touch := DisplayServer.is_touchscreen_available() or bool(app.settings.get("touch",false))
+	standings_panel.visible = cabin or app.settings.hud != "minimal"
+	order_panel.visible = not cabin and app.settings.hud == "full" and sim.cars.size() > 1
+	instruments.visible = not cabin
+	minimap.visible = not cabin and bool(app.settings.get("map",true)) and app.settings.hud != "minimal"
+	timing_panel.visible = not cabin and app.settings.hud == "full"
+	sensor_panel.visible = not cabin and not session_kind.is_empty()
+	shortcut_strip.visible = not cabin and not touch
+	pause_button.visible = not cabin or touch
+	center_label.visible = not cabin
+	start_panel.visible = not cabin and sim.state == "countdown"
 
 func _layout_order(factor: float) -> void:
 	order_panel.visible = app.settings.hud == "full" and sim.cars.size() > 1

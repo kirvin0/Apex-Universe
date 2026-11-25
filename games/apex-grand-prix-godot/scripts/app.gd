@@ -222,6 +222,7 @@ func start_online_race(session) -> void:
 	options.camera = settings.camera
 	options.session_kind = ""
 	options.event = {}
+	options.present_loading = true
 	race_view.start(self,session.selected_car(),session.selected_track(),options)
 
 func car(id: String = "") -> Dictionary:
@@ -1225,6 +1226,7 @@ func _start_session(script,kind: String) -> void:
 		options.transmission = "manual"
 	if kind.is_empty() and weekend and not weekend.state.grid.is_empty():
 		options.qualifying_grid = weekend.state.grid.rows.map(func(row):return row.nid)
+	options.present_loading = true
 	race_view.start(self,car(),track(),options)
 
 func accept_workshop_setup(setup: Dictionary) -> bool:

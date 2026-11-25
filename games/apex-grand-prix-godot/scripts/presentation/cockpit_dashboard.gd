@@ -1,7 +1,7 @@
 extends Node2D
 ## One512x256 instrument canvas. No geometry/text rebuilding in the race loop.
 const UI=preload("res://scripts/presentation/ui.gd")
-var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":NAN,"oil":NAN,"lights":false,"hazard":false}
+var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":NAN,"oil":NAN,"electric":false,"lights":false,"hazard":false}
 var car_title:="APEX"
 var compact:=false
 var nord_cluster := false

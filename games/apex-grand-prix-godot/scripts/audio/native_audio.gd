@@ -43,6 +43,7 @@ var _distances := PackedFloat32Array([INF,INF,INF,INF])
 var _compressor: AudioEffectCompressor
 var _room: AudioEffectReverb
 var _wind: AudioStreamPlayer
+var _park_trees: AudioStreamPlayer
 var _venue_ambience: AudioStreamPlayer
 var _impact_player: AudioStreamPlayer3D
 var _rival_skid: AudioStreamPlayer3D
@@ -155,6 +156,10 @@ func _setup() -> void:
 	_venue_ambience.bus=bus_names.ambientVolume
 	_venue_ambience.volume_db=-80.0
 	add_child(_venue_ambience)
+	_park_trees=AudioStreamPlayer.new()
+	_park_trees.bus=bus_names.ambientVolume
+	_park_trees.volume_db=-80
+	add_child(_park_trees)
 	_impact_player=AudioStreamPlayer3D.new()
 	_impact_player.bus=bus_names.impactVolume
 	_impact_player.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
@@ -484,11 +489,11 @@ func _update_beds(car,_dt: float) -> void:
 	var arc := float(Model.value(car,"surface",{}).get("s",100000.0))
 	var near := minf(arc,maxf(0.0,float(Model.value(track,"length",1000000.0))-arc))
 	var theme := str(Model.value(track,"theme",""))
-	var crowd := 1.0-smoothstep(80.0,240.0,near) if theme=="park" else 0.0
+	var crowd := 1.0-smoothstep(80.0,240.0,near) if theme in ["park","drag"] else 0.0
 	var reflection := .09*crowd if theme=="park" else .075 if theme=="harbor" else 0.0
 	if Model.value(car,"audio_room",false): reflection=.14
 	_room.wet=lerpf(_room.wet,reflection*(.24 if camera_mode=="cockpit" else 1.0),.07)
-	var wind_mix := (0.12 if theme=="mountain" else 0.065) * (.22 if camera_mode=="cockpit" else .8 if camera_mode=="hood" else 1.0)
+	var wind_mix := (0.12 if theme=="mountain" else 0.065) * (lerpf(.35,.9,_open_window) if camera_mode=="cockpit" else .8 if camera_mode=="hood" else 1.0)
 	if track==null: wind_mix=0.0
 	_ambient_mix=lerpf(_ambient_mix,wind_mix,.07)
 	if wind_mix>0.0 and not _wind.playing and Model.mix_level(settings,"ambientVolume")>.001:
@@ -501,33 +506,34 @@ func _update_beds(car,_dt: float) -> void:
 	_update_venue_ambience(theme, crowd, speed, _dt)
 
 func _update_venue_ambience(theme: String, crowd: float, speed: float, dt: float) -> void:
-	var key := "grandstand" if theme=="park" and crowd>.12 else "forest" if theme=="park" else theme
-	var file: String=Model.field_bank().get("ambience", {}).get(key, {}).get("file", "")
-	var level := .06
-	if key=="grandstand": level=.36*crowd
-	if key=="forest": level=.22
-	if key=="harbor": level=.18
-	level *= (lerpf(.22,.58,_open_window) if camera_mode=="cockpit" else 1.0)/(1.0+speed*.014)
-	if file.is_empty() or Model.mix_level(settings,"ambientVolume")<=.001: level=0.0
-	var volume := db_to_linear(_venue_ambience.volume_db)
-	if key!=_ambience_id:
-		level=0.0
-		if volume<.006:
-			_venue_ambience.stop()
-			_ambience_id=key
-			if not file.is_empty() and Model.mix_level(settings,"ambientVolume")>.001:
-				var clip := load("res://assets/audio/environment/"+file) as AudioStreamOggVorbis
-				if clip!=null:
-					clip.loop=true
-					_venue_ambience.stream=clip
-					_venue_ambience.play()
-	elif not file.is_empty() and level>.001 and not _venue_ambience.playing:
-		var clip := load("res://assets/audio/environment/"+file) as AudioStreamOggVorbis
-		if clip!=null:
+	var key := "grandstand" if theme in ["park","drag"] else theme
+	var enabled := Model.mix_level(settings,"ambientVolume")>.001
+	var perspective := lerpf(.45,.88,_open_window) if camera_mode=="cockpit" else 1.0
+	var level := float({"grandstand":.62*crowd,"mountain":.27,"harbor":.40,"forest":.32}.get(key,0.0))
+	var exposure := perspective / (1.0+speed*.005)
+	if key != _ambience_id:
+		_venue_ambience.stop()
+		_venue_ambience.stream=null
+		_venue_ambience.volume_db=-80
+		_ambience_id=key
+	_mix_venue_layer(_venue_ambience,key,level*exposure if enabled else 0.0, dt)
+	var tree_level := .33*(1.0-.86*crowd) if theme=="park" and enabled else 0.0
+	_mix_venue_layer(_park_trees,"forest",tree_level*exposure,dt)
+
+func _mix_venue_layer(player: AudioStreamPlayer, key: String, target: float, dt: float) -> void:
+	var gain := lerpf(db_to_linear(player.volume_db),target,1.0-exp(-3.5*dt))
+	if target>.001 and not player.playing:
+		if not player.stream:
+			var file: String=Model.field_bank().get("ambience",{}).get(key,{}).get("file","")
+			if file.is_empty(): return
+			var clip := load("res://assets/audio/environment/"+file) as AudioStreamOggVorbis
+			if not clip: return
 			clip.loop=true
-			_venue_ambience.stream=clip
-			_venue_ambience.play()
-	_venue_ambience.volume_db=linear_to_db(maxf(.0001,lerpf(volume,level,1.0-exp(-5.0*dt))))
+			player.stream=clip
+		player.play()
+	elif target<=.001 and gain<.001 and player.playing:
+		player.stop()
+	player.volume_db=linear_to_db(maxf(.0001,gain))
 
 func _transients(car) -> void:
 	var gear := int(Model.value(car,"gear",1))
@@ -672,6 +678,7 @@ func set_paused(value: bool) -> void:
 	for player in players: player.stream_paused=value or _focus_suspended or settings.master<=.00001
 	if _wind: _wind.stream_paused=value or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=value or _focus_suspended
+	if _park_trees: _park_trees.stream_paused=value or _focus_suspended
 	if _rival_skid: _rival_skid.stream_paused=value or _focus_suspended
 	if value and _impact_player: _impact_player.stop()
 	if value:
@@ -684,6 +691,7 @@ func _set_window_focus(focused: bool) -> void:
 	for player in event_players: player.stream_paused=_focus_suspended
 	if _wind: _wind.stream_paused=paused or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=paused or _focus_suspended
+	if _park_trees: _park_trees.stream_paused=paused or _focus_suspended
 	if _impact_player: _impact_player.stream_paused=paused or _focus_suspended
 	if _rival_skid: _rival_skid.stream_paused=paused or _focus_suspended
 	_listener_valid=false
@@ -691,6 +699,7 @@ func _set_window_focus(focused: bool) -> void:
 func stop_all() -> void:
 	race_active=false
 	if _wind: _wind.stop()
+	if _park_trees: _park_trees.stop()
 	if _venue_ambience: _venue_ambience.stop()
 	if _impact_player: _impact_player.stop()
 	if _rival_skid: _rival_skid.stop()
@@ -793,6 +802,7 @@ func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
 func finish_race() -> void:
 	for player in players: player.stop()
 	if _wind: _wind.stop()
+	if _park_trees: _park_trees.stop()
 	if _venue_ambience: _venue_ambience.stop()
 	if _impact_player: _impact_player.stop()
 	if _rival_skid: _rival_skid.stop()

@@ -75,6 +75,11 @@ func run() -> void:
 	check(audio.beds[0].tyre_gains[0]==0.0 and audio.beds[0].tyre_gains[2]>0.0,"Loaded rear can squeal while airborne front is quiet")
 	check(audio.beds[1].gains[1]>0.0,"Heat requests a cooling fan layer")
 	check(audio._venue_ambience.playing and audio._ambience_id=="grandstand","Start area of APEX Park uses the recorded grandstand")
+	for frame in 60: audio._update_venue_ambience("park",1.0,15.0,1.0/60.0)
+	var stand_db:float=audio._venue_ambience.volume_db
+	var tree_db:float=audio._park_trees.volume_db
+	for frame in 60: audio._update_venue_ambience("park",0.05,15.0,1.0/60.0)
+	check(audio._park_trees.playing and audio._venue_ambience.playing and audio._venue_ambience.volume_db < stand_db-10 and audio._park_trees.volume_db > tree_db+8, "Passing the grandstand crossfades both live ambience layers")
 	audio.contact_event(.6,race.player.pos+Vector3(1.2,0.35,0.0))
 	check(audio.last_event=="contact" and audio._impact_player.stream==audio.event_cache["impact-panel"],"Panel impact uses the vehicle source position and material recording")
 	audio._impact_cooldown=0.0

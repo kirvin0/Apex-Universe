@@ -20,7 +20,7 @@ These earlier engine loops remain available as a fallback. The Windows game now 
 | APEX car | Recorded references |
 | --- | --- |
 | Aurora S1 | BMW E30 and low-RPM material from Nox Sound |
-| Veloce GT | Nissan GT-R and Porsche Macan S |
+| Veloce GT | Nissan GT-R R35, left valve microphone. Lower-energy passages on lift; upper RPM bands pitch-extended from the same recording (source RPM and excerpt times in the manifest). |
 | Nord RS | BMW M4 driving and unloaded takes |
 | Tempest X | Porsche Cayenne 4.8 V8 |
 | Pinnacle V12 | Lamborghini Aventador and Aston Martin DB9 V12 |
