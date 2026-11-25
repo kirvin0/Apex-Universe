@@ -28,6 +28,7 @@ func run() -> void:
 	app.opponents = 0
 	app.difficulty = "insane"
 	app._start_race()
+	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame
 	var view = app.race_view
 	check(view!=null,"Unlocked career event must start")
@@ -48,6 +49,7 @@ func run() -> void:
 	app.active_event = {}
 	app.track_id = "apex-park"
 	app.start_engineering("practice")
+	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame
 	view = app.race_view
 	view.set_process(false)

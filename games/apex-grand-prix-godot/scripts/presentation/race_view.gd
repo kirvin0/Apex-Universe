@@ -719,7 +719,7 @@ func _update_visuals(delta: float) -> void:
 		shell.visible = true
 	if is_instance_valid(cockpit_presentation):
 		cockpit_presentation.main_camera=camera
-		cockpit_presentation.tick(player,delta,camera_mode=="cockpit",sim.state!="racing" or is_instance_valid(pause_panel))
+		cockpit_presentation.tick(player,delta,camera_mode=="cockpit",sim.state=="paused" or is_instance_valid(pause_panel))
 
 static func sensor_text(vehicle) -> String:
 	var thermal: Dictionary=vehicle.thermal

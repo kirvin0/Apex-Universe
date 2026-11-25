@@ -32,6 +32,7 @@ func run():
 		for session in ["practice","race"]:
 			if session=="practice":app.start_engineering(session)
 			else:app._start_race()
+			while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 			await process_frame
 			check(app.race_view!=null and app.selected_car==car_id,"Session starts: "+car_id+"/"+session)
 			for frame in 8: await process_frame

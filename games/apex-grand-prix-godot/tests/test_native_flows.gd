@@ -168,6 +168,7 @@ func run() -> void:
 	app.opponents = 1
 	app.active_event = {}
 	app._start_race()
+	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame
 	var view = app.race_view
 	check(view != null and view.car_nodes.size()==2,"Native race must contain the player and real opponent models")
@@ -186,12 +187,14 @@ func run() -> void:
 	view.leave("garage")
 	await process_frame
 	app.start_engineering("practice")
+	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame
 	view = app.race_view
 	view.sim.begin_racing()
 	view.sim.finish_session()
 	check(app.profile.data.credits==paid,"Engineering practice must not pay ordinary race rewards")
 	load("res://scripts/presentation/results_screen.gd")._action(view,"restart")
+	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame
 	await process_frame
 	view = app.race_view
