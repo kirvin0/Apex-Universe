@@ -254,6 +254,13 @@ func run() -> void:
 		view._update_visuals(0.0)
 		for frame in range(3): await process_frame
 		await RenderingServer.frame_post_draw
+		if camera_mode=="cockpit" and is_instance_valid(view.cockpit_presentation):
+			var player = view.sim.player
+			var snapshot := FileAccess.open(output.get_basename()+"-sensors.json",FileAccess.WRITE)
+			var instruments: Dictionary = view.cockpit_presentation.dashboard.readings.duplicate()
+			for key in instruments:
+				if instruments[key] is float and not is_finite(instruments[key]): instruments[key] = null
+			snapshot.store_string(JSON.stringify({"car":car_id,"physics_speed_kmh":player.speed_kmh,"engine_fraction":player.rpm,"gear":player.gear,"thermal":player.thermal,"electric":player.electric,"instruments":instruments},"  "))
 		var camera_capture := viewport.get_texture().get_image()
 		camera_capture.save_png(output.get_basename()+"-"+camera_mode+".png")
 		if camera_mode=="chase": camera_capture.save_png(output.get_basename()+".png")

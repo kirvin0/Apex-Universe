@@ -335,6 +335,16 @@ function rearWing(shell,mats) {
   for(const side of [1,-1]){
     const plate=chamfered(wing,'angled-wing-endplate',.027,.081,.214,.019,[side*.794,.021,-.103],mats.trim);
     plate.rotation.x=-.15;
+    if (shell.userData.preserveEditableParts) {
+      for(const z of [-.068,.055]) {
+        const bush=new THREE.Mesh(new THREE.CylinderGeometry(.009,.009,.005,16),mats.silver);
+        bush.name='endplate-insert';bush.rotation.z=Math.PI/2;
+        bush.position.set(side*.014,0,z);plate.add(bush);
+        const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.005,.005,.007,6),mats.graphite);
+        bolt.name='endplate-hex-head';bolt.rotation.copy(bush.rotation);
+        bolt.position.set(side*.017,0,z);plate.add(bolt);
+      }
+    }
     link(shell,'fixed-diagonal-wing-upright',[side*.425,.701,-1.540],[side*.549,1.102,-1.832],.042,mats.trim,.081);
     chamfered(shell,'wing-mounting-shoe',.088,.035,.161,.018,[side*.425,.688,-1.577],mats.graphite);
   }
@@ -528,9 +538,10 @@ function clubRim(r,width,side,detail,mats) {
   return rim;
 }
 
-export function buildStratosR(spec,common,{detail,number=1}={}) {
+export function buildStratosR(spec,common,{detail,authoring=false,number=1}={}) {
   const reduced=detail==='reduced'||getArtMobile(),layout=getCockpitLayout(spec);
   const group=new THREE.Group(),shell=region(group,'stratos-independent-mid-engine-chassis');
+  if(authoring) shell.userData.preserveEditableParts=true;
   const grille=drawTexture(96,48,(ctx,w,h)=>{
     ctx.fillStyle='#101119';ctx.fillRect(0,0,w,h);
     ctx.strokeStyle='#343644';ctx.lineWidth=1.3;ctx.beginPath();

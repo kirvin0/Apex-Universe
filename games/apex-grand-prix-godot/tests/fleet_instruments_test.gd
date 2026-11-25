@@ -41,6 +41,13 @@ func run() -> void:
 		vehicle.throttle=.65;vehicle.brake=.2;vehicle.progress=1234.0;vehicle.wing_angle=17.0;vehicle.setup.values.frontSplit=35.0
 		if not vehicle.electric.is_empty():vehicle.electric.soc=.68;vehicle.electric.packC=46.0
 		rig.tick(vehicle,.1,true)
+		if spec.id in ["kerbside","cinder","stratos","apex-gt"]:
+			check(rig.dashboard.compact and rig.dashboard.style==spec.id,"Model-specific wide face: "+spec.id)
+			for role in ["cluster_screen","telemetry_screen","mirror_left","mirror_right","pedal_brake","pedal_throttle","pedal_clutch","shifter"]:
+				check(rig.roles.has(role),"Authored cabin binding: "+spec.id+"/"+role)
+			check(rig.roles.cluster_screen.face!=rig.roles.telemetry_screen.face,"Independent screens: "+spec.id)
+			for role in ["pedal_brake","pedal_throttle"]:
+				check(not rig.roles[role].node.transform.is_equal_approx(rig.roles[role].base),"Pedal travels under input: "+spec.id+"/"+role)
 		if spec.id == "nord":
 			check(rig.dashboard.nord_cluster and rig.dashboard.compact, "Nord uses its wide RS instrument face")
 			for role in ["pedal_throttle","pedal_brake","shifter"]:

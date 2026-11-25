@@ -14,7 +14,9 @@ const selected = argument('id');
 const kind = argument('kind') || 'cars';
 const manifestPath = path.join(assets, 'manifest.json');
 const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
-const entries = manifest[kind].filter(entry => (!selected || entry.id === selected) && (!process.argv.includes('--resume') || !entry.refinement));
+const section = argument('section');
+const tier = argument('tier');
+const entries = manifest[kind].filter(entry => (!section || entry.section === section) && (tier === undefined || entry.tier === Number(tier)) && (!selected || entry.id === selected) && (!process.argv.includes('--resume') || !entry.refinement));
 const scratch = path.join(directory, 'work', 'unrefined');
 await fs.mkdir(scratch, { recursive: true });
 for (const entry of entries) {
@@ -29,7 +31,7 @@ for (const entry of entries) {
   if (!entry.refinement) await fs.copyFile(filename, original);
   const log = path.join(directory, 'work', `polish-${entry.id}-${entry.section || 'car'}.log`);
   const output = await fs.open(log, 'w');
-  const masterNames = { veloce: 'Veloce-GT', nord: 'Nord-RS', tempest: 'Tempest-X', pinnacle: 'Pinnacle-V12', volt: 'Volt-E-RS' };
+  const masterNames = { veloce: 'Veloce-GT', nord: 'Nord-RS', tempest: 'Tempest-X', pinnacle: 'Pinnacle-V12', volt: 'Volt-E-RS', kerbside: 'Kerbside-Turbo', cinder: 'Cinder-V8', stratos: 'Stratos-R', 'apex-gt': 'Apex-GT-R' };
   const master = kind === 'cars' && masterNames[entry.id]
     ? argument('master') || path.resolve(directory, '../../art/vehicles', entry.id, masterNames[entry.id] + '.blend')
     : undefined;

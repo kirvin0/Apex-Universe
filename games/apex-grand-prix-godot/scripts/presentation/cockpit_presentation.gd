@@ -53,7 +53,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	for node in [source]+source.find_children("*","Node3D",true,false):
 		var role:=str(data(node,"native_cockpit_role",""))
 		if not role.is_empty():roles[role]={"node":node,"base":node.transform,"value":0.0,"face":_face(node)}
-	var wide_instruments:=false
+	var wide_instruments:=roles.has("cluster_screen") and bool(data(roles.cluster_screen.node,"flip_vertical",false))
 	if not roles.has("cluster_screen"):
 		var candidates: Array=[]
 		for mesh: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
@@ -78,6 +78,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	add_child(dashboard_view)
 	viewports.append(dashboard_view)
 	match spec.get("id"):
+		"kerbside","cinder","stratos","apex-gt": dashboard=preload("res://scripts/presentation/fleet_dashboard.gd").new()
 		"tempest": dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new()
 		"pinnacle": dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
 		"volt": dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
@@ -148,7 +149,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 
 func _bind_auxiliary(spec: Dictionary) -> void:
 	var id: String=str(spec.get("id",""))
-	var face:=Telemetry.source_face(model,id)
+	var face: MeshInstance3D = roles.telemetry_screen.face if roles.has("telemetry_screen") else Telemetry.source_face(model,id)
 	if face==null:return
 	roles.telemetry_screen={"node":face,"base":face.transform,"value":0.0,"face":face}
 	var dimensions: Vector2=Telemetry.LEGACY[id][1]
@@ -322,7 +323,9 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		var lateral:= -.040 if reverse else (.020 if gear in [1,2] else -.020 if gear in [5,6] else 0.0)
 		var longitudinal:= -.025 if reverse or gear in [2,4,6] else .025 if gear>0 else 0.0
 		var target:=Vector3(longitudinal/.155,0,-lateral/.155)
-		if data(entry.node,"selector_type","")=="dct":
+		if data(entry.node,"selector_type","")=="sequential":
+			target = Vector3(-.14 if Dashboard.number(vehicle,"shift_flash") > .001 else 0.0,0,0)
+		elif data(entry.node,"selector_type","")=="dct":
 			# A DCT selector stays in Drive while the clutches change ratios.
 			target=Vector3(-.15 if reverse else .12 if gear>0 else 0.0,0,0)
 		entry.value=lerpf(float(entry.value),1.0,1-exp(-16*dt))
@@ -367,7 +370,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		dashboard.set_readings(vehicle,switches.lights,switches.hazards and fmod(elapsed,1.0)<.5)
 		dashboard_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 		if is_instance_valid(auxiliary_view): auxiliary_dashboard.set_readings(vehicle)
-	elif auxiliary_clock>=.08 and is_instance_valid(auxiliary_view):
+	if auxiliary_clock>=.08 and is_instance_valid(auxiliary_view) and (instrument_clock>0.0 or dt>=.08):
 		auxiliary_clock=0.0
 		auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	_update_mirrors(dt)

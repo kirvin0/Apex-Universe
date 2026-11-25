@@ -46,11 +46,13 @@ func set_readings(vehicle) -> void:
 	var values: Dictionary=setup.get("values",{})if setup is Dictionary else {}
 	readings={"gas":clampf(Dashboard.number(vehicle,"throttle"),0,1)*100,"brake":clampf(Dashboard.number(vehicle,"brake"),0,1)*100,
 		"gear":"R"if Dashboard.number(vehicle,"forward_speed")<-.3 else "N"if Dashboard.number(vehicle,"gear")<=0 else str(int(Dashboard.number(vehicle,"gear"))),
-		"brakes":Dashboard.number(thermal,"brakes",25)if thermal is Dictionary else 25,
+		"brakes":Dashboard.number(thermal,"brakes",NAN)if thermal is Dictionary else NAN,
+		"coolant":Dashboard.number(thermal,"coolant",NAN) if thermal is Dictionary else NAN,
+		"oil":Dashboard.number(thermal,"oil",NAN) if thermal is Dictionary else NAN,
 		"front":float(values.get("frontSplit",50)),"km":maxf(0,Dashboard.number(vehicle,"progress"))/1000,
 		"wing":Dashboard.number(vehicle,"wing_angle"),"over_rev":bool(vehicle.get("over_rev")),"off_track":Dashboard.number(vehicle,"off_track"),
 		"charge":100*Dashboard.number(electric,"soc")if electric is Dictionary else 0,
-		"pack":Dashboard.number(electric,"packC",25)if electric is Dictionary else 25,
+		"pack":Dashboard.number(electric,"packC",NAN)if electric is Dictionary else NAN,
 		"draw":Dashboard.number(electric,"driveKw")if electric is Dictionary else 0,
 		"limit":Dashboard.number(electric,"limitKw")if electric is Dictionary else 0,
 		"regen":Dashboard.number(electric,"regenKw")if electric is Dictionary else 0}
@@ -65,18 +67,22 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,screen_size),Color("080b0e"))
 	var h:=screen_size.y
 	if car_id=="volt":
-		text("БАТАРЕЯ  %.0f%%   %.0f°C"%[readings.charge,readings.pack],h*.19,20,Color("e7614e")if readings.pack>=53 else Color("d1e5d8"))
+		text("БАТАРЕЯ  %.0f%%   %s"%[readings.charge,Dashboard.temperature(readings.pack)],h*.19,20,Color("e7614e")if readings.pack>=53 else Color("d1e5d8"))
 		text("РАСХОД  %.0f / %.0f кВт"%[readings.draw,readings.limit],h*.45,19)
 		text("В БАТАРЕЮ ПРИ ТОРМОЖЕНИИ  %.0f кВт"%readings.regen,h*.71,17)
 		bar("ГАЗ",readings.gas,h*.87)
 	elif car_id=="kerbside":
-		text("ПРИВОД  ПЕРЕД %.0f%% / ЗАД %.0f%%"%[readings.front,100-readings.front],h*.22,18)
-		text("ДИСТАНЦИЯ  %.2f км"%readings.km,h*.48,20)
-		bar("ГАЗ",readings.gas,h*.76)
+		text("НАСТРОЙКА AWD  ПЕРЕД %.0f%% / ЗАД %.0f%%"%[readings.front,100-readings.front],h*.22,18)
+		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.50,20)
+		text("ОХЛАЖДЕНИЕ   "+Dashboard.temperature(readings.coolant),h*.79,20)
+	elif car_id in ["cinder","stratos","apex-gt"]:
+		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.24,23)
+		text("ОХЛАЖДЕНИЕ   "+Dashboard.temperature(readings.coolant),h*.54,23)
+		text("ТОРМОЗА   "+Dashboard.temperature(readings.brakes),h*.84,23)
 	elif car_id=="pinnacle":
 		text("УГОЛ АНТИКРЫЛА  %.1f°"%readings.wing,h*.23,20)
 		bar("ГАЗ",readings.gas,h*.49);bar("ТОРМОЗ",readings.brake,h*.78)
 	else:
 		var warning: String="СМЕНИ ПЕРЕДАЧУ"if readings.over_rev else "ВНЕ ТРАССЫ"if readings.off_track>.4 else "ПЕРЕДАЧА "+readings.gear
-		text(warning+"   ТОРМОЗА %.0f°C"%readings.brakes,h*.23,18,Color("e7614e")if readings.over_rev or readings.off_track>.4 else Color("e3e8ec"))
+		text(warning+"   ТОРМОЗА %s"%Dashboard.temperature(readings.brakes),h*.23,18,Color("e7614e")if readings.over_rev or readings.off_track>.4 else Color("e3e8ec"))
 		bar("ГАЗ",readings.gas,h*.49);bar("ТОРМОЗ",readings.brake,h*.78)

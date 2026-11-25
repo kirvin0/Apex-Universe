@@ -103,7 +103,7 @@ for material in bpy.data.materials:
         material['native_role'] = 'exterior_paint'
 
 destination = Path(args.destination).resolve()
-if destination.name in {'veloce.glb', 'nord.glb', 'tempest.glb', 'pinnacle.glb', 'volt.glb'} and not loaded_master:
+if destination.name in {'veloce.glb', 'nord.glb', 'tempest.glb', 'pinnacle.glb', 'volt.glb', 'kerbside.glb', 'cinder.glb', 'stratos.glb', 'apex-gt.glb'} and not loaded_master:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     if destination.stem == 'nord':
         from nord_finish import finish_nord
@@ -114,10 +114,17 @@ if destination.name in {'veloce.glb', 'nord.glb', 'tempest.glb', 'pinnacle.glb',
     else:
         from veloce_materials import finish_veloce
         finish_veloce()
+    if destination.stem in {'kerbside', 'cinder', 'stratos', 'apex-gt'}:
+        from fleet_finish import finish_instruments
+        finish_instruments(destination.stem)
     if args.master:
         args.master.parent.mkdir(parents=True, exist_ok=True)
         bpy.ops.file.pack_all()
         bpy.ops.wm.save_as_mainfile(filepath=str(args.master.resolve()), compress=True)
+if destination.parent.parent.name == "assemblies" and destination.parent.name in {"kerbside","cinder","stratos","apex-gt"}:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from fleet_finish import finish_hardware
+    finish_hardware(destination.stem.split("-tier")[0])
 destination.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=str(destination), export_format='GLB', export_yup=True,
     export_apply=True, export_extras=True, export_normals=True, export_tangents=True,

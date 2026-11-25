@@ -278,6 +278,17 @@ function rallyEquipment(shell,mats,reduced) {
   function pod(name,x,y,z,r,rackY,rackZ){
     const lamp=region(pods,name);
     lamp.position.set(x,y,z);
+    if (shell.userData.preserveEditableParts) {
+      // Bent-wire stone guard crowns the lens, secured to its outer retaining ring.
+      for (const xOffset of [-.48, 0, .48]) {
+        const rise = Math.sqrt(.86**2-xOffset**2)*r;
+        const a = [xOffset*r,-rise,r*.15], b = [xOffset*r,-rise*.65,r*.37];
+        const c = [xOffset*r,rise*.65,r*.37], d = [xOffset*r,rise,r*.15];
+        link(lamp,'stone-guard-lower-return',a,b,.004,mats.black);
+        link(lamp,'stone-guard-wire',b,c,.004,mats.black);
+        link(lamp,'stone-guard-upper-return',c,d,.004,mats.black);
+      }
+    }
     cylinder(r*.92,r*1.04,r*.79,mats.black,-r*.25,lamp);
     cylinder(r*.83,r*.53,r*.27,mats.skid,r*.055,lamp,true);
     cylinder(r*.75,r*.77,r*.039,lens,r*.179,lamp);
@@ -447,10 +458,11 @@ function addTread(spin,radius,width,mats,showroom) {
   spin.add(lod);
 }
 
-export function buildKerbsideTurbo(spec, common, {detail,number=1,showroom=false}={}) {
+export function buildKerbsideTurbo(spec, common, {detail,authoring=false,number=1,showroom=false}={}) {
   const reduced=detail==='reduced', close=showroom||getArtDetailBoost();
   const layout=getCockpitLayout(spec);
   const root=new THREE.Group(),shell=region(root,'kerbside-independent-rally-shell');
+  if(authoring) shell.userData.preserveEditableParts=true;
   const mats={
     paint:material(spec.color,'violet-body',.48,.08),
     accent:material(spec.accent,'green-rally-markings',.49,.06),

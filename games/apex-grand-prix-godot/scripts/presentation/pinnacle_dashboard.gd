@@ -18,6 +18,9 @@ func dial(center: Vector2, radius: float, value: float, maximum: float, division
 		if major:
 			text(str(roundi(t * maximum / scale_factor)), center + radial * radius * .67 + Vector2(0,4), 13 if radius > 50 else 10, color)
 	text(caption, center + Vector2(0,radius*.42), 10, SILVER)
+	if not is_finite(value):
+		text("—",center,14,IVORY)
+		return
 	var direction := Vector2.from_angle(start + sweep * clampf(value / maximum, 0, 1))
 	draw_line(center - direction * 5, center + direction * radius * .81, RED, 3, true)
 	draw_circle(center, 4, Color("64666a"), true, -1, true)

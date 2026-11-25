@@ -26,6 +26,8 @@ func run() -> void:
 		check(rig.dashboard.readings.drive_kw==62 and rig.dashboard.readings.regen_kw==8,"Electric drive and recuperation show actual electrical power")
 		check(rig.dashboard.readings.motor==93 and rig.dashboard.readings.inverter==72,"Electric powertrain temperatures are actual motor and inverter reservoirs")
 		check(not rig.activate("wipers_switch") and not rig.activate("lamp_switch"),"An instrument-only car never reports operating absent cabin mechanisms")
+		rig.dashboard.set_readings({"powertrain":{},"thermal":{"coolant":NAN}})
+		check(rig.dashboard.temperature(rig.dashboard.readings.coolant)=="—" and rig.dashboard.temperature(rig.dashboard.readings.oil)=="—","Missing and invalid sensors display no invented temperature")
 		rig.shutdown()
 		check(face.material_override==original,"Leaving the race restores the original source surface")
 	var ev_text: String=RaceView.sensor_text({"thermal":{"motor":93.0,"inverter":72.0,"gearbox":48.0,"brakes":110.0,"powerFactor":.9},"electric":{"soc":.73,"packC":44.0},"powertrain":{"electric":true}})

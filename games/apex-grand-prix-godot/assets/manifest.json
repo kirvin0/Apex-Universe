@@ -1430,459 +1430,17 @@
       "player_bytes": 3074604
     },
     {
-      "id": "kerbside",
-      "name": "Kerbside Turbo",
-      "eye": {
-        "x": 0.344,
-        "y": 1.337,
-        "z": -0.336
-      },
-      "cockpit_layout": {
-        "eye": {
-          "x": 0.344,
-          "y": 1.337,
-          "z": -0.336
-        },
-        "eyeRelief": 0.105,
-        "lookPitch": -0.05,
-        "hood": {
-          "x": 0,
-          "y": 1.104,
-          "z": 1.46
-        },
-        "chaseOffset": 0.19,
-        "keepRoof": true,
-        "wheel": {
-          "position": [
-            0.344,
-            0.979,
-            0.207
-          ],
-          "rake": 0.29,
-          "width": 0.355,
-          "rimThickness": 0.018
-        },
-        "cluster": {
-          "position": [
-            0.344,
-            1.18,
-            0.389
-          ],
-          "binnacle": [
-            0.344,
-            1.178,
-            0.496
-          ]
-        },
-        "mirrors": {
-          "left": [
-            0.973,
-            1.104,
-            0.636
-          ],
-          "right": [
-            -0.973,
-            1.104,
-            0.636
-          ],
-          "centre": [
-            0.017,
-            1.444,
-            0.322
-          ]
-        },
-        "mirrorMount": [
-          0.017,
-          1.51,
-          0.222
-        ],
-        "rear": {
-          "position": [
-            0,
-            1.29,
-            -2.18
-          ],
-          "direction": [
-            0,
-            0.015,
-            -1
-          ],
-          "horizontalFov": 80,
-          "near": 0.15,
-          "far": 90,
-          "resolution": [
-            640,
-            192
-          ],
-          "mobileResolution": [
-            384,
-            128
-          ],
-          "hz": 30,
-          "mobileHz": 30,
-          "crops": {
-            "left": [
-              0.38,
-              1
-            ],
-            "centre": [
-              0.18,
-              0.82
-            ],
-            "right": [
-              0,
-              0.62
-            ]
-          }
-        }
-      },
-      "path": "res://assets/cars/kerbside.glb",
-      "bytes": 3224136,
-      "meshes": 192,
-      "instances": 192,
-      "triangles": 36172,
-      "vertices": 45049,
-      "materials": 57,
-      "textures": 6,
-      "bounds": {
-        "min": [
-          -1.0827321674745574,
-          -0.0009915184974670366,
-          -2.158
-        ],
-        "max": [
-          1.0827321674745574,
-          1.795680046081543,
-          2.1798884868621826
-        ]
-      },
-      "geometry_sha256": "ee7aebe70abfa5ddadd41ebd0dbca8d1031987d6999dfcf6359b82940ee0f66f",
-      "refinement": {
-        "file": "kerbside.glb",
-        "bevelled_components": 77,
-        "components": [
-          "roof-rack-rail",
-          "rack-mount",
-          "rack-mount_002",
-          "rack-mount_003",
-          "roof-rack-rail_002",
-          "rack-mount_004",
-          "rack-mount_005",
-          "rack-mount_006",
-          "Mesh",
-          "Mesh_002",
-          "Mesh_005",
-          "Mesh_006",
-          "Mesh_008",
-          "Mesh_009",
-          "Mesh_010",
-          "Mesh_011",
-          "Mesh_012",
-          "Mesh_013",
-          "Mesh_014",
-          "Mesh_015",
-          "Mesh_016",
-          "Mesh_017",
-          "Mesh_018",
-          "Mesh_019",
-          "Mesh_020",
-          "Mesh_021",
-          "Mesh_022",
-          "Mesh_023",
-          "Mesh_024",
-          "Mesh_025",
-          "Mesh_026",
-          "Mesh_027",
-          "Mesh_028",
-          "Mesh_029",
-          "Mesh_030",
-          "Mesh_031",
-          "Mesh_032",
-          "Mesh_033",
-          "swept-side-spoke",
-          "swept-side-spoke_002",
-          "rounded-airbag-pad",
-          "compact-rearview-mirror-case",
-          "short-ceiling-mirror-stem",
-          "Mesh_034",
-          "Mesh_035",
-          "Mesh_036",
-          "Mesh_037",
-          "Mesh_038",
-          "race-suit",
-          "helmet-visor",
-          "Mesh_045",
-          "Mesh_050",
-          "Mesh_052",
-          "Mesh_060",
-          "Mesh_062",
-          "Mesh_063",
-          "Mesh_064",
-          "Mesh_065",
-          "Mesh_066",
-          "Mesh_068",
-          "Mesh_070",
-          "Mesh_071",
-          "Mesh_072",
-          "Mesh_073",
-          "Mesh_074",
-          "Mesh_076",
-          "Mesh_078",
-          "Mesh_079",
-          "Mesh_080",
-          "Mesh_081",
-          "Mesh_082",
-          "Mesh_084",
-          "Mesh_086",
-          "Mesh_087",
-          "Mesh_088",
-          "Mesh_089",
-          "Mesh_090"
-        ],
-        "max_bevel_metres": 0.0025,
-        "bevel_segments": 2,
-        "threads": 2,
-        "player_file": "kerbside-player.glb",
-        "player_batches": 73,
-        "race_file": "kerbside-race.glb",
-        "race_batches": 73
-      },
-      "exported_meshes": 192,
-      "exported_triangles": 70876,
-      "exported_textures": 6,
-      "file_sha256": "8fa4e7a59be5235b58e12163b7e8bae4ae45a0779d2e71ec90dd1ea3dfa7c2ca",
-      "race_path": "res://assets/cars/kerbside-race.glb",
-      "race_meshes": 55,
-      "race_surfaces": 55,
-      "race_bytes": 2851808,
-      "player_path": "res://assets/cars/kerbside-player.glb",
-      "player_meshes": 73,
-      "player_surfaces": 73,
-      "player_bytes": 3606928,
-      "exported_unique_meshes": 140
-    },
-    {
-      "id": "cinder",
-      "name": "Cinder V8",
-      "eye": {
-        "x": 0.344,
-        "y": 1.146,
-        "z": -0.426
-      },
-      "cockpit_layout": {
-        "eye": {
-          "x": 0.344,
-          "y": 1.146,
-          "z": -0.426
-        },
-        "eyeRelief": 0.069,
-        "lookPitch": -0.037,
-        "hood": {
-          "x": 0,
-          "y": 1.039,
-          "z": 1.02
-        },
-        "chaseOffset": 0.26,
-        "keepRoof": true,
-        "wheel": {
-          "position": [
-            0.344,
-            0.812,
-            0.123
-          ],
-          "rake": 0.3,
-          "width": 0.352,
-          "rimThickness": 0.018
-        },
-        "cluster": {
-          "position": [
-            0.344,
-            1.008,
-            0.304
-          ],
-          "binnacle": [
-            0.344,
-            1.008,
-            0.388
-          ]
-        },
-        "mirrors": {
-          "left": [
-            0.951,
-            0.925,
-            0.448
-          ],
-          "right": [
-            -0.951,
-            0.925,
-            0.448
-          ],
-          "centre": [
-            0.018,
-            1.21,
-            -0.01
-          ]
-        },
-        "mirrorMount": [
-          0.018,
-          1.263,
-          -0.109
-        ],
-        "rear": {
-          "position": [
-            0,
-            1.107,
-            -2.448
-          ],
-          "direction": [
-            0,
-            0.015,
-            -1
-          ],
-          "horizontalFov": 80,
-          "near": 0.15,
-          "far": 90,
-          "resolution": [
-            640,
-            192
-          ],
-          "mobileResolution": [
-            384,
-            128
-          ],
-          "hz": 30,
-          "mobileHz": 30,
-          "crops": {
-            "left": [
-              0.38,
-              1
-            ],
-            "centre": [
-              0.18,
-              0.82
-            ],
-            "right": [
-              0,
-              0.62
-            ]
-          }
-        }
-      },
-      "path": "res://assets/cars/cinder.glb",
-      "bytes": 2170988,
-      "meshes": 161,
-      "instances": 161,
-      "triangles": 28334,
-      "vertices": 31086,
-      "materials": 60,
-      "textures": 9,
-      "bounds": {
-        "min": [
-          -1.0584294566573695,
-          -4.768371586472142e-9,
-          -2.4422736167907715
-        ],
-        "max": [
-          1.0584294566573695,
-          1.3200000524520874,
-          2.4649999141693115
-        ]
-      },
-      "geometry_sha256": "f9671e2a846a9ee533118bad6d32207643f73be1886f1e71509cab091c5edecd",
-      "refinement": {
-        "file": "cinder.glb",
-        "bevelled_components": 55,
-        "components": [
-          "Mesh_003",
-          "Mesh_004",
-          "Mesh_005",
-          "Mesh_006",
-          "Mesh_007",
-          "Mesh_008",
-          "Mesh_009",
-          "Mesh_010",
-          "Mesh_011",
-          "Mesh_012",
-          "Mesh_013",
-          "Mesh_014",
-          "Mesh_015",
-          "Mesh_016",
-          "Mesh_017",
-          "swept-side-spoke",
-          "swept-side-spoke_002",
-          "rounded-airbag-pad",
-          "orange-wheel-centre-marker",
-          "compact-rearview-mirror-case",
-          "short-ceiling-mirror-stem",
-          "Mesh_018",
-          "Mesh_019",
-          "Mesh_020",
-          "Mesh_021",
-          "Mesh_026",
-          "Mesh_027",
-          "driver-visor",
-          "driver-suit",
-          "Mesh_029",
-          "Mesh_037",
-          "Mesh_045",
-          "Mesh_047",
-          "Mesh_048",
-          "Mesh_049",
-          "Mesh_050",
-          "Mesh_051",
-          "Mesh_053",
-          "Mesh_055",
-          "Mesh_056",
-          "Mesh_057",
-          "Mesh_058",
-          "Mesh_059",
-          "Mesh_061",
-          "Mesh_063",
-          "Mesh_064",
-          "Mesh_065",
-          "Mesh_066",
-          "Mesh_067",
-          "Mesh_069",
-          "Mesh_071",
-          "Mesh_072",
-          "Mesh_073",
-          "Mesh_074",
-          "Mesh_075"
-        ],
-        "max_bevel_metres": 0.0025,
-        "bevel_segments": 2,
-        "threads": 2,
-        "player_file": "cinder-player.glb",
-        "player_batches": 72,
-        "race_file": "cinder-race.glb",
-        "race_batches": 72
-      },
-      "exported_meshes": 161,
-      "exported_triangles": 49102,
-      "exported_textures": 9,
-      "file_sha256": "c7a9bcddb22d51ff16d183c3ea316eb59e0872bb1a331e6d1c4da59c4a2df554",
-      "race_path": "res://assets/cars/cinder-race.glb",
-      "race_meshes": 52,
-      "race_surfaces": 52,
-      "race_bytes": 1681892,
-      "player_path": "res://assets/cars/cinder-player.glb",
-      "player_meshes": 72,
-      "player_surfaces": 72,
-      "player_bytes": 2374328,
-      "exported_unique_meshes": 109
-    },
-    {
       "id": "volt",
       "name": "Volt E-RS",
       "eye": {
         "x": 0.348,
-        "y": 1.278,
+        "y": 1.342,
         "z": -0.384
       },
       "cockpit_layout": {
         "eye": {
           "x": 0.348,
-          "y": 1.278,
+          "y": 1.342,
           "z": -0.384
         },
         "eyeRelief": 0.067,
@@ -2141,6 +1699,578 @@
       "player_bytes": 2637848
     },
     {
+      "id": "kerbside",
+      "name": "Kerbside Turbo",
+      "eye": {
+        "x": 0.344,
+        "y": 1.337,
+        "z": -0.336
+      },
+      "cockpit_layout": {
+        "eye": {
+          "x": 0.344,
+          "y": 1.337,
+          "z": -0.336
+        },
+        "eyeRelief": 0.105,
+        "lookPitch": -0.05,
+        "hood": {
+          "x": 0,
+          "y": 1.104,
+          "z": 1.46
+        },
+        "chaseOffset": 0.19,
+        "keepRoof": true,
+        "wheel": {
+          "position": [
+            0.344,
+            0.979,
+            0.207
+          ],
+          "rake": 0.29,
+          "width": 0.355,
+          "rimThickness": 0.018
+        },
+        "cluster": {
+          "position": [
+            0.344,
+            1.18,
+            0.389
+          ],
+          "binnacle": [
+            0.344,
+            1.178,
+            0.496
+          ]
+        },
+        "mirrors": {
+          "left": [
+            0.973,
+            1.104,
+            0.636
+          ],
+          "right": [
+            -0.973,
+            1.104,
+            0.636
+          ],
+          "centre": [
+            0.017,
+            1.444,
+            0.322
+          ]
+        },
+        "mirrorMount": [
+          0.017,
+          1.51,
+          0.222
+        ],
+        "rear": {
+          "position": [
+            0,
+            1.29,
+            -2.18
+          ],
+          "direction": [
+            0,
+            0.015,
+            -1
+          ],
+          "horizontalFov": 80,
+          "near": 0.15,
+          "far": 90,
+          "resolution": [
+            640,
+            192
+          ],
+          "mobileResolution": [
+            384,
+            128
+          ],
+          "hz": 30,
+          "mobileHz": 30,
+          "crops": {
+            "left": [
+              0.38,
+              1
+            ],
+            "centre": [
+              0.18,
+              0.82
+            ],
+            "right": [
+              0,
+              0.62
+            ]
+          }
+        }
+      },
+      "path": "res://assets/cars/kerbside.glb",
+      "bytes": 3190616,
+      "meshes": 399,
+      "instances": 399,
+      "triangles": 36928,
+      "vertices": 46561,
+      "materials": 57,
+      "textures": 6,
+      "bounds": {
+        "min": [
+          -1.0827321674745574,
+          -0.0009915184974670366,
+          -2.158
+        ],
+        "max": [
+          1.0827321674745574,
+          1.795679998397827,
+          2.196700000094995
+        ]
+      },
+      "geometry_sha256": "42e3682acb9d3b7afe75e4c05b12b6696db5c708ea1a92496fe360eb4a0de05e",
+      "refinement": {
+        "file": "kerbside.glb",
+        "bevelled_components": 158,
+        "components": [
+          "door-pull",
+          "door-pull_002",
+          "roof-rack-rail",
+          "rack-mount",
+          "rack-mount_002",
+          "rack-mount_003",
+          "roof-rack-rail_002",
+          "rack-mount_004",
+          "rack-mount_005",
+          "rack-mount_006",
+          "rally-a-pillar",
+          "rally-b-pillar",
+          "rally-a-pillar_002",
+          "rally-b-pillar_002",
+          "Mesh",
+          "tow-eye-anchor",
+          "Mesh_002",
+          "tow-eye-anchor_002",
+          "armoured-underbody",
+          "reinforced-wing-mount",
+          "lower-wing-brace",
+          "reinforced-wing-mount_002",
+          "lower-wing-brace_002",
+          "bumper-light-rail",
+          "Mesh_005",
+          "Mesh_008",
+          "lamp-bracket",
+          "Mesh_010",
+          "Mesh_013",
+          "lamp-bracket_002",
+          "Mesh_015",
+          "Mesh_018",
+          "lamp-bracket_003",
+          "roof-light-bar",
+          "Mesh_020",
+          "Mesh_023",
+          "lamp-bracket_004",
+          "Mesh_025",
+          "Mesh_028",
+          "lamp-bracket_005",
+          "Mesh_030",
+          "Mesh_033",
+          "lamp-bracket_006",
+          "Mesh_035",
+          "Mesh_038",
+          "lamp-bracket_007",
+          "triangulated-roof-light-mount",
+          "triangulated-roof-light-mount_002",
+          "toggle-cover",
+          "toggle-cover_002",
+          "toggle-cover_003",
+          "toggle-cover_004",
+          "sealed-rally-floor",
+          "pedal-firewall",
+          "rear-bulkhead",
+          "hatch-inner-parcel-tray",
+          "inner-door-release",
+          "upper-a-pillar-liner",
+          "rally-cage-main-hoop",
+          "rally-cage-backstay",
+          "inner-door-release_002",
+          "upper-a-pillar-liner_002",
+          "rally-cage-main-hoop_002",
+          "rally-cage-backstay_002",
+          "rally-cage-roof-crossbar",
+          "contoured-backrest",
+          "bucket-headrest",
+          "side-bolster",
+          "back-bolster",
+          "shoulder-harness",
+          "lap-harness",
+          "side-bolster_002",
+          "back-bolster_002",
+          "shoulder-harness_002",
+          "lap-harness_002",
+          "harness-latch",
+          "contoured-backrest_002",
+          "bucket-headrest_002",
+          "side-bolster_003",
+          "back-bolster_003",
+          "shoulder-harness_003",
+          "lap-harness_003",
+          "side-bolster_004",
+          "back-bolster_004",
+          "shoulder-harness_004",
+          "lap-harness_004",
+          "harness-latch_002",
+          "contoured-backrest_003",
+          "bucket-headrest_003",
+          "side-bolster_005",
+          "back-bolster_005",
+          "shoulder-harness_005",
+          "lap-harness_005",
+          "side-bolster_006",
+          "back-bolster_006",
+          "shoulder-harness_006",
+          "lap-harness_006",
+          "harness-latch_003",
+          "contoured-backrest_004",
+          "bucket-headrest_004",
+          "side-bolster_007",
+          "back-bolster_007",
+          "shoulder-harness_007",
+          "lap-harness_007",
+          "side-bolster_008",
+          "back-bolster_008",
+          "shoulder-harness_008",
+          "lap-harness_008",
+          "harness-latch_004",
+          "driver-binnacle",
+          "rally-tripmeter-case",
+          "low-rally-tunnel",
+          "manual-shift-gaiter",
+          "handbrake",
+          "rally-switch",
+          "rally-switch_002",
+          "rally-switch_003",
+          "rally-switch_004",
+          "swept-side-spoke",
+          "swept-side-spoke_002",
+          "rounded-airbag-pad",
+          "compact-rearview-mirror-case",
+          "short-ceiling-mirror-stem",
+          "race-suit",
+          "helmet-visor",
+          "metal-pedal",
+          "pedal-arm",
+          "metal-pedal_002",
+          "pedal-arm_002",
+          "metal-pedal_003",
+          "pedal-arm_003",
+          "manual-knob",
+          "short-mirror-mount",
+          "short-mirror-mount_002",
+          "Mesh_042",
+          "Mesh_044",
+          "Mesh_045",
+          "Mesh_046",
+          "Mesh_047",
+          "Mesh_048",
+          "Mesh_050",
+          "Mesh_052",
+          "Mesh_053",
+          "Mesh_054",
+          "Mesh_055",
+          "Mesh_056",
+          "Mesh_058",
+          "Mesh_060",
+          "Mesh_061",
+          "Mesh_062",
+          "Mesh_063",
+          "Mesh_064",
+          "Mesh_066",
+          "Mesh_068",
+          "Mesh_069",
+          "Mesh_070",
+          "Mesh_071",
+          "Mesh_072"
+        ],
+        "max_bevel_metres": 0.0025,
+        "bevel_segments": 2,
+        "threads": 2,
+        "player_file": "kerbside-player.glb",
+        "player_batches": 77,
+        "race_file": "kerbside-race.glb",
+        "race_batches": 77
+      },
+      "exported_unique_meshes": 363,
+      "exported_meshes": 415,
+      "exported_triangles": 64864,
+      "exported_textures": 8,
+      "file_sha256": "6acd968ce4686363d9f0f3001619b2de810893d54f4ff1a24c801a188940b4ee",
+      "art_revision": 2,
+      "art_source_sha256": "8bb9f8b5bd99859e3fcc0cefbdbf99f436f397a355489dedd6109e38a503d206",
+      "race_path": "res://assets/cars/kerbside-race.glb",
+      "race_meshes": 55,
+      "race_surfaces": 55,
+      "race_bytes": 2538720,
+      "player_path": "res://assets/cars/kerbside-player.glb",
+      "player_meshes": 82,
+      "player_surfaces": 82,
+      "player_bytes": 3297576
+    },
+    {
+      "id": "cinder",
+      "name": "Cinder V8",
+      "eye": {
+        "x": 0.344,
+        "y": 1.146,
+        "z": -0.426
+      },
+      "cockpit_layout": {
+        "eye": {
+          "x": 0.344,
+          "y": 1.146,
+          "z": -0.426
+        },
+        "eyeRelief": 0.069,
+        "lookPitch": -0.037,
+        "hood": {
+          "x": 0,
+          "y": 1.039,
+          "z": 1.02
+        },
+        "chaseOffset": 0.26,
+        "keepRoof": true,
+        "wheel": {
+          "position": [
+            0.344,
+            0.812,
+            0.123
+          ],
+          "rake": 0.3,
+          "width": 0.352,
+          "rimThickness": 0.018
+        },
+        "cluster": {
+          "position": [
+            0.344,
+            1.008,
+            0.304
+          ],
+          "binnacle": [
+            0.344,
+            1.008,
+            0.388
+          ]
+        },
+        "mirrors": {
+          "left": [
+            0.951,
+            0.925,
+            0.448
+          ],
+          "right": [
+            -0.951,
+            0.925,
+            0.448
+          ],
+          "centre": [
+            0.018,
+            1.21,
+            -0.01
+          ]
+        },
+        "mirrorMount": [
+          0.018,
+          1.263,
+          -0.109
+        ],
+        "rear": {
+          "position": [
+            0,
+            1.107,
+            -2.448
+          ],
+          "direction": [
+            0,
+            0.015,
+            -1
+          ],
+          "horizontalFov": 80,
+          "near": 0.15,
+          "far": 90,
+          "resolution": [
+            640,
+            192
+          ],
+          "mobileResolution": [
+            384,
+            128
+          ],
+          "hz": 30,
+          "mobileHz": 30,
+          "crops": {
+            "left": [
+              0.38,
+              1
+            ],
+            "centre": [
+              0.18,
+              0.82
+            ],
+            "right": [
+              0,
+              0.62
+            ]
+          }
+        }
+      },
+      "path": "res://assets/cars/cinder.glb",
+      "bytes": 2245948,
+      "meshes": 250,
+      "instances": 250,
+      "triangles": 29030,
+      "vertices": 31724,
+      "materials": 60,
+      "textures": 9,
+      "bounds": {
+        "min": [
+          -1.0584294566573695,
+          -4.768371586472142e-9,
+          -2.442273649387047
+        ],
+        "max": [
+          1.0584294566573695,
+          1.3200000524520874,
+          2.4649999141693115
+        ]
+      },
+      "geometry_sha256": "98734d6d7e25fe0b795ac3f72b3f4f4afc37d1815112581fd443feb25512ea5d",
+      "refinement": {
+        "file": "cinder.glb",
+        "bevelled_components": 100,
+        "components": [
+          "cinder-flush-door-handle",
+          "cinder-flush-door-handle_002",
+          "angled-a-pillar",
+          "coupe-b-pillar",
+          "angled-a-pillar_002",
+          "coupe-b-pillar_002",
+          "cinder-rear-diffuser-fin",
+          "cinder-rear-diffuser-fin_002",
+          "cinder-rear-diffuser-fin_003",
+          "cinder-rear-diffuser-fin_004",
+          "cinder-solid-undertray",
+          "sealed-floor-pan",
+          "firewall",
+          "trunk-bulkhead",
+          "parcel-shelf",
+          "cinder-interior-door-release",
+          "interior-a-pillar-wrap",
+          "interior-b-pillar-wrap",
+          "cinder-interior-door-release_002",
+          "interior-a-pillar-wrap_002",
+          "interior-b-pillar-wrap_002",
+          "front-cushion",
+          "front-backrest",
+          "front-headrest",
+          "front-thigh-bolster",
+          "front-shoulder-bolster",
+          "front-thigh-bolster_002",
+          "front-shoulder-bolster_002",
+          "orange-cushion-inlay",
+          "rear-cushion",
+          "rear-sculpted-backrest",
+          "rear-headrest",
+          "front-cushion_002",
+          "front-backrest_002",
+          "front-headrest_002",
+          "front-thigh-bolster_003",
+          "front-shoulder-bolster_003",
+          "front-thigh-bolster_004",
+          "front-shoulder-bolster_004",
+          "orange-cushion-inlay_002",
+          "rear-cushion_002",
+          "rear-sculpted-backrest_002",
+          "rear-headrest_002",
+          "hooded-cinder-instrument-binnacle",
+          "infotainment-and-switch-panel",
+          "outboard-vent-frame",
+          "outboard-vent",
+          "outboard-vent-frame_002",
+          "outboard-vent_002",
+          "Mesh_003",
+          "Mesh_004",
+          "Mesh_005",
+          "centre-vent-vane",
+          "centre-vent-vane_002",
+          "centre-vent-vane_003",
+          "muscle-tunnel-console",
+          "selector-alloy-surround",
+          "selector-leather-gaiter",
+          "console-padded-armrest",
+          "swept-side-spoke",
+          "swept-side-spoke_002",
+          "rounded-airbag-pad",
+          "orange-wheel-centre-marker",
+          "compact-rearview-mirror-case",
+          "short-ceiling-mirror-stem",
+          "driver-visor",
+          "driver-suit",
+          "brushed-pedal",
+          "pedal-arm",
+          "brushed-pedal_002",
+          "pedal-arm_002",
+          "brushed-pedal_003",
+          "pedal-arm_003",
+          "manual-shift-stalk",
+          "short-muscle-mirror-mount",
+          "short-muscle-mirror-mount_002",
+          "Mesh_008",
+          "Mesh_010",
+          "Mesh_011",
+          "Mesh_012",
+          "Mesh_013",
+          "Mesh_014",
+          "Mesh_016",
+          "Mesh_018",
+          "Mesh_019",
+          "Mesh_020",
+          "Mesh_021",
+          "Mesh_022",
+          "Mesh_024",
+          "Mesh_026",
+          "Mesh_027",
+          "Mesh_028",
+          "Mesh_029",
+          "Mesh_030",
+          "Mesh_032",
+          "Mesh_034",
+          "Mesh_035",
+          "Mesh_036",
+          "Mesh_037",
+          "Mesh_038"
+        ],
+        "max_bevel_metres": 0.0025,
+        "bevel_segments": 2,
+        "threads": 2,
+        "player_file": "cinder-player.glb",
+        "player_batches": 75,
+        "race_file": "cinder-race.glb",
+        "race_batches": 75
+      },
+      "exported_unique_meshes": 214,
+      "exported_meshes": 266,
+      "exported_triangles": 48870,
+      "exported_textures": 9,
+      "file_sha256": "5e6c2362d9fa5112f879b5bb3e8da5e0e4996ef9837e2f02b76ca2dcb8949bac",
+      "art_revision": 2,
+      "art_source_sha256": "5dac13fe56eacff1ab7675a366cfaade422423b74811733227308d1e72de62e2",
+      "race_path": "res://assets/cars/cinder-race.glb",
+      "race_meshes": 52,
+      "race_surfaces": 52,
+      "race_bytes": 1695844,
+      "player_path": "res://assets/cars/cinder-player.glb",
+      "player_meshes": 80,
+      "player_surfaces": 80,
+      "player_bytes": 2342960
+    },
+    {
       "id": "stratos",
       "name": "Stratos R",
       "eye": {
@@ -2238,11 +2368,11 @@
         }
       },
       "path": "res://assets/cars/stratos.glb",
-      "bytes": 1520808,
-      "meshes": 158,
-      "instances": 158,
-      "triangles": 16270,
-      "vertices": 25559,
+      "bytes": 1642436,
+      "meshes": 217,
+      "instances": 217,
+      "triangles": 16622,
+      "vertices": 26119,
       "materials": 38,
       "textures": 7,
       "bounds": {
@@ -2257,76 +2387,103 @@
           2.0450000762939453
         ]
       },
-      "geometry_sha256": "80b49fde70cbd32b5f1f9ff883a311f7a532f89ccf9e167cbd6f08f4587cb6e5",
+      "geometry_sha256": "04658318cf8669f9ddfeddc6d40795486a55c990e6d639da9d20fb514fde3f4a",
       "refinement": {
         "file": "stratos.glb",
-        "bevelled_components": 43,
+        "bevelled_components": 68,
         "components": [
-          "Mesh_004",
-          "Mesh_005",
-          "Mesh_006",
-          "Mesh_007",
-          "Mesh_008",
-          "Mesh_009",
-          "Mesh_010",
-          "Mesh_011",
-          "Mesh_012",
+          "sealed-composite-undertray",
+          "fixed-diagonal-wing-upright",
+          "fixed-diagonal-wing-upright_002",
+          "harness-buckle",
+          "harness-buckle_002",
+          "track-switch",
+          "track-switch_002",
+          "track-switch_003",
+          "drilled-pedal",
+          "pedal-pivot",
+          "drilled-pedal_002",
+          "pedal-pivot_002",
+          "drilled-pedal_003",
+          "pedal-pivot_003",
+          "sealed-cockpit-floor",
+          "engine-firewall",
+          "pedal-firewall",
+          "insulated-rear-bulkhead-shelf",
+          "recessed-door-pull",
+          "recessed-door-pull_002",
+          "bucket-base",
+          "helmet-headrest",
+          "side-support",
+          "shoulder-support",
+          "side-support_002",
+          "shoulder-support_002",
+          "bucket-base_002",
+          "helmet-headrest_002",
+          "side-support_003",
+          "shoulder-support_003",
+          "side-support_004",
+          "shoulder-support_004",
+          "integrated-cluster-support",
+          "instrument-hood",
+          "track-multifunction-display-bezel",
+          "compact-centre-tunnel",
+          "machined-selector-base",
           "swept-side-spoke",
           "swept-side-spoke_002",
           "rounded-airbag-pad",
           "violet-wheel-centre-mark",
-          "Mesh_013",
-          "Mesh_014",
-          "Mesh_015",
-          "Mesh_020",
-          "Mesh_021",
           "helmet-visor",
           "club-racing-suit",
           "helmet-restraint-collar",
+          "short-shifter",
+          "shifter-knob",
+          "compact-side-mirror-stalk",
+          "compact-side-mirror-stalk_002",
+          "Mesh_003",
+          "Mesh_004",
+          "Mesh_005",
+          "Mesh_009",
+          "Mesh_010",
+          "Mesh_012",
+          "Mesh_013",
+          "Mesh_014",
+          "Mesh_018",
+          "Mesh_019",
+          "Mesh_021",
+          "Mesh_022",
+          "Mesh_023",
+          "Mesh_027",
+          "Mesh_028",
+          "Mesh_030",
           "Mesh_031",
-          "Mesh_038",
-          "Mesh_041",
-          "Mesh_042",
-          "Mesh_043",
-          "Mesh_047",
-          "Mesh_048",
-          "Mesh_050",
-          "Mesh_051",
-          "Mesh_052",
-          "Mesh_056",
-          "Mesh_057",
-          "Mesh_059",
-          "Mesh_060",
-          "Mesh_061",
-          "Mesh_065",
-          "Mesh_066",
-          "Mesh_068",
-          "Mesh_069",
-          "Mesh_070",
-          "Mesh_074",
-          "Mesh_075"
+          "Mesh_032",
+          "Mesh_036",
+          "Mesh_037"
         ],
         "max_bevel_metres": 0.0025,
         "bevel_segments": 2,
         "threads": 2,
         "player_file": "stratos-player.glb",
-        "player_batches": 73,
+        "player_batches": 79,
         "race_file": "stratos-race.glb",
-        "race_batches": 73
+        "race_batches": 79
       },
-      "exported_meshes": 158,
-      "exported_triangles": 28974,
-      "exported_textures": 7,
-      "file_sha256": "28f101aea4b32acbf82e670019a19216043ea19fb4752e91bd0dfcc7b363997f",
+      "exported_unique_meshes": 181,
+      "exported_meshes": 233,
+      "exported_triangles": 28590,
+      "exported_textures": 9,
+      "file_sha256": "4a0b2dfd407f98e80fc4b4a120dc8412830e5025e09cc8e6d6bddd0b1598f780",
+      "art_revision": 2,
+      "art_source_sha256": "86910e27a80365360f11dbffaef9a962d390656b86efc1f76818a09f2883ef35",
       "race_path": "res://assets/cars/stratos-race.glb",
-      "race_meshes": 55,
-      "race_surfaces": 55,
-      "race_bytes": 1217588,
+      "race_meshes": 56,
+      "race_surfaces": 56,
+      "race_bytes": 1243884,
       "player_path": "res://assets/cars/stratos-player.glb",
-      "player_meshes": 73,
-      "player_surfaces": 73,
-      "player_bytes": 1721876,
-      "exported_unique_meshes": 106
+      "player_meshes": 83,
+      "player_surfaces": 83,
+      "player_bytes": 1717604
     },
     {
       "id": "apex-gt",
@@ -2436,11 +2593,11 @@
         }
       },
       "path": "res://assets/cars/apex-gt.glb",
-      "bytes": 1667344,
-      "meshes": 188,
-      "instances": 188,
-      "triangles": 13382,
-      "vertices": 21780,
+      "bytes": 1893324,
+      "meshes": 273,
+      "instances": 273,
+      "triangles": 13734,
+      "vertices": 22148,
       "materials": 36,
       "textures": 8,
       "bounds": {
@@ -2455,81 +2612,145 @@
           2.2799999713897705
         ]
       },
-      "geometry_sha256": "ff2aaf85572ec897fe4c54753f426c2c703969a8cf275adfceb6278823f4e3ce",
+      "geometry_sha256": "bd9fde3bf042e11de715922cf8bd138a99c7d18eb94ebb6e4412685db00c5622",
       "refinement": {
         "file": "apex-gt.glb",
-        "bevelled_components": 48,
+        "bevelled_components": 110,
         "components": [
-          "Mesh_011",
-          "Mesh_030",
-          "Mesh_031",
-          "Mesh_032",
-          "Mesh_034",
-          "Mesh_038",
-          "Mesh_039",
-          "Mesh_040",
-          "Mesh_041",
-          "Mesh_042",
-          "Mesh_043",
-          "Mesh_044",
-          "Mesh_045",
-          "Mesh_046",
-          "Mesh_047",
-          "Mesh_048",
-          "Mesh_049",
-          "Mesh_050",
-          "Mesh_051",
-          "Mesh_057",
-          "Mesh_058",
+          "front-splitter-stay",
+          "front-splitter-stay_002",
+          "v8-aluminium-block",
+          "gt-r-plenum-cover",
+          "Mesh",
+          "boost-pipe",
+          "charge-pipe-bend",
+          "turbo-to-rear-exhaust",
+          "charge-pipe-alloy-coupler",
+          "charge-pipe-alloy-coupler_002",
+          "charge-pipe-alloy-coupler_003",
+          "valve-cover-cooling-fin",
+          "valve-cover-cooling-fin_002",
+          "valve-cover-cooling-fin_003",
+          "valve-cover-cooling-fin_004",
+          "Mesh_002",
+          "boost-pipe_002",
+          "charge-pipe-bend_002",
+          "turbo-to-rear-exhaust_002",
+          "charge-pipe-alloy-coupler_004",
+          "charge-pipe-alloy-coupler_005",
+          "charge-pipe-alloy-coupler_006",
+          "valve-cover-cooling-fin_005",
+          "valve-cover-cooling-fin_006",
+          "valve-cover-cooling-fin_007",
+          "valve-cover-cooling-fin_008",
+          "pylon-locknut",
+          "pylon-locknut_002",
+          "wing-lateral-reinforcement",
+          "pylon-locknut_003",
+          "pylon-locknut_004",
+          "wing-lateral-reinforcement_002",
+          "yellow-lap-belt",
+          "harness-adjuster",
+          "yellow-lap-belt_002",
+          "harness-adjuster_002",
+          "yellow-lap-belt_003",
+          "harness-adjuster_003",
+          "yellow-lap-belt_004",
+          "harness-adjuster_004",
+          "console-switch",
+          "console-switch_002",
+          "console-switch_003",
+          "alloy-pedal",
+          "pedal-hinge",
+          "alloy-pedal_002",
+          "pedal-hinge_002",
+          "alloy-pedal_003",
+          "pedal-hinge_003",
+          "sealed-gtr-cabin-floor",
+          "sealed-gtr-engine-firewall",
+          "sealed-gtr-front-footwell",
+          "rear-bulkhead-crossmember",
+          "door-pull-strap",
+          "roll-cage-main-hoop",
+          "roll-cage-rear-diagonal",
+          "door-pull-strap_002",
+          "roll-cage-main-hoop_002",
+          "roll-cage-rear-diagonal_002",
+          "roll-cage-harness-bar",
+          "bucket-laminated-back",
+          "head-restraint",
+          "shaped-hip-support",
+          "restrained-shoulder-support",
+          "yellow-shoulder-harness",
+          "shaped-hip-support_002",
+          "restrained-shoulder-support_002",
+          "yellow-shoulder-harness_002",
+          "harness-latch",
+          "bucket-laminated-back_002",
+          "head-restraint_002",
+          "shaped-hip-support_003",
+          "restrained-shoulder-support_003",
+          "yellow-shoulder-harness_003",
+          "shaped-hip-support_004",
+          "restrained-shoulder-support_004",
+          "yellow-shoulder-harness_004",
+          "harness-latch_002",
+          "outboard-dash-air-vent",
+          "outboard-dash-air-vent_002",
+          "gtr-instrument-pod-base",
+          "gtr-integrated-binnacle",
+          "gtr-center-console-bezel",
+          "angled-transmission-tunnel",
+          "selector-gate",
+          "Mesh_008",
+          "Mesh_009",
           "compact-rearview-mirror-case",
           "short-ceiling-mirror-stem",
-          "Mesh_060",
-          "Mesh_061",
-          "Mesh_062",
-          "Mesh_066",
-          "Mesh_069",
           "tinted-helmet-visor",
           "driver-suit",
           "neck-restraint",
-          "Mesh_074",
-          "Mesh_076",
-          "Mesh_077",
-          "Mesh_078",
-          "Mesh_082",
-          "Mesh_084",
-          "Mesh_085",
-          "Mesh_086",
-          "Mesh_090",
-          "Mesh_092",
-          "Mesh_093",
-          "Mesh_094",
-          "Mesh_098",
-          "Mesh_100",
-          "Mesh_101",
-          "Mesh_102",
-          "Mesh_106"
+          "swept-mirror-pylon",
+          "swept-mirror-pylon_002",
+          "Mesh_013",
+          "Mesh_014",
+          "Mesh_015",
+          "Mesh_019",
+          "Mesh_021",
+          "Mesh_022",
+          "Mesh_023",
+          "Mesh_027",
+          "Mesh_029",
+          "Mesh_030",
+          "Mesh_031",
+          "Mesh_035",
+          "Mesh_037",
+          "Mesh_038",
+          "Mesh_039",
+          "Mesh_043"
         ],
         "max_bevel_metres": 0.0025,
         "bevel_segments": 2,
         "threads": 2,
         "player_file": "apex-gt-player.glb",
-        "player_batches": 75,
+        "player_batches": 81,
         "race_file": "apex-gt-race.glb",
-        "race_batches": 75
+        "race_batches": 81
       },
-      "exported_meshes": 188,
-      "exported_triangles": 31142,
-      "exported_textures": 8,
-      "file_sha256": "4589d3ad7c07aae8b2e0c1c7d566860f50382290d86aa065f987a50d6db4b100",
+      "exported_unique_meshes": 237,
+      "exported_meshes": 289,
+      "exported_triangles": 32006,
+      "exported_textures": 12,
+      "file_sha256": "4d8c34b08baf6157a9efcbd8f632c3f8a1b2f2581ca438e105261613683dbb54",
+      "art_revision": 2,
+      "art_source_sha256": "fe172899f795aac7fc9e1436767eb020ddce9a200452bc9dbd0ef8959365c512",
       "race_path": "res://assets/cars/apex-gt-race.glb",
       "race_meshes": 59,
       "race_surfaces": 59,
-      "race_bytes": 1255732,
+      "race_bytes": 1336980,
       "player_path": "res://assets/cars/apex-gt-player.glb",
-      "player_meshes": 75,
-      "player_surfaces": 75,
-      "player_bytes": 1847180,
-      "exported_unique_meshes": 136
+      "player_meshes": 86,
+      "player_surfaces": 86,
+      "player_bytes": 1901828
     }
   ],
   "tracks": [
@@ -11673,7 +11894,7 @@
       "section": "engine",
       "tier": 0,
       "path": "res://assets/assemblies/kerbside/engine.glb",
-      "bytes": 2724520,
+      "bytes": 2721244,
       "meshes": 186,
       "instances": 186,
       "triangles": 37016,
@@ -11847,11 +12068,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 186,
-      "exported_meshes": 186,
-      "exported_triangles": 71384,
+      "exported_unique_meshes": 188,
+      "exported_meshes": 188,
+      "exported_triangles": 71480,
       "exported_textures": 0,
-      "file_sha256": "250de44807c3040422e782371c8327cb440e831e619dd497876463cc8fb44ac0"
+      "file_sha256": "36a22ab5bbb57dfdc96a4d0b63cad36c20e926572587035b72226225bdf7408c"
     },
     {
       "id": "kerbside",
@@ -12249,7 +12470,7 @@
       "section": "gearing",
       "tier": 0,
       "path": "res://assets/assemblies/kerbside/gearing.glb",
-      "bytes": 3164224,
+      "bytes": 3171812,
       "meshes": 60,
       "instances": 60,
       "triangles": 29040,
@@ -12319,11 +12540,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 60,
-      "exported_meshes": 60,
-      "exported_triangles": 58960,
+      "exported_unique_meshes": 62,
+      "exported_meshes": 62,
+      "exported_triangles": 59056,
       "exported_textures": 0,
-      "file_sha256": "553524204f1fc2b57da082c0cb0d45b2c4d9757028f2476366d9865708d088b4"
+      "file_sha256": "ced4526f01aaff809b73a38804b03db6081f2a9992652249c26ba62cfefe108e"
     },
     {
       "id": "kerbside",
@@ -12588,7 +12809,7 @@
       "section": "suspension",
       "tier": 0,
       "path": "res://assets/assemblies/kerbside/suspension.glb",
-      "bytes": 3174832,
+      "bytes": 3219732,
       "meshes": 166,
       "instances": 166,
       "triangles": 41848,
@@ -12757,11 +12978,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 166,
-      "exported_meshes": 166,
-      "exported_triangles": 91960,
+      "exported_unique_meshes": 174,
+      "exported_meshes": 174,
+      "exported_triangles": 92696,
       "exported_textures": 0,
-      "file_sha256": "350df2aa0e6cbeab1608ee48aa971f37e0561a9a196b02ef0f4a74624d457659"
+      "file_sha256": "af389fc79c67059a7a47ce55cc90bf05fc282789d72bcc67560f2af375ed19a4"
     },
     {
       "id": "kerbside",
@@ -13148,7 +13369,7 @@
       "section": "chassis",
       "tier": 0,
       "path": "res://assets/assemblies/kerbside/chassis.glb",
-      "bytes": 3365164,
+      "bytes": 3410060,
       "meshes": 184,
       "instances": 184,
       "triangles": 43108,
@@ -13335,11 +13556,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 184,
-      "exported_meshes": 184,
-      "exported_triangles": 96388,
+      "exported_unique_meshes": 192,
+      "exported_meshes": 192,
+      "exported_triangles": 97124,
       "exported_textures": 0,
-      "file_sha256": "19f6447130de01a4540314302eaa7a0a324c5078f0b823ef2f178b10eb00bf23"
+      "file_sha256": "219bd4f2b2ec71eb45a29196aa8ae7583c7ccd92a1ba10bbe20a9ee5c655b007"
     },
     {
       "id": "kerbside",
@@ -13762,7 +13983,7 @@
       "section": "brakes",
       "tier": 0,
       "path": "res://assets/assemblies/kerbside/brakes.glb",
-      "bytes": 1122452,
+      "bytes": 1162924,
       "meshes": 120,
       "instances": 120,
       "triangles": 13568,
@@ -13843,11 +14064,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 120,
-      "exported_meshes": 120,
-      "exported_triangles": 25344,
+      "exported_unique_meshes": 136,
+      "exported_meshes": 136,
+      "exported_triangles": 25856,
       "exported_textures": 0,
-      "file_sha256": "4180955a51eea553bebc74d4ce4fdde804027dc5585f8711b6d64b083b0b4b6b"
+      "file_sha256": "87246eee47a599876d8ee19def9f115a30ce0927e1db4f97b5ed6920d7b5e548"
     },
     {
       "id": "kerbside",
@@ -14042,7 +14263,7 @@
       "section": "engine",
       "tier": 0,
       "path": "res://assets/assemblies/cinder/engine.glb",
-      "bytes": 3703968,
+      "bytes": 3700720,
       "meshes": 259,
       "instances": 259,
       "triangles": 55124,
@@ -14254,11 +14475,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 259,
-      "exported_meshes": 259,
-      "exported_triangles": 96628,
+      "exported_unique_meshes": 261,
+      "exported_meshes": 261,
+      "exported_triangles": 96724,
       "exported_textures": 0,
-      "file_sha256": "929302e4ef5aa2bafffd1bf6afc28477d7f1eb83d861d07990463989697ab09b"
+      "file_sha256": "994a5f2abde3bf7369027c69429a0b34ac80c5cc2e1282a4ac8d31f9e9446753"
     },
     {
       "id": "cinder",
@@ -14732,7 +14953,7 @@
       "section": "gearing",
       "tier": 0,
       "path": "res://assets/assemblies/cinder/gearing.glb",
-      "bytes": 2945680,
+      "bytes": 2953268,
       "meshes": 57,
       "instances": 57,
       "triangles": 26288,
@@ -14799,11 +15020,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 57,
-      "exported_meshes": 57,
-      "exported_triangles": 50320,
+      "exported_unique_meshes": 59,
+      "exported_meshes": 59,
+      "exported_triangles": 50416,
       "exported_textures": 0,
-      "file_sha256": "bf0d84619b7a132769379432c3e04a4b1ec358234814cf8ad40a23be08cba58f"
+      "file_sha256": "59ceb83f3a82ed7c544371470aec3750220918131aec23bb278fbe0b995cdb83"
     },
     {
       "id": "cinder",
@@ -15062,7 +15283,7 @@
       "section": "suspension",
       "tier": 0,
       "path": "res://assets/assemblies/cinder/suspension.glb",
-      "bytes": 3801176,
+      "bytes": 3846076,
       "meshes": 192,
       "instances": 192,
       "triangles": 47224,
@@ -15249,11 +15470,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 192,
-      "exported_meshes": 192,
-      "exported_triangles": 112184,
+      "exported_unique_meshes": 200,
+      "exported_meshes": 200,
+      "exported_triangles": 112920,
       "exported_textures": 0,
-      "file_sha256": "0364c4ab14c479ea3aa5158b57a685461f97f3e2acb73cc1de5df98f7f6b92fc"
+      "file_sha256": "e29a2fa2eca2ea5d83eb7ba0e8a2db52f4d8f2c7829d4c32628ff3fe3cddc765"
     },
     {
       "id": "cinder",
@@ -15676,7 +15897,7 @@
       "section": "chassis",
       "tier": 0,
       "path": "res://assets/assemblies/cinder/chassis.glb",
-      "bytes": 3920464,
+      "bytes": 3965364,
       "meshes": 205,
       "instances": 205,
       "triangles": 47844,
@@ -15876,11 +16097,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 205,
-      "exported_meshes": 205,
-      "exported_triangles": 114692,
+      "exported_unique_meshes": 213,
+      "exported_meshes": 213,
+      "exported_triangles": 115428,
       "exported_textures": 0,
-      "file_sha256": "0866a696ccfba2f5552ce58426bb075512244c025385bcc56b3ac4f1a48218e4"
+      "file_sha256": "08432dbe0cd12f9a5a0ee8949dcf20cf3b47664466233baca94a621121807b19"
     },
     {
       "id": "cinder",
@@ -16329,7 +16550,7 @@
       "section": "brakes",
       "tier": 0,
       "path": "res://assets/assemblies/cinder/brakes.glb",
-      "bytes": 1122600,
+      "bytes": 1163072,
       "meshes": 120,
       "instances": 120,
       "triangles": 13568,
@@ -16410,11 +16631,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 120,
-      "exported_meshes": 120,
-      "exported_triangles": 25344,
+      "exported_unique_meshes": 136,
+      "exported_meshes": 136,
+      "exported_triangles": 25856,
       "exported_textures": 0,
-      "file_sha256": "e2a12aa8cbe52c4955d4f497c4755fabfed938cd6ba54c3420ddf8f6424753f3"
+      "file_sha256": "0bf4d196686e6fc3bcfdf21b4e3a7852a138e9237c9452d771ac0c428f5552c7"
     },
     {
       "id": "cinder",
@@ -18835,7 +19056,7 @@
       "section": "engine",
       "tier": 0,
       "path": "res://assets/assemblies/stratos/engine.glb",
-      "bytes": 3081084,
+      "bytes": 3077828,
       "meshes": 215,
       "instances": 215,
       "triangles": 44864,
@@ -19021,11 +19242,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 215,
-      "exported_meshes": 215,
-      "exported_triangles": 80448,
+      "exported_unique_meshes": 217,
+      "exported_meshes": 217,
+      "exported_triangles": 80544,
       "exported_textures": 0,
-      "file_sha256": "67f648802e27b8e1eaa9350de3ca46dd664f1c21258c05609cbba1b5fdb735d7"
+      "file_sha256": "2b46e30a006c5f00e1646f1dc78b40a43231f5b43d4e31321812f39b4958d2bd"
     },
     {
       "id": "stratos",
@@ -19447,7 +19668,7 @@
       "section": "gearing",
       "tier": 0,
       "path": "res://assets/assemblies/stratos/gearing.glb",
-      "bytes": 3178804,
+      "bytes": 3186392,
       "meshes": 60,
       "instances": 60,
       "triangles": 29136,
@@ -19517,11 +19738,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 60,
-      "exported_meshes": 60,
-      "exported_triangles": 59056,
+      "exported_unique_meshes": 62,
+      "exported_meshes": 62,
+      "exported_triangles": 59152,
       "exported_textures": 0,
-      "file_sha256": "18a0abad2fc1f5a0dc6726a30680806d52bb0081351fa55c490c06e466202528"
+      "file_sha256": "3df44e2e927338b574506f4de52abad6ea4160f734c004cc23e8aa6f908ca84b"
     },
     {
       "id": "stratos",
@@ -19786,7 +20007,7 @@
       "section": "suspension",
       "tier": 0,
       "path": "res://assets/assemblies/stratos/suspension.glb",
-      "bytes": 3457504,
+      "bytes": 3501440,
       "meshes": 180,
       "instances": 180,
       "triangles": 43128,
@@ -19965,11 +20186,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 180,
-      "exported_meshes": 180,
-      "exported_triangles": 100920,
+      "exported_unique_meshes": 188,
+      "exported_meshes": 188,
+      "exported_triangles": 101656,
       "exported_textures": 0,
-      "file_sha256": "21a0ce9cfc4f5688d308b0268eae0ab7ba71b963cced5779b1b3c9d1b4b49bb2"
+      "file_sha256": "31666c652aebf937e89560629b06fe89f0c36964d92db39356e0b6c984cec74f"
     },
     {
       "id": "stratos",
@@ -20376,7 +20597,7 @@
       "section": "chassis",
       "tier": 0,
       "path": "res://assets/assemblies/stratos/chassis.glb",
-      "bytes": 3647816,
+      "bytes": 3691752,
       "meshes": 198,
       "instances": 198,
       "triangles": 44388,
@@ -20573,11 +20794,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 198,
-      "exported_meshes": 198,
-      "exported_triangles": 105348,
+      "exported_unique_meshes": 206,
+      "exported_meshes": 206,
+      "exported_triangles": 106084,
       "exported_textures": 0,
-      "file_sha256": "8268f4f34d7f398fbcdaf425aa6e7b1f6075bd780a53222387fdb9e2f8310bc4"
+      "file_sha256": "717e87c48586c429df56788282fac60b5a39465f8891a8074209ad85c39f8ddb"
     },
     {
       "id": "stratos",
@@ -21020,7 +21241,7 @@
       "section": "brakes",
       "tier": 0,
       "path": "res://assets/assemblies/stratos/brakes.glb",
-      "bytes": 1253620,
+      "bytes": 1294116,
       "meshes": 144,
       "instances": 144,
       "triangles": 14784,
@@ -21101,11 +21322,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 144,
-      "exported_meshes": 144,
-      "exported_triangles": 26560,
+      "exported_unique_meshes": 160,
+      "exported_meshes": 160,
+      "exported_triangles": 27072,
       "exported_textures": 0,
-      "file_sha256": "0cb469c6680ce0786ba6dc6f924262e16815c823781b46c1e04e999e4eb0044a"
+      "file_sha256": "ff3668ae6a8e1d4f8dc2ab54c3e7659714d75d30154eca3d7dff6bb64985f3b4"
     },
     {
       "id": "stratos",
@@ -21300,7 +21521,7 @@
       "section": "engine",
       "tier": 0,
       "path": "res://assets/assemblies/apex-gt/engine.glb",
-      "bytes": 4185744,
+      "bytes": 4182500,
       "meshes": 288,
       "instances": 288,
       "triangles": 59564,
@@ -21540,11 +21761,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 288,
-      "exported_meshes": 288,
-      "exported_triangles": 110476,
+      "exported_unique_meshes": 290,
+      "exported_meshes": 290,
+      "exported_triangles": 110572,
       "exported_textures": 0,
-      "file_sha256": "e3f499927b468159e3a14c2aa34710b715e7606889bea429c14d037b215e9463"
+      "file_sha256": "9f9d5204d97f6fa143c47ddc17fdbc2c263b094409ef645bb22c5fb01e8c9dc9"
     },
     {
       "id": "apex-gt",
@@ -22074,7 +22295,7 @@
       "section": "gearing",
       "tier": 0,
       "path": "res://assets/assemblies/apex-gt/gearing.glb",
-      "bytes": 3587536,
+      "bytes": 3595124,
       "meshes": 65,
       "instances": 65,
       "triangles": 32748,
@@ -22147,11 +22368,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 65,
-      "exported_meshes": 65,
-      "exported_triangles": 65836,
+      "exported_unique_meshes": 67,
+      "exported_meshes": 67,
+      "exported_triangles": 65932,
       "exported_textures": 0,
-      "file_sha256": "23686bf94e191169a6ffa0f7ad84e3325ce6c742d0c68ce481b7360d7a629233"
+      "file_sha256": "b398daf01a848db8234340548908d1939b85eb05170ad631c174761a2659187a"
     },
     {
       "id": "apex-gt",
@@ -22438,7 +22659,7 @@
       "section": "suspension",
       "tier": 0,
       "path": "res://assets/assemblies/apex-gt/suspension.glb",
-      "bytes": 3984112,
+      "bytes": 4029020,
       "meshes": 202,
       "instances": 202,
       "triangles": 51496,
@@ -22631,11 +22852,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 202,
-      "exported_meshes": 202,
-      "exported_triangles": 117608,
+      "exported_unique_meshes": 210,
+      "exported_meshes": 210,
+      "exported_triangles": 118344,
       "exported_textures": 0,
-      "file_sha256": "46abebe3673325c63f8127e3c83f28241567301147556f44ebcf6d2b3bfc33f8"
+      "file_sha256": "6a3ff1f7ddb8548abcd3bbf229f9d15ec7862c5cd6390c60524241f9695c9433"
     },
     {
       "id": "apex-gt",
@@ -23070,7 +23291,7 @@
       "section": "chassis",
       "tier": 0,
       "path": "res://assets/assemblies/apex-gt/chassis.glb",
-      "bytes": 4208628,
+      "bytes": 4253540,
       "meshes": 225,
       "instances": 225,
       "triangles": 52816,
@@ -23286,11 +23507,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 225,
-      "exported_meshes": 225,
-      "exported_triangles": 122576,
+      "exported_unique_meshes": 233,
+      "exported_meshes": 233,
+      "exported_triangles": 123312,
       "exported_textures": 0,
-      "file_sha256": "cb52459d04911c13ab5682f1619e678a12fb0dd122f8b772b68e1b8a602d94c0"
+      "file_sha256": "3d79792e5a1daf11edf4480a711483a9935f4d6fbfdde38cfbd8b71e6b527743"
     },
     {
       "id": "apex-gt",
@@ -23771,7 +23992,7 @@
       "section": "brakes",
       "tier": 0,
       "path": "res://assets/assemblies/apex-gt/brakes.glb",
-      "bytes": 1297296,
+      "bytes": 1337836,
       "meshes": 148,
       "instances": 148,
       "triangles": 15296,
@@ -23852,11 +24073,11 @@
         "bevel_segments": 2,
         "threads": 2
       },
-      "exported_unique_meshes": 148,
-      "exported_meshes": 148,
-      "exported_triangles": 27072,
+      "exported_unique_meshes": 164,
+      "exported_meshes": 164,
+      "exported_triangles": 27584,
       "exported_textures": 0,
-      "file_sha256": "b2aa2ccd9fe56015d223a0b9be904be87c4cafb8deb1ea0509ff85ee23896fb3"
+      "file_sha256": "1ee3cf18d92beb16d67147dad3bed997e7d2f9cc2c9f8e08e86740530a799838"
     },
     {
       "id": "apex-gt",

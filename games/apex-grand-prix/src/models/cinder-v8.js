@@ -141,6 +141,17 @@ function exteriorPanels(shell, m, spec, reduced, number) {
       }
     }
   }
+  if (shell.userData.preserveEditableParts) {
+    for (const side of [-1,1]) {
+      const [x,y,z] = surface(1.88,side*.545);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(.034,.036,.006,24),m.silver);
+      plate.name='flush-hood-pin-plate'; plate.position.set(x,y+.002,z); shell.add(plate);
+      const lock = new THREE.Mesh(new THREE.TorusGeometry(.018,.0028,6,20),m.trim);
+      lock.name='hood-retaining-ring'; lock.rotation.x=Math.PI*.42;
+      lock.position.set(x,y+.010,z);shell.add(lock);
+      link(shell,'hood-pin-crossbar',[x-.018,y+.009,z],[x+.018,y+.009,z],.004,m.silver);
+    }
+  }
   sidePanels.finish();deck.finish();
 }
 
@@ -444,6 +455,7 @@ function cockpit(shell,m,layout,reduced,mirrors) {
   chamfered(cabin,'selector-leather-gaiter',.102,.037,.149,.017,[0,.544,.061],m.black);
   link(cabin,'manual-shift-stalk',[0,.547,.065],[0,.654,.052],.022,m.silver);
   const knob=new THREE.Mesh(new THREE.SphereGeometry(.035,reduced?10:16,8),m.silver);
+  knob.name="manual-knob";
   knob.position.set(0,.661,.050);cabin.add(knob);
   chamfered(cabin,'console-padded-armrest',.214,.089,.419,.022,[0,.548,-.509],m.fabric);
   for(const [i,x] of [.245,.350,.450].entries()){
@@ -471,9 +483,10 @@ function cockpit(shell,m,layout,reduced,mirrors) {
   return {cabin,lod};
 }
 
-export function buildCinderV8(spec,common,{detail,number=1}={}) {
+export function buildCinderV8(spec,common,{detail,authoring=false,number=1}={}) {
   const reduced=detail==='reduced'||getArtMobile(),layout=getCockpitLayout(spec);
   const root=new THREE.Group(),shell=region(root,'cinder-independent-long-hood-coupe');
+  if(authoring) shell.userData.preserveEditableParts=true;
   const mats={
     paint:material(spec.color,'burnt-orange',.46,.075),
     inlay:material(0xe85b34,'orange-cockpit-inlay',.62),

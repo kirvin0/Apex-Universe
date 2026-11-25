@@ -64,8 +64,51 @@ function safeValue(value, seen = new Set(), depth = 0) {
   return result;
 }
 
+// Combine each authored pedal pad and arm below a real hinge before Blender batching.
+const fleetControls = {
+  kerbside: ['metal-pedal', 'pedal-arm', .590, .809, 'manual-gear-lever', 'manual-knob', .675, .182],
+  cinder: ['brushed-pedal', 'pedal-arm', .422, .641, 'manual-shift-stalk', 'manual-knob', .547, .065],
+  stratos: ['drilled-pedal', 'pedal-pivot', .401, .631, 'short-shifter', 'shifter-knob', .504, .130],
+  'apex-gt': ['alloy-pedal', 'pedal-hinge', .419, .575, 'sequential-gear-selector', 'sequential-gear-grip', .497, .119],
+};
+
+function bindFleetControls(data) {
+  const [pad, arm, hingeY, hingeZ, lever, knob, shiftY, shiftZ] = fleetControls[data.spec.id];
+  const parts = [];
+  data.cockpit.traverse(node => { if (node.isMesh) parts.push(node); });
+  function hinge(role, position, children) {
+    if (children.some(child => !child)) throw Error(data.spec.id + ': missing ' + role);
+    const pivot = new THREE.Group();
+    pivot.name = role;
+    pivot.userData.native_cockpit_role = role;
+    pivot.position.set(...position);
+    children[0].parent.add(pivot);
+    children.forEach(child => pivot.attach(child));
+    return pivot;
+  }
+  // +X is the driver's left. The accelerator is the rightmost pedal.
+  const pads = parts.filter(node => node.name === pad).sort((a,b) => a.position.x-b.position.x);
+  if (pads.length !== 3) throw Error(data.spec.id + ': missing pedal set');
+  for (const [i, foot] of pads.entries()) {
+    const rod = parts.find(node => node.name === arm && Math.abs(node.position.x-foot.position.x)<.001);
+    hinge(['pedal_throttle','pedal_brake','pedal_clutch'][i], [foot.position.x,hingeY,hingeZ], [foot,rod]);
+  }
+  const selector = hinge('shifter', [0,shiftY,shiftZ], [lever,knob].map(name=>parts.find(node=>node.name===name)));
+  if (data.spec.id === 'apex-gt') selector.userData.selector_type = 'sequential';
+  for (const {mesh, region} of data.mirrorSurfaces) {
+    mesh.userData.native_display_surface = true;
+    mesh.userData.native_cockpit_role = 'mirror_' + (region === 'centre' ? 'center' : region);
+    mesh.geometry.computeBoundingBox();
+    const size = mesh.geometry.boundingBox.getSize(new THREE.Vector3());
+    mesh.userData.mirror_size = [size.x,size.y];
+    mesh.userData.mirror_radius = region === 'centre' ? 0 : 1.4;
+  }
+  if (data.driverBody) data.driverBody.userData.native_role = 'driver_figure';
+}
+
 export function nameCarNodes(root) {
   const d = root.userData;
+  if (d.shell?.userData.preserveEditableParts && fleetControls[d.spec?.id]) bindFleetControls(d);
   if (d.shell) d.shell.name = 'Shell';
   if (d.cockpit) d.cockpit.name = 'Cockpit';
   if (d.greenhouse) d.greenhouse.name = 'Glass';

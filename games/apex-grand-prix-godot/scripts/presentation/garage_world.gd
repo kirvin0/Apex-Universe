@@ -348,6 +348,23 @@ func show_assembly(id: String, section: String) -> void:
 	orbit = 0.0
 	_camera_pose()
 
+func _fit_dyno_vehicle(model: Node3D) -> void:
+	var original := model.find_child("car-"+current_id,true,false) as Node3D
+	if original == null:
+		return
+	var car := (load("res://assets/cars/%s-player.glb"%current_id) as PackedScene).instantiate() as Node3D
+	var mount := original.get_parent()
+	car.transform = original.transform
+	for part in ["Shell","wheel_spin_fl","wheel_spin_fr","wheel_spin_rl","wheel_spin_rr"]:
+		var node := car.find_child(part,true,false)
+		var old := original.find_child(part,true,false)
+		if node != null and old != null:
+			var extras: Dictionary = node.get_meta("extras",{}).duplicate()
+			extras.motion = old.get_meta("extras",{}).get("motion","")
+			node.set_meta("extras",extras)
+	original.free()
+	mount.add_child(car)
+
 func _replace_model(path: String) -> void:
 	reflection_geometry_dirty = true
 	if is_instance_valid(current_model):
@@ -363,6 +380,8 @@ func _replace_model(path: String) -> void:
 	if not packed:
 		return
 	current_model = packed.instantiate()
+	if assembly_section=="vehicle" and current_id in ["kerbside","cinder","stratos","apex-gt"]:
+		_fit_dyno_vehicle(current_model)
 	vehicle_root.add_child(current_model)
 	load("res://assets/native_assets.gd").apply_source_visibility(current_model)
 	animated_nodes.clear()

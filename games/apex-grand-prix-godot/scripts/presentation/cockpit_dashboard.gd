@@ -1,7 +1,7 @@
 extends Node2D
 ## One512x256 instrument canvas. No geometry/text rebuilding in the race loop.
 const UI=preload("res://scripts/presentation/ui.gd")
-var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":25.0,"oil":25.0,"lights":false,"hazard":false}
+var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":NAN,"oil":NAN,"lights":false,"hazard":false}
 var car_title:="APEX"
 var compact:=false
 var nord_cluster := false
@@ -15,6 +15,9 @@ static func number(vehicle,key: String,fallback: float=0.0) -> float:
 	var value=vehicle.get(key)
 	return float(value) if value!=null and (value is int or value is float) and is_finite(float(value)) else fallback
 
+static func temperature(value: float) -> String:
+	return "%.0f °C" % value if is_finite(value) else "—"
+
 func set_readings(vehicle,lights: bool=false,hazard: bool=false) -> void:
 	var thermal=vehicle.get("thermal")
 	var powertrain=vehicle.get("powertrain")
@@ -26,14 +29,14 @@ func set_readings(vehicle,lights: bool=false,hazard: bool=false) -> void:
 	var idle: float=float(powertrain.get("idle",900.0)) if powertrain is Dictionary else 900.0
 	readings.rpm=roundi(idle+clampf(number(vehicle,"rpm"),0,1.05)*(readings.redline-idle))
 	readings.gear="R" if number(vehicle,"forward_speed")<-.3 else "N" if number(vehicle,"gear")<=0 else str(int(number(vehicle,"gear")))
-	readings.coolant=float(thermal.get("coolant",25.0)) if thermal is Dictionary else 25.0
-	readings.oil=float(thermal.get("oil",25.0)) if thermal is Dictionary else 25.0
-	readings.motor=number(thermal,"motor",25.0) if thermal is Dictionary else 25.0
-	readings.inverter=number(thermal,"inverter",25.0) if thermal is Dictionary else 25.0
+	readings.coolant=number(thermal,"coolant",NAN) if thermal is Dictionary else NAN
+	readings.oil=number(thermal,"oil",NAN) if thermal is Dictionary else NAN
+	readings.motor=number(thermal,"motor",NAN) if thermal is Dictionary else NAN
+	readings.inverter=number(thermal,"inverter",NAN) if thermal is Dictionary else NAN
 	readings.electric=bool(powertrain.get("electric",false)) if powertrain is Dictionary else false
 	var electric=vehicle.get("electric")
 	readings.battery=roundi(100.0*number(electric,"soc")) if electric is Dictionary else 0
-	readings.pack=number(electric,"packC") if electric is Dictionary else 0.0
+	readings.pack=number(electric,"packC",NAN) if electric is Dictionary else NAN
 	readings.drive_kw=number(electric,"driveKw") if electric is Dictionary else 0.0
 	readings.regen_kw=number(electric,"regenKw") if electric is Dictionary else 0.0
 	readings.lights=lights
@@ -77,9 +80,9 @@ func _draw() -> void:
 		var hot: bool=sensor[2]>=sensor[3]
 		var color:=Color("e7614e") if hot else Color("c9d2d8")
 		text(sensor[1],Vector2(sensor[0],108),10,Color("9da7b0"),false)
-		text("%.0f°C"%sensor[2],Vector2(sensor[0],132),15,color,false)
+		text(temperature(sensor[2]),Vector2(sensor[0],132),15,color,false)
 		draw_rect(Rect2(sensor[0],148,104,6),Color("303941"))
-		draw_rect(Rect2(sensor[0],148,104*clampf((sensor[2]-10)/140.0,.04,1),6),color)
+		if is_finite(sensor[2]):draw_rect(Rect2(sensor[0],148,104*clampf((sensor[2]-10)/140.0,.04,1),6),color)
 	if readings.lights:text("СВЕТ",Vector2(60,216),11,Color("9fcaad"))
 	if readings.hazard:text("△",Vector2(439,216),18,Color("e47450"))
 
@@ -101,7 +104,7 @@ func _draw_compact() -> void:
 		text("ТЯГА %.0f / ВОЗВРАТ %.0f кВт"%[readings.drive_kw,readings.regen_kw],Vector2(240,111),11,Color("a8b1b9"),false)
 	else:
 		for sensor in [[64,"ОХЛАЖДЕНИЕ",readings.coolant,118.0],[89,"МАСЛО",readings.oil,142.0]]:
-			text("%s  %.0f°C"%[sensor[1],sensor[2]],Vector2(240,sensor[0]),13,Color("e7614e")if sensor[2]>=sensor[3] else Color("c9d2d8"),false)
+			text("%s  %s"%[sensor[1],temperature(sensor[2])],Vector2(240,sensor[0]),13,Color("e7614e")if sensor[2]>=sensor[3] else Color("c9d2d8"),false)
 		if readings.lights:text("СВЕТ",Vector2(240,113),11,Color("9fcaad"),false)
 
 func _draw_nord() -> void:
@@ -124,7 +127,7 @@ func _draw_nord() -> void:
 	text(readings.gear,Vector2(453,94),35,ink)
 	for row in [[36,"ОЖ",readings.coolant,118.0],[74,"МАСЛО",readings.oil,142.0]]:
 		text(row[1],Vector2(12,row[0]),14,muted,false)
-		text("%.0f °C"%row[2],Vector2(78,row[0]),17,Color("ff805a") if row[2]>=row[3] else ink,false)
+		text(temperature(row[2]),Vector2(78,row[0]),17,Color("ff805a") if row[2]>=row[3] else ink,false)
 	draw_line(Vector2(12,91),Vector2(146,91),Color("41504e"),1)
 	text("NORD  /  RS",Vector2(12,117),14,lime,false)
 	text("%d об/мин"%readings.rpm,Vector2(329,124),13,muted)

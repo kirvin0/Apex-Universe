@@ -394,6 +394,14 @@ function rearFoil(shell,mats){
   supports.finish();
   for(const side of sides){
     chamfered(shell,'wing-reinforced-mount',.113,.037,.198,.019,[side*.603,.675,-1.757],mats.graphite);
+    if(shell.userData.preserveEditableParts) {
+      for(const offset of [-.066,.066]) {
+        const collar=new THREE.Mesh(new THREE.CylinderGeometry(.020,.024,.007,16),mats.titanium || mats.silver);
+        collar.name='pylon-load-spreader';collar.position.set(side*.603,.695,-1.757+offset);shell.add(collar);
+        const nut=new THREE.Mesh(new THREE.CylinderGeometry(.011,.011,.010,6),mats.graphite);
+        nut.name='pylon-locknut';nut.position.copy(collar.position);nut.position.y+=.007;shell.add(nut);
+      }
+    }
     link(shell,'wing-lateral-reinforcement',[side*.622,.707,-1.766],[side*.698,.929,-1.883],.021,mats.graphite);
   }
   mergeMeshes(wing,{recursive:true});
@@ -687,10 +695,11 @@ function compactAuthoredBuffers(group,mats){
   });
 }
 
-export function buildApexGTR(spec,common,{detail,showroom=false,number=1}={}){
+export function buildApexGTR(spec,common,{detail,showroom=false,authoring=false,number=1}={}){
   const reduced=detail==='reduced'||getArtMobile();
   const layout=getCockpitLayout(spec), group=new THREE.Group();
   const shell=region(group,'gtr-independent-aero-track-special');
+  if(authoring) shell.userData.preserveEditableParts=true;
   const screenMap=drawTexture(96,48,(ctx,w,h)=>{
     ctx.fillStyle='#0c1012';ctx.fillRect(0,0,w,h);
     ctx.strokeStyle='#434a49';ctx.lineWidth=1.25;ctx.beginPath();

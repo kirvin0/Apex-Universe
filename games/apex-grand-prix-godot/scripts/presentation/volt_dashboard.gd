@@ -35,6 +35,6 @@ func _draw() -> void:
 	text(str(readings.speed), Vector2(250,77), 58, INK)
 	text("КМ/Ч", Vector2(256,94), 11, MUTED)
 	text("D" if readings.gear=="1" else str(readings.gear), Vector2(256,119), 21, AQUA)
-	text("%.0f °C" % float(readings.get("pack",0)), Vector2(85,118), 14, MUTED)
+	text(temperature(readings.get("pack",NAN)), Vector2(85,118), 14, MUTED)
 	if readings.lights: text("СВЕТ", Vector2(163,112), 12, AQUA)
 	if readings.hazard: text("△", Vector2(347,112), 16, Color("ffad63"))
