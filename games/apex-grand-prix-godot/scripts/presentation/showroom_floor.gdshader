@@ -31,8 +31,8 @@ void fragment() {
 	vec3 concrete_color = mix(vec3(0.013,0.030,0.046),vec3(0.046,0.085,0.115),noise);
 	ALBEDO = concrete_color * (1.0 - joint*0.24 - recess*0.17 - outline*0.38);
 	METALLIC = 0.16;
-	ROUGHNESS = mix(0.35, 0.47, noise);
-	SPECULAR = 0.42;
+	ROUGHNESS = mix(0.43, 0.57, noise);
+	SPECULAR = 0.25;
 	EMISSION = (vec3(0.15,0.37,0.54) * windows * bars * 0.59
 		+ vec3(0.61,0.36,0.16) * lamp_streak * 0.12) * gloss * (1.0-joint*0.4)
 		+ vec3(1.0,0.74,0.43) * (lamp*1.55 + lamp_bleed*0.095 + outline*0.11);

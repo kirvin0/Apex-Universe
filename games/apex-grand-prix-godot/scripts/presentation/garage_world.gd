@@ -37,6 +37,7 @@ var reflection_camera_shift := Vector2.ZERO
 var reflection_enabled := true
 var reflection_visible := false
 
+const STUDIO_CAPTURE = preload("res://assets/reflections/paddock.jpg")
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 var car_glass: Array[ShaderMaterial]=[]
 var glass_from_cabin := false
@@ -87,7 +88,7 @@ func _build_garage() -> void:
 	setup.background_color = Color("10151d")
 	setup.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	setup.ambient_light_color = Color("b8cfe5")
-	setup.ambient_light_energy = 0.86
+	setup.ambient_light_energy = .52
 	var sky := Sky.new()
 	var studio_sky := ShaderMaterial.new()
 	studio_sky.shader = preload("res://scripts/presentation/studio_radiance.gdshader")
@@ -131,10 +132,10 @@ func _build_garage() -> void:
 		panel.layers=4
 	var key := SpotLight3D.new()
 	key_light = key
-	key.position = Vector3(1.8,5.5,-1.3)
+	key.position = Vector3(3.5,4.6,2.9)
 	key.light_color = Color("fff0dc")
-	key.light_energy = 3.0
-	key.light_specular = 0.35
+	key.light_energy = 3.7
+	key.light_specular = .82
 	key.spot_range = 17
 	key.spot_angle = 65
 	key.shadow_enabled = true
@@ -145,10 +146,10 @@ func _build_garage() -> void:
 	garage_root.add_child(key)
 	key.look_at(Vector3(0,0.6,0))
 	var rim := SpotLight3D.new()
-	rim.position = Vector3(-3.5,4.2,4.2)
+	rim.position = Vector3(-3.7,3.5,-3.1)
 	rim.light_color = Color("b8dbf7")
-	rim.light_energy = 2.05
-	rim.light_specular = 0.3
+	rim.light_energy = 2.65
+	rim.light_specular = .75
 	rim.spot_range = 18
 	rim.spot_angle = 70
 	garage_root.add_child(rim)
@@ -208,14 +209,14 @@ func _refresh_reflection() -> void:
 	var wants_reflection := reflection_enabled and visible and assembly_section.is_empty() and camera.position.length() > 2.0 and is_instance_valid(current_model)
 	if wants_reflection != reflection_visible:
 		reflection_visible = wants_reflection
-		stage_floor.set_shader_parameter("reflection_strength",0.34 if wants_reflection else 0.0)
+		stage_floor.set_shader_parameter("reflection_strength",0.52 if wants_reflection else 0.0)
 		reflection_geometry_dirty = true
 	if not wants_reflection:
 		return
 	var pose := camera.global_transform
 	var shift := Vector2(camera.h_offset,camera.v_offset)
 	var screen_size := get_viewport().get_visible_rect().size
-	var width := 960 if showroom_quality == "cinematic" else 640
+	var width := 960 if showroom_quality == "cinematic" else (384 if showroom_quality == "medium" else 640)
 	var reflection_size := Vector2i(width,clampi(roundi(width*screen_size.y/maxf(screen_size.x,1.0)),128,width))
 	if not reflection_geometry_dirty and pose.is_equal_approx(reflection_camera_pose) and shift.is_equal_approx(reflection_camera_shift) and is_equal_approx(camera.fov,reflection_camera.fov) and reflection_size == reflection_surface.size:
 		return
@@ -370,6 +371,7 @@ func _replace_model(path: String) -> void:
 		vehicle_root.remove_child(current_model)
 		current_model.queue_free()
 	current_model = null
+	showroom_paints.clear()
 	car_glass.clear()
 	glass_from_cabin=false
 	original_transforms.clear()
@@ -418,7 +420,9 @@ func _replace_model(path: String) -> void:
 		if not assembly_section.is_empty() and ("spin" in key or "gear" in key or "pulley" in key or "fan" in key or "rotor" in key or "shaft" in key or "roller" in key or "piston" in key or "spring" in key or "damper" in key or "wheel" in key):
 			animated_nodes.append(node)
 
-	if assembly_section in ["","vehicle"]: car_glass=Glazing.apply(current_model,true)
+	if assembly_section in ["","vehicle"]:
+		car_glass = Glazing.apply(current_model, true, STUDIO_CAPTURE)
+		_bind_paint()
 
 func set_stage_active(active: bool) -> void:
 	visible = active
@@ -426,34 +430,33 @@ func set_stage_active(active: bool) -> void:
 		environment_node.environment = garage_environment if active else null
 
 var showroom_quality := "high"
-var showroom_paints: Array[StandardMaterial3D] = []
+var showroom_paints: Array[ShaderMaterial] = []
 
 func apply_quality(quality: String) -> void:
 	showroom_quality = quality
 	for finish in showroom_paints:
-		finish.clearcoat_enabled = quality in ["high", "cinematic"]
-	reflection_enabled = quality not in ["low","medium"]
+		finish.set_shader_parameter("detailed", quality in ["high","cinematic"])
+	reflection_enabled = quality != "low"
 	if key_light:
 		key_light.shadow_enabled = quality not in ["low","medium"]
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if quality=="low" else Viewport.MSAA_8X if quality=="cinematic" else Viewport.MSAA_2X
 
-func paint(color: Color) -> void:
-	if not current_model:
-		return
-	reflection_geometry_dirty = true
-	showroom_paints.clear()
+func _bind_paint() -> void:
 	var materials := {}
 	for node in current_model.find_children("*","MeshInstance3D",true,false):
 		for index in node.mesh.get_surface_count():
-			var original: Material = node.get_active_material(index)
+			var original := node.mesh.surface_get_material(index) as StandardMaterial3D
 			if original and original.resource_name=="exterior_paint":
 				if not materials.has(original):
-					var copy := original.duplicate() as StandardMaterial3D
-					copy.albedo_color = color
-					preload("res://assets/native_assets.gd").finish_car_paint(copy, showroom_quality)
+					var copy := preload("res://assets/native_assets.gd").car_paint(original, original.albedo_color, STUDIO_CAPTURE, true, showroom_quality in ["high","cinematic"])
 					showroom_paints.append(copy)
 					materials[original] = copy
 				node.set_surface_override_material(index,materials[original])
+
+func paint(color: Color) -> void:
+	for finish in showroom_paints:
+		finish.set_shader_parameter("paint_color", color)
+	reflection_geometry_dirty = true
 
 func _camera_pose() -> void:
 	if not is_instance_valid(camera):

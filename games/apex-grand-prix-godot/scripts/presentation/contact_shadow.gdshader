@@ -6,5 +6,5 @@ void fragment() {
 	vec2 squared = offset * offset;
 	float footprint = dot(squared, squared);
 	ALBEDO = vec3(0.006, 0.009, 0.014);
-	ALPHA = (1.0 - smoothstep(0.10, 1.0, footprint)) * 0.46;
+	ALPHA = (1.0 - smoothstep(0.24, 1.25, footprint)) * 0.61;
 }

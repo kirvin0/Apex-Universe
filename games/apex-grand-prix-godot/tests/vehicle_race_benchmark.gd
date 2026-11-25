@@ -248,8 +248,19 @@ func run() -> void:
 	file.store_string(JSON.stringify(report,"  "))
 	file.close()
 	view.set_process(false)
-	for camera_mode in ["chase","hood","cockpit","tv"]:
-		view.camera_mode=camera_mode
+	view.camera_mode = "tv"
+	var switch_camera := InputEventKey.new()
+	switch_camera.keycode = KEY_C
+	switch_camera.pressed = true
+	for camera_mode in ["chase","cockpit","hood","tv"]:
+		view._unhandled_key_input(switch_camera)
+		var inside: bool = camera_mode == "cockpit"
+		if (view.camera_mode != camera_mode or view.instruments.visible == inside
+				or not view.standings_panel.visible or view.minimap.visible == inside
+				or view.order_panel.visible == inside or view.timing_panel.visible == inside):
+			push_error("Incorrect race overlay after camera switch to " + camera_mode)
+			quit(2)
+			return
 		view.did_position_camera=false
 		view._update_visuals(0.0)
 		for frame in range(3): await process_frame

@@ -134,13 +134,18 @@ static func coalesce_track_batches(batches: Array, cell_size: float) -> Array:
 		result.append(groups[key])
 	return result
 
-static func finish_car_paint(paint: StandardMaterial3D, quality: String) -> void:
-	# The lacquer has a tighter highlight than the metallic base beneath it.
-	paint.metallic_specular = .52
-	paint.roughness = clampf(paint.roughness, .21, .34)
-	paint.clearcoat_enabled = quality in ["high", "cinematic"]
-	paint.clearcoat = .65
-	paint.clearcoat_roughness = .18
+static func car_paint(source: StandardMaterial3D, color: Color, venue: Texture2D, studio: bool, detailed: bool) -> ShaderMaterial:
+	var finish := ShaderMaterial.new()
+	finish.shader = preload("res://scripts/presentation/vehicle_lacquer.gdshader")
+	finish.resource_name = "exterior_paint"
+	finish.set_shader_parameter("paint_color", color)
+	finish.set_shader_parameter("venue_reflection", venue)
+	finish.set_shader_parameter("studio", studio)
+	finish.set_shader_parameter("detailed", detailed)
+	if source.albedo_texture:
+		finish.set_shader_parameter("base_map", source.albedo_texture)
+		finish.set_shader_parameter("has_base_map", true)
+	return finish
 
 static func contact_material() -> ShaderMaterial:
 	var material := ShaderMaterial.new()

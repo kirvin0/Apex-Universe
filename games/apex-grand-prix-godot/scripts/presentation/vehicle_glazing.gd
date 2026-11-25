@@ -32,7 +32,7 @@ static func finish(kind: String, studio: bool) -> ShaderMaterial:
 	material.set_shader_parameter("tint_strength",opacity)
 	return material
 
-static func apply(root: Node3D, studio: bool = false) -> Array[ShaderMaterial]:
+static func apply(root: Node3D, studio: bool = false, venue: Texture2D = null) -> Array[ShaderMaterial]:
 	var finishes := {}
 	var materials: Array[ShaderMaterial]=[]
 	for node: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
@@ -49,6 +49,7 @@ static func apply(root: Node3D, studio: bool = false) -> Array[ShaderMaterial]:
 			panes+=1
 			if not finishes.has(kind):
 				finishes[kind]=finish(kind,studio)
+				finishes[kind].set_shader_parameter("venue_reflection", venue)
 				materials.append(finishes[kind])
 			node.set_surface_override_material(surface,finishes[kind])
 		if liners==node.mesh.get_surface_count() and liners>0: node.hide()

@@ -33,8 +33,10 @@ void fragment() {
 	float patch = smoothstep(.52, .57, segment) * (1.0 - smoothstep(.78, .82, segment));
 	float tone = .089 * clamp(1.0 + weather + margin - rubber - outer_patch * patch * .12, .40, 1.60);
 	ALBEDO = vec3(tone * 1.01, tone * 1.02, tone * 1.07) * surface_tint.rgb;
-	ROUGHNESS = clamp(.92 - lane * .065 + weather * .25, .77, .98);
-	SPECULAR = .22;
+	// Rubber and sealed repairs catch the sun at a low viewing angle.
+	float polished = max(lane * mix(.58, 1.0, datum.g), outer_patch * patch * .88);
+	ROUGHNESS = clamp(.88 - .40 * polished + weather * .13, .46, .96);
+	SPECULAR = mix(.30, .54, polished);
 	if (use_bump) {
 		NORMAL_MAP = texture(normal_map, aggregate_uv).rgb;
 		NORMAL_MAP_DEPTH = .31;

@@ -30,7 +30,6 @@ var overlay: Control
 var hud: Control
 var timing_panel: Control
 var pause_button: Button
-var shortcut_strip: Control
 var finish_button: Button
 var standings_panel: Control
 var instruments: RaceInstruments
@@ -53,7 +52,11 @@ var center_label: Label
 var sensor_label: Label
 var sensor_panel: Control
 var pause_panel: Control
-var camera_mode := "chase"
+var camera_mode := "chase":
+	set(value):
+		camera_mode = value
+		if is_instance_valid(sensor_panel):
+			_update_camera_hud()
 var results_shown := false
 var session_kind := ""
 var event: Dictionary = {}
@@ -81,7 +84,10 @@ var sun_light: DirectionalLight3D
 var road_mesh: MeshInstance3D
 var road_source: Material
 var road_finish: ShaderMaterial
-var car_paints: Array[StandardMaterial3D] = []
+var venue_reflection: Texture2D
+var sector_atlas: Texture2D
+var reflection_origin := 0.0
+var car_paints: Array[ShaderMaterial] = []
 var grid_probe: ReflectionProbe
 const TRACK_REFLECTION_LAYER := 1 << 18
 var park_start_lights: MultiMesh
@@ -225,8 +231,13 @@ func _build_world(track_data: Dictionary) -> void:
 	var atmosphere := ParkArt.sky_material()
 	var capture_path := "res://assets/reflections/%s.jpg" % track_data.id
 	if ResourceLoader.exists(capture_path):
-		atmosphere.set_shader_parameter("surroundings", load(capture_path))
+		venue_reflection = load(capture_path)
+		atmosphere.set_shader_parameter("surroundings", venue_reflection)
 		atmosphere.set_shader_parameter("captured_horizon", true)
+	var sectors_path := "res://assets/reflections/%s-sectors.jpg" % track_data.id
+	if ResourceLoader.exists(sectors_path):
+		sector_atlas = load(sectors_path)
+	reflection_origin = sim.track.drag_start_s if track_data.get("mode") == "drag" else 0.0
 	var sky_path := "res://assets/reflections/%s-sky.jpg" % track_data.id
 	if ResourceLoader.exists(sky_path):
 		atmosphere.set_shader_parameter("visible_sky", load(sky_path))
@@ -235,19 +246,19 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("zenith", Color("437cb6"))
 		atmosphere.set_shader_parameter("cloud_cover", .62)
 	elif track_data.id == "port-aurora":
-		atmosphere.set_shader_parameter("horizon", Color("e3cbba"))
-		atmosphere.set_shader_parameter("cloud_light", Color("fff1d6"))
+		atmosphere.set_shader_parameter("horizon", Color("e6bea8"))
+		atmosphere.set_shader_parameter("cloud_light", Color("ffe4c2"))
 		atmosphere.set_shader_parameter("cloud_cover", .77)
 	race_sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	race_sky.sky_material = atmosphere
 	config.sky = race_sky
 	config.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	config.ambient_light_energy = .54
+	config.ambient_light_energy = .36
 	if is_apex_park:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		config.ambient_light_color = Color("dce7ef")
 		config.ambient_light_sky_contribution = 0.0
-		config.ambient_light_energy = .51
+		config.ambient_light_energy = .39
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -259,15 +270,15 @@ func _build_world(track_data: Dictionary) -> void:
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
-	sun.rotation_degrees = Vector3(-43,-32,0) if not is_apex_park else ParkArt.SUN_ROTATION
+	sun.rotation_degrees = Vector3(-33,-32,0) if not is_apex_park else ParkArt.SUN_ROTATION
 	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffe7c6")
-	sun.light_energy = 1.22 if not is_apex_park else 1.15
+	sun.light_energy = 1.34 if not is_apex_park else 1.27
 	if track_data.id == "port-aurora":
-		sun.rotation_degrees = Vector3(-28, -62, 0)
-		sun.light_color = Color("ffdfbb")
+		sun.rotation_degrees = Vector3(-18, -46, 0)
+		sun.light_color = Color("ffcb9e")
 	elif track_data.id == "sierra-alta":
-		sun.rotation_degrees = Vector3(-38, 48, 0)
-		sun.light_color = Color("fff5e6")
+		sun.rotation_degrees = Vector3(-35, 62, 0)
+		sun.light_color = Color("fff1dc")
 	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
@@ -314,8 +325,8 @@ func _apply_race_quality() -> void:
 	var detailed := quality in ["high", "cinematic"]
 	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
 	(race_sky.sky_material as ShaderMaterial).set_shader_parameter("draw_clouds", quality != "low")
-	sun_light.shadow_enabled = detailed and not reduced_load
-	sun_light.directional_shadow_max_distance = 175.0 if quality == "cinematic" else 105.0
+	sun_light.shadow_enabled = quality != "low" and not reduced_load
+	sun_light.directional_shadow_max_distance = 175.0 if quality == "cinematic" else (105.0 if detailed else 52.0)
 	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == "cinematic" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun_light.directional_shadow_split_1 = .28
 	sun_light.directional_shadow_blend_splits = true
@@ -323,7 +334,7 @@ func _apply_race_quality() -> void:
 		road_finish.set_shader_parameter("use_bump", detailed)
 		road_mesh.set_surface_override_material(0, road_source if quality == "low" else road_finish)
 	for paint in car_paints:
-		paint.clearcoat_enabled = detailed
+		paint.set_shader_parameter("detailed", detailed)
 	if grid_probe:
 		grid_probe.visible = quality == "cinematic"
 	if tyre_marks:
@@ -370,7 +381,8 @@ func _build_cars() -> void:
 			footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(footprint)
 		Assets.apply_source_visibility(visual)
-		var glass := Glazing.apply(visual)
+		var reflection_texture := sector_atlas if sector_atlas else venue_reflection
+		var glass := Glazing.apply(visual, false, reflection_texture)
 		if vehicle.is_player:
 			player_glazing=glass
 			var cabin=CockpitPresentation.new()
@@ -388,14 +400,17 @@ func _build_cars() -> void:
 				var original := mesh.get_active_material(surface) as StandardMaterial3D
 				if original and original.resource_name == "exterior_paint":
 					if not paints.has(original):
-						var finish := original.duplicate() as StandardMaterial3D
-						if vehicle.is_player:
-							finish.albedo_color = app.paint_color(id)
-						Assets.finish_car_paint(finish, str(app.settings.quality))
+						var color: Color = app.paint_color(id) if vehicle.is_player else original.albedo_color
+						var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"])
 						car_paints.append(finish)
 						paints[original] = finish
 					mesh.set_surface_override_material(surface, paints[original])
 		var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
+		if sector_atlas:
+			var finishes := glass.duplicate()
+			finishes.append_array(paints.values())
+			binding.reflection_finishes = finishes
+			binding.reflection_step = -1
 		binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 		wheel_nodes.append(binding)
 		car_nodes.append(root)
@@ -412,7 +427,6 @@ func _roster_changed(_roster: Dictionary) -> void:
 		if is_instance_valid(minimap):
 			minimap.configure(source_track,sim.cars,sim.player)
 		if is_instance_valid(hud):
-			_layout_order(float(standings_panel.scale.x))
 			_update_camera_hud()
 
 func _build_hud() -> void:
@@ -499,12 +513,15 @@ func _build_hud() -> void:
 	sensor_panel.visible = not session_kind.is_empty()
 	sensor_label = UI.label("",16)
 	UI.place(sensor_label,sensor_panel,Rect2(36,6,416,85))
-	_build_shortcuts()
+	pause_button = UI.button("Пауза",_pause)
+	UI.slanted(pause_button)
+	UI.place(pause_button,hud,Rect2(48,HUD_TOP,90,42))
 	finish_button = null
 	if not session_kind.is_empty():
 		finish_button = UI.button("Завершить сессию",sim.finish_session)
 		UI.slanted(finish_button)
 		UI.place(finish_button,hud,Rect2(1614,320,281,44))
+	_update_camera_hud()
 	_update_hud()
 
 func _hud_plate(rect: Rect2, color: Color, shear: float, flare: float = 0.5) -> Control:
@@ -531,33 +548,6 @@ func _hud_slash(parent: Control,center: Vector2,length: float) -> void:
 	UI.place(slash,parent,Rect2(center-Vector2(0,length*0.5),Vector2(2,length)))
 	slash.pivot_offset = Vector2(1,length*0.5)
 	slash.rotation = PI/7
-
-func _build_shortcuts() -> void:
-	shortcut_strip = Control.new()
-	shortcut_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(shortcut_strip,hud,Rect2(67,985,526,39))
-	_shortcut("C","Камера",0,34)
-	_shortcut("R","Вернуть машину",147,34)
-	_hud_slash(shortcut_strip,Vector2(344,20),20)
-	_shortcut("Esc","",370,50)
-	pause_button = UI.button("Пауза",_pause)
-	UI.slanted(pause_button)
-	pause_button.add_theme_font_size_override("font_size",15)
-	pause_button.custom_minimum_size.y = 34
-	UI.place(pause_button,hud,Rect2(492,985,83,39))
-
-func _shortcut(key: String,caption: String,left: float,width: float) -> void:
-	var chip := Control.new()
-	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(chip,shortcut_strip,Rect2(left,2,width+7,36))
-	RaceInstruments.glass(chip,Color("171a209e"),7.0,-1.0,false,5.0)
-	var key_label := _angled_label(key,17,UI.WHITE,560)
-	key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UI.place(key_label,chip,Rect2(0,0,chip.size.x,35))
-	if not caption.is_empty():
-		var hint := UI.label(caption,15,Color("ece5df"))
-		_hud_shadow(hint)
-		UI.place(hint,shortcut_strip,Rect2(left+width+16,3,165,32))
 
 func _build_touch() -> void:
 	if is_instance_valid(touch_panel):
@@ -629,7 +619,7 @@ func _process(delta: float) -> void:
 	adaptive_time += delta
 	if adaptive_time>3.0:
 		reduced_load = bool(app.settings.get("adaptive",true)) and frame_ewma > (.022 if reduced_load else .030)
-		sun_light.shadow_enabled = not reduced_load and app.settings.quality in ["high","cinematic"]
+		sun_light.shadow_enabled = not reduced_load and app.settings.quality != "low"
 		adaptive_time = 0.0
 	# The existing native tyre model uses positive steering for driver-right.
 	var steer := float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
@@ -680,6 +670,13 @@ func _update_visuals(delta: float) -> void:
 		var vehicle = sim.cars[index]
 		var node: Node3D = car_nodes[index]
 		var wheels: Dictionary = wheel_nodes[index]
+		if wheels.has("reflection_finishes"):
+			# Update only after meaningful travel; the last sector blends back into the grid.
+			var step := posmod(roundi((float(vehicle.surface.s) - reflection_origin) * 512.0 / sim.track.length), 512)
+			if step != wheels.reflection_step:
+				wheels.reflection_step = step
+				for finish: ShaderMaterial in wheels.reflection_finishes:
+					finish.set_shader_parameter("sector_position", step / 128.0)
 		VehicleGeometry.ground_carrier(node,wheels,vehicle,sim.track)
 		if index==player_index and wheels.get("placement_changed",false):
 			camera_motion=CameraMotion.new()
@@ -743,7 +740,8 @@ func _update_hud() -> void:
 		var lamp_count := 2*clampi(int(sim.lights), 0, 5) if sim.state == "countdown" else 0
 		if park_start_lights.visible_instance_count != lamp_count:
 			park_start_lights.visible_instance_count = lamp_count
-	instruments.show_readings(player)
+	if instruments.visible:
+		instruments.show_readings(player)
 	var drag: bool = sim.settings.mode == "drag"
 	position_label.text = str(player.position)
 	field_label.text = "/ %d" % sim.cars.size()
@@ -828,7 +826,6 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			camera_mode = modes[(modes.find(camera_mode)+1)%modes.size()]
 			did_position_camera = false
 			app.settings.camera = camera_mode
-			_update_camera_hud()
 			if native_audio: native_audio.apply_settings({"camera":camera_mode})
 			app._save_settings()
 		KEY_R:
@@ -908,12 +905,6 @@ func apply_settings() -> void:
 	if is_instance_valid(cockpit_presentation):cockpit_presentation.configure_quality(app.settings.get("quality","medium"))
 	if sun_light:
 		_apply_race_quality()
-	if minimap:
-		minimap.visible = bool(app.settings.get("map",true)) and app.settings.hud!="minimal"
-	if standings_panel:
-		standings_panel.visible = app.settings.hud!="minimal"
-	if timing_panel:
-		timing_panel.visible = app.settings.hud=="full"
 	camera_mode = str(app.settings.camera)
 	did_position_camera = false
 	if sim and sim.player and sim.player.is_player:
@@ -922,26 +913,13 @@ func apply_settings() -> void:
 	if hud:
 		var factor := clampf(float(app.settings.hud_scale),0.5,2.0)
 		var touch := DisplayServer.is_touchscreen_available() or bool(app.settings.get("touch",false))
-		for panel in [standings_panel,order_panel,timing_panel,instruments,start_panel,shortcut_strip,pause_button,sensor_panel]:
+		for panel in [standings_panel,order_panel,timing_panel,instruments,start_panel,pause_button,sensor_panel]:
 			panel.scale = Vector2.ONE*factor
 		timing_panel.position.x = HUD_RIGHT-timing_panel.size.x*factor
 		instruments.position = Vector2(1920,HUD_BOTTOM)-instruments.size*factor
 		if touch:
 			instruments.position = Vector2(960,1065)-instruments.size*factor*Vector2(0.5,1)
 		start_panel.position.x = (1920-start_panel.size.x*factor)*0.5
-		shortcut_strip.visible = not touch
-		shortcut_strip.position.y = 1023-shortcut_strip.size.y*factor
-		_layout_order(factor)
-		sensor_panel.position.y = pause_button.position.y+pause_button.size.y*factor+12 if touch else shortcut_strip.position.y-12-sensor_panel.size.y*factor
-		var timing_bottom := HUD_TOP+(timing_panel.size.y+22)*factor if timing_panel.visible else HUD_TOP
-		if minimap:
-			minimap.scale = Vector2.ONE*minf(factor,1.2)
-			minimap.position.x = HUD_RIGHT-34-minimap.size.x*minimap.scale.x
-			minimap.position.y = timing_bottom
-			if minimap.visible:
-				timing_bottom += minimap.size.y*minimap.scale.y+7
-		if is_instance_valid(finish_button):
-			finish_button.position.y = timing_bottom
 		center_label.add_theme_font_size_override("font_size",roundi(22*factor))
 		_update_order()
 		_build_touch()
@@ -950,7 +928,7 @@ func apply_settings() -> void:
 		native_audio.apply_settings(app.settings)
 
 func _update_camera_hud() -> void:
-	if not hud: return
+	if not is_instance_valid(sensor_panel): return
 	var cabin := camera_mode == "cockpit"
 	var touch := DisplayServer.is_touchscreen_available() or bool(app.settings.get("touch",false))
 	standings_panel.visible = cabin or app.settings.hud != "minimal"
@@ -959,18 +937,23 @@ func _update_camera_hud() -> void:
 	minimap.visible = not cabin and bool(app.settings.get("map",true)) and app.settings.hud != "minimal"
 	timing_panel.visible = not cabin and app.settings.hud == "full"
 	sensor_panel.visible = not cabin and not session_kind.is_empty()
-	shortcut_strip.visible = not cabin and not touch
-	pause_button.visible = not cabin or touch
+	pause_button.visible = touch
+	if is_instance_valid(finish_button): finish_button.visible = not cabin
 	center_label.visible = not cabin
 	start_panel.visible = not cabin and sim.state == "countdown"
 
+	var factor := standings_panel.scale.x
+	_layout_order(factor)
+	sensor_panel.position.y = pause_button.position.y + pause_button.size.y * factor + 12 if touch else HUD_BOTTOM - sensor_panel.size.y * factor
+	var timing_bottom := HUD_TOP + (timing_panel.size.y + 22) * factor if timing_panel.visible else HUD_TOP
+	minimap.scale = Vector2.ONE * minf(factor, 1.2)
+	minimap.position = Vector2(HUD_RIGHT - 34 - minimap.size.x * minimap.scale.x, timing_bottom)
+	if is_instance_valid(finish_button):
+		finish_button.position.y = timing_bottom + (minimap.size.y * minimap.scale.y + 7 if minimap.visible else 0)
+
 func _layout_order(factor: float) -> void:
-	order_panel.visible = app.settings.hud == "full" and sim.cars.size() > 1
 	order_panel.position.y = standings_panel.position.y+standings_panel.size.y*factor+6
 	order_panel.size.y = 3+24*mini(3,sim.cars.size())
-	if shortcut_strip.visible:
-		pause_button.position = shortcut_strip.position+Vector2(420*factor,0)
-		return
 	pause_button.position = Vector2(48,HUD_TOP)
 	if standings_panel.visible:
 		var previous := order_panel if order_panel.visible else standings_panel
