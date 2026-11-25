@@ -93,6 +93,25 @@ func line_at(s: float) -> Dictionary:
 	frame.z += frame.rz*line_offset[frame.index]
 	return frame
 
+# Static track samples used for scenery clearance queries during grid loading.
+const CELL_METRES := 32.0
+var clearance_cells: Dictionary = {}
+
+func clear_of_samples(x: float, z: float, clearance: float) -> bool:
+	if clearance_cells.is_empty():
+		for i in n:
+			var cell := Vector2i(floori(px[i]/CELL_METRES), floori(pz[i]/CELL_METRES))
+			if not clearance_cells.has(cell): clearance_cells[cell] = []
+			clearance_cells[cell].append(i)
+	var limit := clearance * clearance
+	for cx in range(floori((x-clearance)/CELL_METRES), floori((x+clearance)/CELL_METRES)+1):
+		for cz in range(floori((z-clearance)/CELL_METRES), floori((z+clearance)/CELL_METRES)+1):
+			for i: int in clearance_cells.get(Vector2i(cx,cz),[]):
+				var dx := x-px[i]
+				var dz := z-pz[i]
+				if dx*dx+dz*dz <= limit: return false
+	return true
+
 func nearest(x: float,z: float,hint: int = -1) -> int:
 	var best_i := maxi(0,hint)
 	var best_d := INF

@@ -533,8 +533,7 @@ static func _roadside(track, station: float, offset: float, face_track: bool = f
 
 
 static func _clear_of_course(track, position: Vector3, clearance: float) -> bool:
-	var nearest: int = track.nearest(position.x, position.z)
-	return Vector2(position.x-track.px[nearest], position.z-track.pz[nearest]).length_squared() > clearance*clearance
+	return track.clear_of_samples(position.x, position.z, clearance)
 
 
 static func _queue(batches: Dictionary, name: String, pose: Transform3D, casts: bool = false) -> void:
