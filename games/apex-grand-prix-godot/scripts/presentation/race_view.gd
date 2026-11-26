@@ -5,6 +5,7 @@ const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const Assets = preload("res://assets/native_assets.gd")
 const ParkArt = preload("res://scripts/presentation/track_visual_polish.gd")
 const SierraVenue = preload("res://scripts/presentation/sierra_alta_venue.gd")
+const PortVenue = preload("res://scripts/presentation/port_aurora_venue.gd")
 const ParkTyreMarks = preload("res://scripts/presentation/apex_park_tyre_marks.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
@@ -298,6 +299,8 @@ func _build_world(track_data: Dictionary) -> void:
 				park_start_lights = lamps.multimesh
 		elif track_data.id == "sierra-alta":
 			SierraVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
+		elif track_data.id == "port-aurora":
+			PortVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
 
 		road_mesh = circuit.find_child("Mesh", true, false) as MeshInstance3D
 		if road_mesh and road_mesh.mesh:
