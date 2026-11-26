@@ -170,8 +170,11 @@ static func _actions(view) -> void:
 	var actions := UI.row(view.overlay,20)
 	UI.rule(view.overlay,Rect2(72,905,1776,1))
 	actions.position = Vector2(72,938)
-	for item in [["Ещё заезд","restart"],["В гараж","garage"],["Главная","home"]]:
-		var primary: bool = item[1] == "restart"
+	var items := [["Ещё заезд","restart"],["В гараж","garage"],["Главная","home"]]
+	if not view.event.is_empty() and view.session_kind.is_empty() and not view.network_session:
+		items.push_front(["Продолжить карьеру","career"])
+	for item in items:
+		var primary: bool = item == items[0]
 		var button := UI.button(item[0],_action.bind(view,item[1]),primary)
 		UI.slanted(button,primary)
 		button.custom_minimum_size.x = 300
@@ -193,6 +196,7 @@ static func _action(view,id: String) -> void:
 		else:
 			app.call_deferred("start_engineering",kind)
 	else:
+		if id == "career": view.app.career_tab = "season"
 		view.leave(id)
 
 static func _practice(view,rows: Array) -> void:

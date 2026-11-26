@@ -101,7 +101,8 @@ var practice_history_path := "user://practice-history.json"
 var orbit_button := MOUSE_BUTTON_NONE
 var catalog_scroll: ScrollContainer
 var catalog_rows: VBoxContainer
-var career_tab := "leagues"
+var career_tab := "season"
+var career_calendar_league := ""
 var workshop_section := "overview"
 var weekend
 var online_session
@@ -187,7 +188,8 @@ func _after_player_change() -> void:
 	if weekend: weekend.cancel()
 	active_event = {}
 	workshop = null
-	career_tab = "leagues"
+	career_tab = "season"
+	career_calendar_league = ""
 	workshop_section = "overview"
 	garage_angle = "body"
 	_apply_display_settings()
@@ -483,6 +485,9 @@ func _build_header() -> void:
 
 func _open_free_race() -> void:
 	active_event = {}
+	laps = int(settings.get("laps",3))
+	opponents = int(settings.get("opponents",7))
+	difficulty = str(settings.get("difficulty","normal"))
 	track_id = str(settings.get("track_id","apex-park"))
 	show_screen("races")
 

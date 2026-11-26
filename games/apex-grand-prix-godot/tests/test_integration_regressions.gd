@@ -27,7 +27,15 @@ func run() -> void:
 	app.laps = 8
 	app.opponents = 0
 	app.difficulty = "insane"
-	app._start_race()
+	app.show_screen("career")
+	app.settings.difficulty = "insane"
+	app.settings.laps = 5
+	app.settings.opponents = 7
+	var pick: Dictionary = app.career.next_season_event(app.selected_car)
+	check(pick.event.id == event.id and pick.carId == "aurora","A new season recommends the accessible promotion trial")
+	var start = app.body.find_child("SeasonStart",true,false)
+	check(start != null and start.text == "На старт","First-time pilot sees a direct start")
+	if start != null: start.pressed.emit()
 	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame
 	var view = app.race_view
@@ -44,8 +52,31 @@ func run() -> void:
 		view.sim.player.position = 1
 		view._finished(view.sim.results())
 		check(app.weekend.state.lock.is_empty() and app.weekend.state.grid.is_empty(),"Ordinary finish must release parc ferme and old qualifying grid")
-		view.leave("home")
+		var continue_button = view.overlay.find_children("*","Button",true,false).filter(func(b):return b.text == "Продолжить карьеру")
+		check(continue_button.size()==1,"Career results offer a route to the updated season")
+		if continue_button.size()==1: continue_button[0].pressed.emit()
 		await process_frame
+		check(app.screen=="career" and app.career_tab=="season","Career finish returns to the season overview")
+		check(app.career.next_season_event("aurora").event.id != event.id,"After the first win recommend a different scoring event")
+		var career_screen = preload("res://scripts/presentation/career_screen.gd")
+		career_screen._tab(app,"events")
+		var picker = app.body.find_child("CalendarLeague",true,false)
+		check(picker != null and picker.selected == 0,"Calendar opens on the pilot's league")
+		picker.item_selected.emit(4)
+		var locked = app.body.find_children("*","Button",true,false).filter(func(b):return b.text == "Закрыто")
+		check(locked.size()>0 and locked.all(func(b):return b.disabled),"Future league events remain locked")
+		var trial = app.career.event("silver-aurora-cup")
+		var probe = {"unlocked":true,"canEnter":true,"inspection":{"ok":true}}
+		check(career_screen._event_route(app,trial,probe,"aurora")=="qualifying","Parc ferme routes to qualifying first")
+		var rules = app.catalog.regulations[trial.regulationId]
+		app.weekend.configure(trial,"aurora",trial.trackId,app.career.active_setup("aurora"),rules)
+		app.weekend.begin_qualification()
+		app.weekend.accept_qualification([{"nid":1,"best":90000}])
+		check(career_screen._event_route(app,trial,probe,"aurora")=="race","Qualified car can proceed directly to its race")
+		app.weekend.cancel()
+		app._open_free_race()
+		check(app.active_event.is_empty() and app.difficulty=="insane" and app.laps==5 and app.opponents==7,"Career events preserve the pilot's free-race difficulty and grid preferences")
+		app.show_screen("home")
 	app.active_event = {}
 	app.track_id = "apex-park"
 	app.start_engineering("practice")

@@ -257,6 +257,48 @@ func promotion_progress(id: String = "") -> Dictionary:
 	var trial_won = not current.promotionEvent.is_empty() and profile.eventStats.get(current.promotionEvent, {}).get("wins", 0) > 0
 	return {"league":current,"points":points,"remainingPoints":maxi(0, current.promotionPoints-points),"championshipPoints":progress.championshipPointsByLeague[current.id],"podiums":podiums,"remainingPodiums":maxi(0,current.promotionPodiums-podiums),"trialWon":trial_won,"ready":current.id != "apex-elite" and points >= current.promotionPoints and podiums >= current.promotionPodiums and trial_won}
 
+# Recommend the next result that can advance this profile, using the same entry
+# inspection and personal bests that the championship uses when awarding points.
+func next_season_event(car_id: String) -> Dictionary:
+	var progress := promotion_progress()
+	var best_score := -INF
+	var choice := {}
+	for item in catalog.career.CAREER_EVENTS:
+		if item.leagueId != progress.league.id: continue
+		var entry_car := car_id
+		var status := event_status(item.id,car_id)
+		if not status.unlocked: continue
+		if not status.canEnter:
+			for owned in profile.ownedCars:
+				if owned != car_id and event_status(item.id,owned).canEnter:
+					entry_car = owned
+					break
+		var best := int(profile.leagueProgress.bestPositionByEvent.get(item.id,0))
+		var wins := int(profile.eventStats.get(item.id,{}).get("wins",0))
+		var max_rating := int(league_points(item,1,int(item.opponents)+1,true).ratingPoints)
+		var gain := maxi(0,max_rating-int(profile.leagueProgress.bestEventRatingPoints.get(item.id,0)))
+		var task := "Повтори этап"
+		var priority := 0
+		if wins == 0:
+			task = "Выиграй этап"
+			priority = 20
+		if progress.remainingPoints > 0 and gain > 0:
+			task = "Улучши личный результат" if best > 0 else "Набери первые очки этапа"
+			priority = 40 + mini(gain,19)
+		if progress.remainingPodiums > 0 and (best == 0 or best > 3):
+			task = "Финишируй в первой тройке"
+			priority = 70
+		if item.id == progress.league.promotionEvent and not progress.trialWon:
+			task = "Выиграй контрольный этап"
+			priority = 90
+		var score := float(priority)
+		if status.canEnter or entry_car != car_id: score += 200
+		if entry_car == car_id: score += 0.5
+		if score > best_score:
+			best_score = score
+			choice = {"event":item,"carId":entry_car,"goal":task,"best":best,"wins":wins}
+	return choice
+
 static func championship_points(position: int, participants: int = 8, scale: float = 1) -> int:
 	var field = clampi(participants, 1, 16)
 	var place = clampi(position, 1, field)
