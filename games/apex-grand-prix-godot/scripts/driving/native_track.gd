@@ -27,6 +27,8 @@ var radius := PackedFloat64Array()
 var line_offset := PackedFloat64Array()
 var line_curv := PackedFloat64Array()
 var speed_limit := PackedFloat64Array()
+var driver_offset := PackedFloat64Array()
+var driver_curvature := PackedFloat64Array()
 
 func _init(raw: Dictionary = {}) -> void:
 	id = str(raw.get("id",id))
@@ -72,6 +74,52 @@ func _init(raw: Dictionary = {}) -> void:
 		rx[i]=-tz[i]
 		rz[i]=tx[i]
 		radius[i]=1.0/absf(curv[i]) if absf(curv[i])>0.00001 else INF
+
+# Wide circuits leave room to carry a later apex. Narrow ones need an earlier turn-in.
+func driver_line_room() -> float:
+	return clampf((half_width-5.8)/1.6,0.0,1.0)
+
+# Fit a smooth closed line on sparse knots to see across linked corners.
+func prepare_driver_line() -> void:
+	if not driver_offset.is_empty(): return
+	var count := maxi(8, roundi(length / 8.0))
+	var centers := PackedVector2Array()
+	var normals := PackedVector2Array()
+	var points := PackedVector2Array()
+	var margin := maxf(0.0, half_width - 1.8)
+	for k in count:
+		var i := idx(length * k / count)
+		centers.append(Vector2(px[i],pz[i]))
+		normals.append(Vector2(rx[i],rz[i]).normalized())
+		points.append(centers[k])
+	# Coordinate descent on squared second differences, at three corner scales.
+	for stride: int in [4,2,1]:
+		for iteration in 96:
+			for k in count:
+				var prev := posmod(k-stride,count)
+				var next := (k+stride)%count
+				var target := ((points[prev]+points[next])*4.0-points[posmod(k-2*stride,count)]-points[(k+2*stride)%count])/6.0
+				var offset := clampf((target-centers[k]).dot(normals[k]),-margin,margin)
+				points[k]=centers[k]+normals[k]*offset
+	driver_offset.resize(n)
+	driver_curvature.resize(n)
+	var path := PackedVector2Array()
+	var apex_delay := 5.0 * driver_line_room()
+	for i in n:
+		var f := fposmod(float(i)-apex_delay/ds, n)*count/n
+		var k := floori(f)
+		var offsets := Vector4.ZERO
+		for j in 4:
+			var h := posmod(k+j-1,count)
+			offsets[j]=(points[h]-centers[h]).dot(normals[h])
+		var offset := clampf(cubic_interpolate(offsets.y,offsets.z,offsets.x,offsets.w,f-k),-margin,margin)
+		driver_offset[i]=offset
+		path.append(Vector2(px[i]+rx[i]*offset,pz[i]+rz[i]*offset))
+	var span := clampi(roundi(lerpf(9.0,16.0,driver_line_room())/ds),1,maxi(1,n/4))
+	for i in n:
+		var entry := path[i]-path[posmod(i-span,n)]
+		var outgoing := path[(i+span)%n]-path[i]
+		driver_curvature[i]=2.0*absf(entry.cross(outgoing))/maxf(.001,entry.length()*outgoing.length()*(entry+outgoing).length())
 
 func idx(s: float) -> int:
 	return posmod(int(floor(s/ds+0.5)),n) if n else 0

@@ -9,6 +9,10 @@ const PLACE_XP = [105,75,55,40,30,22,16,12]
 var catalog: Dictionary
 var profile: Dictionary
 
+static func event_difficulty(event: Dictionary, preference: String) -> String:
+	var minimum := str(event.get("difficulty","easy"))
+	return preference if DIFFICULTY.get(preference,0.0) >= DIFFICULTY.get(minimum,1.0) else minimum
+
 func _init(content: Dictionary, data: Dictionary) -> void:
 	catalog = content
 	profile = data

@@ -28,6 +28,7 @@ var precision := 0.65
 var reaction_time := 0.3
 var aggression := 0.54
 var strict_limits := false
+var qualifying_attack := PackedFloat64Array()
 var line_bias := 0.0
 var apex_shift := 0.0
 var error_bias := 0.0
@@ -50,6 +51,8 @@ var reverse_time := 0.0
 var recovery_cooldown := 0.0
 var target_speed := 0.0
 var steer_sm := 0.0
+var anticipates_turns := false
+var road_room := 0.0
 var speed_profile := PackedFloat64Array()
 
 func _init(vehicle,track_data,options: Dictionary = {}) -> void:
@@ -78,20 +81,36 @@ func _init(vehicle,track_data,options: Dictionary = {}) -> void:
 	noise_amp=(1.0-precision)*1.5
 	strict_limits=bool(options.get("strict_limits",false))
 	build_speed_profile()
+	if strict_limits and anticipates_turns:
+		var banker := speed_profile
+		build_speed_profile(true)
+		qualifying_attack = speed_profile
+		speed_profile = banker
 
 func _random() -> float:
 	rng_state=(rng_state*1664525+1013904223)&0xffffffff
 	return rng_state/4294967296.0
 
-func build_speed_profile() -> void:
+func build_speed_profile(flying_attempt: bool = false) -> void:
 	var p: Dictionary=v.phys
 	var count: int=track.n
+	speed_profile = PackedFloat64Array()
 	speed_profile.resize(count)
-	var grip_use := clampf(corner*((0.60 if v.powertrain.electric else 0.69) if strict_limits else 1.0),0.38,0.985)
+	anticipates_turns = tier in ["hard","insane"] and track.mode != "drag"
+	if anticipates_turns:
+		track.prepare_driver_line()
+		road_room = track.driver_line_room()
+	var qualifying_grip := 0.60 if v.powertrain.electric else 0.69
+	if flying_attempt: qualifying_grip = lerpf(qualifying_grip,1.0,.42)
+	var grip_use := clampf(corner*(qualifying_grip if strict_limits else 1.0),0.38,0.985)
 	var lateral_budget: float=p.grip*2.3*grip_use
+	# Cars with a loose rear need more reserve when transferring load at turn-in.
+	var rear_reserve := clampf((float(p.drift)-.72)/.08,0.0,1.0)
+	if anticipates_turns:
+		lateral_budget *= lerpf(.94,1.05,road_room)*lerpf(1.0,lerpf(.90,.94,road_room),rear_reserve)
 	var cap: float=p.top*0.995
 	for i in range(count):
-		var curvature := maxf(absf(track.line_curv[i]),0.000001)
+		var curvature := maxf((track.driver_curvature[i] if anticipates_turns else absf(track.line_curv[i])),0.000001)
 		var denominator: float=curvature-lateral_budget*p.down
 		var corner_speed := sqrt(lateral_budget/denominator) if denominator>0.000001 else cap
 		speed_profile[i]=clampf(corner_speed,9.0,cap)
@@ -103,6 +122,11 @@ func build_speed_profile() -> void:
 			var next_speed := speed_profile[next]
 			var tyre_brake: float=p.grip*2.3*0.62*(1.0+p.down*next_speed*next_speed)
 			var decel := minf(p.brake,tyre_brake)*brake_skill
+			if anticipates_turns:
+				# Cornering and braking share the tyres. Start braking earlier through linked bends.
+				var available: float = lateral_budget*(1.0+p.down*next_speed*next_speed)
+				var lateral := clampf(next_speed*next_speed*track.driver_curvature[next]/available,0.0,1.0)
+				decel *= lerpf(1.0,lerpf(.92,.94,road_room),rear_reserve)*lerpf(.82,.86,road_room)*sqrt(1.0-.65*lateral*lateral)
 			speed_profile[i]=minf(speed_profile[i],sqrt(next_speed*next_speed+2.0*decel*track.ds))
 		for step_index in range(count):
 			var i := (step_index+1)%count
@@ -112,6 +136,7 @@ func build_speed_profile() -> void:
 			speed_profile[i]=minf(speed_profile[i],sqrt(previous_speed*previous_speed+2.0*accel*track.ds))
 
 func line_offset_at(i: int) -> float:
+	if anticipates_turns: return track.driver_offset[i]
 	return track.line_offset[i]*(0.55 if strict_limits else .82)
 
 func wander(dt: float) -> void:
@@ -134,6 +159,9 @@ func read_traffic(rivals: Array) -> Dictionary:
 		var dz: float=other.pos.z-v.pos.z
 		var distance := sqrt(dx*dx+dz*dz)
 		if distance>90.0: continue
+		# Nearby tarmac can belong to the opposite leg of a hairpin.
+		var road_delta := wrapf(float(other.surface.s)-v.surface.s,-track.length*.5,track.length*.5)
+		if absf(road_delta)>distance*1.8+12.0: continue
 		var along: float=dx*v.forward.x+dz*v.forward.z
 		var side: float=dx*v.right.x+dz*v.right.z
 		var reach: float=my_l+other.spec.body.L*0.5
@@ -226,7 +254,7 @@ func pass_plan(dt: float,tr: Dictionary,speed: float) -> void:
 			pass_target=null
 			pass_side=0.0
 		else:
-			var base := line_offset_at(pass_target.surface.index)
+			var base: float = pass_target.surface.lateral
 			var width := 2.5+aggression*0.9
 			var edge: float=track.half_width-v.spec.body.W*0.5-0.7
 			var left := _lane_clearance(-1.0,base,width,edge,tr.nearby)
@@ -240,7 +268,9 @@ func pass_plan(dt: float,tr: Dictionary,speed: float) -> void:
 			if pass_side!=0.0 and pass_hold<=0.0 and gap>pass_start+12.0:
 				pass_target=null
 				pass_side=0.0
-			lane_target=clampf(base+pass_side*width,-edge,edge)-base
+				lane_target=0.0
+				return
+			lane_target=clampf(base+pass_side*width,-edge,edge)-line_offset_at(pass_target.surface.index)
 			if tr.alongside!=null and signf(tr.nearSide)==signf(pass_side): lane_target*=lerpf(0.3,0.75,aggression)
 			return
 	lane_target=0.0
@@ -269,6 +299,10 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	if reverse_time>0.0:
 		reverse_time-=dt
 		return {"steer":-clampf(misalign*1.4 + pass_side,-1.0,1.0),"reverse":reverse_time>0.25,"brakeReverse":true}
+	# Bank a valid qualifying time before attacking on the following attempt.
+	if not qualifying_attack.is_empty() and v.valid_best > 0:
+		speed_profile = qualifying_attack
+		qualifying_attack = PackedFloat64Array()
 	wander(dt)
 	var tr := read_traffic(rivals)
 	pass_plan(dt,tr,speed)
@@ -283,7 +317,11 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		if cover==0.0: cover=line_sign
 		lane=lerpf(lane,cover*0.7*style.defend,1.0-exp(-1.2*dt))
 	var look: float=clampf(5.2+speed*0.46,6.3,22.0)*lerpf(1.0,style.look,.45)*(1.0+apex_shift*0.5)
-	var j: int=track.idx(i*track.ds+look)
+	var prediction := 0.0
+	if anticipates_turns:
+		prediction = .20
+		look = clampf(3.0+speed*lerpf(.75,.80,road_room),5.0,45.0)*lerpf(1.0,style.look,.45)*(1.0+apex_shift*.5)
+	var j: int=track.idx(v.surface.s+look+prediction*speed) if anticipates_turns else track.idx(i*track.ds+look)
 	var lead: int=track.idx(v.surface.s+clampf(2.0+speed*.16,3.0,11.0))
 	var cautious := minf(speed_profile[i],speed_profile[lead])
 	var raw: float=(minf(cautious,speed_profile[track.idx(i*track.ds+maxf(15.0,speed*0.7))]) if strict_limits else lerpf(cautious,speed_profile[i],precision*.48))*pace_commitment
@@ -308,13 +346,18 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	var aim_line := line_offset_at(j)+line_bias+drift+lane+noise
 	var edge: float = track.half_width - v.spec.body.W * .5 - .3
 	var want_offset := clampf(aim_line, -edge, edge)
-	var dx: float=track.px[j]+track.rx[j]*want_offset-v.pos.x
-	var dz: float=track.pz[j]+track.rz[j]*want_offset-v.pos.z
+	var dx: float=track.px[j]+track.rx[j]*want_offset-v.pos.x-v.vx*prediction
+	var dz: float=track.pz[j]+track.rz[j]*want_offset-v.pos.z-v.vz*prediction
 	var distance := maxf(0.0001,sqrt(dx*dx+dz*dz))
 	var alpha := atan2(dx*v.right.x+dz*v.right.z,maxf(0.4,dx*v.forward.x+dz*v.forward.z))
 	var beta := clampf(wrapf(v.yaw-atan2(-v.vx,v.vz),-PI,PI),-0.6,0.6) if speed>5.0 and v.forward_speed>2.0 else 0.0
-	var desired_omega := 2.0*speed*sin(alpha+beta)/distance
-	var steer_angle := atan(desired_omega*p.wb/maxf(2.5,speed))-beta*0.85+clampf(0.0055*desired_omega*speed,-0.12,0.12)
+	var desired_omega := 2.0*speed*sin(alpha+beta-v.omega*prediction*1.1)/distance
+	var steer_angle := atan(desired_omega*p.wb/maxf(2.5,speed))-beta*0.85
+	if anticipates_turns:
+		var feedforward := clampf(.013*desired_omega*speed,-.20,.20)
+		steer_angle += feedforward+.10*(desired_omega-v.omega)
+	else:
+		steer_angle += clampf(.0055*desired_omega*speed,-.12,.12)
 	var steer_want := clampf(steer_angle/maxf(0.0001,max_steer),-1.0,1.0)
 	steer_sm=lerpf(steer_sm,steer_want,1.0-exp(-lerpf(8.0,20.0,precision)*dt))
 	var error := plan-speed
@@ -322,13 +365,14 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	var throttle := 0.0
 	var brake := 0.0
 	if error>0.5: throttle=clampf(error/lerpf(4.5,1.6,precision),0.18,1.0)
-	elif error< -0.5: brake=clampf(-error/5.5,0.15,1.0)*authority
+	elif error< -0.5: brake=clampf(-error/(2.0 if anticipates_turns else 5.5),0.15,1.0)*authority
 	else: throttle=0.35
 	throttle=clampf(throttle*lerpf(1.0,throttle_use,clampf((speed-7.0)/10.0,0.0,1.0))*(1.0-lift),0.0,1.0)
 	if lift>0.85 and speed>12.0:
 		throttle=0.0
 		brake=maxf(brake,0.25)
-	brake*=clampf(1.0-lerpf(1.25,0.55,nerve)*absf(steer_sm),0.25,1.0)
+	var steering_relief := .25 if anticipates_turns else lerpf(1.25,.55,nerve)
+	brake*=clampf(1.0-steering_relief*absf(steer_sm),0.25,1.0)
 	var unease := clampf((absf(v.slip)-0.12)/0.38,0.0,1.0)
 	var save := lerpf(0.55,1.0,precision)
 	brake*=1.0-unease*save

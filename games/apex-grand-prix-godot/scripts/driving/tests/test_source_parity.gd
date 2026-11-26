@@ -19,12 +19,12 @@ func controls(tick: int) -> Dictionary:
 func run() -> void:
 	var Vehicle=load("res://scripts/driving/native_vehicle.gd")
 	var Track=load("res://scripts/driving/native_track.gd")
-	var Driver=load("res://scripts/driving/native_ai.gd")
-	if not Vehicle.can_instantiate() or not Track.can_instantiate() or not Driver.can_instantiate():
+	if not Vehicle.can_instantiate() or not Track.can_instantiate():
 		quit(1)
 		return
 	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var reference: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://scripts/driving/tests/reference.json"))
+	var inputs: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://scripts/driving/tests/driver-inputs.json"))
 	var max_position_error := 0.0
 	var max_speed_error := 0.0
 	for test in reference.cases:
@@ -38,11 +38,16 @@ func run() -> void:
 		var car=Vehicle.new(spec,track)
 		var frame: Dictionary=track.at(test.startS)
 		car.place_at(frame.x,frame.z,atan2(-frame.tx,frame.tz))
-		var driver=null
-		if test.has("tier"): driver=Driver.new(car,track,{"tier":test.tier,"seed":2})
+		var recorded: Array=inputs.get(test.get("tier",""),[])
+		if test.has("tier") and recorded.size()!=600:
+			check(false,"Missing reference input trace for "+str(test.tier))
+			continue
 		var label := str(test.car)+"/"+str(test.get("tier","pedals"))
 		for tick in range(600):
-			var input: Dictionary=controls(tick) if driver==null else driver.update(1.0/60.0,[car],{"state":"racing","lights_out":true,"clock":(tick+1)/60.0})
+			var input := controls(tick)
+			if not recorded.is_empty():
+				var sample: Array=recorded[tick]
+				input={"throttle":sample[0],"brake":sample[1],"steer":sample[2],"handbrake":bool(sample[3]),"reverse":bool(sample[4])}
 			car.step(1.0/60.0,input)
 			if (tick+1)%120!=0: continue
 			var expected: Dictionary=test.samples[int((tick+1)/120)-1]

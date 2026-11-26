@@ -1224,7 +1224,8 @@ func _start_session(script,kind: String) -> void:
 	var options := {"laps":laps,"opponents":opponents,"difficulty":difficulty,"transmission":transmission,"session_kind":kind,"event":active_event,"camera":settings.camera}
 	options.playerLast = bool(settings.get("playerLast",true))
 	if not active_event.is_empty():
-		for key in ["laps","opponents","difficulty","mode","rewardScale","rivalCar","monocupCar"]:
+		options.difficulty = career.event_difficulty(active_event,settings.get("difficulty","normal"))
+		for key in ["laps","opponents","mode","rewardScale","rivalCar","monocupCar"]:
 			if active_event.has(key):
 				options[key] = active_event[key]
 	if track().get("mode","")=="drag" or options.get("mode","")=="drag":

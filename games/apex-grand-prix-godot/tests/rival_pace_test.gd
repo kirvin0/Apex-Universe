@@ -44,4 +44,41 @@ func run() -> void:
 		if rivals.all(func(car):return car.finished): break
 	check(rivals.all(func(car):return car.finished),"Mixed expert grid did not clear the parked player")
 	print("RIVAL_PACE_FIELD ",rivals.map(func(car):return snappedf(car.finish_time/1000.0,.01))," failures=",failures)
+	var tempest: Dictionary = catalog.cars.filter(func(c):return c.id=="tempest")[0]
+	var pinnacle: Dictionary = catalog.cars.filter(func(c):return c.id=="pinnacle")[0]
+	var limits := {"apex-park":68.5,"port-aurora":69.0,"sierra-alta":73.5}
+	for track in catalog.tracks:
+		if limits.has(track.id): check_tempest_pace(tempest,track,limits[track.id])
+		if track.id=="port-aurora": check_rolling_pass(tempest,pinnacle,track)
 	quit(failures)
+
+func check_tempest_pace(spec: Dictionary, track: Dictionary, limit_seconds: float) -> void:
+	var race = Race.create(spec,track,{"opponents":1,"laps":2,"difficulty":"insane","seed":87,"skip_countdown":true})
+	race.player.ghost = true
+	race.player.pos += Vector3(10000,0,10000)
+	var rival = race.cars[1]
+	for tick in 12000:
+		race.step(Race.FIXED_STEP,Race.PARKED)
+		if rival.finished: break
+	var lap: float = rival.best_lap / 1000.0
+	check(rival.finished and lap > 0 and lap < limit_seconds,"%s expert missed the reference pace (%.3f s)" % [track.id,lap])
+	print("TEMPEST_EXPERT ",track.id," ",snappedf(lap,.001))
+
+func check_rolling_pass(tempest: Dictionary,pinnacle: Dictionary,port: Dictionary) -> void:
+	var race = Race.create(tempest,port,{"opponents":1,"opponent_specs":[pinnacle],"difficulty":"insane","skip_countdown":true})
+	var expert = race.cars[1]
+	# Same entry speed and gear. The human-input Tempest holds full throttle;
+	# the Pinnacle driver must choose a lane and pass before the braking zone.
+	for car in race.cars:
+		var frame: Dictionary = race.track.at(245.0 if car.is_player else 236.0)
+		car.place_at(frame.x,frame.z,race.track.tangent_to_yaw(frame.tx,frame.tz))
+		car.vx = car.forward.x*34.0
+		car.vz = car.forward.z*34.0
+		car.gear_sel = 3
+	for tick in 1200:
+		race.step(Race.FIXED_STEP,{"throttle":1.0})
+		if maxf(expert.surface.s,race.player.surface.s)>=740.0: break
+	var lead: float = expert.surface.s-race.player.surface.s
+	check(expert.surface.s>=740.0 and lead>4.5,"Pinnacle failed to clear the Tempest on the Port straight")
+	check(race.session_stats.collisions==0,"Rolling pass caused contact")
+	print("ROLLING_PASS lead_m=",snappedf(lead,.1)," contacts=",race.session_stats.collisions)

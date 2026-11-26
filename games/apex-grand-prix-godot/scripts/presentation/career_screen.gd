@@ -165,7 +165,7 @@ static func _season(app,parent: Node) -> void:
 		entry.add_child(UI.label(choice.goal,32))
 		if event.has("driftTargetSeconds"):
 			entry.add_child(UI.label("Набери %d с в заносе за этот заезд" % event.driftTargetSeconds,22,TEAL))
-		var notes := _format(event)
+		var notes := _format(app,event)
 		entry.add_child(_description(notes,20))
 		var actions := UI.row(entry,20)
 		var status: Dictionary = app.career.event_status(event.id,choice.carId)
@@ -229,9 +229,9 @@ static func _prize_text(app,prize: Dictionary) -> String:
 	if names.size()==1: return "Эта машина станет твоей при переходе в лигу." if not prize.unlocked else "Можно забрать в гараж бесплатно."
 	return "Одна машина на выбор · "+" или ".join(names)
 
-static func _format(event: Dictionary) -> String:
+static func _format(app,event: Dictionary) -> String:
 	var distance := "Драг · 402 м" if event.mode == "drag" else "Круги: %d   ·   Соперники: %d" % [event.laps,event.opponents]
-	return distance+"   ·   "+str(FIELD_NAMES.get(event.difficulty,event.difficulty))
+	return distance+"   ·   "+str(FIELD_NAMES[app.career.event_difficulty(event,app.settings.get("difficulty","normal"))])
 
 static func _leagues(app,parent: Node) -> void:
 	var current: String = app.profile.data.leagueProgress.unlockedLeague
@@ -332,7 +332,7 @@ static func _events(app,parent: Node) -> void:
 			description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			description.add_child(UI.label(event.title,26))
 			var venue: Dictionary = app.track(event.trackId)
-			var mode := _format(event)
+			var mode := _format(app,event)
 			description.add_child(_description("%s   ·   %s" % [venue.name,mode],17))
 			var best := int(app.profile.data.leagueProgress.bestPositionByEvent.get(event.id,0))
 			if best: description.add_child(_description("Лучшее место · %d" % best,17))
@@ -387,7 +387,7 @@ static func _event(app,event: Dictionary,car_id: String = "") -> void:
 	app.track_id = str(event.trackId)
 	app.laps = int(event.laps)
 	app.opponents = int(event.opponents)
-	app.difficulty = str(event.difficulty)
+	app.difficulty = app.career.event_difficulty(event,app.settings.get("difficulty","normal"))
 	if not status.canEnter:
 		app.show_screen("workshop")
 		app.notify(_event_eligibility(app,event,status))

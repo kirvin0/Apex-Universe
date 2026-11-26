@@ -44,7 +44,8 @@ func run() -> void:
 		view.set_process(false)
 		check(view.source_track.id==event.trackId,"Career launch must use prescribed venue")
 		check(view.sim.laps==event.laps and view.sim.cars.size()==event.opponents+1,"Career launch must use prescribed laps and field")
-		check(view.sim.settings.difficulty==event.difficulty,"Career launch must use prescribed AI difficulty")
+		check(view.sim.settings.difficulty=="insane" and view.sim.ai.all(func(driver):return driver.tier=="insane"),"Career must honor expert selection in the actual grid")
+		check(app.career.event_difficulty({"difficulty":"hard"},"easy")=="hard","A championship retains its minimum field strength")
 		app.weekend.state.lock = {"test":true}
 		app.weekend.state.grid = {"test":true}
 		view.sim.begin_racing()

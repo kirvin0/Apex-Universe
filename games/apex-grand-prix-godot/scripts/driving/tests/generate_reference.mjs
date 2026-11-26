@@ -27,19 +27,23 @@ for(const spec of CAR_SPECS){
   }
   cases.push({car:spec.id,track:'drag-strip',startS:15,samples});
 }
-// Exercise steering/traffic controller with the actual closed circuit separately.
+// Replay the same driver inputs in both tyre models; native rival tactics are tested separately.
+const driverInputs = {};
 for(const tier of ['easy','normal','hard','insane']){
   const spec=CAR_SPECS[0],track=new TrackData({id:'apex-park'});
   const car=new Vehicle({...spec,setup:factorySetup(spec)},track,{isPlayer:false});
   const f=track.at(50);car.placeAt(f.x,f.z,Math.atan2(-f.tx,f.tz));
   const driver=new AIDriver(car,track,{tier,seed:2});
+  driverInputs[tier] = [];
   const samples=[];
   for(let tick=0;tick<600;tick++){
     const input=driver.update(1/60,[car],{state:'racing',lightsOut:true,clock:(tick+1)/60});
+    driverInputs[tier].push([input.throttle,input.brake,input.steer,Number(input.handbrake),Number(input.reverse)]);
     car.update(1/60,input);
     if((tick+1)%120===0)samples.push(snapshot(car,tick+1));
   }
   cases.push({car:spec.id,track:'apex-park',startS:50,tier,samples});
 }
 fs.writeFileSync(new URL('./reference.json',import.meta.url),JSON.stringify({source:'games/apex-grand-prix/src/{vehicle,track,ai,engineering,electric-drive,active-aero}.js',cases},null,2)+'\n');
+fs.writeFileSync(new URL('./driver-inputs.json',import.meta.url), JSON.stringify(driverInputs) + '\n');
 console.log(`Generated ${cases.length} original-JS parity cases`);
