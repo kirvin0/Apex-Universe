@@ -22,17 +22,29 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				var meadow := original.duplicate() as StandardMaterial3D
 				meadow.albedo_color = Color("829d81")
 				tile.set_surface_override_material(0, meadow)
+	_add_grass_verges(venue, track)
 	var finish := StandardMaterial3D.new()
 	finish.vertex_color_use_as_albedo = true
 	finish.vertex_color_is_srgb = true
 	finish.albedo_color = Color("5e7063")
 	finish.roughness = 0.88
 	finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var pines := [_pine(Color("315e48"), Color("568665"), finish), _pine(Color("365a63"), Color("60848a"), finish)]
+	var winter_finish := finish.duplicate() as StandardMaterial3D
+	winter_finish.albedo_color = Color("d9e5df")
+	var pines := [
+		_pine(Color("315e48"), Color("568665"), finish, 0),
+		_pine(Color("365a63"), Color("60848a"), finish, 1),
+		_pine(Color("23443b"), Color("477565"), winter_finish, 2),
+		_pine(Color("2c4a4e"), Color("4e767b"), winter_finish, 3),
+	]
 	var stone_finish := finish.duplicate() as StandardMaterial3D
 	stone_finish.albedo_color = Color("b9b3a4")
 	var rock := _rock(stone_finish)
 	var scrub := _shrub(finish)
+	var grass_finish := finish.duplicate() as StandardMaterial3D
+	grass_finish.albedo_color = Color("708860")
+	var grass := _grass(grass_finish)
+	var snow := _snow(winter_finish)
 	var batches := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 427911
@@ -46,8 +58,10 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				if not track.clear_of_samples(pose.origin.x, pose.origin.z, 14.0):
 					continue
 				pose.origin.y -= distance * 0.055
-				pose.basis = pose.basis.scaled(Vector3.ONE * rng.randf_range(1.1, 1.85))
-				_queue(batches, "Pine%d" % ((band + int(station)) % 2), pose)
+				pose.basis = pose.basis.scaled(Vector3(rng.randf_range(0.85, 1.45), rng.randf_range(0.9, 1.65), rng.randf_range(0.85, 1.45)))
+				var winter_chance := clampf(0.27 + (pose.origin.y - 16.0) / 115.0, 0.32, 0.78)
+				var species := 2 + rng.randi_range(0, 1) if rng.randf() < winter_chance else rng.randi_range(0, 1)
+				_queue(batches, "Pine%d" % species, pose)
 				if band == 0 and rng.randf() < 0.68:
 					var stone := _roadside(track, station + 3.0, side * (distance + rng.randf_range(2.0, 10.0)))
 					stone.origin.y -= distance * 0.055 + 0.5
@@ -58,8 +72,20 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 					bush.origin.y -= 0.1
 					bush.basis = bush.basis.scaled(Vector3.ONE * rng.randf_range(0.65, 1.35))
 					_queue(batches, "Shrub", bush)
+		for side in [-1.0, 1.0]:
+			var verge := _roadside(track, station + rng.randf_range(-2.0, 2.0), side * rng.randf_range(9.6, 11.9))
+			if track.clear_of_samples(verge.origin.x, verge.origin.z, 7.0):
+				var altitude := clampf((verge.origin.y - 18.0) / 88.0, 0.0, 1.0)
+				if rng.randf() < 0.92 - altitude * 0.26:
+					verge.basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(rng.randf_range(1.0, 1.8), rng.randf_range(0.8, 1.3), rng.randf_range(1.0, 1.8)))
+					_queue(batches, "Grass", verge)
+				if rng.randf() < 0.28 + altitude * 0.51:
+					var drift := _roadside(track, station + rng.randf_range(1.0, 6.0), side * rng.randf_range(11.6, 15.4))
+					drift.origin.y -= 0.08
+					drift.basis = drift.basis.scaled(Vector3(rng.randf_range(1.2, 1.9), 1.0, rng.randf_range(1.8, 2.7)))
+					_queue(batches, "Snow", drift)
 		station += spacing
-	var meshes := {"Pine0": pines[0], "Pine1": pines[1], "Rock": rock, "Shrub": scrub}
+	var meshes := {"Pine0": pines[0], "Pine1": pines[1], "Pine2": pines[2], "Pine3": pines[3], "Rock": rock, "Shrub": scrub, "Grass": grass, "Snow": snow}
 	var count := 0
 	for key in batches:
 		var entry: Dictionary = batches[key]
@@ -100,6 +126,60 @@ static func _roadside(track, s: float, offset: float) -> Transform3D:
 	var point := Vector3(frame.x + frame.rx * offset, frame.y, frame.z + frame.rz * offset)
 	return Transform3D(Basis(Vector3.UP, atan2(float(frame.tx), float(frame.tz))), point)
 
+static func _add_grass_verges(parent: Node3D, track) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var snow_tool := SurfaceTool.new()
+	snow_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in range(0, track.n - 1, 4):
+		var next_index: int = mini(index + 4, track.n - 1)
+		var start: Dictionary = track.at(index * track.ds)
+		var finish: Dictionary = track.at(next_index * track.ds)
+		for side in [-1.0, 1.0]:
+			var near_a := Vector3(start.x + start.rx * side * 7.8, start.y + 0.035, start.z + start.rz * side * 7.8)
+			var far_a := Vector3(start.x + start.rx * side * 12.3, start.y + 0.035, start.z + start.rz * side * 12.3)
+			var near_b := Vector3(finish.x + finish.rx * side * 7.8, finish.y + 0.035, finish.z + finish.rz * side * 7.8)
+			var far_b := Vector3(finish.x + finish.rx * side * 12.3, finish.y + 0.035, finish.z + finish.rz * side * 12.3)
+			var altitude := clampf((float(start.y) - 18.0) / 85.0, 0.0, 1.0)
+			var grass_color := Color("708c54").lerp(Color("a2ad88"), altitude * 0.54)
+			if (index / 4 + int(side)) % 5 == 0:
+				grass_color = grass_color.lightened(0.11)
+			_face(tool, near_a, near_b, far_a, grass_color)
+			_face(tool, far_a, near_b, far_b, grass_color)
+			var snow_noise := sin(index * 0.037 + side * 1.7) + 0.45 * sin(index * 0.013 - side * 2.1)
+			if altitude * 0.8 + snow_noise * 0.23 > 0.58:
+				var snow_near_a := near_a.lerp(far_a, 0.40) + Vector3.UP * 0.045
+				var snow_near_b := near_b.lerp(far_b, 0.46) + Vector3.UP * 0.045
+				var snow_far_a := far_a + Vector3.UP * 0.045
+				var snow_far_b := far_b + Vector3.UP * 0.045
+				_face(snow_tool, snow_near_a, snow_near_b, snow_far_a, Color("eff5f4"))
+				_face(snow_tool, snow_far_a, snow_near_b, snow_far_b, Color("dbe8e9"))
+	tool.generate_normals()
+	var surface := StandardMaterial3D.new()
+	surface.vertex_color_use_as_albedo = true
+	surface.vertex_color_is_srgb = true
+	surface.albedo_color = Color("6d855f")
+	surface.roughness = 0.95
+	surface.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tool.set_material(surface)
+	var strip := MeshInstance3D.new()
+	strip.name = "AlpineGrassVerge"
+	strip.mesh = tool.commit()
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(strip)
+	snow_tool.generate_normals()
+	var snow_surface := StandardMaterial3D.new()
+	snow_surface.vertex_color_use_as_albedo = true
+	snow_surface.vertex_color_is_srgb = true
+	snow_surface.roughness = 0.99
+	snow_surface.cull_mode = BaseMaterial3D.CULL_DISABLED
+	snow_tool.set_material(snow_surface)
+	var banks := MeshInstance3D.new()
+	banks.name = "AlpineVergeSnow"
+	banks.mesh = snow_tool.commit()
+	banks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(banks)
+
 static func _queue(batches: Dictionary, name: String, pose: Transform3D) -> void:
 	var key := "%s_%d_%d" % [name, floori(pose.origin.x / CELL), floori(pose.origin.z / CELL)]
 	if not batches.has(key):
@@ -121,7 +201,7 @@ static func _ring(tool: SurfaceTool, low: float, high: float, radius: float, col
 		var right := Vector3(cos(b) * radius * (0.86 if (i+1) % 3 == 0 else 1.08), low + ((i+1) % 3) * 0.18, sin(b) * radius * (0.86 if (i+1) % 3 == 0 else 1.08))
 		_face(tool, left, right, Vector3(0.16, high, -0.12), color.lightened(0.07) if i % 2 == 0 else color)
 
-static func _pine(dark: Color, light: Color, material: Material) -> Mesh:
+static func _pine(dark: Color, light: Color, material: Material, shape: int) -> Mesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(5):
@@ -131,9 +211,16 @@ static func _pine(dark: Color, light: Color, material: Material) -> Mesh:
 		var v1 := Vector3(cos(b) * 0.27, 0, sin(b) * 0.27)
 		_face(tool, v0, v1, v1 + Vector3.UP * 4.0, Color("5f5347"))
 		_face(tool, v0, v1 + Vector3.UP * 4.0, v0 + Vector3.UP * 4.0, Color("5f5347"))
-	_ring(tool, 1.4, 7.1, 2.8, dark)
-	_ring(tool, 3.8, 9.5, 2.25, light)
-	_ring(tool, 6.2, 12.1, 1.55, dark.lightened(0.08))
+	var spread: float = [1.0, 0.73, 1.24, 0.88][shape]
+	var height: float = [1.0, 1.18, 0.84, 1.13][shape]
+	_ring(tool, 1.3, 7.0 * height, 2.8 * spread, dark)
+	_ring(tool, 3.6 * height, 9.5 * height, 2.25 * spread, light)
+	_ring(tool, 6.1 * height, 12.1 * height, 1.55 * spread, Color("e4eef0") if shape >= 2 else dark.lightened(0.08))
+	if shape >= 2:
+		var powder := Color("e0edf0")
+		_ring(tool, 1.45 * height, 3.0 * height, 2.82 * spread, powder)
+		_ring(tool, 3.78 * height, 5.1 * height, 2.27 * spread, Color("d5e7e8"))
+		_ring(tool, 6.25 * height, 7.8 * height, 1.57 * spread, Color("f3f7f5"))
 	tool.generate_normals()
 	tool.set_material(material)
 	return tool.commit()
@@ -143,6 +230,32 @@ static func _shrub(material: Material) -> Mesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_ring(tool, 0.0, 1.5, 0.95, Color("719253"))
 	_ring(tool, 0.35, 2.0, 0.65, Color("779b64"))
+	tool.generate_normals()
+	tool.set_material(material)
+	return tool.commit()
+
+static func _grass(material: Material) -> Mesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(5):
+		var angle := TAU * i / 5.0
+		var tangent := Vector3(cos(angle), 0.0, sin(angle))
+		var center := tangent * 0.2
+		var tip := tangent * (0.55 + 0.13 * (i % 2)) + Vector3.UP * (0.65 + 0.22 * (i % 3))
+		_face(tool, center - tangent.cross(Vector3.UP) * 0.15, center + tangent.cross(Vector3.UP) * 0.15, tip, Color("8da65e") if i % 2 == 0 else Color("b0ae68"))
+	tool.generate_normals()
+	tool.set_material(material)
+	return tool.commit()
+
+static func _snow(material: Material) -> Mesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(9):
+		var a := TAU * i / 9.0
+		var b := TAU * (i + 1) / 9.0
+		var edge_a := Vector3(cos(a) * (1.1 if i % 3 else 0.75), 0.015, sin(a) * (1.1 if i % 3 else 0.75))
+		var edge_b := Vector3(cos(b) * (1.1 if (i + 1) % 3 else 0.75), 0.015, sin(b) * (1.1 if (i + 1) % 3 else 0.75))
+		_face(tool, edge_a, edge_b, Vector3(0.0, 0.16, 0.0), Color("e3eef0") if i % 2 == 0 else Color("bdd2d8"))
 	tool.generate_normals()
 	tool.set_material(material)
 	return tool.commit()
