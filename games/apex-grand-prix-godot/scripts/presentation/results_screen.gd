@@ -86,10 +86,24 @@ static func build(view,rows: Array) -> void:
 	var feedback: Dictionary = reward.get("leagueFeedback",{})
 	var rating := int(feedback.get("ratingAdded",0))
 	column.add_child(UI.label("Рейтинг лиги +%d" % rating,22,ACCENT if rating>0 else UI.MUTED))
-	if rating==0 and not view.event.is_empty():
-		var explanation := UI.label("Рейтинг растёт при улучшении лучшего результата события.",20,UI.MUTED)
-		explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		column.add_child(explanation)
+	if not view.event.is_empty() and receipt.get("ok",false):
+		var message := ""
+		var promotion = reward.get("leaguePromotion")
+		if promotion is Dictionary:
+			var season = preload("res://scripts/presentation/career_screen.gd")
+			message = "%s открыта. Твой приз ждёт в карьере." % season.LEAGUE_NAMES[promotion.to]
+		elif not reward.get("eventGoalMet",true):
+			message = "Этап не засчитан. В заносе %.1f с из %d с." % [result.driftSeconds,view.event.get("driftTargetSeconds",0)]
+		else:
+			var progress: Dictionary = app.career.promotion_progress()
+			if progress.remainingPoints > 0: message = "До повышения ещё %d рейтинга." % progress.remainingPoints
+			elif progress.remainingPodiums > 0: message = "Для повышения нужны призовые места ещё на %d этапах." % progress.remainingPodiums
+			elif progress.league.promotionEvent != "" and not progress.trialWon: message = "Для повышения выиграй «%s»." % app.career.event(progress.league.promotionEvent).title
+			if rating == 0: message = "Рейтинг за этот этап растёт при улучшении результата. "+message
+		if message != "":
+			var explanation := UI.label(message,20,ACCENT if promotion is Dictionary else UI.MUTED)
+			explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			column.add_child(explanation)
 	if not receipt.get("ok",false):
 		var reasons := {"already-recorded":"Награда за этот заезд уже сохранена.","save-failed":"Не удалось сохранить прогресс. Освободи место на диске и повтори сохранение.","missing-session-id":"Не удалось определить заезд.","invalid-result":"Результат заезда не прошёл проверку.","invalid-session-id":"Не удалось определить заезд.","engineering-session":"Инженерные сессии проходят без денежных наград."}
 		var failure := UI.label(reasons.get(receipt.get("reason",""),"Не удалось сохранить награду"),20,ACCENT)

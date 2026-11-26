@@ -167,6 +167,14 @@ func _replace(raw) -> bool:
 		for receipt in native.receipts:
 			if receipt is String and not receipt.strip_edges().is_empty() and receipt.length() <= 128 and receipt not in receipts: receipts.append(receipt)
 		normalized.native = {"receipts":receipts.slice(maxi(0,receipts.size()-256))}
+	var prizes := {}
+	for id in Programs.LEAGUE_PRIZES:
+		var claimed = _dict(native.get("leaguePrizes")).get(id)
+		if claimed == "credits" or claimed in Programs.LEAGUE_PRIZES[id].cars:
+			prizes[id] = claimed
+	if not prizes.is_empty():
+		if not normalized.has("native"): normalized.native = {}
+		normalized.native.leaguePrizes = prizes
 	data.clear()
 	data.merge(normalized, true)
 	return true

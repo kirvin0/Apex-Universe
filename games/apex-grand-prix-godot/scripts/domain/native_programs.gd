@@ -1,6 +1,13 @@
 class_name NativePrograms
 extends RefCounted
 
+# One prize per promotion. Returning pilots who already own both cars can take credits.
+const LEAGUE_PRIZES := {
+	"bronze":{"cars":["veloce","kerbside"],"credits":4500},
+	"silver":{"cars":["nord","tempest"],"credits":8000},
+	"gold":{"cars":["pinnacle","volt"],"credits":28000},
+	"apex-elite":{"cars":["stratos","apex-gt"],"credits":46000},
+}
 const Tuning = preload("native_tuning.gd")
 const LEAGUES = ["rookie","bronze","silver","gold","apex-elite"]
 const CARS = ["aurora","veloce","nord","kerbside","tempest","cinder","pinnacle","volt","stratos","apex-gt"]

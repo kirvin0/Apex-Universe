@@ -257,6 +257,42 @@ func promotion_progress(id: String = "") -> Dictionary:
 	var trial_won = not current.promotionEvent.is_empty() and profile.eventStats.get(current.promotionEvent, {}).get("wins", 0) > 0
 	return {"league":current,"points":points,"remainingPoints":maxi(0, current.promotionPoints-points),"championshipPoints":progress.championshipPointsByLeague[current.id],"podiums":podiums,"remainingPodiums":maxi(0,current.promotionPodiums-podiums),"trialWon":trial_won,"ready":current.id != "apex-elite" and points >= current.promotionPoints and podiums >= current.promotionPodiums and trial_won}
 
+func league_prize(id: String) -> Dictionary:
+	if not Programs.LEAGUE_PRIZES.has(id): return {}
+	var prize: Dictionary = Programs.LEAGUE_PRIZES[id].duplicate(true)
+	prize.league = id
+	prize.available = prize.cars.filter(func(model): return model not in profile.ownedCars)
+	prize.unlocked = Programs.LEAGUES.find(id) <= Programs.LEAGUES.find(profile.leagueProgress.unlockedLeague)
+	prize.claimed = profile.get("native",{}).get("leaguePrizes",{}).get(id,"")
+	return prize
+
+func featured_prize() -> Dictionary:
+	for id in Programs.LEAGUES:
+		var prize := league_prize(id)
+		if not prize.is_empty() and prize.claimed == "": return prize
+	return {}
+
+func claim_league_prize(id: String,selection: String) -> bool:
+	var prize := league_prize(id)
+	if prize.is_empty() or not prize.unlocked or prize.claimed != "": return false
+	if selection == "credits" and prize.available.is_empty():
+		profile.credits += int(prize.credits)
+	elif selection in prize.available:
+		profile.ownedCars.append(selection)
+		if profile.programs.targetCarId == selection: profile.programs.targetCarId = ""
+	else:
+		return false
+	if not profile.has("native"): profile.native = {}
+	if not profile.native.has("leaguePrizes"): profile.native.leaguePrizes = {}
+	profile.native.leaguePrizes[id] = selection
+	return true
+
+func entry_car_for(item: Dictionary,selected: String) -> String:
+	if event_status(item.id,selected).canEnter: return selected
+	for owned in profile.ownedCars:
+		if owned != selected and event_status(item.id,owned).canEnter: return owned
+	return selected
+
 # Recommend the next result that can advance this profile, using the same entry
 # inspection and personal bests that the championship uses when awarding points.
 func next_season_event(car_id: String) -> Dictionary:
@@ -265,14 +301,9 @@ func next_season_event(car_id: String) -> Dictionary:
 	var choice := {}
 	for item in catalog.career.CAREER_EVENTS:
 		if item.leagueId != progress.league.id: continue
-		var entry_car := car_id
 		var status := event_status(item.id,car_id)
 		if not status.unlocked: continue
-		if not status.canEnter:
-			for owned in profile.ownedCars:
-				if owned != car_id and event_status(item.id,owned).canEnter:
-					entry_car = owned
-					break
+		var entry_car := car_id if status.canEnter else entry_car_for(item,car_id)
 		var best := int(profile.leagueProgress.bestPositionByEvent.get(item.id,0))
 		var wins := int(profile.eventStats.get(item.id,{}).get("wins",0))
 		var max_rating := int(league_points(item,1,int(item.opponents)+1,true).ratingPoints)
@@ -283,7 +314,13 @@ func next_season_event(car_id: String) -> Dictionary:
 			task = "Выиграй этап"
 			priority = 20
 		if progress.remainingPoints > 0 and gain > 0:
-			task = "Улучши личный результат" if best > 0 else "Набери первые очки этапа"
+			var previous := int(profile.leagueProgress.bestEventRatingPoints.get(item.id,0))
+			var needed := mini(int(progress.remainingPoints),gain)
+			task = "Выиграй и проведи чистый заезд"
+			for place in range(int(item.opponents)+1,0,-1):
+				if int(league_points(item,place,int(item.opponents)+1).ratingPoints) >= previous+needed:
+					task = "Выиграй заезд" if place == 1 else "Финишируй не ниже %d-го места" % place
+					break
 			priority = 40 + mini(gain,19)
 		if progress.remainingPodiums > 0 and (best == 0 or best > 3):
 			task = "Финишируй в первой тройке"
