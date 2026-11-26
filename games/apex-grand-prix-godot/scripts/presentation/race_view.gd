@@ -4,6 +4,7 @@ const Simulation = preload("res://scripts/driving/native_race.gd")
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const Assets = preload("res://assets/native_assets.gd")
 const ParkArt = preload("res://scripts/presentation/track_visual_polish.gd")
+const SierraVenue = preload("res://scripts/presentation/sierra_alta_venue.gd")
 const ParkTyreMarks = preload("res://scripts/presentation/apex_park_tyre_marks.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
@@ -287,7 +288,7 @@ func _build_world(track_data: Dictionary) -> void:
 		add_child(circuit)
 		if is_instance_valid(loading_card): await _loading_step("Устанавливаем объекты трассы", 59)
 		Assets.apply_source_visibility(circuit)
-		var exclude := ParkArt.replaces_instance if is_apex_park else Callable()
+		var exclude := ParkArt.replaces_instance if is_apex_park else SierraVenue.replaces_instance if track_data.id == "sierra-alta" else Callable()
 		Assets.attach_track_instances(circuit,track_data.id,null,{},exclude)
 		if is_apex_park:
 			if is_instance_valid(loading_card): await _loading_step("Готовим покрытие и трибуны", 62)
@@ -295,6 +296,8 @@ func _build_world(track_data: Dictionary) -> void:
 			var lamps := circuit.get_node_or_null("APEXParkVenue/GantryStartLights") as MultiMeshInstance3D
 			if lamps:
 				park_start_lights = lamps.multimesh
+		elif track_data.id == "sierra-alta":
+			SierraVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
 
 		road_mesh = circuit.find_child("Mesh", true, false) as MeshInstance3D
 		if road_mesh and road_mesh.mesh:
