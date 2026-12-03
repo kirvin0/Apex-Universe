@@ -158,7 +158,8 @@ static func import_payload(app, raw, options: Dictionary = {}) -> Dictionary:
 	app.difficulty = str(new_settings.get("difficulty",app.difficulty))
 	app.active_event = {}
 	if app.weekend != null: app.weekend.cancel()
-	Engine.max_fps = int(new_settings.get("fps",60))
+	if checked.has_settings and app.has_method("apply_preferences"):
+		app.apply_preferences()
 	return {"ok":true,"message":"Сохранение импортировано. Карьера и гараж обновлены."}
 
 static func _career_valid(raw, catalog: Dictionary) -> bool:

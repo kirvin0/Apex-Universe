@@ -203,6 +203,13 @@ func run() -> void:
 	view.leave("home")
 	await process_frame
 	check(app.screen=="home" and app.world.visible and app.world.current_id=="aurora" and app.race_view==null,"Leaving a session restores the paddock showroom and frees the race view")
+	var transfer = preload("res://scripts/presentation/save_transfer.gd")
+	var transfer_options := {"practice_path":app.practice_history_path}
+	var portable: Dictionary = transfer.export_envelope(app,transfer_options)
+	portable.settings.quality = "low"
+	portable.settings.fps = 30
+	check(transfer.import_payload(app,portable,transfer_options).ok,"The native app can import a valid preferences backup")
+	check(app.settings.quality=="low" and app.world.showroom_quality=="low" and root.msaa_3d==Viewport.MSAA_DISABLED and Engine.max_fps==30,"Restored graphics and frame cap apply immediately without relaunching")
 	app.queue_free()
 	await process_frame
 	print("NATIVE_UI_FLOWS: ",checks," checks, ",failures," failures")

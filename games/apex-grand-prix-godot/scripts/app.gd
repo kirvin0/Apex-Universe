@@ -1016,11 +1016,14 @@ func set_setting(key: String,value) -> void:
 	settings[key] = value
 	if key=="transmission":
 		transmission = str(value)
+	apply_preferences()
+	_save_settings()
+
+func apply_preferences() -> void:
 	_apply_display_settings()
 	world.apply_quality(str(settings.quality))
 	if is_instance_valid(race_view) and race_view.has_method("apply_settings"):
 		race_view.apply_settings()
-	_save_settings()
 
 func _apply_display_settings() -> void:
 	Engine.max_fps = int(settings.fps)
