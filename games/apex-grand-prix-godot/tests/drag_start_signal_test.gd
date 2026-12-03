@@ -80,6 +80,26 @@ func run() -> void:
 	check(not view.start_panel.visible and lit_lenses(view).is_empty(),"The launch cue and 3D lights turn off after the start")
 	view._restart()
 	check(view.sim.state == "countdown" and not view.sim.player.false_start and view.start_panel.visible and not view.drag_go_label.visible and lit_lenses(view).is_empty(),"Restart resets the cue, bulbs, and false-start state")
+	# Play the actual quarter mile after restarting, including the result
+	# transition, instead of only testing the pre-launch presentation.
+	var heard := false
+	var sim = view.sim
+	for tick in 2200:
+		if sim.state == "finished": break
+		var input := {}
+		if sim.state == "racing":
+			input = {"throttle": 1.0, "shift_up": sim.player.rpm > .89 and sim.player.gear < sim.player.powertrain.gears}
+		sim.step(1.0/60.0, input)
+		if sim.state == "racing":
+			view.native_audio.update_vehicle(sim.player, sim.cars, 1.0/60.0, {"state": sim.state,
+				"lights": sim.lights, "player_finished": sim.player.finished})
+			heard = heard or view.native_audio.race_active
+	check(sim.player.finished and sim.player.drag_penalty_ms == 0 and sim.player.drag_distance_m >= 402.336
+		and sim.player.drag_time_ms > 0 and view.results_shown, "A clean full quarter-mile leads to actual results")
+	var playing := false
+	for emitter in view.native_audio.players:
+		playing = playing or emitter.playing
+	check(heard and not playing and not view.native_audio.race_active, "Finish stops the engine that was playing during the run")
 	view.leave("home")
 	await process_frame
 	app.queue_free()
@@ -111,11 +131,13 @@ func _check_drag_venue(view: Node) -> void:
 
 func _check_airfield(view: Node) -> void:
 	var scenery := view.find_child("DragAirfield", true, false) as Node3D
-	check(scenery != null and scenery.get_child_count() == 2, "The native track gets a pit workshop and shutdown boards")
+	check(scenery != null and scenery.get_child_count() == 5, "The native track gets staging, midfield, and shutdown airfield scenery")
 	if scenery == null:
 		return
 	check(scenery.find_children("*", "Light3D", true, false).is_empty() and scenery.find_children("*", "CollisionObject3D", true, false).is_empty(), "Airfield dressing must not affect the signal tree or driving physics")
 	var track = view.sim.track
+	for name in ["PitServiceSheds", "StagingOffice", "MidfieldServiceHangar", "RunoutBoards", "RecoveryBay"]:
+		check(scenery.has_node(name), "%s is part of the actual venue" % name)
 	for prop: MeshInstance3D in scenery.get_children():
 		var clear := true
 		var vertices: PackedVector3Array = prop.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -132,3 +154,8 @@ func _check_airfield(view: Node) -> void:
 	var airfield_ground := view.find_child("infield-terrain-tile", true, false) as MeshInstance3D
 	var material := airfield_ground.get_surface_override_material(0) as ShaderMaterial if airfield_ground else null
 	check(material != null and material.shader.resource_path.ends_with("drag_airfield_ground.gdshader"), "Existing infield uses the airfield finish without replacing its mesh")
+	if material:
+		var frame: Dictionary = track.at(track.drag_start_s)
+		check(material.get_shader_parameter("strip_origin").is_equal_approx(Vector2(frame.x, frame.z))
+			and material.get_shader_parameter("strip_forward").dot(Vector2(frame.tx,frame.tz)) > .99,
+			"The painted taxiway follows the airfield beside the race, not the physical road")

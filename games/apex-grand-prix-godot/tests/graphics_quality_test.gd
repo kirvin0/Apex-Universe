@@ -35,7 +35,7 @@ func run() -> void:
 				var sky := view.race_sky.sky_material as ShaderMaterial
 				var scene_sky := sky.get_shader_parameter("visible_sky") as Texture2D
 				var sky_cubemap := sky.get_shader_parameter("surroundings") as Texture2D
-				var correct_sky: bool = not sky.get_shader_parameter("use_baked") and scene_sky == null if id == "port-aurora" else (
+				var correct_sky: bool = not sky.get_shader_parameter("use_baked") and scene_sky == null if id in ["port-aurora", "drag-strip"] else (
 					sky.get_shader_parameter("use_baked") and scene_sky != null and scene_sky.resource_path == "res://assets/reflections/%s-sky.jpg" % id)
 				valid = (view.road_mesh.get_active_material(0) == (view.road_source if quality == "low" else view.road_finish)
 					and view.road_finish.get_shader_parameter("use_bump") == detailed

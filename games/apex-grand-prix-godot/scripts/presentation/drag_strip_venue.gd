@@ -92,6 +92,9 @@ static func _dress_airfield(circuit: Node3D, track, quality: String) -> void:
 	var land := ShaderMaterial.new()
 	land.shader = AIRFIELD_GROUND
 	land.set_shader_parameter("fine_gravel", quality in ["high", "cinematic"])
+	var staging: Dictionary = track.at(track.drag_start_s)
+	land.set_shader_parameter("strip_origin", Vector2(staging.x, staging.z))
+	land.set_shader_parameter("strip_forward", Vector2(staging.tx, staging.tz).normalized())
 	for candidate: MeshInstance3D in circuit.find_children("*", "MeshInstance3D", true, false):
 		if candidate.name in ["Mesh_006", "Mesh_007", "Mesh_026", "Mesh_027"] or str(candidate.name).begins_with("infield-terrain-tile"):
 			candidate.set_surface_override_material(0, land)
@@ -133,6 +136,45 @@ static func _dress_airfield(circuit: Node3D, track, quality: String) -> void:
 		for slant: float in [-.58, -.02, .54]:
 			_box(marker, Vector3(x + slant, 2.2, .11), Vector3(.21, .82, .045), amber, Basis(Vector3.BACK, side * .43))
 	_add_scenery(decor, marker, finish, "RunoutBoards", _roadside(track, track.drag_start_s + RUNOUT_METRES, 0.0, true), 270.0)
+
+
+	# Landmarks carry the airfield from registration through the taxiway to
+	# the recovery bay. Distance-culled and never lit like timing signals.
+	var staging_office := SurfaceTool.new()
+	staging_office.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_box(staging_office, Vector3(0,.35,0), Vector3(8.9,.8,15.2), CONCRETE)
+	_box(staging_office, Vector3(0,2.2,-2.05), Vector3(7.5,3.8,9.3), STEEL)
+	_box(staging_office, Vector3(0,4.27,-1.47), Vector3(9.6,.41,14.6), INK)
+	_box(staging_office, Vector3(3.83,2.62,-1.88), Vector3(.21,1.3,7.11), Color("728b90"))
+	_box(staging_office, Vector3(3.99,3.67,-1.88), Vector3(.18,.22,7.30), CYAN)
+	for z in [-6.4,1.55,5.63]:
+		_box(staging_office, Vector3(3.99,2.22,z), Vector3(.25,4.02,.27), INK)
+	_add_scenery(decor, staging_office, finish, "StagingOffice", _roadside(track, track.drag_start_s + 63.0, -28.0, true), 270.0)
+
+	var midfield := SurfaceTool.new()
+	midfield.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_box(midfield, Vector3(0,.38,0), Vector3(9.3,.75,18.3), CONCRETE)
+	_box(midfield, Vector3(0,2.33,-2.4), Vector3(8.4,4.2,12.5), Color("697e81"))
+	_box(midfield, Vector3(0,4.57,-1.1), Vector3(9.2,.39,15.3), INK)
+	_box(midfield, Vector3(-4.37,2.0,-3.15), Vector3(.18,2.75,7.5), STEEL)
+	_box(midfield, Vector3(-4.52,3.80,-3.15), Vector3(.18,.30,7.65), CYAN)
+	_box(midfield, Vector3(1.45,5.68,-2.02), Vector3(.32,1.98,.32), SILVER)
+	_box(midfield, Vector3(1.45,6.63,-2.02), Vector3(5.0,.22,.21), INK)
+	for z in [4.23,7.6]:
+		_box(midfield, Vector3(-3.9,2.13,z), Vector3(.2,4.24,.24), INK)
+	_add_scenery(decor, midfield, finish, "MidfieldServiceHangar", _roadside(track, track.drag_start_s + 228.0, 36.0, true), 300.0)
+
+	var recovery := SurfaceTool.new()
+	recovery.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_box(recovery, Vector3(0,.45,0), Vector3(10.2,.9,18.2), CONCRETE)
+	_box(recovery, Vector3(0,2.22,0), Vector3(8.8,3.74,16.9), STEEL)
+	_box(recovery, Vector3(0,4.33,0), Vector3(10.0,.47,17.4), INK)
+	_box(recovery, Vector3(4.49,2.07,-1.18), Vector3(.21,2.97,10.48), Color("697a7a"))
+	_box(recovery, Vector3(4.64,3.72,-1.18), Vector3(.15,.16,10.5), SILVER)
+	_box(recovery, Vector3(4.99,3.68,-1.18), Vector3(1.4,.15,11.0), INK)
+	for z in [-6.3,-1.4,3.8]:
+		_box(recovery, Vector3(4.60,2.14,z), Vector3(.2,2.91,.12), INK)
+	_add_scenery(decor, recovery, finish, "RecoveryBay", _roadside(track, track.drag_start_s + 471.0, -28.0, true), 300.0)
 
 
 static func _roadside(track, station: float, offset: float, upstream := false) -> Transform3D:

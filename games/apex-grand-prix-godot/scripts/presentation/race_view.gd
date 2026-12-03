@@ -234,6 +234,7 @@ func _new_recorder() -> void:
 func _build_world(track_data: Dictionary) -> void:
 	var is_apex_park := str(track_data.get("id", "")) == "apex-park"
 	var is_port_aurora := str(track_data.get("id", "")) == "port-aurora"
+	var is_drag_strip := str(track_data.get("id", "")) == "drag-strip"
 	var environment := WorldEnvironment.new()
 	var config := Environment.new()
 	config.background_mode = Environment.BG_SKY
@@ -249,7 +250,7 @@ func _build_world(track_data: Dictionary) -> void:
 		sector_atlas = load(sectors_path)
 	reflection_origin = sim.track.drag_start_s if track_data.get("mode") == "drag" else 0.0
 	var sky_path := "res://assets/reflections/%s-sky.jpg" % track_data.id
-	if not is_port_aurora and ResourceLoader.exists(sky_path):
+	if not is_port_aurora and not is_drag_strip and ResourceLoader.exists(sky_path):
 		atmosphere.set_shader_parameter("visible_sky", load(sky_path))
 		atmosphere.set_shader_parameter("use_baked", true)
 	if track_data.id == "sierra-alta":
@@ -265,6 +266,13 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("cloud_light", Color("eac2a3"))
 		atmosphere.set_shader_parameter("cloud_shadow", Color("677992"))
 		atmosphere.set_shader_parameter("cloud_cover", .87)
+	elif is_drag_strip:
+		atmosphere.set_shader_parameter("zenith", Color("538bb2"))
+		atmosphere.set_shader_parameter("horizon", Color("ced0bd"))
+		atmosphere.set_shader_parameter("lower", Color("a6a394"))
+		atmosphere.set_shader_parameter("cloud_light", Color("ece4cb"))
+		atmosphere.set_shader_parameter("cloud_shadow", Color("9ab0bb"))
+		atmosphere.set_shader_parameter("cloud_cover", .41)
 	race_sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	race_sky.sky_material = atmosphere
 	config.sky = race_sky
