@@ -268,6 +268,8 @@ func daily_contracts() -> Array:
 		for contract in catalog.career.DAILY_CONTRACTS:
 			if contract.id == id:
 				var item = contract.duplicate(true)
+				if id == "podium": item.text = "Финишировать в тройке и опередить хотя бы одного соперника"
+				if id == "win": item.text = "Выиграть гонку хотя бы с одним соперником"
 				item.complete = id in profile.daily.claimed
 				output.append(item)
 	return output
@@ -581,7 +583,7 @@ func record_race(raw: Dictionary) -> Dictionary:
 		bonus_xp += milestone.xp
 	var claimed: Array = []
 	for contract in daily_contracts():
-		if contract.complete or not _contract_met(contract.id,result,personal_best,new_drag): continue
+		if contract.complete or not _contract_met(contract.id,result,competitive,clean,personal_best,new_drag): continue
 		profile.daily.claimed.append(contract.id)
 		claimed.append(contract)
 		bonus_credits += contract.credits
@@ -647,12 +649,12 @@ func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met:
 			promotion = {"from":current.league.id,"to":next.id,"name":next.name,"credits":season_prize.credits,"xp":season_prize.xp}
 	return {"eventId":item.id,"leagueId":item.leagueId,"points":award.points if counts else 0,"ratingPoints":award.ratingPoints if counts else 0,"eligible":true,"reason":reason,"pointsAdded":maxi(0,award.points-old_points) if better and counts else 0,"ratingAdded":maxi(0,award.ratingPoints-previous_rating) if better and counts else 0,"previousBestPosition":previous_position,"previousBestRating":previous_rating,"bestPosition":p.bestPositionByEvent.get(item.id,0),"unlockedLeague":p.unlockedLeague,"promotion":promotion,"goalMet":true,"countsForPromotion":counts,"podiumCredits":podium_credits,"seasonPrize":season_prize}
 
-static func _contract_met(id: String, result: Dictionary, personal_best: bool, new_drag: bool) -> bool:
+static func _contract_met(id: String, result: Dictionary, competitive: bool, clean: bool, personal_best: bool, new_drag: bool) -> bool:
 	match id:
 		"finish": return true
-		"podium": return result.position <= 3
-		"win": return result.position == 1
-		"clean": return result.resets == 0 and not result.falseStart and result.collisions == 0 and result.offTrackSeconds <= 12
+		"podium": return competitive and result.position <= 3 and result.position < result.participants
+		"win": return competitive and result.position == 1
+		"clean": return clean
 		"drift": return result.driftSeconds >= 8
 		"speed": return result.topSpeedKmh >= 180
 		"personal-best": return result.mode != "drag" and personal_best

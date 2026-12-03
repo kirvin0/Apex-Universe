@@ -37,8 +37,35 @@ func finish(career: NativeCareer, id: String, place: int, clean := true) -> Dict
 	check(result.get("leagueFeedback",{}).get("eligible",false),"Legitimate finish must settle: " + id)
 	return result
 
+func check_daily_contracts() -> void:
+	var pilot := fresh()
+	pilot.profile.daily.contractIds = ["finish","podium","win"]
+	var solo := sample(pilot.event("club-sprint"),"aurora",1)
+	solo.erase("eventId")
+	solo.opponents = 0
+	solo.participants = 1
+	var solo_reward := pilot.record_race(solo)
+	check(pilot.profile.daily.claimed == ["finish"] and solo_reward.raceCredits > 0,"Solo race pays a purse and daily finish, never daily win or podium")
+	pilot.record_race(sample(pilot.event("drag-open-night"),"aurora",2))
+	check(pilot.profile.daily.claimed == ["finish"],"Second out of two is not a daily podium")
+	pilot.record_race(sample(pilot.event("club-sprint"),"aurora",3))
+	check(pilot.profile.daily.claimed == ["finish","podium"],"Third out of four earns the daily podium")
+	pilot.record_race(sample(pilot.event("drag-open-night"),"aurora",1))
+	check(pilot.profile.daily.claimed == ["finish","podium","win"],"Winning a head-to-head still earns the daily win")
+	var replay := pilot.record_race(solo)
+	check(replay.claimedContracts.is_empty(),"Replays cannot claim the same daily prize again")
+	var clean_pilot := fresh()
+	clean_pilot.profile.daily.contractIds = ["clean","podium","win"]
+	solo.erase("collisions")
+	clean_pilot.record_race(solo)
+	check(clean_pilot.profile.daily.claimed.is_empty(),"Missing telemetry does not count as a clean daily race")
+	solo.collisions = 0
+	clean_pilot.record_race(solo)
+	check(clean_pilot.profile.daily.claimed == ["clean"],"A clean solo finish still satisfies the daily clean driving challenge")
+
 func run() -> void:
 	catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	check_daily_contracts()
 	var weak := fresh()
 	var first := finish(weak,"club-sprint",4,false)
 	var credits: int = weak.profile.credits
