@@ -76,8 +76,10 @@ func run() -> void:
 		check(career_screen._event_route(app,trial,probe,"aurora")=="race","Qualified car can proceed directly to its race")
 		check(not app.career.claim_league_prize("bronze","veloce"),"Locked leagues cannot issue prize cars")
 		app.career.record_race({"eventId":"drag-open-night","trackId":"drag-strip","mode":"drag","carId":"aurora","position":1,"opponents":1,"dragTimeMs":15000})
-		var second = app.career.record_race({"eventId":"drift-invitational","carId":"aurora","trackId":"sierra-alta","position":1,"opponents":3,"laps":2,"driftSeconds":20,"offTrackSeconds":0,"collisions":0,"resets":0})
-		check(second.get("leaguePromotion") is Dictionary and app.career.featured_prize().unlocked,"Meeting all three promotion requirements unlocks the first car prize")
+		app.career.record_race({"eventId":"drift-invitational","mode":"drift","carId":"aurora","trackId":"sierra-alta","position":1,"opponents":3,"laps":2,"driftSeconds":20,"offTrackSeconds":0,"collisions":0,"resets":0})
+		check(app.profile.data.leagueProgress.unlockedLeague == "rookie","Winning drag or drift does not count towards circuit league promotion")
+		var second = app.career.record_race({"eventId":"rookie-harbor","mode":"race","carId":"aurora","trackId":"port-aurora","position":2,"opponents":3,"laps":2,"offTrackSeconds":0,"collisions":0,"resets":0})
+		check(second.get("leaguePromotion") is Dictionary and app.career.featured_prize().unlocked,"Meeting the circuit season objectives unlocks the first car prize")
 		career_screen._tab(app,"leagues")
 		var claim = app.body.find_children("*","Button",true,false).filter(func(b):return b.text=="Забрать Veloce GT")
 		check(claim.size()==1,"Earned car has a claim button")
@@ -122,6 +124,7 @@ func run() -> void:
 	check(app.settings.get("laps")==5 and app.settings.get("opponents")==3 and app.settings.get("difficulty")=="hard","Preparation preferences must persist")
 	app._flush_settings()
 	app.queue_free()
-	await process_frame
+	# Let Godot drain stopped audio streams before shutting down the test runner.
+	await create_timer(0.25).timeout
 	print("INTEGRATION_REGRESSIONS: ",checks," checks, ",failures," failures")
 	quit(failures)

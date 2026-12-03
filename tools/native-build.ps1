@@ -77,6 +77,8 @@ try {
             'res://tests/graphics_quality_test.gd',
             'res://tests/test_native_flows.gd',
             'res://tests/league_screen_test.gd',
+            'res://tests/drag_start_signal_test.gd',
+            'res://tests/test_integration_regressions.gd',
             'res://tests/league_race_flow_test.gd',
             'res://tests/driver_controls_test.gd',
             'res://tests/cockpit_presentation_test.gd',

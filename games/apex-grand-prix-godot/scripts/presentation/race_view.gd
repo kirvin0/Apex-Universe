@@ -47,6 +47,11 @@ var time_label: Label
 var best_label: Label
 var start_panel: Control
 var start_lights: Array[Panel] = []
+var drag_go_label: Label
+var drag_tree_lamps: Array[StandardMaterial3D] = []
+var drag_tree_last := Vector2i(-2, 0)
+const DRAG_GO_CUE_SECONDS := 1.15
+var drag_amber: StyleBoxFlat
 var light_on: StyleBoxFlat
 var light_off: StyleBoxFlat
 var displayed_lights := -1
@@ -290,6 +295,8 @@ func _build_world(track_data: Dictionary) -> void:
 		add_child(circuit)
 		if is_instance_valid(loading_card): await _loading_step("Устанавливаем объекты трассы", 59)
 		Assets.apply_source_visibility(circuit)
+		if track_data.id == "drag-strip":
+			_bind_drag_tree(circuit)
 		var exclude := ParkArt.replaces_instance if is_apex_park else SierraVenue.replaces_instance if track_data.id == "sierra-alta" else Callable()
 		Assets.attach_track_instances(circuit,track_data.id,null,{},exclude)
 		if is_apex_park:
@@ -326,6 +333,38 @@ func _build_world(track_data: Dictionary) -> void:
 		grid_probe.visible = app.settings.quality == "cinematic"
 		add_child(grid_probe)
 	_apply_race_quality()
+
+func _bind_drag_tree(circuit: Node3D) -> void:
+	# Use the authored tree and clone only its five lenses, never the shared glTF materials.
+	for node: Node3D in circuit.find_children("*", "Node3D", true, false):
+		if str(node.get_meta("source_name", node.name)) != "drag-start-tree":
+			continue
+		var lenses: Array[MeshInstance3D] = []
+		for child in node.get_children():
+			if child is MeshInstance3D:
+				var material := child.get_active_material(0) as StandardMaterial3D
+				if material and material.emission_enabled:
+					lenses.append(child)
+		# The authored order from top to bottom is amber, amber, amber, green, red.
+		lenses.sort_custom(func(a: MeshInstance3D, b: MeshInstance3D): return a.position.y > b.position.y)
+		if lenses.size() == 5:
+			for lens in lenses:
+				var material := lens.get_active_material(0).duplicate() as StandardMaterial3D
+				lens.material_override = material
+				drag_tree_lamps.append(material)
+			_set_drag_tree(-1, false)
+		break
+
+func _set_drag_tree(phase: int, false_start: bool) -> void:
+	var signal_state := Vector2i(phase, int(false_start))
+	if signal_state == drag_tree_last:
+		return
+	drag_tree_last = signal_state
+	for i in drag_tree_lamps.size():
+		var lamp := drag_tree_lamps[i]
+		var lit := (phase >= 0 and phase <= 3 and i < phase) or (phase == 4 and i == 3) or (false_start and i == 4)
+		lamp.albedo_color = lamp.emission if lit else Color("20262a")
+		lamp.emission_energy_multiplier = 2.1 if lit else 0.0
 
 func _apply_race_quality() -> void:
 	var quality := str(app.settings.quality)
@@ -505,13 +544,19 @@ func _build_hud() -> void:
 	start_panel = _hud_plate(Rect2(828,190,264,78),Color("131d27d0"),23)
 	start_lights.clear()
 	light_on = UI.box(Color("f19b81"),Color("fed5ba"),18)
+	drag_amber = UI.box(Color("ffad39"),Color("ffe2a2"),18)
 	light_off = UI.box(Color("424952"),Color("717d87"),18)
 	for index in 5:
 		var lamp := Panel.new()
 		lamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		UI.place(lamp,start_panel,Rect2(0,22,34,34))
 		start_lights.append(lamp)
-	displayed_lights = -1
+	drag_go_label = _angled_label("СТАРТ", 34, Color("91f5a8"), 750)
+	drag_go_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	drag_go_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	drag_go_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(drag_go_label, start_panel, Rect2(Vector2.ZERO, start_panel.size))
+	displayed_lights = -2
 	center_label = _angled_label("",23,RaceInstruments.ACCENT,650)
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud_shadow(center_label)
@@ -741,6 +786,28 @@ static func sensor_text(vehicle) -> String:
 		return "МОТОР  %.0f°C   ЭЛЕКТРОНИКА  %.0f°C\nБАТАРЕЯ  %.0f°C   ЗАРЯД  %.0f%%\nКПП  %.0f°C   ТОРМОЗА  %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.motor,thermal.inverter,electric.get("packC",25.0),100*electric.get("soc",0.0),thermal.gearbox,thermal.brakes,thermal.powerFactor*100]
 	return "ОХЛАЖДЕНИЕ  %.0f°C   МАСЛО  %.0f°C\nКПП  %.0f°C   ТОРМОЗА  %.0f°C\nШИНЫ  %.0f / %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.coolant,thermal.oil,thermal.gearbox,thermal.brakes,vehicle.tyre_temp[0],vehicle.tyre_temp[1],thermal.powerFactor*100]
 
+func _update_start_signal() -> void:
+	var drag: bool = sim.settings.mode == "drag"
+	var phase := -1
+	if not results_shown and sim.state == "countdown":
+		phase = int(sim.lights)
+	elif not results_shown and drag and sim.state == "racing" and sim.lights_out and sim.race_clock - sim.drag_go_at < DRAG_GO_CUE_SECONDS:
+		phase = 4
+	start_panel.visible = phase >= 0 and (drag or camera_mode != "cockpit") and not is_instance_valid(pause_panel)
+	if drag and not drag_tree_lamps.is_empty():
+		_set_drag_tree(phase, phase in [0, 1, 2, 3] and sim.player.false_start)
+	if phase == displayed_lights:
+		return
+	displayed_lights = phase
+	var go := drag and phase == 4
+	drag_go_label.visible = go
+	var lamps := 3 if drag else 5
+	for index in start_lights.size():
+		var lamp := start_lights[index]
+		lamp.visible = not go and index < lamps
+		lamp.position.x = (start_panel.size.x-(lamps*46-12))*0.5+index*46
+		lamp.add_theme_stylebox_override("panel",(drag_amber if drag else light_on) if index < phase else light_off)
+
 func _update_hud() -> void:
 	var player = sim.player
 	if park_start_lights:
@@ -760,16 +827,7 @@ func _update_hud() -> void:
 	best_label.text = ("Финиш  " if drag else "Лучший  ")+UI.format_time(best_time) if best_time > 0 else ""
 	if order_panel.visible:
 		_update_order()
-	start_panel.visible = camera_mode != "cockpit" and sim.state == "countdown"
-	var lights: int = sim.lights if start_panel.visible else -1
-	if lights != displayed_lights:
-		displayed_lights = lights
-		var lamps := 3 if drag else 5
-		for index in start_lights.size():
-			var lamp := start_lights[index]
-			lamp.visible = index < lamps
-			lamp.position.x = (start_panel.size.x-(lamps*46-12))*0.5+index*46
-			lamp.add_theme_stylebox_override("panel",light_on if index < lights else light_off)
+	_update_start_signal()
 	center_label.text = "ВНЕ ТРАССЫ" if not start_panel.visible and player.off_track and app.settings.get("notices",true) else ""
 	if not session_kind.is_empty():
 		sensor_label.text = sensor_text(player)
@@ -947,7 +1005,7 @@ func _update_camera_hud() -> void:
 	pause_button.visible = touch
 	if is_instance_valid(finish_button): finish_button.visible = not cabin
 	center_label.visible = not cabin
-	start_panel.visible = not cabin and sim.state == "countdown"
+	_update_start_signal()
 
 	var factor := standings_panel.scale.x
 	_layout_order(factor)
@@ -987,6 +1045,7 @@ func _restart() -> void:
 	session_id = "%d-%d" % [int(Time.get_unix_time_from_system()*1000),Time.get_ticks_usec()]
 	_new_recorder()
 	results_shown = false
+	_update_start_signal()
 
 func _confirm_leave() -> void:
 	if not is_instance_valid(pause_panel):
@@ -1002,6 +1061,7 @@ func _finished(rows: Array) -> void:
 	if results_shown:
 		return
 	results_shown = true
+	_update_start_signal()
 	set_process(network_session!=null)
 	if native_audio:
 		native_audio.finish_race()

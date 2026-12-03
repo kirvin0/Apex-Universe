@@ -203,7 +203,8 @@ static func _season(app,parent: Node) -> void:
 		if prize.unlocked:
 			_prize_buttons(app,card,prize)
 		else:
-			var show := UI.button("Посмотреть призы",_tab.bind(app,"leagues"))
+			var show := UI.button("Посмотреть призы",_league_select.bind(app,prize.league))
+			show.name = "SeasonViewPrize"
 			show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			card.add_child(show)
 	else:
@@ -285,6 +286,7 @@ static func _league_calendar(app,id: String) -> Array:
 	return app.catalog.career.CAREER_EVENTS.filter(func(event):return event.leagueId == id)
 
 static func _league_select(app,id: String) -> void:
+	app.career_tab = "leagues"
 	app.career_detail_league = id
 	app.show_screen("career")
 	var tile := app.body.find_child("LeagueTile_"+id,true,false) as Control

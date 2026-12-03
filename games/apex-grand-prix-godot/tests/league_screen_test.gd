@@ -41,6 +41,15 @@ func run() -> void:
 	await process_frame
 	var elite_stage := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
 	check(app.career_tab == "events" and app.career_calendar_league == "apex-elite" and elite_stage != null and elite_stage.disabled,"A predicted future event is visible but cannot start")
+	app.career_tab = "season"
+	app.show_screen("career")
+	await process_frame
+	var preview := app.body.find_child("SeasonViewPrize",true,false) as Button
+	check(preview != null and app.career.featured_prize().league == "bronze","The new driver is shown the Bronze prize")
+	if preview != null: preview.pressed.emit()
+	await process_frame
+	check(app.career_tab == "leagues" and app.career_detail_league == "bronze","The prize button opens Bronze, not the previously viewed Elite")
+	check(app.profile.data.leagueProgress.unlockedLeague == "rookie" and not app.career.league_prize("bronze").unlocked,"Previewing the Bronze prize does not award it")
 	app.profile.data.leagueProgress.unlockedLeague = "bronze"
 	app.career_detail_league = "bronze"
 	app.career_tab = "leagues"

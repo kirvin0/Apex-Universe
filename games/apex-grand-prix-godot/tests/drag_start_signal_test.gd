@@ -1,0 +1,87 @@
+extends SceneTree
+
+var checks := 0
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func check(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		failures += 1
+		push_error(message)
+
+func lit_lenses(view: Node) -> Array[int]:
+	var lit: Array[int] = []
+	for i in view.drag_tree_lamps.size():
+		if view.drag_tree_lamps[i].emission_energy_multiplier > 0.0:
+			lit.append(i)
+	return lit
+
+func run() -> void:
+	var app := (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(app)
+	app.profile.path = "user://tests/drag-start-profile.json"
+	app.settings_path = "user://tests/drag-start-settings.json"
+	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
+	app.settings.camera = "cockpit"
+	app.settings.hud = "minimal"
+	app.track_id = "drag-strip"
+	app.opponents = 1
+	app._start_race()
+	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card):
+		await process_frame
+	var view: Node = app.race_view
+	check(view != null and view.sim.settings.mode == "drag","The native free-race entry opens drag mode")
+	if view == null or view.sim.settings.mode != "drag":
+		app.queue_free()
+		await process_frame
+		quit(1)
+		return
+	view.set_process(false)
+	check(view.drag_tree_lamps.size() == 5,"All five authored 3D lenses are controlled")
+	check(view.camera_mode == "cockpit" and view.start_panel.is_visible_in_tree() and not view.drag_go_label.visible,"The cockpit gets the countdown even on minimal HUD")
+	check(lit_lenses(view).is_empty(),"Before the countdown advances the lenses are dark")
+
+	for expected in range(1,4):
+		for tick in 60:
+			if view.sim.lights >= expected: break
+			view.sim.step(1.0/60)
+		view._update_start_signal()
+		check(view.sim.state == "countdown" and view.sim.lights == expected and lit_lenses(view) == range(expected),"Only the elapsed ambers light up: %d" % expected)
+		view.camera_mode = "hood"
+		check(view.start_panel.visible and not view.drag_go_label.visible,"Hood camera shows the same countdown")
+		view.camera_mode = "cockpit"
+		check(view.start_panel.visible,"Switching back to cockpit keeps the countdown")
+
+	view.sim.step(1.0/60,{"throttle":1.0})
+	view._update_start_signal()
+	check(view.sim.player.drag_penalty_ms == 1000 and lit_lenses(view) == [0,1,2,4],"A false start lights red without changing the existing penalty")
+	var before_pause: float = view.sim.clock
+	view._pause()
+	view.sim.step(1.0/60)
+	view._update_start_signal()
+	check(view.sim.clock == before_pause and not view.start_panel.visible,"Pause freezes simulation and hides the cue")
+	view._resume()
+	view._update_start_signal()
+	check(view.start_panel.visible and not view.drag_go_label.visible,"Resuming the countdown does not jump to go")
+
+	for tick in 100:
+		if view.sim.state == "racing": break
+		view.sim.step(1.0/60)
+	view._update_start_signal()
+	check(view.sim.state == "racing" and view.start_panel.is_visible_in_tree() and view.drag_go_label.is_visible_in_tree(),"Green START appears at the real launch tick in the cockpit")
+	check(lit_lenses(view) == [3],"Only green lights at go")
+	for tick in 75: view.sim.step(1.0/60)
+	view._update_start_signal()
+	check(not view.start_panel.visible and lit_lenses(view).is_empty(),"The launch cue and 3D lights turn off after the start")
+	view._restart()
+	check(view.sim.state == "countdown" and not view.sim.player.false_start and view.start_panel.visible and not view.drag_go_label.visible and lit_lenses(view).is_empty(),"Restart resets the cue, bulbs, and false-start state")
+	view.leave("home")
+	await process_frame
+	app.queue_free()
+	# Let Godot drain stopped audio streams before shutting down the test runner.
+	await create_timer(0.25).timeout
+	print("DRAG START SIGNAL: %d checks; %d failures" % [checks,failures])
+	quit(failures)
