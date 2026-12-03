@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
+#include "res://scripts/presentation/apex_park_landscape.gdshaderinc"
+
 uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec2 meadow_position;
 
@@ -19,6 +21,12 @@ void fragment() {
 	float wall_base = smoothstep(11.8, 12.56, lateral);
 	vec3 lawn = mix(vec3(.150, .224, .054), vec3(.185, .256, .067), mowing * .5 + .5);
 	lawn = mix(lawn, vec3(.121, .146, .064), road_edge*.46 + wall_base*.46);
+	// Preserve the familiar short grass, but blend its palette with the
+	// corresponding meadow, limestone and woodland beyond the fence.
+	vec3 districts = park_landscape_weights(meadow_position);
+	lawn *= mix(vec3(1.0), vec3(1.27, 1.12, .78), districts.x);
+	lawn = mix(lawn, lawn * vec3(1.20, 1.02, .87), districts.y);
+	lawn *= mix(vec3(1.0), vec3(.76, .93, 1.13), districts.z);
 	ALBEDO = lawn * variation;
 	ROUGHNESS = 1.0;
 }

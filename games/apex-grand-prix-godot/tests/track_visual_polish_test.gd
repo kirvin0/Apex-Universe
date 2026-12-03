@@ -44,8 +44,8 @@ func run() -> void:
 	var kerb := park.find_child("Mesh_004", true, false) as MeshInstance3D
 	var wall := park.find_child("Mesh_010", true, false) as MeshInstance3D
 	var perimeter := park.get_node_or_null("APEXParkPerimeterKerbs")
-	if kerb == null or kerb.visible or not _check_perimeter(perimeter, track) or _paint(wall) != Polish.RAIL:
-		push_error("Both red-and-white kerbs must form unbroken loops with correct width and UV seams")
+	if kerb == null or kerb.visible or not _check_perimeter(perimeter, track) or not _check_rail_texture(wall):
+		push_error("Kerbs must form correct unbroken loops and the barrier must preserve its rail atlas")
 		failures += 1
 	if outfield_base == null or not outfield_base.get_surface_override_material(0) is ShaderMaterial or outfield == null or outfield.visible:
 		push_error("The authored meadow replaces the outfield and preserves the intermediate grass verge")
@@ -82,6 +82,9 @@ func run() -> void:
 		push_error("A single readable, non-colliding fascia batch must face traffic on both sides of the bridge")
 		failures += 1
 	var equipment: Dictionary = result.venue.get("equipment", {})
+	if equipment.get("district_signs") != 4 or not _check_lap_districts(venue, track):
+		push_error("Four district signs must face their approaches, clear the course and share one atlas batch")
+		failures += 1
 	if equipment.get("turns") != 8 or equipment.get("distance_boards") != 32 or equipment.get("floodlights") != 9 or not Polish.replaces_instance("Mesh_055"):
 		push_error("Roadside equipment must provide a complete replacement for the legacy distance boards and masts")
 		failures += 1
@@ -164,8 +167,8 @@ func run() -> void:
 		var alternate := park_scene.instantiate() as Node3D
 		root.add_child(alternate)
 		var layers := Polish.apply(alternate, "apex-park", quality, track)
-		if layers.venue.get("stand_bays", 0) != 20 or not _check_perimeter(alternate.get_node_or_null("APEXParkPerimeterKerbs"), track) or not _check_woodland_fascia(alternate.get_node_or_null("APEXParkVenue")):
-			push_error("APEX Park lost the stands, kerbs or bridge fascia at quality " + quality)
+		if layers.venue.get("stand_bays", 0) != 20 or not _check_perimeter(alternate.get_node_or_null("APEXParkPerimeterKerbs"), track) or not _check_woodland_fascia(alternate.get_node_or_null("APEXParkVenue")) or not _check_lap_districts(alternate.get_node_or_null("APEXParkVenue"), track):
+			push_error("APEX Park lost the stands, kerbs or venue graphics at quality " + quality)
 			failures += 1
 		alternate.free()
 	var retained := Assets.attach_track_instances(park, "apex-park", null, instance_data, Polish.replaces_instance)
@@ -217,11 +220,9 @@ func _check_woodland_fascia(venue: Node) -> bool:
 	return sides[-1] >= 4 and sides[1] >= 4
 
 
-func _paint(mesh: MeshInstance3D) -> Texture2D:
-	if mesh == null:
-		return null
-	var material := mesh.get_surface_override_material(0) as StandardMaterial3D
-	return material.albedo_texture if material else null
+func _check_rail_texture(mesh: MeshInstance3D) -> bool:
+	var material := mesh.get_surface_override_material(0) as ShaderMaterial if mesh else null
+	return material != null and material.shader == Polish.RAIL_SHADER and material.get_shader_parameter("rail_atlas") == Polish.RAIL
 
 func _check_turn_cues(cues: Node, track: NativeTrack) -> bool:
 	if cues == null or cues.get_child_count() != 2 or not cues.find_children("*", "CollisionObject3D", true, false).is_empty():
@@ -284,3 +285,34 @@ func _check_terrain(track: NativeTrack) -> bool:
 				push_error("Meadow intersects the original course at station %d" % i)
 				return false
 	return terrain.height_at(942, -591) > 35.0
+
+func _check_lap_districts(venue: Node, track: NativeTrack) -> bool:
+	if venue == null:
+		return false
+	var signs := venue.get_node_or_null("LapDistrictSigns") as MeshInstance3D
+	var frames := venue.get_node_or_null("LapDistrictSupports") as MeshInstance3D
+	if signs == null or frames == null or signs.mesh.get_surface_count() != 1 or frames.mesh.get_surface_count() != 1:
+		return false
+	if signs.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF or frames.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		return false
+	var mat := signs.get_active_material(0) as StandardMaterial3D
+	if mat == null or mat.albedo_texture != ParkVenue.LAP_SIGNS:
+		return false
+	var surface := signs.mesh.surface_get_arrays(0)
+	var positions: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = surface[Mesh.ARRAY_NORMAL]
+	var uv: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+	if positions.size() != 24:
+		return false
+	for i in ParkVenue.DISTRICT_ENTRIES.size():
+		var entry: Vector2 = ParkVenue.DISTRICT_ENTRIES[i]
+		var approach: Dictionary = track.at(entry.x - 56.0)
+		for j in range(i*6, i*6+6):
+			var vertex := positions[j]
+			if not track.clear_of_samples(vertex.x, vertex.z, track.apron+1.6):
+				return false
+			if norms[j].dot(Vector3(approach.x-vertex.x, 0, approach.z-vertex.z).normalized()) < .93:
+				return false
+			if uv[j].y <= float(i)*.25 or uv[j].y >= float(i+1)*.25:
+				return false
+	return true

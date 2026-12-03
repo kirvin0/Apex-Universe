@@ -3,6 +3,8 @@ extends RefCounted
 ## and stands are grounded on the rendered landscape.
 
 const MODULES := "res://assets/tracks/apex-park-venue.glb"
+const LAP_SIGNS = preload("res://assets/tracks/apex-park-lap-signs.svg")
+const DISTRICT_ENTRIES := [Vector2(374.0, -1.0), Vector2(1102.0, 1.0), Vector2(1769.0, 1.0), Vector2(2471.0, 1.0)]
 const BRIDGE_SIGN = preload("res://assets/tracks/apex-park-woodland-sign.svg")
 const BANK_OFFSETS := [12.7, 19.0, 30.0, 46.0, 68.0, 100.0]
 const BANK_DROP := [0.002, 0.035, 0.11, 0.30, 0.63, 1.0]
@@ -106,6 +108,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	forest_trees += _dress_camera_groves(track, batches, terrain, quality)
 	var facilities := _dress_racing_equipment(track, batches, terrain, quality)
 	facilities.turn_cues = _install_turn_cues(venue, track)
+	facilities.district_signs = _install_district_signs(venue, track, terrain)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain)
 	var verge_accents := _dress_verge_accents(track, batches, quality)
@@ -136,6 +139,74 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(),
 		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props,
 		"equipment": facilities, "meadow_patches": garden_count, "verge_accents": verge_accents}
+
+
+static func _install_district_signs(venue: Node3D, track, terrain) -> int:
+	# Visitor wayfinding, not timing sectors or new brake markers. The face
+	# points back up the approach, behind the existing safety fence.
+	var atlas := StandardMaterial3D.new()
+	atlas.albedo_texture = LAP_SIGNS
+	atlas.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	atlas.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = Color("253137")
+	steel.roughness = .83
+	var post := BoxMesh.new()
+	post.size = Vector3(.23, 1.0, .30)
+	post.material = steel
+	var back := BoxMesh.new()
+	back.size = Vector3(8.15, 1.54, .21)
+	back.material = steel
+	var support := SurfaceTool.new()
+	support.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var faces := SurfaceTool.new()
+	faces.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := 0
+	for i in DISTRICT_ENTRIES.size():
+		var entry: Vector2 = DISTRICT_ENTRIES[i]
+		var approach: Dictionary = track.at(entry.x - 56.0)
+		var frame: Dictionary = track.at(entry.x)
+		var pose := _roadside(track, entry.x, entry.y * (track.apron + 6.7))
+		var clear := false
+		# At bends the inner tip can sit closer to the road than the base.
+		for margin: float in [0.0, 1.8, 3.6]:
+			pose = _roadside(track, entry.x, entry.y * (track.apron + 6.7 + margin))
+			var facing := Vector3(approach.x - pose.origin.x, 0, approach.z - pose.origin.z)
+			pose.basis = Basis(Vector3.UP, atan2(facing.x, facing.z))
+			clear = true
+			for lateral: float in [-4.18, 0.0, 4.18]:
+				var edge := pose * Vector3(lateral, 0, 0)
+				clear = clear and _clear_of_course(track, edge, track.apron + 1.85)
+			if clear:
+				break
+		if not clear:
+			continue
+		pose.origin.y = float(frame.y) + 4.8
+		for x: float in [-3.23, 3.23]:
+			var foot := pose * Vector3(x, 0, -.12)
+			var ground: float = terrain.height_at(foot.x, foot.z) - .12
+			var length := maxf(.5, pose.origin.y - ground)
+			var pole_basis := pose.basis.scaled_local(Vector3(1, length, 1))
+			support.append_from(post, 0, Transform3D(pole_basis, Vector3(foot.x, pose.origin.y - length*.5, foot.z)))
+		support.append_from(back, 0, pose)
+		# Half-texel inset keeps adjacent district art from bleeding into the face.
+		var top := (i * 192.0 + 1.0) / 768.0
+		var bottom := ((i + 1) * 192.0 - 1.0) / 768.0
+		var corners := [Vector3(-4.06, .76, .108), Vector3(4.06, .76, .108),
+			Vector3(4.06, -.76, .108), Vector3(-4.06, -.76, .108)]
+		var uv := [Vector2(0,top), Vector2(1,top), Vector2(1,bottom), Vector2(0,bottom)]
+		for j in [0, 1, 2, 0, 2, 3]:
+			faces.set_uv(uv[j])
+			faces.set_normal(pose.basis.z)
+			faces.add_vertex(pose * corners[j])
+		count += 1
+	if count > 0:
+		support.set_material(steel)
+		faces.set_material(atlas)
+		for batch in [["LapDistrictSupports", support], ["LapDistrictSigns", faces]]:
+			var node := _add_mesh(venue, batch[0], batch[1].commit(), Transform3D.IDENTITY)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return count
 
 
 static func _install_turn_cues(venue: Node3D, track) -> int:
@@ -519,7 +590,23 @@ static func _scatter_landscape(track, batches: Dictionary, rng: RandomNumberGene
 					name = "Fir" if pick < .49 else "FirBlue" if pick < .74 else "DwarfFir" if pick < .89 else "Birch"
 				else:
 					name = "Oak" if pick < .44 else "Birch" if pick < .78 else "OakAmber"
+				# Give each landscape its own close silhouette without changing
+				# planting positions, random sequence or the draw distance budget.
+				var meadow := s >= 380.0 and s < 680.0
+				var ridge := s >= 1120.0 and s < 1570.0
+				var forest := s >= 1760.0 and s < 2295.0
+				if name in TREE_SPECIES:
+					if meadow and row < 2:
+						name = "Oak" if pick < .47 else "Birch" if pick < .77 else "OakAmber"
+					elif ridge and row == 0:
+						name = "DwarfFir" if pick < .69 else "FirBlue"
+					elif forest:
+						name = "FirBlue" if pick < .28 else "Fir" if pick < .83 else "Birch"
 				var size := rng.randf_range(.77, 1.60)
+				if ridge and row == 0:
+					size *= .84
+				elif forest and row < 2:
+					size *= 1.12
 				if name.begins_with("Oak") and row == 0:
 					size = minf(size, 1.37)
 				pose.basis = Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(size, size*rng.randf_range(.84, 1.10), size))

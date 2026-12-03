@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 
+#include "res://scripts/presentation/apex_park_landscape.gdshaderinc"
+
 uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D terrain_cover : filter_linear_mipmap, repeat_disable;
 uniform sampler2D biome_map : filter_linear_mipmap, repeat_disable;
@@ -36,6 +38,14 @@ void fragment() {
 	palette = mix(palette, vec3(0.075, 0.195, 0.104), biome.r * 0.81);
 	palette = mix(palette, vec3(0.44, 0.415, 0.211), biome.g * 0.49);
 	palette = mix(palette, vec3(0.40, 0.405, 0.38), biome.b * 0.69);
+	// Readable, softly blended districts share the existing landscape and
+	// texture budget: east meadow, rocky south-facing slopes, shaded west.
+	vec3 districts = park_landscape_weights(field);
+	float open_ground = 1.0 - biome.r * .72;
+	palette = mix(palette, palette * vec3(1.38, 1.12, .68), districts.x * open_ground * (.62 + sunlight * .30));
+	float rock_streaks = smoothstep(.50, .79, mottles * .66 + (1.0 - sunlight) * .37);
+	palette = mix(palette, vec3(.34, .33, .24), districts.y * rock_streaks * open_ground * .67);
+	palette = mix(palette, palette * vec3(.66, .90, .92), districts.z * .71);
 	float alpine = smoothstep(55.0, 103.0, world_position.y) * smoothstep(430.0, 850.0, length(field));
 	palette = mix(palette, vec3(0.64, 0.69, 0.67), alpine * (0.28 + biome.b * 0.60));
 	palette = mix(palette, vec3(0.83, 0.86, 0.85), smoothstep(92.0, 118.0, world_position.y) * alpine * 0.86);

@@ -11,6 +11,7 @@ const TURF = preload("res://assets/tracks/apex-park-turf-detail.png")
 const GROUND_COVER = preload("res://assets/tracks/apex-park-terrain-cover.png")
 const BIOMES = preload("res://assets/tracks/apex-park-biomes.png")
 const CLOUD = preload("res://assets/tracks/apex-park-cloud-noise.png")
+const RAIL_SHADER = preload("res://scripts/presentation/apex_park_rail.gdshader")
 const SKY_SHADER = preload("res://scripts/presentation/apex_park_sky.gdshader")
 const TURF_SHADER = preload("res://scripts/presentation/apex_park_turf.gdshader")
 const VERGE_SHADER = preload("res://scripts/presentation/apex_park_verge.gdshader")
@@ -45,6 +46,9 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	var verge := ShaderMaterial.new()
 	verge.shader = VERGE_SHADER
 	verge.set_shader_parameter("turf_detail", TURF)
+	var rail := ShaderMaterial.new()
+	rail.shader = RAIL_SHADER
+	rail.set_shader_parameter("rail_atlas", RAIL)
 	var mesh_wire := ShaderMaterial.new()
 	mesh_wire.shader = FENCE_SHADER
 	var pavement := _pavement(track, quality, true) if track != null and quality != "low" else null
@@ -61,6 +65,9 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 				continue
 			if kind == "verge" and quality != "low":
 				mesh_instance.set_surface_override_material(surface, verge)
+				continue
+			if kind == "wall":
+				mesh_instance.set_surface_override_material(surface, rail)
 				continue
 			if kind == "net":
 				mesh_instance.set_surface_override_material(surface, mesh_wire)
@@ -159,9 +166,6 @@ static func _polish_material(source: StandardMaterial3D, kind: String, quality: 
 		"kerb":
 			material.albedo_texture = KERB
 			material.albedo_color = Color.WHITE
-			material.roughness = .76
-		"wall":
-			material.albedo_texture = RAIL
 			material.roughness = .76
 		"metal":
 			material.albedo_color = Color("829096")
