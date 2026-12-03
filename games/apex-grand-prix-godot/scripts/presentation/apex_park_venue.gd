@@ -104,6 +104,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	var forest_trees := _dress_forest_belts(track, batches, terrain, quality)
 	forest_trees += _dress_camera_groves(track, batches, terrain, quality)
 	var facilities := _dress_racing_equipment(track, batches, terrain, quality)
+	facilities.turn_cues = _install_turn_cues(venue, track)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain)
 	_dress_woodland(track, batches, quality, terrain)
@@ -134,6 +135,64 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props,
 		"equipment": facilities, "meadow_patches": garden_count}
 
+
+static func _install_turn_cues(venue: Node3D, track) -> int:
+	# These two tight corners crest into their apexes. The normal low barrier
+	# arrows are hard to pick out against the rail when viewed from the cockpit.
+	var cues := Node3D.new()
+	cues.name = "BlindCornerCues"
+	venue.add_child(cues)
+	var backing := BoxMesh.new()
+	backing.size = Vector3(3.35, 1.04, 0.12)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("172129")
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	backing.material = dark
+	var mounting := BoxMesh.new()
+	mounting.size = Vector3(0.13, 1.42, 0.13)
+	mounting.material = dark
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("ffd25c")
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var count := 0
+	for entry: Vector2 in [Vector2(1479.0, -1.0), Vector2(1824.0, 1.0)]:
+		var station := entry.x
+		var pose := _roadside(track, station, entry.y * (track.apron-1.6))
+		if not _clear_of_course(track, pose.origin, track.half_width+1.5):
+			continue
+		var approach: Dictionary = track.at(station-42.0)
+		var facing := Vector3(approach.x-pose.origin.x, 0, approach.z-pose.origin.z)
+		pose.basis = Basis(Vector3.UP, atan2(facing.x, facing.z))
+		var board := Node3D.new()
+		board.name = "CornerCue%d" % int(station)
+		board.transform = pose
+		cues.add_child(board)
+		var height := 1.6
+		var plate := _add_mesh(board, "Face", backing, Transform3D(Basis.IDENTITY, Vector3(0, height, 0)))
+		plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plate.visibility_range_end = 210.0
+		for x: float in [-1.25, 1.25]:
+			var post := _add_mesh(board, "Post", mounting, Transform3D(Basis.IDENTITY, Vector3(x, 0.65, 0)))
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			post.visibility_range_end = 210.0
+		var arrows := _add_mesh(board, "Chevrons", _cue_arrows(-entry.y, paint), Transform3D(Basis.IDENTITY, Vector3(0, height, .075)))
+		arrows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		arrows.visibility_range_end = 210.0
+		count += 1
+	return count
+
+static func _cue_arrows(direction: float, paint: Material) -> ArrayMesh:
+	var outline := PackedVector2Array([Vector2(-.35,.34), Vector2(-.04,.34), Vector2(.35,0), Vector2(-.04,-.34), Vector2(-.35,-.34), Vector2(.04,0)])
+	var vertices := Geometry2D.triangulate_polygon(outline)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(paint)
+	for slot: float in [-1.0, 0.0, 1.0]:
+		for index in vertices:
+			var vertex := outline[index]
+			surface.add_vertex(Vector3(slot+direction*vertex.x, vertex.y, 0))
+	return surface.commit()
 
 static func _install_paddock(venue: Node3D, circuit: Node3D, meshes: Dictionary, batches: Dictionary) -> void:
 	var front := Basis(Vector3.UP, PI/2)

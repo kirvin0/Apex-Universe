@@ -81,6 +81,10 @@ func run() -> void:
 	if equipment.get("turns") != 8 or equipment.get("distance_boards") != 32 or equipment.get("floodlights") != 9 or not Polish.replaces_instance("Mesh_055"):
 		push_error("Roadside equipment must provide a complete replacement for the legacy distance boards and masts")
 		failures += 1
+	var cues := park.get_node_or_null("APEXParkVenue/BlindCornerCues")
+	if equipment.get("turn_cues") != 2 or not _check_turn_cues(cues, track):
+		push_error("Two direction cues must face the approaches and stay outside the driving lane")
+		failures += 1
 	var old_control := park.find_child("Mesh_046", true, false) as Node3D
 	if old_control == null or old_control.visible or venue.get_node_or_null("ControlSuite") == null or venue.find_children("PitGallery*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The new control centre and glazed pit frontage need to share the original paddock")
@@ -165,7 +169,7 @@ func run() -> void:
 	if not retained_names.has("catch-fence-supports") or retained_names.any(Polish.replaces_instance) or retained.get_child_count() >= merged_batches.size():
 		push_error("The new venue should skip replaced scenery batches and still load the original fence supports")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "25 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "26 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)
@@ -176,6 +180,20 @@ func _paint(mesh: MeshInstance3D) -> Texture2D:
 		return null
 	var material := mesh.get_surface_override_material(0) as StandardMaterial3D
 	return material.albedo_texture if material else null
+
+func _check_turn_cues(cues: Node, track: NativeTrack) -> bool:
+	if cues == null or cues.get_child_count() != 2 or not cues.find_children("*", "CollisionObject3D", true, false).is_empty():
+		return false
+	for station: int in [1479,1824]:
+		var board := cues.get_node_or_null("CornerCue%d" % station) as Node3D
+		var arrows := board.get_node_or_null("Chevrons") as MeshInstance3D if board else null
+		if not arrows or arrows.mesh.get_surface_count() != 1 or not track.clear_of_samples(board.position.x,board.position.z,track.half_width+1.5):
+			return false
+		var upstream := track.at(station-42.0)
+		var toward := Vector3(upstream.x-board.position.x,0,upstream.z-board.position.z).normalized()
+		if board.basis.z.dot(toward) < 0.99:
+			return false
+	return true
 
 
 func _check_perimeter(perimeter: Node, track: NativeTrack) -> bool:
