@@ -33,6 +33,18 @@ func run() -> void:
 			and near_finish.get_shader_parameter("close_strata") == detailed and not far_finish.get_shader_parameter("close_strata")
 			and near_finish.get_shader_parameter("snowline") < far_finish.get_shader_parameter("snowline"),
 			"Snowlines remain distinct, with extra geological layers only on the near ridge at high quality")
+		var forebanks: Dictionary = {}
+		for title in ["Mesh_008", "Mesh_009"]:
+			var bank := terrain.find_child(title, true, false) as MeshInstance3D
+			if bank:
+				forebanks[bank] = bank.mesh
+		check(Venue._dress_scree_shoulders(terrain, detailed) == 2 and forebanks.size() == 2,
+			"Two authored forebanks get rocky terrain")
+		for bank: MeshInstance3D in forebanks:
+			var shader := bank.get_surface_override_material(0) as ShaderMaterial
+			check(shader != null and shader.shader == Venue.RIDGELINE and bank.mesh == forebanks[bank]
+				and is_equal_approx(shader.get_shader_parameter("snowline"), 83.0),
+				"The same shoulder mesh keeps a lower snowline than the distant massif")
 		terrain.free()
 	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/sierra-alta-instances.json"))
 	var circuit := Node3D.new()
@@ -65,6 +77,24 @@ func run() -> void:
 				var offset := board.position-Vector3(frame.x,frame.y,frame.z)
 				check((digits.mesh as TextMesh).text == str(distance) and absf(offset.dot(tangent)) < 0.02 and board.basis.z.dot(tangent) < -0.99, "Label must show the distance remaining and face oncoming drivers")
 	var low_venue := circuit.get_node("SierraAltaVenue")
+	var low_verge := low_venue.get_node_or_null("AlpineGrassVerge") as MeshInstance3D
+	var verge_material := low_verge.get_active_material(0) as ShaderMaterial if low_verge else null
+	check(verge_material != null and verge_material.shader == Venue.VERGE and not verge_material.get_shader_parameter("fine_grain"),
+		"The whole lap has blended grass, scree and snow without a separate snow layer on Low")
+	check(low_venue.get_node_or_null("AlpineVergeSnow") == null and info.get("lookouts") == 4, "Four stops punctuate a single continuous verge")
+	for title in ["ValleyTerrace", "StoneWindbreak", "SummitWeatherStation", "DescentShelter"]:
+		var stop := low_venue.get_node_or_null(title) as MeshInstance3D
+		check(stop != null and stop.mesh.get_surface_count() == 1 and stop.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			title + " retains a single opaque batch")
+		if not stop: continue
+		var clear := true
+		var points: PackedVector3Array = stop.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for point in points:
+			var position := stop.transform * point
+			if not track.clear_of_samples(position.x, position.z, track.apron+1.0):
+				clear = false
+				break
+		check(clear, title + " keeps the usable road and apron clear")
 	var low_refuge := low_venue.get_node_or_null("SummitRefuge") as MeshInstance3D
 	check(info.get("refuges",0) == 5 and low_refuge != null, "All five refuges, including the summit landmark, exist at Low quality")
 	if low_refuge:
@@ -84,6 +114,9 @@ func run() -> void:
 		root.add_child(high_circuit)
 		Venue.attach(high_circuit, track, "high")
 		var high_refuge := high_circuit.get_node("SierraAltaVenue/SummitRefuge") as MeshInstance3D
+		var high_verge := high_circuit.get_node("SierraAltaVenue/AlpineGrassVerge") as MeshInstance3D
+		check((high_verge.get_active_material(0) as ShaderMaterial).get_shader_parameter("fine_grain"),
+			"High quality adds fine gravel grain without another surface")
 		var high_faces := high_refuge.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array
 		check(high_faces.size() > low_faces.size() and high_refuge.mesh.get_surface_count() == 1, "Higher quality adds masonry relief without another draw surface")
 		high_circuit.free()

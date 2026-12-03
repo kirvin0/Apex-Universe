@@ -336,8 +336,8 @@ func _build_world(track_data: Dictionary) -> void:
 			road_finish = road_mesh.get_surface_override_material(0) as ShaderMaterial
 			if not road_finish:
 				road_finish = ParkArt._pavement(sim.track, str(app.settings.quality), is_apex_park)
-			road_finish.set_shader_parameter("surface_tint", Color("f0eee9") if track_data.id == "sierra-alta" else Color.WHITE)
-			road_finish.set_shader_parameter("salt_air_finish", track_data.id == "port-aurora")
+			road_finish.set_shader_parameter("surface_tint", Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE)
+			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
 		tyre_marks = ParkTyreMarks.new(sim.track)
 		add_child(tyre_marks)
 		# Capture stationary scenery only, so cars never remain in the cubemap.

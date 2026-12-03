@@ -2,6 +2,9 @@ extends RefCounted
 ## Alpine scenery is presentation only. All placements follow the existing road.
 
 const CELL := 220.0
+const VERGE = preload("res://scripts/presentation/sierra_alta_verge.gdshader")
+const VERGE_GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
+const LOOKOUTS := [Vector2(510.0,-24.0), Vector2(1090.0,-26.0), Vector2(1750.0,-25.5), Vector2(2470.0,-24.0)]
 const RIDGELINE = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
 const SUMMIT_STATION := 1480.0
 const LODGE_OFFSET := 39.0
@@ -17,6 +20,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	circuit.add_child(venue)
 	var detailed := quality in ["high", "cinematic"]
 	var dressed_ridges := _apply_ridgeline(circuit, detailed)
+	var scree_shoulders := _dress_scree_shoulders(circuit, detailed)
 	for tile: MeshInstance3D in circuit.find_children("infield-terrain-tile*", "MeshInstance3D", true, false):
 		if tile.mesh:
 			var original := tile.mesh.surface_get_material(0) as StandardMaterial3D
@@ -24,7 +28,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				var meadow := original.duplicate() as StandardMaterial3D
 				meadow.albedo_color = Color("829d81")
 				tile.set_surface_override_material(0, meadow)
-	_add_grass_verges(venue, track)
+	_add_grass_verges(venue, track, detailed)
 	var finish := StandardMaterial3D.new()
 	finish.vertex_color_use_as_albedo = true
 	finish.vertex_color_is_srgb = true
@@ -63,10 +67,19 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 					continue
 				pose.origin.y -= distance * 0.055
 				pose.basis = pose.basis.scaled(Vector3(rng.randf_range(0.85, 1.45), rng.randf_range(0.9, 1.65), rng.randf_range(0.85, 1.45)))
-				var winter_chance := clampf(0.16 + (pose.origin.y - 22.0) / 125.0, 0.14, 0.70)
+				var winter_chance := smoothstep(33.0, 91.0, pose.origin.y) * .79
+				var treeline := smoothstep(75.0, 96.0, pose.origin.y)
+				pose.basis = pose.basis.scaled_local(Vector3(1.0, 1.0-treeline*.38, 1.0))
 				var species := 2 + rng.randi_range(0, 1) if rng.randf() < winter_chance else rng.randi_range(0, 1)
 				# Keep a short window through the trees toward the summit refuge.
-				if not (side == signf(LODGE_OFFSET) and band < 2 and station >= SUMMIT_STATION - 49.0 and station <= SUMMIT_STATION + 7.0):
+				var lodge_window: bool = side == signf(LODGE_OFFSET) and band < 2 and station >= SUMMIT_STATION - 49.0 and station <= SUMMIT_STATION + 7.0
+				var exposed_gap: bool = band < 2 and treeline > .62 and floori(station/spacing) % 4 == 2
+				var shelter_window := false
+				for point: Vector2 in LOOKOUTS:
+					if side == signf(point.y) and band < 2 and station > point.x-43.0 and station < point.x+10.0:
+						shelter_window = true
+						break
+				if not lodge_window and not exposed_gap and not shelter_window:
 					_queue(batches, "Pine%d" % species, pose)
 				if band == 0 and rng.randf() < 0.68:
 					var stone := _roadside(track, station + 3.0, side * (distance + rng.randf_range(2.0, 10.0)))
@@ -85,7 +98,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				if rng.randf() < 0.92 - altitude * 0.26:
 					verge.basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(rng.randf_range(1.0, 1.8), rng.randf_range(0.8, 1.3), rng.randf_range(1.0, 1.8)))
 					_queue(batches, "Grass", verge)
-				if rng.randf() < 0.28 + altitude * 0.51:
+				if rng.randf() < smoothstep(.24, .83, altitude) * .64:
 					var drift := _roadside(track, station + rng.randf_range(1.0, 6.0), side * rng.randf_range(11.6, 15.4))
 					drift.origin.y -= 0.08
 					drift.basis = drift.basis.scaled(Vector3(rng.randf_range(1.2, 1.9), 1.0, rng.randf_range(1.8, 2.7)))
@@ -119,14 +132,19 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		anchor.basis = Basis.looking_at(facing, Vector3.UP, true)
 		_add_refuge(venue, anchor, s == SUMMIT_STATION, quality)
 		refuges += 1
-	for s in [510.0, 1090.0, 1750.0, 2470.0]:
-		_add_lookout(venue, _roadside(track, s, -22.0), finish)
+	var lookouts := 0
+	for i in LOOKOUTS.size():
+		var entry: Vector2 = LOOKOUTS[i]
+		var pose := _roadside(track, entry.x, entry.y)
+		if track.clear_of_samples(pose.origin.x, pose.origin.z, track.apron+7.0):
+			_add_lookout(venue, pose, i, detailed)
+			lookouts += 1
 	for s in [384.0, 660.0, 1035.0, 1320.0, 1690.0, 2050.0, 2410.0, 2690.0]:
 		_add_warning(venue, _roadside(track, s, -17.5))
 	var boards := BrakingBoards.attach(venue, track, HEAVY_APPROACHES, [200,150,100,50], {
 		"plate": Color("142c36"), "ink": Color("f5f8ee"), "stripe": Color("e6ad43"), "post": Color("434f51"),
 	})
-	return {"instances": count, "batches": batches.size(), "landmarks": 12 + refuges, "refuges": refuges, "braking_boards": boards, "dressed_ridges": dressed_ridges}
+	return {"instances": count, "batches": batches.size(), "landmarks": 8 + lookouts + refuges, "refuges": refuges, "braking_boards": boards, "dressed_ridges": dressed_ridges, "lookouts": lookouts, "scree_shoulders": scree_shoulders}
 
 static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
 	var count := 0
@@ -140,6 +158,25 @@ static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
 		material.set_shader_parameter("close_strata", detailed and entry[0] == "Mesh_031")
 		mountain.set_surface_override_material(0, material)
 		count += 1
+	return count
+
+
+static func _dress_scree_shoulders(circuit: Node3D, detailed: bool) -> int:
+	# Two original broad banks between the catch fence and mountain mesh.
+	# Treat the slate here differently from the bare massifs further away.
+	var finish := ShaderMaterial.new()
+	finish.shader = RIDGELINE
+	finish.set_shader_parameter("shale", Color("596451"))
+	finish.set_shader_parameter("limestone", Color("838474"))
+	finish.set_shader_parameter("alpine_snow", Color("b4c7ca"))
+	finish.set_shader_parameter("snowline", 83.0)
+	finish.set_shader_parameter("close_strata", detailed)
+	var count := 0
+	for title in ["Mesh_008", "Mesh_009"]:
+		var bank := circuit.find_child(title, true, false) as MeshInstance3D
+		if bank and bank.mesh:
+			bank.set_surface_override_material(0, finish)
+			count += 1
 	return count
 
 
@@ -160,13 +197,11 @@ static func _roadside(track, s: float, offset: float) -> Transform3D:
 	var point := Vector3(frame.x + frame.rx * offset, frame.y, frame.z + frame.rz * offset)
 	return Transform3D(Basis(Vector3.UP, atan2(float(frame.tx), float(frame.tz))), point)
 
-static func _add_grass_verges(parent: Node3D, track) -> void:
+static func _add_grass_verges(parent: Node3D, track, detailed: bool) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var snow_tool := SurfaceTool.new()
-	snow_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for index in range(0, track.n - 1, 4):
-		var next_index: int = mini(index + 4, track.n - 1)
+	for index in range(0, track.n, 4):
+		var next_index: int = mini(index + 4, track.n)
 		var start: Dictionary = track.at(index * track.ds)
 		var finish: Dictionary = track.at(next_index * track.ds)
 		for side in [-1.0, 1.0]:
@@ -174,45 +209,21 @@ static func _add_grass_verges(parent: Node3D, track) -> void:
 			var far_a := Vector3(start.x + start.rx * side * 12.3, start.y + 0.035, start.z + start.rz * side * 12.3)
 			var near_b := Vector3(finish.x + finish.rx * side * 7.8, finish.y + 0.035, finish.z + finish.rz * side * 7.8)
 			var far_b := Vector3(finish.x + finish.rx * side * 12.3, finish.y + 0.035, finish.z + finish.rz * side * 12.3)
-			var altitude := clampf((float(start.y) - 18.0) / 85.0, 0.0, 1.0)
-			var grass_color := Color("708c54").lerp(Color("a2ad88"), altitude * 0.54)
-			if (index / 4 + int(side)) % 5 == 0:
-				grass_color = grass_color.lightened(0.11)
-			_face(tool, near_a, near_b, far_a, grass_color)
-			_face(tool, far_a, near_b, far_b, grass_color)
-			var snow_noise := sin(index * 0.037 + side * 1.7) + 0.45 * sin(index * 0.013 - side * 2.1)
-			if altitude * 0.8 + snow_noise * 0.23 > 0.58:
-				var snow_near_a := near_a.lerp(far_a, 0.40) + Vector3.UP * 0.045
-				var snow_near_b := near_b.lerp(far_b, 0.46) + Vector3.UP * 0.045
-				var snow_far_a := far_a + Vector3.UP * 0.045
-				var snow_far_b := far_b + Vector3.UP * 0.045
-				_face(snow_tool, snow_near_a, snow_near_b, snow_far_a, Color("eff5f4"))
-				_face(snow_tool, snow_far_a, snow_near_b, snow_far_b, Color("dbe8e9"))
-	tool.generate_normals()
-	var surface := StandardMaterial3D.new()
-	surface.vertex_color_use_as_albedo = true
-	surface.vertex_color_is_srgb = true
-	surface.albedo_color = Color("6d855f")
-	surface.roughness = 0.95
-	surface.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tool.set_material(surface)
+			for vertex: Vector3 in [near_a, near_b, far_a, far_a, near_b, far_b]:
+				tool.set_uv(Vector2(0,0) if vertex == near_a or vertex == near_b else Vector2(1,0))
+				tool.set_normal(Vector3.UP)
+				tool.add_vertex(vertex)
+	var material := ShaderMaterial.new()
+	material.shader = VERGE
+	material.set_shader_parameter("gravel_grain", VERGE_GRAIN)
+	material.set_shader_parameter("fine_grain", detailed)
+	tool.set_material(material)
 	var strip := MeshInstance3D.new()
 	strip.name = "AlpineGrassVerge"
 	strip.mesh = tool.commit()
 	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(strip)
-	snow_tool.generate_normals()
-	var snow_surface := StandardMaterial3D.new()
-	snow_surface.vertex_color_use_as_albedo = true
-	snow_surface.vertex_color_is_srgb = true
-	snow_surface.roughness = 0.99
-	snow_surface.cull_mode = BaseMaterial3D.CULL_DISABLED
-	snow_tool.set_material(snow_surface)
-	var banks := MeshInstance3D.new()
-	banks.name = "AlpineVergeSnow"
-	banks.mesh = snow_tool.commit()
-	banks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(banks)
+
 
 static func _queue(batches: Dictionary, name: String, pose: Transform3D) -> void:
 	var key := "%s_%d_%d" % [name, floori(pose.origin.x / CELL), floori(pose.origin.z / CELL)]
@@ -403,13 +414,55 @@ static func _refuge_box(tool: SurfaceTool, center: Vector3, size: Vector3, col: 
 		_face(tool, corners[face.x], corners[face.y], corners[face.z], col)
 		_face(tool, corners[face.x], corners[face.z], corners[face.w], col)
 
-static func _add_lookout(parent: Node3D, pose: Transform3D, _finish: Material) -> void:
-	pose.origin.y -= 1.0
-	_block(parent, "LookoutDeck", pose * Transform3D(Basis.IDENTITY, Vector3(0, 1.4, 0)), Vector3(10, 0.45, 5), Color("8d8575"))
-	_block(parent, "LookoutRoof", pose * Transform3D(Basis.IDENTITY, Vector3(0, 5.0, 0)), Vector3(11, 0.5, 6), Color("343f46"))
-	for x in [-4.4, 4.4]:
-		for z in [-2.0, 2.0]:
-			_block(parent, "LookoutPost", pose * Transform3D(Basis.IDENTITY, Vector3(x, 3.1, z)), Vector3(0.22, 3.4, 0.22), Color("656b67"))
+static func _add_lookout(parent: Node3D, pose: Transform3D, kind: int, detailed: bool) -> void:
+	# Same low footprint, different practical uses on the ascent, summit
+	# and descent. Merge the former little boxes into one draw per stop.
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var timber := Color("7a6852")
+	var support := Color("425457")
+	var stone := Color("8c9090")
+	var roof := [Color("594b45"), Color("3c5664"), Color("a05845"), Color("526565")]
+	_refuge_box(tool, Vector3(0,.35,0), Vector3(10.3,1.5,5.9), stone)
+	_refuge_box(tool, Vector3(0,1.26,0), Vector3(10.2,.35,5.9), timber)
+	for x in [-4.47, 4.47]:
+		for z in [-2.4, 2.4]:
+			_refuge_box(tool, Vector3(x,3.37,z), Vector3(.26,4.0,.26), support)
+	if kind == 2: # Summit weather station with an anemometer and drift screen.
+		_refuge_box(tool, Vector3(0,3.36,-1.34), Vector3(7.0,3.8,2.4), Color("697f83"))
+		_refuge_box(tool, Vector3(0,3.92,-.10), Vector3(6.7,1.48,.24), Color("3e666f"))
+		_refuge_box(tool, Vector3(-3.2,6.6,-1.1), Vector3(.19,3.6,.19), support)
+		_refuge_box(tool, Vector3(-3.2,8.48,-1.1), Vector3(2.0,.16,.17), Color("d7b16b"))
+	elif kind == 1: # Snow-shed style viewpoint with dark stone windbreak.
+		for x in [-4.45,4.45]:
+			_refuge_box(tool, Vector3(x,2.37,0), Vector3(.51,2.33,4.95), stone)
+		_refuge_box(tool, Vector3(0,3.25,-2.61), Vector3(9.3,4.35,.47), stone)
+	else:
+		_refuge_box(tool, Vector3(0,2.04,-1.98), Vector3(5.1,.38,.76), timber)
+		for x in [-4.58,4.58]:
+			_refuge_box(tool, Vector3(x,2.25,0), Vector3(.19,.21,4.8), support)
+	var slope := Basis(Vector3.RIGHT, -.13 if kind == 0 or kind == 3 else .10)
+	_refuge_box(tool, Vector3(0,5.38,0), Vector3(11.25,.48,6.5), roof[kind], slope)
+	if detailed:
+		for x in [-4.38,-2.19,0.0,2.19,4.38]:
+			_refuge_box(tool, Vector3(x,5.64,0), Vector3(.07,.08,6.46), support, slope)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.roughness = .91
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tool.generate_normals()
+	tool.index()
+	tool.set_material(material)
+	var lookout := MeshInstance3D.new()
+	lookout.name = ["ValleyTerrace", "StoneWindbreak", "SummitWeatherStation", "DescentShelter"][kind]
+	lookout.mesh = tool.commit()
+	pose.origin.y -= .9
+	lookout.transform = pose
+	lookout.visibility_range_end = 330.0
+	lookout.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(lookout)
+
 
 static func _add_warning(parent: Node3D, pose: Transform3D) -> void:
 	_block(parent, "PassMarkerPost", pose * Transform3D(Basis.IDENTITY, Vector3(0, 1.9, 0)), Vector3(0.2, 3.8, 0.2), Color("7d8480"))

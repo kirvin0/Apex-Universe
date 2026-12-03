@@ -32,13 +32,18 @@ func run() -> void:
 			checks += 1
 			var valid: bool = view.road_mesh != null and view.tyre_marks != null and view.grid_probe != null
 			if valid:
+				var sky := view.race_sky.sky_material as ShaderMaterial
+				var scene_sky := sky.get_shader_parameter("visible_sky") as Texture2D
+				var sky_cubemap := sky.get_shader_parameter("surroundings") as Texture2D
+				var correct_sky: bool = not sky.get_shader_parameter("use_baked") and scene_sky == null if id == "port-aurora" else (
+					sky.get_shader_parameter("use_baked") and scene_sky != null and scene_sky.resource_path == "res://assets/reflections/%s-sky.jpg" % id)
 				valid = (view.road_mesh.get_active_material(0) == (view.road_source if quality == "low" else view.road_finish)
 					and view.road_finish.get_shader_parameter("use_bump") == detailed
 					and view.road_finish.get_shader_parameter("dry_park_finish") == (id == "apex-park")
-					and view.road_finish.get_shader_parameter("salt_air_finish") == (id == "port-aurora")
-					and view.race_sky.sky_material.get_shader_parameter("surroundings").resource_path == "res://assets/reflections/%s.jpg" % id
+					and view.road_finish.get_shader_parameter("matte_track_finish") == (id in ["port-aurora", "sierra-alta"])
+					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(2048, 1024)
-					and view.race_sky.sky_material.get_shader_parameter("visible_sky").resource_path == "res://assets/reflections/%s-sky.jpg" % id
+					and correct_sky
 					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low")
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
 			if not valid:

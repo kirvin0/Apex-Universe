@@ -9,7 +9,7 @@ uniform float half_width = 7.4;
 uniform vec4 surface_tint : source_color = vec4(1.0);
 uniform bool use_bump = true;
 uniform bool dry_park_finish = false;
-uniform bool salt_air_finish = false;
+uniform bool matte_track_finish = false;
 
 void fragment() {
 	float across = UV.x * 6.0 - half_width;
@@ -45,8 +45,8 @@ void fragment() {
 		ROUGHNESS = clamp(.93 - .19 * polished + weather * .11, .71, .98);
 		SPECULAR = mix(.16, .24, polished);
 	}
-	if (salt_air_finish) {
-		// The maritime light stays warm, but cannot bleach the apex.
+	if (matte_track_finish) {
+		// Low-angle coastal and alpine light should not bleach the apex.
 		ROUGHNESS = clamp(.91 - .22 * polished + weather * .11, .68, .97);
 		SPECULAR = mix(.18, .28, polished);
 	}
