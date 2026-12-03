@@ -93,6 +93,16 @@ func _initialize() -> void:
 	var uncapped: Dictionary = transfer.export_envelope(app,options)
 	check(transfer.import_payload(app,uncapped,options).ok and app.settings.fps == 0,"Monitor frame-rate setting fps=0 survives native export and import")
 	check(app.settings.master==0.85 and app.settings.hud=="full" and app.settings.hud_scale==1.0,"Explicit native preferences override stale browser aliases during round-trip")
+	var drag_backup: Dictionary = transfer.export_envelope(app,options)
+	drag_backup.settings.track_id = "drag-strip"
+	check(transfer.import_payload(app,drag_backup,options).ok and app.track_id == "drag-strip","A native backup taken with Drag Strip selected can be restored")
+	drag_backup.settings.erase("track_id")
+	drag_backup.settings.trackId = "drag-strip"
+	check(transfer.import_payload(app,drag_backup,options).ok and app.track_id == "drag-strip","Legacy trackId can refer to any listed venue too")
+	var bad_track: Dictionary = drag_backup.duplicate(true)
+	bad_track.settings.trackId = "unknown-venue"
+	var before_bad_track: String = app.track_id
+	check(not transfer.import_payload(app,bad_track,options).ok and app.track_id == before_bad_track,"An unlisted venue is still rejected without changing the current selection")
 	check(transfer.has_method("transact_files"),"Import stages every payload before publishing any file")
 	if transfer.has_method("transact_files"):
 		exercise_transaction_failures(transfer,app,options)

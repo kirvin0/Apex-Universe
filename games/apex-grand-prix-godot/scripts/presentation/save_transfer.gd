@@ -204,8 +204,10 @@ static func _settings_valid(raw, catalog: Dictionary) -> bool:
 	if raw.has("hud_scale") and (not Telemetry._finite(raw.hud_scale) or raw.hud_scale < 0.5 or raw.hud_scale > 2): return false
 	for key in ["reduced_motion","touch","muted"]:
 		if raw.has(key) and not raw[key] is bool: return false
+	var track_ids: Array = []
+	for track in catalog.tracks: track_ids.append(track.id)
 	for key in ["track_id","trackId"]:
-		if raw.has(key) and raw[key] not in ["apex-park","sierra-alta","port-aurora"]: return false
+		if raw.has(key) and raw[key] not in track_ids: return false
 	if raw.has("laps") and (not Telemetry._finite(raw.laps) or raw.laps < 1 or raw.laps > 8): return false
 	if raw.has("opponents") and (not Telemetry._finite(raw.opponents) or raw.opponents < 0 or raw.opponents > 7): return false
 	return true

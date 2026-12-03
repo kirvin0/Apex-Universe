@@ -54,6 +54,8 @@ func run() -> void:
 	check(first != second and app.profile.data.credits == 900 and app.settings.fps == 60,"Second pilot gets a separate fresh career")
 	Screen._select(app,first)
 	check(app.profile.data.credits == 4000 and app.settings.fps == 30,"Switch resumes the correct pilot")
+	app.show_screen("races")
+	check(click(app.body,app.track("drag-strip").name) and app.track_id == "drag-strip","Select Drag Strip from the actual free-race menu")
 	var backup_path := directory.path_join("backup.json")
 	check(Transfer.export_file(app,backup_path).ok,"Export writes a portable file")
 	var backup: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(backup_path))
@@ -68,6 +70,15 @@ func run() -> void:
 	app._load_player()
 	Screen._restore(app,backup)
 	check(app.accounts.state.active == first and app.profile.data.credits == 4000 and app.settings.fps == 30,"Another installation restores the pilot identity and career")
+	check(app.track_id == "drag-strip","Restoring a pilot also restores the last selected drag venue")
+	var restored_directory: String = app.accounts.root
+	app.queue_free()
+	await process_frame
+	app = load("res://main.tscn").instantiate()
+	app.accounts = Accounts.new(restored_directory)
+	root.add_child(app)
+	await process_frame
+	check(app.accounts.state.active == first and app.profile.data.credits == 4000 and app.track_id == "drag-strip","Starting the game again reopens the restored pilot and drag selection")
 	app.profile.data.credits = 5000
 	Screen._restore(app,backup)
 	check(app.profile.data.credits == 5000 and app.accounts.state.players.size() == 1,"Restoring a duplicate cannot overwrite current progress")
