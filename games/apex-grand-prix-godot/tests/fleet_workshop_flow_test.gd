@@ -1,44 +1,79 @@
 extends SceneTree
+## Exercise the authored roller scene and actual practice/race entry for every
+## car by default. Command-line car IDs can narrow the run for iteration.
+
+var checks := 0
 var failures := 0
-func check(ok: bool, what: String):
+
+func check(ok: bool, what: String) -> void:
+	checks += 1
 	if not ok:
 		push_error(what)
 		failures += 1
-func _initialize():
+
+func _initialize() -> void:
 	call_deferred("run")
-func run():
+
+func run() -> void:
 	var app = load("res://main.tscn").instantiate()
 	root.add_child(app)
-	app.profile.path="user://tests/fleet-workshop-profile.json"
-	app.settings_path="user://tests/fleet-workshop-settings.json"
-	app.practice_history_path="user://tests/fleet-workshop-practice.json"
+	app.profile.path = "user://tests/fleet-workshop-profile.json"
+	app.settings_path = "user://tests/fleet-workshop-settings.json"
+	app.practice_history_path = "user://tests/fleet-workshop-practice.json"
 	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
-	app.opponents=1
-	for car_id in OS.get_cmdline_user_args():
-		app.profile.data.ownedCars.append(car_id)
+	app.opponents = 1
+	var fleet: Array = app.catalog.cars.map(func(spec): return str(spec.id))
+	var requested := OS.get_cmdline_user_args()
+	var cars: Array = fleet if requested.is_empty() else Array(requested)
+	check(not cars.is_empty(), "The workshop test must cover at least one car")
+	for id: String in cars:
+		var index := fleet.find(id)
+		check(index >= 0, "Catalog contains requested car: " + id)
+		if index < 0:
+			continue
+		if id not in app.profile.data.ownedCars:
+			app.profile.data.ownedCars.append(id)
 		app.show_screen("garage")
-		var index: int=app.catalog.cars.map(func(spec):return spec.id).find(car_id)
 		await process_frame
 		app._view_car(index)
 		app._choose_viewed()
 		app.show_screen("home")
-		check(app.world.current_id==car_id, "Selected car in paddock: "+car_id)
+		check(app.world.current_id == id, "Selected car in paddock: " + id)
 		app.show_screen("workshop")
-		for section in ["engine","gearing","suspension","chassis","brakes","vehicle"]:
+		for section: String in ["engine", "gearing", "suspension", "chassis", "brakes", "vehicle"]:
 			app.workshop.section_buttons[section].pressed.emit()
 			await process_frame
-			check(app.world.current_model!=null and app.world.assembly_section==section, "Workshop assembly: "+car_id+"/"+section)
-		check(app.world.current_model.find_child("cluster_screen",true,false)!=null or app.world.current_model.find_child("pedal_throttle",true,false)!=null,"Updated cabin on rollers: "+car_id)
-		for session in ["practice","race"]:
-			if session=="practice":app.start_engineering(session)
-			else:app._start_race()
-			while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
-			await process_frame
-			check(app.race_view!=null and app.selected_car==car_id,"Session starts: "+car_id+"/"+session)
-			for frame in 8: await process_frame
-			app.race_view.leave("garage")
-			await process_frame
-	print("FLEET_WORKSHOP_FLOW ",OS.get_cmdline_user_args()," failures ",failures)
+			var assembly: Node3D = app.world.current_model
+			var expected := "res://assets/assemblies/%s/%s.glb" % [id, section]
+			check(assembly != null and assembly.scene_file_path == expected and app.world.assembly_section == section,
+				"Authored workshop assembly: %s/%s" % [id, section])
+		var model: Node3D = app.world.current_model
+		if model != null:
+			# Model names for displays and pedals differ. Test the common
+			# authored cockpit and each vehicle assembly's actual support.
+			var cockpit := model.find_child("Cockpit", true, false) as Node3D
+			var driver_model := model.find_child("Aurora digital cluster" if id == "aurora" else "dyno-platform", true, false) as Node3D
+			check(cockpit != null and not cockpit.find_children("*", "MeshInstance3D", true, false).is_empty()
+				and driver_model != null and driver_model.is_visible_in_tree(), "Complete authored cabin in workshop: " + id)
+		for session: String in ["practice", "race"]:
+			if session == "practice":
+				app.start_engineering(session)
+			else:
+				app._start_race()
+			var frames := 0
+			while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card) and frames < 300:
+				await process_frame
+				frames += 1
+			var view: Node = app.race_view
+			var ready: bool = is_instance_valid(view) and not is_instance_valid(view.loading_card)
+			check(ready and view.source_car.id == id and view.session_kind == ("practice" if session == "practice" else ""),
+				"Actual session starts in selected car: %s/%s" % [id, session])
+			if ready:
+				for frame in 8:
+					await process_frame
+				view.leave("garage")
+				await process_frame
+	print("FLEET_WORKSHOP_FLOW ", cars, ": ", checks, " checks; ", failures, " failures")
 	app.queue_free()
-	await process_frame
-	quit(failures)
+	await create_timer(.25).timeout
+	quit(1 if failures else 0)
