@@ -14,6 +14,7 @@ const CockpitPresentation = preload("res://scripts/presentation/cockpit_presenta
 const CameraMotion = preload("res://scripts/presentation/race_camera_motion.gd")
 const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd")
 const TrackMap = preload("res://scripts/presentation/track_map.gd")
+const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
 const HUD_TOP := 36.0
 const HUD_LEFT := 25.0
 const HUD_RIGHT := 1895.0
@@ -228,7 +229,12 @@ static func opponent_roster(owner_app,race_event: Dictionary) -> Array:
 
 func _new_recorder() -> void:
 	telemetry_clock = 0.0
-	telemetry = load("res://scripts/engineering/native_telemetry.gd").new(source_car.id,source_track.id,app.career.active_setup(source_car.id),{"conditions":{"ambient":25,"mode":sim.settings.mode,"transmission":sim.settings.get("transmission","auto")},"initialThermal":sim.player.thermal,"focus":app.workshop_section})
+	var setup: Dictionary = app.career.active_setup(source_car.id)
+	telemetry = Telemetry.new(source_car.id,source_track.id,setup,{
+		"conditions":{"ambient":25,"mode":sim.settings.mode,"transmission":sim.settings.get("transmission","auto")},
+		"initialThermal":sim.player.thermal,
+		"focus":Telemetry.focus(source_car,setup,app.workshop_section),
+	})
 	telemetry.begin_recording(sim.player)
 
 func _build_world(track_data: Dictionary) -> void:

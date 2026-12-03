@@ -301,12 +301,15 @@ static func _practice(view,rows: Array) -> void:
 	var comparison: Dictionary = Telemetry.comparison_window(run,previous)
 	var speed_lines := [{"name":"Этот заезд","color":ACCENT,"values":_points(run,"speed")}]
 	if comparison.get("available",false):
-		speed_lines.append({"name":"Предыдущая настройка","color":Color("8aabc4"),"values":_points(previous,"speed")})
+		speed_lines.append({"name":"Предыдущий заезд","color":Color("8aabc4"),"values":_points(previous,"speed")})
 	_chart(view.overlay,Rect2(72,296,874,498),"Скорость",speed_lines,"км/ч")
-	var heat_lines := [{"name":"Эта настройка","color":ACCENT,"values":_points(run,"coolant")}]
+	var electric: bool = view.source_car.get("engineering",{}).get("electric",view.source_car.id == "volt")
+	var heat_key := "motor" if electric else "coolant"
+	var heat_lines := [{"name":"Эта настройка","color":ACCENT,"values":_points(run,heat_key)}]
 	if factory.get("available",false):
-		heat_lines.append({"name":"Заводская комплектация","color":Color("8aabc4"),"values":_points(factory,"coolant")})
-	_chart(view.overlay,Rect2(974,296,874,498),"Температура охлаждения",heat_lines,"°C")
+		heat_lines.append({"name":"Заводская комплектация","color":Color("8aabc4"),"values":_points(factory,heat_key)})
+	var heat_title := "Температура электромотора" if electric else "Температура охлаждения"
+	_chart(view.overlay,Rect2(974,296,874,498),heat_title,heat_lines,"°C")
 	var note := "Заводской график: тепловой расчёт по записанной нагрузке."
 	if not factory.get("available",false):
 		note = str(factory.get("reason","Недостаточно данных для заводского сравнения"))

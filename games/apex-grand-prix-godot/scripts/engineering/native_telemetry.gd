@@ -180,11 +180,16 @@ static func replay_factory(spec: Dictionary, run: Dictionary) -> Dictionary:
 		previous = sample.t
 	return {"available":true,"reason":"","label":label,"samples":samples}
 
+static func _same_conditions(current, previous) -> bool:
+	if not current is Dictionary or current.is_empty() or not previous is Dictionary: return false
+	# The history file decodes numbers as floats; a fresh run can contain integers.
+	return JSON.parse_string(JSON.stringify(current)) == JSON.parse_string(JSON.stringify(previous))
+
 static func comparison_window(run: Dictionary, previous: Dictionary = {}) -> Dictionary:
 	var issue = ""
 	if previous.is_empty(): issue = "Предыдущий совместимый заезд ещё не записан."
 	elif run.get("car","").is_empty() or run.get("track","").is_empty() or run.get("car") != previous.get("car") or run.get("track") != previous.get("track"): issue = "Машина или трасса не совпадают; заезды несовместимы."
-	elif not run.get("conditions") is Dictionary or run.conditions.is_empty() or not previous.get("conditions") is Dictionary or JSON.stringify(run.conditions,"",true) != JSON.stringify(previous.conditions,"",true): issue = "Условия заездов не совпадают или не записаны."
+	elif not _same_conditions(run.get("conditions"),previous.get("conditions")): issue = "Условия заездов не совпадают или не записаны."
 	else:
 		for key in THERMAL_KEYS:
 			if not _finite(run.get("initialThermal",{}).get(key)) or not _finite(previous.get("initialThermal",{}).get(key)): issue = "Начальные температуры не записаны корректно."
