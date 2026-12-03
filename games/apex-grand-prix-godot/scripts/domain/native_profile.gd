@@ -133,7 +133,7 @@ func _replace(raw) -> bool:
 						if Tuning.number(item.get("updatedAt")) > 0 and Tuning.number(item.get("updatedAt")) <= 8640000000000000: value.updatedAt = item.updatedAt
 						entry.saved.append(value)
 				normalized.workshop[id] = entry
-		for event in catalog.career.CAREER_EVENTS:
+		for event in NativeCareer.career_events(catalog):
 			var saved = _dict(_dict(raw.get("eventStats")).get(event.id))
 			if saved.is_empty(): continue
 			var entry = {}
@@ -144,7 +144,7 @@ func _replace(raw) -> bool:
 		for field in ["ratingByLeague","championshipPointsByLeague","podiumsByLeague"]:
 			for id in Programs.LEAGUES: normalized.leagueProgress[field][id] = Programs.integer(_dict(progress.get(field)).get(id), 1000000)
 		for field in ["bestEventPoints","bestEventRatingPoints","bestPositionByEvent"]:
-			for event in catalog.career.CAREER_EVENTS:
+			for event in NativeCareer.career_events(catalog):
 				var value = Programs.integer(_dict(progress.get(field)).get(event.id), 16 if field == "bestPositionByEvent" else 1000000)
 				if value > 0: normalized.leagueProgress[field][event.id] = value
 		normalized.programs = Programs.normalize(raw.get("programs"), catalog)
@@ -175,6 +175,10 @@ func _replace(raw) -> bool:
 	if not prizes.is_empty():
 		if not normalized.has("native"): normalized.native = {}
 		normalized.native.leaguePrizes = prizes
+	var completed := Programs.unique(native.get("seasonAwards"), Programs.LEAGUES)
+	if not completed.is_empty():
+		if not normalized.has("native"): normalized.native = {}
+		normalized.native.seasonAwards = completed
 	data.clear()
 	data.merge(normalized, true)
 	return true

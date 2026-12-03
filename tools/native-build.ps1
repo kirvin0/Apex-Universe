@@ -64,6 +64,7 @@ try {
     if (-not $SkipChecks) {
         $checks = @(
             'res://tests/domain/test_domain.gd',
+            'res://tests/domain/test_league_season.gd',
             'res://tests/domain/test_engineering.gd',
             'res://tests/domain/test_sessions.gd',
             'res://tests/domain/test_transfer.gd',
@@ -75,6 +76,8 @@ try {
             'res://tests/vehicle_render_batch_test.gd',
             'res://tests/graphics_quality_test.gd',
             'res://tests/test_native_flows.gd',
+            'res://tests/league_screen_test.gd',
+            'res://tests/league_race_flow_test.gd',
             'res://tests/driver_controls_test.gd',
             'res://tests/cockpit_presentation_test.gd',
             'res://tests/cockpit_import_test.gd',

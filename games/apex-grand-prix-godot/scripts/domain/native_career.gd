@@ -6,8 +6,27 @@ const Programs = preload("native_programs.gd")
 const DIFFICULTY = {"easy":0.75,"normal":1.0,"hard":1.25,"insane":1.55}
 const PLACE_CREDITS = [360,270,215,170,140,115,95,75]
 const PLACE_XP = [105,75,55,40,30,22,16,12]
+## Rank belongs to circuit championship results, not the drag and drift cups.
+## Bronze onward asks the pilot to perform at three distinct venues.
+const SEASON_RULES := {
+	"rookie":{"points":24,"podiums":2,"venues":2,"finalWins":1,"credits":800,"xp":110,"podiumCredits":140},
+	"bronze":{"points":40,"podiums":2,"venues":3,"finalWins":1,"credits":1400,"xp":170,"podiumCredits":220},
+	"silver":{"points":45,"podiums":2,"venues":3,"finalWins":1,"credits":2300,"xp":220,"podiumCredits":320},
+	"gold":{"points":50,"podiums":3,"venues":3,"finalWins":1,"credits":3600,"xp":320,"podiumCredits":460},
+	"apex-elite":{"points":58,"podiums":3,"venues":3,"finalWins":2,"credits":6200,"xp":550,"podiumCredits":650},
+}
+## Native rounds inherit eligibility and technical rules from a shipped circuit
+## round. Keep browser catalog and migration baselines unchanged.
+const NATIVE_ROUNDS := [
+	{"id":"rookie-harbor","base":"club-sprint","trackId":"port-aurora","title":"Дебют в Порт-Авроре","description":"Два круга на улицах порта. Закрепи место в тройке на второй трассе.","firstWinBonus":{"credits":350,"xp":130}},
+	{"id":"bronze-harbor","base":"apex-cup","trackId":"port-aurora","title":"Кубок доков","description":"Третий зачётный этап Bronze. На длинных прямых готовь обгон до зоны торможения.","firstWinBonus":{"credits":650,"xp":200}},
+	{"id":"silver-summit","base":"port-cup","trackId":"sierra-alta","title":"Горный кубок Silver","description":"Высотный этап Silver. На спуске берегись позднего торможения.","firstWinBonus":{"credits":980,"xp":260}},
+	{"id":"gold-harbor","base":"endurance","trackId":"port-aurora","title":"5 кругов Порт-Авроры","description":"Пять зачётных кругов в порту. Стабильный темп решает больше одного обгона.","firstWinBonus":{"credits":1400,"xp":340}},
+	{"id":"elite-summit","base":"elite-apex-cup","trackId":"sierra-alta","title":"Финал на Сьерра-Альта","description":"Финальный экзамен в горах: удержи темп и собери титул APEX Elite.","firstWinBonus":{"credits":2200,"xp":460}},
+]
 var catalog: Dictionary
 var profile: Dictionary
+var _calendar: Array
 
 static func event_difficulty(event: Dictionary, preference: String) -> String:
 	var minimum := str(event.get("difficulty","easy"))
@@ -16,6 +35,7 @@ static func event_difficulty(event: Dictionary, preference: String) -> String:
 func _init(content: Dictionary, data: Dictionary) -> void:
 	catalog = content
 	profile = data
+	_calendar = career_events(content)
 	if not profile.has("programs"): profile.programs = Programs.create()
 	ensure_daily()
 
@@ -25,9 +45,31 @@ func car(id: String) -> Dictionary:
 	return {}
 
 func event(id: String) -> Dictionary:
-	for item in catalog.career.CAREER_EVENTS:
+	for item in _calendar:
 		if item.id == id: return item
 	return {}
+
+static func career_events(content: Dictionary) -> Array:
+	var original: Array = content.career.CAREER_EVENTS
+	var output := original.duplicate()
+	for round in NATIVE_ROUNDS:
+		for template in original:
+			if template.id != round.base: continue
+			var item: Dictionary = template.duplicate(true)
+			item.merge(round, true)
+			item.erase("base")
+			item.erase("promotionTrial")
+			item.erase("requiresWin")
+			item.badge = "%s · ЧЕМПИОНАТ" % str(item.leagueId).to_upper()
+			output.append(item)
+			break
+	return output
+
+func league_events(id: String = "") -> Array:
+	return _calendar.duplicate() if id.is_empty() else _calendar.filter(func(item): return item.leagueId == id)
+
+static func championship_event(item: Dictionary) -> bool:
+	return item.get("mode") == "circuit" and not item.has("driftTargetSeconds")
 
 func league(id: String) -> Dictionary:
 	for item in catalog.career.LEAGUES:
@@ -242,7 +284,9 @@ func event_status(id: String, car_id: String = "aurora") -> Dictionary:
 	var item = event(id)
 	if item.is_empty(): return {}
 	var league_unlocked = Programs.LEAGUES.find(item.leagueId) <= Programs.LEAGUES.find(profile.leagueProgress.unlockedLeague)
-	var level_unlocked = level(profile.xp) >= item.get("unlockLevel", item.get("level", 1))
+	# Promotion is already a driving gate. Do not make a newly promoted
+	# driver earn ordinary XP before they can race the new championship.
+	var level_unlocked = championship_event(item) or level(profile.xp) >= item.get("unlockLevel", item.get("level", 1))
 	var previous_won = not item.has("requiresWin") or profile.eventStats.get(item.get("requiresWin", ""), {}).get("wins", 0) > 0
 	var inspection = inspect_entry(car_id, id)
 	return {"event":item,"leagueUnlocked":league_unlocked,"levelUnlocked":level_unlocked,"previousWon":previous_won,"unlocked":league_unlocked and level_unlocked and previous_won,"inspection":inspection,"canEnter":league_unlocked and level_unlocked and previous_won and inspection.ok}
@@ -254,12 +298,55 @@ func record_event_start(id: String) -> bool:
 	return true
 
 func promotion_progress(id: String = "") -> Dictionary:
-	var current = league(profile.leagueProgress.unlockedLeague if id.is_empty() else id)
-	var progress = profile.leagueProgress
-	var points = progress.ratingByLeague[current.id]
-	var podiums = progress.podiumsByLeague[current.id]
-	var trial_won = not current.promotionEvent.is_empty() and profile.eventStats.get(current.promotionEvent, {}).get("wins", 0) > 0
-	return {"league":current,"points":points,"remainingPoints":maxi(0, current.promotionPoints-points),"championshipPoints":progress.championshipPointsByLeague[current.id],"podiums":podiums,"remainingPodiums":maxi(0,current.promotionPodiums-podiums),"trialWon":trial_won,"ready":current.id != "apex-elite" and points >= current.promotionPoints and podiums >= current.promotionPodiums and trial_won}
+	var current := league(profile.leagueProgress.unlockedLeague if id.is_empty() else id).duplicate()
+	var rules: Dictionary = SEASON_RULES[current.id]
+	var progress: Dictionary = profile.leagueProgress
+	var elite: bool = current.id == "apex-elite"
+	current.promotionPoints = rules.points
+	current.promotionPodiums = rules.podiums
+	if elite: current.promotionEvent = "elite-apex-cup"
+	var current_index: int = Programs.LEAGUES.find(current.id)
+	var unlocked_index: int = Programs.LEAGUES.find(progress.unlockedLeague)
+	var promoted: bool = current_index < unlocked_index
+	var points := 0
+	var championship := 0
+	var podiums := 0
+	var wins := 0
+	var venues: Array[String] = []
+	var rounds: Array[Dictionary] = []
+	for item in league_events(current.id):
+		var counts := championship_event(item)
+		var position := int(progress.bestPositionByEvent.get(item.id,0))
+		var best_rating := int(progress.bestEventRatingPoints.get(item.id,0))
+		var best_points := int(progress.bestEventPoints.get(item.id,0))
+		var won := int(profile.eventStats.get(item.id,{}).get("wins",0)) > 0
+		rounds.append({"event":item,"bestPosition":position,"bestRating":best_rating if counts else 0,"countsForPromotion":counts,"validResult":position > 0,"won":won})
+		if not counts: continue
+		points += best_rating
+		championship += best_points
+		if position > 0 and item.trackId not in venues: venues.append(item.trackId)
+		if position > 0 and position <= 3: podiums += 1
+		if won: wins += 1
+	# Pre-season saves can contain side-cup points in their league aggregate.
+	# Keep that historic tally visible and give a bounded head start, but the
+	# revised track, podium and control-race criteria still need to be earned.
+	var historical_points := int(progress.ratingByLeague.get(current.id,0))
+	var carryover := clampi(historical_points-points,0,floori(float(rules.points)*0.25))
+	points += carryover
+	var trial_won: bool = profile.eventStats.get(current.promotionEvent, {}).get("wins", 0) > 0
+	var objectives := [
+		_objective("rating","Рейтинг",points,rules.points,promoted),
+		_objective("venues","Трассы в зачёте",venues.size(),rules.venues,promoted),
+		_objective("podiums","Подиумы на этапах",podiums,rules.podiums,promoted),
+		_objective("trial","Победа в контрольной гонке",int(trial_won),1,promoted),
+	]
+	if elite: objectives.append(_objective("wins","Победы на разных этапах",wins,rules.finalWins,false))
+	var ready: bool = current_index == unlocked_index and objectives.all(func(step): return step.complete)
+	var earned: bool = current.id in profile.get("native",{}).get("seasonAwards",[])
+	return {"league":current,"points":points,"historicalPoints":historical_points,"carryoverPoints":carryover,"remainingPoints":maxi(0,rules.points-points) if not promoted else 0,"championshipPoints":championship,"podiums":podiums,"remainingPodiums":maxi(0,rules.podiums-podiums) if not promoted else 0,"trialWon":trial_won,"ready":ready and not elite,"promoted":promoted,"seasonComplete":promoted or earned or (elite and ready),"objectives":objectives,"eventProgress":rounds,"seasonReward":{"credits":rules.credits,"xp":rules.xp,"earned":earned,"available":not earned and not promoted}}
+
+static func _objective(key: String, label: String, current: int, target: int, preserved: bool) -> Dictionary:
+	return {"key":key,"label":label,"current":current,"target":target,"complete":preserved or current >= target}
 
 func league_prize(id: String) -> Dictionary:
 	if not Programs.LEAGUE_PRIZES.has(id): return {}
@@ -303,7 +390,7 @@ func next_season_event(car_id: String) -> Dictionary:
 	var progress := promotion_progress()
 	var best_score := -INF
 	var choice := {}
-	for item in catalog.career.CAREER_EVENTS:
+	for item in league_events(progress.league.id):
 		if item.leagueId != progress.league.id: continue
 		var status := event_status(item.id,car_id)
 		if not status.unlocked: continue
@@ -317,7 +404,10 @@ func next_season_event(car_id: String) -> Dictionary:
 		if wins == 0:
 			task = "Выиграй этап"
 			priority = 20
-		if progress.remainingPoints > 0 and gain > 0:
+		if championship_event(item) and best == 0:
+			task = "Финишируй на новой зачётной трассе"
+			priority = 65
+		if championship_event(item) and progress.remainingPoints > 0 and gain > 0:
 			var previous := int(profile.leagueProgress.bestEventRatingPoints.get(item.id,0))
 			var needed := mini(int(progress.remainingPoints),gain)
 			task = "Выиграй и проведи чистый заезд"
@@ -325,13 +415,17 @@ func next_season_event(car_id: String) -> Dictionary:
 				if int(league_points(item,place,int(item.opponents)+1).ratingPoints) >= previous+needed:
 					task = "Выиграй заезд" if place == 1 else "Финишируй не ниже %d-го места" % place
 					break
-			priority = 40 + mini(gain,19)
-		if progress.remainingPodiums > 0 and (best == 0 or best > 3):
+			priority = maxi(priority,40 + mini(gain,19))
+		if championship_event(item) and progress.remainingPodiums > 0 and (best == 0 or best > 3):
 			task = "Финишируй в первой тройке"
 			priority = 70
 		if item.id == progress.league.promotionEvent and not progress.trialWon:
 			task = "Выиграй контрольный этап"
 			priority = 90
+		elif not progress.seasonComplete and championship_event(item) and wins == 0 and progress.league.id == "apex-elite":
+			task = "Выиграй ещё один этап финала"
+			priority = 82
+		if not championship_event(item): priority -= 60
 		var score := float(priority)
 		if status.canEnter or entry_car != car_id: score += 200
 		if entry_car == car_id: score += 0.5
@@ -411,6 +505,18 @@ func normalize_result(raw: Dictionary) -> Dictionary:
 	result.difficulty = raw.get("difficulty") if DIFFICULTY.has(raw.get("difficulty")) else "normal"
 	return result
 
+func _season_entry_reason(item: Dictionary, result: Dictionary, raw: Dictionary) -> String:
+	var field := int(item.opponents) + 1
+	if result.participants != field or result.opponents != int(item.opponents) or int(raw.position) != result.position:
+		return "wrong-field"
+	if str(result.trackId) != item.trackId or result.mode != item.mode or result.laps != int(item.laps):
+		return "wrong-format"
+	if event_difficulty(item, result.difficulty) != result.difficulty:
+		return "below-difficulty"
+	if str(result.carId) not in profile.ownedCars or not event_status(item.id, result.carId).canEnter:
+		return "ineligible-entry"
+	return ""
+
 func record_race(raw: Dictionary) -> Dictionary:
 	if raw.get("sessionKind", "") in ["practice","qualifying"]: return {}
 	var result = normalize_result(raw)
@@ -422,9 +528,24 @@ func record_race(raw: Dictionary) -> Dictionary:
 	var drag = result.mode == "drag"
 	var clean = result.hasCleanTelemetry and result.resets == 0 and result.collisions == 0 and not result.falseStart and result.offTrackSeconds <= 12
 	var competitive = result.participants > 1 and result.opponents > 0
+	var item := event(str(result.get("eventId", "")))
+	var event_id: String = item.get("id", "")
+	var entry_reason := _season_entry_reason(item,result,raw) if not item.is_empty() else ""
+	var valid_event: bool = not item.is_empty() and entry_reason.is_empty()
+	var goal_met = not item.has("driftTargetSeconds") or result.driftSeconds >= item.driftTargetSeconds
 	var payout_options = result.duplicate(true)
 	payout_options.clean = clean
+	if not event_id.is_empty():
+		payout_options.rewardScale = item.get("rewardScale",1.0) if valid_event else 1.0
 	var payout = calculate_reward(payout_options)
+	# Stage purse stays useful for practice/recovery. The additional competitive
+	# purse is for a new best, never for repeating the same finished position.
+	var old_best := int(profile.leagueProgress.bestPositionByEvent.get(event_id,0))
+	var old_rating := int(profile.leagueProgress.bestEventRatingPoints.get(event_id,0))
+	if valid_event and old_best > 0:
+		var quote := league_points(item,result.position,result.participants,clean)
+		if not goal_met or (result.position >= old_best and int(quote.ratingPoints) <= old_rating):
+			payout.credits = Tuning.js_round(payout.credits * 0.72)
 	var previous_level = level(profile.xp)
 	if not profile.mastery.has(id): profile.mastery[id] = {"xp":0,"races":0,"wins":0,"bestLapMs":0,"claimedMilestones":[]}
 	var mastery = profile.mastery[id]
@@ -465,11 +586,8 @@ func record_race(raw: Dictionary) -> Dictionary:
 		claimed.append(contract)
 		bonus_credits += contract.credits
 		bonus_xp += contract.xp
-	var item = event(str(result.get("eventId", "")))
-	var event_id = item.get("id", "")
-	var goal_met = not item.has("driftTargetSeconds") or result.driftSeconds >= item.driftTargetSeconds
 	var first_clear = false
-	if not event_id.is_empty():
+	if valid_event:
 		if not profile.eventStats.has(event_id): profile.eventStats[event_id] = {"starts":0,"wins":0,"bestPosition":0}
 		var stat = profile.eventStats[event_id]
 		if competitive and result.position == 1 and goal_met:
@@ -481,8 +599,12 @@ func record_race(raw: Dictionary) -> Dictionary:
 		if not stat.bestPosition or result.position < stat.bestPosition: stat.bestPosition = result.position
 		if drag and result.dragTimeMs > 0 and not result.falseStart:
 			stat.bestDragMs = mini(stat.get("bestDragMs",result.dragTimeMs),result.dragTimeMs) if stat.get("bestDragMs",0) else result.dragTimeMs
-	var league_award = _record_league(item,result,clean,goal_met) if competitive and item.has("leagueId") else {}
-	var feedback = league_award if not league_award.is_empty() else {"eventId":"","leagueId":"","eligible":false,"reason":"free-race","pointsAdded":0,"ratingAdded":0}
+	var league_award = _record_league(item,result,clean,goal_met) if valid_event else {}
+	var feedback = league_award if not league_award.is_empty() else {"eventId":event_id,"leagueId":item.get("leagueId",""),"eligible":false,"reason":entry_reason if not entry_reason.is_empty() else "free-race","pointsAdded":0,"ratingAdded":0}
+	var class_bonus := int(league_award.get("podiumCredits",0))
+	var season: Dictionary = league_award.get("seasonPrize",{})
+	bonus_credits += class_bonus+int(season.get("credits",0))
+	bonus_xp += int(season.get("xp",0))
 	var program_reward = Programs.record(profile,result,{"competitive":competitive,"clean":clean,"goalMet":goal_met,"recordBonus":record_bonus,"recordBaseline":baseline},catalog)
 	bonus_credits += program_reward.credits
 	bonus_xp += program_reward.xp
@@ -492,10 +614,11 @@ func record_race(raw: Dictionary) -> Dictionary:
 
 func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met: bool) -> Dictionary:
 	var p = profile.leagueProgress
+	var counts := championship_event(item)
 	var previous_position = p.bestPositionByEvent.get(item.id,0)
 	var previous_rating = p.bestEventRatingPoints.get(item.id,0)
 	if not goal_met:
-		return {"eventId":item.id,"leagueId":item.leagueId,"eligible":true,"reason":"goal-not-met","points":0,"ratingPoints":0,"pointsAdded":0,"ratingAdded":0,"previousBestPosition":previous_position,"previousBestRating":previous_rating,"actualDriftSeconds":result.driftSeconds,"requiredDriftSeconds":item.get("driftTargetSeconds",0),"goalMet":false,"promotion":null}
+		return {"eventId":item.id,"leagueId":item.leagueId,"eligible":true,"reason":"goal-not-met","points":0,"ratingPoints":0,"pointsAdded":0,"ratingAdded":0,"previousBestPosition":previous_position,"previousBestRating":previous_rating,"actualDriftSeconds":result.driftSeconds,"requiredDriftSeconds":item.get("driftTargetSeconds",0),"goalMet":false,"promotion":null,"countsForPromotion":championship_event(item),"podiumCredits":0,"seasonPrize":{}}
 	var award = league_points(item,result.position,result.participants,clean)
 	var old_points = p.bestEventPoints.get(item.id,0)
 	var better = award.points > old_points or (award.points == old_points and award.points > 0 and (not previous_position or result.position < previous_position)) or award.ratingPoints > previous_rating
@@ -504,18 +627,25 @@ func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met:
 		p.bestEventPoints[item.id] = maxi(award.points,old_points)
 		p.bestEventRatingPoints[item.id] = maxi(award.ratingPoints,previous_rating)
 		p.bestPositionByEvent[item.id] = mini(previous_position,result.position) if previous_position else result.position
-		p.championshipPointsByLeague[item.leagueId] += maxi(0,award.points-old_points)
-		p.ratingByLeague[item.leagueId] += maxi(0,award.ratingPoints-previous_rating)
-		if result.position <= 3 and (not previous_position or previous_position > 3): p.podiumsByLeague[item.leagueId] += 1
+		if counts:
+			p.championshipPointsByLeague[item.leagueId] += maxi(0,award.points-old_points)
+			p.ratingByLeague[item.leagueId] += maxi(0,award.ratingPoints-previous_rating)
+			if result.position <= 3 and (not previous_position or previous_position > 3): p.podiumsByLeague[item.leagueId] += 1
 	var promotion = null
-	var current = league(p.unlockedLeague)
-	if promotion_progress(current.id).ready:
-		var index = Programs.LEAGUES.find(current.id)
-		if index < 4:
-			var next = catalog.career.LEAGUES[index+1]
+	var season_prize := {}
+	var podium_credits: int = SEASON_RULES[item.leagueId].podiumCredits if counts and better and result.position <= 3 and (not previous_position or previous_position > 3) else 0
+	var current := promotion_progress()
+	if counts and current.league.id == item.leagueId and (current.ready or current.seasonComplete) and current.seasonReward.available:
+		if not profile.has("native"): profile.native = {}
+		if not profile.native.has("seasonAwards"): profile.native.seasonAwards = []
+		profile.native.seasonAwards.append(current.league.id)
+		season_prize = {"leagueId":current.league.id,"credits":current.seasonReward.credits,"xp":current.seasonReward.xp}
+		var index: int = Programs.LEAGUES.find(current.league.id)
+		if index < Programs.LEAGUES.size()-1:
+			var next := league(Programs.LEAGUES[index+1])
 			p.unlockedLeague = next.id
-			promotion = {"from":current.id,"to":next.id,"name":next.name}
-	return {"eventId":item.id,"leagueId":item.leagueId,"points":award.points,"ratingPoints":award.ratingPoints,"eligible":true,"reason":reason,"pointsAdded":maxi(0,award.points-old_points) if better else 0,"ratingAdded":maxi(0,award.ratingPoints-previous_rating) if better else 0,"previousBestPosition":previous_position,"previousBestRating":previous_rating,"bestPosition":p.bestPositionByEvent.get(item.id,0),"unlockedLeague":p.unlockedLeague,"promotion":promotion,"goalMet":true}
+			promotion = {"from":current.league.id,"to":next.id,"name":next.name,"credits":season_prize.credits,"xp":season_prize.xp}
+	return {"eventId":item.id,"leagueId":item.leagueId,"points":award.points if counts else 0,"ratingPoints":award.ratingPoints if counts else 0,"eligible":true,"reason":reason,"pointsAdded":maxi(0,award.points-old_points) if better and counts else 0,"ratingAdded":maxi(0,award.ratingPoints-previous_rating) if better and counts else 0,"previousBestPosition":previous_position,"previousBestRating":previous_rating,"bestPosition":p.bestPositionByEvent.get(item.id,0),"unlockedLeague":p.unlockedLeague,"promotion":promotion,"goalMet":true,"countsForPromotion":counts,"podiumCredits":podium_credits,"seasonPrize":season_prize}
 
 static func _contract_met(id: String, result: Dictionary, personal_best: bool, new_drag: bool) -> bool:
 	match id:

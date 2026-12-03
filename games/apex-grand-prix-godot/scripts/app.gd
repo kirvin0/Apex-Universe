@@ -103,6 +103,7 @@ var catalog_scroll: ScrollContainer
 var catalog_rows: VBoxContainer
 var career_tab := "season"
 var career_calendar_league := ""
+var career_detail_league := ""
 var workshop_section := "overview"
 var weekend
 var online_session
@@ -190,6 +191,7 @@ func _after_player_change() -> void:
 	workshop = null
 	career_tab = "season"
 	career_calendar_league = ""
+	career_detail_league = ""
 	workshop_section = "overview"
 	garage_angle = "body"
 	_apply_display_settings()
