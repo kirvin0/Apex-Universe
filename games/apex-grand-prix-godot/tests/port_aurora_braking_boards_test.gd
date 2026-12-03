@@ -32,6 +32,12 @@ func run() -> void:
 		check(info.textured_quay and quay != null and quay.material_override is ShaderMaterial
 			and quay.material_override.get_shader_parameter("fine_grain") == (quality in ["high","cinematic"]),
 			"The existing quay gets concrete joints at all presets, with fine grain only in higher presets")
+		var rail := circuit.find_child("Mesh_010", true, false) as MeshInstance3D
+		var rail_finish := rail.get_surface_override_material(0) as StandardMaterial3D if rail else null
+		var rail_source := rail.mesh.surface_get_material(0) as StandardMaterial3D if rail else null
+		check(info.runoff_surfaces == 6 and rail_finish != null and rail_source != null
+			and rail_finish.albedo_texture == rail_source.albedo_texture and rail_finish.roughness > rail_source.roughness,
+			"The matte runoff and barrier keep the authored mesh and safety strip texture")
 		var control := venue.get_node_or_null("HarborControl") as MeshInstance3D
 		check(control != null and control.mesh.get_surface_count() == 1
 			and control.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -66,6 +72,24 @@ func run() -> void:
 		if quality == "low": low_vertices = vertex_total
 		check(0 < vertex_total and vertex_total < 17500 and ((vertex_total > low_vertices) == (quality in ["high","cinematic"])),
 			"High detail adds geometry; every preset retains a bounded silhouette batch (%s: %d verts)" % [quality,vertex_total])
+		check(info.get("worksites") == 3 and info.get("containers", 0) > 90, "Port uses three distinct worksites and populated cargo blocks")
+		for title in ["Cargo Transit Hall", "Cold Stores", "Rail Transfer Shed", "Fuel Dispatch", "Customs Inspection"]:
+			var building := venue.get_node_or_null(title) as MeshInstance3D
+			check(building != null and building.mesh.get_surface_count() == 1, title + " keeps its own roofline at each preset")
+		for title in ["BreakwaterBeacon", "FuelPipeRack", "CustomsRailSiding"]:
+			var landmark := venue.get_node_or_null(title) as MeshInstance3D
+			check(landmark != null and landmark.mesh.get_surface_count() == 1 and landmark.visibility_range_end > 0.0
+				and landmark.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				title + " stays a single distance-culled draw with no shadows")
+			if not landmark: continue
+			var clear := true
+			var points: PackedVector3Array = landmark.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for point in points:
+				var pos := landmark.transform * point
+				if not track.clear_of_samples(pos.x, pos.z, track.half_width + track.apron):
+					clear = false
+					break
+			check(clear, title + " does not encroach on the usable track apron")
 		var signs := circuit.get_node_or_null("PortAuroraVenue/BrakingBoards")
 		check(signs != null and signs.get_child_count() == 6 and info.get("braking_boards") == 6, "Six boards at quality " + quality)
 		if signs == null:

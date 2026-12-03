@@ -14,6 +14,7 @@ const BOARD_DISTANCES := [150, 100, 50]
 const HERO_BERTH := 555.0
 const CONTROL_STATION := 2118.0
 const CONTROL_OFFSET := 40.0
+const WORKSITE_OFFSETS := [Vector2(792.0, 60.0), Vector2(1640.0, 40.0), Vector2(2520.0, 45.0)]
 const QUAY_SURFACE = preload("res://scripts/presentation/port_aurora_quay.gdshader")
 const HARBOR_WATER := """
 shader_type spatial;
@@ -74,6 +75,35 @@ static func _dress_quays(circuit: Node3D, detailed: bool) -> bool:
 	return true
 
 
+static func _dress_runoff(circuit: Node3D, detailed: bool) -> int:
+	# Leave the existing asphalt and painted kerb untouched. Darken the
+	# coarse apron and the reflective yellow rail so the road edge reads.
+	var edited := 0
+	var finishes: Dictionary = {}
+	for title in ["Mesh_006", "Mesh_007", "Mesh_008", "Mesh_009", "Mesh_010", "Mesh_012"]:
+		var item := circuit.find_child(title, true, false) as MeshInstance3D
+		if not item or not item.mesh:
+			continue
+		var source := item.mesh.surface_get_material(0) as StandardMaterial3D
+		if not source:
+			continue
+		var key := source.get_instance_id()
+		var coating: StandardMaterial3D = finishes.get(key)
+		if coating == null:
+			coating = source.duplicate() as StandardMaterial3D
+			var rail: bool = title in ["Mesh_010", "Mesh_012"]
+			var tint := Color(.74,.67,.68) if rail else Color(.77,.80,.83)
+			coating.albedo_color *= tint
+			coating.roughness = .95 if rail else 1.0
+			coating.metallic_specular = .14
+			if not detailed:
+				coating.normal_enabled = false
+			finishes[key] = coating
+		item.set_surface_override_material(0, coating)
+		edited += 1
+	return edited
+
+
 static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var venue := Node3D.new()
 	venue.name = "PortAuroraVenue"
@@ -92,6 +122,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var detailed := quality in ["high", "cinematic"]
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
+	var runoff_surfaces := _dress_runoff(circuit, detailed)
 	var batches := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 740389
@@ -105,19 +136,34 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			pose.origin.y = 1.38 + (2.78 if lane == 2 and station % 3 == 0 else 0.0)
 			pose.basis = pose.basis.rotated(Vector3.UP, rng.randf_range(-0.08, 0.08))
 			_queue(batches, "Container%d" % (posmod(station / 23 + lane, 4)), pose)
-	# Continue the industrial language around the other three sides of the loop.
-	for station in range(970, 2610, 45 if detailed else 68):
-		for side in [-1.0, 1.0]:
-			var offset: float = side * (33.0 + rng.randf_range(0.0, 18.0))
-			var pose := _roadside(track, float(station) + rng.randf_range(-6.0, 6.0), offset)
-			if not track.clear_of_samples(pose.origin.x, pose.origin.z, 15.0):
+	# Group boxes in working blocks separated by visible service aisles.
+	# East transshipment has deeper stacks. The south fuel shore is open;
+	# the return to customs has small inspection blocks near its sheds.
+	var yards := [
+		Vector4(967, 1130, -1, 3), Vector4(1188, 1358, 1, 3),
+		Vector4(1500, 1624, -1, 1), Vector4(1790, 1940, -1, 1),
+		Vector4(2248, 2350, 1, 2), Vector4(2450, 2580, 1, 2),
+	]
+	for yard: Vector4 in yards:
+		var step := 20 if detailed else 27
+		for station in range(int(yard.x), int(yard.y), step):
+			var bay := (station - int(yard.x)) / step
+			if bay % 4 == 3:
 				continue
-			pose.origin.y = 1.38
-			_queue(batches, "Container%d" % rng.randi_range(0, 3), pose)
-			if rng.randf() < 0.36:
-				var upper := pose
-				upper.origin.y += 2.77
-				_queue(batches, "Container%d" % rng.randi_range(0, 3), upper)
+			for lane in mini(int(yard.w), 2 if not detailed else 3):
+				var s := float(station) + rng.randf_range(-.65, .65)
+				var offset := yard.z * (28.0 + lane * 6.8)
+				var pose := _roadside(track, s, offset)
+				if not track.clear_of_samples(pose.origin.x, pose.origin.z, 23.0):
+					continue
+				pose.origin.y = 1.38
+				_queue(batches, "Container%d" % posmod(bay + lane, 4), pose)
+				if yard.w == 3 and (bay + lane) % 4 != 0:
+					pose.origin.y += 2.77
+					_queue(batches, "Container%d" % posmod(bay + lane + 1, 4), pose)
+					if detailed and lane == 2 and bay % 4 == 1:
+						pose.origin.y += 2.77
+						_queue(batches, "Container2", pose)
 	var total := 0
 	for key in batches:
 		var entry: Dictionary = batches[key]
@@ -143,11 +189,15 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var pose := _roadside(track, station, -59.0)
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, 35.0):
 			_add(venue, crane, pose, "YardCrane", 850.0)
-	var warehouse := _warehouse(material)
-	for station in [320.0, 620.0, 1270.0, 1910.0, 2420.0]:
-		var pose := _roadside(track, station, -51.0 if station < 900.0 else 52.0)
+	var warehouses := [
+		[320.0, -51.0, "Cargo Transit Hall", 0], [620.0, -51.0, "Cold Stores", 1],
+		[1270.0, 52.0, "Rail Transfer Shed", 2], [1910.0, 52.0, "Fuel Dispatch", 3],
+		[2420.0, 52.0, "Customs Inspection", 4],
+	]
+	for entry in warehouses:
+		var pose := _roadside(track, entry[0], entry[1])
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, 28.0):
-			_add(venue, warehouse, pose, "DockWarehouse", 720.0)
+			_add(venue, _warehouse(material, int(entry[3]), detailed), pose, entry[2], 720.0)
 	var tanks := _tank_cluster(material)
 	for station in [1040.0, 1510.0, 2060.0, 2510.0]:
 		var pose := _roadside(track, station, 58.0)
@@ -171,10 +221,24 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	control_finish.metallic_specular = .20
 	var control_room := _harbor_control(control_finish, detailed)
 	_add(venue, control_room, control_pose, "HarborControl", 650.0)
+	# Landmarks carry the working-port story between the big existing cranes
+	# and tower. Every piece sits behind the barrier and uses a single draw.
+	var landmarks := [
+		["BreakwaterBeacon", _breakwater_beacon(material)],
+		["FuelPipeRack", _fuel_pipe_rack(material)],
+		["CustomsRailSiding", _rail_siding(material, detailed)],
+	]
+	var worksites := 0
+	for index in WORKSITE_OFFSETS.size():
+		var entry: Vector2 = WORKSITE_OFFSETS[index]
+		var pose := _roadside(track, entry.x, entry.y)
+		if track.clear_of_samples(pose.origin.x, pose.origin.z, 36.0):
+			_add(venue, landmarks[index][1], pose, landmarks[index][0], 780.0)
+			worksites += 1
 	var boards := BrakingBoards.attach(venue, track, BRAKING_ZONES, BOARD_DISTANCES, {
 		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
 	})
-	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay}
+	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces}
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)
@@ -269,20 +333,46 @@ static func _crane(material: Material) -> Mesh:
 		_box(tool, Vector3(x, 32.0, 0), Vector3(0.8, 4.0, 4.8), INK)
 	return _finish(tool, material)
 
-static func _warehouse(material: Material) -> Mesh:
+static func _warehouse(material: Material, typ: int, detailed: bool) -> Mesh:
 	var tool := _tool()
-	_box(tool, Vector3(0, 8.5, 0), Vector3(16.0, 17.0, 42.0), Color("728895"))
-	_box(tool, Vector3(0, 17.4, 0), Vector3(18.0, 1.4, 45.0), INK)
+	# One batch each, with different rooflines and loading conditions rather
+	# than the same warehouse pasted along the entire circuit.
+	var shell := [Color("747c73"), Color("69868a"), Color("885b4b"), Color("647780"), Color("6c7776")]
+	var stripe := [SAFETY, Color("7fb6af"), Color("c58860"), Color("adc3bf"), Color("5e9bb1")]
+	var height := [17.0, 19.0, 12.8, 10.5, 14.0][typ] as float
+	_box(tool, Vector3(0, height*.5, 0), Vector3(16, height, 42), shell[typ])
+	_box(tool, Vector3(0, height+.34, 0), Vector3(18, .8, 44), INK)
 	for side in [-1.0, 1.0]:
-		_box(tool, Vector3(side * 8.15, 13.8, 0), Vector3(0.35, 1.0, 42.0), SAFETY)
+		_box(tool, Vector3(side*8.15, height-.8, 0), Vector3(.35,.68,42), stripe[typ])
 		for z in [-16.0, -5.5, 5.5, 16.0]:
-			_box(tool, Vector3(side * 8.2, 4.2, z), Vector3(0.23, 6.8, 7.6), Color("314d57"))
-			for y in [2.2, 4.2, 6.2]:
-				_box(tool, Vector3(side * 8.35, y, z), Vector3(0.17, 0.14, 7.6), Color("96a9a6"))
-			_box(tool, Vector3(side * 9.7, 7.9, z), Vector3(3.7, 0.35, 8.7), STEEL)
-		for z in range(-19, 20, 3):
-			_box(tool, Vector3(side * 8.3, 11.3, float(z)), Vector3(0.13, 5.0, 0.24), Color("b6c5c2"))
+			_box(tool, Vector3(side*8.2, 3.95, z), Vector3(.23,6.3,7.6), Color("314852"))
+			if detailed:
+				for y in [2.2, 4.2, 6.2]:
+					_box(tool, Vector3(side*8.35, y, z), Vector3(.17,.14,7.6), Color("849690"))
+			_box(tool, Vector3(side*9.7, 7.72, z), Vector3(3.7,.35,8.7), STEEL)
+		for z in range(-19, 20, 3 if detailed else 6):
+			var panel_height := maxf(.45, height-9.2)
+			_box(tool, Vector3(side*8.3, 8.6+panel_height*.5, float(z)), Vector3(.13,panel_height,.23), Color("95aaa5"))
+	match typ:
+		1: # Air circulation modules give the cold stores a lower blue silhouette.
+			for z in [-13.0,-4.5,4.5,13.0]:
+				_box(tool, Vector3(0,height+1.55,z), Vector3(8.7,2.1,5.1), Color("a0afaa"))
+				_box(tool, Vector3(0,height+2.6,z), Vector3(8.2,.17,4.6), INK)
+		2: # Stepped clerestories along the rail transfer shop.
+			for z in [-13.5,0.0,13.5]:
+				_box(tool, Vector3(0,height+1.24,z), Vector3(15,1.8,6.1), shell[typ])
+				_box(tool, Vector3(0,height+1.85,z+3.1), Vector3(14.1,1.18,.15), Color("83a6a6"))
+				_box(tool, Vector3(0,height+2.35,z), Vector3(16,.34,6.6), INK)
+		3: # A low-sided dispatch office with three enclosed service lines.
+			for x in [-4.6,0.0,4.6]:
+				_box(tool, Vector3(x,height+1.4,0), Vector3(.74,2.8,29), STEEL)
+				_box(tool, Vector3(x,height+2.84,0), Vector3(.94,.28,30.5), stripe[typ])
+		4: # Translucent-looking awning over the inspection bays, only scenery.
+			_box(tool, Vector3(-12.2,7.77,0), Vector3(8.6,.37,40), Color("507782"))
+			for z in [-18.0,-6.0,6.0,18.0]:
+				_box(tool, Vector3(-16.1,3.8,z), Vector3(.37,7.6,.37), STEEL)
 	return _finish(tool, material)
+
 
 static func _harbor_control(material: Material, detailed: bool) -> Mesh:
 	var tool := _tool()
@@ -316,6 +406,63 @@ static func _harbor_control(material: Material, detailed: bool) -> Mesh:
 	for z: float in [-5.0, 7.0]:
 		_beam(tool, Vector3(-.2, 14.2, z), Vector3(-5.5, 17.0, z), .36, STEEL)
 	_box(tool, Vector3(-5.08, 20.18, 1.5), Vector3(1.17, .50, 11.4), Color("b1c6b8"))
+	return _finish(tool, material)
+
+
+static func _breakwater_beacon(material: Material) -> Mesh:
+	var tool := _tool()
+	_box(tool, Vector3(0, -2.95, 0), Vector3(12.8, 6.15, 21.3), Color("626d70"))
+	_box(tool, Vector3(0, .33, 0), Vector3(13.1,.55,22), Color("939995"))
+	_box(tool, Vector3(0, 3.75, 0), Vector3(5.4,6.6,5.4), Color("788587"))
+	_box(tool, Vector3(0, 8.6, 0), Vector3(4.5,4.0,4.5), Color("96a49f"))
+	var oxide := Color("bd6347")
+	_box(tool, Vector3(0, 10.1, 0), Vector3(4.65,.98,4.65), oxide)
+	_box(tool, Vector3(0, 11.1, 0), Vector3(5.3,.33,5.3), INK)
+	_box(tool, Vector3(0, 12.15, 0), Vector3(3.55,1.8,3.55), Color("dcbf87"))
+	_box(tool, Vector3(0, 13.15, 0), Vector3(4.4,.33,4.4), oxide)
+	_box(tool, Vector3(0, 13.75, 0), Vector3(.3,1.0,.3), STEEL)
+	for x in [-1.76, 1.76]:
+		for z in [-1.76, 1.76]:
+			_box(tool, Vector3(x,12.25,z), Vector3(.22,2.1,.22), INK)
+	return _finish(tool, material)
+
+
+static func _fuel_pipe_rack(material: Material) -> Mesh:
+	var tool := _tool()
+	var pipe := Color("83a6a4")
+	for z in [-27.0,-13.5,0.0,13.5,27.0]:
+		for x in [-3.6,3.6]:
+			_box(tool, Vector3(x,.23,z), Vector3(1.7,.46,1.7), CONCRETE)
+			_box(tool, Vector3(x,2.65,z), Vector3(.43,5.3,.41), INK)
+		_box(tool, Vector3(0,5.12,z), Vector3(7.5,.38,.48), STEEL)
+		_beam(tool, Vector3(-3.55,3.4,z), Vector3(-1.9,5.04,z), .22, STEEL)
+		_beam(tool, Vector3(3.55,3.4,z), Vector3(1.9,5.04,z), .22, STEEL)
+	for x in [-2.18, 0.0, 2.18]:
+		_box(tool, Vector3(x, 5.57, 0), Vector3(.63,.62,57.7), pipe)
+		for z in [-29.0, 29.0]:
+			_box(tool, Vector3(x,3.0,z), Vector3(.63,5.71,.68), pipe)
+			_box(tool, Vector3(x,5.56,z), Vector3(.87,.86,1.1), SAFETY)
+	return _finish(tool, material)
+
+
+static func _rail_siding(material: Material, detailed: bool) -> Mesh:
+	var tool := _tool()
+	_box(tool, Vector3(0,.15,0), Vector3(4.2,.3,48), Color("626d71"))
+	for x in [-.81,.81]:
+		_box(tool, Vector3(x,.36,0), Vector3(.12,.17,46.6), STEEL)
+	for z in range(-23, 24, 2 if not detailed else 1):
+		_box(tool, Vector3(0,.28,z), Vector3(2.5,.16,.39), INK)
+	for z in [-12.0, 6.0]:
+		_box(tool, Vector3(0,1.1,z), Vector3(2.9,.65,14.4), INK)
+		for axle in [-4.85,4.85]:
+			_box(tool, Vector3(0,.65,z+axle), Vector3(1.94,.56,.67), STEEL)
+		_box(tool, Vector3(0,2.82,z), Vector3(2.63,2.71,12.2), Color("507783") if z > 0 else Color("895949"))
+		for dx in [-1.33,1.33]:
+			_box(tool, Vector3(dx,2.85,z), Vector3(.09,.31,12.1), CONCRETE)
+			for dz in range(-5, 6, 2 if not detailed else 1):
+				_box(tool, Vector3(dx,2.82,z+dz), Vector3(.09,2.55,.13), STEEL)
+	_box(tool, Vector3(0,1.07,21.8), Vector3(3.3,1.78,1.3), STEEL)
+	_box(tool, Vector3(0,1.91,21.2), Vector3(3.6,.27,.25), SAFETY)
 	return _finish(tool, material)
 
 

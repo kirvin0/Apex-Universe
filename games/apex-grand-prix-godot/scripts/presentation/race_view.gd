@@ -233,6 +233,7 @@ func _new_recorder() -> void:
 
 func _build_world(track_data: Dictionary) -> void:
 	var is_apex_park := str(track_data.get("id", "")) == "apex-park"
+	var is_port_aurora := str(track_data.get("id", "")) == "port-aurora"
 	var environment := WorldEnvironment.new()
 	var config := Environment.new()
 	config.background_mode = Environment.BG_SKY
@@ -248,16 +249,22 @@ func _build_world(track_data: Dictionary) -> void:
 		sector_atlas = load(sectors_path)
 	reflection_origin = sim.track.drag_start_s if track_data.get("mode") == "drag" else 0.0
 	var sky_path := "res://assets/reflections/%s-sky.jpg" % track_data.id
-	if ResourceLoader.exists(sky_path):
+	if not is_port_aurora and ResourceLoader.exists(sky_path):
 		atmosphere.set_shader_parameter("visible_sky", load(sky_path))
 		atmosphere.set_shader_parameter("use_baked", true)
 	if track_data.id == "sierra-alta":
 		atmosphere.set_shader_parameter("zenith", Color("437cb6"))
 		atmosphere.set_shader_parameter("cloud_cover", .62)
-	elif track_data.id == "port-aurora":
-		atmosphere.set_shader_parameter("horizon", Color("e6bea8"))
-		atmosphere.set_shader_parameter("cloud_light", Color("ffe4c2"))
-		atmosphere.set_shader_parameter("cloud_cover", .77)
+	elif is_port_aurora:
+		# The original baked blue sky masked all Port Aurora palette inputs.
+		# Use the live sky aligned with the actual light; keep the local cubemap
+		# scenery so paint and mirrors retain their harbor reflections.
+		atmosphere.set_shader_parameter("zenith", Color("4c7197"))
+		atmosphere.set_shader_parameter("horizon", Color("dfab94"))
+		atmosphere.set_shader_parameter("lower", Color("788795"))
+		atmosphere.set_shader_parameter("cloud_light", Color("eac2a3"))
+		atmosphere.set_shader_parameter("cloud_shadow", Color("677992"))
+		atmosphere.set_shader_parameter("cloud_cover", .87)
 	race_sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	race_sky.sky_material = atmosphere
 	config.sky = race_sky
@@ -275,6 +282,13 @@ func _build_world(track_data: Dictionary) -> void:
 	config.fog_enabled = true
 	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("adc5d2")
 	config.fog_density = 0.00022 if not is_apex_park else 0.00023
+	if is_port_aurora:
+		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		config.ambient_light_color = Color("c2d5df")
+		config.ambient_light_sky_contribution = 0.0
+		config.ambient_light_energy = .41
+		config.fog_light_color = Color("a3aebc")
+		config.fog_density = .00034
 	environment.environment = config
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
@@ -282,9 +296,11 @@ func _build_world(track_data: Dictionary) -> void:
 	sun.rotation_degrees = Vector3(-33,-32,0) if not is_apex_park else ParkArt.SUN_ROTATION
 	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffe7c6")
 	sun.light_energy = 1.34 if not is_apex_park else 1.27
-	if track_data.id == "port-aurora":
+	if is_port_aurora:
 		sun.rotation_degrees = Vector3(-18, -46, 0)
-		sun.light_color = Color("ffcb9e")
+		sun.light_color = Color("ffe0ba")
+		sun.light_energy = 1.09
+		sun.light_specular = .40
 	elif track_data.id == "sierra-alta":
 		sun.rotation_degrees = Vector3(-35, 62, 0)
 		sun.light_color = Color("fff1dc")
