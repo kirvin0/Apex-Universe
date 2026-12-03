@@ -28,6 +28,24 @@ func run() -> void:
 		check(info.textured_water and water != null and water.material_override is ShaderMaterial
 			and water.material_override.get_shader_parameter("fine_ripple") == (quality in ["high","cinematic"]),
 			"The authored sea gets a lightweight texture, with fine detail only in higher presets")
+		var quay := circuit.find_child("port-concrete-quays", true, false) as MeshInstance3D
+		check(info.textured_quay and quay != null and quay.material_override is ShaderMaterial
+			and quay.material_override.get_shader_parameter("fine_grain") == (quality in ["high","cinematic"]),
+			"The existing quay gets concrete joints at all presets, with fine grain only in higher presets")
+		var control := venue.get_node_or_null("HarborControl") as MeshInstance3D
+		check(control != null and control.mesh.get_surface_count() == 1
+			and control.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			and control.get_aabb().size.y > 20.0 and control.mesh.surface_get_array_len(0) < 2800,
+			"The landmark has a silhouette on all presets and stays within a single draw and bounded mesh")
+		if control:
+			var clear := true
+			var points: PackedVector3Array = control.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for point in points:
+				var pos := control.transform * point
+				if not track.clear_of_samples(pos.x, pos.z, track.half_width + track.apron):
+					clear = false
+					break
+			check(clear, "The control tower must remain fully outside every usable track apron")
 		check(venue.find_children("*", "CollisionObject3D", true, false).is_empty(), "Port scenery must remain non-colliding")
 		var vertex_total := 0
 		for title in ["WorkingBerth","ShipToShoreCrane","ContainerFreighter"]:

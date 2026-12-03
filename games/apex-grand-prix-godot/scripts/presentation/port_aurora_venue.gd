@@ -12,6 +12,9 @@ const SAFETY := Color("e6ad43")
 const BRAKING_ZONES := [Vector2(878.0, 1.0), Vector2(2080.0, 1.0)]
 const BOARD_DISTANCES := [150, 100, 50]
 const HERO_BERTH := 555.0
+const CONTROL_STATION := 2118.0
+const CONTROL_OFFSET := 40.0
+const QUAY_SURFACE = preload("res://scripts/presentation/port_aurora_quay.gdshader")
 const HARBOR_WATER := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
@@ -60,6 +63,17 @@ static func _dress_water(circuit: Node3D, detailed: bool) -> bool:
 	water.material_override = material
 	return true
 
+static func _dress_quays(circuit: Node3D, detailed: bool) -> bool:
+	var quay := circuit.find_child("port-concrete-quays", true, false) as MeshInstance3D
+	if quay == null:
+		return false
+	var finish := ShaderMaterial.new()
+	finish.shader = QUAY_SURFACE
+	finish.set_shader_parameter("fine_grain", detailed)
+	quay.material_override = finish
+	return true
+
+
 static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var venue := Node3D.new()
 	venue.name = "PortAuroraVenue"
@@ -77,6 +91,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	]
 	var detailed := quality in ["high", "cinematic"]
 	var textured_water := _dress_water(circuit, detailed)
+	var textured_quay := _dress_quays(circuit, detailed)
 	var batches := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 740389
@@ -149,10 +164,17 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	_add(venue, _working_berth(material, detailed), _roadside(track, HERO_BERTH, 65.0), "WorkingBerth", 760.0)
 	_add(venue, _loading_crane(material, detailed), _roadside(track, HERO_BERTH - 32.0, 54.0), "ShipToShoreCrane", 1050.0)
 	_add(venue, _freighter(material, detailed), _roadside(track, HERO_BERTH, 96.0), "ContainerFreighter", 1100.0)
+	# The far side of the loop gets a different silhouette from the cranes.
+	var control_pose := _roadside(track, CONTROL_STATION, CONTROL_OFFSET)
+	var control_finish := material.duplicate() as StandardMaterial3D
+	control_finish.roughness = .88
+	control_finish.metallic_specular = .20
+	var control_room := _harbor_control(control_finish, detailed)
+	_add(venue, control_room, control_pose, "HarborControl", 650.0)
 	var boards := BrakingBoards.attach(venue, track, BRAKING_ZONES, BOARD_DISTANCES, {
 		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
 	})
-	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water}
+	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay}
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)
@@ -261,6 +283,41 @@ static func _warehouse(material: Material) -> Mesh:
 		for z in range(-19, 20, 3):
 			_box(tool, Vector3(side * 8.3, 11.3, float(z)), Vector3(0.13, 5.0, 0.24), Color("b6c5c2"))
 	return _finish(tool, material)
+
+static func _harbor_control(material: Material, detailed: bool) -> Mesh:
+	var tool := _tool()
+	# Stacked quay offices, an overhung observation room and an antenna.
+	# Strong silhouettes remain on Low; no added lights or collision.
+	var wall := Color("768886")
+	var glass := Color("367680")
+	var frame := Color("254852")
+	_box(tool, Vector3(0, .30, 0), Vector3(23, .6, 21), CONCRETE)
+	_box(tool, Vector3(1, 2.85, 1), Vector3(17, 5.2, 17), wall)
+	_box(tool, Vector3(1, 5.7, 1), Vector3(19, .65, 19), frame)
+	_box(tool, Vector3(2, 11.6, 2), Vector3(9.2, 11.4, 8.7), wall)
+	_box(tool, Vector3(1.0, 9.1, -2.54), Vector3(6.6, .68, .25), SAFETY)
+	_box(tool, Vector3(-2.66, 12.1, -.2), Vector3(.21, 8.5, 1.12), frame)
+	_box(tool, Vector3(-2.80, 12.1, -.2), Vector3(.08, 7.7, .69), Color("49878d"))
+	for level in [9.6, 12.0, 14.4]:
+		_box(tool, Vector3(2.0, level, -2.44), Vector3(3.2, .10, .19), Color("9da9a3"))
+	_box(tool, Vector3(1.3, 17.7, 1.5), Vector3(14.5, 1.6, 13.5), frame)
+	_box(tool, Vector3(1.3, 20.25, 1.5), Vector3(13.55, 3.65, 12.35), glass)
+	_box(tool, Vector3(1.3, 22.28, 1.5), Vector3(14.75, .53, 13.45), frame)
+	_box(tool, Vector3(1.3, 22.57, 1.5), Vector3(13.9, .16, 12.9), SAFETY)
+	_box(tool, Vector3(2.5, 25.65, 3.0), Vector3(.3, 6.1, .3), STEEL)
+	_box(tool, Vector3(2.5, 27.3, 3.0), Vector3(4.3, .16, .22), STEEL)
+	_box(tool, Vector3(2.5, 28.75, 3.0), Vector3(.52, .31, .52), SAFETY)
+	for i in range(-2, 3):
+		_box(tool, Vector3(1.3 + i * 2.65, 20.24, -4.72), Vector3(.17, 3.66, .16), frame)
+		_box(tool, Vector3(-5.53, 20.24, 1.5 + i * 2.40), Vector3(.17, 3.66, .16), frame)
+		if detailed:
+			_box(tool, Vector3(1.3 + i * 2.65, 2.95, -7.54), Vector3(1.8, 1.6, .13), Color("678e91"))
+			_box(tool, Vector3(-7.54, 2.95, 1.0 + i * 2.65), Vector3(.13, 1.6, 1.8), Color("678e91"))
+	for z: float in [-5.0, 7.0]:
+		_beam(tool, Vector3(-.2, 14.2, z), Vector3(-5.5, 17.0, z), .36, STEEL)
+	_box(tool, Vector3(-5.08, 20.18, 1.5), Vector3(1.17, .50, 11.4), Color("b1c6b8"))
+	return _finish(tool, material)
+
 
 static func _tank_cluster(material: Material) -> Mesh:
 	var tool := _tool()
