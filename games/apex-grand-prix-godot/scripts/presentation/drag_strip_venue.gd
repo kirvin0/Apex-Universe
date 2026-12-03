@@ -1,7 +1,9 @@
 extends RefCounted
-## Landmark for the quarter-mile finish. Pure scenery: no lights, collisions or changes to race timing.
+## Airfield and quarter-mile finish scenery: no lights, collisions or changes to race timing.
 
+const AIRFIELD_GROUND = preload("res://scripts/presentation/drag_airfield_ground.gdshader")
 const QUARTER_MILE := 402.336
+const RUNOUT_METRES := 449.0
 const TOWER_CLEARANCE := 8.5 # Leave both original timing boards readable on approach.
 const CLEAR_HEIGHT := 7.3
 const FACE_Z := 1.12
@@ -13,6 +15,7 @@ const WHITE := Color("eff6f5")
 const CONCRETE := Color("77838a")
 
 static func attach(circuit: Node3D, track, quality: String) -> void:
+	_dress_airfield(circuit, track, quality)
 	var station := float(track.drag_start_s) + QUARTER_MILE
 	var frame: Dictionary = track.at(station)
 	var gantry := Node3D.new()
@@ -83,6 +86,73 @@ static func attach(circuit: Node3D, track, quality: String) -> void:
 	lettering.position = Vector3(0, center_y, FACE_Z + .06)
 	lettering.visibility_range_end = 560.0
 	gantry.add_child(lettering)
+
+
+static func _dress_airfield(circuit: Node3D, track, quality: String) -> void:
+	var land := ShaderMaterial.new()
+	land.shader = AIRFIELD_GROUND
+	land.set_shader_parameter("fine_gravel", quality in ["high", "cinematic"])
+	for candidate: MeshInstance3D in circuit.find_children("*", "MeshInstance3D", true, false):
+		if candidate.name in ["Mesh_006", "Mesh_007", "Mesh_026", "Mesh_027"] or str(candidate.name).begins_with("infield-terrain-tile"):
+			candidate.set_surface_override_material(0, land)
+
+	var decor := Node3D.new()
+	decor.name = "DragAirfield"
+	circuit.add_child(decor)
+	var finish := StandardMaterial3D.new()
+	finish.vertex_color_use_as_albedo = true
+	finish.vertex_color_is_srgb = true
+	finish.roughness = .86
+	finish.metallic_specular = .19
+	var garage := SurfaceTool.new()
+	garage.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Pit-side workshop at the start; all detail is outside the actual apron.
+	_box(garage, Vector3(0, .4, 0), Vector3(20, 1.2, 39), CONCRETE)
+	_box(garage, Vector3(1, 3.4, 0), Vector3(17, 6.7, 37), STEEL)
+	_box(garage, Vector3(1, 7.0, 0), Vector3(18, .64, 38), INK)
+	_box(garage, Vector3(-2, 7.55, 0), Vector3(8, .76, 35), Color("626d71"))
+	_box(garage, Vector3(-7.75, 5.39, 0), Vector3(.35, .39, 36), CYAN)
+	for z: float in [-13.2, -4.4, 4.4, 13.2]:
+		_box(garage, Vector3(-7.62, 2.45, z), Vector3(.24, 3.8, 6.55), INK)
+		_box(garage, Vector3(-7.79, 2.5, z), Vector3(.10, 3.2, 5.85), Color("707d7a"))
+		if quality != "low":
+			for rail: float in [1.4, 1.92, 2.44, 2.96, 3.48]:
+				_box(garage, Vector3(-7.86, rail, z), Vector3(.08, .045, 5.85), STEEL)
+		_box(garage, Vector3(-8.8, 4.55, z), Vector3(2.2, .22, 7.15), STEEL)
+	_add_scenery(decor, garage, finish, "PitServiceSheds", _roadside(track, track.drag_start_s + 40.0, 35.0, true), 470.0)
+
+	# Shutdown markers stand beyond the quarter mile. They are static and
+	# never borrow the timing tree's red/amber/green signal.
+	var marker := SurfaceTool.new()
+	marker.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var amber := Color("e4b571")
+	for side: float in [-1.0, 1.0]:
+		var x: float = side * (track.apron + 3.9)
+		_box(marker, Vector3(x, .92, 0), Vector3(.32, 1.84, .32), STEEL)
+		_box(marker, Vector3(x, 2.2, 0), Vector3(2.1, 1.15, .16), INK)
+		for slant: float in [-.58, -.02, .54]:
+			_box(marker, Vector3(x + slant, 2.2, .11), Vector3(.21, .82, .045), amber, Basis(Vector3.BACK, side * .43))
+	_add_scenery(decor, marker, finish, "RunoutBoards", _roadside(track, track.drag_start_s + RUNOUT_METRES, 0.0, true), 270.0)
+
+
+static func _roadside(track, station: float, offset: float, upstream := false) -> Transform3D:
+	var frame: Dictionary = track.at(station)
+	var heading := atan2(float(frame.tx), float(frame.tz)) + (PI if upstream else 0.0)
+	return Transform3D(Basis(Vector3.UP, heading), Vector3(frame.x+frame.rx*offset, frame.y, frame.z+frame.rz*offset))
+
+
+static func _add_scenery(parent: Node3D, tool: SurfaceTool, finish: Material, title: String, pose: Transform3D, distant: float) -> void:
+	tool.generate_normals()
+	tool.index()
+	tool.set_material(finish)
+	var node := MeshInstance3D.new()
+	node.name = title
+	node.mesh = tool.commit()
+	node.transform = pose
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.visibility_range_end = distant
+	parent.add_child(node)
+
 
 static func _beam(tool: SurfaceTool, start: Vector3, end: Vector3, width: float, color: Color) -> void:
 	var direction := end - start

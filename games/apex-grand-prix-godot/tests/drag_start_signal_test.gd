@@ -41,6 +41,7 @@ func run() -> void:
 		return
 	view.set_process(false)
 	_check_drag_venue(view)
+	_check_airfield(view)
 	check(view.drag_tree_lamps.size() == 5,"All five authored 3D lenses are controlled")
 	check(view.camera_mode == "cockpit" and view.start_panel.is_visible_in_tree() and not view.drag_go_label.visible,"The cockpit gets the countdown even on minimal HUD")
 	check(lit_lenses(view).is_empty(),"Before the countdown advances the lenses are dark")
@@ -107,3 +108,27 @@ func _check_drag_venue(view: Node) -> void:
 			clear = false
 			break
 	check(clear,"The added geometry never intrudes on lanes or runoff up to 7.3 m")
+
+func _check_airfield(view: Node) -> void:
+	var scenery := view.find_child("DragAirfield", true, false) as Node3D
+	check(scenery != null and scenery.get_child_count() == 2, "The native track gets a pit workshop and shutdown boards")
+	if scenery == null:
+		return
+	check(scenery.find_children("*", "Light3D", true, false).is_empty() and scenery.find_children("*", "CollisionObject3D", true, false).is_empty(), "Airfield dressing must not affect the signal tree or driving physics")
+	var track = view.sim.track
+	for prop: MeshInstance3D in scenery.get_children():
+		var clear := true
+		var vertices: PackedVector3Array = prop.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			var point := prop.transform * vertex
+			if not track.clear_of_samples(point.x, point.z, track.apron + 1.0):
+				clear = false
+				break
+		check(clear and prop.mesh.get_surface_count() == 1, "%s stays beyond both aprons in a single draw" % prop.name)
+	var signs := scenery.get_node("RunoutBoards") as MeshInstance3D
+	var finish: Dictionary = track.at(track.drag_start_s + 402.336)
+	var delta := signs.position - Vector3(finish.x, finish.y, finish.z)
+	check(delta.dot(Vector3(finish.tx, 0, finish.tz)) > 25.0, "Shutdown boards stand beyond the quarter-mile finish")
+	var airfield_ground := view.find_child("infield-terrain-tile", true, false) as MeshInstance3D
+	var material := airfield_ground.get_surface_override_material(0) as ShaderMaterial if airfield_ground else null
+	check(material != null and material.shader.resource_path.ends_with("drag_airfield_ground.gdshader"), "Existing infield uses the airfield finish without replacing its mesh")
