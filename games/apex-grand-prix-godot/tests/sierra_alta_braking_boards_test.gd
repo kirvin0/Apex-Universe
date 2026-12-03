@@ -17,6 +17,23 @@ func check(condition: bool, message: String) -> void:
 func run() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/sierra-alta.json"))
 	var track := NativeTrack.new(raw)
+	var scenery := load("res://assets/tracks/sierra-alta.glb") as PackedScene
+	for detailed: bool in [false, true]:
+		var terrain := scenery.instantiate() as Node3D
+		root.add_child(terrain)
+		var lower := terrain.find_child("Mesh_031", true, false) as MeshInstance3D
+		var upper := terrain.find_child("Mesh_032", true, false) as MeshInstance3D
+		var lower_mesh := lower.mesh
+		var upper_mesh := upper.mesh
+		var ridges := Venue._apply_ridgeline(terrain, detailed)
+		var near_finish := lower.get_surface_override_material(0) as ShaderMaterial
+		var far_finish := upper.get_surface_override_material(0) as ShaderMaterial
+		check(ridges == 2 and lower.mesh == lower_mesh and upper.mesh == upper_mesh, "Keep the original mountain geometry")
+		check(near_finish != null and far_finish != null and near_finish.shader == Venue.RIDGELINE and far_finish.shader == Venue.RIDGELINE
+			and near_finish.get_shader_parameter("close_strata") == detailed and not far_finish.get_shader_parameter("close_strata")
+			and near_finish.get_shader_parameter("snowline") < far_finish.get_shader_parameter("snowline"),
+			"Snowlines remain distinct, with extra geological layers only on the near ridge at high quality")
+		terrain.free()
 	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/sierra-alta-instances.json"))
 	var circuit := Node3D.new()
 	root.add_child(circuit)

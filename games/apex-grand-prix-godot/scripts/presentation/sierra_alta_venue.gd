@@ -2,6 +2,7 @@ extends RefCounted
 ## Alpine scenery is presentation only. All placements follow the existing road.
 
 const CELL := 220.0
+const RIDGELINE = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
 const SUMMIT_STATION := 1480.0
 const LODGE_OFFSET := 39.0
 const BrakingBoards = preload("res://scripts/presentation/track_braking_boards.gd")
@@ -14,14 +15,8 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var venue := Node3D.new()
 	venue.name = "SierraAltaVenue"
 	circuit.add_child(venue)
-	for mountain_name in ["Mesh_031", "Mesh_032"]:
-		var mountain := circuit.find_child(mountain_name, true, false) as MeshInstance3D
-		if mountain and mountain.mesh:
-			var source := mountain.mesh.surface_get_material(0) as StandardMaterial3D
-			if source:
-				var toned := source.duplicate() as StandardMaterial3D
-				toned.albedo_color = Color("b8c2bc")
-				mountain.set_surface_override_material(0, toned)
+	var detailed := quality in ["high", "cinematic"]
+	var dressed_ridges := _apply_ridgeline(circuit, detailed)
 	for tile: MeshInstance3D in circuit.find_children("infield-terrain-tile*", "MeshInstance3D", true, false):
 		if tile.mesh:
 			var original := tile.mesh.surface_get_material(0) as StandardMaterial3D
@@ -37,7 +32,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	finish.roughness = 0.88
 	finish.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var winter_finish := finish.duplicate() as StandardMaterial3D
-	winter_finish.albedo_color = Color("d9e5df")
+	winter_finish.albedo_color = Color("b0c1ba")
 	var pines := [
 		_pine(Color("315e48"), Color("568665"), finish, 0),
 		_pine(Color("365a63"), Color("60848a"), finish, 1),
@@ -51,22 +46,24 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var grass_finish := finish.duplicate() as StandardMaterial3D
 	grass_finish.albedo_color = Color("708860")
 	var grass := _grass(grass_finish)
-	var snow := _snow(winter_finish)
+	var bank_finish := winter_finish.duplicate() as StandardMaterial3D
+	bank_finish.albedo_color = Color("d9e5df")
+	var snow := _snow(bank_finish)
 	var batches := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 427911
-	var spacing := 9.0 if quality == "high" else 14.0 if quality == "medium" else 25.0
+	var spacing := 9.0 if detailed else 14.0 if quality == "medium" else 25.0
 	var station := 0.0
 	while station < track.n * track.ds:
 		for side in [-1.0, 1.0]:
-			for band in range(3 if quality == "high" else 2):
+			for band in range(3 if detailed else 2):
 				var distance := 18.0 + band * 17.0 + rng.randf_range(-4.0, 6.0)
 				var pose := _roadside(track, station + rng.randf_range(-3.0, 3.0), side * distance)
 				if not track.clear_of_samples(pose.origin.x, pose.origin.z, 14.0):
 					continue
 				pose.origin.y -= distance * 0.055
 				pose.basis = pose.basis.scaled(Vector3(rng.randf_range(0.85, 1.45), rng.randf_range(0.9, 1.65), rng.randf_range(0.85, 1.45)))
-				var winter_chance := clampf(0.27 + (pose.origin.y - 16.0) / 115.0, 0.32, 0.78)
+				var winter_chance := clampf(0.16 + (pose.origin.y - 22.0) / 125.0, 0.14, 0.70)
 				var species := 2 + rng.randi_range(0, 1) if rng.randf() < winter_chance else rng.randi_range(0, 1)
 				# Keep a short window through the trees toward the summit refuge.
 				if not (side == signf(LODGE_OFFSET) and band < 2 and station >= SUMMIT_STATION - 49.0 and station <= SUMMIT_STATION + 7.0):
@@ -129,7 +126,22 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var boards := BrakingBoards.attach(venue, track, HEAVY_APPROACHES, [200,150,100,50], {
 		"plate": Color("142c36"), "ink": Color("f5f8ee"), "stripe": Color("e6ad43"), "post": Color("434f51"),
 	})
-	return {"instances": count, "batches": batches.size(), "landmarks": 12 + refuges, "refuges": refuges, "braking_boards": boards}
+	return {"instances": count, "batches": batches.size(), "landmarks": 12 + refuges, "refuges": refuges, "braking_boards": boards, "dressed_ridges": dressed_ridges}
+
+static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
+	var count := 0
+	for entry in [["Mesh_031", 127.0], ["Mesh_032", 177.0]]:
+		var mountain := circuit.find_child(entry[0], true, false) as MeshInstance3D
+		if mountain == null or mountain.mesh == null:
+			continue
+		var material := ShaderMaterial.new()
+		material.shader = RIDGELINE
+		material.set_shader_parameter("snowline", entry[1])
+		material.set_shader_parameter("close_strata", detailed and entry[0] == "Mesh_031")
+		mountain.set_surface_override_material(0, material)
+		count += 1
+	return count
+
 
 static func replaces_instance(source: String) -> bool:
 	if source in LEGACY_BRAKING_BOARDS:
@@ -237,12 +249,12 @@ static func _pine(dark: Color, light: Color, material: Material, shape: int) -> 
 	var height: float = [1.0, 1.18, 0.84, 1.13][shape]
 	_ring(tool, 1.3, 7.0 * height, 2.8 * spread, dark)
 	_ring(tool, 3.6 * height, 9.5 * height, 2.25 * spread, light)
-	_ring(tool, 6.1 * height, 12.1 * height, 1.55 * spread, Color("e4eef0") if shape >= 2 else dark.lightened(0.08))
+	_ring(tool, 6.1 * height, 12.1 * height, 1.55 * spread, dark.lightened(0.08))
 	if shape >= 2:
-		var powder := Color("e0edf0")
-		_ring(tool, 1.45 * height, 3.0 * height, 2.82 * spread, powder)
-		_ring(tool, 3.78 * height, 5.1 * height, 2.27 * spread, Color("d5e7e8"))
-		_ring(tool, 6.25 * height, 7.8 * height, 1.57 * spread, Color("f3f7f5"))
+		var powder := Color("b3c9c6")
+		_ring(tool, 1.45 * height, 2.75 * height, 2.82 * spread, powder)
+		_ring(tool, 3.78 * height, 4.85 * height, 2.27 * spread, Color("a9c5c6"))
+		_ring(tool, 6.25 * height, 7.35 * height, 1.57 * spread, Color("c2d5d2"))
 	tool.generate_normals()
 	tool.set_material(material)
 	return tool.commit()
