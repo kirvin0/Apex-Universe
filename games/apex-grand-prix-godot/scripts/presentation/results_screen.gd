@@ -32,7 +32,7 @@ static func build(view,rows: Array) -> void:
 	_title(view,"ФИНИШ","Победа" if view.sim.player.position == 1 and not spectator else "Заезд завершён")
 	var route := TrackMap.new()
 	UI.place(route,view.overlay,Rect2(875,57,249,168))
-	route.configure(view.source_track,[])
+	route.configure(view.source_track,[],null,view.sim.drag_distance_m)
 	_metrics(view.overlay,[
 		["ПОЗИЦИЯ","%d / %d" % [view.sim.player.position,view.sim.cars.size()]],
 		["МАКС. СКОРОСТЬ","%.0f км/ч" % result.topSpeedKmh if not spectator else "—"],

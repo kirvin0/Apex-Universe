@@ -101,13 +101,13 @@ var loading_card: ColorRect
 var loading_stage: Label
 var loading_bar: ProgressBar
 
-func _loading_screen(track_data: Dictionary, car_name: String) -> void:
+func _loading_screen(track_data: Dictionary, car_name: String, drag_distance_m: float) -> void:
 	loading_card = ColorRect.new()
 	loading_card.color = Color("101d29")
 	UI.place(loading_card, app.canvas, Rect2(0,0,1920,1080))
 	var layout := TrackMap.new()
 	UI.place(layout,loading_card,Rect2(870,140,820,495))
-	layout.configure(track_data,[])
+	layout.configure(track_data,[],null,drag_distance_m)
 	var stripe := ColorRect.new()
 	stripe.color = RaceInstruments.ACCENT
 	UI.place(stripe, loading_card, Rect2(112,695,80,4))
@@ -133,7 +133,8 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	if present:
 		set_process(false)
 		set_process_unhandled_key_input(false)
-		_loading_screen(track_data, spec.name)
+		var distance := float(options.get("dragDistanceM",options.get("drag_distance_m",TrackMap.DEFAULT_DRAG_DISTANCE_M)))
+		_loading_screen(track_data, spec.name, distance)
 		await _loading_step("Подготовка старта", 0)
 	network_session = options.get("network_session")
 	source_car = spec
@@ -431,7 +432,7 @@ func _roster_changed(_roster: Dictionary) -> void:
 	if _roster_signature()!=visual_roster_signature:
 		_build_cars()
 		if is_instance_valid(minimap):
-			minimap.configure(source_track,sim.cars,sim.player)
+			minimap.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
 		if is_instance_valid(hud):
 			_update_camera_hud()
 
@@ -497,7 +498,7 @@ func _build_hud() -> void:
 	UI.place(best_label,timing_panel,Rect2(14,108,308,19))
 	minimap = TrackMap.new()
 	UI.place(minimap,hud,Rect2(1598,167,257,143))
-	minimap.configure(source_track,sim.cars,sim.player)
+	minimap.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
 	instruments = RaceInstruments.new()
 	instruments.name = "Tachometer"
 	UI.place(instruments,hud,Rect2(Vector2(1920,HUD_BOTTOM)-RaceInstruments.SIZE,RaceInstruments.SIZE))
@@ -879,7 +880,7 @@ func _pause() -> void:
 	_pause_action(column,"Выйти в меню",_confirm_leave)
 	var route := TrackMap.new()
 	UI.place(route,panel,Rect2(586,161,417,284))
-	route.configure(source_track,sim.cars,sim.player)
+	route.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
 	UI.place(_angled_label(source_track.name,27,UI.WHITE,630),panel,Rect2(587,459,416,43))
 	UI.place(UI.label(source_car.name,19,UI.MUTED),panel,Rect2(587,510,416,36))
 	var hint := "C — камера   ·   R — вернуть машину" if camera_mode != "cockpit" else "ПКМ — осмотреть салон   ·   ЛКМ — переключатель"

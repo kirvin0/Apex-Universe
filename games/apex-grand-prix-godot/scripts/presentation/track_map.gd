@@ -1,32 +1,50 @@
 extends Control
-const UI = preload("res://scripts/presentation/ui.gd")
-const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd")
+
+const DEFAULT_DRAG_DISTANCE_M := 402.336
+const ROUTE_COLOR := Color("fff0d5")
 
 var vehicles: Array = []
 var followed_car
 var points := PackedVector2Array()
+var drag_leg := PackedVector2Array()
+var start_point := Vector2.ZERO
+var finish_point := Vector2.ZERO
 var projected := PackedVector2Array()
 var projected_size := Vector2.ZERO
 var minimum := Vector2.ZERO
 var extent := Vector2.ONE
 var timer := 0.0
 
-func configure(track_data: Dictionary,cars: Array,focus = null) -> void:
+func configure(track_data: Dictionary,cars: Array,focus = null,drag_distance_m := DEFAULT_DRAG_DISTANCE_M) -> void:
 	vehicles = cars
 	followed_car = focus
 	points.clear()
+	drag_leg.clear()
 	projected.clear()
 	projected_size = Vector2.ZERO
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if track_data.px.is_empty():
+	var count := mini(track_data.get("px", []).size(),track_data.get("pz", []).size())
+	if count < 2:
 		queue_redraw()
 		return
-	for index in range(0,track_data.px.size(),8):
-		points.append(Vector2(track_data.px[index],track_data.pz[index]))
-	if track_data.get("mode","circuit") == "circuit":
-		points.append(points[0])
+	if track_data.get("mode","circuit") == "drag":
+		var spacing := maxf(.01,float(track_data.get("ds",1.0)))
+		var last_s := float(count-1)*spacing
+		var start_s := clampf(float(track_data.get("dragStartS",0.0)),0,last_s)
+		var finish_s := clampf(start_s+maxf(1.0,drag_distance_m),start_s,last_s)
+		# The sampling data wraps back on an unrendered service road. Only the
+		# race segment and the visible staging/braking area belong on this map.
+		var visible_end := clampf(float(track_data.get("renderLength",finish_s)),finish_s,last_s)
+		points = _sample_leg(track_data,0.0,visible_end,spacing,count)
+		drag_leg = _sample_leg(track_data,start_s,finish_s,spacing,count)
+		start_point = drag_leg[0]
+		finish_point = drag_leg[-1]
 	else:
-		points.append(Vector2(track_data.px.back(),track_data.pz.back()))
+		for index in range(0,count,8):
+			points.append(Vector2(track_data.px[index],track_data.pz[index]))
+		points.append(points[0])
+		start_point = points[0]
+		finish_point = start_point
 	minimum = points[0]
 	var maximum := minimum
 	for point in points:
@@ -34,6 +52,18 @@ func configure(track_data: Dictionary,cars: Array,focus = null) -> void:
 		maximum = maximum.max(point)
 	extent = maximum-minimum
 	queue_redraw()
+
+func _sample_leg(track_data: Dictionary,from_s: float,to_s: float,spacing: float,count: int) -> PackedVector2Array:
+	var samples := PackedVector2Array()
+	var steps := maxi(1,ceili((to_s-from_s)/(spacing*8.0)))
+	for i in range(steps+1):
+		var sample := lerpf(from_s,to_s,float(i)/steps)/spacing
+		var a := mini(floori(sample),count-1)
+		var b := mini(a+1,count-1)
+		var first := Vector2(track_data.px[a],track_data.pz[a])
+		var second := Vector2(track_data.px[b],track_data.pz[b])
+		samples.append(first.lerp(second,sample-a))
+	return samples
 
 func _point(point: Vector2) -> Vector2:
 	var usable := (size - Vector2(22,22)).max(Vector2.ONE)
@@ -58,8 +88,19 @@ func _draw() -> void:
 		projected_size = size
 	draw_polyline(projected,Color("12182147"),10,true)
 	draw_polyline(projected,Color("12182185"),6,true)
-	draw_polyline(projected,Color("fff0d5"),2.8,true)
-	_finish_marker(projected[0])
+	if drag_leg.is_empty():
+		draw_polyline(projected,ROUTE_COLOR,2.8,true)
+	else:
+		draw_polyline(projected,Color("b0bdc4a0"),2.8,true)
+		var race_segment := PackedVector2Array()
+		for point in drag_leg:
+			race_segment.append(_point(point))
+		draw_polyline(race_segment,ROUTE_COLOR,3.8,true)
+		var start := race_segment[0]
+		var normal := (race_segment[1]-start).normalized().orthogonal()*7.0
+		draw_line(start-normal,start+normal,Color("121821"),5.0,true)
+		draw_line(start-normal,start+normal,Color("82dfc4"),2.5,true)
+	_finish_marker(_point(finish_point))
 	for car in vehicles:
 		if car != followed_car:
 			_marker(car,false)
