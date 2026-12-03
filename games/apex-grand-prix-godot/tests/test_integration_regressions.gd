@@ -49,9 +49,17 @@ func run() -> void:
 		app.weekend.state.lock = {"test":true}
 		app.weekend.state.grid = {"test":true}
 		view.sim.begin_racing()
+		var mixer = view.native_audio
+		mixer._set_window_focus(true)
+		mixer.update_vehicle(view.sim.player,view.sim.cars,1.0/60)
+		mixer.ui_event("horn")
+		check(mixer.race_active and mixer.players[0].playing and mixer.event_players.any(func(p):return p.playing),"Engine and a transient are active before the finish")
 		view.sim.player.finished = true
 		view.sim.player.position = 1
-		view._finished(view.sim.results())
+		view.sim.player.finish_time = 98000
+		view._process(1.0/60)
+		check(view.results_shown and not mixer.race_active and mixer.players.all(func(p):return not p.playing),"The finish frame opens results without restarting the engine")
+		check(mixer.event_players.all(func(p):return not p.playing) and mixer.playbacks.all(func(p):return p==null),"The finish also clears buffered sound and active race effects")
 		check(app.weekend.state.lock.is_empty() and app.weekend.state.grid.is_empty(),"Ordinary finish must release parc ferme and old qualifying grid")
 		var objective_card := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
 		check(objective_card != null and objective_card.get_child_count() == 5,"Rookie finish shows all four season targets together")

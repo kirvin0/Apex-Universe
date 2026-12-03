@@ -22,6 +22,7 @@ var active_rivals := 0
 var max_rivals := 4
 var paused := false
 var race_active := false
+var _race_ended := false
 var last_event := ""
 var camera_mode := "chase"
 var elapsed := 0.0
@@ -90,6 +91,7 @@ func configure(car_spec: Dictionary,audio_settings: Dictionary = {}) -> void:
 		last_event=""
 		for player in event_players:
 			if is_instance_valid(player) and player.bus!=bus_names.uiVolume: player.stop()
+	_race_ended=false
 	configured_spec=car_spec
 	if not _initialized: _setup()
 	apply_settings(audio_settings)
@@ -271,6 +273,10 @@ func apply_settings(raw: Dictionary) -> void:
 	active_rivals=mini(active_rivals,max_rivals)
 
 func update_vehicle(player,others: Array,dt: float, frame: Dictionary = {}) -> void:
+	if _race_ended: return
+	if frame.get("state")=="finished" or frame.get("player_finished",false):
+		finish_race()
+		return
 	if player==null or not is_finite(dt) or dt<=0.0: return
 	if not _initialized: configure(Model.value(player,"spec",{}),{})
 	if paused or _focus_suspended: return
@@ -597,7 +603,6 @@ func _scene_events(car,frame: Dictionary) -> void:
 	if state=="countdown" and lights>_previous_lights:
 		_play_event("countdown","uiVolume",.9,1.0+lights*.035)
 	if state=="racing" and _race_state=="countdown": ui_event("go")
-	if state=="finished" and _race_state!="finished": ui_event("finish")
 	var lap := int(Model.value(car,"lap",0))
 	var best := float(Model.value(car,"best_lap",0.0))
 	if lap>_previous_lap and _previous_lap>0:
@@ -800,14 +805,12 @@ func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
 	return stream
 
 func finish_race() -> void:
-	for player in players: player.stop()
-	if _wind: _wind.stop()
-	if _park_trees: _park_trees.stop()
-	if _venue_ambience: _venue_ambience.stop()
-	if _impact_player: _impact_player.stop()
-	if _rival_skid: _rival_skid.stop()
-	race_active=false
-	active_rivals=0
+	if _race_ended: return
+	# A last vehicle update or a waiting online peer must not restart the mixer.
+	_race_ended=true
+	stop_all()
+	_ambient_mix=0.0
+	if _room: _room.wet=0.0
 
 func set_bus_solo(bus: String) -> void:
 	for key in Model.BUS_KEYS: _bus_mutes[key]=not bus.is_empty() and key!=bus

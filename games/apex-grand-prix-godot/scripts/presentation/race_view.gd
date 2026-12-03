@@ -692,6 +692,9 @@ func _process(delta: float) -> void:
 		network_session.step(delta,controls)
 	else:
 		sim.step(delta,controls)
+	# The finish signal is synchronous and may already have replaced the race HUD.
+	if results_shown:
+		return
 	if sim.player==null or sim.cars.is_empty() or (network_session and sim.state=="idle"):
 		if network_session: _return_online_lobby()
 		return
@@ -706,7 +709,7 @@ func _process(delta: float) -> void:
 		native_audio.apply_camera(camera_mode)
 		native_audio.update_vehicle(sim.player,sim.cars,delta,{
 			"position":camera.global_position,"right":camera.global_basis.x,"forward":-camera.global_basis.z,
-			"lights":sim.lights,"state":sim.state,
+			"lights":sim.lights,"state":sim.state,"player_finished":not sim.is_engineering_session() and sim.player.is_player and sim.player.finished,
 			"window":maxf(cockpit_presentation.switches.window_left,cockpit_presentation.switches.window_right) if is_instance_valid(cockpit_presentation) else 0.0})
 		_update_audio_monitor()
 	if sim.state=="finished" and not results_shown:
@@ -1044,6 +1047,8 @@ func _restart() -> void:
 	_reset_visual_motion()
 	session_id = "%d-%d" % [int(Time.get_unix_time_from_system()*1000),Time.get_ticks_usec()]
 	_new_recorder()
+	if native_audio:
+		native_audio.configure(source_car,app.settings)
 	results_shown = false
 	_update_start_signal()
 

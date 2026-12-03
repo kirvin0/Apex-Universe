@@ -104,6 +104,17 @@ func run() -> void:
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
 	check(audio.race_active and audio.playbacks[0]!=null,"Race restarts with a clean generator queue")
 
+	audio.ui_event("horn")
+	audio.update_vehicle(race.player,race.cars,1.0/60.0,{"state":"racing","player_finished":true})
+	check(not audio.race_active and audio.active_rivals==0 and audio.players.all(func(p):return not p.playing),"Local finish silences all race sources while the session is still racing")
+	check(audio.event_players.all(func(p):return not p.playing) and audio.playbacks.all(func(p):return p==null),"Finishing clears pending sounds and generator buffers")
+	audio.update_vehicle(race.player,race.cars,1.0/60.0,{"state":"racing"})
+	audio.apply_settings({"master":0.5})
+	audio._set_window_focus(true)
+	check(not audio.race_active and not audio.players[0].playing,"Further frames, settings and refocus cannot restart audio on results")
+	audio.configure(catalog.cars[0],{})
+	audio.update_vehicle(race.player,race.cars,1.0/60.0,{"state":"countdown"})
+	check(audio.race_active and audio.players[0].playing and audio.playbacks[0]!=null,"A new session brings back the engine")
 	var render_start := Time.get_ticks_usec()
 	for _block in range(32):
 		for source in audio.voices+audio.beds: source.render_block()
