@@ -248,22 +248,32 @@ static func _metrics(parent: Control,values: Array) -> void:
 		reading.add_theme_font_override("font",RaceInstruments.italic(620))
 		UI.place(reading,surface,Rect2(left,81,width-31,48))
 
-static func _actions(view) -> void:
+static func _actions(view, qualified_for_race := false) -> void:
 	var actions := UI.row(view.overlay,20)
 	UI.rule(view.overlay,Rect2(72,905,1776,1))
 	actions.position = Vector2(72,938)
 	var items := [["Ещё заезд","restart"],["В гараж","garage"],["Главная","home"]]
+	if view.session_kind == "qualifying":
+		items[0][0] = "Повторить квалификацию"
+		if qualified_for_race:
+			items.push_front(["На старт гонки","qualified-race"])
 	if not view.event.is_empty() and view.session_kind.is_empty() and not view.network_session:
 		items.push_front(["Продолжить карьеру","career"])
 	for item in items:
 		var primary: bool = item == items[0]
 		var button := UI.button(item[0],_action.bind(view,item[1]),primary)
+		if item[1] == "qualified-race":
+			button.name = "StartQualifiedRace"
 		UI.slanted(button,primary)
 		button.custom_minimum_size.x = 300
 		actions.add_child(button)
 
 static func _action(view,id: String) -> void:
-	if id=="restart":
+	if id == "qualified-race":
+		var app = view.app
+		view.leave("career")
+		app.call_deferred("_start_race")
+	elif id=="restart":
 		if view.network_session:
 			if view.network_session.role=="host":
 				view.network_session.start()
@@ -289,9 +299,11 @@ static func _practice(view,rows: Array) -> void:
 	var previous: Dictionary = Telemetry.select_previous(run,history)
 	history.append(run)
 	Telemetry.save_history(history,app.practice_history_path)
-	if view.session_kind=="qualifying" and app.weekend:
-		app.weekend.accept_qualification(rows)
-	_title(view,"КВАЛИФИКАЦИЯ" if view.session_kind=="qualifying" else "ИНЖЕНЕРНАЯ ПРАКТИКА","Сессия завершена")
+	var qualifying: bool = view.session_kind == "qualifying"
+	var grid: Array = []
+	if qualifying and app.weekend and app.weekend.accept_qualification(rows):
+		grid = app.weekend.state.grid.rows
+	_title(view,"КВАЛИФИКАЦИЯ" if qualifying else "ИНЖЕНЕРНАЯ ПРАКТИКА","Сессия завершена")
 	_metrics(view.overlay,[
 		["ЛУЧШИЙ КРУГ",UI.format_time(run.bestLap)],
 		["МАКС. СКОРОСТЬ","%.0f км/ч" % run.top],
@@ -302,7 +314,10 @@ static func _practice(view,rows: Array) -> void:
 	var speed_lines := [{"name":"Этот заезд","color":ACCENT,"values":_points(run,"speed")}]
 	if comparison.get("available",false):
 		speed_lines.append({"name":"Предыдущий заезд","color":Color("8aabc4"),"values":_points(previous,"speed")})
-	_chart(view.overlay,Rect2(72,296,874,498),"Скорость",speed_lines,"км/ч")
+	if qualifying:
+		_qualifying_grid(view.overlay,grid)
+	else:
+		_chart(view.overlay,Rect2(72,296,874,498),"Скорость",speed_lines,"км/ч")
 	var electric: bool = view.source_car.get("engineering",{}).get("electric",view.source_car.id == "volt")
 	var heat_key := "motor" if electric else "coolant"
 	var heat_lines := [{"name":"Эта настройка","color":ACCENT,"values":_points(run,heat_key)}]
@@ -314,7 +329,47 @@ static func _practice(view,rows: Array) -> void:
 	if not factory.get("available",false):
 		note = str(factory.get("reason","Недостаточно данных для заводского сравнения"))
 	UI.place(UI.label(note,21,UI.MUTED),view.overlay,Rect2(70,825,1750,50))
-	_actions(view)
+	_actions(view,not grid.is_empty() and not view.event.is_empty())
+
+static func _qualifying_grid(parent: Control, grid: Array) -> void:
+	var panel := Panel.new()
+	panel.name = "QualifyingGrid"
+	panel.add_theme_stylebox_override("panel",UI.box(SURFACE,UI.LINE,10))
+	UI.place(panel,parent,Rect2(72,296,874,498))
+	UI.place(UI.label("Стартовая решётка",29),panel,Rect2(24,20,600,48))
+	UI.place(UI.label("ЛУЧШИЙ КРУГ",15,UI.MUTED),panel,Rect2(660,25,170,36))
+	UI.rule(panel,Rect2(24,80,826,1))
+	if grid.is_empty():
+		UI.place(UI.label("Не удалось сформировать решётку. Повтори квалификацию.",21,UI.MUTED),panel,Rect2(24,102,826,46))
+		return
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	UI.place(scroll,panel,Rect2(24,90,826,392))
+	var list := UI.column(scroll,3)
+	list.name = "QualifyingOrder"
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for entry: Dictionary in grid:
+		var local: bool = entry.local
+		var band := PanelContainer.new()
+		if local: band.name = "QualifyingPlayerRow"
+		if local:
+			band.add_theme_stylebox_override("panel",UI.box(Color("3b352a"),ACCENT,4))
+		else:
+			band.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+		list.add_child(band)
+		var line := UI.row(band,12)
+		line.custom_minimum_size.y = 42
+		var position := UI.label("%02d" % entry.position,22,ACCENT if local else UI.MUTED)
+		position.custom_minimum_size.x = 62
+		position.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.add_child(position)
+		var pilot := UI.label("Ты · "+entry.name if local else entry.name,21,ACCENT if local else UI.WHITE)
+		pilot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pilot.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.add_child(pilot)
+		var time := UI.label(UI.format_time(entry.best) if entry.best > 0 else "Нет зачётного круга",19,UI.WHITE if entry.best > 0 else UI.MUTED)
+		time.custom_minimum_size.x = 184
+		line.add_child(time)
 
 static func _chart(parent: Control,rect: Rect2,title: String,lines: Array,unit: String) -> void:
 	var surface := Panel.new()

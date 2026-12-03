@@ -1,0 +1,108 @@
+extends SceneTree
+
+const Driver = preload("res://scripts/driving/native_ai.gd")
+const EVENT := "silver-aurora-cup"
+var tally := 0
+var failures := 0
+var app: Node
+var folder: String
+
+func _initialize() -> void:
+	call_deferred("run")
+
+func check(ok: bool, what: String) -> void:
+	tally += 1
+	print(("PASS " if ok else "FAIL ") + what)
+	if not ok:
+		failures += 1
+
+func ready(kind: String) -> bool:
+	for i in 550:
+		await process_frame
+		if is_instance_valid(app.race_view) and app.race_view.sim != null and not is_instance_valid(app.race_view.loading_card):
+			app.race_view.set_process(false)
+			return app.race_view.session_kind == kind and app.race_view.event.id == EVENT
+	return false
+
+func drive() -> bool:
+	var view: Node = app.race_view
+	var sim = view.sim
+	var pilot = Driver.new(sim.player,sim.track,{"tier":"hard","seed":10})
+	for i in 13000:
+		var action: Dictionary = pilot.update(1.0/60.0,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock})
+		var previous: float = sim.race_clock
+		sim.step(1.0/60.0,action)
+		if sim.race_clock > previous:
+			view.telemetry.update(sim.race_clock-previous,sim.player)
+		if sim.player.valid_best > 0.0:
+			print("Clean lap ",sim.player.valid_best, " ms with ",sim.cars.size()-1," opponents")
+			return true
+	print("After qualifying drive: laps=",sim.player.laps_done," finished=",sim.player.finished," time=",sim.race_clock," last=",sim.player.lap_times," valid=",sim.player.valid_best," resets=",sim.session_stats.resets)
+	return false
+
+func done() -> void:
+	print("QUALIFYING FLOW ",tally," checks, ",failures," failures")
+	app.queue_free()
+	await create_timer(.2).timeout
+	for file: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(file))
+	DirAccess.remove_absolute(folder)
+	quit(1 if failures else 0)
+
+func run() -> void:
+	app = (load("res://main.tscn") as PackedScene).instantiate()
+	root.add_child(app)
+	root.size = Vector2i(1280,720)
+	folder = "user://tests/qualifying-%d-%d" % [OS.get_process_id(),Time.get_ticks_usec()]
+	DirAccess.make_dir_recursive_absolute(folder)
+	app.profile.path = folder.path_join("profile.json")
+	app.settings_path = folder.path_join("settings.json")
+	app.practice_history_path = folder.path_join("history.json")
+	var progress: Dictionary = app.catalog.default_profile.duplicate(true)
+	progress.leagueProgress.unlockedLeague = "silver"
+	progress.xp = 12000
+	check(app.profile.import_legacy(progress),"Isolated Silver profile")
+	app.settings.quality = "low"
+	app.settings.reduced_motion = true
+	app.settings.camera = "chase"
+	app.settings.playerLast = false
+	app.career_tab = "events"
+	app.career_calendar_league = "silver"
+	app.show_screen("career")
+	var entry := app.body.find_child("LeagueStage_"+EVENT,true,false) as Button
+	check(is_instance_valid(entry) and not entry.disabled and "квалификац" in entry.text,"Silver calendar offers the required qualifying action")
+	if failures:
+		await done()
+		return
+	entry.pressed.emit()
+	check(await ready("qualifying") and not app.weekend.state.lock.is_empty(),"Qualifying starts and applies parc fermé")
+	if failures:
+		await done()
+		return
+	check(drive(),"Drive a clean lap through actual track timing")
+	var view: Node = app.race_view
+	var local_id: int = view.sim.player.nid
+	view.finish_button.pressed.emit()
+	check(view.results_shown and not app.weekend.state.grid.is_empty(),"Finish the session and receive a grid")
+	var grid: Array = app.weekend.state.grid.get("rows",[])
+	var ids: Array = grid.map(func(row):return row.nid)
+	var local: Array = grid.filter(func(row):return row.nid == local_id)
+	check(grid.size()==8 and local.size()==1 and local[0].best>0,"The grid uses the timed lap and all eight qualifying entrants")
+	check(app.profile.data.credits==900.0 and app.profile.data.xp==12000.0,"Qualifying pays no race purse or XP")
+	var display: Node = view.overlay.find_child("QualifyingGrid",true,false)
+	var next := view.overlay.find_child("StartQualifiedRace",true,false) as Button
+	var order_list: Node = display.find_child("QualifyingOrder",true,false) if is_instance_valid(display) else null
+	var player_row: Node = order_list.get_node_or_null("QualifyingPlayerRow") if is_instance_valid(order_list) else null
+	check(is_instance_valid(order_list) and order_list.get_child_count() == grid.size(),"Results display all qualified entrants")
+	check(is_instance_valid(player_row) and player_row.get_index() == ids.find(local_id),"Results highlight the player at the correct starting place")
+	check(is_instance_valid(next) and next.is_visible_in_tree() and not next.disabled,"Results give a direct action to start the same event")
+	if not is_instance_valid(next):
+		await done()
+		return
+	next.pressed.emit()
+	check(await ready(""),"Direct action launches the same regular career race")
+	if is_instance_valid(app.race_view) and app.race_view.session_kind.is_empty():
+		var order: Array = app.race_view.sim.grid_cars().map(func(car):return car.nid)
+		check(order == ids and ids.find(local_id) == order.find(app.race_view.sim.player.nid),"The actual race starts in the displayed order")
+		check(app.profile.data.eventStats.get(EVENT,{}).get("starts",0) == 1,"Only the regular race records an event start")
+	await done()
