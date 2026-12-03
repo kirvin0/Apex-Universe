@@ -93,6 +93,8 @@ try {
             'res://tests/fleet_chassis_test.gd',
             'res://tests/rendered_road_contact_test.gd',
             'res://tests/track_visual_polish_test.gd',
+            'res://tests/port_aurora_braking_boards_test.gd',
+            'res://tests/sierra_alta_braking_boards_test.gd',
             'res://tests/apex_park_tyre_marks_test.gd',
             'res://tests/cabin_visibility_test.gd',
             'res://tests/mirror_projection_test.gd',

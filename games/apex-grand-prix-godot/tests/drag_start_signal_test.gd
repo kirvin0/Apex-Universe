@@ -40,6 +40,7 @@ func run() -> void:
 		quit(1)
 		return
 	view.set_process(false)
+	_check_drag_venue(view)
 	check(view.drag_tree_lamps.size() == 5,"All five authored 3D lenses are controlled")
 	check(view.camera_mode == "cockpit" and view.start_panel.is_visible_in_tree() and not view.drag_go_label.visible,"The cockpit gets the countdown even on minimal HUD")
 	check(lit_lenses(view).is_empty(),"Before the countdown advances the lenses are dark")
@@ -85,3 +86,24 @@ func run() -> void:
 	await create_timer(0.25).timeout
 	print("DRAG START SIGNAL: %d checks; %d failures" % [checks,failures])
 	quit(failures)
+
+func _check_drag_venue(view: Node) -> void:
+	var gantry := view.find_child("DragQuarterMileGantry",true,false) as Node3D
+	check(gantry != null,"The actual drag race loads its quarter-mile landmark")
+	if not gantry: return
+	var station: float = view.sim.track.drag_start_s + 402.336
+	var frame: Dictionary = view.sim.track.at(station)
+	check(is_equal_approx(float(gantry.get_meta("finish_station_m")), station) and gantry.position.is_equal_approx(Vector3(frame.x, frame.y, frame.z)),"The landmark is centered over the existing finish stripe")
+	check(gantry.basis.z.dot(Vector3(frame.tx, 0, frame.tz)) < -.99,"The sign faces the approaching lanes")
+	var shell := gantry.get_node("BatchedSteelAndTrim") as MeshInstance3D
+	var wordmark := gantry.get_node("QuarterMileWordmark") as Label3D
+	check(wordmark.text == "1/4 MILE" and wordmark.position.z > 1.12,"The wordmark sits on the front face")
+	check(shell.mesh.get_surface_count() == 1 and gantry.get_child_count() == 2,"Steel frame and trim cost one mesh surface plus the sign")
+	check(gantry.find_children("*","Light3D",true,false).is_empty() and gantry.find_children("*","CollisionObject3D",true,false).is_empty(),"The landmark adds no signal lights or physical obstacles")
+	var clear := true
+	var vertices: PackedVector3Array = shell.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for p in vertices:
+		if absf(p.x) < view.sim.track.apron and p.y < 7.29:
+			clear = false
+			break
+	check(clear,"The added geometry never intrudes on lanes or runoff up to 7.3 m")

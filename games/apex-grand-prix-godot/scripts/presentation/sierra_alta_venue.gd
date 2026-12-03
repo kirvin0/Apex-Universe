@@ -2,6 +2,8 @@ extends RefCounted
 ## Alpine scenery is presentation only. All placements follow the existing road.
 
 const CELL := 220.0
+const SUMMIT_STATION := 1480.0
+const LODGE_OFFSET := 39.0
 const BrakingBoards = preload("res://scripts/presentation/track_braking_boards.gd")
 # A single countdown for each major approach, not two overlapping sets for
 # consecutive bends in the same complex.
@@ -43,7 +45,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		_pine(Color("2c4a4e"), Color("4e767b"), winter_finish, 3),
 	]
 	var stone_finish := finish.duplicate() as StandardMaterial3D
-	stone_finish.albedo_color = Color("b9b3a4")
+	stone_finish.albedo_color = Color("c2b9a6")
 	var rock := _rock(stone_finish)
 	var scrub := _shrub(finish)
 	var grass_finish := finish.duplicate() as StandardMaterial3D
@@ -66,7 +68,9 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				pose.basis = pose.basis.scaled(Vector3(rng.randf_range(0.85, 1.45), rng.randf_range(0.9, 1.65), rng.randf_range(0.85, 1.45)))
 				var winter_chance := clampf(0.27 + (pose.origin.y - 16.0) / 115.0, 0.32, 0.78)
 				var species := 2 + rng.randi_range(0, 1) if rng.randf() < winter_chance else rng.randi_range(0, 1)
-				_queue(batches, "Pine%d" % species, pose)
+				# Keep a short window through the trees toward the summit refuge.
+				if not (side == signf(LODGE_OFFSET) and band < 2 and station >= SUMMIT_STATION - 49.0 and station <= SUMMIT_STATION + 7.0):
+					_queue(batches, "Pine%d" % species, pose)
 				if band == 0 and rng.randf() < 0.68:
 					var stone := _roadside(track, station + 3.0, side * (distance + rng.randf_range(2.0, 10.0)))
 					stone.origin.y -= distance * 0.055 + 0.5
@@ -108,8 +112,16 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		venue.add_child(node)
 		count += multi.instance_count
 	# A few recognisable mountain-pass landmarks beside the original course.
-	for s in [240.0, 820.0, 1480.0, 2180.0, 2770.0]:
-		_add_chalet(venue, _roadside(track, s, 39.0), finish)
+	var refuges := 0
+	for s: float in [240.0, 820.0, SUMMIT_STATION, 2180.0, 2770.0]:
+		var anchor := _roadside(track, s, LODGE_OFFSET)
+		if not track.clear_of_samples(anchor.origin.x, anchor.origin.z, 29.0):
+			continue
+		var approach: Dictionary = track.at(s - 20.0)
+		var facing := Vector3(approach.x - anchor.origin.x, 0, approach.z - anchor.origin.z)
+		anchor.basis = Basis.looking_at(facing, Vector3.UP, true)
+		_add_refuge(venue, anchor, s == SUMMIT_STATION, quality)
+		refuges += 1
 	for s in [510.0, 1090.0, 1750.0, 2470.0]:
 		_add_lookout(venue, _roadside(track, s, -22.0), finish)
 	for s in [384.0, 660.0, 1035.0, 1320.0, 1690.0, 2050.0, 2410.0, 2690.0]:
@@ -117,7 +129,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var boards := BrakingBoards.attach(venue, track, HEAVY_APPROACHES, [200,150,100,50], {
 		"plate": Color("142c36"), "ink": Color("f5f8ee"), "stripe": Color("e6ad43"), "post": Color("434f51"),
 	})
-	return {"instances": count, "batches": batches.size(), "landmarks": 17, "braking_boards": boards}
+	return {"instances": count, "batches": batches.size(), "landmarks": 12 + refuges, "refuges": refuges, "braking_boards": boards}
 
 static func replaces_instance(source: String) -> bool:
 	if source in LEGACY_BRAKING_BOARDS:
@@ -275,7 +287,7 @@ static func _rock(material: Material) -> Mesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var bottom := [Vector3(-1,-0.2,-0.75), Vector3(0.8,-0.15,-0.9), Vector3(1.1,-0.25,0.6), Vector3(-0.7,-0.2,0.9)]
 	var top := Vector3(-0.1, 1.0, 0.08)
-	var colors := [Color("777d76"), Color("a5a79d"), Color("626d6b"), Color("8d9088")]
+	var colors := [Color("858176"), Color("b3aa96"), Color("646b66"), Color("958b7e")]
 	for i in range(4):
 		_face(tool, bottom[i], bottom[(i+1)%4], top, colors[i])
 	tool.generate_normals()
@@ -295,13 +307,89 @@ static func _block(parent: Node3D, name: String, pose: Transform3D, size: Vector
 	node.transform = pose
 	parent.add_child(node)
 
-static func _add_chalet(parent: Node3D, pose: Transform3D, _finish: Material) -> void:
-	pose.origin.y -= 2.0
-	_block(parent, "AlpineLodge", pose * Transform3D(Basis.IDENTITY, Vector3(0, 2.7, 0)), Vector3(13, 5.4, 8.0), Color("827768"))
-	_block(parent, "LodgeRoof", pose * Transform3D(Basis.IDENTITY, Vector3(0, 5.8, 0)), Vector3(15, 0.8, 10.0), Color("39454a"))
-	_block(parent, "LodgeBand", pose * Transform3D(Basis.IDENTITY, Vector3(0, 3.4, 4.06)), Vector3(11, 0.4, 0.2), Color("d2d3c5"))
-	for x in [-4.4, -1.4, 1.6, 4.6]:
-		_block(parent, "LodgeWindow", pose * Transform3D(Basis.IDENTITY, Vector3(x, 2.5, 4.13)), Vector3(1.3, 1.5, 0.12), Color("324a55"))
+# One shadow-free mesh per building, with the original location/terrain anchoring.
+# Gable, planks and masonry are authored geometry: no extra texture or sampler.
+static func _add_refuge(parent: Node3D, pose: Transform3D, hero: bool, quality: String) -> void:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var scale := 1.18 if hero else 1.0
+	var stone := Color("928376")
+	var planks := Color("805f49")
+	var red_roof := Color("853f36") if hero else Color("4d5757")
+	var fascia := Color("614439")
+	var warm_glass := Color("f5bb64")
+	_refuge_box(tool, Vector3(0, -0.5, 0), Vector3(13.5, 2.4, 8.6), stone)
+	_refuge_box(tool, Vector3(0, 2.30, 0), Vector3(13.0, 3.2, 8.0), planks)
+	var west := Vector3(-6.5, 3.9, 4)
+	var east := Vector3(6.5, 3.9, 4)
+	var peak := Vector3(0, 6.8, 4)
+	_face(tool, west, peak, east, planks.lightened(.12))
+	_face(tool, west - Vector3.BACK*8, east - Vector3.BACK*8, peak - Vector3.BACK*8, planks)
+	var run := Vector2(7.4, 3.3)
+	for side: float in [-1.0, 1.0]:
+		var slope := Basis(Vector3.BACK, -side * atan2(run.y, run.x))
+		_refuge_box(tool, Vector3(side*run.x*.5,5.25,0), Vector3(run.length(),.27,9.6), red_roof, slope)
+		_refuge_box(tool, Vector3(side*run.x*.5,5.25,4.84), Vector3(run.length(),.34,.18), fascia, slope)
+		if hero:
+			for z: float in [-3.6, -2.2, -.8, .6, 2.0, 3.4]:
+				_refuge_box(tool, Vector3(side*run.x*.5,5.43,z), Vector3(run.length(),.09,.07), red_roof.lightened(.12), slope)
+	_refuge_box(tool, Vector3(0,6.94,0), Vector3(.35,.25,9.7), red_roof.darkened(.2))
+	_refuge_box(tool, Vector3(3.0,6.18,-1.7), Vector3(.74,2.1,.8), stone)
+	_refuge_box(tool, Vector3(3.0,7.27,-1.7), Vector3(1.0,.22,1.05), fascia)
+	for x: float in [-4.7, -2.35, 2.35, 4.7]:
+		_refuge_box(tool, Vector3(x,2.45,4.05),Vector3(1.56,1.36,.15),fascia)
+		_refuge_box(tool, Vector3(x,2.47,4.14),Vector3(1.25,1.03,.07),warm_glass if hero or absf(x)<4 else Color("80968c"))
+		_refuge_box(tool, Vector3(x,2.47,4.20),Vector3(.09,1.03,.05),fascia)
+	_refuge_box(tool, Vector3(0,1.71,4.08), Vector3(1.28,2.0,.17), fascia)
+	_refuge_box(tool, Vector3(0,.64,4.55), Vector3(3.4,.28,1.2), stone.lightened(.2))
+	_refuge_box(tool, Vector3(0,4.34,4.10), Vector3(4.3,.80,.20), Color("453b33"))
+	if hero:
+		_refuge_box(tool, Vector3(0,.17,5.3), Vector3(12.8,.33,2.35), stone.lightened(.15))
+		for y: float in [.76, 1.09, 1.42, 1.75, 2.08, 2.41, 2.74, 3.07, 3.40, 3.73]:
+			_refuge_box(tool, Vector3(0,y,4.02), Vector3(12.97,.048,.045), planks.darkened(.25))
+		if quality != "low":
+			for row in 4:
+				for brick in 13:
+					var x := -6.0 + brick + (.23 if row % 2 else -.06)
+					var tint := stone.lerp(Color("b4a28b"), float((brick*5+row*11)%8)/10.0)
+					_refuge_box(tool, Vector3(x,-.61+row*.36,4.28), Vector3(.90,.27,.11), tint)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = .9
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tool.generate_normals()
+	tool.index()
+	tool.set_material(mat)
+	var lodge := MeshInstance3D.new()
+	lodge.name = "SummitRefuge" if hero else "AlpineRefuge"
+	lodge.mesh = tool.commit()
+	pose.origin.y -= .35
+	lodge.transform = pose.scaled_local(Vector3.ONE * scale)
+	lodge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lodge.visibility_range_end = 370.0
+	parent.add_child(lodge)
+	var sign := Label3D.new()
+	sign.name = "SummitName" if hero else "RefugeName"
+	sign.text = "SIERRA ALTA" if hero else "REFUGIO"
+	sign.modulate = Color("fff0d6")
+	sign.font_size = 73 if hero else 63
+	sign.pixel_size = .0085
+	sign.outline_size = 0
+	sign.position = Vector3(0,4.36,4.24)
+	sign.visibility_range_end = 180.0
+	lodge.add_child(sign)
+
+static func _refuge_box(tool: SurfaceTool, center: Vector3, size: Vector3, col: Color, basis := Basis.IDENTITY) -> void:
+	var corners := PackedVector3Array()
+	for z: float in [-.5,.5]:
+		for y: float in [-.5,.5]:
+			for x: float in [-.5,.5]:
+				corners.append(center + basis * (Vector3(x,y,z) * size))
+	var faces := [Vector4i(0,1,3,2),Vector4i(4,6,7,5),Vector4i(0,2,6,4),Vector4i(1,5,7,3),Vector4i(2,3,7,6),Vector4i(0,4,5,1)]
+	for face: Vector4i in faces:
+		_face(tool, corners[face.x], corners[face.y], corners[face.z], col)
+		_face(tool, corners[face.x], corners[face.z], corners[face.w], col)
 
 static func _add_lookout(parent: Node3D, pose: Transform3D, _finish: Material) -> void:
 	pose.origin.y -= 1.0

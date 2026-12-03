@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Venue = preload("res://scripts/presentation/port_aurora_venue.gd")
+const Assets = preload("res://assets/native_assets.gd")
 var checks := 0
 var failures := 0
 
@@ -16,10 +17,37 @@ func check(condition: bool, message: String) -> void:
 func run() -> void:
 	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/port-aurora.json"))
 	var track := NativeTrack.new(raw)
-	for quality: String in ["low","medium","high"]:
-		var circuit := Node3D.new()
+	var low_vertices := 0
+	for quality: String in ["low","medium","high","cinematic"]:
+		var circuit := (load("res://assets/tracks/port-aurora.glb") as PackedScene).instantiate() as Node3D
 		root.add_child(circuit)
+		Assets.apply_source_visibility(circuit)
 		var info := Venue.attach(circuit, track, quality)
+		var venue := circuit.get_node("PortAuroraVenue") as Node3D
+		var water := circuit.find_child("port-open-sea", true, false) as MeshInstance3D
+		check(info.textured_water and water != null and water.material_override is ShaderMaterial
+			and water.material_override.get_shader_parameter("fine_ripple") == (quality in ["high","cinematic"]),
+			"The authored sea gets a lightweight texture, with fine detail only in higher presets")
+		check(venue.find_children("*", "CollisionObject3D", true, false).is_empty(), "Port scenery must remain non-colliding")
+		var vertex_total := 0
+		for title in ["WorkingBerth","ShipToShoreCrane","ContainerFreighter"]:
+			var scenery := venue.get_node_or_null(title) as MeshInstance3D
+			check(scenery != null and scenery.mesh.get_surface_count() == 1 and scenery.visibility_range_end > 0.0
+				and scenery.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"%s stays a single distance-culled draw with no extra shadow passes" % title)
+			if not scenery: continue
+			var vertices: PackedVector3Array = scenery.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			vertex_total += vertices.size()
+			var clear := true
+			for i in range(0, vertices.size(), 3):
+				var pos := scenery.transform * vertices[i]
+				if not track.clear_of_samples(pos.x,pos.z,track.half_width+track.apron):
+					clear = false
+					break
+			check(clear, "%s stays beyond the edge of the usable track apron" % title)
+		if quality == "low": low_vertices = vertex_total
+		check(0 < vertex_total and vertex_total < 17500 and ((vertex_total > low_vertices) == (quality in ["high","cinematic"])),
+			"High detail adds geometry; every preset retains a bounded silhouette batch (%s: %d verts)" % [quality,vertex_total])
 		var signs := circuit.get_node_or_null("PortAuroraVenue/BrakingBoards")
 		check(signs != null and signs.get_child_count() == 6 and info.get("braking_boards") == 6, "Six boards at quality " + quality)
 		if signs == null:

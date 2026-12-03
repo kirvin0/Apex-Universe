@@ -47,6 +47,29 @@ func run() -> void:
 				var tangent := Vector3(frame.tx,0,frame.tz).normalized()
 				var offset := board.position-Vector3(frame.x,frame.y,frame.z)
 				check((digits.mesh as TextMesh).text == str(distance) and absf(offset.dot(tangent)) < 0.02 and board.basis.z.dot(tangent) < -0.99, "Label must show the distance remaining and face oncoming drivers")
+	var low_venue := circuit.get_node("SierraAltaVenue")
+	var low_refuge := low_venue.get_node_or_null("SummitRefuge") as MeshInstance3D
+	check(info.get("refuges",0) == 5 and low_refuge != null, "All five refuges, including the summit landmark, exist at Low quality")
+	if low_refuge:
+		var s := Venue.SUMMIT_STATION
+		var point := track.at(s)
+		var approach := track.at(s - 20.0)
+		var anchor := low_refuge.position
+		var delta := Vector2(anchor.x-point.x,anchor.z-point.z)
+		check(is_equal_approx(delta.length(),Venue.LODGE_OFFSET) and point.y > 70.0, "The summit refuge has a safe lateral offset and is high on the existing course")
+		var toward_approach := Vector3(approach.x-anchor.x,0,approach.z-anchor.z).normalized()
+		check(low_refuge.basis.z.normalized().dot(toward_approach) > .99, "Refuge windows and sign face the driver's approach")
+		var label := low_refuge.get_node_or_null("SummitName") as Label3D
+		check(label != null and label.text == "SIERRA ALTA", "Summit refuge has a unique, readable wayfinding sign")
+		check(low_refuge.mesh.get_surface_count() == 1 and low_refuge.find_children("*","CollisionObject3D",true,false).is_empty(), "Architecture is a single opaque batch without collisions")
+		var low_faces := low_refuge.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array
+		var high_circuit := Node3D.new()
+		root.add_child(high_circuit)
+		Venue.attach(high_circuit, track, "high")
+		var high_refuge := high_circuit.get_node("SierraAltaVenue/SummitRefuge") as MeshInstance3D
+		var high_faces := high_refuge.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array
+		check(high_faces.size() > low_faces.size() and high_refuge.mesh.get_surface_count() == 1, "Higher quality adds masonry relief without another draw surface")
+		high_circuit.free()
 	circuit.free()
 	print("SIERRA ALTA BRAKING BOARDS: %d checks; %d failures" % [checks,failures])
 	quit(0 if failures == 0 else 1)

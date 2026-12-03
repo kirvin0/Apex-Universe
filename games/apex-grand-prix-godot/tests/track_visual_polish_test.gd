@@ -2,6 +2,7 @@ extends SceneTree
 
 const Polish = preload("res://scripts/presentation/track_visual_polish.gd")
 const Assets = preload("res://assets/native_assets.gd")
+const ParkVenue = preload("res://scripts/presentation/apex_park_venue.gd")
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -169,7 +170,25 @@ func run() -> void:
 	if not retained_names.has("catch-fence-supports") or retained_names.any(Polish.replaces_instance) or retained.get_child_count() >= merged_batches.size():
 		push_error("The new venue should skip replaced scenery batches and still load the original fence supports")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "26 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	var accents: Dictionary = {}
+	var high_count := ParkVenue._dress_verge_accents(track, accents, "high")
+	var medium_count := ParkVenue._dress_verge_accents(track, {}, "medium")
+	if high_count < 150 or high_count > 320 or medium_count < 100 or medium_count >= high_count or ParkVenue._dress_verge_accents(track, {}, "low") != 0:
+		push_error("Verge accents stay within a small quality-scaled budget")
+		failures += 1
+	if int(result.venue.get("verge_accents", 0)) != high_count:
+		push_error("The actual high-quality park must include the verge accents")
+		failures += 1
+	var safe := true
+	for batch in accents.values():
+		for pose: Transform3D in batch.poses:
+			var projected := track.project(pose.origin.x, pose.origin.z)
+			if absf(projected.lateral) < track.half_width + track.kerb_width + .38:
+				safe = false
+	if not safe:
+		push_error("Added verge tufts must stay clear of all kerbs")
+		failures += 1
+	print("TRACK_VISUAL_POLISH_TEST ", "29 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

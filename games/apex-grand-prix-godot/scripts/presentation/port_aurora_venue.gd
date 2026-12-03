@@ -11,6 +11,54 @@ const SAFETY := Color("e6ad43")
 # complexes. The braking points themselves remain up to the driver.
 const BRAKING_ZONES := [Vector2(878.0, 1.0), Vector2(2080.0, 1.0)]
 const BOARD_DISTANCES := [150, 100, 50]
+const HERO_BERTH := 555.0
+const HARBOR_WATER := """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+uniform vec4 deep_water : source_color = vec4(0.13, 0.30, 0.36, 1.0);
+uniform vec4 light_water : source_color = vec4(0.32, 0.58, 0.61, 1.0);
+uniform vec4 dusk_glint : source_color = vec4(0.77, 0.62, 0.43, 1.0);
+uniform bool fine_ripple = false;
+varying vec2 world_xz;
+
+void vertex() {
+	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+}
+
+void fragment() {
+	vec2 p = world_xz;
+	float t = TIME * 0.36;
+	float wide = sin(p.x * 0.057 + p.y * 0.18 + t) * 0.57
+		+ sin(p.x * -0.042 + p.y * 0.24 - t * 1.27) * 0.43;
+	vec3 tint = mix(deep_water.rgb, light_water.rgb, clamp(0.48 + 0.22 * wide, 0.0, 1.0));
+	if (fine_ripple) {
+		float crest_coord = p.y * 1.3 + p.x * 0.29 + wide * 1.7 + t * 1.6;
+		float detail_fade = 1.0 - smoothstep(0.5, 2.0, fwidth(crest_coord));
+		float crest = smoothstep(0.84, 0.99, sin(crest_coord)) * detail_fade;
+		float grazing = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
+		tint = mix(tint, dusk_glint.rgb, crest * grazing * 0.11);
+	}
+	ALBEDO = tint;
+	ROUGHNESS = 0.38 + wide * 0.07;
+	SPECULAR = 0.4;
+}
+"""
+
+static func _dress_water(circuit: Node3D, detailed: bool) -> bool:
+	var water: MeshInstance3D
+	for child: MeshInstance3D in circuit.find_children("*", "MeshInstance3D", true, false):
+		if str(child.get_meta("source_name", child.name)) == "port-open-sea":
+			water = child
+			break
+	if not water:
+		return false
+	var shader := Shader.new()
+	shader.code = HARBOR_WATER
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("fine_ripple", detailed)
+	water.material_override = material
+	return true
 
 static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var venue := Node3D.new()
@@ -27,13 +75,15 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		_container(Color("c4a354"), material),
 		_container(Color("657d70"), material),
 	]
+	var detailed := quality in ["high", "cinematic"]
+	var textured_water := _dress_water(circuit, detailed)
 	var batches := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 740389
 	# The near side of the opening straight is a working cargo yard. The sea
 	# side remains open between the cranes so the waterfront is still visible.
-	for station in range(85, 835, 23 if quality == "high" else 35):
-		for lane in range(3 if quality == "high" else 2):
+	for station in range(85, 835, 23 if detailed else 35):
+		for lane in range(3 if detailed else 2):
 			var pose := _roadside(track, float(station) + rng.randf_range(-5.0, 5.0), -31.0 - lane * 12.0)
 			if not track.clear_of_samples(pose.origin.x, pose.origin.z, 14.0):
 				continue
@@ -41,7 +91,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			pose.basis = pose.basis.rotated(Vector3.UP, rng.randf_range(-0.08, 0.08))
 			_queue(batches, "Container%d" % (posmod(station / 23 + lane, 4)), pose)
 	# Continue the industrial language around the other three sides of the loop.
-	for station in range(970, 2610, 45 if quality == "high" else 68):
+	for station in range(970, 2610, 45 if detailed else 68):
 		for side in [-1.0, 1.0]:
 			var offset: float = side * (33.0 + rng.randf_range(0.0, 18.0))
 			var pose := _roadside(track, float(station) + rng.randf_range(-6.0, 6.0), offset)
@@ -89,17 +139,20 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, 31.0):
 			_add(venue, tanks, pose, "FuelDepot", 760.0)
 	var lamp := _floodlight(material)
-	for station in range(55, 2660, 105 if quality == "high" else 145):
+	for station in range(55, 2660, 105 if detailed else 145):
 		for side in [-1.0, 1.0]:
 			var pose := _roadside(track, float(station), side * 21.5)
 			if track.clear_of_samples(pose.origin.x, pose.origin.z, 12.0):
 				_add(venue, lamp, pose, "Floodlight", 390.0)
-	var ship := _freighter(material)
-	_add(venue, ship, _roadside(track, 555.0, 96.0), "ContainerFreighter", 1100.0)
+	# Three coupled but separately culled scenery draws: the quay texture/depth,
+	# the loading silhouette, and the ship. The racing side stays unchanged.
+	_add(venue, _working_berth(material, detailed), _roadside(track, HERO_BERTH, 65.0), "WorkingBerth", 760.0)
+	_add(venue, _loading_crane(material, detailed), _roadside(track, HERO_BERTH - 32.0, 54.0), "ShipToShoreCrane", 1050.0)
+	_add(venue, _freighter(material, detailed), _roadside(track, HERO_BERTH, 96.0), "ContainerFreighter", 1100.0)
 	var boards := BrakingBoards.attach(venue, track, BRAKING_ZONES, BOARD_DISTANCES, {
 		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
 	})
-	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards}
+	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water}
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)
@@ -128,6 +181,7 @@ static func _tool() -> SurfaceTool:
 
 static func _finish(tool: SurfaceTool, material: Material) -> Mesh:
 	tool.generate_normals()
+	tool.index()
 	tool.set_material(material)
 	return tool.commit()
 
@@ -235,16 +289,138 @@ static func _floodlight(material: Material) -> Mesh:
 		_box(tool, Vector3(x, 20.4, -0.46), Vector3(1.1, 0.48, 0.25), Color("f9e3ad"))
 	return _finish(tool, material)
 
-static func _freighter(material: Material) -> Mesh:
+static func _quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+	_face(tool, a, b, c, color)
+	_face(tool, a, c, d, color)
+
+static func _beam(tool: SurfaceTool, a: Vector3, b: Vector3, width: float, color: Color) -> void:
+	if a.is_equal_approx(b):
+		return
+	var z := (b - a).normalized()
+	var x := Vector3.UP.cross(z).normalized() if absf(z.y) < 0.99 else Vector3.RIGHT
+	var y := z.cross(x).normalized()
+	var pose := Transform3D(Basis(x, y, z), (a + b) * 0.5)
+	var p: Array[Vector3] = []
+	for corner in [Vector3(-1,-1,-1),Vector3(1,-1,-1),Vector3(1,1,-1),Vector3(-1,1,-1),
+			Vector3(-1,-1,1),Vector3(1,-1,1),Vector3(1,1,1),Vector3(-1,1,1)]:
+		p.append(pose * Vector3(corner.x * width * 0.5, corner.y * width * 0.5, corner.z * a.distance_to(b) * 0.5))
+	for q in [[0,3,2,1],[4,5,6,7],[0,4,7,3],[1,2,6,5],[3,7,6,2],[0,1,5,4]]:
+		_quad(tool, p[q[0]], p[q[1]], p[q[2]], p[q[3]], color)
+
+static func _working_berth(material: Material, detailed: bool) -> Mesh:
 	var tool := _tool()
-	_box(tool, Vector3(0, 0.3, 0), Vector3(20.0, 4.5, 115.0), Color("263f4d"))
-	_box(tool, Vector3(0, 2.7, 0), Vector3(17.0, 0.65, 108.0), Color("7b5147"))
-	for z in range(-43, 43, 13):
-		for x in [-4.8, 4.8]:
-			for level in range(2):
-				var tint: Color = [Color("b9714b"), Color("5f8492"), Color("c3a457")][posmod(z / 13 + level + int(x), 3)]
-				_box(tool, Vector3(x, 4.3 + level * 2.7, float(z)), Vector3(7.6, 2.55, 11.7), tint)
-	_box(tool, Vector3(0, 8.1, -50.0), Vector3(15.0, 10.0, 13.0), Color("dedbd0"))
-	_box(tool, Vector3(0, 10.8, -56.7), Vector3(13.5, 2.8, 0.22), Color("2b4b59"))
-	_box(tool, Vector3(0, 15.0, -50.0), Vector3(12.0, 0.6, 16.0), INK)
+	# Narrow seawall extension, weathered concrete panels, rail slots and rubber
+	# fenders make the low foreground readable without covering the real water.
+	_box(tool, Vector3(0, -1.02, 0), Vector3(35, 2.15, 126), Color("767d7b"))
+	for bay in range(-5, 6):
+		var z := bay * 11.4
+		var concrete: Color = [Color("adb0a0"), Color("a1a798"), Color("969f94")][posmod(bay, 3)]
+		_box(tool, Vector3(0, 0.075, z), Vector3(34.85, 0.065, 11.33), concrete)
+		_box(tool, Vector3(-17.54, -0.5, z), Vector3(0.7, 1.2, 1.5), INK)
+		_box(tool, Vector3(-16.65, 0.25, z + 1.5), Vector3(0.56, 0.5, 0.56), STEEL)
+		_box(tool, Vector3(-16.65, 0.54, z + 1.5), Vector3(0.92, 0.15, 0.65), INK)
+		if detailed:
+			for mark in [-2.7, -1.8, -0.9]:
+				_beam(tool, Vector3(-15.9,0.12,z+mark), Vector3(-14.65,0.12,z+mark+0.72), 0.10, SAFETY)
+	for x in [-15.95, -14.5, -4.55, 11.0]:
+		_box(tool, Vector3(x, 0.118, 0.0), Vector3(0.12, 0.03, 125.8), SAFETY if x < -10.0 else INK)
+	return _finish(tool, material)
+
+static func _loading_crane(material: Material, detailed: bool) -> Mesh:
+	var tool := _tool()
+	var teal := Color("369794")
+	var light_teal := Color("73b9b2")
+	# Four feet on the quay; the long boom cantilevers seaward over the deck.
+	for x in [-12.0, 10.0]:
+		for z in [-9.0, 9.0]:
+			_box(tool, Vector3(x, 0.75, z), Vector3(3.1, 1.45, 3.4), INK)
+			_beam(tool, Vector3(x, 1, z), Vector3(x, 34, z * 0.52), 1.65, teal)
+			_beam(tool, Vector3(x, 9.5, z), Vector3(x, 28, -z * 0.63), 0.67, light_teal)
+		_box(tool, Vector3(x, 14.5, 0), Vector3(1.7, 0.8, 15.0), teal)
+	_box(tool, Vector3(-6, 34, 0), Vector3(65, 2.8, 4.4), teal)
+	_box(tool, Vector3(-6, 35.6, 0), Vector3(65, 0.55, 4.5), light_teal)
+	_box(tool, Vector3(8.0, 38.0, 0), Vector3(3.0, 14.0, 2.2), teal)
+	_beam(tool, Vector3(8, 45, 0), Vector3(-38, 35.8, 0), 0.34, INK)
+	_beam(tool, Vector3(8, 45, 0), Vector3(25, 35.8, 0), 0.34, INK)
+	_box(tool, Vector3(-33.8, 31.7, 0), Vector3(5.4, 2.4, 5.2), SAFETY)
+	_box(tool, Vector3(-34.2, 31.9, -2.63), Vector3(4.0, 0.9, 0.08), INK)
+	for z in [-1.6, 1.6]:
+		_box(tool, Vector3(-36.0, 23.2, z), Vector3(0.11, 14.5, 0.11), INK)
+	_box(tool, Vector3(-36, 15.65, 0), Vector3(3.0, 0.55, 5.3), SAFETY)
+	# A hoisted container gives the silhouette an immediately readable purpose.
+	_box(tool, Vector3(-36, 14.36, 0), Vector3(2.85, 2.52, 4.9), Color("db7149"))
+	for z in [-1.7, -0.6, 0.6, 1.7]:
+		_box(tool, Vector3(-34.55, 14.36, z), Vector3(0.075, 2.13, 0.17), Color("eb966b"))
+	if detailed:
+		for i in range(-5, 6):
+			var x := i * 5.1
+			for z in [-2.25, 2.25]:
+				_beam(tool, Vector3(x, 33.05, z), Vector3(x+2.6, 35.12, z), 0.24, light_teal)
+	return _finish(tool, material)
+
+static func _freighter(material: Material, detailed: bool) -> Mesh:
+	var tool := _tool()
+	# Transverse sections flare out from the waterline and taper at bow/stern.
+	# This is a true hull silhouette, not the rectangular placeholder barge.
+	var sections := [Vector2(-67, 1.4),Vector2(-60, 7.8),Vector2(-50, 11.2),
+		Vector2(41, 11.2),Vector2(53, 8.8),Vector2(64, 2.6),Vector2(69, 0.18)]
+	var tiers := [Vector2(-3.0, 0.76),Vector2(-0.2, 0.92),Vector2(0.35, 0.95),Vector2(4.7, 1.0)]
+	var bands := [Color("a64e43"),Color("e5c4a0"),Color("28525f")]
+	for i in sections.size()-1:
+		var a: Vector2 = sections[i]
+		var b: Vector2 = sections[i+1]
+		for side in [-1.0, 1.0]:
+			for j in tiers.size()-1:
+				var lower: Vector2 = tiers[j]
+				var upper: Vector2 = tiers[j+1]
+				var p := Vector3(side*a.y*lower.y,lower.x,a.x)
+				var q := Vector3(side*b.y*lower.y,lower.x,b.x)
+				var r := Vector3(side*b.y*upper.y,upper.x,b.x)
+				var t := Vector3(side*a.y*upper.y,upper.x,a.x)
+				if side > 0.0: _quad(tool,p,t,r,q,bands[j])
+				else: _quad(tool,p,q,r,t,bands[j])
+		_quad(tool, Vector3(-a.y,4.7,a.x), Vector3(-b.y,4.7,b.x), Vector3(b.y,4.7,b.x), Vector3(a.y,4.7,a.x), Color("906e5b"))
+	for section in [sections.front(), sections.back()]:
+		_quad(tool, Vector3(-section.y*.76,-3,section.x), Vector3(section.y*.76,-3,section.x),
+			Vector3(section.y,4.7,section.x), Vector3(-section.y,4.7,section.x), Color("28525f"))
+	var palette := [Color("d57554"),Color("5cabb1"),Color("dcb768"),Color("8da18d"),Color("d1cec0")]
+	for row in range(7):
+		for stack in range(3):
+			var z := -31.0 + row * 11.4
+			var x := (stack - 1) * 6.15
+			var levels := 1 + int((row+stack) % 4 != 0) + int((row*2+stack) % 4 == 2)
+			for level in levels:
+				var color: Color = palette[posmod(row * 2 + stack + level, palette.size())]
+				var y := 6.0 + level * 2.48
+				_box(tool, Vector3(x,y,z), Vector3(5.8,2.38,11.0), color)
+				_box(tool, Vector3(x,y-1.11,z), Vector3(5.86,0.16,11.04), color.darkened(0.26))
+				if detailed and stack != 1:
+					var side := -1.0 if stack == 0 else 1.0
+					for rib in range(-3,4):
+						_box(tool, Vector3(x+side*2.94,y,z+rib*1.35), Vector3(0.09,2.0,0.14), color.lightened(0.17))
+	# Raised aft bridge: stepped accommodation decks, wraparound glazing and
+	# a painted funnel, lantern mast and lifeboat recognizable at chase distance.
+	for deck in range(4):
+		var y := 6.1+deck*2.56
+		var width := 17.1-deck*1.25
+		_box(tool, Vector3(0,y,-49.0), Vector3(width,2.54,11.8), Color("e6dac4"))
+		_box(tool, Vector3(0,y+1.16,-49.0), Vector3(width+0.68,0.22,12.25), Color("bfc8bf"))
+		for side in [-1.0, 1.0]:
+			_box(tool, Vector3(side*(width*0.5+0.06),y+0.43,-49.0), Vector3(0.16,0.83,10.6), Color("29535d"))
+			if detailed:
+				for z in [-53.4,-51.2,-49.0,-46.8,-44.6]:
+					_box(tool, Vector3(side*(width*0.5+0.15),y+0.43,z), Vector3(0.13,0.95,0.18), Color("e6dac4"))
+	_box(tool, Vector3(0,15.95,-49.0), Vector3(14.5,2.65,8.35), Color("e6dac4"))
+	_box(tool, Vector3(0,16.3,-44.79), Vector3(12.7,1.14,0.14), Color("29535d"))
+	_box(tool, Vector3(0,17.4,-49.0), Vector3(15.1,0.34,8.85), INK)
+	_box(tool, Vector3(0,12.1,-58.1), Vector3(5.1,12.5,5.0), Color("d7774c"))
+	_box(tool, Vector3(0,18.55,-58.1), Vector3(5.2,1.0,5.1), INK)
+	_box(tool, Vector3(0,20.0,-48.0), Vector3(0.24,5.0,0.24), STEEL)
+	_box(tool, Vector3(0,21.0,-48.0), Vector3(4.55,0.24,0.45), STEEL)
+	_box(tool, Vector3(0,22.64,-48.0), Vector3(2.55,0.2,0.63), Color("ebe5cc"))
+	for side in [-1.0, 1.0]:
+		_box(tool, Vector3(side*8.15,9.5,-50.5), Vector3(2.1,1.6,6.65), Color("e98a4f"))
+		_box(tool, Vector3(side*8.15,10.37,-50.5), Vector3(2.2,0.17,6.85), Color("f1c098"))
+		_box(tool, Vector3(side*6.8,5.16,48.2), Vector3(0.37,0.65,12.0), Color("ded6bd"))
+		_box(tool, Vector3(side*3.1,5.16,59.15), Vector3(0.37,0.65,8.0), Color("ded6bd"))
 	return _finish(tool, material)

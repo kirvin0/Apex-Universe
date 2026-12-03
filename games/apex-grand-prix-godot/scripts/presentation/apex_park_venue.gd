@@ -107,6 +107,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	facilities.turn_cues = _install_turn_cues(venue, track)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain)
+	var verge_accents := _dress_verge_accents(track, batches, quality)
 	_dress_woodland(track, batches, quality, terrain)
 	var count := 0
 	for key: String in batches:
@@ -133,7 +134,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		count += poses.size()
 	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(),
 		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props,
-		"equipment": facilities, "meadow_patches": garden_count}
+		"equipment": facilities, "meadow_patches": garden_count, "verge_accents": verge_accents}
 
 
 static func _install_turn_cues(venue: Node3D, track) -> int:
@@ -413,6 +414,35 @@ static func _dress_trackside(track, batches: Dictionary, quality: String, terrai
 				var point := Vector3(frame.x + frame.rx*cross, frame.y-.027, frame.z + frame.rz*cross)
 				var species := "VergeFlowers" if row == 1 and floori(s/37.0)%7 == 2 and rng.randf() < .15 else "VergeTuft"
 				_queue(batches, species, Transform3D(basis, point))
+
+
+static func _dress_verge_accents(track, batches: Dictionary, quality: String) -> int:
+	# Leave most of the lap unchanged. The existing meadow spills up to the
+	# kerb in a handful of patches, while runoff, boards and the apex stay clear.
+	if quality == "low":
+		return 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 29174
+	var stripes := [[182.0,230.0,-1.0],[532.0,578.0,1.0],[667.0,718.0,-1.0],
+		[835.0,885.0,1.0],[1236.0,1290.0,-1.0],[1480.0,1512.0,1.0],
+		[1710.0,1770.0,1.0],[2180.0,2237.0,-1.0],[2334.0,2370.0,1.0]]
+	var interval := 2.0 if quality == "medium" else 1.65
+	var edge: float = track.half_width + track.kerb_width
+	var count := 0
+	for stripe in stripes:
+		var station := float(stripe[0])
+		while station < float(stripe[1]):
+			var s := station + rng.randf_range(-.42, .42)
+			var frame: Dictionary = track.at(s)
+			var lateral: float = float(stripe[2]) * (edge + rng.randf_range(.66, 1.72))
+			var point := Vector3(frame.x + frame.rx*lateral, frame.y-.023, frame.z + frame.rz*lateral)
+			if _clear_of_course(track, point, edge + .54):
+				var scale := rng.randf_range(.78, 1.23)
+				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled_local(Vector3(scale, scale * .74, scale))
+				_queue(batches, "VergeTuft", Transform3D(basis, point))
+				count += 1
+			station += interval
+	return count
 
 
 static func _dress_landmarks(venue: Node3D, track, batches: Dictionary, meshes: Dictionary, terrain) -> int:
