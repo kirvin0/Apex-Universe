@@ -2,6 +2,11 @@ extends RefCounted
 ## Alpine scenery is presentation only. All placements follow the existing road.
 
 const CELL := 220.0
+const BrakingBoards = preload("res://scripts/presentation/track_braking_boards.gd")
+# A single countdown for each major approach, not two overlapping sets for
+# consecutive bends in the same complex.
+const HEAVY_APPROACHES := [Vector2(704.0, 1.0), Vector2(1274.0, 1.0), Vector2(1806.0, 1.0)]
+const LEGACY_BRAKING_BOARDS := ["Mesh_023", "Mesh_024", "Mesh_025", "Mesh_026", "Mesh_027"]
 
 static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var venue := Node3D.new()
@@ -109,9 +114,14 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		_add_lookout(venue, _roadside(track, s, -22.0), finish)
 	for s in [384.0, 660.0, 1035.0, 1320.0, 1690.0, 2050.0, 2410.0, 2690.0]:
 		_add_warning(venue, _roadside(track, s, -17.5))
-	return {"instances": count, "batches": batches.size(), "landmarks": 17}
+	var boards := BrakingBoards.attach(venue, track, HEAVY_APPROACHES, [200,150,100,50], {
+		"plate": Color("142c36"), "ink": Color("f5f8ee"), "stripe": Color("e6ad43"), "post": Color("434f51"),
+	})
+	return {"instances": count, "batches": batches.size(), "landmarks": 17, "braking_boards": boards}
 
 static func replaces_instance(source: String) -> bool:
+	if source in LEGACY_BRAKING_BOARDS:
+		return true
 	if source.begins_with("Mesh_") and source.trim_prefix("Mesh_").is_valid_int():
 		var index := source.trim_prefix("Mesh_").to_int()
 		if index >= 33 and index <= 73:

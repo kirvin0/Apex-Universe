@@ -1,6 +1,7 @@
 extends RefCounted
 ## Port Aurora scenery only. The authored road, kerbs, barriers and collision stay intact.
 
+const BrakingBoards = preload("res://scripts/presentation/track_braking_boards.gd")
 const CELL := 180.0
 const INK := Color("23313a")
 const STEEL := Color("566771")
@@ -8,10 +9,8 @@ const CONCRETE := Color("929b9a")
 const SAFETY := Color("e6ad43")
 # Distance references for the two high-speed approaches into the dockside
 # complexes. The braking points themselves remain up to the driver.
-const BRAKING_ZONES := [878.0, 2080.0]
+const BRAKING_ZONES := [Vector2(878.0, 1.0), Vector2(2080.0, 1.0)]
 const BOARD_DISTANCES := [150, 100, 50]
-const BOARD_HEIGHT := 2.05
-const BOARD_WIDTH := 2.30
 
 static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var venue := Node3D.new()
@@ -97,59 +96,10 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				_add(venue, lamp, pose, "Floodlight", 390.0)
 	var ship := _freighter(material)
 	_add(venue, ship, _roadside(track, 555.0, 96.0), "ContainerFreighter", 1100.0)
-	var boards := _attach_braking_boards(venue, track)
+	var boards := BrakingBoards.attach(venue, track, BRAKING_ZONES, BOARD_DISTANCES, {
+		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
+	})
 	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards}
-
-static func _sign_material(color: Color, unshaded: bool) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 0.86
-	if unshaded:
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	return mat
-
-static func _sign_piece(size: Vector3, color: Color, unshaded := false) -> BoxMesh:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = _sign_material(color, unshaded)
-	return mesh
-
-static func _attach_braking_boards(venue: Node3D, track) -> int:
-	var signs := Node3D.new()
-	signs.name = "BrakingBoards"
-	venue.add_child(signs)
-	var plate := _sign_piece(Vector3(BOARD_WIDTH, 0.96, 0.10), Color("e8e8df"), true)
-	var pole := _sign_piece(Vector3(0.10, BOARD_HEIGHT, 0.10), INK)
-	var stripe := _sign_piece(Vector3(0.15, 0.96, 0.12), SAFETY, true)
-	var numeral_material := _sign_material(Color("101b21"), true)
-	var numerals := {}
-	for distance: int in BOARD_DISTANCES:
-		var number := TextMesh.new()
-		number.text = str(distance)
-		number.font = ThemeDB.fallback_font
-		number.font_size = 88
-		number.pixel_size = 0.0095
-		number.depth = 0.045
-		number.material = numeral_material
-		numerals[distance] = number
-	var count := 0
-	for zone_index in BRAKING_ZONES.size():
-		for distance: int in BOARD_DISTANCES:
-			var station := float(BRAKING_ZONES[zone_index]) - distance
-			# Put boards on the outside of the left turns, away from the
-			# driver's near-side A-pillar on the preceding straight.
-			var pose := _roadside(track, station, track.half_width + 3.2)
-			pose.basis = pose.basis.rotated(Vector3.UP, PI)
-			var board := Node3D.new()
-			board.name = "Approach%d_%dm" % [zone_index + 1, distance]
-			signs.add_child(board)
-			board.transform = pose
-			_add(board, pole, Transform3D(Basis.IDENTITY, Vector3(0, BOARD_HEIGHT * 0.5, 0)), "Post", 240.0)
-			_add(board, plate, Transform3D(Basis.IDENTITY, Vector3(0, BOARD_HEIGHT, 0)), "Plate", 240.0)
-			_add(board, stripe, Transform3D(Basis.IDENTITY, Vector3(-BOARD_WIDTH * 0.43, BOARD_HEIGHT, 0.08)), "SafetyStripe", 240.0)
-			_add(board, numerals[distance], Transform3D(Basis.IDENTITY, Vector3(0.075, BOARD_HEIGHT + 0.01, 0.13)), "Distance", 240.0)
-			count += 1
-	return count
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)
