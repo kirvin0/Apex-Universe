@@ -47,7 +47,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	verge.set_shader_parameter("turf_detail", TURF)
 	var mesh_wire := ShaderMaterial.new()
 	mesh_wire.shader = FENCE_SHADER
-	var pavement := _pavement(track, quality) if track != null and quality != "low" else null
+	var pavement := _pavement(track, quality, true) if track != null and quality != "low" else null
 	var overrides := 0
 	for mesh_instance: MeshInstance3D in track_root.find_children("*", "MeshInstance3D", true, false):
 		if mesh_instance.mesh == null:
@@ -194,7 +194,7 @@ static func _polish_material(source: StandardMaterial3D, kind: String, quality: 
 	return material
 
 
-static func _pavement(track, quality: String) -> ShaderMaterial:
+static func _pavement(track, quality: String, dry_park_finish: bool = false) -> ShaderMaterial:
 	var raster := Image.create_empty(track.n, 1, false, Image.FORMAT_RGB8)
 	for station in track.n:
 		var centre := clampf(.5 + float(track.line_offset[station]) / (track.half_width*2), 0.0, 1.0)
@@ -208,6 +208,7 @@ static func _pavement(track, quality: String) -> ShaderMaterial:
 	asphalt.set_shader_parameter("lap_length", track.length)
 	asphalt.set_shader_parameter("half_width", track.half_width)
 	asphalt.set_shader_parameter("use_bump", quality in ["high", "cinematic"])
+	asphalt.set_shader_parameter("dry_park_finish", dry_park_finish)
 	return asphalt
 
 

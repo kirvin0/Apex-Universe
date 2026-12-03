@@ -319,7 +319,7 @@ func _build_world(track_data: Dictionary) -> void:
 			road_source = road_mesh.mesh.surface_get_material(0)
 			road_finish = road_mesh.get_surface_override_material(0) as ShaderMaterial
 			if not road_finish:
-				road_finish = ParkArt._pavement(sim.track, str(app.settings.quality))
+				road_finish = ParkArt._pavement(sim.track, str(app.settings.quality), is_apex_park)
 			road_finish.set_shader_parameter("surface_tint", Color("f0eee9") if track_data.id == "sierra-alta" else Color.WHITE)
 		tyre_marks = ParkTyreMarks.new(sim.track)
 		add_child(tyre_marks)

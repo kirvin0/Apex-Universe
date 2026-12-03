@@ -8,6 +8,7 @@ uniform float lap_length = 2658.0;
 uniform float half_width = 7.4;
 uniform vec4 surface_tint : source_color = vec4(1.0);
 uniform bool use_bump = true;
+uniform bool dry_park_finish = false;
 
 void fragment() {
 	float across = UV.x * 6.0 - half_width;
@@ -32,11 +33,17 @@ void fragment() {
 	float segment = fract(station * .014 + step(0.0, across) * .39);
 	float patch = smoothstep(.52, .57, segment) * (1.0 - smoothstep(.78, .82, segment));
 	float tone = .089 * clamp(1.0 + weather + margin - rubber - outer_patch * patch * .12, .40, 1.60);
-	ALBEDO = vec3(tone * 1.01, tone * 1.02, tone * 1.07) * surface_tint.rgb;
+	vec3 mineral_tint = dry_park_finish ? vec3(1.035, 1.025, 1.01) : vec3(1.01, 1.02, 1.07);
+	ALBEDO = tone * mineral_tint * surface_tint.rgb;
 	// Rubber and sealed repairs catch the sun at a low viewing angle.
 	float polished = max(lane * mix(.58, 1.0, datum.g), outer_patch * patch * .88);
 	ROUGHNESS = clamp(.88 - .40 * polished + weather * .13, .46, .96);
 	SPECULAR = mix(.30, .54, polished);
+	if (dry_park_finish) {
+		// Retain the dark, rubbered-in line without a wet-look highlight.
+		ROUGHNESS = clamp(.93 - .19 * polished + weather * .11, .71, .98);
+		SPECULAR = mix(.16, .24, polished);
+	}
 	if (use_bump) {
 		NORMAL_MAP = texture(normal_map, aggregate_uv).rgb;
 		NORMAL_MAP_DEPTH = .31;

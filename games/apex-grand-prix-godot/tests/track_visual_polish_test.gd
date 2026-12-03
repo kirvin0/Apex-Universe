@@ -78,6 +78,9 @@ func run() -> void:
 	if venue == null or venue.get_node_or_null("WoodlandBridge") == null or result.venue.get("near_trees", 0) < 1000 or result.venue.get("landmarks", 0) < 18 or venue.find_children("Birch*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The circuit needs its varied woodland and distinct visitor areas around the full lap")
 		failures += 1
+	if not _check_woodland_fascia(venue):
+		push_error("A single readable, non-colliding fascia batch must face traffic on both sides of the bridge")
+		failures += 1
 	var equipment: Dictionary = result.venue.get("equipment", {})
 	if equipment.get("turns") != 8 or equipment.get("distance_boards") != 32 or equipment.get("floodlights") != 9 or not Polish.replaces_instance("Mesh_055"):
 		push_error("Roadside equipment must provide a complete replacement for the legacy distance boards and masts")
@@ -161,8 +164,8 @@ func run() -> void:
 		var alternate := park_scene.instantiate() as Node3D
 		root.add_child(alternate)
 		var layers := Polish.apply(alternate, "apex-park", quality, track)
-		if layers.venue.get("stand_bays", 0) != 20 or not _check_perimeter(alternate.get_node_or_null("APEXParkPerimeterKerbs"), track):
-			push_error("APEX Park lost the new stands or complete kerbs at quality " + quality)
+		if layers.venue.get("stand_bays", 0) != 20 or not _check_perimeter(alternate.get_node_or_null("APEXParkPerimeterKerbs"), track) or not _check_woodland_fascia(alternate.get_node_or_null("APEXParkVenue")):
+			push_error("APEX Park lost the stands, kerbs or bridge fascia at quality " + quality)
 			failures += 1
 		alternate.free()
 	var retained := Assets.attach_track_instances(park, "apex-park", null, instance_data, Polish.replaces_instance)
@@ -188,10 +191,30 @@ func run() -> void:
 	if not safe:
 		push_error("Added verge tufts must stay clear of all kerbs")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "29 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "30 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)
+
+
+func _check_woodland_fascia(venue: Node) -> bool:
+	var panel := venue.get_node_or_null("WoodlandBridge/WoodlandCrossingFascia") as MeshInstance3D if venue else null
+	if panel == null or panel.mesh.get_surface_count() != 1 or panel.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		return false
+	var material := panel.mesh.surface_get_material(0) as StandardMaterial3D
+	if material == null or material.albedo_texture != ParkVenue.BRIDGE_SIGN or material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+		return false
+	var sides := { -1: 0, 1: 0 }
+	var arrays := panel.mesh.surface_get_arrays(0)
+	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	for i in positions.size():
+		var vertex := positions[i]
+		var side := signi(roundi(vertex.z))
+		if not sides.has(side) or normals[i].z * side < .99 or vertex.y < 7.5:
+			return false
+		sides[side] += 1
+	return sides[-1] >= 4 and sides[1] >= 4
 
 
 func _paint(mesh: MeshInstance3D) -> Texture2D:

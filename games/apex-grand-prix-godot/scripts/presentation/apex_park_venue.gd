@@ -3,6 +3,7 @@ extends RefCounted
 ## and stands are grounded on the rendered landscape.
 
 const MODULES := "res://assets/tracks/apex-park-venue.glb"
+const BRIDGE_SIGN = preload("res://assets/tracks/apex-park-woodland-sign.svg")
 const BANK_OFFSETS := [12.7, 19.0, 30.0, 46.0, 68.0, 100.0]
 const BANK_DROP := [0.002, 0.035, 0.11, 0.30, 0.63, 1.0]
 const CELL_METRES := 180.0
@@ -446,7 +447,9 @@ static func _dress_verge_accents(track, batches: Dictionary, quality: String) ->
 
 
 static func _dress_landmarks(venue: Node3D, track, batches: Dictionary, meshes: Dictionary, terrain) -> int:
-	_add_mesh(venue, "WoodlandBridge", meshes.WoodlandBridge, _roadside(track, BRIDGE_STATION, 0.0))
+	var bridge_pose := _roadside(track, BRIDGE_STATION, 0.0)
+	var bridge := _add_mesh(venue, "WoodlandBridge", meshes.WoodlandBridge, bridge_pose)
+	_install_bridge_identity(bridge)
 	var count := 1
 	for entry in LANDMARKS:
 		var pose := _roadside(track, entry[0], entry[1], true)
@@ -465,6 +468,25 @@ static func _dress_landmarks(venue: Node3D, track, batches: Dictionary, meshes: 
 		_queue(batches, entry[2], pose)
 		count += 1
 	return count
+
+
+static func _install_bridge_identity(bridge: Node3D) -> void:
+	# Two faces on the existing fascia, not a second gantry. The printed
+	# panel stays readable against the shaded steel without adding a light.
+	var finish := StandardMaterial3D.new()
+	finish.albedo_texture = BRIDGE_SIGN
+	finish.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var panel := QuadMesh.new()
+	panel.size = Vector2(18.6, 1.18)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side: float in [-1.0, 1.0]:
+		var facing := Basis(Vector3.UP, PI) if side < 0.0 else Basis.IDENTITY
+		surface.append_from(panel, 0, Transform3D(facing, Vector3(0, 8.28, side * 2.175)))
+	surface.set_material(finish)
+	var fascia := _add_mesh(bridge, "WoodlandCrossingFascia", surface.commit(), Transform3D.IDENTITY)
+	fascia.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func _scatter_landscape(track, batches: Dictionary, rng: RandomNumberGenerator, terrain, quality: String) -> int:
