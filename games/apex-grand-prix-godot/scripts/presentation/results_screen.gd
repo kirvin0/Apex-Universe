@@ -4,6 +4,7 @@ const Chart = preload("res://scripts/presentation/line_chart.gd")
 const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
 const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd")
 const TrackMap = preload("res://scripts/presentation/track_map.gd")
+const CareerScreen = preload("res://scripts/presentation/career_screen.gd")
 const ACCENT := RaceInstruments.ACCENT
 const SURFACE := Color("19232dda")
 const COLUMN_WIDTHS := [78,469,212,201]
@@ -64,14 +65,24 @@ static func build(view,rows: Array) -> void:
 		_result_row(table,["%02d" % row.position,row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),final_column],row.get("is_player",false))
 	var panel := PanelContainer.new()
 	UI.place(UI.label("Наблюдение" if spectator else "Прогресс пилота",32),view.overlay,Rect2(1174,287,674,50))
-	UI.place(panel,view.overlay,Rect2(1174,345,674,0))
+	var career_result: bool = not view.event.is_empty() and not spectator
+	UI.place(panel,view.overlay,Rect2(1174,345,674,542 if career_result else 0))
+	panel.name = "FinishProgress"
 	var card := UI.box(SURFACE,UI.LINE,10)
 	card.content_margin_left = 30
 	card.content_margin_right = 30
 	card.content_margin_top = 22
 	card.content_margin_bottom = 22
 	panel.add_theme_stylebox_override("panel",card)
-	var column := UI.column(panel,19)
+	var content: Control = panel
+	if career_result:
+		var progress_scroll := ScrollContainer.new()
+		progress_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		progress_scroll.follow_focus = true
+		panel.add_child(progress_scroll)
+		content = progress_scroll
+	var column := UI.column(content,10 if career_result else 19)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if spectator:
 		column.add_child(UI.label("Итоги гонки доступны всем участникам комнаты.",22,UI.MUTED))
 		_actions(view)
@@ -89,10 +100,14 @@ static func build(view,rows: Array) -> void:
 	bar.show_percentage = false
 	bar.add_theme_stylebox_override("fill",UI.rail(ACCENT))
 	column.add_child(bar)
+	if career_result and receipt.get("ok",false) and int(reward.get("bonusCredits",0)) > 0:
+		var split := UI.label("За финиш %s  ·  Бонусы +%s" % [UI.money(reward.raceCredits),UI.money(reward.bonusCredits)],17,UI.MUTED)
+		split.name = "FinishCreditBreakdown"
+		column.add_child(split)
 	var feedback: Dictionary = reward.get("leagueFeedback",{})
 	var rating := int(feedback.get("ratingAdded",0))
-	var counts := bool(feedback.get("countsForPromotion",true))
-	if not view.event.is_empty() and receipt.get("ok",false):
+	var counts := bool(feedback.get("eligible",false)) and bool(feedback.get("countsForPromotion",false))
+	if career_result and receipt.get("ok",false):
 		column.add_child(UI.label("Рейтинг лиги +%d" % rating if counts else "Заезд вне рейтинга",22,ACCENT if rating>0 else UI.MUTED))
 		var raw_award: Variant = reward.get("leagueAward")
 		var award: Dictionary = raw_award if raw_award is Dictionary else {}
@@ -102,8 +117,7 @@ static func build(view,rows: Array) -> void:
 		var promotion = reward.get("leaguePromotion")
 		var reason := str(feedback.get("reason",""))
 		if promotion is Dictionary:
-			var season = preload("res://scripts/presentation/career_screen.gd")
-			message = "%s открыта. Твой приз ждёт в карьере." % season.LEAGUE_NAMES[promotion.to]
+			message = "Открыта новая лига: %s." % CareerScreen.LEAGUE_NAMES[promotion.to]
 		elif not season_prize.is_empty():
 			message = "Цели элитного сезона выполнены."
 		elif LEAGUE_RESULT_TEXT.has(reason):
@@ -112,14 +126,10 @@ static func build(view,rows: Array) -> void:
 			message = "Цель заезда не выполнена: в заносе %.1f с из %d с." % [result.driftSeconds,view.event.get("driftTargetSeconds",0)]
 		elif not counts:
 			message = "Кредиты и опыт засчитаны. Этот заезд не влияет на повышение."
-		else:
-			var progress: Dictionary = app.career.promotion_progress()
-			for goal: Dictionary in progress.get("objectives",[]):
-				if not goal.complete:
-					message = "Следующая цель: %s (%d / %d)." % [goal.label,int(goal.current),int(goal.target)]
-					break
-			if reason == "best-not-improved":
-				message = "Рейтинг не изменился: лучший результат не побит. "+message
+		elif reason == "best-not-improved":
+			message = "Рейтинг не изменился: лучший результат не побит."
+		elif feedback.leagueId != receipt.after.leagueId:
+			message = "Заезд засчитан в сезон предыдущей лиги."
 		if message != "":
 			var explanation := UI.label(message,20,ACCENT if promotion is Dictionary else UI.MUTED)
 			explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -128,6 +138,14 @@ static func build(view,rows: Array) -> void:
 			column.add_child(UI.label("Включён бонус сезона: "+UI.money(season_prize.get("credits",0)),18,ACCENT))
 		elif podium_bonus > 0:
 			column.add_child(UI.label("Включён бонус первого подиума: "+UI.money(podium_bonus),18,ACCENT))
+		if counts:
+			_finish_objectives(column, app, str(feedback.leagueId), receipt)
+		if promotion is Dictionary:
+			var prize: Dictionary = app.career.league_prize(promotion.to)
+			if not prize.is_empty() and prize.unlocked and str(prize.claimed).is_empty():
+				var prize_button := UI.button("К призу новой лиги", _open_league_prize.bind(view,str(promotion.to)))
+				prize_button.name = "FinishLeaguePrize"
+				column.add_child(prize_button)
 	if not receipt.get("ok",false):
 		var reasons := {"already-recorded":"Награда за этот заезд уже сохранена.","save-failed":"Не удалось сохранить прогресс. Освободи место на диске и повтори сохранение.","missing-session-id":"Не удалось определить заезд.","invalid-result":"Результат заезда не прошёл проверку.","invalid-session-id":"Не удалось определить заезд.","engineering-session":"Инженерные сессии проходят без денежных наград."}
 		var failure := UI.label(reasons.get(receipt.get("reason",""),"Не удалось сохранить награду"),20,ACCENT)
@@ -152,6 +170,32 @@ static func build(view,rows: Array) -> void:
 			var tween: Tween = view.create_tween()
 			tween.tween_method(update_reward,0.0,1.0,1.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_actions(view)
+
+static func _finish_objectives(column: VBoxContainer, app, league_id: String, receipt: Dictionary) -> void:
+	var progress: Dictionary = app.career.promotion_progress(league_id)
+	var previous: Dictionary = receipt.before.leagues.get(league_id,{}).get("objectives",{})
+	var section := UI.column(column,3)
+	section.name = "FinishLeagueObjectives"
+	section.add_child(UI.label("ЦЕЛИ СЕЗОНА  /  " + str(CareerScreen.LEAGUE_NAMES[league_id]).to_upper(),17,CareerScreen.LEAGUE_ACCENTS[league_id]))
+	for goal: Dictionary in progress.objectives:
+		var line := UI.row(section,14)
+		line.name = "FinishGoal_" + str(goal.key)
+		var caption := UI.label(("✓  " if goal.complete else "·  ") + str(goal.label),18,UI.WHITE if goal.complete else UI.MUTED)
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(caption)
+		var current := int(goal.current)
+		var target := int(goal.target)
+		var delta := maxi(0, current - int(previous.get(goal.key,current)))
+		var readout := "%d / %d" % [mini(current,target),target]
+		# Older saves can have preserved completions from a previous ruleset.
+		if goal.complete and current < target: readout = "Готово"
+		if delta > 0: readout += "   +%d" % delta
+		line.add_child(UI.label(readout,18,ACCENT if delta > 0 else UI.MUTED))
+
+static func _open_league_prize(view, league_id: String) -> void:
+	view.app.career_tab = "leagues"
+	view.app.career_detail_league = league_id
+	view.leave("career")
 
 static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:
 	var band := PanelContainer.new()

@@ -40,7 +40,8 @@ func run() -> void:
 	await process_frame
 	var progress: Dictionary = app.career.promotion_progress()
 	var stored: Dictionary = app.profile.data.leagueProgress
-	var ok: bool = sim.player.finished and sim.player.laps_done == 2 and view.results_shown and progress.points > 0 and stored.bestPositionByEvent.has("club-sprint") and app.profile.data.credits > balance
+	var finish_card := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
+	var ok: bool = finish_card != null and finish_card.get_child_count() == 5 and sim.player.finished and sim.player.laps_done == 2 and view.results_shown and progress.points > 0 and stored.bestPositionByEvent.has("club-sprint") and app.profile.data.credits > balance
 	if not ok:
 		push_error("A completed two-lap league race must reach results and save career rating and credits")
 	print("LEAGUE RACE FLOW: ",ok," ticks=",ticks," position=",sim.player.position," rating=",progress.points," credits=",app.profile.data.credits-balance)

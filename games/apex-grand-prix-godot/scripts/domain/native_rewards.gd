@@ -40,7 +40,10 @@ func capture_progress() -> Dictionary:
 	var leagues = {}
 	for league in career.catalog.career.LEAGUES:
 		var progress: Dictionary = career.promotion_progress(league.id)
-		leagues[league.id] = {"id":league.id,"name":league.name,"points":progress.points,"goal":progress.league.promotionPoints,"podiums":progress.podiums,"podiumGoal":progress.league.promotionPodiums,"trialWon":progress.trialWon,"seasonComplete":progress.seasonComplete}
+		var objectives := {}
+		for goal: Dictionary in progress.objectives:
+			objectives[goal.key] = goal.current
+		leagues[league.id] = {"objectives":objectives,"id":league.id,"name":league.name,"points":progress.points,"goal":progress.league.promotionPoints,"podiums":progress.podiums,"podiumGoal":progress.league.promotionPodiums,"trialWon":progress.trialWon,"seasonComplete":progress.seasonComplete}
 	return {"xp":int(profile.xp),"credits":int(profile.credits),"leagueId":profile.leagueProgress.unlockedLeague,"leagues":leagues}
 
 static func _outcome(okay: bool, reward: Dictionary, before: Dictionary, after: Dictionary, reason: String) -> Dictionary:

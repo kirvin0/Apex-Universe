@@ -53,6 +53,14 @@ func run() -> void:
 		view.sim.player.position = 1
 		view._finished(view.sim.results())
 		check(app.weekend.state.lock.is_empty() and app.weekend.state.grid.is_empty(),"Ordinary finish must release parc ferme and old qualifying grid")
+		var objective_card := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
+		check(objective_card != null and objective_card.get_child_count() == 5,"Rookie finish shows all four season targets together")
+		if objective_card:
+			var rating := objective_card.find_child("FinishGoal_rating",true,false) as HBoxContainer
+			var trial_goal := objective_card.find_child("FinishGoal_trial",true,false) as HBoxContainer
+			check(rating != null and rating.get_child(1).text.contains("+"),"The results show the actual positive rating delta")
+			check(trial_goal != null and trial_goal.get_child(0).text.begins_with("✓"),"The win is marked on the control-race target")
+		check(view.overlay.find_child("FinishCreditBreakdown",true,false) != null,"The payout separates finish credits and bonuses")
 		var continue_button = view.overlay.find_children("*","Button",true,false).filter(func(b):return b.text == "Продолжить карьеру")
 		check(continue_button.size()==1,"Career results offer a route to the updated season")
 		if continue_button.size()==1: continue_button[0].pressed.emit()
@@ -78,9 +86,33 @@ func run() -> void:
 		app.career.record_race({"eventId":"drag-open-night","trackId":"drag-strip","mode":"drag","carId":"aurora","position":1,"opponents":1,"dragTimeMs":15000})
 		app.career.record_race({"eventId":"drift-invitational","mode":"drift","carId":"aurora","trackId":"sierra-alta","position":1,"opponents":3,"laps":2,"driftSeconds":20,"offTrackSeconds":0,"collisions":0,"resets":0})
 		check(app.profile.data.leagueProgress.unlockedLeague == "rookie","Winning drag or drift does not count towards circuit league promotion")
-		var second = app.career.record_race({"eventId":"rookie-harbor","mode":"race","carId":"aurora","trackId":"port-aurora","position":2,"opponents":3,"laps":2,"offTrackSeconds":0,"collisions":0,"resets":0})
-		check(second.get("leaguePromotion") is Dictionary and app.career.featured_prize().unlocked,"Meeting the circuit season objectives unlocks the first car prize")
-		career_screen._tab(app,"leagues")
+		app.active_event = app.career.event("rookie-harbor")
+		app._start_race()
+		while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
+		view = app.race_view
+		check(is_instance_valid(view) and view.event.id == "rookie-harbor","The follow-up Rookie event starts from career")
+		if not is_instance_valid(view):
+			app.queue_free()
+			await create_timer(0.25).timeout
+			quit(1)
+			return
+		view.set_process(false)
+		view.sim.begin_racing()
+		view.sim.player.finished = true
+		view.sim.player.position = 2
+		view._finished(view.sim.results())
+		await process_frame
+		check(app.career.featured_prize().unlocked,"Meeting the circuit season objectives unlocks the first car prize")
+		var prize_link := view.overlay.find_child("FinishLeaguePrize",true,false) as Button
+		var finished_objectives := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
+		check(finished_objectives != null and finished_objectives.get_child(0).text.contains("ШКОЛА ПИЛОТОВ"),"Promotion still shows the league just completed, not the next one")
+		var finish_panel := view.overlay.find_child("FinishProgress",true,false) as PanelContainer
+		check(finish_panel != null and finish_panel.position.y + finish_panel.size.y < 905,"The results panel stays above the bottom navigation")
+		check(prize_link != null and app.career.league_prize("bronze").claimed == "","Promotion offers a direct route without claiming a prize automatically")
+		if prize_link: prize_link.pressed.emit()
+		await process_frame
+		check(app.screen == "career" and app.career_tab == "leagues" and app.career_detail_league == "bronze","The finish button takes the driver to the new league's prize")
+		if not prize_link: career_screen._tab(app,"leagues")
 		var claim = app.body.find_children("*","Button",true,false).filter(func(b):return b.text=="Забрать Veloce GT")
 		check(claim.size()==1,"Earned car has a claim button")
 		var credits: int = app.profile.data.credits
