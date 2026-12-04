@@ -44,6 +44,7 @@ func _initialize() -> void:
 	root.size = Vector2i(32,32)
 	if DisplayServer.get_name() != "headless":
 		root.position = DisplayServer.screen_get_position(0)+Vector2i(DisplayServer.screen_get_size(0).x-48,48)
+	if OS.get_environment("APEX_REVIEW_HIDDEN")== "1": root.hide()
 	call_deferred("run")
 
 func run() -> void:
@@ -76,6 +77,10 @@ func run() -> void:
 	if OS.get_environment("APEX_REVIEW_WHOLE_LAP") == "1":
 		review_stations = [90,134,272,374,480,630,700,795,955,1065,1200,1350,1460,1530,1700,1830,1910,1990,2160,2280,2400,2490,2580]
 		hero_stations = [90,630,1065,1460,1910,2400]
+	var alpine := OS.get_environment("APEX_REVIEW_SIERRA") == "1"
+	if alpine and not bench:
+		review_stations = [38,116,192,290,380,500,630,686,800,920,1030,1160,1270,1410,1500,1650,1750,1830,1980,2110,2240,2400,2520,2670,2820,2890]
+		hero_stations = [116,500,686,1270,1500,1830,2240,2670]
 	if counts_only: hero_stations = []
 	if bench:
 		# The benchmark launcher checks that the player's actual game is not
@@ -94,7 +99,7 @@ func run() -> void:
 	app.catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var spec: Dictionary = app.car("aurora")
 	var track_id := OS.get_environment("APEX_BENCH_TRACK") if bench else ""
-	if track_id.is_empty(): track_id = "apex-park"
+	if track_id.is_empty(): track_id = "sierra-alta" if alpine else "apex-park"
 	var matches: Array = app.catalog.tracks.filter(func(t): return t.id == track_id)
 	if matches.is_empty():
 		push_error("Unknown benchmark track: " + track_id)
@@ -129,7 +134,7 @@ func run() -> void:
 		await stills(driver)
 		report.shots = capture_records
 		report.lap_verified = view.sim.player.laps_done > 0
-		var expected := review_stations.size() if counts_only else review_stations.size()+hero_stations.size()*4+1
+		var expected := review_stations.size() if counts_only else review_stations.size()+hero_stations.size()*4+1+int(alpine)
 		failed = failed or capture_records.size() != expected or not report.lap_verified
 	report["failed"] = failed
 	var file := FileAccess.open(output.path_join("benchmark.json" if bench else "shots.json"),FileAccess.WRITE)
@@ -199,6 +204,12 @@ func stills(driver) -> void:
 	view.camera.fov = 70.0
 	await draw_frame()
 	save_shot("arena-overhead",0,"overhead")
+	if OS.get_environment("APEX_REVIEW_SIERRA")== "1":
+		view.camera.global_position = Vector3(-23,825,-7)
+		view.camera.look_at(Vector3(-23,20,-7),Vector3.FORWARD)
+		view.camera.fov = 61.0
+		await draw_frame()
+		save_shot("sierra-whole-overhead",0,"overhead-full")
 
 func save_shot(stem: String, station: int, camera_kind: String) -> void:
 	var img := viewport.get_texture().get_image()

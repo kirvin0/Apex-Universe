@@ -1,6 +1,7 @@
 extends RefCounted
 ## Alpine scenery is presentation only. All placements follow the existing road.
 
+const ALPINE = preload("res://scripts/presentation/sierra_alta_alpine_remaster.gd")
 const CELL := 220.0
 const VERGE = preload("res://scripts/presentation/sierra_alta_verge.gdshader")
 const VERGE_GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
@@ -26,9 +27,17 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			var original := tile.mesh.surface_get_material(0) as StandardMaterial3D
 			if original:
 				var meadow := original.duplicate() as StandardMaterial3D
-				meadow.albedo_color = Color("829d81")
+				meadow.albedo_color = Color("657966")
 				tile.set_surface_override_material(0, meadow)
 	_add_grass_verges(venue, track, detailed)
+	ALPINE.trackside_finishes(circuit,detailed)
+	var alpine := ALPINE.attach(venue,track,quality)
+	if alpine.get("massifs",0)>=6:
+		for old_id: String in ["Mesh_031","Mesh_032"]:
+			var old_outer := circuit.find_child(old_id,true,false) as GeometryInstance3D
+			if old_outer: old_outer.hide()
+	var redesigned: bool = alpine.get("forest",{}).get("trees",0)>0
+	_tone_legacy_cliffs(circuit,detailed)
 	var finish := StandardMaterial3D.new()
 	finish.vertex_color_use_as_albedo = true
 	finish.vertex_color_is_srgb = true
@@ -79,16 +88,17 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 					if side == signf(point.y) and band < 2 and station > point.x-43.0 and station < point.x+10.0:
 						shelter_window = true
 						break
-				if not lodge_window and not exposed_gap and not shelter_window:
+				if not redesigned and not lodge_window and not exposed_gap and not shelter_window:
 					_queue(batches, "Pine%d" % species, pose)
 				if band == 0 and rng.randf() < 0.68:
 					var stone := _roadside(track, station + 3.0, side * (distance + rng.randf_range(2.0, 10.0)))
 					stone.origin.y -= distance * 0.055 + 0.5
 					stone.basis = stone.basis.scaled(Vector3(rng.randf_range(2.3, 5.4), rng.randf_range(1.5, 4.2), rng.randf_range(1.6, 3.6)))
-					_queue(batches, "Rock", stone)
+					if not redesigned: _queue(batches, "Rock", stone)
 				if band == 0 and rng.randf() < 0.76:
-					var bush := _roadside(track, station + 4.0, side * (13.0 + rng.randf_range(0.0, 4.0)))
-					bush.origin.y -= 0.1
+					var bush_offset: float = side * (13.0 + rng.randf_range(0.0, 4.0))
+					var bush := _roadside(track, station + 4.0, bush_offset)
+					bush.origin.y = ALPINE.grade(track,station+4.0,bush_offset)-.13
 					bush.basis = bush.basis.scaled(Vector3.ONE * rng.randf_range(0.65, 1.35))
 					_queue(batches, "Shrub", bush)
 		for side in [-1.0, 1.0]:
@@ -127,6 +137,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var anchor := _roadside(track, s, LODGE_OFFSET)
 		if not track.clear_of_samples(anchor.origin.x, anchor.origin.z, 29.0):
 			continue
+		anchor.origin.y = ALPINE.grade(track,s,LODGE_OFFSET)
 		var approach: Dictionary = track.at(s - 20.0)
 		var facing := Vector3(approach.x - anchor.origin.x, 0, approach.z - anchor.origin.z)
 		anchor.basis = Basis.looking_at(facing, Vector3.UP, true)
@@ -137,6 +148,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var entry: Vector2 = LOOKOUTS[i]
 		var pose := _roadside(track, entry.x, entry.y)
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, track.apron+7.0):
+			pose.origin.y = ALPINE.grade(track,entry.x,entry.y)
 			_add_lookout(venue, pose, i, detailed)
 			lookouts += 1
 	for s in [384.0, 660.0, 1035.0, 1320.0, 1690.0, 2050.0, 2410.0, 2690.0]:
@@ -144,11 +156,11 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var boards := BrakingBoards.attach(venue, track, HEAVY_APPROACHES, [200,150,100,50], {
 		"plate": Color("142c36"), "ink": Color("f5f8ee"), "stripe": Color("e6ad43"), "post": Color("434f51"),
 	})
-	return {"instances": count, "batches": batches.size(), "landmarks": 8 + lookouts + refuges, "refuges": refuges, "braking_boards": boards, "dressed_ridges": dressed_ridges, "lookouts": lookouts, "scree_shoulders": scree_shoulders}
+	return {"instances": count, "batches": batches.size(), "landmarks": 8 + lookouts + refuges, "refuges": refuges, "braking_boards": boards, "dressed_ridges": dressed_ridges, "lookouts": lookouts, "scree_shoulders": scree_shoulders,"alpine":alpine}
 
 static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
 	var count := 0
-	for entry in [["Mesh_031", 127.0], ["Mesh_032", 177.0]]:
+	for entry in [["Mesh_031", 165.0], ["Mesh_032", 196.0]]:
 		var mountain := circuit.find_child(entry[0], true, false) as MeshInstance3D
 		if mountain == null or mountain.mesh == null:
 			continue
@@ -156,6 +168,9 @@ static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
 		material.shader = RIDGELINE
 		material.set_shader_parameter("snowline", entry[1])
 		material.set_shader_parameter("close_strata", detailed and entry[0] == "Mesh_031")
+		material.set_shader_parameter("shale",Color("4b5862"))
+		material.set_shader_parameter("limestone",Color("717d80"))
+		material.set_shader_parameter("alpine_snow",Color("a9bcc7"))
 		mountain.set_surface_override_material(0, material)
 		count += 1
 	return count
@@ -181,7 +196,7 @@ static func _dress_scree_shoulders(circuit: Node3D, detailed: bool) -> int:
 
 
 static func replaces_instance(source: String) -> bool:
-	if source in LEGACY_BRAKING_BOARDS:
+	if source in LEGACY_BRAKING_BOARDS or source.begins_with("verge-grass-detail") or source.begins_with("sierra-alta-rock-spires") or source=="sierra-roadside-cliffs":
 		return true
 	if source.begins_with("Mesh_") and source.trim_prefix("Mesh_").is_valid_int():
 		var index := source.trim_prefix("Mesh_").to_int()
@@ -210,7 +225,8 @@ static func _add_grass_verges(parent: Node3D, track, detailed: bool) -> void:
 			var near_b := Vector3(finish.x + finish.rx * side * 7.8, finish.y + 0.035, finish.z + finish.rz * side * 7.8)
 			var far_b := Vector3(finish.x + finish.rx * side * 12.3, finish.y + 0.035, finish.z + finish.rz * side * 12.3)
 			for vertex: Vector3 in [near_a, near_b, far_a, far_a, near_b, far_b]:
-				tool.set_uv(Vector2(0,0) if vertex == near_a or vertex == near_b else Vector2(1,0))
+				var station_ratio: float = float(index if vertex == near_a or vertex == far_a else next_index)/track.n
+				tool.set_uv(Vector2(0 if vertex == near_a or vertex == near_b else 1,station_ratio))
 				tool.set_normal(Vector3.UP)
 				tool.add_vertex(vertex)
 	var material := ShaderMaterial.new()
@@ -468,3 +484,19 @@ static func _add_warning(parent: Node3D, pose: Transform3D) -> void:
 	_block(parent, "PassMarkerPost", pose * Transform3D(Basis.IDENTITY, Vector3(0, 1.9, 0)), Vector3(0.2, 3.8, 0.2), Color("7d8480"))
 	_block(parent, "PassMarkerBoard", pose * Transform3D(Basis.IDENTITY, Vector3(0, 3.55, 0)), Vector3(3.1, 1.25, 0.16), Color("273337"))
 	_block(parent, "PassMarkerAccent", pose * Transform3D(Basis.IDENTITY, Vector3(0, 3.9, 0.11)), Vector3(2.65, 0.18, 0.04), Color("f0b844"))
+
+static func _tone_legacy_cliffs(circuit: Node3D, detailed: bool) -> void:
+	var stone := ShaderMaterial.new()
+	stone.shader=RIDGELINE
+	stone.set_shader_parameter("shale",Color("556162"))
+	stone.set_shader_parameter("limestone",Color("898c82"))
+	stone.set_shader_parameter("alpine_snow",Color("c4d2d7"))
+	stone.set_shader_parameter("close_strata",detailed)
+	stone.set_shader_parameter("snowline",129.0)
+	var rock_cut := circuit.find_child("Mesh_028",true,false) as GeometryInstance3D
+	if rock_cut: rock_cut.material_override=stone
+	var batches := circuit.get_node_or_null("NativeTrackInstances")
+	if batches:
+		for node: Node in batches.get_children():
+			if node is MultiMeshInstance3D and str(node.get_meta("source_name","")).begins_with("sierra-roadside-cliffs"):
+				node.material_override=stone

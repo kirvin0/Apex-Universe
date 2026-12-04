@@ -261,7 +261,7 @@ func _build_world(track_data: Dictionary) -> void:
 		sector_atlas = load(sectors_path)
 	reflection_origin = sim.track.drag_start_s if track_data.get("mode") == "drag" else 0.0
 	var sky_path := "res://assets/reflections/%s-sky.jpg" % track_data.id
-	if not is_port_aurora and not is_drag_strip and ResourceLoader.exists(sky_path):
+	if not is_port_aurora and not is_drag_strip and track_data.id!="sierra-alta" and ResourceLoader.exists(sky_path):
 		atmosphere.set_shader_parameter("visible_sky", load(sky_path))
 		atmosphere.set_shader_parameter("use_baked", true)
 	if is_apex_park:
@@ -272,8 +272,13 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("cloud_shadow", Color("879fbf"))
 		atmosphere.set_shader_parameter("cloud_cover", .92)
 	elif track_data.id == "sierra-alta":
-		atmosphere.set_shader_parameter("zenith", Color("437cb6"))
-		atmosphere.set_shader_parameter("cloud_cover", .62)
+		atmosphere.set_shader_parameter("use_baked",false)
+		atmosphere.set_shader_parameter("zenith",Color("315f9b"))
+		atmosphere.set_shader_parameter("horizon",Color("bed6e8"))
+		atmosphere.set_shader_parameter("lower",Color("9fb5bd"))
+		atmosphere.set_shader_parameter("cloud_light",Color("fbf6eb"))
+		atmosphere.set_shader_parameter("cloud_shadow",Color("91a6be"))
+		atmosphere.set_shader_parameter("cloud_cover",.80)
 	elif is_port_aurora:
 		# The original baked blue sky masked all Port Aurora palette inputs.
 		# Use the live sky aligned with the actual light; keep the local cubemap
@@ -302,12 +307,19 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_sky_contribution = 0.0
 		config.ambient_light_energy = .445
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	if track_data.id == "sierra-alta":
+		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		config.ambient_light_color = Color("bdcce1")
+		config.ambient_light_energy = .41
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	config.tonemap_exposure = .93
 	config.fog_enabled = true
 	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a5bfd8")
 	config.fog_density = 0.00022 if not is_apex_park else 0.00021
+	if track_data.id == "sierra-alta":
+		config.fog_light_color = Color("aec9de")
+		config.fog_density = .00036
 	if is_port_aurora:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		config.ambient_light_color = Color("c2d5df")
@@ -361,7 +373,7 @@ func _build_world(track_data: Dictionary) -> void:
 			road_source = road_mesh.mesh.surface_get_material(0)
 			road_finish = road_mesh.get_surface_override_material(0) as ShaderMaterial
 			if not road_finish:
-				road_finish = ParkArt._pavement(sim.track, str(app.settings.quality), is_apex_park)
+				road_finish = SierraVenue.ALPINE.road_finish(sim.track,str(app.settings.quality),ParkArt) if track_data.id=="sierra-alta" else ParkArt._pavement(sim.track, str(app.settings.quality), is_apex_park)
 			road_finish.set_shader_parameter("surface_tint", Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE)
 			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
 		tyre_marks = ParkTyreMarks.new(sim.track)
@@ -425,7 +437,7 @@ func _apply_race_quality() -> void:
 	sun_light.directional_shadow_blend_splits = true
 	if road_finish:
 		road_finish.set_shader_parameter("use_bump", detailed)
-		road_mesh.set_surface_override_material(0, road_source if quality == "low" else road_finish)
+		road_mesh.set_surface_override_material(0, road_source if quality == "low" and sim.track.id != "sierra-alta" else road_finish)
 	for paint in car_paints:
 		paint.set_shader_parameter("detailed", detailed)
 	if grid_probe:
