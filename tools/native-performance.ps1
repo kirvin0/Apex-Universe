@@ -22,7 +22,7 @@ $scriptFile = switch ($Mode) {
     Audio { 'tests\native_audio_performance.gd' }
 }
 $render = $Mode -eq 'Render'
-$envVars = @('APPDATA','APEX_ISOLATED_ROOT','APEX_RENDER_OUTPUT','APEX_REVIEW_QUALITY','APEX_REVIEW_FORCE_DRAW','APEX_BENCH_TRACK','APEX_BENCH_OPPONENTS')
+$envVars = @('APPDATA','APEX_ISOLATED_ROOT','APEX_RENDER_OUTPUT','APEX_REVIEW_QUALITY','APEX_REVIEW_HIDDEN','APEX_REVIEW_FORCE_DRAW','APEX_BENCH_TRACK','APEX_BENCH_OPPONENTS')
 $prior = @{}
 foreach ($name in $envVars) { $prior[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 try {
@@ -37,6 +37,7 @@ try {
             $env:APEX_ISOLATED_ROOT=$isolated
             $env:APEX_RENDER_OUTPUT=$dir
             $env:APEX_REVIEW_QUALITY='high'
+            $env:APEX_REVIEW_HIDDEN='1'
             $env:APEX_REVIEW_FORCE_DRAW='1'
             $env:APEX_BENCH_TRACK=$track
             $env:APEX_BENCH_OPPONENTS='7'

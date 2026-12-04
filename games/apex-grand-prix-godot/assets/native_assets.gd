@@ -2,6 +2,9 @@ extends RefCounted
 ## Native glTF adapter for source visibility and spatially partitioned MultiMesh.
 ## All coordinates are metres, +Y up, +Z vehicle-forward, +X driver/left side.
 
+const STATIC_VENUE_CACHE_LIMIT := 2
+static var static_venue_cache: Array[Dictionary] = []
+
 static func apply_source_visibility(root: Node) -> void:
 	var extras = root.get_meta("extras", {})
 	if extras is Dictionary:
@@ -17,6 +20,25 @@ static func apply_source_visibility(root: Node) -> void:
 static func attach_track_instances(track_root: Node3D, track_id: String, prototype_scene: Node3D = null, instance_data: Dictionary = {}, exclude: Callable = Callable()) -> Node3D:
 	var parent := Node3D.new()
 	parent.name = "NativeTrackInstances"
+	# Stock batch resources are static. A replay can share the GPU buffers,
+	# while fresh Nodes retain independent visibility and material overrides.
+	var stock := instance_data.is_empty() and prototype_scene==null and (not exclude.is_valid() or exclude.get_object() is Script)
+	if stock:
+		for i in range(static_venue_cache.size()-1,-1,-1):
+			var entry: Dictionary = static_venue_cache[i]
+			if entry.track_id!=track_id or entry.exclude!=exclude: continue
+			for record: Dictionary in entry.props:
+				var node:=MultiMeshInstance3D.new()
+				node.name=record.name
+				node.multimesh=record.buffer
+				node.cast_shadow=record.shadow
+				node.visibility_range_end=record.distance
+				if record.has("source_name"): node.set_meta("source_name",record.source_name)
+				parent.add_child(node)
+			static_venue_cache.remove_at(i)
+			static_venue_cache.append(entry)
+			track_root.add_child(parent)
+			return parent
 	var path := "res://assets/tracks/%s-instances" % track_id
 	var data = instance_data if not instance_data.is_empty() else JSON.parse_string(FileAccess.get_file_as_string(path + ".json"))
 	if not data is Dictionary:
@@ -82,6 +104,14 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 		parent.add_child(node)
 		index += 1
 	prototypes.free()
+	if stock:
+		var props: Array[Dictionary]=[]
+		for node: MultiMeshInstance3D in parent.get_children():
+			var record := {"name":node.name,"buffer":node.multimesh,"shadow":node.cast_shadow,"distance":node.visibility_range_end}
+			if node.has_meta("source_name"): record.source_name=node.get_meta("source_name")
+			props.append(record)
+		if static_venue_cache.size()>=STATIC_VENUE_CACHE_LIMIT: static_venue_cache.pop_front()
+		static_venue_cache.append({"track_id":track_id,"exclude":exclude,"props":props})
 	track_root.add_child(parent)
 	return parent
 

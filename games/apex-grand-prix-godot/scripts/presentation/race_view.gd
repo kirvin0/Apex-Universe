@@ -108,7 +108,11 @@ var park_start_lights: MultiMesh
 var tyre_marks: ParkTyreMarks
 var pulses: Dictionary = {}
 var touch_panel: Control
-var frame_ewma := 0.0167
+var frame_budget = preload("res://scripts/presentation/race_frame_budget.gd").new()
+var performance_panel: PanelContainer
+var performance_label: Label
+var performance_frames: Array[float] = []
+var performance_update_at := 0.0
 var loading_card: ColorRect
 var loading_stage: Label
 var loading_bar: ProgressBar
@@ -136,8 +140,6 @@ func _loading_step(caption: String, percent: float) -> void:
 	loading_bar.value = percent
 	await RenderingServer.frame_post_draw
 
-var adaptive_time := 0.0
-var reduced_load := false
 
 func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary) -> void:
 	app = owner_app
@@ -435,9 +437,8 @@ func _apply_race_quality() -> void:
 	var detailed := quality in ["high", "cinematic"]
 	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
 	(race_sky.sky_material as ShaderMaterial).set_shader_parameter("draw_clouds", quality != "low")
-	sun_light.shadow_enabled = quality != "low" and not reduced_load
-	sun_light.directional_shadow_max_distance = 175.0 if quality == "cinematic" else (105.0 if detailed else 52.0)
-	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality == "cinematic" else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if not bool(app.settings.get("adaptive",true)): frame_budget.reset()
+	_apply_shadow_budget(quality)
 	sun_light.directional_shadow_split_1 = .28
 	sun_light.directional_shadow_blend_splits = true
 	if road_finish:
@@ -449,6 +450,12 @@ func _apply_race_quality() -> void:
 		grid_probe.visible = quality == "cinematic"
 	if tyre_marks:
 		tyre_marks.configure(quality)
+
+func _apply_shadow_budget(quality: String) -> void:
+	if not is_instance_valid(sun_light): return
+	sun_light.shadow_enabled=quality!="low"
+	sun_light.directional_shadow_max_distance=frame_budget.distance(quality)
+	sun_light.directional_shadow_mode=frame_budget.shadow_mode(quality)
 
 func _build_cars() -> void:
 	if is_instance_valid(cockpit_presentation):
@@ -759,12 +766,11 @@ func _process(delta: float) -> void:
 			_update_hud()
 		return
 	visual_time += minf(delta,0.1)
-	frame_ewma = lerpf(frame_ewma,minf(delta,0.1),0.02)
-	adaptive_time += delta
-	if adaptive_time>3.0:
-		reduced_load = bool(app.settings.get("adaptive",true)) and frame_ewma > (.022 if reduced_load else .030)
-		sun_light.shadow_enabled = not reduced_load and app.settings.quality != "low"
-		adaptive_time = 0.0
+	if is_instance_valid(performance_panel) and performance_panel.visible:
+		_update_performance_panel(delta)
+	var adaptive: bool = bool(app.settings.get("adaptive",true)) and str(app.settings.quality)!="low"
+	if frame_budget.tick(delta,adaptive):
+		_apply_shadow_budget(str(app.settings.quality))
 	controls = _driving_input(_primary_gamepad())
 	controls.merge(pulses,true)
 	pulses.clear()
@@ -1020,7 +1026,47 @@ func _unhandled_input(event_input: InputEvent) -> void:
 			app.notify(cockpit_presentation.status_text)
 			get_viewport().set_input_as_handled()
 
+func _toggle_performance_panel() -> void:
+	if is_instance_valid(performance_panel):
+		performance_panel.visible=not performance_panel.visible
+		performance_frames.clear()
+		performance_update_at=0.0
+		return
+	performance_panel=PanelContainer.new()
+	performance_panel.name="PerformanceMonitor"
+	performance_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	performance_panel.position=Vector2(22.0,126.0)
+	performance_panel.z_index=14
+	performance_label=Label.new()
+	performance_label.add_theme_font_size_override("font_size",14)
+	performance_label.add_theme_color_override("font_color",Color("eff5e4"))
+	performance_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	performance_label.text="FPS: …  (F9)"
+	performance_panel.add_child(performance_label)
+	add_child(performance_panel)
+
+func _update_performance_panel(delta: float) -> void:
+	if not is_finite(delta) or delta<=0.0: return
+	performance_frames.append(delta)
+	if performance_frames.size()>180: performance_frames.pop_front()
+	if visual_time<performance_update_at: return
+	performance_update_at=visual_time+.45
+	var span:float=performance_frames.reduce(func(total,v):return total+v,0.0)
+	var label: String="FPS: %.0f   |   %.1f ms" % [performance_frames.size()/maxf(span,.000001),1000.0*span/performance_frames.size()]
+	if performance_frames.size()>=60:
+		var ordered:=performance_frames.duplicate()
+		ordered.sort()
+		var count:=maxi(1,ceili(ordered.size()*.01))
+		var tail:float=ordered.slice(-count).reduce(func(total,v):return total+v,0.0)
+		label+="   |   1%% low: %.0f" % (count/maxf(tail,.000001))
+	if frame_budget.level>0: label+="   |   Тени: %d м" % frame_budget.distance(str(app.settings.quality))
+	performance_label.text=label+"   (F9)"
+
 func _unhandled_key_input(event_input: InputEvent) -> void:
+	if event_input is InputEventKey and event_input.pressed and not event_input.echo and event_input.physical_keycode==KEY_F9 and not results_shown:
+		_toggle_performance_panel()
+		get_viewport().set_input_as_handled()
+		return
 	if event_input is InputEventKey and event_input.pressed and not event_input.echo and event_input.physical_keycode==KEY_F8 and is_instance_valid(native_audio):
 		_toggle_audio_monitor()
 		get_viewport().set_input_as_handled()
@@ -1231,6 +1277,8 @@ func _confirm_leave() -> void:
 	app.dialog("Выйти из заезда?",content)
 
 func _finished(rows: Array) -> void:
+	if is_instance_valid(performance_panel): performance_panel.hide()
+	performance_frames.clear()
 	if results_shown:
 		return
 	results_shown = true

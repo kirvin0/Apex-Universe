@@ -1,0 +1,51 @@
+extends RefCounted
+## Optional shadow-distance budget. It never changes simulation, visibility of
+## race information, mirrors, AA, or the user's saved graphic preset.
+const MIN_RAISE_SECONDS := 2.25
+const MIN_RECOVER_SECONDS := 3.6
+const PRESSURE := [0.023,0.0305,0.044]
+const RECOVER := [0.0189,0.0248,0.035]
+const DISTANCE := [1.0,.73,.52,.33]
+var frame_ms := 16.666
+var level := 0
+var demand := 0
+var dwell := 0.0
+
+func reset() -> bool:
+	var changed := level != 0
+	level=0
+	demand=0
+	dwell=0.0
+	frame_ms=16.666
+	return changed
+
+func tick(delta: float, enabled: bool) -> bool:
+	if not enabled: return reset() if level != 0 or demand != 0 else false
+	if not is_finite(delta) or delta<=0.0: return false
+	var dt:=minf(delta,.10)
+	frame_ms=lerpf(frame_ms,dt*1000.0,1.0-exp(-1.6*dt))
+	var next:=level
+	if level<3 and frame_ms>float(PRESSURE[level])*1000.0:
+		next=level+1
+	elif level>0 and frame_ms<float(RECOVER[level-1])*1000.0:
+		next=level-1
+	if next==level:
+		dwell=0.0
+		demand=level
+		return false
+	if next!=demand:
+		dwell=0.0
+		demand=next
+	dwell+=dt
+	if dwell < (MIN_RAISE_SECONDS if next>level else MIN_RECOVER_SECONDS): return false
+	level=next
+	demand=level
+	dwell=0.0
+	return true
+
+func distance(quality: String) -> float:
+	var normal:=175.0 if quality=="cinematic" else (105.0 if quality=="high" else 52.0)
+	return maxf(24.0,normal * float(DISTANCE[level]))
+
+func shadow_mode(quality: String) -> int:
+	return DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality=="cinematic" and level<2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

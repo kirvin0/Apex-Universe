@@ -251,6 +251,7 @@ func _fixed_step(dt: float,controls: Dictionary) -> void:
 	if bool(pending_pulses.get("shift_up",false)): shift(true)
 	if bool(pending_pulses.get("shift_down",false)): shift(false)
 	pending_pulses.clear()
+	var driving_context: Dictionary = {}
 	for i in range(cars.size()):
 		var car=cars[i]
 		if car.ghost: continue
@@ -261,7 +262,9 @@ func _fixed_step(dt: float,controls: Dictionary) -> void:
 			elif car.remote:
 				if state=="racing": input=car.remote_input
 			elif settings.mode=="drag": input=drag_ai_input(car)
-			elif car.driver!=null: input=car.driver.update(dt,cars,{"state":state,"lights_out":lights_out,"clock":clock})
+			elif car.driver!=null:
+				if driving_context.is_empty(): driving_context={"state":state,"lights_out":lights_out,"clock":clock}
+				input=car.driver.update(dt,cars,driving_context)
 		car.step(dt,input)
 	resolve_collisions()
 	if state=="racing":
@@ -381,9 +384,10 @@ func resort_standings() -> void:
 	for i in range(ordered.size()): ordered[i].position=i+1
 
 func resolve_collisions() -> void:
-	for i in range(cars.size()):
-		for j in range(i+1,cars.size()):
-			var a=cars[i]
+	var count:=cars.size()
+	for i in range(count):
+		var a=cars[i]
+		for j in range(i+1,count):
 			var b=cars[j]
 			if a.ghost and b.ghost: continue
 			var dx: float=b.pos.x-a.pos.x

@@ -29,7 +29,7 @@ func _initialize() -> void:
 				x = .5
 				z = .5
 			checked += 1
-			if track.nearest(x,z,hint) != old_scan(track,x,z,hint):
+			if track.nearest(x,z,hint) != old_scan(track,x,z,hint) or track.project_height(x,z,hint)!=float(track.project(x,z,hint).y) or track.height_at(float(i)*track.ds+.42)!=float(track.at(float(i)*track.ds+.42).y):
 				wrong += 1
 				push_error("Search order regression: %s (%f, %f), hint %d" % [id,x,z,hint])
 	print("NATIVE PROJECTION: %d queries, %d mismatches" % [checked,wrong])

@@ -453,11 +453,11 @@ func _update_road_pose() -> void:
 		var along := wb*0.5*(1.0 if front_axle else -1.0)
 		for side in [-1.0,1.0]:
 			var sample: Vector3 = pos+forward*along+right*side*width*0.5
-			var q: Dictionary=track.project(sample.x,sample.z,surface.index)
-			if front_axle: front_height+=q.y*0.5
-			else: rear_height+=q.y*0.5
-			if side>0.0: right_height+=q.y*0.5
-			else: left_height+=q.y*0.5
+			var h: float=track.project_height(sample.x,sample.z,surface.index)
+			if front_axle: front_height+=h*0.5
+			else: rear_height+=h*0.5
+			if side>0.0: right_height+=h*0.5
+			else: left_height+=h*0.5
 	g_pitch=clampf(-(front_height-rear_height)/wb,-0.2,0.2)
 	g_roll=clampf((left_height-right_height)/width,-0.2,0.2)
 

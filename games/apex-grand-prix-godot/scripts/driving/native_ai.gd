@@ -282,9 +282,10 @@ func pass_plan(dt: float,tr: Dictionary,speed: float) -> void:
 	lane_target=0.0
 
 func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
-	var p: Dictionary=v.phys
-	var speed: float=v.speed
-	var i: int=v.surface.index
+	var own: Vehicle=v
+	var p: Dictionary=own.phys
+	var speed: float=own.speed
+	var i: int=own.surface.index
 	var max_steer := Vehicle.max_steer_angle(p,speed)
 	if race_state.state!="racing":
 		if race_state.state=="countdown":
@@ -295,7 +296,7 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		reaction_left=maxf(0.0,reaction_left-dt)
 		return {}
 	var track_yaw := atan2(-track.tx[i],track.tz[i])
-	var misalign := wrapf(track_yaw-v.yaw,-PI,PI)
+	var misalign := wrapf(track_yaw-own.yaw,-PI,PI)
 	recovery_cooldown = maxf(0.0,recovery_cooldown-dt)
 	stuck_time=stuck_time+dt if speed<2.2 and recovery_cooldown<=0.0 else 0.0
 	if (absf(misalign)>1.5 and speed<4.0 or stuck_time>lerpf(2.6,1.1,precision)) and reverse_time<=0.0 and recovery_cooldown<=0.0:
@@ -306,7 +307,7 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		reverse_time-=dt
 		return {"steer":-clampf(misalign*1.4 + pass_side,-1.0,1.0),"reverse":reverse_time>0.25,"brakeReverse":true}
 	# Bank a valid qualifying time before attacking on the following attempt.
-	if not qualifying_attack.is_empty() and v.valid_best > 0:
+	if not qualifying_attack.is_empty() and own.valid_best > 0:
 		speed_profile = qualifying_attack
 		qualifying_attack = PackedFloat64Array()
 	wander(dt)
@@ -315,7 +316,7 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	lane=lerpf(lane,lane_target,1.0-exp(-lerpf(1.4,2.8,aggression)*dt))
 	var line_sign := signf(line_offset_at(i))
 	var hunted: bool=tr.behind!=null and tr.behindGap<15.0 and tr.behind.speed>speed+2.5
-	var lapped: bool=tr.behind!=null and tr.behind.progress-v.progress>0.3*track.length
+	var lapped: bool=tr.behind!=null and tr.behind.progress-own.progress>0.3*track.length
 	if hunted and line_sign!=0.0 and (lapped or aggression<0.45):
 		lane=lerpf(lane,-line_sign*2.8,1.0-exp(-1.8*dt))
 	elif hunted and tr.alongside==null and aggression>0.55:
@@ -327,8 +328,8 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	if anticipates_turns:
 		prediction = .20
 		look = clampf(3.0+speed*lerpf(.75,.80,road_room),5.0,45.0)*lerpf(1.0,style.look,.45)*(1.0+apex_shift*.5)
-	var j: int=track.idx(v.surface.s+look+prediction*speed) if anticipates_turns else track.idx(i*track.ds+look)
-	var lead: int=track.idx(v.surface.s+clampf(2.0+speed*.16,3.0,11.0))
+	var j: int=track.idx(own.surface.s+look+prediction*speed) if anticipates_turns else track.idx(i*track.ds+look)
+	var lead: int=track.idx(own.surface.s+clampf(2.0+speed*.16,3.0,11.0))
 	var cautious := minf(speed_profile[i],speed_profile[lead])
 	var raw: float=(minf(cautious,speed_profile[track.idx(i*track.ds+maxf(15.0,speed*0.7))]) if strict_limits else lerpf(cautious,speed_profile[i],precision*.48))*pace_commitment
 	var ceiling := INF
@@ -346,22 +347,22 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		if tr.alongside!=null and tr.blockerGap<12.0 and closing>4.0: lift=maxf(lift,0.45*(1.0-aggression*0.6))
 	var noise := sin(race_state.clock*0.6+noise_phase)*noise_amp*0.35
 	var assist := clampf((1.0-p.drift)*2.2/0.5,0.0,1.0)
-	var corner_line := clampf(raw*lerpf(0.9,1.0,assist)*(1.0+error_bias)*clampf(1.0-v.off_track*6.0*0.12,0.6,1.0)*(1.0+draft*0.035),6.0,p.top*1.02)
+	var corner_line := clampf(raw*lerpf(0.9,1.0,assist)*(1.0+error_bias)*clampf(1.0-own.off_track*6.0*0.12,0.6,1.0)*(1.0+draft*0.035),6.0,p.top*1.02)
 	var plan := minf(corner_line,ceiling)
 	target_speed=plan
 	var aim_line := line_offset_at(j)+line_bias+drift+lane+noise
-	var edge: float = track.half_width - v.spec.body.W * .5 - .3
+	var edge: float = track.half_width - own.spec.body.W * .5 - .3
 	var want_offset := clampf(aim_line, -edge, edge)
-	var dx: float=track.px[j]+track.rx[j]*want_offset-v.pos.x-v.vx*prediction
-	var dz: float=track.pz[j]+track.rz[j]*want_offset-v.pos.z-v.vz*prediction
+	var dx: float=track.px[j]+track.rx[j]*want_offset-own.pos.x-own.vx*prediction
+	var dz: float=track.pz[j]+track.rz[j]*want_offset-own.pos.z-own.vz*prediction
 	var distance := maxf(0.0001,sqrt(dx*dx+dz*dz))
-	var alpha := atan2(dx*v.right.x+dz*v.right.z,maxf(0.4,dx*v.forward.x+dz*v.forward.z))
-	var beta := clampf(wrapf(v.yaw-atan2(-v.vx,v.vz),-PI,PI),-0.6,0.6) if speed>5.0 and v.forward_speed>2.0 else 0.0
-	var desired_omega := 2.0*speed*sin(alpha+beta-v.omega*prediction*1.1)/distance
+	var alpha := atan2(dx*own.right.x+dz*own.right.z,maxf(0.4,dx*own.forward.x+dz*own.forward.z))
+	var beta := clampf(wrapf(own.yaw-atan2(-own.vx,own.vz),-PI,PI),-0.6,0.6) if speed>5.0 and own.forward_speed>2.0 else 0.0
+	var desired_omega := 2.0*speed*sin(alpha+beta-own.omega*prediction*1.1)/distance
 	var steer_angle := atan(desired_omega*p.wb/maxf(2.5,speed))-beta*0.85
 	if anticipates_turns:
 		var feedforward := clampf(.013*desired_omega*speed,-.20,.20)
-		steer_angle += feedforward+.10*(desired_omega-v.omega)
+		steer_angle += feedforward+.10*(desired_omega-own.omega)
 	else:
 		steer_angle += clampf(.0055*desired_omega*speed,-.12,.12)
 	var steer_want := clampf(steer_angle/maxf(0.0001,max_steer),-1.0,1.0)
@@ -379,7 +380,7 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		brake=maxf(brake,0.25)
 	var steering_relief := .25 if anticipates_turns else lerpf(1.25,.55,nerve)
 	brake*=clampf(1.0-steering_relief*absf(steer_sm),0.25,1.0)
-	var unease := clampf((absf(v.slip)-0.12)/0.38,0.0,1.0)
+	var unease := clampf((absf(own.slip)-0.12)/0.38,0.0,1.0)
 	var save := lerpf(0.55,1.0,precision)
 	brake*=1.0-unease*save
 	throttle*=1.0-0.65*unease*save

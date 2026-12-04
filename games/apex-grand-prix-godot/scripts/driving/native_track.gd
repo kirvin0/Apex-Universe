@@ -231,8 +231,21 @@ func project(x: float,z: float,hint: int = -1) -> Dictionary:
 	return {"index":i,"s":fposmod(i*ds+along,length),"lateral":lateral,
 		"y":lerpf(py[i0],py[(i0+1)%n],fraction),"radius":radius[i],"curv":curv[i],"speedLimit":speed_limit[i]}
 
+# Wheel attitude needs only the physical height, never the temporary project dictionary.
+func project_height(x: float,z: float,hint: int = -1) -> float:
+	if n<4: return 0.0
+	var i:=nearest(x,z,hint)
+	var along: float=(x-px[i])*tx[i]+(z-pz[i])*tz[i]
+	var back := along<0.0
+	var i0 := posmod(i-1,n) if back else i
+	var fraction := clampf((along+(ds if back else 0.0))/ds,0.0,1.0)
+	return lerpf(py[i0],py[(i0+1)%n],fraction)
+
 func height_at(s: float) -> float:
-	return at(s).y
+	if n<4: return 0.0
+	var f := fposmod(s/ds,n)
+	var i := int(floor(f))%n
+	return lerpf(py[i],py[(i+1)%n],f-floor(f))
 
 static func tangent_to_yaw(tangent_x: float,tangent_z: float) -> float:
 	return atan2(-tangent_x,tangent_z)

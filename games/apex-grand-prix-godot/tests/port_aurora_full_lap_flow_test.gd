@@ -46,6 +46,17 @@ func _run() -> void:
 		view.did_position_camera=false
 		view._update_visuals(0.0)
 		check(view.camera.global_position.is_finite() and view.did_position_camera,"Actual camera poses: "+mode)
+	var toggle := InputEventKey.new()
+	toggle.physical_keycode=KEY_F9
+	toggle.pressed=true
+	view._unhandled_key_input(toggle)
+	check(view.performance_panel!=null and view.performance_panel.visible,"F9 enables the opt-in frame monitor")
+	for i in 105:
+		view.visual_time+=1.0/60.0
+		view._update_performance_panel(1.0/60.0)
+	check(view.performance_label.text.contains("FPS: 60") and view.performance_label.text.contains("1% low"),"HUD reports a representative fast and slow frame sample")
+	view._unhandled_key_input(toggle)
+	check(not view.performance_panel.visible,"F9 hides the overlay again")
 	sim.laps=1
 	sim.begin_racing()
 	var pilot=Driver.new(sim.player,sim.track,{"tier":"hard","jitter":0.0,"seed":1867})

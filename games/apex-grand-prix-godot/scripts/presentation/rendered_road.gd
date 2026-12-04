@@ -3,6 +3,8 @@ extends RefCounted
 ## Matches src/trackMesh.js: crowned asphalt, raised sinusoidal kerbs and apron.
 static var profiles:Dictionary={}
 static var profile_generation:=0
+const RIBBON_CACHE_LIMIT := 6
+static var ribbon_cache: Array[Dictionary] = []
 
 static func configure(track,source:Dictionary)->void:
 	if track==null:return
@@ -11,11 +13,29 @@ static func configure(track,source:Dictionary)->void:
 	profile.open=str(source.get("mode",track.get("mode")))=="drag"
 	profile.render_length=float(source.get("renderLength",INF))
 	if "px" in properties and "pz" in properties and "rx" in properties and "rz" in properties and "py" in properties:
-		_cache_ribbons(track,profile)
+		_load_ribbons(track,profile)
 	profile_generation+=1
 	profile.cache_key=profile_generation
 	track.set_meta("rendered_road_profile",profile)
 	track.set_meta("rendered_road_revision",profile_generation)
+
+static func _load_ribbons(track, profile: Dictionary) -> void:
+	# The contact ribbon is immutable after construction. Share it across
+	# restarts and camera modes, but compare the actual source arrays so a
+	# custom track with a reused ID can never inherit a different road.
+	var geometry: Array = [track.get("px"),track.get("py"),track.get("pz"),track.get("rx"),track.get("rz"),track.get("radius")]
+	var detail: Array = [profile.crown,profile.stride,profile.across,profile.open,profile.render_length,track.get("half_width"),track.get("apron"),track.get("kerb_width"),track.get("ds")]
+	for i in range(ribbon_cache.size()-1,-1,-1):
+		var entry: Dictionary = ribbon_cache[i]
+		if entry.geometry != geometry or entry.detail != detail: continue
+		profile.ribbons = entry.ribbons
+		# LRU order; each configure still receives a fresh profile revision.
+		ribbon_cache.remove_at(i)
+		ribbon_cache.append(entry)
+		return
+	_cache_ribbons(track,profile)
+	if ribbon_cache.size()>=RIBBON_CACHE_LIMIT: ribbon_cache.pop_front()
+	ribbon_cache.append({"geometry":geometry,"detail":detail,"ribbons":profile.ribbons})
 
 static func _cache_ribbons(track,profile:Dictionary)->void:
 	var hw:=float(track.get("half_width"))
@@ -164,7 +184,9 @@ static func height(track,x:float,z:float,hint:int,cache:Dictionary)->float:
 	return float(point.y)
 
 static func sample(track,x:float,z:float,hint:int=-1,height_cache=null)->Dictionary:
-	var point:Dictionary=track.project(x,z,hint).duplicate()
+	var point:Dictionary=track.project(x,z,hint)
+	# NativeTrack allocates an owned sample. Keep the defensive clone for test/alternate tracks.
+	if not track is NativeTrack: point=point.duplicate()
 	var profile:=_profile(track)
 	var hw:=float(track.get("half_width"))
 	var exact=_mesh_height(profile,point,x,z,hw,height_cache)
