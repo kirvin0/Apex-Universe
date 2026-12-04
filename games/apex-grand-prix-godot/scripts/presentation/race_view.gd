@@ -19,6 +19,7 @@ const HUD_TOP := 36.0
 const HUD_LEFT := 25.0
 const HUD_RIGHT := 1895.0
 const HUD_BOTTOM := 1071.0
+const GAMEPAD_STICK_DEAD_ZONE := 0.14
 var camera_motion=CameraMotion.new()
 var player_glazing: Array[ShaderMaterial]=[]
 var glazing_in_cabin := false
@@ -708,15 +709,7 @@ func _process(delta: float) -> void:
 		reduced_load = bool(app.settings.get("adaptive",true)) and frame_ewma > (.022 if reduced_load else .030)
 		sun_light.shadow_enabled = not reduced_load and app.settings.quality != "low"
 		adaptive_time = 0.0
-	# The existing native tyre model uses positive steering for driver-right.
-	var steer := float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
-	var gas := maxf(float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)),float(touch_input.get("throttle",0.0)))
-	var brake := maxf(float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)),float(touch_input.get("brake",0.0)))
-	if Input.get_connected_joypads().size()>0:
-		steer = Input.get_joy_axis(0,JOY_AXIS_LEFT_X)
-		gas = maxf(gas,maxf(0,Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT)))
-		brake = maxf(brake,maxf(0,Input.get_joy_axis(0,JOY_AXIS_TRIGGER_LEFT)))
-	controls = {"throttle":gas,"brake":brake,"steer":steer+float(touch_input.get("steer",0.0)),"handbrake":Input.is_physical_key_pressed(KEY_SPACE),"reverse":brake>0.5 and sim.player.speed_kmh<2}
+	controls = _driving_input(_primary_gamepad())
 	controls.merge(pulses,true)
 	pulses.clear()
 	if not sim.player.is_player:
@@ -749,6 +742,38 @@ func _process(delta: float) -> void:
 		_update_audio_monitor()
 	if sim.state=="finished" and not results_shown:
 		_finished(sim.results())
+
+func _primary_gamepad() -> int:
+	var pads := Input.get_connected_joypads()
+	return pads[0] if not pads.is_empty() else -1
+
+func _driving_input(gamepad: int) -> Dictionary:
+	# The existing native tyre model uses positive steering for driver-right.
+	var steer := float(Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT))-float(Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT))
+	var gas := maxf(float(Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)),float(touch_input.get("throttle",0.0)))
+	var brake := maxf(float(Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)),float(touch_input.get("brake",0.0)))
+	var handbrake := Input.is_physical_key_pressed(KEY_SPACE)
+	if gamepad >= 0:
+		var stick := Input.get_joy_axis(gamepad,JOY_AXIS_LEFT_X)
+		if is_zero_approx(steer) and absf(stick) > GAMEPAD_STICK_DEAD_ZONE:
+			steer = signf(stick)*remap(absf(stick),GAMEPAD_STICK_DEAD_ZONE,1.0,0.0,1.0)
+		gas = maxf(gas,Input.get_joy_axis(gamepad,JOY_AXIS_TRIGGER_RIGHT))
+		brake = maxf(brake,Input.get_joy_axis(gamepad,JOY_AXIS_TRIGGER_LEFT))
+		handbrake = handbrake or Input.is_joy_button_pressed(gamepad,JOY_BUTTON_X)
+	return {"throttle":gas,"brake":brake,"steer":clampf(steer+float(touch_input.get("steer",0.0)),-1.0,1.0),"handbrake":handbrake,"reverse":brake>0.5 and sim.player.speed_kmh<2}
+
+func _queue_gamepad_shift(button: InputEventJoypadButton, gamepad: int) -> bool:
+	if not button.pressed or gamepad < 0 or button.device != gamepad or sim == null or sim.player == null or not sim.player.is_player:
+		return false
+	if results_shown or is_instance_valid(loading_card) or is_instance_valid(pause_panel) or is_instance_valid(app.popup):
+		return false
+	if button.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+		pulses.shift_up = true
+	elif button.button_index == JOY_BUTTON_LEFT_SHOULDER:
+		pulses.shift_down = true
+	else:
+		return false
+	return true
 
 func _update_visuals(delta: float) -> void:
 	var cabin_view := camera_mode=="cockpit" or camera_mode=="hood"
@@ -897,6 +922,9 @@ func _input(event_input: InputEvent) -> void:
 		cockpit_looking=false
 
 func _unhandled_input(event_input: InputEvent) -> void:
+	if event_input is InputEventJoypadButton and _queue_gamepad_shift(event_input,_primary_gamepad()):
+		get_viewport().set_input_as_handled()
+		return
 	if camera_mode!="cockpit" or not is_instance_valid(cockpit_presentation) or is_instance_valid(pause_panel):return
 	if event_input is InputEventMouseButton and event_input.button_index==MOUSE_BUTTON_RIGHT:
 		cockpit_looking=event_input.pressed
