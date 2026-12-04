@@ -20,7 +20,7 @@ Three A/B runs on the same Windows PC (Core i5-10400F), 1,200 fixed ticks per ro
 | Port Aurora | 8 | 2.793 ms | 2.113 ms | 24.3% |
 | APEX Drag Strip | 2 | 0.514 ms | 0.395 ms | 23.2% |
 
-Race-state SHA-256 fingerprints were unchanged on every course. An independent scan checked 7,250 nearest-centreline queries (including wrap and ties): zero mismatches. An isolated road/gearbox audio synthesis run reduced median time from 2.032 to 1.475 ms for a two-bed block. The test output had identical PCM hashes; this is not a measurement of every audio path.
+Race-state SHA-256 fingerprints were unchanged on every course. An independent scan checked 7,250 nearest-centreline queries (including wrap and ties): zero mismatches. A paired road/gearbox audio synthesis run on both packaged builds reduced median time from 1.957 to 1.420 ms for a two-bed block. The test output had identical PCM hashes; this is not a measurement of every audio path.
 
 ## Repeat a comparison
 

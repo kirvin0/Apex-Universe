@@ -47,6 +47,8 @@ try {
             $out = Join-Path $dir 'stdout.txt'
             $err = Join-Path $dir 'stderr.txt'
             $proc = Start-Process -FilePath $engine -ArgumentList $args -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+            # Keep the Windows process handle open until the exit code is read.
+            [void]$proc.Handle
             if (-not $proc.WaitForExit(360000)) {
                 Stop-Process -Id $proc.Id
                 throw "Benchmark helper timed out for $label / $track."
