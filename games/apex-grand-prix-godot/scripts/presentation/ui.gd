@@ -197,6 +197,14 @@ static func drift_progress(seconds: float, required: float) -> String:
 	var measured := ("%.1f" % (floorf(maxf(seconds,0.0)*10.0)/10.0)).replace(".",",")
 	return "%s / %s с" % [measured,penalty_seconds(roundi(required*1000.0))]
 
+static func pilot_level_hint(progress: Dictionary, xp: float) -> String:
+	if int(progress.level) >= NativeCareer.MAX_PILOT_LEVEL:
+		return "Макс. уровень"
+	return "До ур. %d: %d XP" % [int(progress.level)+1,maxi(0,ceili(float(progress.next)-xp))]
+
+static func pilot_level_fraction(progress: Dictionary) -> float:
+	return 1.0 if int(progress.level) >= NativeCareer.MAX_PILOT_LEVEL else clampf(float(progress.progress),0.0,1.0)
+
 static func format_time(milliseconds: float) -> String:
 	if milliseconds <= 0 or not is_finite(milliseconds):
 		return "—"

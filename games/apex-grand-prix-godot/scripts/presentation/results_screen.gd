@@ -99,13 +99,23 @@ static func build(view,rows: Array) -> void:
 	reward_row.add_child(credit_label)
 	var xp_label := UI.label("+0 XP",29)
 	reward_row.add_child(xp_label)
-	var level_label := UI.label("Уровень %d" % app.career.level(app.profile.data.xp),25,UI.MUTED)
-	column.add_child(level_label)
+	var pilot_xp := float(app.profile.data.xp)
+	var pilot_progress := NativeCareer.xp_progress(pilot_xp)
+	var level_row := UI.row(column,20)
+	var level_label := UI.label("Уровень %d" % int(pilot_progress.level),25)
+	level_label.name = "FinishPilotLevel"
+	level_row.add_child(level_label)
+	var next_level_label := UI.label(UI.pilot_level_hint(pilot_progress,pilot_xp),19,UI.MUTED)
+	next_level_label.name = "FinishPilotNextLevel"
+	next_level_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	level_row.add_child(next_level_label)
 	var bar := ProgressBar.new()
+	bar.name = "FinishPilotXP"
 	bar.custom_minimum_size.y = 10
 	bar.max_value = 1
 	bar.show_percentage = false
 	bar.add_theme_stylebox_override("fill",UI.rail(ACCENT))
+	bar.value = UI.pilot_level_fraction(pilot_progress)
 	column.add_child(bar)
 	if career_result and receipt.get("ok",false) and int(reward.get("bonusCredits",0)) > 0:
 		var split := UI.label("За финиш %s  ·  Бонусы +%s" % [UI.money(reward.raceCredits),UI.money(reward.bonusCredits)],17,UI.MUTED)
@@ -170,13 +180,20 @@ static func build(view,rows: Array) -> void:
 			column.add_child(retry)
 	else:
 		var starting_xp := float(receipt.get("before",{}).get("xp",app.profile.data.xp-reward.get("xp",0)))
+		var starting_level := NativeCareer.level(starting_xp)
 		var update_reward := func(fraction: float):
 			credit_label.text = "+"+UI.money(float(reward.get("credits",0))*fraction)
 			xp_label.text = "+%d XP" % roundi(float(reward.get("xp",0))*fraction)
 			var xp := starting_xp+float(reward.get("xp",0))*fraction
-			var progress: Dictionary = app.career.xp_progress(xp)
-			level_label.text = "Уровень %d" % app.career.level(xp)
-			bar.value = float(progress.get("fraction",progress.get("progress",0.0)))
+			var progress := NativeCareer.xp_progress(xp)
+			var rank := int(progress.level)
+			if rank > starting_level:
+				level_label.text = "Уровень %d → %d" % [starting_level,rank]
+				level_label.add_theme_color_override("font_color",ACCENT)
+			else:
+				level_label.text = "Уровень %d" % rank
+			next_level_label.text = UI.pilot_level_hint(progress,xp)
+			bar.value = UI.pilot_level_fraction(progress)
 		if app.settings.reduced_motion:
 			update_reward.call(1.0)
 		else:

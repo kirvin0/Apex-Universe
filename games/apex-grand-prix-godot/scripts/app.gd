@@ -466,6 +466,7 @@ func _build_header() -> void:
 			button.add_theme_color_override("font_color",UI.GOLD.lightened(0.2))
 			_menu_underline(top,Rect2(x-27,67,212,31))
 			UI.rule(top,Rect2(x+30,80,98,3),Color("fff1cf"))
+	_build_pilot_level()
 	var pilot := _menu_button("",_accounts)
 	pilot.accessibility_name = "Профили пилотов"
 	pilot.tooltip_text = accounts.display_name()
@@ -484,6 +485,24 @@ func _build_header() -> void:
 	wallet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wallet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	wallet.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+func _build_pilot_level() -> void:
+	var xp := float(profile.data.xp)
+	var progress := NativeCareer.xp_progress(xp)
+	var title := _menu_text(top,"Уровень %d" % int(progress.level),Rect2(1214,12,182,27),22,PAPER,580)
+	title.name = "HeaderPilotLevel"
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var detail := _menu_text(top,UI.pilot_level_hint(progress,xp),Rect2(1214,47,182,22),17,MIST)
+	detail.name = "HeaderPilotNextLevel"
+	var bar := ProgressBar.new()
+	bar.name = "HeaderPilotXP"
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	bar.add_theme_stylebox_override("background",UI.rail(Color("465561")))
+	bar.add_theme_stylebox_override("fill",UI.rail(UI.GOLD))
+	bar.value = UI.pilot_level_fraction(progress)
+	UI.place(bar,top,Rect2(1214,40,180,4))
 
 func _open_free_race() -> void:
 	active_event = {}

@@ -80,9 +80,11 @@ static func xp_for_level(pilot_level: int) -> int:
 	var n = maxi(0, pilot_level - 1)
 	return 180 * n + 100 * n * n
 
+const MAX_PILOT_LEVEL := 99
+
 static func level(xp: float = 0) -> int:
 	var out = 1
-	while out < 99 and xp >= xp_for_level(out + 1): out += 1
+	while out < MAX_PILOT_LEVEL and xp >= xp_for_level(out + 1): out += 1
 	return out
 
 static func xp_progress(xp: float = 0) -> Dictionary:
