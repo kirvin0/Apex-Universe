@@ -47,6 +47,13 @@ static func build(view,rows: Array) -> void:
 	])
 	UI.place(UI.label("Классификация",32),view.overlay,Rect2(72,287,1050,50))
 	var drag: bool = view.sim.settings.mode == "drag"
+	var penalty_ms: int = view.sim.player.drag_penalty_ms if drag and not spectator else 0
+	if penalty_ms > 0:
+		var notice := UI.label("Фальстарт: +%s с к итоговому времени" % UI.penalty_seconds(penalty_ms),20,Color("ffb29f"))
+		notice.name = "DragFinishPenalty"
+		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		UI.place(notice,view.overlay,Rect2(495,287,625,50))
 	var heading := UI.column(view.overlay,0)
 	heading.position = Vector2(72,345)
 	_result_row(heading,["Поз.","Пилот","Время","На финише" if drag else "Лучший круг"],false,true)

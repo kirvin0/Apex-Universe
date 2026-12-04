@@ -51,6 +51,7 @@ var best_label: Label
 var start_panel: Control
 var start_lights: Array[Panel] = []
 var drag_go_label: Label
+var drag_start_message: Label
 var drag_tree_lamps: Array[StandardMaterial3D] = []
 var drag_tree_last := Vector2i(-2, 0)
 const DRAG_GO_CUE_SECONDS := 1.15
@@ -592,6 +593,12 @@ func _build_hud() -> void:
 	drag_go_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	drag_go_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.place(drag_go_label, start_panel, Rect2(Vector2.ZERO, start_panel.size))
+	drag_start_message = _angled_label("",17,RaceInstruments.ACCENT,730)
+	drag_start_message.name = "DragStartMessage"
+	drag_start_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	drag_start_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	drag_start_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(drag_start_message,start_panel,Rect2(0,49,start_panel.size.x,24))
 	displayed_lights = -2
 	center_label = _angled_label("",23,RaceInstruments.ACCENT,650)
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -857,6 +864,14 @@ func _update_start_signal() -> void:
 	elif not results_shown and drag and sim.state == "racing" and sim.lights_out and sim.race_clock - sim.drag_go_at < DRAG_GO_CUE_SECONDS:
 		phase = 4
 	start_panel.visible = phase >= 0 and (drag or camera_mode != "cockpit") and not is_instance_valid(pause_panel)
+	var staging := drag and phase in [0,1,2,3]
+	var penalty: int = sim.player.drag_penalty_ms if staging else 0
+	drag_start_message.visible = staging
+	if staging:
+		var cue := ("ФАЛЬСТАРТ  +%s с" % UI.penalty_seconds(penalty)) if penalty > 0 else "ЖДИ ЗЕЛЁНОГО"
+		if drag_start_message.text != cue:
+			drag_start_message.text = cue
+			drag_start_message.add_theme_color_override("font_color",Color("ffb29f") if penalty > 0 else RaceInstruments.ACCENT)
 	if drag and not drag_tree_lamps.is_empty():
 		_set_drag_tree(phase, phase in [0, 1, 2, 3] and sim.player.false_start)
 	if phase == displayed_lights:
@@ -868,6 +883,7 @@ func _update_start_signal() -> void:
 	for index in start_lights.size():
 		var lamp := start_lights[index]
 		lamp.visible = not go and index < lamps
+		lamp.position.y = 11 if drag else 22
 		lamp.position.x = (start_panel.size.x-(lamps*46-12))*0.5+index*46
 		lamp.add_theme_stylebox_override("panel",(drag_amber if drag else light_on) if index < phase else light_off)
 

@@ -893,9 +893,16 @@ func _races() -> void:
 	UI.rule(body,Rect2(406,739,900,1),SEAM)
 	_menu_text(body,"ДИСТАНЦИЯ",Rect2(435,761,365,30),16,MIST,660)
 	_menu_text(body,_track_length(venue),Rect2(432,798,365,70),47,PAPER,680)
-	var description := _menu_text(body,venue.description,Rect2(436,881,400,70),19,MIST)
+	var description_rect := Rect2(436,870,416,30) if is_drag else Rect2(436,881,400,70)
+	var description := _menu_text(body,venue.description,description_rect,16 if is_drag else 19,MIST)
 	description.clip_text = false
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if is_drag:
+		var rules := _menu_text(body,"Жди зелёного: ранний газ — штраф.",Rect2(436,902,418,28),16,UI.GOLD,650)
+		rules.name = "DragSetupRules"
+		var shifts := "Передачи переключать не нужно." if electric else "Вверх: Shift / RB   ·   Вниз: Ctrl / LB"
+		var controls := _menu_text(body,shifts,Rect2(436,932,418,28),16,MIST)
+		controls.name = "DragSetupControls"
 	UI.rule(body,Rect2(866,766,1,184),SEAM)
 	_track_outline(body,venue,Rect2(907,767,356,146),UI.GOLD,3.5,true)
 	_menu_text(body,"●  Точка старта",Rect2(909,924,352,34),15,MIST)

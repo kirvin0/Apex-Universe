@@ -20,6 +20,12 @@ func lit_lenses(view: Node) -> Array[int]:
 	return lit
 
 func run() -> void:
+	var local := OS.get_user_data_dir().replace(String.chr(92),"/").to_lower()
+	var isolated := OS.get_environment("APEX_ISOLATED_ROOT").replace(String.chr(92),"/").to_lower()
+	if not isolated.is_empty() and not local.begins_with(isolated+"/"):
+		push_error("Isolated profile not verified; game was not started")
+		quit(2)
+		return
 	var app := (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(app)
 	app.profile.path = "user://tests/drag-start-profile.json"
@@ -27,7 +33,21 @@ func run() -> void:
 	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
 	app.settings.camera = "cockpit"
 	app.settings.hud = "minimal"
-	app.track_id = "drag-strip"
+	app.settings.quality = "low"
+	app.settings.reduced_motion = true
+	app.show_screen("races")
+	check(app.body.find_child("DragSetupRules",true,false) == null, "Circuit setup does not get drag instructions")
+	var start_car: String = app.selected_car
+	app._select_track("drag-strip")
+	var rules := app.body.find_child("DragSetupRules",true,false) as Label
+	var controls := app.body.find_child("DragSetupControls",true,false) as Label
+	check(rules != null and rules.text.contains("зелёного") and rules.text.contains("штраф"), "Drag setup explains when to launch and what an early launch costs")
+	check(controls != null and controls.text.contains("Shift") and controls.text.contains("RB") and controls.text.contains("Ctrl") and controls.text.contains("LB"), "Manual drag setup explains shifts on keyboard and gamepad")
+	app.selected_car = "volt"
+	app.show_screen("races")
+	controls = app.body.find_child("DragSetupControls",true,false) as Label
+	check(controls != null and not controls.text.contains("Shift") and controls.text.contains("не нужно"), "Volt is not told to shift gears")
+	app.selected_car = start_car
 	app.opponents = 1
 	app._start_race()
 	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card):
@@ -45,6 +65,8 @@ func run() -> void:
 	check(view.drag_tree_lamps.size() == 5,"All five authored 3D lenses are controlled")
 	check(view.camera_mode == "cockpit" and view.start_panel.is_visible_in_tree() and not view.drag_go_label.visible,"The cockpit gets the countdown even on minimal HUD")
 	check(lit_lenses(view).is_empty(),"Before the countdown advances the lenses are dark")
+	var message := view.start_panel.get_node_or_null("DragStartMessage") as Label
+	check(message != null and message.is_visible_in_tree() and message.text.contains("ЗЕЛЁНОГО"),"Minimal cockpit HUD tells the pilot to wait")
 
 	for expected in range(1,4):
 		for tick in 60:
@@ -60,6 +82,7 @@ func run() -> void:
 	view.sim.step(1.0/60,{"throttle":1.0})
 	view._update_start_signal()
 	check(view.sim.player.drag_penalty_ms == 1000 and lit_lenses(view) == [0,1,2,4],"A false start lights red without changing the existing penalty")
+	check(message != null and message.is_visible_in_tree() and message.text.contains("+1 с"),"The HUD acknowledges the penalty even when the light tree is outside the camera")
 	var before_pause: float = view.sim.clock
 	view._pause()
 	view.sim.step(1.0/60)
@@ -75,27 +98,30 @@ func run() -> void:
 	view._update_start_signal()
 	check(view.sim.state == "racing" and view.start_panel.is_visible_in_tree() and view.drag_go_label.is_visible_in_tree(),"Green START appears at the real launch tick in the cockpit")
 	check(lit_lenses(view) == [3],"Only green lights at go")
+	check(message != null and not message.is_visible_in_tree(),"Start cue and penalty do not overlap at green")
 	for tick in 75: view.sim.step(1.0/60)
 	view._update_start_signal()
 	check(not view.start_panel.visible and lit_lenses(view).is_empty(),"The launch cue and 3D lights turn off after the start")
+	_drive_quarter_mile(view, false)
+	var penalty := view.overlay.find_child("DragFinishPenalty",true,false) as Label
+	check(view.results_shown and view.sim.player.finish_time==view.sim.player.drag_raw_time_ms+1000,"Early launch still drives a real full quarter-mile and classification includes exactly one second")
+	check(penalty != null and penalty.is_visible_in_tree() and penalty.text.contains("+1 с"),"The finished classification explains the added time")
+	view.leave("races")
+	await process_frame
+	app._start_race()
+	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card):
+		await process_frame
+	view = app.race_view
+	view.set_process(false)
 	view._restart()
 	check(view.sim.state == "countdown" and not view.sim.player.false_start and view.start_panel.visible and not view.drag_go_label.visible and lit_lenses(view).is_empty(),"Restart resets the cue, bulbs, and false-start state")
 	# Play the actual quarter mile after restarting, including the result
 	# transition, instead of only testing the pre-launch presentation.
-	var heard := false
 	var sim = view.sim
-	for tick in 2200:
-		if sim.state == "finished": break
-		var input := {}
-		if sim.state == "racing":
-			input = {"throttle": 1.0, "shift_up": sim.player.rpm > .89 and sim.player.gear < sim.player.powertrain.gears}
-		sim.step(1.0/60.0, input)
-		if sim.state == "racing":
-			view.native_audio.update_vehicle(sim.player, sim.cars, 1.0/60.0, {"state": sim.state,
-				"lights": sim.lights, "player_finished": sim.player.finished})
-			heard = heard or view.native_audio.race_active
+	var heard := _drive_quarter_mile(view, true)
 	check(sim.player.finished and sim.player.drag_penalty_ms == 0 and sim.player.drag_distance_m >= 402.336
 		and sim.player.drag_time_ms > 0 and view.results_shown, "A clean full quarter-mile leads to actual results")
+	check(view.overlay.find_child("DragFinishPenalty",true,false) == null,"Clean quarter-mile has no penalty notice")
 	var playing := false
 	for emitter in view.native_audio.players:
 		playing = playing or emitter.playing
@@ -107,6 +133,21 @@ func run() -> void:
 	await create_timer(0.25).timeout
 	print("DRAG START SIGNAL: %d checks; %d failures" % [checks,failures])
 	quit(failures)
+
+func _drive_quarter_mile(view: Node, with_audio: bool) -> bool:
+	var sim = view.sim
+	var heard := false
+	for tick in 2200:
+		if sim.state == "finished": break
+		var input := {}
+		if sim.state == "racing":
+			input = {"throttle": 1.0, "shift_up": sim.player.rpm > .89 and sim.player.gear < sim.player.powertrain.gears}
+		sim.step(1.0/60.0, input)
+		if with_audio and sim.state == "racing":
+			view.native_audio.update_vehicle(sim.player, sim.cars, 1.0/60.0, {"state": sim.state,
+				"lights": sim.lights, "player_finished": sim.player.finished})
+			heard = heard or view.native_audio.race_active
+	return heard
 
 func _check_drag_venue(view: Node) -> void:
 	var gantry := view.find_child("DragQuarterMileGantry",true,false) as Node3D

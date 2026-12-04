@@ -187,6 +187,11 @@ static func row(parent: Node, separation: int = 14) -> HBoxContainer:
 	parent.add_child(item)
 	return item
 
+static func penalty_seconds(milliseconds: int) -> String:
+	if milliseconds % 1000 == 0:
+		return str(roundi(milliseconds/1000.0))
+	return String.num(milliseconds/1000.0,3).replace(".",",")
+
 static func format_time(milliseconds: float) -> String:
 	if milliseconds <= 0 or not is_finite(milliseconds):
 		return "—"
