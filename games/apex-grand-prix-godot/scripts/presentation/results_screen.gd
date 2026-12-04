@@ -274,6 +274,8 @@ static func _actions(view, qualified_for_race := false) -> void:
 		UI.slanted(button,primary)
 		button.custom_minimum_size.x = 300
 		actions.add_child(button)
+		if primary:
+			button.grab_focus()
 
 static func _action(view,id: String) -> void:
 	if id == "qualified-race":

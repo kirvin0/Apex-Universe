@@ -546,6 +546,7 @@ func _home() -> void:
 	_menu_icon(friends,"friends",Vector2(69,18))
 	_menu_text(friends,"С Д Р У З Ь Я М И",Rect2(129,0,190,65),17,PAPER,550).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var start := _home_action("Подготовить заезд",_open_free_race,Rect2(1454,951,420,65),true,true)
+	start.name = "HomePrepareRace"
 	_menu_icon(start,"flag",Vector2(63,18),INK)
 	_menu_text(start,"ПОДГОТОВИТЬ ЗАЕЗД",Rect2(122,0,283,65),20,INK,650).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -1174,6 +1175,16 @@ func _input(event: InputEvent) -> void:
 			_close_dialog()
 			get_viewport().set_input_as_handled()
 		return
+	# Godot moves focus relative to an existing owner. Seed it on the first
+	# navigation event, without marking any control during mouse-only play.
+	if screen in ["home","races"] and is_instance_valid(body) and get_viewport().gui_get_focus_owner() == null:
+		if event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
+			var target := "HomePrepareRace" if screen == "home" else "Venue%d" % catalog.tracks.find(track())
+			var button := body.get_node_or_null(NodePath(target)) as Button
+			if button:
+				button.grab_focus()
+				get_viewport().set_input_as_handled()
+				return
 	if event is InputEventMouseButton and not event.pressed and event.button_index == orbit_button:
 		orbit_button = MOUSE_BUTTON_NONE
 	if event is InputEventMouseMotion and orbit_button != MOUSE_BUTTON_NONE:

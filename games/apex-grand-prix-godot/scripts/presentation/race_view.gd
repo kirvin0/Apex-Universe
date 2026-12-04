@@ -1018,6 +1018,18 @@ func _pause() -> void:
 			sim.finish_session())
 	_pause_action(column,"Управление",app._controls)
 	_pause_action(column,"Выйти в меню",_confirm_leave)
+	var actions := column.get_children()
+	for i in actions.size():
+		var button := actions[i] as Button
+		var previous := button.get_path_to(actions[posmod(i-1,actions.size())])
+		var next := button.get_path_to(actions[(i+1)%actions.size()])
+		button.focus_previous = previous
+		button.focus_next = next
+		button.focus_neighbor_top = previous
+		button.focus_neighbor_bottom = next
+		button.focus_neighbor_left = NodePath(".")
+		button.focus_neighbor_right = NodePath(".")
+	resume.grab_focus()
 	var route := TrackMap.new()
 	UI.place(route,panel,Rect2(586,161,417,284))
 	route.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
@@ -1034,6 +1046,7 @@ func _pause_action(parent: Control, caption: String, callback: Callable, primary
 
 func _resume() -> void:
 	if is_instance_valid(pause_panel):
+		pause_panel.hide()
 		pause_panel.queue_free()
 		pause_panel = null
 	if network_session:
