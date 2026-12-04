@@ -4,7 +4,7 @@ const UI = preload("res://scripts/presentation/ui.gd")
 
 const CATEGORIES = [
 	["Управление", "controls", "Коробка, обзор и сенсорный ввод"],
-	["Графика", "graphics", "Качество и частота кадров"],
+	["Экран и графика", "graphics", "Полный экран, качество и FPS"],
 	["Звук", "audio", "Микшер и воспроизведение"],
 	["Интерфейс", "hud", "Что видно во время гонки"],
 ]
@@ -116,13 +116,13 @@ static func _category_controls(app,column: VBoxContainer,category: String) -> vo
 			help.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			column.add_child(help)
 		"graphics":
+			var display := _group(column,"Экран")
+			_select(app,display,"Режим экрана (F11)","window_mode",[["window","В окне"],["fullscreen","Полный экран"]])
+			_toggle(app,display,"Вертикальная синхронизация","vsync")
 			var performance := _group(column,"Производительность")
 			_select(app,performance,"Качество графики","quality",[["low","Низкое"],["medium","Среднее"],["high","Высокое"],["cinematic","Кинематографическое"]])
 			_select(app,performance,"Частота кадров","fps",[[30,"30 FPS"],[60,"60 FPS"],[0,"По частоте монитора"]])
 			_toggle(app,performance,"Автоматически снижать нагрузку при падении FPS","adaptive")
-			var display := _group(column,"Экран")
-			_select(app,display,"Режим окна","window_mode",[["window","Оконный"],["fullscreen","Полный экран"]])
-			_toggle(app,display,"Вертикальная синхронизация","vsync")
 		"audio":
 			_audio_levels(app,_group(column,"Микшер"))
 			_audio_output(app,_group(column,"Воспроизведение"))

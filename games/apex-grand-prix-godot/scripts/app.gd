@@ -161,6 +161,8 @@ func _load_player() -> bool:
 		var stored = JSON.parse_string(FileAccess.get_file_as_string(settings_path))
 		if stored is Dictionary:
 			settings.merge(stored,true)
+	if settings.window_mode not in ["window","fullscreen"]:
+		settings.window_mode = "window"
 	selected_car = str(settings.car)
 	if selected_car not in profile.data.ownedCars:
 		selected_car = "aurora"
@@ -1069,6 +1071,14 @@ func _flush_settings() -> void:
 		file.store_string(JSON.stringify(settings))
 
 func set_setting(key: String,value) -> void:
+	if key == "window_mode":
+		if value not in ["window","fullscreen"]: return
+		settings.window_mode = value
+		_apply_display_settings()
+		_sync_window_mode_selectors()
+		# Save at once, even if the user closes immediately after switching.
+		_flush_settings()
+		return
 	settings[key] = value
 	if key=="transmission":
 		transmission = str(value)
@@ -1084,8 +1094,22 @@ func apply_preferences() -> void:
 func _apply_display_settings() -> void:
 	Engine.max_fps = int(settings.fps)
 	if DisplayServer.get_name()!="headless":
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if settings.get("window_mode","window")=="fullscreen" else DisplayServer.WINDOW_MODE_WINDOWED)
+		var current := DisplayServer.window_get_mode()
+		if settings.window_mode == "fullscreen":
+			if current != DisplayServer.WINDOW_MODE_FULLSCREEN:
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		elif current in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.get("vsync",true) else DisplayServer.VSYNC_DISABLED)
+
+func _sync_window_mode_selectors() -> void:
+	for surface in [body,race_view]:
+		if not is_instance_valid(surface): continue
+		for picker: OptionButton in surface.find_children("Setting_window_mode","OptionButton",true,false):
+			for index in picker.item_count:
+				if picker.get_item_metadata(index) == settings.window_mode:
+					picker.select(index)
+					break
 
 const PAINTS = [null,0xd8202f,0xeab300,0x14b8a6,0x2f7ce8,0x8b5cf6,0xf1efe8,0x15171c,0x22c55e,0xff6b35]
 
@@ -1192,6 +1216,10 @@ func _controls() -> void:
 	dialog("Управление",content)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		set_setting("window_mode","window" if settings.window_mode == "fullscreen" else "fullscreen")
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(popup):
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 			_close_dialog()
