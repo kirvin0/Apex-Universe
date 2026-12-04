@@ -1,0 +1,35 @@
+# APEX Grand Prix: Windows performance pass
+
+This pass changes shared native game code, not track art, car performance, or presets. The prior shipped build is 83db6d1. Existing profiles are not used in benchmarks.
+
+## What changed
+
+- Use bounds to reject impossible track-projection candidates without changing sample order, tie handling, or physics resolution. Reuse a driver's already-known pose while inspecting rivals.
+- Keep the minimap route as retained draw commands. Refresh the moving markers separately; reuse the geometry for the tachometer scale.
+- Stop updating the hidden workshop; an offline pause freezes race work and audio, while the camera can still change and online networking still runs.
+- Move invariant calculations out of the per-sample audio loops. Don't change sample rate, mix levels, or voice limits.
+
+## Measured CPU results
+
+Three A/B runs on the same Windows PC (Core i5-10400F), 1,200 fixed ticks per route; the table uses the median of each run's median. This is time spent calculating the race, not a graphics FPS result.
+
+| Course | Cars | Before | After | Time reduction |
+| --- | ---: | ---: | ---: | ---: |
+| APEX Park | 8 | 2.805 ms | 2.116 ms | 24.6% |
+| Sierra Alta | 8 | 2.786 ms | 2.102 ms | 24.6% |
+| Port Aurora | 8 | 2.793 ms | 2.113 ms | 24.3% |
+| APEX Drag Strip | 2 | 0.514 ms | 0.395 ms | 23.2% |
+
+Race-state SHA-256 fingerprints were unchanged on every course. An independent scan checked 7,250 nearest-centreline queries (including wrap and ties): zero mismatches. An isolated road/gearbox audio synthesis run reduced median time from 2.032 to 1.475 ms for a two-bed block. The test output had identical PCM hashes; this is not a measurement of every audio path.
+
+## Repeat a comparison
+
+Save the baseline executable separately. Place the Godot console executable on PATH. The tool isolates settings and profiles, writes both reports without modifying the game installation, and refuses a GPU run while the player's game is open.
+
+```powershell
+.\tools\native-performance.ps1 -BaselineExe C:\qa\prior\APEXGrandPrix.exe -Mode Simulation
+.\tools\native-performance.ps1 -BaselineExe C:\qa\prior\APEXGrandPrix.exe -Mode Audio
+.\tools\native-performance.ps1 -BaselineExe C:\qa\prior\APEXGrandPrix.exe -Mode Render
+```
+
+By default the candidate is the imported local project. Pass `-CandidateExe` to test an exported build instead. Render mode holds the preset at High, resolution at 1080p and camera positions deterministic for the previous and current code. Each test renders a verified lap or drag run; it uses fixed batches of simulation ticks and measures relative frame cost and slow frames, not a live input latency or FPS guarantee.

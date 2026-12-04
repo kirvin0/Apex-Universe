@@ -35,6 +35,7 @@ var hero_stations: Array = HEROES
 var focused := false
 var counts_only := false
 var benchmark_draws := 0
+var benchmark_drag := false
 var failed := false
 
 func _initialize() -> void:
@@ -92,7 +93,16 @@ func run() -> void:
 	app.settings.quality = quality
 	app.catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var spec: Dictionary = app.car("aurora")
-	var track_data: Dictionary = app.catalog.tracks.filter(func(t): return t.id == "apex-park")[0]
+	var track_id := OS.get_environment("APEX_BENCH_TRACK") if bench else ""
+	if track_id.is_empty(): track_id = "apex-park"
+	var matches: Array = app.catalog.tracks.filter(func(t): return t.id == track_id)
+	if matches.is_empty():
+		push_error("Unknown benchmark track: " + track_id)
+		quit(2)
+		return
+	var track_data: Dictionary = matches[0]
+	benchmark_drag = str(track_data.mode) == "drag"
+	var opponents := clampi(OS.get_environment("APEX_BENCH_OPPONENTS").to_int(), 1, 15) if bench and OS.has_environment("APEX_BENCH_OPPONENTS") else 3
 	app.career = NativeCareer.new(app.catalog,app.catalog.default_profile.duplicate(true))
 	viewport.add_child(app)
 	app.canvas = Control.new()
@@ -103,11 +113,13 @@ func run() -> void:
 	view = RaceView.new()
 	viewport.add_child(view)
 	print("Loading isolated RaceView …")
-	view.start(app,spec,track_data,{"opponents":3,"laps":10,"seed":SEED,"difficulty":"normal","skip_countdown":true,"camera":"hood"})
+	var load_started := Time.get_ticks_usec()
+	view.start(app,spec,track_data,{"opponents":opponents,"laps":10,"seed":SEED,"difficulty":"normal","skip_countdown":true,"camera":"hood"})
+	var race_build_ms := (Time.get_ticks_usec()-load_started)/1000.0
 	view.set_process(false)
 	print("RaceView ready; laps=",view.sim.player.laps_done," initial station=",view.sim.player.surface.s)
 	var driver = Driver.new(view.sim.player,view.sim.track,{"tier":"hard","jitter":0.0,"seed":SEED})
-	var report := {"mode":"benchmark" if bench else "stills","quality":quality,"size":[1920,1080],"msaa":viewport.msaa_3d,"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info().string,"cpu":OS.get_processor_name(),"os":OS.get_name(),"seed":SEED,"track":track_data.id,"track_sha256":FileAccess.get_sha256("res://assets/tracks/apex-park.json"),"car_count":view.sim.cars.size(),"fixed_simulation_hz":60,"adaptive":false,"vsync":false}
+	var report := {"mode":"benchmark" if bench else "stills","quality":quality,"size":[1920,1080],"msaa":viewport.msaa_3d,"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info().string,"cpu":OS.get_processor_name(),"os":OS.get_name(),"seed":SEED,"track":track_data.id,"track_sha256":FileAccess.get_sha256("res://assets/tracks/%s.json" % track_id),"car_count":view.sim.cars.size(),"race_build_ms":race_build_ms,"fixed_simulation_hz":60,"adaptive":false,"vsync":false}
 	if bench:
 		report.merge(await benchmark(driver),true)
 	else:
@@ -130,7 +142,7 @@ func run() -> void:
 
 func step(driver) -> void:
 	var sim = view.sim
-	sim.step(STEP,driver.update(STEP,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock}))
+	sim.step(STEP,{"throttle":1.0,"steer":0.0,"brake":0.0,"shift_up":sim.player.rpm > .89 and sim.player.gear < sim.player.powertrain.gears} if benchmark_drag else driver.update(STEP,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock}))
 
 func draw_frame() -> void:
 	await process_frame
@@ -206,11 +218,14 @@ func percentile(sample: Array, fraction: float) -> float:
 	sorted.sort()
 	return float(sorted[clampi(ceili(sorted.size()*fraction)-1,0,sorted.size()-1)]) if not sorted.is_empty() else 0.0
 
+func _route_complete() -> bool:
+	return view.sim.player.finished if benchmark_drag else view.sim.player.laps_done > 0
+
 func benchmark(driver) -> Dictionary:
 	# A fixed number of physics ticks per rendered frame produces the same
 	# route, AI and workload regardless of machine speed. This is a relative
 	# GPU/production-view benchmark, not an interactive physics-cadence run.
-	const TICKS_PER_FRAME := 6
+	var ticks_per_frame := 2 if benchmark_drag else 6
 	var force := OS.get_environment("APEX_REVIEW_FORCE_DRAW") == "1"
 	if force:
 		RenderingServer.render_loop_enabled = false
@@ -231,10 +246,10 @@ func benchmark(driver) -> Dictionary:
 			await RenderingServer.frame_post_draw
 		warm += 1
 	var before := benchmark_draws if force else Engine.get_frames_drawn()
-	while view.sim.player.laps_done == 0 and frames.size()<4000:
+	while not _route_complete() and frames.size()<4000:
 		var frame_start := Time.get_ticks_usec()
 		var s := float(view.sim.player.surface.s)
-		for j in TICKS_PER_FRAME: step(driver)
+		for j in ticks_per_frame: step(driver)
 		var mode := "cockpit" if (int(s/160.0) % 2) else "hood"
 		if mode != view.camera_mode:
 			view.camera_mode = mode
@@ -249,13 +264,13 @@ func benchmark(driver) -> Dictionary:
 		frames.append(ms)
 		draw_calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		scene_draws.append(viewport.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE,Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME))
-		var sector := str(clampi(int(s/532.0),0,4))
+		var sector := str(clampi(int((s-view.sim.track.drag_start_s)/maxf(1.0,view.sim.drag_distance_m*.2)) if benchmark_drag else int(s/(view.sim.track.length*.2)),0,4))
 		if not sectors.has(sector): sectors[sector] = []
 		sectors[sector].append(ms)
 		static_peak = maxf(static_peak,Performance.get_monitor(Performance.MEMORY_STATIC))
 		video_peak = maxf(video_peak,Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
 	var actual_drawn := (benchmark_draws if force else Engine.get_frames_drawn())-before
-	failed = failed or frames.size()<300 or view.sim.player.laps_done == 0 or actual_drawn<frames.size()-1
+	failed = failed or frames.size()<(150 if benchmark_drag else 300) or not _route_complete() or actual_drawn<frames.size()-1
 	var sector_summary := {}
 	for sector in sectors:
 		var sample: Array = sectors[sector]
@@ -265,4 +280,4 @@ func benchmark(driver) -> Dictionary:
 	slowest.sort()
 	var one_percent := slowest.slice(-maxi(1,ceili(0.01*frames.size())))
 	var slow_mean: float = one_percent.reduce(func(acc,v):return acc+v,0.0)/maxi(1,one_percent.size())
-	return {"submission":"forced-single-draw" if force else "engine-frame-post-draw","samples":frames.size(),"warmup_frames":warm,"ticks_per_frame":TICKS_PER_FRAME,"rendered_frames":actual_drawn,"lap_verified":view.sim.player.laps_done > 0,"average_fps":1000.0*frames.size()/maxf(frames.reduce(func(acc,v):return acc+v,0.0),.001),"one_percent_low_fps":1000.0/maxf(slow_mean,.001),"fps_at_p99_frame_time":1000.0/maxf(p99,.001),"median_frame_ms":percentile(frames,.5),"p95_frame_ms":percentile(frames,.95),"p99_frame_ms":p99,"draw_calls_median":percentile(draw_calls,.5),"draw_calls_p95":percentile(draw_calls,.95),"race_view_visible_draw_calls_median":percentile(scene_draws,.5),"static_memory_peak_bytes":static_peak,"video_memory_driver_peak_bytes":video_peak,"sector_samples":sector_summary,"camera_sequence":"alternating hood and cockpit by 160m band, production mirrors"}
+	return {"submission":"forced-single-draw" if force else "engine-frame-post-draw","samples":frames.size(),"warmup_frames":warm,"ticks_per_frame":ticks_per_frame,"rendered_frames":actual_drawn,"lap_verified":_route_complete(),"average_fps":1000.0*frames.size()/maxf(frames.reduce(func(acc,v):return acc+v,0.0),.001),"one_percent_low_fps":1000.0/maxf(slow_mean,.001),"fps_at_p99_frame_time":1000.0/maxf(p99,.001),"median_frame_ms":percentile(frames,.5),"p95_frame_ms":percentile(frames,.95),"p99_frame_ms":p99,"draw_calls_median":percentile(draw_calls,.5),"draw_calls_p95":percentile(draw_calls,.95),"race_view_visible_draw_calls_median":percentile(scene_draws,.5),"static_memory_peak_bytes":static_peak,"video_memory_driver_peak_bytes":video_peak,"sector_samples":sector_summary,"camera_sequence":"alternating hood and cockpit by 160m band, production mirrors"}

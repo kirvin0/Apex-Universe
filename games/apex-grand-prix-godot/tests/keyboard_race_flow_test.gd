@@ -81,6 +81,16 @@ func run() -> void:
 	await key(KEY_ESCAPE)
 	check(is_instance_valid(view.pause_panel) and focus_text()=="Продолжить","Escape opens pause with Resume already focused")
 	if is_instance_valid(view.pause_panel):
+		var simulated: float = view.sim.clock
+		var visual: float = view.visual_time
+		view._process(.05)
+		view._process(.05)
+		check(view.sim.clock==simulated and view.visual_time==visual and view.native_audio.paused,"Offline pause sleeps audio and redundant race work")
+		var viewed: String = view.camera_mode
+		await key(KEY_C)
+		view._process(.05)
+		check(view.camera_mode!=viewed and view.did_position_camera and view.visual_time==visual,"Changing camera while paused produces exactly one fresh view")
+	if is_instance_valid(view.pause_panel):
 		var inside := true
 		for i in 10:
 			await key(KEY_TAB)
@@ -90,6 +100,8 @@ func run() -> void:
 		await tab_to("Продолжить")
 		await key(KEY_ENTER)
 		check(not is_instance_valid(view.pause_panel) and view.sim.state!="paused","Enter on Resume returns to the race")
+		view._process(.05)
+		check(not view.native_audio.paused and view.sim.clock>0,"Resuming restores normal audio and clock ticks")
 		if is_instance_valid(view.pause_panel): await key(KEY_ESCAPE)
 	await key(KEY_ESCAPE)
 	await key(KEY_ESCAPE)

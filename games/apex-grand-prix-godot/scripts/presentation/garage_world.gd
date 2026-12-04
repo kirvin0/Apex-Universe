@@ -428,6 +428,11 @@ func set_stage_active(active: bool) -> void:
 	visible = active
 	if environment_node:
 		environment_node.environment = garage_environment if active else null
+	# Suspend the hidden workshop's mechanism and reflection updates.
+	set_process(active)
+	if not active and is_instance_valid(reflection_surface):
+		reflection_surface.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_refresh_reflection()
 
 var showroom_quality := "high"
 var showroom_paints: Array[ShaderMaterial] = []

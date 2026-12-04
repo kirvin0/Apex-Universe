@@ -734,6 +734,13 @@ func _process(delta: float) -> void:
 			elif sim.state=="idle":
 				_return_online_lobby()
 		return
+	# The offline pause menu owns the input. Preserve the last frame unless
+	# a settings change requests a new camera pose; networking still ticks.
+	if sim.state == "paused" and not network_session and is_instance_valid(pause_panel):
+		if not did_position_camera:
+			_update_visuals(0.0)
+			_update_hud()
+		return
 	visual_time += minf(delta,0.1)
 	frame_ewma = lerpf(frame_ewma,minf(delta,0.1),0.02)
 	adaptive_time += delta
@@ -1027,7 +1034,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 				if cockpit_presentation.activate(role):app.notify(cockpit_presentation.status_text)
 
 func _pause() -> void:
-	if results_shown or is_instance_valid(pause_panel):
+	if results_shown or is_instance_valid(pause_panel) or is_instance_valid(loading_card):
 		return
 	if network_session:
 		network_session.net.pause()
@@ -1077,6 +1084,12 @@ func _pause() -> void:
 	UI.place(UI.label(source_car.name,19,UI.MUTED),panel,Rect2(587,510,416,36))
 	var hint := "C — камера   ·   R — вернуть машину" if camera_mode != "cockpit" else "ПКМ — осмотреть салон   ·   ЛКМ — переключатель"
 	UI.place(UI.label(hint,16,UI.MUTED),panel,Rect2(51,553,488,35))
+	if not network_session:
+		if native_audio:
+			native_audio.set_paused(true)
+		# Freeze mirrors and other cockpit targets once before sleeping the rig.
+		_update_visuals(0.0)
+		_update_hud()
 
 func _pause_action(parent: Control, caption: String, callback: Callable, primary: bool = false) -> Button:
 	var action := UI.button(caption,callback,primary)

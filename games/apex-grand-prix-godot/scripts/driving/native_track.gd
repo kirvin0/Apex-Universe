@@ -45,6 +45,7 @@ func _init(raw: Dictionary = {}) -> void:
 	py = PackedFloat64Array(raw.get("py",[]))
 	pz = PackedFloat64Array(raw.get("pz",[]))
 	n = mini(px.size(),pz.size())
+	_build_projection_bounds()
 	length = n*ds
 	for key in ["tx","tz","rx","rz","curv","radius"]:
 		set(key,PackedFloat64Array(raw.get(key,[])))
@@ -74,6 +75,7 @@ func _init(raw: Dictionary = {}) -> void:
 		rx[i]=-tz[i]
 		rz[i]=tx[i]
 		radius[i]=1.0/absf(curv[i]) if absf(curv[i])>0.00001 else INF
+
 
 # Wide circuits leave room to carry a later apex. Narrow ones need an earlier turn-in.
 func driver_line_room() -> float:
@@ -160,16 +162,59 @@ func clear_of_samples(x: float, z: float, clearance: float) -> bool:
 				if dx*dx+dz*dz <= limit: return false
 	return true
 
+# Exact nearest-neighbour queries in the same scan order as the original.
+# A block may be skipped only when even the closest corner of its bounds
+# is strictly farther than a known candidate. Keep full precision and ties.
+const PROJECTION_BLOCK := 8
+var projection_bounds := PackedFloat64Array()
+
+func _build_projection_bounds() -> void:
+	for from in range(0,n,PROJECTION_BLOCK):
+		var min_x := INF
+		var max_x := -INF
+		var min_z := INF
+		var max_z := -INF
+		for i in range(from,mini(from+PROJECTION_BLOCK,n)):
+			min_x=minf(min_x,px[i])
+			max_x=maxf(max_x,px[i])
+			min_z=minf(min_z,pz[i])
+			max_z=maxf(max_z,pz[i])
+		projection_bounds.append(min_x)
+		projection_bounds.append(max_x)
+		projection_bounds.append(min_z)
+		projection_bounds.append(max_z)
+
 func nearest(x: float,z: float,hint: int = -1) -> int:
+	if n == 0 or not is_finite(x) or not is_finite(z):
+		return maxi(0,hint)
 	var best_i := maxi(0,hint)
 	var best_d := INF
-	var scan := range(n) if hint<0 else range(-40,41)
-	for k in scan:
-		var i: int = k if hint<0 else posmod(hint+k,n)
-		var distance_squared := (px[i]-x)*(px[i]-x)+(pz[i]-z)*(pz[i]-z)
-		if distance_squared<best_d:
-			best_d=distance_squared
-			best_i=i
+	var first := 0 if hint < 0 else posmod(hint-40,n)
+	var remaining := n if hint < 0 else 81
+	if hint >= 0:
+		var seed := posmod(hint,n)
+		var dx := px[seed]-x
+		var dz := pz[seed]-z
+		best_d=dx*dx+dz*dz
+	var found := false
+	var i := first
+	while remaining > 0:
+		var block := i/PROJECTION_BLOCK
+		var end := mini(i+remaining,mini(n,(block+1)*PROJECTION_BLOCK))
+		var b := block*4
+		var x_edge := maxf(0.0,maxf(projection_bounds[b]-x,x-projection_bounds[b+1]))
+		var z_edge := maxf(0.0,maxf(projection_bounds[b+2]-z,z-projection_bounds[b+3]))
+		if x_edge*x_edge+z_edge*z_edge <= best_d:
+			for k in range(i,end):
+				var dx := px[k]-x
+				var dz := pz[k]-z
+				var d := dx*dx+dz*dz
+				if d < best_d or (not found and d == best_d and d < INF):
+					best_d=d
+					best_i=k
+					found=true
+		remaining -= end-i
+		i=0 if end==n else end
 	return best_i
 
 func project(x: float,z: float,hint: int = -1) -> Dictionary:

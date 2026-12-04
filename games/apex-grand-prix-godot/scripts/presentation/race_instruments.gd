@@ -13,6 +13,7 @@ const ARC_END := 5.38
 const TICKS := 37
 
 static var italic_fonts: Dictionary = {}
+var tick_polygons: Array[PackedVector2Array] = []
 var speed := 0
 var gear := "N"
 var engine_rpm := 0
@@ -51,6 +52,11 @@ static func glass(parent: Control, color: Color = FACE, shear: float = 34.0, fla
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	glass(self,Color("14191ccf"),0.0,-1.0,true)
+	if tick_polygons.is_empty():
+		for index in TICKS:
+			var from := float(index)/TICKS
+			var to := float(index+1)/TICKS-0.0024
+			tick_polygons.append(PackedVector2Array([_arc_point(from,10),_arc_point(to,10),_arc_point(to,23),_arc_point(from,23)]))
 
 func show_readings(vehicle) -> void:
 	var powertrain: Dictionary = vehicle.powertrain
@@ -89,7 +95,6 @@ func _draw_tachometer() -> void:
 	var red_start := maxf(0.0,redline-800.0)/maximum
 	for index in TICKS:
 		var from := float(index)/TICKS
-		var to := float(index+1)/TICKS-0.0024
 		var alert := from >= red_start
 		var active := from < active_fraction
 		var color := Color("a9a49b42")
@@ -97,7 +102,7 @@ func _draw_tachometer() -> void:
 			color = Color("fc6446") if active else Color("e0543b91")
 		elif active:
 			color = ACCENT
-		var points := PackedVector2Array([_arc_point(from,10),_arc_point(to,10),_arc_point(to,23),_arc_point(from,23)])
+		var points := tick_polygons[index]
 		draw_colored_polygon(points,color)
 		if active:
 			draw_line(points[0],points[1],Color("ffd6a457") if not alert else Color("fb695863"),3,true)

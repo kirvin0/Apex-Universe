@@ -31,6 +31,7 @@ var mono := false
 var coefficients := PackedFloat64Array([0,0,0,0,0,0])
 var levels := PackedFloat32Array([0,0,0,0,0,0])
 var active_bands: Array[int] = []
+var band_pans := PackedFloat64Array([0,0,0,0,0,0])
 var active_wheels: Array[int] = []
 
 func _init(bed_kind: String = "road",shared_noise: PackedFloat32Array = PackedFloat32Array()) -> void:
@@ -45,33 +46,40 @@ func play_engagement(samples: PackedFloat32Array, gain: float) -> void:
 
 func render_block() -> PackedVector2Array:
 	active_bands.clear()
+	var road := kind=="road"
+	var gearbox := kind=="gearbox"
+	var noise_size := noise.size()
+	var gear_increment := TAU*frequencies[0]/RATE
 	for band in range(6):
 		if gains[band] + levels[band] <= .00003: continue
 		active_bands.append(band)
+		band_pans[band]=rolling_pan if road and not mono and (band==1 or band==2 or band==4) else 0.0
 		coefficients[band]=1.0-exp(-TAU*minf(9000.0,frequencies[band])/RATE)
 	active_wheels.clear()
-	if kind=="road" and not scrub.is_empty() and not slide.is_empty():
+	if road and not scrub.is_empty() and not slide.is_empty():
 		for wheel in range(4):
 			if tyre_gains[wheel]+tyre_smooth[wheel]>.00003: active_wheels.append(wheel)
 	var gravel_active := gravel_gain+gravel_level>.00003 and not gravel.is_empty()
 	if active_bands.is_empty() and active_wheels.is_empty() and not gravel_active and engagement_frame>=engagement.size():
 		output.fill(Vector2.ZERO)
 		return output
+	var gravel_size := gravel.size()
+	var gravel_pan := 0.0 if mono else rolling_pan
 	for frame in range(256):
 		var left := 0.0
 		var right := 0.0
 		for band in active_bands:
 			var sample := 0.0
-			if kind=="gearbox" and band==0:
+			if gearbox and band==0:
 				sample=sin(phases[band])
-				phases[band]=fmod(phases[band]+TAU*frequencies[band]/RATE,TAU)
+				phases[band]=fmod(phases[band]+gear_increment,TAU)
 			else:
 				var offset := int(phases[band])
 				sample=noise[offset]
-				phases[band]=(offset+1)%noise.size()
+				phases[band]=(offset+1)%noise_size
 			filtered[band]+=(sample-filtered[band])*coefficients[band]
 			levels[band]+=(gains[band]-levels[band])*.002
-			var pan := rolling_pan if kind=="road" and band in [1,2,4] and not mono else 0.0
+			var pan := band_pans[band]
 			left+=filtered[band]*levels[band]*(1.0-pan)
 			right+=filtered[band]*levels[band]*(1.0+pan)
 		for wheel in active_wheels:
@@ -91,11 +99,10 @@ func render_block() -> PackedVector2Array:
 		if gravel_active:
 			gravel_level += (gravel_gain-gravel_level)*.0014
 			var index := int(gravel_cursor)
-			var sample := lerpf(gravel[index], gravel[(index+1)%gravel.size()], gravel_cursor-index)*gravel_level
-			gravel_cursor=fmod(gravel_cursor+gravel_rate, gravel.size())
-			var pan := 0.0 if mono else rolling_pan
-			left += sample*(1.0-pan)
-			right += sample*(1.0+pan)
+			var sample := lerpf(gravel[index], gravel[(index+1)%gravel_size], gravel_cursor-index)*gravel_level
+			gravel_cursor=fmod(gravel_cursor+gravel_rate, gravel_size)
+			left += sample*(1.0-gravel_pan)
+			right += sample*(1.0+gravel_pan)
 		output[frame]=Vector2(left,right).clamp(Vector2(-.95,-.95),Vector2(.95,.95))
 	var remaining := mini(256,engagement.size()-engagement_frame)
 	if remaining>0:

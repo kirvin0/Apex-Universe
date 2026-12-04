@@ -147,26 +147,32 @@ func wander(dt: float) -> void:
 	drift=lerpf(drift,drift_target,1.0-exp(-1.1*dt))
 
 func read_traffic(rivals: Array) -> Dictionary:
-	var my_w: float=v.spec.body.W*0.5
-	var my_l: float=v.spec.body.L*0.5
+	var own: Vehicle=v
+	var position := own.pos
+	var forward := own.forward
+	var right := own.right
+	var station: float=own.surface.s
+	var lateral: float=own.surface.lateral
+	var my_w: float=own.spec.body.W*0.5
+	var my_l: float=own.spec.body.L*0.5
 	var tr := {"ahead":null,"gap":INF,"aheadSide":0.0,"blocker":null,"blockerGap":INF,"alongside":null,"nearSide":0.0,"behind":null,"behindGap":INF,"behindSide":0.0,"nearby":[],"obstacle":null,"obstacleDistance":INF}
 	var ahead_d := INF
 	var blocker_d := INF
 	var behind_d := INF
 	for other in rivals:
-		if other==v: continue
-		var dx: float=other.pos.x-v.pos.x
-		var dz: float=other.pos.z-v.pos.z
+		if other==own: continue
+		var dx: float=other.pos.x-position.x
+		var dz: float=other.pos.z-position.z
 		var distance := sqrt(dx*dx+dz*dz)
 		if distance>90.0: continue
 		# Nearby tarmac can belong to the opposite leg of a hairpin.
-		var road_delta := wrapf(float(other.surface.s)-v.surface.s,-track.length*.5,track.length*.5)
+		var road_delta := wrapf(float(other.surface.s)-station,-track.length*.5,track.length*.5)
 		if absf(road_delta)>distance*1.8+12.0: continue
-		var along: float=dx*v.forward.x+dz*v.forward.z
-		var side: float=dx*v.right.x+dz*v.right.z
+		var along: float=dx*forward.x+dz*forward.z
+		var side: float=dx*right.x+dz*right.z
 		var reach: float=my_l+other.spec.body.L*0.5
-		if v.started and other.speed < 4.0 and absf(float(other.surface.lateral)-v.surface.lateral) < 7.0:
-			var road_gap: float = fposmod(float(other.surface.s)-v.surface.s,track.length)
+		if own.started and other.speed < 4.0 and absf(float(other.surface.lateral)-lateral) < 7.0:
+			var road_gap: float = fposmod(float(other.surface.s)-station,track.length)
 			if road_gap < 65.0 and road_gap < tr.obstacleDistance:
 				tr.obstacle = other
 				tr.obstacleDistance = road_gap

@@ -211,7 +211,8 @@ func render_block() -> PackedVector2Array:
 	var turbo_step := TAU*turbo_frequency/RATE
 	var turbo_level: float=boost*profile.whistleGain*0.46
 	var turbo_phase := phase_turbo
-	if not anchors.is_empty(): _mix_recorded_block()
+	var has_anchors := not anchors.is_empty()
+	if has_anchors: _mix_recorded_block()
 	var target_mix := 0.0
 	if use_anchors and has_field_bank:
 		for anchor in anchors: target_mix += anchor.target*anchor.target
@@ -222,8 +223,8 @@ func render_block() -> PackedVector2Array:
 	for i in range(256):
 		var eidx := int(phase_e)
 		var iidx := int(phase_i)
-		var exhaust := lerpf(exhaust_wave[eidx],exhaust_wave[(eidx+1)%exhaust_size],phase_e-eidx)
-		var intake := lerpf(intake_wave[iidx],intake_wave[(iidx+1)%intake_size],phase_i-iidx)
+		var exhaust := lerpf(exhaust_wave[eidx],exhaust_wave[eidx+1 if eidx+1<exhaust_size else 0],phase_e-eidx)
+		var intake := lerpf(intake_wave[iidx],intake_wave[iidx+1 if iidx+1<intake_size else 0],phase_i-iidx)
 		phase_e+=exhaust_step
 		phase_i+=intake_step
 		if phase_e>=exhaust_size: phase_e-=exhaust_size
@@ -240,7 +241,7 @@ func render_block() -> PackedVector2Array:
 			record_high+=(texture-record_high)*a_record_high
 			texture=(record_low-record_high)*texture_gain
 		var raw := filtered_e*exhaust_gain+filtered_i*intake_gain+texture
-		if not anchors.is_empty():
+		if has_anchors:
 			recorded_blend += (target_mix-recorded_blend)*.0022
 			raw = raw*(1.0-recorded_blend*.82) + field_samples[i]*recorded_gain
 		if turbo_level>0.000001:

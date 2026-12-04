@@ -14,6 +14,21 @@ var projected_size := Vector2.ZERO
 var minimum := Vector2.ZERO
 var extent := Vector2.ONE
 var timer := 0.0
+var markers: Control
+
+func _ready() -> void:
+	markers = Control.new()
+	markers.name = "LiveCarMarkers"
+	markers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(markers)
+	markers.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	markers.draw.connect(_draw_markers)
+	resized.connect(_redraw_route)
+
+func _redraw_route() -> void:
+	queue_redraw()
+	if is_instance_valid(markers):
+		markers.queue_redraw()
 
 func configure(track_data: Dictionary,cars: Array,focus = null,drag_distance_m := DEFAULT_DRAG_DISTANCE_M) -> void:
 	vehicles = cars
@@ -25,7 +40,7 @@ func configure(track_data: Dictionary,cars: Array,focus = null,drag_distance_m :
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var count := mini(track_data.get("px", []).size(),track_data.get("pz", []).size())
 	if count < 2:
-		queue_redraw()
+		_redraw_route()
 		return
 	if track_data.get("mode","circuit") == "drag":
 		var spacing := maxf(.01,float(track_data.get("ds",1.0)))
@@ -51,7 +66,7 @@ func configure(track_data: Dictionary,cars: Array,focus = null,drag_distance_m :
 		minimum = minimum.min(point)
 		maximum = maximum.max(point)
 	extent = maximum-minimum
-	queue_redraw()
+	_redraw_route()
 
 func _sample_leg(track_data: Dictionary,from_s: float,to_s: float,spacing: float,count: int) -> PackedVector2Array:
 	var samples := PackedVector2Array()
@@ -76,7 +91,7 @@ func _process(delta: float) -> void:
 	timer += delta
 	if timer>=0.1:
 		timer = 0
-		queue_redraw()
+		markers.queue_redraw()
 
 func _draw() -> void:
 	if points.size() < 2:
@@ -101,6 +116,10 @@ func _draw() -> void:
 		draw_line(start-normal,start+normal,Color("121821"),5.0,true)
 		draw_line(start-normal,start+normal,Color("82dfc4"),2.5,true)
 	_finish_marker(_point(finish_point))
+
+func _draw_markers() -> void:
+	if points.size() < 2:
+		return
 	for car in vehicles:
 		if car != followed_car:
 			_marker(car,false)
@@ -117,9 +136,9 @@ func _finish_marker(point: Vector2) -> void:
 func _marker(car,focused: bool) -> void:
 	var point := _point(Vector2(car.pos.x,car.pos.z)).clamp(Vector2(8,8),size-Vector2(8,8))
 	if focused:
-		draw_circle(point,10,Color("f3ae6a38"),true,-1,true)
-		draw_circle(point,7,Color("f6b177"),true,-1,true)
-		draw_circle(point,4.5,Color("fff4e5"),true,-1,true)
+		markers.draw_circle(point,10,Color("f3ae6a38"),true,-1,true)
+		markers.draw_circle(point,7,Color("f6b177"),true,-1,true)
+		markers.draw_circle(point,4.5,Color("fff4e5"),true,-1,true)
 	else:
-		draw_circle(point,3.8,Color("12192195"),true,-1,true)
-		draw_circle(point,2.4,Color("e9edf0c9"),true,-1,true)
+		markers.draw_circle(point,3.8,Color("12192195"),true,-1,true)
+		markers.draw_circle(point,2.4,Color("e9edf0c9"),true,-1,true)
