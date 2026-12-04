@@ -143,6 +143,21 @@ func run() -> void:
 	if not _check_woodland_cover(new_forest,track):
 		push_error("Woodland gaps must use an inexpensive Blender canopy outside the racing apron")
 		failures += 1
+	var whole := venue.get_node_or_null("WholeLapArt")
+	var coverage: Dictionary = result.venue.get("whole_lap_art",{})
+	if whole == null or coverage.get("count",0) != 15 or coverage.get("built_landmarks",0) != 11 or coverage.get("districts") != PackedInt32Array([2,2,2,2,3]):
+		push_error("The whole lap needs distinct visible layers in all five districts")
+		failures += 1
+	elif not whole.find_children("*","CollisionObject3D",true,false).is_empty():
+		push_error("Whole-lap art must never add colliders")
+		failures += 1
+	else:
+		var whole_lap := preload("res://scripts/presentation/apex_park_whole_lap.gd")
+		for entry: Array in whole_lap.LANDMARKS + whole_lap.TREES:
+			var model := whole.get_node_or_null("%s_%d" % [entry[0],entry[1]]) as MeshInstance3D
+			if model == null or model.mesh.get_surface_count() != 1 or model.get_meta("whole_lap_district",-1) != entry[3] or not whole_lap.clears_apron(track,model.global_transform,model.get_aabb()):
+				push_error("District model invalid or inside the apron: " + entry[0])
+				failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
 	var original_batches: Array = instance_data.get("batches", [])
 	var merged_batches: Array = Assets.coalesce_track_batches(original_batches, 512.0)
@@ -223,7 +238,7 @@ func run() -> void:
 	if not safe:
 		push_error("Added verge tufts must stay clear of all kerbs")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "40 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; infill=", (new_forest.get_meta("infill_candidates",0) if new_forest else 0), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "56 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; infill=", (new_forest.get_meta("infill_candidates",0) if new_forest else 0), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

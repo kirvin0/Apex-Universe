@@ -56,7 +56,10 @@ void fragment() {
 		seam *= smoothstep(.47, .55, segment) * (1.0 - smoothstep(.81, .92, segment));
 		float repaired_shoulder = outer_patch * patch * (.13 + .24 * mineral);
 		float braking_rubber = paired * datum.g * mix(.18, .34, clamp(streak, 0.0, 1.0));
-		tone *= 1.095 + wearing_course - repaired_shoulder - .16 * seam - braking_rubber;
+		// Paving lots change gradually, with continuous wear through the lap seam.
+		float position = TAU * fract(station / lap_length);
+		float repave = .027*sin(3.0*position-.6) + .048*sin(5.0*position+1.24);
+		tone *= 1.21 + repave + wearing_course - repaired_shoulder - .16 * seam - braking_rubber;
 	}
 	ALBEDO = tone * mineral_tint * surface_tint.rgb;
 	// Rubber and sealed repairs catch the sun at a low viewing angle.

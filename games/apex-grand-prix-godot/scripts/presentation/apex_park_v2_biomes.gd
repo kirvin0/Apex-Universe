@@ -4,6 +4,7 @@ extends RefCounted
 
 const PACK := "res://assets/tracks/apex-park-v2-biomes.glb"
 const Terrain = preload("res://scripts/presentation/apex_park_terrain.gd")
+const WholeLap = preload("res://scripts/presentation/apex_park_whole_lap.gd")
 const ZONES := [
 	# start, end, lateral sign, density; opposite sides are intentional openings
 	[382.0, 675.0, 1.0, 1.0],
@@ -179,7 +180,10 @@ static func _forests(groups: Dictionary, track, terrain, rng: RandomNumberGenera
 				var scale := rng.randf_range(.72,1.29)*(1.12 if row == 0 else 1.0)
 				if low and row == 0 and pick < .33: proto = "PineBelt"
 				var near := row == 0 and detailed and i%5 == 0
-				_queue(groups,proto,_pose(ground,rng.randf_range(0,TAU),Vector3(scale*.93,scale*rng.randf_range(.90,1.10),scale)),232.0,640.0 if proto == "WoodlandCanopy" else 350.0,near)
+				var tree_pose := _pose(ground,rng.randf_range(0,TAU),Vector3(scale*.93,scale*rng.randf_range(.90,1.10),scale))
+				if WholeLap.reserves_plot(station,offset):
+					continue
+				_queue(groups,proto,tree_pose,232.0,640.0 if proto == "WoodlandCanopy" else 350.0,near)
 				if row == 0 and i%3 == 0:
 					_queue(groups,"JuniperBed",_pose(ground+Vector3(1.7,.28,1.3),rng.randf_range(0,TAU),Vector3.ONE*rng.randf_range(1.3,2.1)),160.0,210.0)
 
@@ -209,6 +213,7 @@ static func _woodland_infill(groups: Dictionary, track, terrain, low: bool, deta
 				var station: float = zone[0]+(float(i)+(.58 if row else .19))*spacing+rng.randf_range(-2.2,2.2)
 				var offset: float = zone[2]*(35.0+row*20.0+rng.randf_range(-6.0,6.0))
 				var ground := _position(track,terrain,station,offset)
+				if WholeLap.reserves_plot(station,offset): continue
 				var plan := Vector2(ground.x,ground.z)
 				if not track.clear_of_samples(ground.x,ground.z,24.0): continue
 				if _within(occupied,plan,49.0) or _within(scree,plan,67.24): continue
@@ -232,7 +237,9 @@ static func _rock_faces(groups: Dictionary, track, terrain, rng: RandomNumberGen
 		var n := maxi(2,roundi(cut[2]/(14.0 if low else 10.0)))
 		for i in n:
 			var station := float(cut[0])+i*float(cut[2])/maxi(n-1,1)+rng.randf_range(-1.1,1.8)
-			var ground := _position(track,terrain,station,float(cut[1])*(float(cut[3])+rng.randf_range(-3.0,6.0)))
+			var cut_offset: float = float(cut[1])*(float(cut[3])+rng.randf_range(-3.0,6.0))
+			if WholeLap.reserves_plot(station,cut_offset): continue
+			var ground := _position(track,terrain,station,cut_offset)
 			if not track.clear_of_samples(ground.x,ground.z,24.0): continue
 			var turn: Dictionary = track.at(station)
 			var theta := atan2(float(turn.tx),float(turn.tz))
@@ -259,6 +266,7 @@ static func _meadows(groups: Dictionary, track, terrain, rng: RandomNumberGenera
 			for j in (2 if low else 3):
 				var station := s+rng.randf_range(-2.8,2.8)
 				var offset := float(zone[2])*(16.9+float(j)*4.8+rng.randf_range(-.4,2.9)+2.5*wave)
+				if WholeLap.reserves_plot(station,offset): continue
 				var ground := _position(track,terrain,station,offset)
 				if not track.clear_of_samples(ground.x,ground.z,15.2): continue
 				ground.y -= .03

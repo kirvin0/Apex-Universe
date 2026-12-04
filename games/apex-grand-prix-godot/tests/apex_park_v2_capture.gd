@@ -72,6 +72,9 @@ func run() -> void:
 		# feature angle matches the original visual review of the plain booths.
 		review_stations = [2578,2620,5,25,48,62]
 		hero_stations = review_stations
+	if OS.get_environment("APEX_REVIEW_WHOLE_LAP") == "1":
+		review_stations = [90,134,272,374,480,630,700,795,955,1065,1200,1350,1460,1530,1700,1830,1910,1990,2160,2280,2400,2490,2580]
+		hero_stations = [90,630,1065,1460,1910,2400]
 	if counts_only: hero_stations = []
 	if bench:
 		# The benchmark launcher checks that the player's actual game is not

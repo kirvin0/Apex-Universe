@@ -8,6 +8,7 @@ const START_BUILDINGS := "res://assets/tracks/apex-park-start-buildings.glb"
 const START_BUILDING_NAMES := {18: "StartRaceServices", 29: "StartTimingAnnex", 43: "StartPaddockClub", 59: "StartScrutineering", 68: "StartMarshalOffice", 80: "StartSafetyGarage"}
 const TECH_V2 = preload("res://scripts/presentation/apex_park_v2_technical.gd")
 const BIOMES_V2 = preload("res://scripts/presentation/apex_park_v2_biomes.gd")
+const WHOLE_LAP = preload("res://scripts/presentation/apex_park_whole_lap.gd")
 const LAP_SIGNS = preload("res://assets/tracks/apex-park-lap-signs.svg")
 const DISTRICT_ENTRIES := [Vector2(374.0, -1.0), Vector2(1102.0, 1.0), Vector2(1769.0, 1.0), Vector2(2471.0, 1.0)]
 const BRIDGE_SIGN = preload("res://assets/tracks/apex-park-woodland-sign.svg")
@@ -132,6 +133,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			var brace := _roadside(track, float(station), side*track.apron, true)
 			brace.origin.y = track.py[station]+1.20
 			_queue(batches, "FenceBracket", brace)
+	var lap_art := WHOLE_LAP.attach(venue, track, terrain, quality, finish)
 	var landscape_props := _dress_landmarks(venue, track, batches, meshes, terrain)
 	_install_woodland_terrace(venue, track, meshes, terrain, quality)
 	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality, biomes != null)
@@ -169,7 +171,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 				_add_instances(venue, key+"_far", meshes[name+"Far"], poses, lod_distance, 580.0 if name in ["PineTall", "SpruceTall", "Aspen"] else 0.0 if name in TREE_SPECIES else 390.0)
 		count += poses.size()
 	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(),
-		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props,
+		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props, "whole_lap_art": lap_art,
 		"equipment": facilities, "meadow_patches": garden_count, "verge_accents": verge_accents,
 		"arena_v2_modules": remaster_count, "technical_v2_nodes": technical.get_child_count() if technical else 0,
 		"biomes_v2_batches": biomes.get_child_count() if biomes else 0}
@@ -489,7 +491,7 @@ static func _dress_forest_belts(track, batches: Dictionary, terrain, quality: St
 				var species := "PineTall" if pick < .49 else "SpruceTall" if pick < .81 else "Aspen"
 				var caster := quality in ["high","cinematic"] and row == 0 and int(station/stride)%6 == 0
 				var model := species if row < 3 else "AspenFar" if species == "Aspen" and rng.randf() < .55 else "PineTallFar"
-				if remastered and BIOMES_V2.replaces_near_trees(s,lateral):
+				if remastered and (BIOMES_V2.replaces_near_trees(s,lateral) or WHOLE_LAP.reserves_plot(s,lateral)):
 					continue
 				_queue(batches,model,pose,caster)
 				planted += 1
@@ -703,7 +705,7 @@ static func _scatter_landscape(track, batches: Dictionary, rng: RandomNumberGene
 					size = minf(size, 1.37)
 				pose.basis = Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3(size, size*rng.randf_range(.84, 1.10), size))
 				pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)-.12
-				if remastered and BIOMES_V2.replaces_near_trees(s,offset):
+				if remastered and (BIOMES_V2.replaces_near_trees(s,offset) or WHOLE_LAP.reserves_plot(s,offset)):
 					continue
 				var caster := shadows and row == 0 and name in TREE_SPECIES and absf(offset) < 24.0 and size > 1.07 and station%(stride*2) < stride
 				_queue(batches, name+"Far" if row == 2 and name in TREE_SPECIES else name, pose, caster)

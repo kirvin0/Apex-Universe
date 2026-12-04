@@ -6,6 +6,7 @@ render_mode cull_disabled, specular_disabled;
 uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D terrain_cover : filter_linear_mipmap, repeat_disable;
 uniform sampler2D biome_map : filter_linear_mipmap, repeat_disable;
+uniform sampler2D district_ground : filter_linear_mipmap, repeat_disable;
 uniform vec3 low_ground : source_color = vec3(0.207, 0.286, 0.129);
 uniform vec3 grass : source_color = vec3(0.286, 0.383, 0.171);
 varying vec3 world_position;
@@ -44,10 +45,10 @@ void fragment() {
 	// texture budget: east meadow, rocky south-facing slopes, shaded west.
 	vec3 districts = park_landscape_weights(field);
 	float open_ground = 1.0 - biome.r * .72;
-	palette = mix(palette, palette * vec3(1.12, 1.03, .86), districts.x * open_ground * (.62 + sunlight * .30));
+	palette = mix(palette, palette * vec3(1.34, 1.08, .73), districts.x * open_ground * (.68 + sunlight * .28));
 	float rock_streaks = smoothstep(.50, .79, mottles * .66 + (1.0 - sunlight) * .37);
-	palette = mix(palette, vec3(.34, .33, .24), districts.y * rock_streaks * open_ground * .67);
-	palette = mix(palette, palette * vec3(.66, .90, .92), districts.z * .71);
+	palette = mix(palette, vec3(.44, .40, .31), districts.y * rock_streaks * open_ground * .67);
+	palette = mix(palette, palette * vec3(.63, .82, .93), districts.z * .79);
 	float alpine = smoothstep(55.0, 103.0, world_position.y) * smoothstep(430.0, 850.0, length(field));
 	palette = mix(palette, vec3(0.64, 0.69, 0.67), alpine * (0.28 + biome.b * 0.60));
 	palette = mix(palette, vec3(0.83, 0.86, 0.85), smoothstep(92.0, 118.0, world_position.y) * alpine * 0.86);
@@ -63,7 +64,14 @@ void fragment() {
 	float root_floor = wooded * smoothstep(.64,.92,pasture);
 	palette = mix(palette,vec3(.31,.285,.212),scree_pockets*(.42+.38*exposed_slope));
 	palette = mix(palette,vec3(.119,.121,.083),root_floor*.66);
-	palette = mix(palette,vec3(.211,.175,.094),wooded*leaf_litter*(.26+.41*exposed_slope));
+	palette = mix(palette,vec3(.245,.196,.112),wooded*leaf_litter*(.26+.41*exposed_slope));
+	// Bake-only footpaths and service aprons: physically the same terrain.
+	vec2 grounds_uv = (field+vec2(800.0,620.0))/vec2(1600.0,1080.0);
+	vec3 grounds = texture(district_ground, grounds_uv).rgb;
+	palette = mix(palette, vec3(.275,.244,.159), grounds.b*.48);
+	vec3 gravel = mix(vec3(.29,.260,.202),vec3(.48,.428,.341),smoothstep(.59,.96,aggregate));
+	palette = mix(palette, gravel, grounds.r*.93);
+	palette = mix(palette, vec3(.175,.186,.181)*(1.0+(aggregate-.82)*.20), grounds.g*.95);
 	float ground_luma = dot(palette, vec3(.2126,.7152,.0722));
 	palette = mix(palette, vec3(ground_luma*.93,ground_luma*1.06,ground_luma*.80), .29);
 	ALBEDO = palette * (1.0 + variation);

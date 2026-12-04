@@ -11,6 +11,7 @@ const RAIL = preload("res://assets/tracks/apex-park-barrier-rail.png")
 const ARENA_RAIL = preload("res://assets/tracks/apex-park-arena-rail.svg")
 const TURF = preload("res://assets/tracks/apex-park-turf-detail.png")
 const GROUND_COVER = preload("res://assets/tracks/apex-park-terrain-cover.png")
+const DISTRICT_GROUND = preload("res://assets/tracks/apex-park-full-lap-ground.png")
 const BIOMES = preload("res://assets/tracks/apex-park-biomes.png")
 const CLOUD = preload("res://assets/tracks/apex-park-cloud-noise.png")
 const RAIL_SHADER = preload("res://scripts/presentation/apex_park_rail.gdshader")
@@ -22,7 +23,7 @@ const PAVEMENT_SHADER = preload("res://scripts/presentation/apex_park_pavement.g
 const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
 const TERRAIN = preload("res://scripts/presentation/apex_park_terrain.gd")
 const KERBS = preload("res://scripts/presentation/apex_park_kerbs.gd")
-const SUN_ROTATION := Vector3(-33, -41, 0)
+const SUN_ROTATION := Vector3(-32, -62, 0)
 const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1], [1766, 1826, -1], [2380, 2426, -1]]
 
 
@@ -44,6 +45,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	hillside.shader = TURF_SHADER
 	hillside.set_shader_parameter("turf_detail", TURF)
 	hillside.set_shader_parameter("terrain_cover", GROUND_COVER)
+	hillside.set_shader_parameter("district_ground", DISTRICT_GROUND)
 	hillside.set_shader_parameter("biome_map", BIOMES)
 	var verge := ShaderMaterial.new()
 	verge.shader = VERGE_SHADER
