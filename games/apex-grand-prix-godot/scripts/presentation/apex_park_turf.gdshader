@@ -27,7 +27,7 @@ void fragment() {
 	float sunlight = smoothstep(0.82, 0.99, normalize(world_normal).y);
 	float crown = smoothstep(-17.0, 36.0, world_position.y);
 	vec3 palette = mix(low_ground, grass, crown);
-	palette *= mix(vec3(0.79, 0.87, 1.02), vec3(1.17, 1.07, 0.84), smoothstep(0.72, 0.95, pasture));
+	palette *= mix(vec3(0.79, 0.87, 1.02), vec3(1.07, 1.03, 0.93), smoothstep(0.72, 0.95, pasture));
 	float mowing = 1.0 - smoothstep(-0.09, 0.09, sin(field.x * 0.47 + field.y * 0.21 + sin(field.y * 0.071) * 0.64));
 	palette = mix(palette, palette * vec3(1.05, 1.08, 0.93) * (0.92 + mowing*0.13), cover.r * 0.64);
 	float weathering = smoothstep(0.11, 0.64, cover.g * (0.69 + mottles*0.47));
@@ -42,7 +42,7 @@ void fragment() {
 	// texture budget: east meadow, rocky south-facing slopes, shaded west.
 	vec3 districts = park_landscape_weights(field);
 	float open_ground = 1.0 - biome.r * .72;
-	palette = mix(palette, palette * vec3(1.38, 1.12, .68), districts.x * open_ground * (.62 + sunlight * .30));
+	palette = mix(palette, palette * vec3(1.12, 1.03, .86), districts.x * open_ground * (.62 + sunlight * .30));
 	float rock_streaks = smoothstep(.50, .79, mottles * .66 + (1.0 - sunlight) * .37);
 	palette = mix(palette, vec3(.34, .33, .24), districts.y * rock_streaks * open_ground * .67);
 	palette = mix(palette, palette * vec3(.66, .90, .92), districts.z * .71);
@@ -53,6 +53,9 @@ void fragment() {
 	float distance_fade = smoothstep(365.0, 1610.0, length(VERTEX));
 	float upland = smoothstep(31.0, 135.0, world_position.y);
 	palette = mix(palette, vec3(0.135, 0.217, 0.239), distance_fade * (0.54 + upland * 0.16));
+	// Second visual pass: keep the warm meadow but avoid chartreuse in sun.
+	float ground_luma = dot(palette, vec3(.2126,.7152,.0722));
+	palette = mix(palette, vec3(ground_luma*.93,ground_luma*1.06,ground_luma*.80), .29);
 	ALBEDO = palette * (1.0 + variation);
 	vec3 ground_normal = normalize(world_normal);
 	NORMAL = normalize((VIEW_MATRIX * vec4(ground_normal, 0.0)).xyz);

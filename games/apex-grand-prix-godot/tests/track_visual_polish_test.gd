@@ -68,18 +68,18 @@ func run() -> void:
 	if venue == null or gantry == null or not (gantry.get_active_material(0) as StandardMaterial3D).vertex_color_use_as_albedo or result.venue.get("props", 0) < 400:
 		push_error("APEX Park must load its painted Blender modules and populated venue")
 		failures += 1
-	if park.get_node_or_null("StartingGridPaint") == null or park.get_node_or_null("GravelSafetyAprons") == null:
+	if park.get_node_or_null("StartingGridPaint") == null or park.get_node_or_null("GravelSafetyAprons") == null or park.get_node_or_null("PaintedSafetyAprons") == null:
 		push_error("APEX Park grid and runoff paint are missing")
 		failures += 1
 	var old_roof := park.find_child("Mesh_027", true, false) as Node3D
 	if venue == null or old_roof == null or old_roof.is_visible_in_tree() or result.venue.get("stand_bays", 0) != 20 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The 20 new grandstand bays must replace the old stands alongside existing trackside detail")
 		failures += 1
-	if venue == null or venue.get_node_or_null("WoodlandBridge") == null or result.venue.get("near_trees", 0) < 1000 or result.venue.get("landmarks", 0) < 18 or venue.find_children("Birch*", "MultiMeshInstance3D", true, false).is_empty():
+	if venue == null or venue.get_node_or_null("APEXParkTechnicalV2/WoodlandCrossingV2") == null or result.venue.get("near_trees", 0) < 280 or result.venue.get("arena_v2_modules",0) < 14 or result.venue.get("biomes_v2_batches",0) < 36 or result.venue.get("landmarks", 0) < 18 or venue.find_children("Birch*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The circuit needs its varied woodland and distinct visitor areas around the full lap")
 		failures += 1
 	if not _check_woodland_fascia(venue):
-		push_error("A single readable, non-colliding fascia batch must face traffic on both sides of the bridge")
+		push_error("The Blender crossing and lettering must have two faces, safe clearance and no collision objects")
 		failures += 1
 	var equipment: Dictionary = result.venue.get("equipment", {})
 	if equipment.get("district_signs") != 4 or not _check_lap_districts(venue, track):
@@ -201,23 +201,23 @@ func run() -> void:
 
 
 func _check_woodland_fascia(venue: Node) -> bool:
-	var panel := venue.get_node_or_null("WoodlandBridge/WoodlandCrossingFascia") as MeshInstance3D if venue else null
-	if panel == null or panel.mesh.get_surface_count() != 1 or panel.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-		return false
-	var material := panel.mesh.surface_get_material(0) as StandardMaterial3D
-	if material == null or material.albedo_texture != ParkVenue.BRIDGE_SIGN or material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
-		return false
-	var sides := { -1: 0, 1: 0 }
-	var arrays := panel.mesh.surface_get_arrays(0)
-	var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-	for i in positions.size():
-		var vertex := positions[i]
-		var side := signi(roundi(vertex.z))
-		if not sides.has(side) or normals[i].z * side < .99 or vertex.y < 7.5:
-			return false
-		sides[side] += 1
-	return sides[-1] >= 4 and sides[1] >= 4
+	var sector := venue.get_node_or_null("APEXParkTechnicalV2") as Node3D if venue else null
+	var bridge := sector.get_node_or_null("WoodlandCrossingV2") as MeshInstance3D if sector else null
+	if bridge == null or not sector.find_children("*","CollisionObject3D",true,false).is_empty(): return false
+	var plate := sector.find_child("WoodlandCrossingTitle",true,false) as MeshInstance3D
+	if plate == null or plate.mesh == null: return false
+	var front := false
+	var back := false
+	for i in plate.mesh.get_surface_count():
+		var a := plate.mesh.surface_get_arrays(i)
+		for point: Vector3 in a[Mesh.ARRAY_VERTEX]:
+			front = front or point.z > 0.4
+			back = back or point.z < -0.4
+	for i in bridge.mesh.get_surface_count():
+		var a := bridge.mesh.surface_get_arrays(i)
+		for point: Vector3 in a[Mesh.ARRAY_VERTEX]:
+			if point.y < 6.7 and absf(point.x) < 13.4: return false
+	return front and back
 
 
 func _check_rail_texture(mesh: MeshInstance3D) -> bool:
@@ -253,8 +253,8 @@ func _check_perimeter(perimeter: Node, track: NativeTrack) -> bool:
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			var material := section.get_active_material(0) as StandardMaterial3D
-			if material == null or material.albedo_texture != Polish.KERB or indices.size() != ((vertices.size()-4)/4)*18:
+			var material := section.get_active_material(0) as ShaderMaterial
+			if material == null or material.get_shader_parameter("finish_map") != Polish.KERB or indices.size() != ((vertices.size()-4)/4)*18:
 				return false
 			var begin := vertices.slice(0, 4)
 			if first.is_empty():

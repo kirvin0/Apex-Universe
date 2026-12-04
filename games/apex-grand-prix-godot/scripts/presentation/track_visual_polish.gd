@@ -20,7 +20,7 @@ const PAVEMENT_SHADER = preload("res://scripts/presentation/apex_park_pavement.g
 const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
 const TERRAIN = preload("res://scripts/presentation/apex_park_terrain.gd")
 const KERBS = preload("res://scripts/presentation/apex_park_kerbs.gd")
-const SUN_ROTATION := Vector3(-32, 24, 0)
+const SUN_ROTATION := Vector3(-39, 36, 0)
 const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1], [1766, 1826, -1], [2380, 2426, -1]]
 
 
@@ -223,19 +223,36 @@ static func _tint(base: Color, tint: Color) -> Color:
 static func _build_track_dressing(parent: Node3D, track, quality: String) -> void:
 	var gravel := SurfaceTool.new()
 	gravel.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var safety_paint := SurfaceTool.new()
+	safety_paint.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var paint_segments := 0
 	for zone in RUNOFFS:
 		var start: int = zone[0]
 		var finish: int = zone[1]-posmod(zone[1]-start, 2)
 		var side: int = zone[2]
 		for s in range(start, finish, 2):
-			var w0 := 2.75 * sin(PI * float(s-start) / float(finish-start)) ** .72
-			var w1 := 2.75 * sin(PI * float(s+2-start) / float(finish-start)) ** .72
+			var w0 := 2.59 * sin(PI * float(s-start) / float(finish-start)) ** .72
+			var w1 := 2.59 * sin(PI * float(s+2-start) / float(finish-start)) ** .72
 			_quad(gravel, track, s, s+2, side*12.16, side*(12.16-w0), side*12.16, side*(12.16-w1), Color.WHITE, Color.WHITE, false)
+			if s >= start + 6 and s + 2 <= finish - 6:
+				# Painted apron starts outside the visual kerb, on the same
+				# decorative plane as the gravel. It has no driving surface.
+				var outer: float = minf(track.apron - .37, track.half_width + 2.12)
+				var inner: float = track.half_width + 1.62
+				if outer > inner:
+					_quad(safety_paint,track,s,s+2,side*inner,side*outer,side*inner,side*outer,Color.WHITE,Color.WHITE,false)
+					paint_segments += 1
 	var gravel_mat := StandardMaterial3D.new()
 	gravel_mat.albedo_color = Color("b9a37d")
 	gravel_mat.albedo_texture = PAVING_ROUGH
 	gravel_mat.roughness = 1.0
 	_mount(parent, "GravelSafetyAprons", gravel, gravel_mat)
+	if paint_segments > 0:
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = Color("527761")
+		paint.albedo_texture = PAVING
+		paint.roughness = .94
+		_mount(parent,"PaintedSafetyAprons",safety_paint,paint)
 
 	var grid := SurfaceTool.new()
 	grid.begin(Mesh.PRIMITIVE_TRIANGLES)

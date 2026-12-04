@@ -19,6 +19,9 @@ void fragment() {
 	vec3 tint = mix(vec3(.58, .54, .69), vec3(.72, .68, .64), districts.x);
 	tint = mix(tint, vec3(.57, .51, .88), districts.y);
 	tint = mix(tint, vec3(.49, .56, .74), districts.z);
-	ALBEDO = painted * mix(vec3(.86, .94, 1.0), tint, safety_paint);
+	vec3 galvanised = painted * vec3(.90, .96, 1.0);
+	float reflector_luma = dot(painted, vec3(.2126,.7152,.0722));
+	vec3 reflectors = mix(painted * tint, vec3(reflector_luma*.87,reflector_luma*.67,reflector_luma*.43),.57);
+	ALBEDO = mix(galvanised, reflectors*.71, safety_paint);
 	ROUGHNESS = .87;
 }

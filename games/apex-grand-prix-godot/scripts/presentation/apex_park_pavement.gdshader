@@ -34,7 +34,18 @@ void fragment() {
 	float segment = fract(station * .014 + step(0.0, across) * .39);
 	float patch = smoothstep(.52, .57, segment) * (1.0 - smoothstep(.78, .82, segment));
 	float tone = .089 * clamp(1.0 + weather + margin - rubber - outer_patch * patch * .12, .40, 1.60);
-	vec3 mineral_tint = dry_park_finish ? vec3(1.035, 1.025, 1.01) : vec3(1.01, 1.02, 1.07);
+	vec3 mineral_tint = dry_park_finish ? vec3(1.073, 1.018, .956) : vec3(1.01, 1.02, 1.07);
+	if (dry_park_finish) {
+		// Different paving lots use the same filtered stone scan; joints fade
+		// across the racing line and are never bright guide marks.
+		float wearing_course = smoothstep(.54, .82, coarse) * .17;
+		float break_up = sin(station * .028) * .046 + sin(station * .011) * .067;
+		float seam = 1.0 - smoothstep(.026, .112, abs(across - 4.65 - break_up));
+		seam *= smoothstep(.47, .55, segment) * (1.0 - smoothstep(.81, .92, segment));
+		float repaired_shoulder = outer_patch * patch * (.13 + .24 * mineral);
+		float braking_rubber = paired * datum.g * mix(.18, .34, clamp(streak, 0.0, 1.0));
+		tone *= 1.095 + wearing_course - repaired_shoulder - .16 * seam - braking_rubber;
+	}
 	ALBEDO = tone * mineral_tint * surface_tint.rgb;
 	// Rubber and sealed repairs catch the sun at a low viewing angle.
 	float polished = max(lane * mix(.58, 1.0, datum.g), outer_patch * patch * .88);
@@ -52,6 +63,6 @@ void fragment() {
 	}
 	if (use_bump) {
 		NORMAL_MAP = texture(normal_map, aggregate_uv).rgb;
-		NORMAL_MAP_DEPTH = .31;
+		NORMAL_MAP_DEPTH = dry_park_finish ? .43 : .31;
 	}
 }

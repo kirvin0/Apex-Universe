@@ -264,7 +264,14 @@ func _build_world(track_data: Dictionary) -> void:
 	if not is_port_aurora and not is_drag_strip and ResourceLoader.exists(sky_path):
 		atmosphere.set_shader_parameter("visible_sky", load(sky_path))
 		atmosphere.set_shader_parameter("use_baked", true)
-	if track_data.id == "sierra-alta":
+	if is_apex_park:
+		atmosphere.set_shader_parameter("use_baked", str(app.settings.get("quality","high")) == "low")
+		atmosphere.set_shader_parameter("zenith", Color("438bd0"))
+		atmosphere.set_shader_parameter("horizon", Color("b8d7e8"))
+		atmosphere.set_shader_parameter("cloud_light", Color("fff5df"))
+		atmosphere.set_shader_parameter("cloud_shadow", Color("9cafc5"))
+		atmosphere.set_shader_parameter("cloud_cover", .92)
+	elif track_data.id == "sierra-alta":
 		atmosphere.set_shader_parameter("zenith", Color("437cb6"))
 		atmosphere.set_shader_parameter("cloud_cover", .62)
 	elif is_port_aurora:
@@ -291,16 +298,16 @@ func _build_world(track_data: Dictionary) -> void:
 	config.ambient_light_energy = .36
 	if is_apex_park:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		config.ambient_light_color = Color("dce7ef")
+		config.ambient_light_color = Color("d0deef")
 		config.ambient_light_sky_contribution = 0.0
-		config.ambient_light_energy = .39
+		config.ambient_light_energy = .43
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	config.tonemap_exposure = .93 if not is_apex_park else .90
+	config.tonemap_exposure = .93 if not is_apex_park else .97
 	config.fog_enabled = true
-	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("adc5d2")
-	config.fog_density = 0.00022 if not is_apex_park else 0.00023
+	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a7c7da")
+	config.fog_density = 0.00022 if not is_apex_park else 0.00027
 	if is_port_aurora:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		config.ambient_light_color = Color("c2d5df")
@@ -313,8 +320,8 @@ func _build_world(track_data: Dictionary) -> void:
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
 	sun.rotation_degrees = Vector3(-33,-32,0) if not is_apex_park else ParkArt.SUN_ROTATION
-	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffe7c6")
-	sun.light_energy = 1.34 if not is_apex_park else 1.27
+	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffecd3")
+	sun.light_energy = 1.34 if not is_apex_park else 1.33
 	if is_port_aurora:
 		sun.rotation_degrees = Vector3(-18, -46, 0)
 		sun.light_color = Color("ffe0ba")
