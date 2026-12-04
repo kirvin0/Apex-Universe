@@ -23,25 +23,77 @@ func text_at(parent: Node, id: String) -> String:
 	var label := parent.find_child(id,true,false) as Label
 	return label.text if label else ""
 
+func button_named(parent: Node, title: String) -> Button:
+	for button: Button in parent.find_children("*","Button",true,false):
+		if button.text.begins_with(title): return button
+	return null
+
+func drive() -> Node:
+	for i in 550:
+		await process_frame
+		if is_instance_valid(app.race_view) and app.race_view.sim != null and not is_instance_valid(app.race_view.loading_card): break
+	var view: Node = app.race_view
+	if not is_instance_valid(view) or view.sim == null: return null
+	view.set_process(false)
+	var sim = view.sim
+	var driver = Driver.new(sim.player,sim.track,{"tier":"hard","seed":10})
+	for i in 16000:
+		if sim.state=="finished": break
+		sim.step(1.0/60.0,driver.update(1.0/60.0,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock}))
+	return view if view.results_shown and sim.player.laps_done == 2 else null
+
 func check_pace() -> void:
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	check([NativeCareer.xp_for_level(2),NativeCareer.xp_for_level(3),NativeCareer.xp_for_level(4)] == [280,760,1440],"Existing XP and level gates stay calibrated and compatible with saves")
+	var requirements := {"veloce":3,"nord":5,"kerbside":6,"tempest":7,"cinder":9,"pinnacle":11,"volt":12,"stratos":14,"apex-gt":16}
+	for id: String in requirements:
+		var data := NativeProfile.new(catalog)
+		var shop := NativeCareer.new(catalog,data.data)
+		var gate := int(requirements[id])
+		var spec := shop.car_status(id)
+		var price := int(spec.price)
+		data.data.xp = NativeCareer.xp_for_level(gate)-0.25
+		data.data.credits = price
+		check(int(spec.level)==gate and shop.car_status(id).missingXp == 1 and not shop.purchase_car(id) and data.data.credits == price,"Credits cannot bypass the actual level even a fraction of XP before: "+id)
+		data.data.xp = NativeCareer.xp_for_level(gate)
+		data.data.credits = price-1
+		check(not shop.purchase_car(id),"Level cannot bypass the price: "+id)
+		data.data.credits = price
+		check(shop.purchase_car(id) and data.data.credits == 0 and not shop.purchase_car(id),"Exact thresholds charge the price once: "+id)
+		data.data.xp = 0
+		check(shop.car_status(id).owned,"Raising showroom requirements never affects owned cars: "+id)
 	for place: int in [1,2,4]:
 		var data := NativeProfile.new(catalog)
 		var pilot := NativeCareer.new(catalog,data.data)
 		pilot.profile.daily.contractIds = ["finish","podium","win"]
+		pilot.profile.daily.claimed = ["finish","podium","win"]
 		var event := pilot.event("club-sprint")
 		var sample := {"eventId":event.id,"carId":"aurora","mode":event.mode,"trackId":event.trackId,"position":place,"participants":int(event.opponents)+1,"opponents":event.opponents,"laps":event.laps,"difficulty":event.difficulty,"bestLapMs":82000,"offTrackSeconds":0.0,"collisions":0,"resets":0,"distanceKm":5.3}
 		var milestones := [0,0,0]
+		var first_purse_xp := 0
+		var first_buy := 0
+		var nord_available := 0
 		for race in range(1,13):
 			var reward := pilot.record_race(sample)
 			check(reward.xp > 0,"Every valid completed sprint, including P4, grants XP")
+			if race == 1:
+				first_purse_xp = reward.raceXp
+				check(not reward.get("repeatPilotXp",false),"New career results award full base XP")
+			if race == 2:
+				check(reward.get("repeatPilotXp",false) and reward.raceXp == roundi(first_purse_xp*0.8),"A repeated finish pays exactly 80% of original pilot race XP")
+			if first_buy == 0 and pilot.car_status("veloce").canBuy: first_buy = race
+			if nord_available == 0 and pilot.car_status("nord").canBuy: nord_available = race
 			for i in milestones.size():
 				if milestones[i] == 0 and NativeCareer.level(pilot.profile.xp) >= i+2:
 					milestones[i] = race
-		print("CLUB P",place," · races to levels 2/3/4: ",milestones)
+		print("CLUB P",place," · no daily/levels 2/3/4 ",milestones," · Veloce ",first_buy," · Nord ",nord_available)
+		check(first_buy in range(3,6) and nord_available in range(9,13) and nord_available > first_buy,"Veloce remains affordable without daily contracts; Nord is a later goal")
 		check(milestones[0] in [1,2] and milestones[0] < milestones[2] and milestones[2] <= 12,"Early progress rewards finishing without requiring a victory or an instant jump to level 4")
 		check(pilot.promotion_progress().points <= 17,"XP from repeated finishes cannot farm promotion")
+		if place > 1:
+			sample.position = place-1
+			var improvement := pilot.record_race(sample)
+			check(not improvement.get("repeatPilotXp",false) and improvement.leagueFeedback.ratingAdded > 0,"An improved finish pays full XP and can still improve rating")
 
 func run() -> void:
 	var local := OS.get_user_data_dir().replace(String.chr(92),"/").to_lower()
@@ -70,33 +122,51 @@ func run() -> void:
 	check(separated,"All header buttons have clear space away from XP labels")
 	var start := app.body.find_child("HomeFirstRace",true,false) as Button
 	start.pressed.emit()
-	for i in 550:
-		await process_frame
-		if is_instance_valid(app.race_view) and app.race_view.sim != null and not is_instance_valid(app.race_view.loading_card): break
-	var view: Node = app.race_view
-	if not is_instance_valid(view) or view.sim == null:
-		check(false,"First sprint loads")
+	var view := await drive()
+	if view == null:
+		check(false,"First sprint completes")
 		await finish()
 		return
-	view.set_process(false)
-	var sim = view.sim
-	var driver = Driver.new(sim.player,sim.track,{"tier":"hard","seed":10})
-	for i in 16000:
-		if sim.state=="finished": break
-		sim.step(1.0/60.0,driver.update(1.0/60.0,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock}))
 	var xp := float(app.profile.data.xp)
 	var progress := NativeCareer.xp_progress(xp)
 	var hint := "До ур. %d: %d XP" % [int(progress.level)+1,ceili(float(progress.next)-xp)]
 	print("ACTUAL Club Sprint: ",xp," XP, level ",progress.level)
-	check(view.results_shown and sim.player.laps_done == 2 and int(progress.level) >= 2,"Real first sprint reaches results and a higher level")
+	check(int(progress.level) >= 2,"Real first sprint reaches results and a higher level")
 	check(text_at(view.overlay,"FinishPilotLevel") == "Уровень 1 → %d" % int(progress.level) and text_at(view.overlay,"FinishPilotNextLevel") == hint,"Results show the level gained and what remains, also with reduced motion")
 	view.leave("home")
 	await process_frame
 	check(text_at(app.top,"HeaderPilotLevel") == "Уровень %d" % int(progress.level) and text_at(app.top,"HeaderPilotNextLevel") == hint,"Paddock immediately reflects the finish reward")
+	var start_again: Dictionary = app.career.event("club-sprint")
+	const Career = preload("res://scripts/presentation/career_screen.gd")
+	Career._event(app,start_again,"aurora")
+	view = await drive()
+	if view == null:
+		check(false,"Repeated sprint completes")
+		await finish()
+		return
+	check(text_at(view.overlay,"FinishRepeatPilotXP").contains("−20%"),"Real repeated finish explains the discount")
+	var settled_xp := float(app.profile.data.xp)
+	check(settled_xp > xp,"Repeating a race still pays XP")
+	view.leave("home")
+	await process_frame
 	app.queue_free()
 	await process_frame
 	app = new_app()
-	check(float(app.profile.data.xp) == xp and text_at(app.top,"HeaderPilotNextLevel") == hint,"Exact XP and header survive a reload")
+	var settled_progress := NativeCareer.xp_progress(settled_xp)
+	check(float(app.profile.data.xp) == settled_xp and text_at(app.top,"HeaderPilotNextLevel") == "До ур. %d: %d XP" % [int(settled_progress.level)+1,ceili(float(settled_progress.next)-settled_xp)],"Exact XP and header survive a reload")
+	app.show_screen("garage")
+	app.viewed_index = 1
+	app.show_screen("garage")
+	check(text_at(app.body,"GaragePilotRequirement").begins_with("Уровень 3") and text_at(app.body,"GarageCreditRequirement").contains("CR"),"Showroom displays the purchase level and cash gate separately")
+	var before := float(app.profile.data.credits)
+	app.profile.data.credits = 60000
+	app.profile.data.xp = NativeCareer.xp_for_level(3)-1
+	app.show_screen("garage")
+	var buy := button_named(app.body,"Купить за")
+	check(buy.disabled and text_at(app.body,"GaragePilotRequirement").ends_with("ещё 1 XP"),"Real garage disables the purchase with enough credits and shows exact XP shortfall")
+	app.profile.data.credits = before
+	app.profile.data.xp = settled_xp
+	app.show_screen("home")
 	app.profile.data.xp = NativeCareer.xp_for_level(99)
 	app.show_screen("home")
 	bar = app.top.find_child("HeaderPilotXP",true,false) as ProgressBar

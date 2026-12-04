@@ -6,6 +6,13 @@ const Programs = preload("native_programs.gd")
 const DIFFICULTY = {"easy":0.75,"normal":1.0,"hard":1.25,"insane":1.55}
 const PLACE_CREDITS = [360,270,215,170,140,115,95,75]
 const PLACE_XP = [105,75,55,40,30,22,16,12]
+# Windows career showroom unlocks. Keep the starter car and the first buy
+# reachable; championship prize cars do not go through the showroom.
+const SHOWROOM_PILOT_LEVELS := {
+	"veloce":3,"nord":5,"kerbside":6,"tempest":7,"cinder":9,
+	"pinnacle":11,"volt":12,"stratos":14,"apex-gt":16,
+}
+const REPEAT_CHAMPIONSHIP_XP_SCALE := 0.80
 ## Rank belongs to circuit championship results, not the drag and drift cups.
 ## Bronze onward asks the pilot to perform at three distinct venues.
 const SEASON_RULES := {
@@ -109,8 +116,9 @@ func car_status(id: String) -> Dictionary:
 		out.owned = id in profile.ownedCars
 		out.playerLevel = level(profile.xp)
 		out.missingCredits = maxf(0, item.price - profile.credits)
-		out.missingXp = maxi(0, xp_for_level(item.level) - profile.xp)
-		out.canBuy = not out.owned and out.missingCredits == 0 and out.missingXp == 0
+		out.level = int(SHOWROOM_PILOT_LEVELS.get(id,int(item.level)))
+		out.missingXp = maxi(0, ceili(xp_for_level(out.level) - float(profile.xp)))
+		out.canBuy = not out.owned and out.missingCredits == 0 and out.playerLevel >= out.level
 		return out
 	return {}
 
@@ -546,10 +554,15 @@ func record_race(raw: Dictionary) -> Dictionary:
 	# purse is for a new best, never for repeating the same finished position.
 	var old_best := int(profile.leagueProgress.bestPositionByEvent.get(event_id,0))
 	var old_rating := int(profile.leagueProgress.bestEventRatingPoints.get(event_id,0))
+	var pilot_xp := int(payout.xp)
+	var repeat_championship_xp := false
 	if valid_event and old_best > 0:
 		var quote := league_points(item,result.position,result.participants,clean)
 		if not goal_met or (result.position >= old_best and int(quote.ratingPoints) <= old_rating):
 			payout.credits = Tuning.js_round(payout.credits * 0.72)
+			if championship_event(item):
+				pilot_xp = maxi(1,Tuning.js_round(pilot_xp * REPEAT_CHAMPIONSHIP_XP_SCALE))
+				repeat_championship_xp = true
 	var previous_level = level(profile.xp)
 	if not profile.mastery.has(id): profile.mastery[id] = {"xp":0,"races":0,"wins":0,"bestLapMs":0,"claimedMilestones":[]}
 	var mastery = profile.mastery[id]
@@ -613,8 +626,11 @@ func record_race(raw: Dictionary) -> Dictionary:
 	bonus_credits += program_reward.credits
 	bonus_xp += program_reward.xp
 	profile.credits += payout.credits + bonus_credits
-	profile.xp += payout.xp + bonus_xp
-	return {"credits":payout.credits+bonus_credits,"raceCredits":payout.credits,"bonusCredits":bonus_credits,"xp":payout.xp+bonus_xp,"raceXp":payout.xp,"bonusXp":bonus_xp,"recordBonusCredits":100 if record_bonus else 0,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
+	profile.xp += pilot_xp + bonus_xp
+	var reward := {"credits":payout.credits+bonus_credits,"raceCredits":payout.credits,"bonusCredits":bonus_credits,"xp":pilot_xp+bonus_xp,"raceXp":pilot_xp,"bonusXp":bonus_xp,"recordBonusCredits":100 if record_bonus else 0,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
+	if repeat_championship_xp:
+		reward.repeatPilotXp = true
+	return reward
 
 func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met: bool) -> Dictionary:
 	var p = profile.leagueProgress

@@ -718,10 +718,13 @@ func _garage() -> void:
 	else:
 		var status: Dictionary = career.car_status(spec.id)
 		var price: float = float(status.get("price",_catalog_car_price(spec.id)))
-		if status.get("missingXp",0) > 0:
-			_menu_text(body,"Требуется уровень %d" % int(status.level),Rect2(1424,745,414,42),19,MIST)
-		if status.get("missingCredits",0) > 0:
-			_menu_text(body,"Не хватает "+UI.money(status.missingCredits),Rect2(1424,789,414,42),19,MIST)
+		var level_met := int(status.playerLevel) >= int(status.level)
+		var licence := "Уровень %d · допуск получен" % int(status.level) if level_met else "Уровень %d · ещё %d XP" % [int(status.level),int(status.missingXp)]
+		var gate := _menu_text(body,licence,Rect2(1424,745,414,42),20,PAPER if level_met else UI.GOLD,580)
+		gate.name = "GaragePilotRequirement"
+		var funds := "Цена "+UI.money(price) if status.missingCredits == 0 else "Не хватает "+UI.money(status.missingCredits)
+		var funds_label := _menu_text(body,funds,Rect2(1424,789,414,42),19,MIST)
+		funds_label.name = "GarageCreditRequirement"
 		var buy := _menu_button("Купить за "+UI.money(price),_choose_viewed,true)
 		UI.slanted(buy,true)
 		buy.disabled = not status.get("canBuy",false)

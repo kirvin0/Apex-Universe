@@ -157,6 +157,10 @@ static func build(view,rows: Array) -> void:
 			var explanation := UI.label(message,20,ACCENT if promotion is Dictionary else UI.MUTED)
 			explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			column.add_child(explanation)
+		if reward.get("repeatPilotXp",false):
+			var repeat_label := UI.label("Повтор результата: −%d%% к XP за финиш" % roundi((1.0-NativeCareer.REPEAT_CHAMPIONSHIP_XP_SCALE)*100.0),18,UI.MUTED)
+			repeat_label.name = "FinishRepeatPilotXP"
+			column.add_child(repeat_label)
 		if not season_prize.is_empty():
 			column.add_child(UI.label("Включён бонус сезона: "+UI.money(season_prize.get("credits",0)),18,ACCENT))
 		elif podium_bonus > 0:
