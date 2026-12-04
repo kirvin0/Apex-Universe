@@ -4,6 +4,8 @@ extends RefCounted
 
 const MODULES := "res://assets/tracks/apex-park-venue.glb"
 const ARENA_V2 := "res://assets/tracks/apex-park-v2-arena.glb"
+const START_BUILDINGS := "res://assets/tracks/apex-park-start-buildings.glb"
+const START_BUILDING_NAMES := {18: "StartRaceServices", 29: "StartTimingAnnex", 43: "StartPaddockClub", 59: "StartScrutineering", 68: "StartMarshalOffice", 80: "StartSafetyGarage"}
 const TECH_V2 = preload("res://scripts/presentation/apex_park_v2_technical.gd")
 const BIOMES_V2 = preload("res://scripts/presentation/apex_park_v2_biomes.gd")
 const LAP_SIGNS = preload("res://assets/tracks/apex-park-lap-signs.svg")
@@ -107,12 +109,14 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	var technical := venue.get_node_or_null("APEXParkTechnicalV2")
 	BIOMES_V2.attach(venue,track,quality,terrain)
 	var biomes := venue.get_node_or_null("ParkV2Biomes")
+	var start_building_meshes := _load_start_buildings(finish)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21357
 	for entry in VENUES:
 		if technical and entry[2] == "MarshalPost" and technical.has_node("MarshalShelter_%d" % int(entry[0])):
 			continue
 		var pose := _roadside(track, entry[0], entry[1], true)
+		if _install_start_building(venue, track, terrain, start_building_meshes, int(entry[0]), pose): continue
 		if _clear_of_course(track, pose.origin, 16.0):
 			_queue(batches, entry[2], pose)
 	# Flag groups punctuate the spectator areas and individual corner approaches.
@@ -138,7 +142,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	facilities.turn_cues = _install_turn_cues(venue, track)
 	facilities.district_signs = _install_district_signs(venue, track, terrain)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
-	_dress_trackside(track, batches, quality, terrain)
+	_dress_trackside(track, batches, quality, terrain, venue, start_building_meshes)
 	var verge_accents := _dress_verge_accents(track, batches, quality)
 	_dress_woodland(track, batches, quality, terrain)
 	var count := 0
@@ -296,6 +300,46 @@ static func _cue_arrows(direction: float, paint: Material) -> ArrayMesh:
 			var vertex := outline[index]
 			surface.add_vertex(Vector3(slot+direction*vertex.x, vertex.y, 0))
 	return surface.commit()
+
+static func _load_start_buildings(finish: Material) -> Dictionary:
+	var source := load(START_BUILDINGS) as PackedScene
+	if source == null:
+		push_warning("APEX Park start buildings could not load")
+		return {}
+	var root := source.instantiate()
+	var meshes := {}
+	for item: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if not String(item.name) in START_BUILDING_NAMES.values(): continue
+		var mesh := item.mesh as ArrayMesh
+		if mesh == null or mesh.get_surface_count() != 1: continue
+		mesh.surface_set_material(0, finish)
+		meshes[String(item.name)] = mesh
+	root.free()
+	return meshes
+
+
+static func _install_start_building(venue: Node3D, track, terrain, meshes: Dictionary, station: int, pose: Transform3D) -> bool:
+	var name: String = START_BUILDING_NAMES.get(station, "")
+	if name.is_empty() or not meshes.has(name):
+		return false
+	var mesh := meshes[name] as ArrayMesh
+	pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)
+	if not _safe_start_building(track, pose, mesh.get_aabb()):
+		push_warning("APEX Park: start building exceeded its apron clearance at %d m" % station)
+		return false
+	var model := _add_mesh(venue, name, mesh, pose)
+	model.set_meta("station_m", station)
+	model.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return true
+
+
+static func _safe_start_building(track, pose: Transform3D, footprint: AABB) -> bool:
+	for x: float in [footprint.position.x, footprint.get_center().x, footprint.end.x]:
+		for z: float in [footprint.position.z, footprint.get_center().z, footprint.end.z]:
+			var p := pose * Vector3(x, 0.0, z)
+			if not track.clear_of_samples(p.x, p.z, track.apron+1.4): return false
+	return true
+
 
 static func _install_paddock(venue: Node3D, circuit: Node3D, meshes: Dictionary, batches: Dictionary) -> void:
 	var front := Basis(Vector3.UP, PI/2)
@@ -478,7 +522,7 @@ static func _dress_camera_groves(track, batches: Dictionary, terrain, quality: S
 	return planted
 
 
-static func _dress_trackside(track, batches: Dictionary, quality: String, terrain) -> void:
+static func _dress_trackside(track, batches: Dictionary, quality: String, terrain, venue: Node3D, start_building_meshes: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 474820
 	for station: float in [2640.0, 73.0, 190.0, 367.0, 530.0, 656.0, 773.0, 903.0, 1102.0, 1248.0, 1460.0, 1633.0, 1770.0, 1918.0, 2058.0, 2230.0, 2350.0, 2485.0]:
@@ -502,6 +546,7 @@ static func _dress_trackside(track, batches: Dictionary, quality: String, terrai
 	]
 	for entry in equipment:
 		var placement := _roadside(track, entry[0], entry[1], true)
+		if _install_start_building(venue, track, terrain, start_building_meshes, int(entry[0]), placement): continue
 		if _clear_of_course(track, placement.origin, 15.2):
 			_queue(batches, entry[2], placement)
 	# Chevron panels appear only on corner entries, between sponsor plates.

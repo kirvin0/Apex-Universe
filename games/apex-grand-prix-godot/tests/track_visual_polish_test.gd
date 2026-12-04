@@ -96,6 +96,18 @@ func run() -> void:
 	if old_control == null or old_control.visible or venue.get_node_or_null("ControlSuite") == null or venue.find_children("PitGallery*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The new control centre and glazed pit frontage need to share the original paddock")
 		failures += 1
+	var seen_building_meshes := {}
+	for station: int in ParkVenue.START_BUILDING_NAMES:
+		var name: String = ParkVenue.START_BUILDING_NAMES[station]
+		var building := venue.get_node_or_null(name) as MeshInstance3D
+		if building == null or building.get_meta("station_m", -1) != station or building.mesh.get_surface_count() != 1 or seen_building_meshes.has(building.mesh) or not ParkVenue._safe_start_building(track,building.transform,building.get_aabb()):
+			push_error("Each starting building must be its own model, at its own station, off the apron: " + name)
+			failures += 1
+			continue
+		seen_building_meshes[building.mesh] = true
+	if not venue.find_children("Hospitality_*", "MultiMeshInstance3D", true, false).is_empty():
+		push_error("The three old hospitality tents must not remain under the new start models")
+		failures += 1
 	var tower := venue.get_node_or_null("ControlSuite") as MeshInstance3D
 	var pennants := venue.get_node_or_null("PitNumberRail") as MeshInstance3D
 	if tower == null or tower.mesh.get_surface_count() != 1 or tower.get_aabb().end.y < 26.0 or pennants == null or pennants.get_aabb().end.y < 15.0:
@@ -211,7 +223,7 @@ func run() -> void:
 	if not safe:
 		push_error("Added verge tufts must stay clear of all kerbs")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "33 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; infill=", (new_forest.get_meta("infill_candidates",0) if new_forest else 0), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "40 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; infill=", (new_forest.get_meta("infill_candidates",0) if new_forest else 0), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

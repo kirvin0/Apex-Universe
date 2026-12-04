@@ -67,6 +67,11 @@ func run() -> void:
 		# driving position rather than through a free camera or a post-start shot.
 		review_stations = [2620,25,660,1385,1945,2410]
 		hero_stations = review_stations
+	if OS.get_environment("APEX_REVIEW_START_BUILDINGS") == "1":
+		# Approach and starting grid, plus each separate building. The 25 m
+		# feature angle matches the original visual review of the plain booths.
+		review_stations = [2578,2620,5,25,48,62]
+		hero_stations = review_stations
 	if counts_only: hero_stations = []
 	if bench:
 		# The benchmark launcher checks that the player's actual game is not
