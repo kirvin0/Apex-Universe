@@ -110,6 +110,8 @@ func run() -> void:
 	app.show_screen("home")
 	await process_frame
 	check(app.screen=="home" and app.world.visible and app.world.current_id=="aurora" and app.world.current_model!=null,"Paddock shows the selected starter car in the live showroom")
+	var first_race := app.body.find_child("HomeFirstRace",true,false) as Button
+	check(is_instance_valid(first_race) and first_race.is_visible_in_tree() and not first_race.disabled,"A new guest finds a ready-to-play career sprint on the paddock")
 	app.show_screen("garage")
 	await process_frame
 	check(app.world.current_model != null and app.world.visible,"Native garage must instantiate and show the actual car")
@@ -186,6 +188,8 @@ func run() -> void:
 	check(app.profile.data.credits==paid,"Duplicate finish callbacks must never award twice")
 	view.leave("garage")
 	await process_frame
+	app.show_screen("home")
+	check(app.body.find_child("HomeFirstRace",true,false)==null,"A finished career does not keep its first-race prompt")
 	app.start_engineering("practice")
 	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame

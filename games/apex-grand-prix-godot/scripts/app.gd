@@ -517,6 +517,9 @@ func _home() -> void:
 		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		UI.rule(body,Rect2(71,y+60,328,1),Color(0.42,0.54,0.64,0.34))
 
+	if int(profile.data.races) == 0:
+		_first_race_shortcut()
+
 	var footer := Polygon2D.new()
 	footer.polygon = PackedVector2Array([Vector2(86,937),Vector2(1888,937),Vector2(1888,1031),Vector2(35,1031)])
 	footer.vertex_colors = PackedColorArray([Color(0.045,0.092,0.13,0.21),Color(0.045,0.092,0.13,0.33),Color(0.045,0.092,0.13,0.70),Color(0.045,0.092,0.13,0.51)])
@@ -545,6 +548,29 @@ func _home() -> void:
 	var start := _home_action("Подготовить заезд",_open_free_race,Rect2(1454,951,420,65),true,true)
 	_menu_icon(start,"flag",Vector2(63,18),INK)
 	_menu_text(start,"ПОДГОТОВИТЬ ЗАЕЗД",Rect2(122,0,283,65),20,INK,650).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+func _first_race_shortcut() -> void:
+	var event: Dictionary = career.event("club-sprint")
+	if event.is_empty():
+		return
+	var entry_car: String = career.entry_car_for(event,selected_car)
+	if not career.event_status(event.id,entry_car).canEnter:
+		return
+	var caption := _menu_text(body,"ПЕРВАЯ ГОНКА",Rect2(77,776,408,25),16,UI.GOLD,620)
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var start := _home_action("Первый заезд: "+str(event.title),_start_first_race.bind(event,entry_car),Rect2(72,805,488,83),true,true)
+	start.name = "HomeFirstRace"
+	var title := _menu_text(start,str(event.title)+"  →",Rect2(25,6,430,37),26,INK,670)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stage := track(str(event.trackId))
+	var detail := _menu_text(start,"%s · %d круга · %s" % [stage.name,int(event.laps),car(entry_car).name],Rect2(25,44,422,24),17,INK,500)
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _start_first_race(event: Dictionary,entry_car: String) -> void:
+	var flow = load("res://scripts/presentation/career_screen.gd")
+	if flow:
+		flow._event(self,event,entry_car)
+
 
 func _home_action(title: String, callback: Callable, rect: Rect2, slanted: bool = false, primary: bool = false) -> Button:
 	var action := _menu_button("",callback)
