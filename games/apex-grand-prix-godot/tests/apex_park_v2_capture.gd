@@ -34,6 +34,7 @@ var review_stations: Array = STATIONS
 var hero_stations: Array = HEROES
 var focused := false
 var counts_only := false
+var benchmark_draws := 0
 var failed := false
 
 func _initialize() -> void:
@@ -202,6 +203,10 @@ func benchmark(driver) -> Dictionary:
 	# route, AI and workload regardless of machine speed. This is a relative
 	# GPU/production-view benchmark, not an interactive physics-cadence run.
 	const TICKS_PER_FRAME := 6
+	var force := OS.get_environment("APEX_REVIEW_FORCE_DRAW") == "1"
+	if force:
+		RenderingServer.render_loop_enabled = false
+		RenderingServer.frame_post_draw.connect(func(): benchmark_draws += 1)
 	var frames: Array[float] = []
 	var draw_calls: Array[float] = []
 	var scene_draws: Array[float] = []
@@ -211,9 +216,13 @@ func benchmark(driver) -> Dictionary:
 	var warm := 0
 	for i in 90:
 		view._update_visuals(0.0)
-		await RenderingServer.frame_post_draw
+		if force:
+			await process_frame
+			RenderingServer.force_draw(true, STEP)
+		else:
+			await RenderingServer.frame_post_draw
 		warm += 1
-	var before := Engine.get_frames_drawn()
+	var before := benchmark_draws if force else Engine.get_frames_drawn()
 	while view.sim.player.laps_done == 0 and frames.size()<4000:
 		var frame_start := Time.get_ticks_usec()
 		var s := float(view.sim.player.surface.s)
@@ -223,7 +232,11 @@ func benchmark(driver) -> Dictionary:
 			view.camera_mode = mode
 			view.did_position_camera = false
 		view._update_visuals(STEP)
-		await RenderingServer.frame_post_draw
+		if force:
+			await process_frame
+			RenderingServer.force_draw(true, STEP)
+		else:
+			await RenderingServer.frame_post_draw
 		var ms := (Time.get_ticks_usec()-frame_start)/1000.0
 		frames.append(ms)
 		draw_calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -233,7 +246,7 @@ func benchmark(driver) -> Dictionary:
 		sectors[sector].append(ms)
 		static_peak = maxf(static_peak,Performance.get_monitor(Performance.MEMORY_STATIC))
 		video_peak = maxf(video_peak,Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED))
-	var actual_drawn := Engine.get_frames_drawn()-before
+	var actual_drawn := (benchmark_draws if force else Engine.get_frames_drawn())-before
 	failed = failed or frames.size()<300 or view.sim.player.laps_done == 0 or actual_drawn<frames.size()-1
 	var sector_summary := {}
 	for sector in sectors:
@@ -244,4 +257,4 @@ func benchmark(driver) -> Dictionary:
 	slowest.sort()
 	var one_percent := slowest.slice(-maxi(1,ceili(0.01*frames.size())))
 	var slow_mean: float = one_percent.reduce(func(acc,v):return acc+v,0.0)/maxi(1,one_percent.size())
-	return {"samples":frames.size(),"warmup_frames":warm,"ticks_per_frame":TICKS_PER_FRAME,"rendered_frames":actual_drawn,"lap_verified":view.sim.player.laps_done > 0,"average_fps":1000.0*frames.size()/maxf(frames.reduce(func(acc,v):return acc+v,0.0),.001),"one_percent_low_fps":1000.0/maxf(slow_mean,.001),"fps_at_p99_frame_time":1000.0/maxf(p99,.001),"median_frame_ms":percentile(frames,.5),"p95_frame_ms":percentile(frames,.95),"p99_frame_ms":p99,"draw_calls_median":percentile(draw_calls,.5),"draw_calls_p95":percentile(draw_calls,.95),"race_view_visible_draw_calls_median":percentile(scene_draws,.5),"static_memory_peak_bytes":static_peak,"video_memory_driver_peak_bytes":video_peak,"sector_samples":sector_summary,"camera_sequence":"alternating hood and cockpit by 160m band, production mirrors"}
+	return {"submission":"forced-single-draw" if force else "engine-frame-post-draw","samples":frames.size(),"warmup_frames":warm,"ticks_per_frame":TICKS_PER_FRAME,"rendered_frames":actual_drawn,"lap_verified":view.sim.player.laps_done > 0,"average_fps":1000.0*frames.size()/maxf(frames.reduce(func(acc,v):return acc+v,0.0),.001),"one_percent_low_fps":1000.0/maxf(slow_mean,.001),"fps_at_p99_frame_time":1000.0/maxf(p99,.001),"median_frame_ms":percentile(frames,.5),"p95_frame_ms":percentile(frames,.95),"p99_frame_ms":p99,"draw_calls_median":percentile(draw_calls,.5),"draw_calls_p95":percentile(draw_calls,.95),"race_view_visible_draw_calls_median":percentile(scene_draws,.5),"static_memory_peak_bytes":static_peak,"video_memory_driver_peak_bytes":video_peak,"sector_samples":sector_summary,"camera_sequence":"alternating hood and cockpit by 160m band, production mirrors"}

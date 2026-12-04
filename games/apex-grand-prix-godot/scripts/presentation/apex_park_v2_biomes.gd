@@ -65,10 +65,10 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 	for item: Node in catalog.get_children():
 		if item is MeshInstance3D:
 			var model := item.mesh as ArrayMesh
-			var green := str(item.name) in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","JuniperBed","HeatherBed"]
+			var green := str(item.name) in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","WoodlandCanopy","JuniperBed","HeatherBed"]
 			model.surface_set_material(0,foliage if green else finish)
 			meshes[str(item.name)] = model
-	if meshes.size() < 16:
+	if meshes.size() < 17 or not meshes.has("WoodlandCanopy"):
 		push_warning("APEX Park v2 biome atlas is incomplete")
 		catalog.free()
 		return
@@ -84,6 +84,7 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 	var detailed := quality in ["high","cinematic"]
 	_forests(groups,track,terrain,rng,low,detailed)
 	_rock_faces(groups,track,terrain,rng,low,detailed)
+	var infill := _woodland_infill(groups,track,terrain,low,detailed)
 	_meadows(groups,track,terrain,rng,low,detailed)
 	_horizon(palette,meshes,terrain)
 	var total := 0
@@ -95,7 +96,7 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 		var mesh: Mesh = meshes[batch.prototype]
 		var poses: Array[Transform3D] = batch.poses
 		var is_rock: bool = batch.prototype in ["SlateCut","GraniteTor","GlacialErratic"]
-		var is_tree: bool = batch.prototype in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt"]
+		var is_tree: bool = batch.prototype in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","WoodlandCanopy"]
 		if is_rock or is_tree:
 			var bounds := mesh.get_aabb()
 			var checked: Array[Transform3D] = []
@@ -119,10 +120,12 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 		layer.multimesh = draw
 		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		layer.visibility_range_end = batch.range
+		if is_tree and batch.prototype != "WoodlandCanopy": layer.lod_bias = .82
 		palette.add_child(layer)
 	palette.set_meta("prototypes",meshes.size())
 	palette.set_meta("instances",total)
 	palette.set_meta("trees",trees)
+	palette.set_meta("infill_candidates",infill)
 	palette.set_meta("rocks",rocks)
 	palette.set_meta("ground_cover",ground_cover)
 	palette.set_meta("ridge_meshes",10)
@@ -172,13 +175,56 @@ static func _forests(groups: Dictionary, track, terrain, rng: RandomNumberGenera
 				if not track.clear_of_samples(ground.x,ground.z,21.5): continue
 				ground.y -= .33
 				var pick := rng.randf()
-				var proto := "PineBelt" if row >= 2 else "SilverFir" if pick < .40 else "RidgePine" if pick < .68 else "BlueSpruce" if pick < .94 else "SunAspen"
+				var proto := "WoodlandCanopy" if row >= 2 else "SilverFir" if pick < .40 else "RidgePine" if pick < .68 else "BlueSpruce" if pick < .94 else "SunAspen"
 				var scale := rng.randf_range(.72,1.29)*(1.12 if row == 0 else 1.0)
 				if low and row == 0 and pick < .33: proto = "PineBelt"
 				var near := row == 0 and detailed and i%5 == 0
-				_queue(groups,proto,_pose(ground,rng.randf_range(0,TAU),Vector3(scale*.93,scale*rng.randf_range(.90,1.10),scale)),232.0,850.0 if proto == "PineBelt" else 535.0,near)
+				_queue(groups,proto,_pose(ground,rng.randf_range(0,TAU),Vector3(scale*.93,scale*rng.randf_range(.90,1.10),scale)),232.0,640.0 if proto == "WoodlandCanopy" else 350.0,near)
 				if row == 0 and i%3 == 0:
 					_queue(groups,"JuniperBed",_pose(ground+Vector3(1.7,.28,1.3),rng.randf_range(0,TAU),Vector3.ONE*rng.randf_range(1.3,2.1)),160.0,210.0)
+
+
+static func _woodland_infill(groups: Dictionary, track, terrain, low: bool, detailed: bool) -> int:
+	# Plant gaps between the authored near and far belts, not a second row
+	# superimposed on the existing forest. Individual seed and placement
+	# thresholds keep the rock and meadow generations unchanged.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 318612
+	var occupied: Array[Vector2] = []
+	var scree: Array[Vector2] = []
+	for batch: Dictionary in groups.values():
+		var rock: bool = batch.prototype in ["SlateCut","GraniteTor"]
+		if not rock and batch.prototype not in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","WoodlandCanopy"]: continue
+		for pose: Transform3D in batch.poses:
+			var p := Vector2(pose.origin.x,pose.origin.z)
+			if rock: scree.append(p)
+			else: occupied.append(p)
+	var count := 0
+	var spacing := 14.0 if low else 9.5 if detailed else 11.6
+	for zone: Array in ZONES:
+		if zone[3] < .65: continue # leave open approaches and panoramas open
+		var extent: float = zone[1]-zone[0]
+		for row in (1 if low else 2):
+			for i in floori(extent/spacing):
+				var station: float = zone[0]+(float(i)+(.58 if row else .19))*spacing+rng.randf_range(-2.2,2.2)
+				var offset: float = zone[2]*(35.0+row*20.0+rng.randf_range(-6.0,6.0))
+				var ground := _position(track,terrain,station,offset)
+				var plan := Vector2(ground.x,ground.z)
+				if not track.clear_of_samples(ground.x,ground.z,24.0): continue
+				if _within(occupied,plan,49.0) or _within(scree,plan,67.24): continue
+				occupied.append(plan)
+				ground.y -= .40
+				var scale := rng.randf_range(.78,1.27)
+				var aspect := Vector3(scale*rng.randf_range(.86,1.15),scale*rng.randf_range(.90,1.14),scale)
+				_queue(groups,"WoodlandCanopy",_pose(ground,rng.randf_range(0,TAU),aspect),232.0,640.0)
+				count += 1
+	return count
+
+
+static func _within(points: Array[Vector2], position: Vector2, squared_limit: float) -> bool:
+	for p in points:
+		if p.distance_squared_to(position) < squared_limit: return true
+	return false
 
 
 static func _rock_faces(groups: Dictionary, track, terrain, rng: RandomNumberGenerator, low: bool, detailed: bool) -> void:
@@ -194,7 +240,7 @@ static func _rock_faces(groups: Dictionary, track, terrain, rng: RandomNumberGen
 			var size := Vector3(rng.randf_range(.62,1.04),(.46+.57*peak)*rng.randf_range(.79,1.18),rng.randf_range(.72,1.22))
 			ground.y -= 1.13
 			var model := "SlateCut" if i%4 != 0 else "GraniteTor"
-			_queue(groups,model,_pose(ground,theta+rng.randf_range(-.27,.23),size),196.0,540.0,detailed and i%3 == 1)
+			_queue(groups,model,_pose(ground,theta+rng.randf_range(-.27,.23),size),196.0,435.0,detailed and i%3 == 1)
 			if not low or i%2 == 0:
 				var prefix := _position(track,terrain,station+3.1,float(cut[1])*(float(cut[3])-6.9))
 				if track.clear_of_samples(prefix.x,prefix.z,21.0):

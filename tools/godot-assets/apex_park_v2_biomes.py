@@ -176,6 +176,28 @@ def fir(name,seed,h,w,greens,detail):
                 foliage_lobe(fork,(math.cos(a+.70),math.sin(a+.70)),size*.67,size*.29,.86,0)
     return b.make(name)
 
+def woodland_canopy():
+    """A closed, opaque distant spruce with low boughs and uneven crown breaks.
+
+    The silhouette reads at racing distance without transparent billboards
+    or rendering the individual near-field needle fans hundreds of metres away.
+    """
+    b = Builder(3186)
+    b.hull([(0.,-.30,0.,.26,.24),(.08,3.8,.07,.19,.16),(-.21,10.8,.19,.06,.055)],
+           ["635241","817160","7D745B"], 5, .04, .1)
+    # Each whorl has a different azimuth and non-uniform cross section.
+    # The apex curves to the windward side rather than making an upright cone.
+    b.hull([
+        (.02,1.65,-.07,1.04,1.05),(-.08,2.50,-.13,3.40,2.75),
+        (-.42,4.51,.02,2.18,1.95),(.18,5.08,.12,2.84,2.57),
+        (.18,7.0,.22,1.53,1.62),(-.28,7.42,.09,2.10,1.83),
+        (-.49,9.24,.39,1.13,1.16),(-.12,9.83,.21,1.24,1.05),
+        (-.52,11.86,.24,.68,.62),(-.83,13.63,.37,.025,.025),
+    ],["34493C","374C3F","465846","425943","4E6550","435843",
+       "52694F","4C6851","607759","799170"], 7, .31, .26, True)
+    b.make("WoodlandCanopy")
+
+
 def aspen(name,seed):
     b=Builder(seed)
     b.hull([(0,-.10,0,.23,.22),(0,3.8,0,.16,.17),(-.32,7.8,.26,.055,.05)],["D5C8A8","B3A58F"],7,.06)
@@ -191,14 +213,36 @@ def aspen(name,seed):
 
 
 def strata(name,seed,width,depth,height,count):
-    b=Builder(seed)
-    w=width*.5
-    d=depth*.5
-    b.hull([(0,-1.7,0,w*.95,d*.94),(.17,height*.12,.07,w,d),
-            (w*.056,height*.30,d*.085,w*.90,d*.97),(-w*.035,height*.52,-d*.04,w*.92,d*.80),
-            (.0,height*.68,-d*.14,w*.77,d*.74),(-w*.19,height*.86,-d*.17,w*.60,d*.57),
-            (-w*.12,height,d*.08,w*.34,d*.42)],
-            ["535957","737771","89897C","676F6F","A6A694","999F91"],count,.074,.29,True)
+    b = Builder(seed)
+    w, d = width*.5, depth*.5
+    # Folds sit within the original clearance envelope. Wide bench lips
+    # alternate with narrow joints instead of stacking equally spaced rings.
+    b.hull([
+        (0.,-1.7,0.,w*.90,d*.91),(.11,height*.08,.03,w*.94,d*.95),
+        (w*.04,height*.20,d*.065,w*.86,d*.87),
+        (w*.07,height*.25,d*.01,w*.95,d*.92),
+        (-w*.09,height*.43,-d*.04,w*.78,d*.77),
+        (-w*.08,height*.48,-d*.035,w*.84,d*.84),
+        (w*.007,height*.62,-d*.13,w*.69,d*.73),
+        (-w*.16,height*.72,-d*.12,w*.66,d*.61),
+        (-w*.20,height*.85,-d*.14,w*.53,d*.52),
+        (-w*.14,height,d*.08,w*.34,d*.39),
+    ],["463F36","5B5B52","626E70","98A39B","596466",
+       "879588","646E6B","85918E","A5A89A"],count,.058,.24,True)
+    material_rng = random.Random(seed+713)
+    for i, face in enumerate(b.f):
+        p, q, r = (b.v[j] for j in face[:3])
+        u = tuple(y-x for x,y in zip(p,q))
+        v = tuple(y-x for x,y in zip(p,r))
+        normal = (u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
+        rise = normal[2]/max(.001,math.hypot(*normal))
+        relative_y = sum(b.v[j][2] for j in face)/len(face)/height
+        growth = material_rng.uniform(.38,.93)
+        moss = min(.64, max(0.,rise-.24)*growth*.91)
+        if relative_y < .29:
+            moss = max(moss, .24*growth)
+        tint = linear("5F6C42" if relative_y < .29 else "637853")
+        b.c[i] = tuple(old*(1.-moss)+green*moss for old,green in zip(b.c[i],tint))
     return b.make(name)
 
 
@@ -287,10 +331,10 @@ def ridge(name,seed,colors,snow=False):
                 talus=mix(linear("405547"),linear("5E7259"),.13+.60*rib)
             tone=mix(stone,talus,low)
             # Frost is limited to shaded narrow creases well above the foothills,
-            # as broken spots; the highest continuous edge stays mostly rock.
-            if snow and h>37.+5.7*math.sin(i*.27) and 7.0<abs(dz)<23.0 and slope<1.46:
-                snow_m=max(0,min(1,(h-37)/15))*(.53 if dz<0 else .19)*(rib if i%11<8 else .29)*1.51
-                tone=mix(tone,linear("A3AAA9"),min(.53,snow_m))
+            # as broken snow fingers. Warm stone ribs remain visible between them.
+            if snow and h>36.+5.3*math.sin(i*.27) and 3.7<abs(dz)<25.0 and slope<1.55:
+                snow_m=max(0,min(1,(h-35)/17))*(.80 if dz<0 else .43)*(.26+.74*rib if i%11<8 else .30)*1.62
+                tone=mix(tone,linear("CBD4D5"),min(.75,snow_m))
             b.pigments[verts[j][i]]=tone
     for j in range(nz-1):
         for i in range(nx-1):
@@ -337,6 +381,7 @@ for spec in [
 ]:
     fir(*spec,True)
 fir("PineBelt",84,14.2,3.4,["466047","5D7757","687F62"],False)
+woodland_canopy()
 aspen("SunAspen",85)
 strata("SlateCut",24,10.8,19.5,12.4,8)
 strata("GraniteTor",57,10.2,13.7,7.0,7)

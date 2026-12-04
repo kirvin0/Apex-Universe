@@ -19,12 +19,14 @@ void vertex() {
 void fragment() {
 	vec2 field = world_position.xz;
 	float aggregate = texture(turf_detail, field / 5.2).r;
-	float pasture = texture(turf_detail, field / 352.0).r;
 	float mottles = texture(turf_detail, vec2(field.x + field.y * 0.43, field.y - field.x * 0.28) / 61.0).r;
 	float swept = sin(field.x * 0.017 + field.y * 0.073 + sin(field.x * 0.04));
 	vec3 cover = texture(terrain_cover, field / 3592.0 + 0.5).rgb;
 	vec3 biome = texture(biome_map, field / 3592.0 + 0.5).rgb;
-	float sunlight = smoothstep(0.82, 0.99, normalize(world_normal).y);
+	// Read the pasture macro-pattern from existing channels, one fewer texture fetch.
+	float pasture = mix(mottles, 1.0-cover.b, .22);
+	vec3 ground_normal = normalize(world_normal);
+	float sunlight = smoothstep(0.82, 0.99, ground_normal.y);
 	float crown = smoothstep(-17.0, 36.0, world_position.y);
 	vec3 palette = mix(low_ground, grass, crown);
 	palette *= mix(vec3(0.79, 0.87, 1.02), vec3(1.07, 1.03, 0.93), smoothstep(0.72, 0.95, pasture));
@@ -55,14 +57,16 @@ void fragment() {
 	palette = mix(palette, vec3(0.135, 0.217, 0.239), distance_fade * (0.54 + upland * 0.16));
 	// Second visual pass: keep the warm meadow but avoid chartreuse in sun.
 	float scree_pockets = smoothstep(.82,.93,mottles) * smoothstep(.23,.66,biome.b);
-	float exposed_slope = smoothstep(.08,.38,1.0-normalize(world_normal).y);
-	float root_floor = smoothstep(.18,.62,biome.r) * smoothstep(.71,.95,pasture);
+	float exposed_slope = smoothstep(.08,.38,1.0-ground_normal.y);
+	float wooded = smoothstep(.14,.66,biome.r);
+	float leaf_litter = smoothstep(.68,.92,mottles);
+	float root_floor = wooded * smoothstep(.64,.92,pasture);
 	palette = mix(palette,vec3(.31,.285,.212),scree_pockets*(.42+.38*exposed_slope));
-	palette = mix(palette,vec3(.113,.122,.083),root_floor*.58);
+	palette = mix(palette,vec3(.119,.121,.083),root_floor*.66);
+	palette = mix(palette,vec3(.211,.175,.094),wooded*leaf_litter*(.26+.41*exposed_slope));
 	float ground_luma = dot(palette, vec3(.2126,.7152,.0722));
 	palette = mix(palette, vec3(ground_luma*.93,ground_luma*1.06,ground_luma*.80), .29);
 	ALBEDO = palette * (1.0 + variation);
-	vec3 ground_normal = normalize(world_normal);
 	NORMAL = normalize((VIEW_MATRIX * vec4(ground_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 }

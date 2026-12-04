@@ -69,6 +69,23 @@ func run() -> void:
 	check(marks.sequence == deposits, "Ghosts must leave the asphalt untouched")
 	marks.reset_session()
 	check(marks.cells.is_empty() and marks.sequence == 0, "Starting a new race clears previous deposits")
+
+	# Three simultaneous dirty cells represent rivals braking in separate
+	# sectors. The frame budget must smooth uploads, not drop strip data.
+	for lane in 3:
+		var x := 150.0*lane
+		marks._add_strip([Vector3(x,0,0),Vector3(x+.2,0,0)],
+			[Vector3(x,0,1),Vector3(x+.2,0,1)],.5,.5,0.0,1.0)
+	marks.update_meshes(.1)
+	check(marks.dirty.size() == 2, "Only one dirty rubber cell may upload per frame")
+	marks.update_meshes(1.0/60.0)
+	marks.update_meshes(1.0/60.0)
+	var uploaded := 0
+	for cell: Dictionary in marks.cells.values():
+		if cell.node.mesh.get_surface_count() == 1: uploaded += 1
+	check(uploaded == 3 and marks.dirty.is_empty(), "Deferred rubber cells upload without dropping any strip")
+	marks.reset_session()
+	check(marks.pending_uploads.is_empty(), "Race reset clears the outstanding upload queue")
 	carrier.free()
 	marks.free()
 	print("APEX_PARK_TYRE_MARKS_TEST ", checks, " checks, ", failures, " failures; ", visible_vertices, " rendered vertices")

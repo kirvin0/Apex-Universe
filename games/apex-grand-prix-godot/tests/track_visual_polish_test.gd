@@ -128,6 +128,9 @@ func run() -> void:
 	if int(result.venue.get("forest_trees",0))+new_tree_count < 1500 or new_tree_count < 320 or result.venue.get("landmarks", 0) < 25 or venue.find_children("ForestLookout*", "MultiMeshInstance3D", true, false).is_empty() or venue.find_children("WoodlandEscarpment*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The rebuilt landscape must place full forest belts and visible larger visitor landmarks")
 		failures += 1
+	if not _check_woodland_cover(new_forest,track):
+		push_error("Woodland gaps must use an inexpensive Blender canopy outside the racing apron")
+		failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
 	var original_batches: Array = instance_data.get("batches", [])
 	var merged_batches: Array = Assets.coalesce_track_batches(original_batches, 512.0)
@@ -208,7 +211,7 @@ func run() -> void:
 	if not safe:
 		push_error("Added verge tufts must stay clear of all kerbs")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "32 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "33 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; infill=", (new_forest.get_meta("infill_candidates",0) if new_forest else 0), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)
@@ -330,3 +333,23 @@ func _check_lap_districts(venue: Node, track: NativeTrack) -> bool:
 			if uv[j].y <= float(i)*.25 or uv[j].y >= float(i+1)*.25:
 				return false
 	return true
+
+func _check_woodland_cover(forest: Node, track: NativeTrack) -> bool:
+	if forest == null or int(forest.get_meta("infill_candidates",0)) < 45:
+		return false
+	var count := 0
+	for batch in forest.get_children():
+		if not String(batch.name).begins_with("WoodlandCanopy_"): continue
+		var draw := batch as MultiMeshInstance3D
+		if draw == null or draw.multimesh.mesh.get_surface_count() != 1:
+			return false
+		if draw.multimesh.mesh.surface_get_array_index_len(0) > 540:
+			return false
+		if draw.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			return false
+		count += draw.multimesh.instance_count
+		for i in draw.multimesh.instance_count:
+			var p := draw.global_transform * draw.multimesh.get_instance_transform(i).origin
+			if not track.clear_of_samples(p.x,p.z,track.apron+1.4):
+				return false
+	return count >= 150

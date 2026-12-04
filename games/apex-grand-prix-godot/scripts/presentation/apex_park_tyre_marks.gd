@@ -15,6 +15,7 @@ var track: NativeTrack
 var material := ShaderMaterial.new()
 var cells: Dictionary = {}
 var dirty: Dictionary = {}
+var pending_uploads: Array[Vector2i] = []
 var contacts: Dictionary = {}
 var sequence := 0
 var cell_budget := CELL_LIMIT
@@ -154,10 +155,17 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 
 func update_meshes(delta: float) -> void:
 	upload_clock += delta
-	if upload_clock < upload_interval or dirty.is_empty():
-		return
-	upload_clock = 0.0
-	for key: Vector2i in dirty:
+	if pending_uploads.is_empty():
+		if upload_clock < upload_interval or dirty.is_empty():
+			return
+		upload_clock = 0.0
+		pending_uploads.assign(dirty.keys())
+	# A fixed one-cell upload budget prevents simultaneous rebuilds when
+	# multiple cars lock up in different cells. Keep every accepted strip.
+	while not pending_uploads.is_empty():
+		var key: Vector2i = pending_uploads.pop_front()
+		if not dirty.has(key) or not cells.has(key):
+			continue
 		var cell: Dictionary = cells[key]
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -169,7 +177,8 @@ func update_meshes(delta: float) -> void:
 		mesh.clear_surfaces()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		mesh.surface_set_material(0, material)
-	dirty.clear()
+		dirty.erase(key)
+		return
 
 
 func reset_session() -> void:
@@ -177,6 +186,7 @@ func reset_session() -> void:
 		cell.node.queue_free()
 	cells.clear()
 	dirty.clear()
+	pending_uploads.clear()
 	contacts.clear()
 	sequence = 0
 	upload_clock = 0.0
