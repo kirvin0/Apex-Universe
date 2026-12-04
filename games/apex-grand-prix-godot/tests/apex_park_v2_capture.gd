@@ -117,6 +117,9 @@ func run() -> void:
 	view.start(app,spec,track_data,{"opponents":opponents,"laps":10,"seed":SEED,"difficulty":"normal","skip_countdown":true,"camera":"hood"})
 	var race_build_ms := (Time.get_ticks_usec()-load_started)/1000.0
 	view.set_process(false)
+	# Measure the track, not results UI, which expects a real player profile.
+	if bench and view.sim.race_finished.is_connected(view._finished):
+		view.sim.race_finished.disconnect(view._finished)
 	print("RaceView ready; laps=",view.sim.player.laps_done," initial station=",view.sim.player.surface.s)
 	var driver = Driver.new(view.sim.player,view.sim.track,{"tier":"hard","jitter":0.0,"seed":SEED})
 	var report := {"mode":"benchmark" if bench else "stills","quality":quality,"size":[1920,1080],"msaa":viewport.msaa_3d,"renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"godot":Engine.get_version_info().string,"cpu":OS.get_processor_name(),"os":OS.get_name(),"seed":SEED,"track":track_data.id,"track_sha256":FileAccess.get_sha256("res://assets/tracks/%s.json" % track_id),"car_count":view.sim.cars.size(),"race_build_ms":race_build_ms,"fixed_simulation_hz":60,"adaptive":false,"vsync":false}
@@ -231,6 +234,8 @@ func benchmark(driver) -> Dictionary:
 		RenderingServer.render_loop_enabled = false
 		RenderingServer.frame_post_draw.connect(func(): benchmark_draws += 1)
 	var frames: Array[float] = []
+	var script_ms: Array[float] = []
+	var queue_ms: Array[float] = []
 	var draw_calls: Array[float] = []
 	var scene_draws: Array[float] = []
 	var sectors := {}
@@ -255,8 +260,11 @@ func benchmark(driver) -> Dictionary:
 			view.camera_mode = mode
 			view.did_position_camera = false
 		view._update_visuals(STEP)
+		var script_ready := Time.get_ticks_usec()
+		script_ms.append((script_ready-frame_start)/1000.0)
 		if force:
 			await process_frame
+			queue_ms.append((Time.get_ticks_usec()-script_ready)/1000.0)
 			RenderingServer.force_draw(true, STEP)
 		else:
 			await RenderingServer.frame_post_draw
@@ -280,4 +288,4 @@ func benchmark(driver) -> Dictionary:
 	slowest.sort()
 	var one_percent := slowest.slice(-maxi(1,ceili(0.01*frames.size())))
 	var slow_mean: float = one_percent.reduce(func(acc,v):return acc+v,0.0)/maxi(1,one_percent.size())
-	return {"submission":"forced-single-draw" if force else "engine-frame-post-draw","samples":frames.size(),"warmup_frames":warm,"ticks_per_frame":ticks_per_frame,"rendered_frames":actual_drawn,"lap_verified":_route_complete(),"average_fps":1000.0*frames.size()/maxf(frames.reduce(func(acc,v):return acc+v,0.0),.001),"one_percent_low_fps":1000.0/maxf(slow_mean,.001),"fps_at_p99_frame_time":1000.0/maxf(p99,.001),"median_frame_ms":percentile(frames,.5),"p95_frame_ms":percentile(frames,.95),"p99_frame_ms":p99,"draw_calls_median":percentile(draw_calls,.5),"draw_calls_p95":percentile(draw_calls,.95),"race_view_visible_draw_calls_median":percentile(scene_draws,.5),"static_memory_peak_bytes":static_peak,"video_memory_driver_peak_bytes":video_peak,"sector_samples":sector_summary,"camera_sequence":"alternating hood and cockpit by 160m band, production mirrors"}
+	return {"submission":"forced-single-draw" if force else "engine-frame-post-draw","samples":frames.size(),"warmup_frames":warm,"ticks_per_frame":ticks_per_frame,"rendered_frames":actual_drawn,"lap_verified":_route_complete(),"average_fps":1000.0*frames.size()/maxf(frames.reduce(func(acc,v):return acc+v,0.0),.001),"one_percent_low_fps":1000.0/maxf(slow_mean,.001),"fps_at_p99_frame_time":1000.0/maxf(p99,.001),"script_p99_ms":percentile(script_ms,.99),"queue_p99_ms":percentile(queue_ms,.99),"median_frame_ms":percentile(frames,.5),"p95_frame_ms":percentile(frames,.95),"p99_frame_ms":p99,"draw_calls_median":percentile(draw_calls,.5),"draw_calls_p95":percentile(draw_calls,.95),"race_view_visible_draw_calls_median":percentile(scene_draws,.5),"static_memory_peak_bytes":static_peak,"video_memory_driver_peak_bytes":video_peak,"sector_samples":sector_summary,"camera_sequence":"alternating hood and cockpit by 160m band, production mirrors"}

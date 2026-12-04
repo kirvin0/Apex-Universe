@@ -2,6 +2,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$BaselineExe,
     [string]$CandidateExe,
+    [switch]$Reverse,
+    [ValidateSet('apex-park','sierra-alta','port-aurora','drag-strip')][string[]]$Track = @('apex-park','sierra-alta','port-aurora','drag-strip'),
     [ValidateSet('Render','Simulation','Audio')][string]$Mode = 'Render',
     [string]$OutputDirectory = (Join-Path $env:TEMP ('APEX-Perf-' + (Get-Date -Format 'yyyyMMdd-HHmmss')))
 )
@@ -13,7 +15,7 @@ $baseline = (Resolve-Path -LiteralPath $BaselineExe).Path
 $candidate = if ($CandidateExe) { (Resolve-Path -LiteralPath $CandidateExe).Path } else { '' }
 if ($candidate -and $candidate -eq $baseline) { throw 'Baseline and candidate must differ.' }
 $runRoot = (New-Item -ItemType Directory -Force -Path $OutputDirectory).FullName
-$tracks = if ($Mode -eq 'Render') { @('apex-park','sierra-alta','port-aurora','drag-strip') } else { @('all') }
+$tracks = if ($Mode -eq 'Render') { $Track } else { @('all') }
 $scriptFile = switch ($Mode) {
     Render { 'tests\apex_park_v2_capture.gd' }
     Simulation { 'tests\native_performance_suite.gd' }
@@ -25,7 +27,7 @@ $prior = @{}
 foreach ($name in $envVars) { $prior[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 try {
     foreach ($track in $tracks) {
-        foreach ($label in 'before','after') {
+        foreach ($label in $(if ($Reverse) { 'after','before' } else { 'before','after' })) {
             if ($render -and (Get-Process APEXGrandPrix -ErrorAction SilentlyContinue)) {
                 throw 'Close your running game before starting a GPU comparison. Nothing was closed automatically.'
             }

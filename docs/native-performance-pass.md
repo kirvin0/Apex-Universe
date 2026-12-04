@@ -33,3 +33,15 @@ Save the baseline executable separately. Place the Godot console executable on P
 ```
 
 By default the candidate is the imported local project. Pass `-CandidateExe` to test an exported build instead. Render mode holds the preset at High, resolution at 1080p and camera positions deterministic for the previous and current code. Each test renders a verified lap or drag run; it uses fixed batches of simulation ticks and measures relative frame cost and slow frames, not a live input latency or FPS guarantee.
+
+## Windows 1080p High render replay
+
+RTX 3050, 2x MSAA, fixed input, identical course hashes and equal rendered frame counts before and after. The circuit replay uses eight cars and groups six simulation ticks per rendered frame, so it is a stress test rather than a live FPS prediction.
+
+| Course | Mean FPS before → after | 1% low FPS before → after | p99 frame time before → after |
+| --- | ---: | ---: | ---: |
+| APEX Park | 40.4 → 48.6 | 21.4 → 31.8 | 28.96 → 25.21 ms |
+| Sierra Alta | 40.6 → 48.5 | 27.8 → 32.3 | 29.02 → 24.32 ms |
+| Port Aurora | 40.9 → 49.4 | 27.7 → 32.1 | 29.16 → 24.36 ms |
+
+Drag Strip (two cars, two ticks per frame) finished in both builds with exact 423-frame sample pairs. The short run was volatile across repetitions and when order was reversed: cold camera-related stalls persisted in both builds and frame-scheduling waits varied. No reliable Drag Strip 1% low gain is claimed. The main result is lower simulation cost on all four courses and better frame pacing in the three eight-car circuit stress runs.
