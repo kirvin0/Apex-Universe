@@ -54,6 +54,11 @@ void fragment() {
 	float upland = smoothstep(31.0, 135.0, world_position.y);
 	palette = mix(palette, vec3(0.135, 0.217, 0.239), distance_fade * (0.54 + upland * 0.16));
 	// Second visual pass: keep the warm meadow but avoid chartreuse in sun.
+	float scree_pockets = smoothstep(.82,.93,mottles) * smoothstep(.23,.66,biome.b);
+	float exposed_slope = smoothstep(.08,.38,1.0-normalize(world_normal).y);
+	float root_floor = smoothstep(.18,.62,biome.r) * smoothstep(.71,.95,pasture);
+	palette = mix(palette,vec3(.31,.285,.212),scree_pockets*(.42+.38*exposed_slope));
+	palette = mix(palette,vec3(.113,.122,.083),root_floor*.58);
 	float ground_luma = dot(palette, vec3(.2126,.7152,.0722));
 	palette = mix(palette, vec3(ground_luma*.93,ground_luma*1.06,ground_luma*.80), .29);
 	ALBEDO = palette * (1.0 + variation);

@@ -65,7 +65,7 @@ func run() -> void:
 		failures += 1
 	var venue := park.get_node_or_null("APEXParkVenue")
 	var gantry := park.get_node_or_null("APEXParkVenue/Gantry") as MeshInstance3D
-	if venue == null or gantry == null or not (gantry.get_active_material(0) as StandardMaterial3D).vertex_color_use_as_albedo or result.venue.get("props", 0) < 400:
+	if venue == null or gantry == null or not (gantry.get_active_material(0) as StandardMaterial3D).vertex_color_use_as_albedo or (gantry.get_active_material(0) as StandardMaterial3D).albedo_texture == null or venue.get_node_or_null("PitNumberRail") == null or result.venue.get("props", 0) < 400:
 		push_error("APEX Park must load its painted Blender modules and populated venue")
 		failures += 1
 	if park.get_node_or_null("StartingGridPaint") == null or park.get_node_or_null("GravelSafetyAprons") == null or park.get_node_or_null("PaintedSafetyAprons") == null:
@@ -96,6 +96,16 @@ func run() -> void:
 	if old_control == null or old_control.visible or venue.get_node_or_null("ControlSuite") == null or venue.find_children("PitGallery*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The new control centre and glazed pit frontage need to share the original paddock")
 		failures += 1
+	var tower := venue.get_node_or_null("ControlSuite") as MeshInstance3D
+	var pennants := venue.get_node_or_null("PitNumberRail") as MeshInstance3D
+	if tower == null or tower.mesh.get_surface_count() != 1 or tower.get_aabb().end.y < 26.0 or pennants == null or pennants.get_aabb().end.y < 15.0:
+		push_error("The timing crown and roof pennants must be baked into the existing venue surfaces")
+		failures += 1
+	var aggregate_img := Polish.PARK_AGGREGATE.get_image()
+	var vinyl_img := Polish.ARENA_RAIL.get_image()
+	if aggregate_img == null or not aggregate_img.has_mipmaps() or vinyl_img == null or not vinyl_img.has_mipmaps():
+		push_error("The trackside art must ship with filterable mip levels")
+		failures += 1
 	var terrace := venue.get_node_or_null("WoodlandTerrace") as MeshInstance3D
 	var terrace_far := venue.get_node_or_null("WoodlandTerraceFar") as MeshInstance3D
 	if terrace == null or terrace_far == null or terrace.visibility_range_end != terrace_far.visibility_range_begin or terrace_far.mesh.surface_get_array_index_len(0) >= terrace.mesh.surface_get_array_index_len(0)*.55:
@@ -111,7 +121,11 @@ func run() -> void:
 	if cover_shader == null or cover_shader.get_shader_parameter("biome_map") != Polish.BIOMES:
 		push_error("The APEX Park hillside must load the authored woodland and rocky upland zones")
 		failures += 1
-	if result.venue.get("forest_trees", 0) < 1500 or result.venue.get("landmarks", 0) < 25 or venue.find_children("ForestLookout*", "MultiMeshInstance3D", true, false).is_empty() or venue.find_children("WoodlandEscarpment*", "MultiMeshInstance3D", true, false).is_empty():
+	var new_forest := venue.get_node_or_null("ParkV2Biomes") if venue else null
+	var new_tree_count := int(new_forest.get_meta("trees",0)) if new_forest else 0
+	# New authored trees replace overlapping legacy belts instead of duplicating
+	# them. Check the combined visible forest, not just the old population.
+	if int(result.venue.get("forest_trees",0))+new_tree_count < 1500 or new_tree_count < 320 or result.venue.get("landmarks", 0) < 25 or venue.find_children("ForestLookout*", "MultiMeshInstance3D", true, false).is_empty() or venue.find_children("WoodlandEscarpment*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The rebuilt landscape must place full forest belts and visible larger visitor landmarks")
 		failures += 1
 	var instance_data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park-instances.json"))
@@ -194,7 +208,7 @@ func run() -> void:
 	if not safe:
 		push_error("Added verge tufts must stay clear of all kerbs")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "30 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
+	print("TRACK_VISUAL_POLISH_TEST ", "32 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

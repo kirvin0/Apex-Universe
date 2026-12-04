@@ -3,10 +3,12 @@ extends RefCounted
 ## and decorative ribbons leave the source road and NativeTrack intact.
 
 const PAVING = preload("res://assets/tracks/apex-park-paving.png")
+const PARK_AGGREGATE = preload("res://assets/tracks/apex-park-v3-aggregate.png")
 const PAVING_NORMAL = preload("res://assets/tracks/apex-park-paving-normal.png")
 const PAVING_ROUGH = preload("res://assets/tracks/apex-park-paving-rough.png")
 const KERB = preload("res://assets/tracks/apex-park-painted-kerb.png")
 const RAIL = preload("res://assets/tracks/apex-park-barrier-rail.png")
+const ARENA_RAIL = preload("res://assets/tracks/apex-park-arena-rail.svg")
 const TURF = preload("res://assets/tracks/apex-park-turf-detail.png")
 const GROUND_COVER = preload("res://assets/tracks/apex-park-terrain-cover.png")
 const BIOMES = preload("res://assets/tracks/apex-park-biomes.png")
@@ -20,7 +22,7 @@ const PAVEMENT_SHADER = preload("res://scripts/presentation/apex_park_pavement.g
 const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
 const TERRAIN = preload("res://scripts/presentation/apex_park_terrain.gd")
 const KERBS = preload("res://scripts/presentation/apex_park_kerbs.gd")
-const SUN_ROTATION := Vector3(-39, 36, 0)
+const SUN_ROTATION := Vector3(-33, -41, 0)
 const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1], [1766, 1826, -1], [2380, 2426, -1]]
 
 
@@ -49,6 +51,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	var rail := ShaderMaterial.new()
 	rail.shader = RAIL_SHADER
 	rail.set_shader_parameter("rail_atlas", RAIL)
+	rail.set_shader_parameter("arena_vinyl", ARENA_RAIL)
 	var mesh_wire := ShaderMaterial.new()
 	mesh_wire.shader = FENCE_SHADER
 	var pavement := _pavement(track, quality, true) if track != null and quality != "low" else null
@@ -208,6 +211,8 @@ static func _pavement(track, quality: String, dry_park_finish: bool = false) -> 
 	asphalt.shader = PAVEMENT_SHADER
 	asphalt.set_shader_parameter("aggregate_map", PAVING)
 	asphalt.set_shader_parameter("normal_map", PAVING_NORMAL)
+	if dry_park_finish:
+		asphalt.set_shader_parameter("park_atlas",PARK_AGGREGATE)
 	asphalt.set_shader_parameter("line_map", ImageTexture.create_from_image(raster))
 	asphalt.set_shader_parameter("lap_length", track.length)
 	asphalt.set_shader_parameter("half_width", track.half_width)

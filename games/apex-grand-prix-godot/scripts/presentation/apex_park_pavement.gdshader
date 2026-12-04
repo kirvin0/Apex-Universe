@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
 uniform sampler2D aggregate_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D park_atlas : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D line_map : filter_linear, repeat_enable;
 uniform float lap_length = 2658.0;
@@ -18,8 +19,19 @@ void fragment() {
 	vec2 datum = texture(line_map, vec2(fract(station / lap_length), 0.5)).rg;
 	float distance_to_line = across - (datum.r * 2.0 - 1.0) * half_width;
 	vec2 aggregate_uv = path * vec2(.39, .45);
-	float mineral = texture(aggregate_map, aggregate_uv).r;
-	float stone = texture(aggregate_map, path * .94).r;
+	// The native Park bake carries both aggregate and tangent gradients, so
+	// at High we can save two texture reads instead of adding another layer.
+	vec3 park = vec3(.5);
+	float mineral;
+	float stone;
+	if (dry_park_finish) {
+		park = texture(park_atlas, path * .61).rgb;
+		mineral = .283 + (park.r - .50) * .155;
+		stone = .283 + (park.r - .50) * .081;
+	} else {
+		mineral = texture(aggregate_map, aggregate_uv).r;
+		stone = texture(aggregate_map, path * .94).r;
+	}
 	float streak = texture(aggregate_map, path * vec2(2.07, .039) + vec2(.3, 0.0)).r;
 	float coarse = texture(aggregate_map, path * vec2(.19, .024)).r;
 	float lane = 1.0 - smoothstep(.62, 2.3, abs(distance_to_line));
@@ -38,7 +50,7 @@ void fragment() {
 	if (dry_park_finish) {
 		// Different paving lots use the same filtered stone scan; joints fade
 		// across the racing line and are never bright guide marks.
-		float wearing_course = smoothstep(.54, .82, coarse) * .17;
+		float wearing_course = smoothstep(.31, .56, coarse) * .12;
 		float break_up = sin(station * .028) * .046 + sin(station * .011) * .067;
 		float seam = 1.0 - smoothstep(.026, .112, abs(across - 4.65 - break_up));
 		seam *= smoothstep(.47, .55, segment) * (1.0 - smoothstep(.81, .92, segment));
@@ -62,7 +74,7 @@ void fragment() {
 		SPECULAR = mix(.18, .28, polished);
 	}
 	if (use_bump) {
-		NORMAL_MAP = texture(normal_map, aggregate_uv).rgb;
-		NORMAL_MAP_DEPTH = dry_park_finish ? .43 : .31;
+		NORMAL_MAP = dry_park_finish ? vec3(park.gb,1.0) : texture(normal_map, aggregate_uv).rgb;
+		NORMAL_MAP_DEPTH = dry_park_finish ? .47 : .31;
 	}
 }

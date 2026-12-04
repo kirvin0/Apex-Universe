@@ -68,7 +68,7 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 			var green := str(item.name) in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","JuniperBed","HeatherBed"]
 			model.surface_set_material(0,foliage if green else finish)
 			meshes[str(item.name)] = model
-	if meshes.size() < 14:
+	if meshes.size() < 16:
 		push_warning("APEX Park v2 biome atlas is incomplete")
 		catalog.free()
 		return
@@ -226,13 +226,19 @@ static func _meadows(groups: Dictionary, track, terrain, rng: RandomNumberGenera
 
 
 static func _horizon(parent: Node3D, meshes: Dictionary, terrain) -> void:
-	# Two atmospheric strata; discontinuities deliberately let the sky through.
+	# Two connected ridges offset in depth. Broad overlapping skirts conceal
+	# seams below the crest without a ring of identical isolated pyramids.
 	var landmarks := [
-		["NearRidge",430,-995,2.9,1.58,2.7,.1], ["NearRidge",-250,-1090,2.8,1.32,2.74,-.31],
-		["NearRidge",950,-455,2.83,1.23,2.3,-1.13], ["NearRidge",-971,-330,2.55,1.30,1.8,1.23],
-		["FarRidge",460,-1580,4.04,3.8,2.1,.05], ["FarRidge",-323,-1510,3.90,3.9,2.14,-.27],
-		["FarRidge",-1400,-590,3.94,3.13,2.2,1.18], ["FarRidge",1297,-979,3.92,3.57,2.2,-.89],
-		["FarRidge",-780,1370,4.35,2.8,2.2,2.65], ["FarRidge",465,1425,4.48,2.58,2.2,2.9],
+		["NearRidge",420,-934,4.35,1.30,2.1,0.12],
+		["NearRidge",-427,-974,4.16,1.26,2.5,-0.28],
+		["FarRidge",405,-1480,4.93,2.95,2.8,0.08],
+		["WestRidge",-540,-1475,5.08,3.01,2.8,-0.24],
+		["EastRidge",1333,-490,5.30,2.71,2.98,-1.19],
+		["EastRidge",1362,523,4.99,2.52,2.3,-1.66],
+		["WestRidge",-1340,-397,5.40,2.40,2.9,1.25],
+		["WestRidge",-1235,577,4.81,2.32,2.5,1.71],
+		["NearRidge",-482,1163,4.45,1.16,2.36,2.83],
+		["FarRidge",452,1450,4.83,2.29,2.5,2.95],
 	]
 	for e: Array in landmarks:
 		var node := MeshInstance3D.new()

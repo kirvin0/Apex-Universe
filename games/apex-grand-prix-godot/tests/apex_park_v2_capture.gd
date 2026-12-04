@@ -56,9 +56,15 @@ func run() -> void:
 	if quality not in ["low","medium","high","cinematic"]: quality = "high"
 	var bench := "--benchmark" in OS.get_cmdline_user_args()
 	focused = "--quick" in OS.get_cmdline_user_args()
+	var concept := OS.get_environment("APEX_REVIEW_CONCEPT") == "1"
 	counts_only = "--counts" in OS.get_cmdline_user_args()
 	if focused:
 		review_stations = [25,510,1920]
+		hero_stations = review_stations
+	if concept:
+		# Begin before the start line to compare the gantry from the same
+		# driving position rather than through a free camera or a post-start shot.
+		review_stations = [2620,25,660,1385,1945,2410]
 		hero_stations = review_stations
 	if counts_only: hero_stations = []
 	if bench:
@@ -99,7 +105,8 @@ func run() -> void:
 		await stills(driver)
 		report.shots = capture_records
 		report.lap_verified = view.sim.player.laps_done > 0
-		failed = failed or capture_records.size() != (16 if focused or counts_only else 33) or not report.lap_verified
+		var expected := review_stations.size() if counts_only else review_stations.size()+hero_stations.size()*4+1
+		failed = failed or capture_records.size() != expected or not report.lap_verified
 	report["failed"] = failed
 	var file := FileAccess.open(output.path_join("benchmark.json" if bench else "shots.json"),FileAccess.WRITE)
 	if not file:

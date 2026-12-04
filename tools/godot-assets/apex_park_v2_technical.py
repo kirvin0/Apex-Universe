@@ -1,6 +1,7 @@
 """Regenerate the APEX Park technical furniture using Blender in background mode."""
 from pathlib import Path
 from mathutils import Vector
+from random import Random
 import bpy
 import math
 
@@ -31,6 +32,8 @@ red=material("APEX scarlet",(.48,.025,.032),.12,.42)
 white=material("Ivory signage and canopy",(.88,.9,.88),.12)
 glass=material("Polarized glazing",(.075,.20,.23),.47,.19)
 gold=material("Safety paint",(.9,.59,.08),.04)
+orange=material("Marshal safety orange",(.9,.12,.019),.04,.68)
+rubber=material("Reused circuit tires",(.045,.047,.045),.0,.85)
 
 def mesh(name,verts,faces,mat):
     data=bpy.data.meshes.new(name)
@@ -74,6 +77,7 @@ def text3d(words,scale,pos,side,mat):
     data.align_x='CENTER'
     data.align_y='CENTER'
     data.resolution_u=3
+    data.shear=.19
     obj=bpy.data.objects.new(words,data)
     bpy.context.collection.objects.link(obj)
     obj.location=pos
@@ -82,6 +86,7 @@ def text3d(words,scale,pos,side,mat):
     bpy.ops.object.select_all(action='DESELECT')
     obj.select_set(True); bpy.context.view_layer.objects.active=obj
     bpy.ops.object.convert(target='MESH')
+    return bpy.context.object
 
 def landmark():
     # 42 m span, traffic envelope is clear from station height to 6.83 m.
@@ -112,37 +117,124 @@ def landmark():
             beam("Scarlet folded truss",(i,y,7.34),(i+1.5,y,peak),.195,.19,red)
             beam("Glazing steel mullion",(i+1.5,y,peak),(i+3,y,7.36),.12,.13,carbon)
         box("Balustrade profile",(0,y,8.28),(42,.19,.12),alloy)
-        box("Sector title fascia",(0,side*2.48,8.13),(22.4,.15,1.37),carbon,.06)
-        text3d("APEX   /   WOODLAND CROSSING",.99,(0,side*2.562,8.17),side,white)
-        for x in (-12.15,12.15):
-            box("Scarlet marker",(x,side*2.55,8.14),(1.65,.14,.42),red,.05)
+        box("Powder-coated fascia cassette",(0,side*2.52,8.35),(26.5,.20,1.88),carbon,.075)
+        box("Lower formed drip flange",(0,side*2.603,7.43),(26.38,.075,.09),alloy,.022)
+        box("Upper cap seam",(0,side*2.625,9.24),(26.20,.04,.058),alloy)
+        orientation = -1 if side==1 else 1
+        for offset in (-4.2,3.8):
+            livery("Canted APEX bridge livery",orientation*offset,side*2.646,8.38,1.24,1.60)
+        text3d("APEX",1.58,(0,side*2.666,8.61),side,white).name="Bridge Letter Crest"
+        text3d("WOODLAND CROSSING",.49,(0,side*2.666,7.86),side,white).name="Bridge Letter Location"
+        rng=Random(1701+side)
+        for i in range(24):
+            x=rng.choice((-1,1))*rng.uniform(7.5,12.85)
+            width=rng.uniform(.09,.43)
+            z=rng.uniform(7.47,7.72)
+            box("Aluminium edge scuff",(x,side*2.643,z),(width,.012,.018+(i%3)*.008),alloy)
+        for x in (-12.68,-7.10,-5.30,5.30,7.10,12.68):
+            for z in (7.53,9.16):
+                box("Pressed fixing",(x,side*2.639,z),(.078,.021,.078),alloy,.018)
     for a,b in [((-21,9.41),(-14,10.65)),((-14,10.65),(-3,11.87)),((-3,11.87),(8,11.47)),((8,11.47),(21,9.41))]:
         shell("Inverted seam canopy",[(a[0],a[1]-.11),(b[0],b[1]-.11),b,a],5.30,carbon)
     for y in (-1.9,1.9):
         for x in [-16,-12,-8,-4,0,4,8,12,16]:
             box("Shielded underside walking light",(x,y,6.87),(1.6,.15,.035),white)
 
+def ellipse(name,co,size,mat,segments=12,rings=6):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=segments,ring_count=rings,radius=1,location=co)
+    obj=bpy.context.object
+    obj.name=name
+    obj.dimensions=size
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    obj.data.materials.append(mat)
+    return obj
+
+def cylinder(name,co,radius,height,mat,segments=12):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=segments,radius=radius,depth=height,location=co)
+    obj=bpy.context.object; obj.name=name
+    obj.data.materials.append(mat)
+    return obj
+
+def marshal_figure(x,y,z):
+    for dx in (-.16,.16):
+        beam("Trousers",(x+dx,y,z+.13),(x+dx*.84,y+.01,z+.92),.20,.24,carbon)
+        box("Marshal boot",(x+dx,y-.08,z+.13),(.23,.36,.19),carbon,.026)
+    shell("High-visibility tabard",[(x-.31,z+.84),(x+.31,z+.84),(x+.29,z+1.49),(x+.17,z+1.60),(x-.17,z+1.60),(x-.30,z+1.51)],.38,orange,y=y)
+    for dz in (1.0,1.30):
+        box("Reflective safety band",(x,y-.195,z+dz),(.59,.024,.083),white)
+    for dx in (-.37,.37):
+        beam("Raised sleeve",(x+dx*.78,y,z+1.49),(x+dx,y-.1,z+1.08),.19,.18,orange)
+        ellipse("Protective glove",(x+dx,y-.115,z+1.02),(.17,.18,.18),carbon,8,4)
+    ellipse("Marshal helmet",(x,y,z+1.75),(.39,.39,.39),carbon,10,5)
+    box("Amber helmet stripe",(x,y-.14,z+1.90),(.11,.12,.028),orange)
+    box("Helmet visor",(x,y-.184,z+1.73),(.32,.048,.11),glass,.02)
+
+def livery(name,x,y,z,width,height,mat=red):
+    lean=.38*height
+    shell(name,[(x-width*.5,z-height*.5),(x+width*.5,z-height*.5),(x+width*.5+lean,z+height*.5),(x-width*.5+lean,z+height*.5)],.029,mat,y=y)
+
 def marshal():
-    box("Precast marshal pad",(0,0,-.12),(5.0,3.55,.61),concrete,.07)
-    box("Equipment plinth",(0,.05,.22),(4.5,2.98,.49),carbon,.06)
-    box("Rear fire-resistance panel",(0,1.18,1.61),(4.33,.16,2.55),carbon,.04)
-    box("Front lower enamel",(0,-1.30,1.07),(4.45,.17,1.23),white,.05)
-    for x in (-2.03,-.74,.61,2.03):
-        box("Steel mullion",(x,-1.26,2.05),(.12,.19,1.35),carbon,.016)
-    for x in (-1.38,-.055,1.31):
-        box("Blue-grey sightlight",(x,-1.299,2.13),(1.18,.06,.93),glass,.024)
-    for x in (-2.16,2.16):
-        box("Side windbreak",(x,0,1.2),(.14,2.70,1.36),white,.038)
-        box("Side window",(x,.14,2.06),(.075,1.71,.89),glass,.02)
-        beam("Soffit strut",(x,.15,1.64),(x,-1.55,2.78),.13,.14,alloy)
-    shell("Folded rain canopy",[(-2.85,2.6),(2.62,2.79),(2.62,3.09),(-2.62,2.88)],3.6,carbon,y=-.17)
-    box("Scarlet roof nosing",(0,-2.01,2.8),(5.28,.14,.27),red,.04)
-    box("Marshal name plate",(0,-1.402,1.13),(2.32,.06,.40),carbon,.03)
-    text3d("MARSHAL",.33,(0,-1.436,1.14),-1,white)
-    for k in range(3):
-        box("Step",(2.75,.89,.06+k*.19),(.99-k*.20,1.0,.22),concrete)
-    for x in (-1.85,1.85):
-        box("Safety stripe",(x,-1.405,.83),(.25,.06,.095),gold)
+    box("Precast marshal foundation",(0,0,.24),(5.15,3.55,1.40),concrete,.092)
+    box("Grated marshal viewing deck",(0,0,1.04),(5.18,3.54,.23),alloy,.045)
+    box("Graphite back wall",(0,1.48,2.50),(4.43,.13,2.58),carbon,.04)
+    box("Upper rear blue-grey window",(0,1.39,3.01),(3.86,.049,.46),glass,.027)
+    box("Charcoal timing board",(0,-1.69,1.70),(4.91,.11,1.15),carbon,.035)
+    livery("Timing station accent",.60,-1.752,1.70,.57,1.05)
+    text3d("APEX",.39,(1.72,-1.757,1.76),-1,white)
+    for x in (-2.32,2.32):
+        for y in (-1.51,1.39):
+            beam("Structural galvanized column",(x,y,1.15),(x*.95,y,4.23),.16,.16,alloy)
+        box("Side kick plate",(x,0,1.42),(.14,3.13,.53),carbon,.018)
+        beam("Side rail",(x,-1.53,2.12),(x,1.41,2.12),.10,.10,alloy)
+    beam("Safety toprail",(-2.44,-1.67,2.29),(2.44,-1.67,2.29),.105,.105,alloy)
+    shell("Cantilever marshal canopy",[(-2.81,3.77),(2.69,3.89),(2.62,4.30),(-2.72,4.24)],3.94,carbon,y=-.14)
+    box("Canopy front fairing",(0,-2.14,4.02),(5.39,.14,.41),carbon,.034)
+    livery("Canopy livery", -1.98,-2.221,4.02,.58,.36)
+    text3d("APEX",.43,(0,-2.221,4.0),-1,white)
+    for x in (-1.67,1.72):
+        box("Soffit utility box",(x,-1.50,3.75),(.60,.28,.12),alloy,.024)
+    marshal_figure(.77,-.42,1.15)
+    for k in range(5):
+        box("Open grating step",(2.69+(4-k)*.19,1.0,.13+k*.20),(.29,.98,.15),alloy)
+    beam("Step handrail",(3.65,1.49,1.01),(2.59,1.49,1.91),.09,.09,alloy)
+
+def tyres():
+    # Closed decorative array of old tires, not the functional course barrier.
+    box("Concealed gravel footing",(0,0,-.17),(6.9,1.70,.37),concrete)
+    for i in range(8):
+        x=(i-3.5)*.84
+        for layer in range(3):
+            loc=(x+(layer%2)*.10,.12+(layer%2)*.055,.245+.34*layer)
+            finish=red if i in (0,1,6,7) else rubber
+            cylinder("Tire sidewall",loc,.437,.315,finish,12)
+            cylinder("Central dark tire recess",(loc[0],loc[1],loc[2]+.16),.241,.013,carbon,12)
+    box("Bound jersey fascia",(0,-.53,.61),(5.03,.22,1.04),carbon,.038)
+    livery("Red left jersey graphic",-1.92,-.656,.61,.49,.98)
+    livery("Red right jersey graphic",1.20,-.656,.61,.49,.98)
+    text3d("APEX",.61,(-.13,-.667,.62),-1,white)
+    for x in (-2.19,2.19):
+        box("Stack binding strap",(x,0,1.11),(.094,1.18,.023),alloy)
+        box("Binding front clasp",(x,-.655,.89),(.094,.021,.18),alloy)
+
+def camera_jersey():
+    box("Camera foundation",(0,0,.18),(4.74,2.90,1.15),concrete,.085)
+    box("Raked front jersey",(0,-1.12,.84),(4.82,.34,1.58),carbon,.060)
+    livery("Broadcast paint", -1.48,-1.304,.84,.62,1.23)
+    text3d("APEX LIVE",.46,(.46,-1.323,.83),-1,white)
+    box("Camera deck",(0,0,1.58),(4.70,2.65,.21),alloy,.041)
+    for x in (-2.09,2.09):
+        beam("Operator rail",(x,-.91,2.43),(x,1.15,2.43),.085,.085,alloy)
+        for y in (-.91,1.15):
+            beam("Rail post",(x,y,1.64),(x,y,2.43),.075,.075,alloy)
+    for x,y in [(-.59,-.34),(.57,-.37),(0,1.01)]:
+        beam("Lattice tripod",(x,y,1.68),(0,.14,3.61),.086,.12,carbon)
+        box("Tripod rubber shoe",(x,y,1.69),(.18,.22,.11),rubber,.019)
+    box("Shouldered APEX camera body",(0,-.11,3.70),(.68,.94,.46),carbon,.07)
+    box("Monitor hood",(.29,.25,3.80),(.24,.24,.25),carbon,.04)
+    box("Lens barrel",(0,-.54,3.69),(.54,.44,.42),carbon,.042)
+    box("Telephoto glass",(0,-.773,3.69),(.36,.028,.29),glass,.02)
+    box("Camera shoulder stripe",(-.35,-.10,3.71),(.045,.65,.082),white)
+    box("Broadcast gear locker",(1.27,.49,1.99),(.57,.48,.60),carbon,.031)
 
 def broadcast():
     box("Anchor and inspection plate",(0,0,-.18),(3.40,2.64,.55),concrete,.08)
@@ -188,15 +280,17 @@ def build(name, fn):
     fn()
     objects=sorted(set(bpy.data.objects)-prior,key=lambda obj: obj.name)
     if name=="WoodlandCrossingV2":
-        title_parts=[o for o in objects if o.name.startswith("APEX   /")]
+        title_parts=[o for o in objects if o.name.startswith("Bridge Letter")]
         merge_parts("WoodlandCrossingTitle",title_parts)
         objects=[o for o in objects if o not in title_parts]
     return merge_parts(name,objects)
 
-models=[build("WoodlandCrossingV2",landmark),build("MarshalShelterV2",marshal),build("BroadcastTowerV2",broadcast)]
+models=[build("WoodlandCrossingV2",landmark),build("MarshalShelterV2",marshal),build("BroadcastTowerV2",broadcast),build("TracksideTyreBank",tyres),build("CameraJerseyStation",camera_jersey)]
 bpy.ops.export_scene.gltf(filepath=str(EXPORT),export_format='GLB',export_cameras=False,export_lights=False)
 models[1].location=(37,0,0)
 models[2].location=(45,0,0)
+models[3].location=(52,0,0)
+models[4].location=(60,0,0)
 bpy.ops.wm.save_as_mainfile(filepath=str(ART),compress=True)
 for model in models:
     model.data.calc_loop_triangles()

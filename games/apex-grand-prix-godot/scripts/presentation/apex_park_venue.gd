@@ -78,7 +78,14 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		for prototype: MeshInstance3D in upgraded.find_children("*","MeshInstance3D",true,false):
 			var mesh := prototype.mesh as ArrayMesh
 			if mesh == null or mesh.get_surface_count() != 1: continue
-			mesh.surface_set_material(0,finish)
+			var authored := mesh.surface_get_material(0) as StandardMaterial3D
+			if authored and authored.albedo_texture:
+				authored.vertex_color_use_as_albedo = true
+				authored.vertex_color_is_srgb = false
+				authored.cull_mode = BaseMaterial3D.CULL_DISABLED
+				authored.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			else:
+				mesh.surface_set_material(0,finish)
 			meshes[str(prototype.name)] = mesh
 			remaster_count += 1
 		upgraded.free()
@@ -124,7 +131,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	var landscape_props := _dress_landmarks(venue, track, batches, meshes, terrain)
 	_install_woodland_terrace(venue, track, meshes, terrain, quality)
 	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality, biomes != null)
-	var forest_trees := _dress_forest_belts(track, batches, terrain, quality)
+	var forest_trees := _dress_forest_belts(track, batches, terrain, quality, biomes != null)
 	if biomes == null:
 		forest_trees += _dress_camera_groves(track, batches, terrain, quality)
 	var facilities := _dress_racing_equipment(track, batches, terrain, quality)
@@ -307,6 +314,9 @@ static func _install_paddock(venue: Node3D, circuit: Node3D, meshes: Dictionary,
 		for bay in 12:
 			var offset := Vector3(-8.48, 0, -67.1+bay*12.20)
 			_queue(batches, "PitBayMedia" if bay == 7 and meshes.has("PitBayMedia") else "PitBay", pose*Transform3D(front, offset))
+		if meshes.has("PitNumberRail"):
+			var numbering := _add_mesh(venue,"PitNumberRail",meshes.PitNumberRail,pose*Transform3D(front,Vector3(-8.48,0,-67.1+5.5*12.20)))
+			numbering.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var gallery := circuit.find_child("Mesh_037", true, false) as MeshInstance3D
 	if gallery:
 		var pose := venue.global_transform.affine_inverse() * gallery.global_transform
@@ -389,7 +399,7 @@ static func _dress_woodland(track, batches: Dictionary, quality: String, terrain
 		Vector4(412, 379, 134, 82), Vector4(219, -356, 143, 82),
 	]
 	for grove: Vector4 in groves:
-		for index in range(48 if quality == "low" else 108 if quality == "medium" else 163):
+		for index in range(48 if quality == "low" else 96 if quality == "medium" else 122 if quality == "high" else 154):
 			var yaw := rng.randf_range(0.0, TAU)
 			var radius := sqrt(rng.randf())
 			var ground := Vector3(grove.x+cos(yaw)*radius*grove.z, 0, grove.y+sin(yaw)*radius*grove.w)
@@ -401,7 +411,7 @@ static func _dress_woodland(track, batches: Dictionary, quality: String, terrain
 			_queue(batches, tree, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE*scale), ground))
 
 
-static func _dress_forest_belts(track, batches: Dictionary, terrain, quality: String) -> int:
+static func _dress_forest_belts(track, batches: Dictionary, terrain, quality: String, remastered := false) -> int:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 68722
 	var planted := 0
@@ -435,6 +445,8 @@ static func _dress_forest_belts(track, batches: Dictionary, terrain, quality: St
 				var species := "PineTall" if pick < .49 else "SpruceTall" if pick < .81 else "Aspen"
 				var caster := quality in ["high","cinematic"] and row == 0 and int(station/stride)%6 == 0
 				var model := species if row < 3 else "AspenFar" if species == "Aspen" and rng.randf() < .55 else "PineTallFar"
+				if remastered and BIOMES_V2.replaces_near_trees(s,lateral):
+					continue
 				_queue(batches,model,pose,caster)
 				planted += 1
 		station += stride

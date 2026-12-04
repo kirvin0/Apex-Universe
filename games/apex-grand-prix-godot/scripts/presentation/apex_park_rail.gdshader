@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_disabled;
 #include "res://scripts/presentation/apex_park_landscape.gdshaderinc"
 
 uniform sampler2D rail_atlas : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D arena_vinyl : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec2 rail_position;
 
 void vertex() {
@@ -23,5 +24,16 @@ void fragment() {
 	float reflector_luma = dot(painted, vec3(.2126,.7152,.0722));
 	vec3 reflectors = mix(painted * tint, vec3(reflector_luma*.87,reflector_luma*.67,reflector_luma*.43),.57);
 	ALBEDO = mix(galvanised, reflectors*.71, safety_paint);
+	float arena_area = step(-174.0, rail_position.x) * (1.0-step(171.0,rail_position.x))
+		* step(205.0,rail_position.y) * (1.0-step(284.0,rail_position.y));
+	if (arena_area > .5) {
+		// The paint lives on the existing guardrail. No extra mesh or
+		// transparency pass, no geometry or checkpoint changes.
+		float rail_side = step(257.0,rail_position.y);
+		float u = fract(rail_position.x * mix(-.047,.047,rail_side) + .21);
+		vec3 vinyl = texture(arena_vinyl,vec2(1.0-u, clamp(1.0-fract(UV.y),.004,.996))).rgb;
+		float texture_wear = .78 + .26 * dot(painted,vec3(.2126,.7152,.0722));
+		ALBEDO = vinyl * texture_wear;
+	}
 	ROUGHNESS = .87;
 }
