@@ -1,0 +1,32 @@
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley;
+uniform sampler2D aggregate_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D line_map : filter_linear, repeat_enable;
+uniform float lap_length=2708.0;
+uniform float half_width=8.4;
+uniform bool use_bump=true;
+uniform bool matte_track_finish=true;
+uniform vec4 surface_tint:source_color=vec4(1.0);
+void fragment(){
+	float s=UV.y*6.0;
+	float x=UV.x*6.0-half_width;
+	float phase=TAU*fract(s/lap_length);
+	vec2 datum=texture(line_map,vec2(fract(s/lap_length),.5)).rg;
+	float offset=x-(datum.r*2.0-1.0)*half_width;
+	float lane=1.0-smoothstep(.62,2.6,abs(offset));
+	float tracks=1.0-smoothstep(.13,.5,abs(abs(offset)-.79));
+	float grit=texture(aggregate_map,vec2(x*.49,s*.65)).r;
+	float patches=texture(aggregate_map,vec2(x*.21,s*.043)).r;
+	float seam=exp(-abs(abs(x)-half_width+1.09)*15.0)*smoothstep(.15,.55,sin(phase*11.0+step(0.0,x)*1.8));
+	float lap_fades=.09*sin(phase*3.0+.9)+.04*sin(phase*13.0);
+	float rubber=.11*lane+.19*tracks*datum.g;
+	float tone=.108*(1.0+2.55*(grit-.28)+1.2*(patches-.28)+lap_fades-rubber-.1*seam);
+	ALBEDO=clamp(tone,.049,.169)*vec3(1.045,1.01,.973)*surface_tint.rgb;
+	ROUGHNESS=clamp(.93-.14*lane,.74,.98);
+	SPECULAR=.19;
+	if(use_bump){
+		NORMAL_MAP=texture(normal_map,vec2(x*.62,s*.65)).rgb;
+		NORMAL_MAP_DEPTH=.29;
+	}
+}

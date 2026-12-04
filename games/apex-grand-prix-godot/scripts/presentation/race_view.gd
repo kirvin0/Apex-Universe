@@ -284,7 +284,7 @@ func _build_world(track_data: Dictionary) -> void:
 		# Use the live sky aligned with the actual light; keep the local cubemap
 		# scenery so paint and mirrors retain their harbor reflections.
 		atmosphere.set_shader_parameter("zenith", Color("4c7197"))
-		atmosphere.set_shader_parameter("horizon", Color("dfab94"))
+		atmosphere.set_shader_parameter("horizon", Color("cbae9c"))
 		atmosphere.set_shader_parameter("lower", Color("788795"))
 		atmosphere.set_shader_parameter("cloud_light", Color("eac2a3"))
 		atmosphere.set_shader_parameter("cloud_shadow", Color("677992"))
@@ -326,7 +326,7 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_sky_contribution = 0.0
 		config.ambient_light_energy = .41
 		config.fog_light_color = Color("a3aebc")
-		config.fog_density = .00034
+		config.fog_density = .00030
 	environment.environment = config
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
@@ -335,8 +335,8 @@ func _build_world(track_data: Dictionary) -> void:
 	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffe6c4")
 	sun.light_energy = 1.34
 	if is_port_aurora:
-		sun.rotation_degrees = Vector3(-18, -46, 0)
-		sun.light_color = Color("ffe0ba")
+		sun.rotation_degrees = Vector3(-22, -54, 0)
+		sun.light_color = Color("ffddbd")
 		sun.light_energy = 1.09
 		sun.light_specular = .40
 	elif track_data.id == "sierra-alta":
@@ -373,7 +373,12 @@ func _build_world(track_data: Dictionary) -> void:
 			road_source = road_mesh.mesh.surface_get_material(0)
 			road_finish = road_mesh.get_surface_override_material(0) as ShaderMaterial
 			if not road_finish:
-				road_finish = SierraVenue.ALPINE.road_finish(sim.track,str(app.settings.quality),ParkArt) if track_data.id=="sierra-alta" else ParkArt._pavement(sim.track, str(app.settings.quality), is_apex_park)
+				if track_data.id == "sierra-alta":
+					road_finish = SierraVenue.ALPINE.road_finish(sim.track,str(app.settings.quality),ParkArt)
+				elif is_port_aurora:
+					road_finish = PortVenue.HarborArt.road_finish(sim.track,str(app.settings.quality),ParkArt)
+				else:
+					road_finish = ParkArt._pavement(sim.track,str(app.settings.quality),is_apex_park)
 			road_finish.set_shader_parameter("surface_tint", Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE)
 			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
 		tyre_marks = ParkTyreMarks.new(sim.track)

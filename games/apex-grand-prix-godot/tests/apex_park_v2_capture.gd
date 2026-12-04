@@ -81,6 +81,10 @@ func run() -> void:
 	if alpine and not bench:
 		review_stations = [38,116,192,290,380,500,630,686,800,920,1030,1160,1270,1410,1500,1650,1750,1830,1980,2110,2240,2400,2520,2670,2820,2890]
 		hero_stations = [116,500,686,1270,1500,1830,2240,2670]
+	var port := OS.get_environment("APEX_REVIEW_PORT") == "1"
+	if port and not bench:
+		review_stations = [38,116,192,275,382,480,555,640,760,840,920,1030,1135,1240,1390,1510,1660,1780,1940,2060,2170,2290,2410,2540,2640]
+		hero_stations = [116,382,555,840,1135,1510,1940,2290,2540]
 	if counts_only: hero_stations = []
 	if bench:
 		# The benchmark launcher checks that the player's actual game is not
@@ -99,7 +103,7 @@ func run() -> void:
 	app.catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var spec: Dictionary = app.car("aurora")
 	var track_id := OS.get_environment("APEX_BENCH_TRACK") if bench else ""
-	if track_id.is_empty(): track_id = "sierra-alta" if alpine else "apex-park"
+	if track_id.is_empty(): track_id = "port-aurora" if port else ("sierra-alta" if alpine else "apex-park")
 	var matches: Array = app.catalog.tracks.filter(func(t): return t.id == track_id)
 	if matches.is_empty():
 		push_error("Unknown benchmark track: " + track_id)
@@ -134,7 +138,7 @@ func run() -> void:
 		await stills(driver)
 		report.shots = capture_records
 		report.lap_verified = view.sim.player.laps_done > 0
-		var expected := review_stations.size() if counts_only else review_stations.size()+hero_stations.size()*4+1+int(alpine)
+		var expected := review_stations.size() if counts_only else review_stations.size()+hero_stations.size()*4+1+int(alpine or port)
 		failed = failed or capture_records.size() != expected or not report.lap_verified
 	report["failed"] = failed
 	var file := FileAccess.open(output.path_join("benchmark.json" if bench else "shots.json"),FileAccess.WRITE)
@@ -210,6 +214,12 @@ func stills(driver) -> void:
 		view.camera.fov = 61.0
 		await draw_frame()
 		save_shot("sierra-whole-overhead",0,"overhead-full")
+	elif OS.get_environment("APEX_REVIEW_PORT")== "1":
+		view.camera.global_position = Vector3(0,770,0)
+		view.camera.look_at(Vector3.ZERO,Vector3.FORWARD)
+		view.camera.fov = 58.0
+		await draw_frame()
+		save_shot("port-whole-overhead",0,"overhead-full")
 
 func save_shot(stem: String, station: int, camera_kind: String) -> void:
 	var img := viewport.get_texture().get_image()

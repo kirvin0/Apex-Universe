@@ -1,6 +1,7 @@
 extends RefCounted
 ## Port Aurora scenery only. The authored road, kerbs, barriers and collision stay intact.
 
+const HarborArt = preload("res://scripts/presentation/port_aurora_harbor_remaster.gd")
 const BrakingBoards = preload("res://scripts/presentation/track_braking_boards.gd")
 const CELL := 180.0
 const INK := Color("23313a")
@@ -19,8 +20,8 @@ const QUAY_SURFACE = preload("res://scripts/presentation/port_aurora_quay.gdshad
 const HARBOR_WATER := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
-uniform vec4 deep_water : source_color = vec4(0.13, 0.30, 0.36, 1.0);
-uniform vec4 light_water : source_color = vec4(0.32, 0.58, 0.61, 1.0);
+uniform vec4 deep_water : source_color = vec4(0.10, 0.25, 0.30, 1.0);
+uniform vec4 light_water : source_color = vec4(0.29, 0.49, 0.52, 1.0);
 uniform vec4 dusk_glint : source_color = vec4(0.77, 0.62, 0.43, 1.0);
 uniform bool fine_ripple = false;
 varying vec2 world_xz;
@@ -40,7 +41,7 @@ void fragment() {
 		float detail_fade = 1.0 - smoothstep(0.5, 2.0, fwidth(crest_coord));
 		float crest = smoothstep(0.84, 0.99, sin(crest_coord)) * detail_fade;
 		float grazing = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
-		tint = mix(tint, dusk_glint.rgb, crest * grazing * 0.11);
+		tint = mix(tint, dusk_glint.rgb, crest * grazing * 0.16);
 	}
 	ALBEDO = tint;
 	ROUGHNESS = 0.38 + wide * 0.07;
@@ -123,6 +124,8 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
 	var runoff_surfaces := _dress_runoff(circuit, detailed)
+	_paint_inner_aprons(circuit,detailed)
+	var harbor := HarborArt.attach(venue,track,quality)
 	var batches := {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 740389
@@ -130,7 +133,10 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	# side remains open between the cranes so the waterfront is still visible.
 	for station in range(85, 835, 23 if detailed else 35):
 		for lane in range(3 if detailed else 2):
-			var pose := _roadside(track, float(station) + rng.randf_range(-5.0, 5.0), -31.0 - lane * 12.0)
+			var s := float(station) + rng.randf_range(-5.0, 5.0)
+			var off := -31.0 - lane * 12.0
+			if HarborArt.reserves_plot(s,off): continue
+			var pose := _roadside(track,s,off)
 			if not track.clear_of_samples(pose.origin.x, pose.origin.z, 14.0):
 				continue
 			pose.origin.y = 1.38 + (2.78 if lane == 2 and station % 3 == 0 else 0.0)
@@ -153,6 +159,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			for lane in mini(int(yard.w), 2 if not detailed else 3):
 				var s := float(station) + rng.randf_range(-.65, .65)
 				var offset := yard.z * (28.0 + lane * 6.8)
+				if HarborArt.reserves_plot(s,offset): continue
 				var pose := _roadside(track, s, offset)
 				if not track.clear_of_samples(pose.origin.x, pose.origin.z, 23.0):
 					continue
@@ -206,6 +213,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var lamp := _floodlight(material)
 	for station in range(55, 2660, 105 if detailed else 145):
 		for side in [-1.0, 1.0]:
+			if HarborArt.reserves_plot(float(station),side*21.5): continue
 			var pose := _roadside(track, float(station), side * 21.5)
 			if track.clear_of_samples(pose.origin.x, pose.origin.z, 12.0):
 				_add(venue, lamp, pose, "Floodlight", 390.0)
@@ -238,7 +246,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var boards := BrakingBoards.attach(venue, track, BRAKING_ZONES, BOARD_DISTANCES, {
 		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
 	})
-	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces}
+	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces,"whole_lap":harbor}
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)
@@ -628,3 +636,15 @@ static func _freighter(material: Material, detailed: bool) -> Mesh:
 		_box(tool, Vector3(side*6.8,5.16,48.2), Vector3(0.37,0.65,12.0), Color("ded6bd"))
 		_box(tool, Vector3(side*3.1,5.16,59.15), Vector3(0.37,0.65,8.0), Color("ded6bd"))
 	return _finish(tool, material)
+
+static func _paint_inner_aprons(circuit: Node3D,detailed: bool) -> void:
+	var layout: Array = [["Mesh_006",0.0],["Mesh_007",2.209090948]]
+	for entry: Array in layout:
+		var mesh:=circuit.find_child(entry[0],true,false) as MeshInstance3D
+		if not mesh: continue
+		var m:=ShaderMaterial.new()
+		m.shader=preload("res://scripts/presentation/port_aurora_apron_paint.gdshader")
+		m.set_shader_parameter("grain_map",HarborArt.GRAIN)
+		m.set_shader_parameter("detailed",detailed)
+		m.set_shader_parameter("across_start",entry[1])
+		mesh.set_surface_override_material(0,m)

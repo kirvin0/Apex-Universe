@@ -1,0 +1,326 @@
+"""Port Aurora buildings, native metre scale, grade origin, -Z street frontage.
+
+blender -b --python tools/godot-assets/port_aurora_harbor_buildings.py
+The editable .blend preserves fabrication layers. Each GLB object is one opaque
+COLOR_0 surface; Godot's venue loader enables vertex_color_use_as_albedo.
+"""
+from pathlib import Path
+import math
+import sys
+
+import bmesh
+import bpy
+
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import apex_park_venue as kit
+from apex_park_venue import beam, box, label, module, solid
+
+ROOT=Path(__file__).resolve().parents[2]
+BLEND=ROOT/"art/tracks/port-aurora/port-aurora-harbor-buildings.blend"
+EXPORT=ROOT/"games/apex-grand-prix-godot/assets/tracks/port-aurora-harbor-buildings.glb"
+INK="242c33"
+GRAPHITE="38474f"
+ZINC="a1aba8"
+ALLOY="718683"
+TEAL="326e71"
+DARK_TEAL="285359"
+PALE_TEAL="749c96"
+CREAM="e3dfce"
+AMBER="d9953d"
+RUST="a04d3f"
+CONCRETE="95948a"
+GLASS=("406878","477482","567d85","77a1a7")
+
+
+def prism(name,section,offset,color):
+    n=len(section)
+    other=[(x+offset[0],y+offset[1],z+offset[2]) for x,y,z in section]
+    faces=[tuple(reversed(range(n))),tuple(range(n,2*n))]
+    faces += [(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
+    obj=solid(name,section+other,faces,color)
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bm.to_mesh(obj.data)
+    bm.free()
+    return obj
+
+
+def sign(text,x,y,z,h,w,color=CREAM):
+    label(text,x,y,z,h,w,color,rear=True)
+
+
+def signboard(text,x,y,z,w,h,color=INK):
+    box("Enamel wayfinding fascia",(x,y,z),(w,h,.145),color,.04)
+    sign(text,x,y,z-.084,h*.75,w*.90)
+
+
+def foundation(w,d):
+    box("Chamfered quay plinth",(0,.14,0),(w,.28,d),CONCRETE,.083)
+    for x in (-w*.36,-w*.16,w*.16,w*.36):
+        box("Quay concrete seam",(x,.282,-d*.487),(.029,.008,.21),GRAPHITE)
+
+
+def corrugated(w,h,origin,colors=(ALLOY,ZINC,GRAPHITE),rise=0,side=False):
+    """Continuous folded sheet with a flat V-channel on a 230 mm pitch."""
+    x,y,z=origin
+    cells=max(3,round(w/.44))
+    p=[]
+    for i in range(cells):
+        for u,v in ((0,0),(.20,.076),(.64,.076),(.84,0)):
+            p.append((i+u,v))
+    p.append((cells,0))
+    def point(sample,upper):
+        u,d=sample
+        d=-d
+        s=(u/cells-.5)*w
+        yy=y+(h/2+rise*s/w if upper else -h/2)
+        return (x+d,yy,z+s) if side else (x+s,yy,z+d)
+    verts=[point(v,False) for v in p]+[point(v,True) for v in p]
+    n=len(p)
+    for m,c in enumerate(colors):
+        slots=[]
+        for i in range(n-1):
+            if (i%4 in (0,2) and m==(1 if i%4==0 else 2)) or (i%4 in (1,3) and m==0):
+                slots.append((n+i,n+i+1,i+1,i) if not side else (i,i+1,n+i+1,n+i))
+        solid("Folded galvanized wall cladding",verts,slots,c)
+
+
+def pane(x,y,z,w,h,index):
+    box("Glazing subframe",(x,y,z),(w+.087,h+.10,.118),INK)
+    box("Coated glazing",(x,y,z-.076),(w,h,.042),GLASS[index%3])
+    zi=z-.101
+    line=(index%4)*.03
+    reflection=[(x-w*.49,y+h*(-.16+line),zi),(x+w*.49,y+h*(.07+line),zi),
+                (x+w*.49,y+h*.49,zi),(x-w*.49,y+h*.49,zi)]
+    solid("Broad sea-sky reflection",reflection,[(3,2,1,0)],GLASS[3])
+    box("Slotted anodized sill",(x,y-h*.51,z-.052),(w+.125,.057,.207),ZINC)
+
+
+def rolling_door(x,y,z,w,h,tag,style=GRAPHITE):
+    box("Recess roller opening",(x,y,z),(w+.34,h+.30,.34),INK,.07)
+    box("Rolling door face",(x,y-.025,z-.192),(w,h,.068),style)
+    n=math.ceil(h/.24)
+    for i in range(n):
+        yy=y-h*.48+h*.94*i/n
+        box("Galvanized shutter seam",(x,yy,z-.236),(w,.029,.045),ALLOY if i%3 else ZINC)
+    for side in (-1,1):
+        cx=x+side*(w*.5+.07)
+        box("Dock-side protective steel jamb",(cx,y-.00,z-.255),(.098,h+.23,.246),ALLOY)
+        box("Amber corner guard",(cx+side*.151,y-h*.41,z-.41),(.135,.62,.208),AMBER,.025)
+    box("Dock flashing",(x,y-h*.51,z-.27),(w+.23,.086,.39),ZINC)
+    signboard(tag,x,y+h*.5+.305,z-.175,.65,.38,RUST)
+
+
+def seam_roof(path,z0,z1,color,edge,spacing=.90,th=.21):
+    for (x0,y0),(x1,y1) in zip(path,path[1:]):
+        prism("Profiled standing seam roof",[(x0,y0,z0),(x1,y1,z0),
+              (x1,y1-th,z0),(x0,y0-th,z0)],(0,0,z1-z0),color)
+        for z in (z0-.037,z1+.037):
+            beam("Rolled drip edge",(x0,y0-th*.52,z),(x1,y1-th*.52,z),.14,.085,edge)
+        i=1
+        while z0+i*spacing<z1-.13:
+            z=z0+i*spacing
+            beam("Roof standing seam",(x0,y0+.018,z),(x1,y1+.018,z),.043,.044,ALLOY)
+            i+=1
+    for x,y in (path[0],path[-1]):
+        beam("Drainage gutter",(x,y-th*.82,z0),(x,y-th*.82,z1),.093,.13,GRAPHITE)
+
+
+def chevrons(x,y,z,n):
+    for i in range(n):
+        sx=x+i*.40
+        p=[(sx,y-.14,z),(sx+.18,y-.14,z),(sx+.34,y+.14,z),(sx+.16,y+.14,z)]
+        solid("Amber wharf marking",p,[(3,2,1,0)],AMBER)
+
+
+def customs():
+    module("HarborCustomsHQ")
+    foundation(20.64,10.48)
+    box("Customs masonry retaining shell",(-1.27,1.81,.49),(17.10,3.04,8.71),CONCRETE,.11)
+    box("Opaque spandrel lower body",(-2.22,4.27,.39),(15.11,2.52,8.49),DARK_TEAL,.12)
+    box("Upper bridge deck",(-2.31,5.51,-.08),(15.64,.33,9.12),GRAPHITE,.08)
+    box("Customs cantilever clerestory",(-3.31,6.66,-.28),(13.37,2.06,8.52),INK,.08)
+    box("Soffit heavy perimeter channel",(-3.30,5.64,-.42),(13.94,.37,9.35),TEAL,.067)
+    for i in range(8):
+        x=-9.03+i*1.63
+        pane(x,6.67,-4.58,1.50,1.56,i)
+        box("Tall anodized structural mullion",(x+.811,6.60,-4.706),(.107,1.75,.246),ZINC)
+    for i in range(5):
+        z=-3.29+i*1.46
+        box("Wrapped observation bay",(3.426,6.62,z),(.096,1.48,1.34),GLASS[i%3])
+        box("Wrapped observation mullion",(3.495,6.61,z+.71),(.19,1.65,.083),ALLOY)
+    box("Coastguard stair tower",(6.55,3.94,.54),(5.15,7.28,8.88),GRAPHITE,.124)
+    box("Raised deep red stair spine",(7.63,4.1,-3.959),(1.15,6.75,.28),RUST,.059)
+    for i in range(6):
+        box("Cast glass stair slit",(6.07,2.26+i*.74,-3.991),(.63,.27,.11),GLASS[(i+1)%3])
+    box("Raised amber tower ID",(6.67,7.50,-4.11),(4.65,.49,.21),INK,.048)
+    sign("PORT CONTROL",6.64,7.51,-4.23,.40,4.05)
+    for y in (1.21,1.48,1.75):
+        box("Powder-coated vent",(7.63,y,-4.12),(.63,.067,.054),INK)
+    seam_roof([(-10.22,7.89),(-3.46,8.43),(3.80,7.91)],-5.22,4.47,TEAL,ZINC)
+    seam_roof([(3.95,7.93),(9.42,8.17)],-4.74,4.73,GRAPHITE,ZINC)
+    beam("Harbor radio mast",(7.65,8.10,2.83),(7.65,8.89,2.83),.086,.096,GRAPHITE)
+    box("Radio mast tip",(7.65,8.92,2.83),(.10,.09,.10),AMBER)
+    signboard("PORT AURORA   /   CUSTOMS",-3.30,5.55,-4.933,12.84,.61,INK)
+    for x in (-8.4,-5.69,-2.98,-.27,2.44):
+        beam("Exposed cantilever stiffener",(x,4.62,-3.89),(x,5.29,-4.909),.17,.18,ALLOY)
+    for i in range(4):
+        pane(-8.40+i*1.68,2.39,-3.91,1.51,1.65,i)
+    rolling_door(2.15,1.76,-4.0,2.87,2.68,"01")
+    for x in (4.72,5.24):
+        box("Temporary amber inspection bollard",(x,.71,-4.70),(.136,.89,.137),AMBER,.021)
+    box("Customs desk wall",(-5.84,1.24,-3.90),(7.42,.34,.19),ALLOY,.03)
+    chevrons(-8.8,1.23,-4.005,4)
+
+
+def terminal():
+    module("HarborLoadingTerminal")
+    foundation(23.84,12.64)
+    box("Main dock facade mass",(0,2.04,.26),(22.88,3.54,10.72),DARK_TEAL,.07)
+    for x in (-10.9,-5.5,0,5.5,10.9):
+        box("Galvanized facade pilaster",(x,2.23,-5.15),(.249,3.88,.21),ALLOY)
+    for i,x in enumerate((-8.10,-2.72,2.72,8.10)):
+        rolling_door(x,1.93,-5.12,4.45,3.05,str(i+1).zfill(2),GRAPHITE if i%2==0 else DARK_TEAL)
+    # Twin north-light roofs and narrow skylights make a genuine loading shed.
+    profile=[(-11.92,5.72),(-6.43,7.91),(-5.18,5.93),
+             (.47,8.10),(1.67,5.86),(11.92,6.35)]
+    points=[(x,y-.20,-4.96) for x,y in profile] + [(11.92,3.91,-4.96),(-11.92,3.91,-4.96)]
+    prism("Sawtooth clerestory shell",points,(0,0,10.75),GRAPHITE)
+    seam_roof(profile,-5.75,6.47,"4e6267",ZINC)
+    for k,(x,y) in enumerate(((-7.59,6.08),(-.83,6.19),(5.82,5.34))):
+        for j in range(4):
+            pane(x+j*.88-1.32,y,-5.013,.81,.76,k+j)
+    corrugated(5.68,.78,(-8.87,4.72,-5.016))
+    corrugated(5.65,.78,(-2.96,4.72,-5.016))
+    corrugated(5.65,.78,(2.96,4.72,-5.016))
+    corrugated(5.67,.78,(8.87,4.72,-5.016))
+    # Dock hood is shallow: gives strong depth without consuming apron.
+    prism("Open loading ledge canopy",[(-11.70,4.08,-5.04),(-11.70,3.82,-6.20),
+          (-11.70,3.66,-6.20),(-11.70,3.92,-5.04)],(23.4,0,0),TEAL)
+    for x in (-10.59,-5.41,0,5.41,10.59):
+        beam("Canopy anchor tension pair",(x,4.69,-5.09),(x,3.86,-6.17),.085,.10,ALLOY)
+    box("Warehouse rust red number block",(8.81,5.59,-5.08),(3.89,.63,.142),RUST,.04)
+    sign("T 02",8.81,5.60,-5.164,.55,2.78)
+    signboard("AURORA FREIGHT TERMINAL",-4.79,4.75,-5.175,9.05,.54,INK)
+    for side in (-1,1):
+        x=side*11.52
+        for z in (-3.82,-1.34,1.14,3.62):
+            box("Warehousing side rib",(x,2.6,z),(.19,4.21,.17),ALLOY)
+    for x in (-10.31,10.31):
+        chevrons(x-.51,.84,-5.65,3)
+
+
+def waterfront():
+    module("HarborWaterfrontOps")
+    foundation(19.81,11.86)
+    box("Quay terrace retaining box",(0,.72,.10),(19.20,1.03,11.31),CONCRETE,.073)
+    box("Opaque service wing",(4.99,2.31,.86),(9.25,2.53,8.38),GRAPHITE,.12)
+    box("Landside services",(-4.2,2.13,1.44),(9.38,2.18,6.91),DARK_TEAL,.083)
+    box("Cantilever sea-facing gallery slab",(-1.28,3.63,-.52),(16.21,.45,10.11),TEAL,.105)
+    box("Opaque spectator steel frame",(-1.39,4.96,-.24),(15.68,2.40,9.26),INK,.11)
+    for z in (-3.53,-2.03,-.53,.97,2.47,3.97):
+        box("Wrapped promenade glass pane",(-9.28,4.96,z),(.104,1.72,1.39),GLASS[1])
+        box("Wrapped promenade vertical seam",(-9.36,4.96,z+.74),(.207,1.91,.083),ZINC)
+    for i in range(10):
+        x=-8.28+i*1.528
+        pane(x,5.03,-4.92,1.41,1.84,i)
+        if i%2==0:
+            box("Taller galvanized mullion",(x+.754,5.03,-5.07),(.132,1.98,.241),ZINC)
+    box("Horizontal structural transom",(-1.42,5.42,-5.059),(15.54,.063,.071),INK)
+    # Tall zinc superstructure narrows into a distinct harbour-bridge prow.
+    prism("Sloping observation prow",[(6.36,3.42,-5.33),(9.70,3.62,-5.33),
+          (9.70,7.37,-5.33),(7.28,8.56,-5.33),(6.36,6.88,-5.33)],(0,0,8.72),TEAL)
+    box("Side mast stripe",(8.98,5.55,-5.386),(.44,3.49,.117),RUST,.028)
+    for i in range(3):
+        box("Prow ventilation separator",(9.01,4.02+i*.19,-5.452),(.24,.048,.036),INK)
+    seam_roof([(-9.91,6.55),(-4.46,6.78),(2.93,6.72),(6.61,7.14)],
+              -5.69,5.20,ZINC,GRAPHITE)
+    for x in (-8.82,-6.18,-3.54,-.90,1.74,4.38):
+        beam("Y promenade overhang support",(x,1.05,-4.88),(x-.39,3.42,-4.61),.153,.171,GRAPHITE)
+        beam("Y outward head", (x-.17,2.07,-4.69),(x+.46,3.42,-5.37),.128,.159,ALLOY)
+    signboard("WATERFRONT   /   OPERATIONS",-1.27,6.52,-5.77,12.26,.52,INK)
+    for x in (-7.92,-5.91,-3.90,-1.89,.12,2.13,4.14):
+        box("Marina balcony stanchion",(x,1.57,-5.45),(.072,.73,.11),ALLOY)
+    beam("Quay balcony handrail",(-8.09,1.95,-5.45),(4.31,1.95,-5.45),.072,.081,CREAM)
+    for i in range(5):
+        pane(-7.60+i*1.47,2.25,-2.09,1.35,1.44,i)
+
+
+def logistics():
+    module("HarborLogisticsDepot")
+    foundation(16.74,9.68)
+    box("Logistics side workshop",(1.07,1.82,.54),(13.89,2.99,7.90),GRAPHITE,.08)
+    box("Welded equipment office",(-6.11,2.17,.43),(4.12,3.73,7.53),TEAL,.08)
+    path=[(-8.35,4.16),(-4.39,4.58),(-3.64,5.92),(4.45,5.92),(8.44,4.38)]
+    points=[(x,y-.18,-3.61) for x,y in path]+[(8.44,3.24,-3.61),(-8.35,3.24,-3.61)]
+    prism("Offset shed steel roof backing",points,(0,0,7.80),GRAPHITE)
+    seam_roof(path,-4.89,4.74,GRAPHITE,ALLOY)
+    for x in (-7.63,-4.47,6.77):
+        beam("Outrigger steel strut",(x,1.21,-3.29),(x+.38,4.02,-4.80),.121,.165,ALLOY)
+    corrugated(9.92,.92,(1.59,4.38,-3.647),(PALE_TEAL,ZINC,TEAL),rise=.30)
+    for i,x in enumerate((-.98,3.07,6.50)):
+        rolling_door(x,1.66,-3.52,3.0 if i==2 else 3.45,2.64,str(7+i).zfill(2),DARK_TEAL)
+    for i in range(3):
+        pane(-7.49+i*1.25,2.39,-3.41,1.085,1.36,i)
+    box("Depot under-roof projecting fascia",(1.42,3.96,-3.86),(12.48,.53,.26),RUST,.039)
+    sign("RETURN GATE   /   LOGISTICS",1.20,3.98,-4.003,.43,9.86)
+    box("Office depot number panel",(-6.27,3.53,-3.49),(3.18,.58,.135),INK,.036)
+    sign("SERVICE 04",-6.27,3.52,-3.573,.42,2.93)
+    for x in (-7.865,7.83):
+        box("Depot concrete impact block",(x,.55,-4.10),(.72,.49,.44),CONCRETE,.073)
+        chevrons(x-.31,.57,-4.331,2)
+    for i in range(6):
+        box("Square capped roof service duct",(2.87,5.80+i*.116,2.69),
+            (.72,.09,.81),GRAPHITE if i%2==0 else ALLOY,.031)
+    box("Hinged roof duct cap",(2.87,6.46,2.69),(.86,.153,.97),RUST,.03)
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    kit.paint=bpy.data.materials.new("Port Aurora / dockside opaque vertex finishes")
+    kit.paint.use_nodes=True
+    shader=kit.paint.node_tree.nodes.get("Principled BSDF")
+    shader.inputs["Roughness"].default_value=.73
+    color=kit.paint.node_tree.nodes.new("ShaderNodeVertexColor")
+    color.layer_name="Finish"
+    kit.paint.node_tree.links.new(color.outputs["Color"],shader.inputs["Base Color"])
+    font=Path("C:/Windows/Fonts/arialbd.ttf")
+    kit.font=bpy.data.fonts.load(str(font)) if font.exists() else bpy.data.fonts.get("Bfont")
+    customs()
+    terminal()
+    waterfront()
+    logistics()
+    bpy.context.scene.unit_settings.system="METRIC"
+    bpy.context.scene.unit_settings.length_unit="METERS"
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(BLEND),compress=True)
+    for collection in bpy.context.scene.collection.children:
+        objects=list(collection.objects)
+        # Each separated color group uses just its own strip vertices in GLB.
+        for obj in objects:
+            bm=bmesh.new()
+            bm.from_mesh(obj.data)
+            loose=[v for v in bm.verts if not v.link_faces]
+            if loose:
+                bmesh.ops.delete(bm,geom=loose,context="VERTS")
+                bm.to_mesh(obj.data)
+            bm.free()
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in objects:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active=objects[0]
+        bpy.ops.object.join()
+        ob=bpy.context.object
+        ob.name=collection.name
+        bpy.context.scene.cursor.location=(0,0,0)
+        bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+        bpy.ops.object.transform_apply(location=False,rotation=True,scale=True)
+        ob.data.calc_loop_triangles()
+        print(collection.name,len(ob.data.loop_triangles),"triangles",flush=True)
+    bpy.ops.export_scene.gltf(filepath=str(EXPORT),export_format="GLB",
+                              export_yup=True,export_vertex_color="ACTIVE")
+
+
+if __name__=="__main__":
+    main()

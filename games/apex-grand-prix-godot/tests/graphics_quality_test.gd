@@ -39,7 +39,7 @@ func run() -> void:
 					sky.get_shader_parameter("use_baked") and scene_sky != null and scene_sky.resource_path == "res://assets/reflections/%s-sky.jpg" % id)
 				valid = (view.road_mesh.get_active_material(0) == (view.road_source if quality == "low" and id!="sierra-alta" else view.road_finish)
 					and view.road_finish.get_shader_parameter("use_bump") == detailed
-					and (view.road_finish.shader == preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader") if id=="sierra-alta" else view.road_finish.get_shader_parameter("dry_park_finish") == (id == "apex-park"))
+					and (view.road_finish.shader == preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader") if id=="sierra-alta" else (view.road_finish.shader == preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader") if id=="port-aurora" else view.road_finish.get_shader_parameter("dry_park_finish") == (id == "apex-park")))
 					and view.road_finish.get_shader_parameter("matte_track_finish") == (id in ["port-aurora", "sierra-alta"])
 					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(2048, 1024)
