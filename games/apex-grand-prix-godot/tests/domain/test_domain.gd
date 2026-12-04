@@ -66,7 +66,7 @@ func _initialize() -> void:
 	expect(tuning_script.wheel_force(short_model, 2, 1) > tuning_script.wheel_force(stock_model, 2, 1), "Shorter gearing changes actual wheel force")
 	profile.data.credits = 100000
 	expect(not career.purchase_car("veloce"), "Money cannot bypass pilot-level purchase gates")
-	profile.data.xp = 760
+	profile.data.xp = 1440
 	expect(career.purchase_car("veloce") and profile.data.credits == 95500, "Eligible purchase deducts exact catalog price once")
 	expect(not career.purchase_car("veloce") and profile.data.credits == 95500, "Duplicate purchase cannot charge twice")
 	expect(career.purchase_upgrade("aurora", "engine"), "Owned vehicle can buy first package")
@@ -129,8 +129,30 @@ func _initialize() -> void:
 			if not str(fixture.input.get("eventId","")).is_empty(): continue
 			var state: Dictionary = fixture.before.duplicate(true)
 			var oracle_career = FixtureCareer.new(catalog,state,fixture.after.daily.date)
-			same(oracle_career.record_race(fixture.input),fixture.expected,"race reward")
-			same(state,fixture.after,"race profile")
+			var expected: Dictionary = fixture.expected.duplicate(true)
+			var after: Dictionary = fixture.after.duplicate(true)
+			# Imported reference fixtures describe the shared/browser economy.
+			# Only future native wallet, pilot XP, and displayed daily awards differ.
+			var cash_delta := roundi(expected.raceCredits*0.82)-int(expected.raceCredits)
+			var xp_delta := roundi(expected.raceXp*0.76)-int(expected.raceXp)
+			expected.raceCredits += cash_delta
+			expected.raceXp += xp_delta
+			for contract: Dictionary in expected.claimedContracts:
+				var cash := roundi(contract.credits*0.60)
+				var xp := roundi(contract.xp*0.50)
+				cash_delta += cash-int(contract.credits)
+				xp_delta += xp-int(contract.xp)
+				expected.bonusCredits += cash-int(contract.credits)
+				expected.bonusXp += xp-int(contract.xp)
+				contract.credits = cash
+				contract.xp = xp
+			expected.credits += cash_delta
+			expected.xp += xp_delta
+			after.credits += cash_delta
+			after.xp += xp_delta
+			expected.level = NativeCareer.level(after.xp)
+			same(oracle_career.record_race(fixture.input),expected,"native race reward")
+			same(state,after,"native race profile")
 		for fixture in goldens.tuning:
 			var spec: Dictionary = career.car(fixture.carId)
 			var tuned: Dictionary = tuning_script.tuned_car(spec,fixture.setup.installed)

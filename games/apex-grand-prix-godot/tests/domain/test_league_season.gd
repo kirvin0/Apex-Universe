@@ -44,7 +44,9 @@ func check_daily_contracts() -> void:
 	solo.erase("eventId")
 	solo.opponents = 0
 	solo.participants = 1
+	var quoted_finish: Dictionary = pilot.daily_contracts()[0]
 	var solo_reward := pilot.record_race(solo)
+	check(quoted_finish.credits == 132 and quoted_finish.xp == 35 and solo_reward.claimedContracts[0] == quoted_finish,"Daily preview and settlement use the same reduced contract award")
 	check(pilot.profile.daily.claimed == ["finish"] and solo_reward.raceCredits > 0,"Solo race pays a purse and daily finish, never daily win or podium")
 	pilot.record_race(sample(pilot.event("drag-open-night"),"aurora",2))
 	check(pilot.profile.daily.claimed == ["finish"],"Second out of two is not a daily podium")
@@ -105,6 +107,7 @@ func run() -> void:
 	]
 	var purchases: Array[String] = []
 	var funding_races := 0
+	var recent_eligible: Array[String] = ["rookie-harbor","club-sprint"]
 	for league: Array in playoff:
 		check(steady.profile.leagueProgress.unlockedLeague == league[0],"Standard competitive ladder reaches %s" % league[0])
 		check(not steady.claim_champion_trophy(),"Opening a league is not winning the title")
@@ -117,9 +120,9 @@ func run() -> void:
 				check(not offer.is_empty(),"A purchasable car can meet the regulation: "+str(round.id))
 				if offer.is_empty(): continue
 				var extra := 0
-				while not steady.car_status(offer.id).canBuy and extra < 18:
-					# A prior circuit remains open and pays ordinary credits and XP.
-					finish(steady,"club-sprint",1)
+				while not steady.car_status(offer.id).canBuy and extra < 10:
+					# Use a recent open event and rotate between eligible rounds.
+					finish(steady,recent_eligible[extra%mini(3,recent_eligible.size())],1)
 					extra += 1
 				funding_races += extra
 				check(steady.purchase_car(offer.id),"Credits and XP earned in earlier races fund "+str(offer.id))
@@ -135,6 +138,7 @@ func run() -> void:
 				invalid.difficulty = "easy"
 				check(steady._season_entry_reason(item,steady.normalize_result(invalid),invalid) == "below-difficulty","Difficulty floor cannot be bypassed or counted in the campaign budget")
 			var result := finish(steady,league[1][index],league[2][index])
+			recent_eligible.push_front(round.id)
 			if index < 2:
 				check(result.leagueAward.seasonPrize.is_empty(),"Three distinct circuit venues required in upper tiers")
 			else:
@@ -143,7 +147,7 @@ func run() -> void:
 	check(steady.profile.native.seasonAwards.size() == 5,"Each season completes exactly once")
 	var championship := steady.promotion_progress("apex-elite")
 	check(championship.objectives.size() == 5 and championship.eventProgress.size() == 4,"Career UI can display the Elite objectives and complete calendar")
-	check(funding_races <= 20 and purchases.size() <= 4,"The complete title route is reachable with earned funds and a modest number of extra races")
+	check(funding_races <= 4 and purchases.size() <= 4,"The complete title route is reachable with earned funds and a modest number of extra races")
 	print("Title achieved after ",steady.profile.races," results with ",funding_races," funding races")
 	var before_trophy: float = steady.profile.credits
 	check(steady.champion_trophy().unlocked and steady.claim_champion_trophy(),"Completing the Elite title grants the sole permanent trophy")

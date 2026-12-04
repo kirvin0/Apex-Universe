@@ -9,10 +9,17 @@ const PLACE_XP = [105,75,55,40,30,22,16,12]
 # Windows career showroom unlocks. Keep the starter car and the first buy
 # reachable; championship prize cars do not go through the showroom.
 const SHOWROOM_PILOT_LEVELS := {
-	"veloce":3,"nord":5,"kerbside":6,"tempest":7,"cinder":9,
-	"pinnacle":11,"volt":12,"stratos":14,"apex-gt":16,
+	"veloce":4,"nord":6,"kerbside":7,"tempest":8,"cinder":10,
+	"pinnacle":12,"volt":13,"stratos":15,"apex-gt":18,
 }
-const REPEAT_CHAMPIONSHIP_XP_SCALE := 0.80
+# Tune only future native payouts. The shared XP curve, mastery, prices,
+# and earned balances remain unchanged.
+const RACE_CREDITS_SCALE := 0.82
+const PILOT_RACE_XP_SCALE := 0.76
+const DAILY_CREDITS_SCALE := 0.60
+const DAILY_XP_SCALE := 0.50
+const REPEAT_EVENT_CREDITS_SCALE := 0.62
+const REPEAT_CHAMPIONSHIP_XP_SCALE := 0.65
 ## Rank belongs to circuit championship results, not the drag and drift cups.
 ## Bronze onward asks the pilot to perform at three distinct venues.
 const SEASON_RULES := {
@@ -278,6 +285,8 @@ func daily_contracts() -> Array:
 		for contract in catalog.career.DAILY_CONTRACTS:
 			if contract.id == id:
 				var item = contract.duplicate(true)
+				item.credits = Tuning.js_round(item.credits * DAILY_CREDITS_SCALE)
+				item.xp = Tuning.js_round(item.xp * DAILY_XP_SCALE)
 				if id == "podium": item.text = "Финишировать в тройке и опередить хотя бы одного соперника"
 				if id == "win": item.text = "Выиграть гонку хотя бы с одним соперником"
 				item.complete = id in profile.daily.claimed
@@ -567,12 +576,13 @@ func record_race(raw: Dictionary) -> Dictionary:
 	# purse is for a new best, never for repeating the same finished position.
 	var old_best := int(profile.leagueProgress.bestPositionByEvent.get(event_id,0))
 	var old_rating := int(profile.leagueProgress.bestEventRatingPoints.get(event_id,0))
-	var pilot_xp := int(payout.xp)
+	var race_credits := maxi(1,Tuning.js_round(payout.credits * RACE_CREDITS_SCALE))
+	var pilot_xp := maxi(1,Tuning.js_round(payout.xp * PILOT_RACE_XP_SCALE))
 	var repeat_championship_xp := false
 	if valid_event and old_best > 0:
 		var quote := league_points(item,result.position,result.participants,clean)
 		if not goal_met or (result.position >= old_best and int(quote.ratingPoints) <= old_rating):
-			payout.credits = Tuning.js_round(payout.credits * 0.72)
+			race_credits = maxi(1,Tuning.js_round(race_credits * REPEAT_EVENT_CREDITS_SCALE))
 			if championship_event(item):
 				pilot_xp = maxi(1,Tuning.js_round(pilot_xp * REPEAT_CHAMPIONSHIP_XP_SCALE))
 				repeat_championship_xp = true
@@ -638,9 +648,9 @@ func record_race(raw: Dictionary) -> Dictionary:
 	var program_reward = Programs.record(profile,result,{"competitive":competitive,"clean":clean,"goalMet":goal_met,"recordBonus":record_bonus,"recordBaseline":baseline},catalog)
 	bonus_credits += program_reward.credits
 	bonus_xp += program_reward.xp
-	profile.credits += payout.credits + bonus_credits
+	profile.credits += race_credits + bonus_credits
 	profile.xp += pilot_xp + bonus_xp
-	var reward := {"credits":payout.credits+bonus_credits,"raceCredits":payout.credits,"bonusCredits":bonus_credits,"xp":pilot_xp+bonus_xp,"raceXp":pilot_xp,"bonusXp":bonus_xp,"recordBonusCredits":100 if record_bonus else 0,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
+	var reward := {"credits":race_credits+bonus_credits,"raceCredits":race_credits,"bonusCredits":bonus_credits,"xp":pilot_xp+bonus_xp,"raceXp":pilot_xp,"bonusXp":bonus_xp,"recordBonusCredits":100 if record_bonus else 0,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
 	if repeat_championship_xp:
 		reward.repeatPilotXp = true
 	return reward
