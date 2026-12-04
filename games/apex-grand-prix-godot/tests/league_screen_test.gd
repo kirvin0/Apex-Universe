@@ -45,11 +45,11 @@ func run() -> void:
 	app.show_screen("career")
 	await process_frame
 	var preview := app.body.find_child("SeasonViewPrize",true,false) as Button
-	check(preview != null and app.career.featured_prize().league == "bronze","The new driver is shown the Bronze prize")
+	check(preview != null and not app.career.champion_trophy().unlocked,"The new driver can preview the locked final trophy")
 	if preview != null: preview.pressed.emit()
 	await process_frame
-	check(app.career_tab == "leagues" and app.career_detail_league == "bronze","The prize button opens Bronze, not the previously viewed Elite")
-	check(app.profile.data.leagueProgress.unlockedLeague == "rookie" and not app.career.league_prize("bronze").unlocked,"Previewing the Bronze prize does not award it")
+	check(app.career_tab == "leagues" and app.career_detail_league == "apex-elite","The trophy preview opens Apex Elite")
+	check(app.profile.data.leagueProgress.unlockedLeague == "rookie" and not app.career.champion_trophy().unlocked,"Previewing the Elite trophy does not award it")
 	app.profile.data.leagueProgress.unlockedLeague = "bronze"
 	app.career_detail_league = "bronze"
 	app.career_tab = "leagues"
@@ -60,6 +60,28 @@ func run() -> void:
 	for button: Button in reward_panel.find_children("*","Button",true,false):
 		if button.text.begins_with("Забрать"):
 			claims.append(button)
-	check(not claims.is_empty(),"An earned, unclaimed league prize stays actionable in the redesigned screen")
+	check(claims.is_empty(),"Promotion no longer offers a free car")
+	app.profile.data.leagueProgress.unlockedLeague = "apex-elite"
+	app.career_tab = "events"
+	app.career_calendar_league = "apex-elite"
+	app.show_screen("career")
+	var purchase := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
+	check(purchase != null and purchase.text == "К машине в гараже","Blocked Elite event points to a purchase, not a loan")
+	if purchase: purchase.pressed.emit()
+	check(app.screen == "garage" and app.profile.data.ownedCars == ["aurora"] and app.selected_car == "aurora","Opening the recommended car does not spend, loan or change selected car")
+	app.career_tab = "leagues"
+	app.career_detail_league = "apex-elite"
+	app.show_screen("career")
+	check(app.body.find_child("ClaimChampionTrophy",true,false) == null,"Entry to Elite does not give the trophy")
+	app.profile.data.native = {"seasonAwards":["apex-elite"]}
+	app.show_screen("career")
+	var trophy := app.body.find_child("ClaimChampionTrophy",true,false) as Button
+	check(trophy != null,"The completed title opens the trophy claim")
+	var cash: float = app.profile.data.credits
+	if trophy: trophy.pressed.emit()
+	check(app.screen == "garage" and app.selected_car == "apex-gt" and app.profile.data.credits == cash,"Claim delivers Apex GT and charges nothing")
+	check(app.profile.load_from(app.profile.path) and app.career.champion_trophy().claimed and app.profile.data.ownedCars.count("apex-gt") == 1,"Trophy and vehicle survive reload without duplicates")
+	app.queue_free()
+	await create_timer(0.25).timeout
 	print("LEAGUE SCREEN: %d checks; %d failures" % [checks,failures])
 	quit(0 if failures == 0 else 1)

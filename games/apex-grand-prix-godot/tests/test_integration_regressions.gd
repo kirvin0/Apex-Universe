@@ -90,7 +90,7 @@ func run() -> void:
 		app.weekend.begin_qualification()
 		app.weekend.accept_qualification([{"nid":1,"best":90000}])
 		check(career_screen._event_route(app,trial,probe,"aurora")=="race","Qualified car can proceed directly to its race")
-		check(not app.career.claim_league_prize("bronze","veloce"),"Locked leagues cannot issue prize cars")
+		check(not app.career.claim_champion_trophy(),"A new profile cannot claim the Apex GT")
 		app.career.record_race({"eventId":"drag-open-night","trackId":"drag-strip","mode":"drag","carId":"aurora","position":1,"opponents":1,"dragTimeMs":15000})
 		app.career.record_race({"eventId":"drift-invitational","mode":"drift","carId":"aurora","trackId":"sierra-alta","position":1,"opponents":3,"laps":2,"driftSeconds":20,"offTrackSeconds":0,"collisions":0,"resets":0})
 		check(app.profile.data.leagueProgress.unlockedLeague == "rookie","Winning drag or drift does not count towards circuit league promotion")
@@ -110,28 +110,16 @@ func run() -> void:
 		view.sim.player.position = 2
 		view._finished(view.sim.results())
 		await process_frame
-		check(app.career.featured_prize().unlocked,"Meeting the circuit season objectives unlocks the first car prize")
-		var prize_link := view.overlay.find_child("FinishLeaguePrize",true,false) as Button
+		check(app.profile.data.leagueProgress.unlockedLeague == "bronze" and not app.career.champion_trophy().unlocked,"Completing Rookie opens Bronze, not a free car or trophy")
+		var prize_link := view.overlay.find_child("FinishChampionTrophy",true,false) as Button
 		var finished_objectives := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
 		check(finished_objectives != null and finished_objectives.get_child(0).text.contains("ШКОЛА ПИЛОТОВ"),"Promotion still shows the league just completed, not the next one")
 		var finish_panel := view.overlay.find_child("FinishProgress",true,false) as PanelContainer
 		check(finish_panel != null and finish_panel.position.y + finish_panel.size.y < 905,"The results panel stays above the bottom navigation")
-		check(prize_link != null and app.career.league_prize("bronze").claimed == "","Promotion offers a direct route without claiming a prize automatically")
-		if prize_link: prize_link.pressed.emit()
+		check(prize_link == null and app.profile.data.ownedCars == ["aurora"],"Promotion leaves the garage unchanged and shows no trophy claim")
+		view.leave("career")
 		await process_frame
-		check(app.screen == "career" and app.career_tab == "leagues" and app.career_detail_league == "bronze","The finish button takes the driver to the new league's prize")
-		if not prize_link: career_screen._tab(app,"leagues")
-		var claim = app.body.find_children("*","Button",true,false).filter(func(b):return b.text=="Забрать Veloce GT")
-		check(claim.size()==1,"Earned car has a claim button")
-		var credits: int = app.profile.data.credits
-		if claim.size()==1: claim[0].pressed.emit()
-		check(app.screen=="garage" and app.selected_car=="veloce" and "veloce" in app.profile.data.ownedCars and app.profile.data.credits==credits,"Prize goes to the garage without a charge")
-		check(app.profile.load_from(app.profile.path) and app.career.league_prize("bronze").claimed=="veloce","Choice survives a save and reload")
-		check(not app.career.claim_league_prize("bronze","kerbside"),"Cannot take the second car after reloading")
-		app.profile.data.leagueProgress.unlockedLeague = "silver"
-		app.profile.data.ownedCars.append_array(["nord","tempest"])
-		check(app.profile.transact(func():return app.career.claim_league_prize("silver","credits")) and app.profile.data.credits == credits+8000,"Returning owners of both cars can take the listed credits")
-		check(not app.career.claim_league_prize("silver","credits"),"Credit substitute is issued once")
+		check(not app.career.champion_trophy().unlocked,"The promotion still has no claimable trophy back in career")
 		app.weekend.cancel()
 		app._open_free_race()
 		check(app.active_event.is_empty() and app.difficulty=="insane" and app.laps==5 and app.opponents==7,"Career events preserve the pilot's free-race difficulty and grid preferences")

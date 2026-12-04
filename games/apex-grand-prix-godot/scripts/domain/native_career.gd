@@ -360,41 +360,54 @@ func promotion_progress(id: String = "") -> Dictionary:
 static func _objective(key: String, label: String, current: int, target: int, preserved: bool) -> Dictionary:
 	return {"key":key,"label":label,"current":current,"target":target,"complete":preserved or current >= target}
 
-func league_prize(id: String) -> Dictionary:
-	if not Programs.LEAGUE_PRIZES.has(id): return {}
-	var prize: Dictionary = Programs.LEAGUE_PRIZES[id].duplicate(true)
-	prize.league = id
-	prize.available = prize.cars.filter(func(model): return model not in profile.ownedCars)
-	prize.unlocked = Programs.LEAGUES.find(id) <= Programs.LEAGUES.find(profile.leagueProgress.unlockedLeague)
-	prize.claimed = profile.get("native",{}).get("leaguePrizes",{}).get(id,"")
-	return prize
+const CHAMPION_CAR := "apex-gt"
 
-func featured_prize() -> Dictionary:
-	for id in Programs.LEAGUES:
-		var prize := league_prize(id)
-		if not prize.is_empty() and prize.claimed == "": return prize
-	return {}
+func champion_trophy() -> Dictionary:
+	return {
+		"carId":CHAMPION_CAR,
+		"unlocked":profile.leagueProgress.unlockedLeague == "apex-elite" and promotion_progress("apex-elite").seasonComplete,
+		"claimed":profile.get("native",{}).get("championTrophy",false) == true,
+		"owned":CHAMPION_CAR in profile.ownedCars,
+	}
 
-func claim_league_prize(id: String,selection: String) -> bool:
-	var prize := league_prize(id)
-	if prize.is_empty() or not prize.unlocked or prize.claimed != "": return false
-	if selection == "credits" and prize.available.is_empty():
-		profile.credits += int(prize.credits)
-	elif selection in prize.available:
-		profile.ownedCars.append(selection)
-		if profile.programs.targetCarId == selection: profile.programs.targetCarId = ""
-	else:
-		return false
+func claim_champion_trophy() -> bool:
+	var trophy := champion_trophy()
+	if not trophy.unlocked or trophy.claimed: return false
+	if not trophy.owned: profile.ownedCars.append(CHAMPION_CAR)
+	if profile.programs.targetCarId == CHAMPION_CAR: profile.programs.targetCarId = ""
 	if not profile.has("native"): profile.native = {}
-	if not profile.native.has("leaguePrizes"): profile.native.leaguePrizes = {}
-	profile.native.leaguePrizes[id] = selection
+	profile.native.championTrophy = true
 	return true
 
+# Read-only check for a legal car without any installed upgrades. Some series
+# require Sport tyres, which are free; this does not change the player's setup.
+func entry_factory_setup(item: Dictionary, car_id: String) -> Dictionary:
+	var spec := car(car_id)
+	if spec.is_empty(): return {}
+	var setup := Tuning.factory_setup(spec)
+	for compound in [setup.get("compound","sport"),"sport","road"]:
+		setup.compound = compound
+		if Tuning.inspection(spec,setup,{},item,catalog.regulations).ok: return setup
+	return {}
+
 func entry_car_for(item: Dictionary,selected: String) -> String:
-	if event_status(item.id,selected).canEnter: return selected
+	if selected in profile.ownedCars and event_status(item.id,selected).canEnter: return selected
 	for owned in profile.ownedCars:
 		if owned != selected and event_status(item.id,owned).canEnter: return owned
+	if selected in profile.ownedCars and not entry_factory_setup(item,selected).is_empty(): return selected
+	for owned in profile.ownedCars:
+		if owned != selected and not entry_factory_setup(item,owned).is_empty(): return owned
 	return selected
+
+func entry_purchase_for(item: Dictionary) -> Dictionary:
+	for owned in profile.ownedCars:
+		if event_status(item.id,owned).inspection.ok or not entry_factory_setup(item,owned).is_empty(): return {}
+	var offer := {}
+	for entry in catalog.career.CAR_CATALOG:
+		if not offer.is_empty() and float(entry.price) >= float(offer.price): continue
+		if not entry_factory_setup(item,entry.id).is_empty():
+			offer = car_status(entry.id)
+	return offer
 
 # Recommend the next result that can advance this profile, using the same entry
 # inspection and personal bests that the championship uses when awarding points.
@@ -439,7 +452,7 @@ func next_season_event(car_id: String) -> Dictionary:
 			priority = 82
 		if not championship_event(item): priority -= 60
 		var score := float(priority)
-		if status.canEnter or entry_car != car_id: score += 200
+		if event_status(item.id,entry_car).canEnter: score += 200
 		if entry_car == car_id: score += 0.5
 		if score > best_score:
 			best_score = score

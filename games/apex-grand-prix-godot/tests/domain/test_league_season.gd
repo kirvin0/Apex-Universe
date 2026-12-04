@@ -89,6 +89,8 @@ func run() -> void:
 	check(weak.profile.leagueProgress.unlockedLeague == "rookie" and not weak.promotion_progress().ready,"Poor championship finishes cannot be farmed into promotion")
 
 	var steady := fresh()
+	steady.profile.daily.claimed = steady.profile.daily.contractIds.duplicate()
+	check(not steady.claim_champion_trophy(),"A new pilot cannot claim the Apex GT")
 	finish(steady,"club-sprint",1)
 	var repeated := finish(steady,"club-sprint",1)
 	check(repeated.leagueAward.ratingAdded == 0 and not steady.promotion_progress().ready,"A talented player must perform at different venues")
@@ -96,20 +98,42 @@ func run() -> void:
 	check(steady.profile.leagueProgress.unlockedLeague == "bronze" and bronze.leaguePromotion.credits == 800,"A circuit win and a different podium unlock Bronze without drag or drifting")
 	check(finish(steady,"rookie-harbor",1).leagueAward.seasonPrize.is_empty(),"Replaying a past season never pays its completion purse again")
 	var playoff := [
-		["bronze",["apex-cup","sierra-climb","bronze-harbor"],[1,2,3],"veloce"],
-		["silver",["port-cup","silver-aurora-cup","silver-summit"],[1,2,3],"nord"],
-		["gold",["endurance","gold-aero-cup","gold-harbor"],[1,2,3],"pinnacle"],
-		["apex-elite",["elite-apex-cup","elite-aurora-cup","elite-summit"],[1,3,1],"stratos"],
+		["bronze",["apex-cup","sierra-climb","bronze-harbor"],[1,2,3]],
+		["silver",["port-cup","silver-aurora-cup","silver-summit"],[1,2,3]],
+		["gold",["endurance","gold-aero-cup","gold-harbor"],[1,2,3]],
+		["apex-elite",["elite-apex-cup","elite-aurora-cup","elite-summit"],[1,3,1]],
 	]
+	var purchases: Array[String] = []
+	var funding_races := 0
 	for league: Array in playoff:
 		check(steady.profile.leagueProgress.unlockedLeague == league[0],"Standard competitive ladder reaches %s" % league[0])
-		check(steady.claim_league_prize(league[0],league[3]),"Promoted pilot can choose the existing garage prize: " + league[3])
+		check(not steady.claim_champion_trophy(),"Opening a league is not winning the title")
 		for index in 3:
+			var round := steady.event(league[1][index])
+			var car_id := steady.entry_car_for(round,"aurora")
+			var setup := steady.entry_factory_setup(round,car_id)
+			if not steady.event_status(round.id,car_id).canEnter and setup.is_empty():
+				var offer := steady.entry_purchase_for(round)
+				check(not offer.is_empty(),"A purchasable car can meet the regulation: "+str(round.id))
+				if offer.is_empty(): continue
+				var extra := 0
+				while not steady.car_status(offer.id).canBuy and extra < 18:
+					# A prior circuit remains open and pays ordinary credits and XP.
+					finish(steady,"club-sprint",1)
+					extra += 1
+				funding_races += extra
+				check(steady.purchase_car(offer.id),"Credits and XP earned in earlier races fund "+str(offer.id))
+				purchases.append(str(offer.id))
+				print("Career bought ",offer.id," for ",offer.price," CR after ",extra," extra earlier races")
+				car_id = offer.id
+				setup = steady.entry_factory_setup(round,car_id)
+			if not steady.event_status(round.id,car_id).canEnter and not setup.is_empty():
+				check(steady.update_setup(car_id,setup),"Existing car can be prepared without spending")
 			if steady.event(league[1][index]).difficulty != "easy" and index == 0:
 				var item := steady.event(league[1][0])
 				var invalid := sample(item,steady.entry_car_for(item,"aurora"),1)
 				invalid.difficulty = "easy"
-				check(steady.record_race(invalid).leagueFeedback.reason == "below-difficulty","Difficulty floor cannot be bypassed")
+				check(steady._season_entry_reason(item,steady.normalize_result(invalid),invalid) == "below-difficulty","Difficulty floor cannot be bypassed or counted in the campaign budget")
 			var result := finish(steady,league[1][index],league[2][index])
 			if index < 2:
 				check(result.leagueAward.seasonPrize.is_empty(),"Three distinct circuit venues required in upper tiers")
@@ -119,36 +143,30 @@ func run() -> void:
 	check(steady.profile.native.seasonAwards.size() == 5,"Each season completes exactly once")
 	var championship := steady.promotion_progress("apex-elite")
 	check(championship.objectives.size() == 5 and championship.eventProgress.size() == 4,"Career UI can display the Elite objectives and complete calendar")
-	# Any of the two historical award choices must give a legal route with
-	# zero cash, not only the selection used in the full season above.
-	for tier: String in ["bronze","silver","gold","apex-elite"]:
-		for prize: String in steady.league_prize(tier).cars:
-			var pilot := fresh()
-			pilot.profile.leagueProgress.unlockedLeague = tier
-			pilot.profile.credits = 0
-			check(pilot.claim_league_prize(tier,prize),"Both award choices available in " + tier)
-			for owned: String in pilot.profile.ownedCars:
-				var setup := pilot.active_setup(owned)
-				setup.compound = "sport"
-				pilot.update_setup(owned,setup)
-			for round in pilot.league_events(tier):
-				if not NativeCareer.championship_event(round): continue
-				var legal: String = pilot.entry_car_for(round,prize)
-				check(pilot.event_status(round.id,legal).canEnter,"Choice %s must have a no-cost path to %s" % [prize,round.id])
-			check(pilot.profile.credits == 0,"Free setup recovery never charges the wallet")
+	check(funding_races <= 20 and purchases.size() <= 4,"The complete title route is reachable with earned funds and a modest number of extra races")
+	print("Title achieved after ",steady.profile.races," results with ",funding_races," funding races")
+	var before_trophy: float = steady.profile.credits
+	check(steady.champion_trophy().unlocked and steady.claim_champion_trophy(),"Completing the Elite title grants the sole permanent trophy")
+	check("apex-gt" in steady.profile.ownedCars and steady.profile.credits == before_trophy and not steady.claim_champion_trophy(),"Trophy grants the car once and never deducts or substitutes credits")
+	var already_owned := fresh()
+	already_owned.profile.leagueProgress.unlockedLeague = "apex-elite"
+	already_owned.profile.native = {"seasonAwards":["apex-elite"]}
+	already_owned.profile.ownedCars.append("apex-gt")
+	check(already_owned.claim_champion_trophy() and already_owned.profile.ownedCars.count("apex-gt") == 1 and already_owned.profile.credits == 900,"An owner earns the trophy marker without a duplicate or payout")
 
 	var restored := NativeProfile.new(catalog)
 	restored.path = "user://league-season-test.json"
 	check(restored.import_legacy(steady.profile),"Updated native season saves round-trip")
 	var linked := NativeCareer.new(catalog,restored.data)
-	check(linked.profile.credits == steady.profile.credits and linked.profile.native.leaguePrizes == steady.profile.native.leaguePrizes,"Credits and claimed garage rewards round-trip without duplicate payouts")
+	check(linked.profile.credits == steady.profile.credits and linked.champion_trophy().claimed and "apex-gt" in linked.profile.ownedCars and not linked.claim_champion_trophy(),"Credits and championship trophy round-trip without duplicate payouts")
 	check(linked.promotion_progress("apex-elite").seasonComplete and linked.profile.leagueProgress.bestPositionByEvent.get("elite-summit",0) == 1,"Native event results and title survive import")
 	var old: Dictionary = catalog.default_profile.duplicate(true)
 	old.leagueProgress.unlockedLeague = "gold"
 	old.leagueProgress.ratingByLeague.bronze = 99
 	old.credits = 12345
+	old.ownedCars = ["aurora","veloce","stratos"]
 	old.native = {"leaguePrizes":{"bronze":"veloce"}}
-	check(restored.import_legacy(old) and linked.promotion_progress("bronze").promoted and linked.profile.leagueProgress.unlockedLeague == "gold" and linked.profile.credits == 12345 and linked.league_prize("bronze").claimed == "veloce","Existing promotions, stored rating, wallet and garage reward markers survive")
+	check(restored.import_legacy(old) and linked.promotion_progress("bronze").promoted and linked.profile.leagueProgress.unlockedLeague == "gold" and linked.profile.credits == 12345 and linked.profile.native.leaguePrizes.bronze == "veloce" and "veloce" in linked.profile.ownedCars and "stratos" in linked.profile.ownedCars,"Existing promotions, stored rating, wallet and garage reward markers survive")
 	check(linked.promotion_progress("bronze").historicalPoints == 99 and linked.promotion_progress("bronze").carryoverPoints == 10,"Preserve the old tally and cap carryover to a quarter of the new target")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(restored.path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(restored.path+".bak"))

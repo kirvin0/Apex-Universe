@@ -168,13 +168,16 @@ func _replace(raw) -> bool:
 			if receipt is String and not receipt.strip_edges().is_empty() and receipt.length() <= 128 and receipt not in receipts: receipts.append(receipt)
 		normalized.native = {"receipts":receipts.slice(maxi(0,receipts.size()-256))}
 	var prizes := {}
-	for id in Programs.LEAGUE_PRIZES:
+	for id in Programs.LEGACY_LEAGUE_PRIZES:
 		var claimed = _dict(native.get("leaguePrizes")).get(id)
-		if claimed == "credits" or claimed in Programs.LEAGUE_PRIZES[id].cars:
+		if claimed == "credits" or claimed in Programs.LEGACY_LEAGUE_PRIZES[id].cars:
 			prizes[id] = claimed
 	if not prizes.is_empty():
 		if not normalized.has("native"): normalized.native = {}
 		normalized.native.leaguePrizes = prizes
+	if native.get("championTrophy") == true and NativeCareer.CHAMPION_CAR in normalized.ownedCars:
+		if not normalized.has("native"): normalized.native = {}
+		normalized.native.championTrophy = true
 	var completed := Programs.unique(native.get("seasonAwards"), Programs.LEAGUES)
 	if not completed.is_empty():
 		if not normalized.has("native"): normalized.native = {}

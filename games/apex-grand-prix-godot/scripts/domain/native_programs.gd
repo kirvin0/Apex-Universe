@@ -1,8 +1,8 @@
 class_name NativePrograms
 extends RefCounted
 
-# One prize per promotion. Returning pilots who already own both cars can take credits.
-const LEAGUE_PRIZES := {
+# Historical claim markers only: preserve old saves without issuing these rewards.
+const LEGACY_LEAGUE_PRIZES := {
 	"bronze":{"cars":["veloce","kerbside"],"credits":4500},
 	"silver":{"cars":["nord","tempest"],"credits":8000},
 	"gold":{"cars":["pinnacle","volt"],"credits":28000},

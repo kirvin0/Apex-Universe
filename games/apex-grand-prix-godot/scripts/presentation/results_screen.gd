@@ -167,11 +167,11 @@ static func build(view,rows: Array) -> void:
 			column.add_child(UI.label("Включён бонус первого подиума: "+UI.money(podium_bonus),18,ACCENT))
 		if counts:
 			_finish_objectives(column, app, str(feedback.leagueId), receipt)
-		if promotion is Dictionary:
-			var prize: Dictionary = app.career.league_prize(promotion.to)
-			if not prize.is_empty() and prize.unlocked and str(prize.claimed).is_empty():
-				var prize_button := UI.button("К призу новой лиги", _open_league_prize.bind(view,str(promotion.to)))
-				prize_button.name = "FinishLeaguePrize"
+		if str(feedback.get("leagueId","")) == "apex-elite" and not season_prize.is_empty():
+			var trophy: Dictionary = app.career.champion_trophy()
+			if trophy.unlocked and not trophy.claimed:
+				var prize_button := UI.button("К трофею Apex Elite",_open_champion_trophy.bind(view))
+				prize_button.name = "FinishChampionTrophy"
 				column.add_child(prize_button)
 	if not receipt.get("ok",false):
 		var reasons := {"already-recorded":"Награда за этот заезд уже сохранена.","save-failed":"Не удалось сохранить прогресс. Освободи место на диске и повтори сохранение.","missing-session-id":"Не удалось определить заезд.","invalid-result":"Результат заезда не прошёл проверку.","invalid-session-id":"Не удалось определить заезд.","engineering-session":"Инженерные сессии проходят без денежных наград."}
@@ -226,9 +226,9 @@ static func _finish_objectives(column: VBoxContainer, app, league_id: String, re
 		if delta > 0: readout += "   +%d" % delta
 		line.add_child(UI.label(readout,18,ACCENT if delta > 0 else UI.MUTED))
 
-static func _open_league_prize(view, league_id: String) -> void:
+static func _open_champion_trophy(view) -> void:
 	view.app.career_tab = "leagues"
-	view.app.career_detail_league = league_id
+	view.app.career_detail_league = "apex-elite"
 	view.leave("career")
 
 static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:

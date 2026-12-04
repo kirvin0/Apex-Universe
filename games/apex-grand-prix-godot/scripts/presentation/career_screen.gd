@@ -14,14 +14,14 @@ const LEAGUE_STYLE := {
 	"apex-elite":"Гоняйся против сильнейших и закрой финальные цели сезона.",
 }
 const TABS := [
-	["season","Следующий заезд","Твой чемпионат","Выбери заезд, выполни цель и забери машину за повышение."],
+	["season","Следующий заезд","Твой чемпионат","Зарабатывай на свои машины. Apex GT ждёт чемпиона Apex Elite."],
 	["events","Все заезды","Заезды чемпионата","На зачётных этапах в рейтинг идёт лучший результат. Незачётные заезды приносят кредиты и опыт."],
 	["leagues","Лиги и призы","Лиги APEX","Пять ступеней карьеры. Открой следующую результатами на трассе."],
 	["contracts","Задания","Заработать кредиты","Задания и спонсоры дают кредиты и опыт во время обычных гонок."],
 	["venues","Медали трасс","Медали трасс","Гоняйся с соперниками на одной трассе. Каждая новая медаль приносит кредиты и опыт."],
 	["profile","Мой гараж и результаты","Пилот и гараж","Опыт открывает новые машины для покупки. Кредиты за заезды можно тратить в гараже."],
 ]
-const ENTRY_LABELS := {"locked":"Закрыто","workshop":"В мастерскую","qualifying":"На квалификацию","race":"На старт"}
+const ENTRY_LABELS := {"locked":"Закрыто","workshop":"В мастерскую","purchase":"К машине в гараже","qualifying":"На квалификацию","race":"На старт"}
 const FIELD_NAMES := {"easy":"Новички","normal":"Средний","hard":"Быстрые","insane":"Эксперты"}
 const GOALS = {"finishes":"Финиши", "clean":"Чистые заезды", "podiums":"Подиумы", "tracks":"Разные трассы", "cars":"Разные машины"}
 
@@ -189,28 +189,19 @@ static func _season(app,parent: Node) -> void:
 			actions.add_child(UI.label("За первую победу  +"+UI.money(event.firstWinBonus.credits),19,UI.GOLD))
 	var reward := UI.column(feature,0)
 	reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var prize: Dictionary = app.career.featured_prize()
-	if not prize.is_empty():
-		var model: String = prize.available[0] if not prize.available.is_empty() else prize.cars[0]
-		var stage := _photo(reward,"res://assets/thumbnails/%s.png" % model,230)
-		var words := _caption(stage,140)
-		words.add_child(UI.label("ПРИЗ ЗА ПОВЫШЕНИЕ",16,TEAL))
-		words.add_child(UI.label(app.career.car(model).name if not prize.available.is_empty() else UI.money(prize.credits),34))
-		var card := _card(reward)
-		card.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card.add_child(UI.label("Можешь забрать приз" if prize.unlocked else str(LEAGUE_NAMES[prize.league]),28))
-		card.add_child(_description(_prize_text(app,prize),19))
-		if prize.unlocked:
-			_prize_buttons(app,card,prize)
-		else:
-			var show := UI.button("Посмотреть призы",_league_select.bind(app,prize.league))
-			show.name = "SeasonViewPrize"
-			show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			card.add_child(show)
-	else:
-		var collection := _card(reward)
-		collection.add_child(UI.label("Все призы получены",32))
-		collection.add_child(UI.button("Открыть гараж",app.show_screen.bind("garage")))
+	var trophy: Dictionary = app.career.champion_trophy()
+	var stage := _photo(reward,"res://assets/thumbnails/apex-gt.png",230)
+	var words := _caption(stage,140)
+	words.add_child(UI.label("ТРОФЕЙ APEX ELITE",16,TEAL))
+	words.add_child(UI.label("Apex GT",34))
+	var card := _card(reward)
+	card.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_trophy_status(app,card,trophy)
+	if not trophy.unlocked:
+		var show := UI.button("Цели Apex Elite",_league_select.bind(app,"apex-elite"))
+		show.name = "SeasonViewPrize"
+		show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		card.add_child(show)
 	var league: Dictionary = progress.league
 	var panel := _card(parent)
 	var heading := "Цели элитного сезона"
@@ -220,12 +211,8 @@ static func _season(app,parent: Node) -> void:
 	panel.add_child(UI.label(heading,26))
 	_objectives(app,panel,progress,LEAGUE_ACCENTS[league.id])
 
-static func _prize_text(app,prize: Dictionary) -> String:
-	var names := PackedStringArray()
-	for id in prize.available: names.append(str(app.career.car(id).name))
-	if names.is_empty(): return "Обе машины уже в гараже. Приз · "+UI.money(prize.credits)
-	if names.size()==1: return "Эта машина станет твоей при переходе в лигу." if not prize.unlocked else "Можно забрать в гараж бесплатно."
-	return "Одна машина на выбор · "+" или ".join(names)
+static func _purchase_hint(app,offer: Dictionary) -> String:
+	return "%s · ур. %d · %s" % [app.career.car(offer.id).name,int(offer.level),UI.money(offer.price)]
 
 static func _format(app,event: Dictionary) -> String:
 	var distance := "Драг · 402 м" if event.mode == "drag" else "Круги: %d   ·   Соперники: %d" % [event.laps,event.opponents]
@@ -366,29 +353,17 @@ static func _objectives(app,parent: Node,progress: Dictionary,accent: Color) -> 
 		bar.add_theme_stylebox_override("fill",UI.rail(accent))
 		card.add_child(bar)
 
-static func _league_reward(app,parent: Node,id: String,index: int,current: int,accent: Color,progress: Dictionary) -> void:
+static func _league_reward(app,parent: Node,id: String,_index: int,_current: int,accent: Color,progress: Dictionary) -> void:
 	var card := _league_panel(parent,accent,1.0)
-	var prize: Dictionary = app.career.league_prize(id)
-	var image_path := "res://assets/venues/apex-park.webp"
-	if not prize.is_empty():
-		var model: String = str(prize.available[0] if not prize.available.is_empty() else prize.cars[0])
-		var car_photo := "res://assets/thumbnails/%s.png" % model
-		if ResourceLoader.exists(car_photo):
-			image_path = car_photo
+	var elite := id == "apex-elite"
+	var image_path := "res://assets/thumbnails/apex-gt.png" if elite else "res://assets/venues/apex-park.webp"
 	var stage := _photo(card,image_path,185)
 	var words := _caption(stage,124)
-	words.add_child(UI.label("ПРИЗОВЫЕ МАШИНЫ" if not prize.is_empty() else "ЛИЦЕНЗИЯ ПИЛОТА",21,accent))
-	if prize.is_empty():
-		card.add_child(_description("Стартовая машина уже в гараже. За первую новую лигу можно выбрать призовой автомобиль."))
-	elif prize.claimed != "":
-		var reward: String = UI.money(prize.credits) if prize.claimed == "credits" else app.career.car(prize.claimed).name
-		card.add_child(UI.label("Получено: "+reward,23,accent))
+	words.add_child(UI.label("ТРОФЕЙ ЧЕМПИОНА" if elite else "НАГРАДА СЕЗОНА",21,accent))
+	if elite:
+		_trophy_status(app,card,app.career.champion_trophy())
 	else:
-		card.add_child(_description(_prize_text(app,prize)))
-		if index <= current and prize.unlocked:
-			_prize_buttons(app,card,prize)
-		else:
-			card.add_child(UI.label("Приз откроется после повышения",17,accent))
+		card.add_child(_description("За сезон начисляются кредиты и опыт. Машину для этапа пилот готовит или покупает сам."))
 	var season: Dictionary = progress.get("seasonReward",{})
 	if int(season.get("credits",0)) > 0:
 		_divider(card)
@@ -398,24 +373,29 @@ static func _league_reward(app,parent: Node,id: String,index: int,current: int,a
 			var detail := "Повышение уже было получено до нового регламента." if bool(progress.get("promoted",false)) else "Единовременно за выполнение целей лиги."
 			card.add_child(_description(detail,16))
 
-static func _prize_buttons(app,parent: Node,prize: Dictionary) -> void:
-	var buttons := HFlowContainer.new()
-	parent.add_child(buttons)
-	for id in prize.available:
-		buttons.add_child(UI.button("Забрать "+str(app.career.car(id).name),_claim.bind(app,prize.league,id),true))
-	if prize.available.is_empty():
-		buttons.add_child(UI.button("Забрать "+UI.money(prize.credits),_claim.bind(app,prize.league,"credits"),true))
+static func _trophy_status(app,parent: Node,trophy: Dictionary) -> void:
+	if trophy.claimed:
+		parent.add_child(UI.label("Трофей получен",23,TEAL))
+		return
+	if not trophy.unlocked:
+		parent.add_child(_description("Apex GT выдаётся за титул, а не за открытие лиги. Выполни все цели сезона Apex Elite."))
+		return
+	parent.add_child(_description("Титул завоёван. Отметь трофей в коллекции." if trophy.owned else "Титул завоёван. Забери Apex GT в личный гараж."))
+	var claim := UI.button("Забрать трофей Apex GT",_claim_trophy.bind(app),true)
+	claim.name = "ClaimChampionTrophy"
+	parent.add_child(claim)
 
-static func _claim(app,id: String,selection: String) -> void:
-	if app.profile.transact(func():return app.career.claim_league_prize(id,selection)):
-		if selection == "credits":
+static func _claim_trophy(app) -> void:
+	var trophy: Dictionary = app.career.champion_trophy()
+	if app.profile.transact(func():return app.career.claim_champion_trophy()):
+		if trophy.owned:
 			app.show_screen("career")
-			app.notify("Зачислено "+UI.money(app.career.league_prize(id).credits))
+			app.notify("Трофей Apex Elite отмечен в коллекции")
 		else:
-			_garage_car(app,selection)
-			app.notify(str(app.career.car(selection).name)+" теперь в твоём гараже")
+			_garage_car(app,trophy.carId)
+			app.notify("Трофей Apex Elite: Apex GT теперь в твоём гараже")
 	else:
-		app.notify("Не удалось сохранить приз. Проверь свободное место и попробуй ещё раз.")
+		app.notify("Не удалось сохранить трофей. Попробуй ещё раз.")
 
 static func _calendar(app,id: String) -> void:
 	app.career_calendar_league = id
@@ -493,6 +473,9 @@ static func _event_eligibility(app,event: Dictionary,status: Dictionary) -> Stri
 	if not status.previousWon:
 		var previous: Dictionary = app.career.event(event.get("requiresWin",""))
 		return "Нужна победа · "+str(previous.get("title","предыдущий этап"))
+	if not status.canEnter:
+		var offer: Dictionary = app.career.entry_purchase_for(event)
+		if not offer.is_empty(): return "К покупке: "+_purchase_hint(app,offer)
 	for check in status.inspection.checks:
 		if not check.ok:
 			return str(check.name)+" · "+str(check.get("detail",""))
@@ -500,7 +483,8 @@ static func _event_eligibility(app,event: Dictionary,status: Dictionary) -> Stri
 
 static func _event_route(app,event: Dictionary,status: Dictionary,car_id: String) -> String:
 	if not status.unlocked: return "locked"
-	if not status.canEnter: return "workshop"
+	if not status.canEnter:
+		return "workshop" if app.career.entry_purchase_for(event).is_empty() else "purchase"
 	var rule: Dictionary = app.catalog.regulations[event.regulationId]
 	if rule.get("parc",false):
 		# Preview eligibility without disturbing the active qualifying grid.
@@ -517,6 +501,12 @@ static func _event(app,event: Dictionary,car_id: String = "") -> void:
 	if not status.unlocked:
 		app.notify(_event_eligibility(app,event,status))
 		return
+	if not status.canEnter:
+		var offer: Dictionary = app.career.entry_purchase_for(event)
+		if not offer.is_empty():
+			_garage_car(app,offer.id)
+			app.notify("Для допуска нужна своя машина: "+_purchase_hint(app,offer))
+			return
 	app._select_owned_car(car_id)
 	app.active_event = event
 	app.track_id = str(event.trackId)
