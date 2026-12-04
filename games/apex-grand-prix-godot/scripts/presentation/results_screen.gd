@@ -116,6 +116,14 @@ static func build(view,rows: Array) -> void:
 	var counts := bool(feedback.get("eligible",false)) and bool(feedback.get("countsForPromotion",false))
 	if career_result and receipt.get("ok",false):
 		column.add_child(UI.label("Рейтинг лиги +%d" % rating if counts else "Заезд вне рейтинга",22,ACCENT if rating>0 else UI.MUTED))
+		var drift_target: float = float(view.event.get("driftTargetSeconds",0.0))
+		if drift_target > 0.0:
+			var goal_met: bool = reward.get("eventGoalMet",false)
+			var status := "Цель выполнена" if goal_met else "Цель не выполнена"
+			var drift_summary := UI.label("%s: %s" % [status,UI.drift_progress(result.driftSeconds,drift_target)],20,ACCENT if goal_met else UI.MUTED)
+			drift_summary.name = "FinishDriftGoal"
+			drift_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			column.add_child(drift_summary)
 		var raw_award: Variant = reward.get("leagueAward")
 		var award: Dictionary = raw_award if raw_award is Dictionary else {}
 		var season_prize: Dictionary = award.get("seasonPrize",{})
@@ -129,8 +137,6 @@ static func build(view,rows: Array) -> void:
 			message = "Цели элитного сезона выполнены."
 		elif LEAGUE_RESULT_TEXT.has(reason):
 			message = LEAGUE_RESULT_TEXT[reason]
-		elif not reward.get("eventGoalMet",true):
-			message = "Цель заезда не выполнена: в заносе %.1f с из %d с." % [result.driftSeconds,view.event.get("driftTargetSeconds",0)]
 		elif not counts:
 			message = "Кредиты и опыт засчитаны. Этот заезд не влияет на повышение."
 		elif reason == "best-not-improved":

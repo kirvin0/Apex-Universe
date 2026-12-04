@@ -192,6 +192,11 @@ static func penalty_seconds(milliseconds: int) -> String:
 		return str(roundi(milliseconds/1000.0))
 	return String.num(milliseconds/1000.0,3).replace(".",",")
 
+static func drift_progress(seconds: float, required: float) -> String:
+	# Flooring keeps a near miss (17.99 s) from looking like a completed goal.
+	var measured := ("%.1f" % (floorf(maxf(seconds,0.0)*10.0)/10.0)).replace(".",",")
+	return "%s / %s с" % [measured,penalty_seconds(roundi(required*1000.0))]
+
 static func format_time(milliseconds: float) -> String:
 	if milliseconds <= 0 or not is_finite(milliseconds):
 		return "—"

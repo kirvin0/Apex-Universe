@@ -52,6 +52,9 @@ var start_panel: Control
 var start_lights: Array[Panel] = []
 var drag_go_label: Label
 var drag_start_message: Label
+var drift_goal_panel: Control
+var drift_goal_readout: Label
+var drift_goal_bar: ProgressBar
 var drag_tree_lamps: Array[StandardMaterial3D] = []
 var drag_tree_last := Vector2i(-2, 0)
 const DRAG_GO_CUE_SECONDS := 1.15
@@ -604,6 +607,21 @@ func _build_hud() -> void:
 	center_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hud_shadow(center_label)
 	UI.place(center_label,hud,Rect2(695,191,530,66))
+	drift_goal_panel = null
+	if session_kind.is_empty() and sim.player.is_player and float(event.get("driftTargetSeconds",0.0)) > 0.0:
+		drift_goal_panel = _hud_plate(Rect2(48,965,345,82),Color("141c24e0"),24)
+		UI.place(UI.label("ВРЕМЯ В ЗАНОСЕ",15,UI.WHITE),drift_goal_panel,Rect2(25,4,284,25))
+		drift_goal_readout = _angled_label("",24,RaceInstruments.ACCENT,690)
+		drift_goal_readout.name = "DriftGoalReadout"
+		UI.place(drift_goal_readout,drift_goal_panel,Rect2(24,28,300,30))
+		drift_goal_bar = ProgressBar.new()
+		drift_goal_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		drift_goal_bar.show_percentage = false
+		drift_goal_bar.max_value = float(event.driftTargetSeconds)
+		drift_goal_bar.step = 0.0
+		drift_goal_bar.add_theme_stylebox_override("background",UI.rail(Color("546377")))
+		drift_goal_bar.add_theme_stylebox_override("fill",UI.rail(RaceInstruments.ACCENT))
+		UI.place(drift_goal_bar,drift_goal_panel,Rect2(26,65,283,7))
 	sensor_panel = _hud_plate(Rect2(48,874,480,98),Color("141c24c5"),28,-1)
 	sensor_panel.visible = not session_kind.is_empty()
 	sensor_label = UI.label("",16)
@@ -887,7 +905,21 @@ func _update_start_signal() -> void:
 		lamp.position.x = (start_panel.size.x-(lamps*46-12))*0.5+index*46
 		lamp.add_theme_stylebox_override("panel",(drag_amber if drag else light_on) if index < phase else light_off)
 
+func _update_drift_goal() -> void:
+	if not is_instance_valid(drift_goal_panel):
+		return
+	drift_goal_panel.visible = not results_shown and not is_instance_valid(pause_panel)
+	if not drift_goal_panel.visible:
+		return
+	var required := drift_goal_bar.max_value
+	var achieved: float = sim.session_stats.drift_seconds
+	drift_goal_bar.value = minf(achieved,required)
+	var text := "ЦЕЛЬ ВЫПОЛНЕНА" if achieved >= required else UI.drift_progress(achieved,required)
+	if drift_goal_readout.text != text:
+		drift_goal_readout.text = text
+
 func _update_hud() -> void:
+	_update_drift_goal()
 	var player = sim.player
 	if park_start_lights:
 		var lamp_count := 2*clampi(int(sim.lights), 0, 5) if sim.state == "countdown" else 0
@@ -1030,6 +1062,7 @@ func _pause() -> void:
 		button.focus_neighbor_left = NodePath(".")
 		button.focus_neighbor_right = NodePath(".")
 	resume.grab_focus()
+	_update_drift_goal()
 	var route := TrackMap.new()
 	UI.place(route,panel,Rect2(586,161,417,284))
 	route.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
@@ -1053,6 +1086,7 @@ func _resume() -> void:
 		network_session.net.resume()
 	else:
 		sim.resume()
+	_update_drift_goal()
 
 func _settings() -> void:
 	var content := VBoxContainer.new()
@@ -1104,6 +1138,10 @@ func _update_camera_hud() -> void:
 
 	var factor := standings_panel.scale.x
 	_layout_order(factor)
+	if is_instance_valid(drift_goal_panel):
+		var drift_scale := minf(factor,1.6)
+		drift_goal_panel.scale = Vector2.ONE*drift_scale
+		drift_goal_panel.position.y = (680.0 if touch else HUD_BOTTOM-15.0) - drift_goal_panel.size.y*drift_scale
 	sensor_panel.position.y = pause_button.position.y + pause_button.size.y * factor + 12 if touch else HUD_BOTTOM - sensor_panel.size.y * factor
 	var timing_bottom := HUD_TOP + (timing_panel.size.y + 22) * factor if timing_panel.visible else HUD_TOP
 	minimap.scale = Vector2.ONE * minf(factor, 1.2)
@@ -1143,6 +1181,7 @@ func _restart() -> void:
 		native_audio.configure(source_car,app.settings)
 	results_shown = false
 	_update_start_signal()
+	_update_drift_goal()
 
 func _confirm_leave() -> void:
 	if not is_instance_valid(pause_panel):
