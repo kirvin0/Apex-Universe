@@ -224,7 +224,7 @@ func renew_sponsor(id: String) -> bool:
 	return true
 
 func set_target_car(id: String) -> bool:
-	if id not in Programs.CARS or id in profile.ownedCars: return false
+	if not id.is_empty() and (id not in Programs.CARS or id in profile.ownedCars): return false
 	profile.programs.targetCarId = id
 	return true
 

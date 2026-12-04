@@ -653,34 +653,49 @@ static func _profile(app,parent: Node) -> void:
 	var target := _card(dossier)
 	target.add_child(UI.label("На какую машину копим?",30))
 	var selector := OptionButton.new()
+	selector.name = "CareerSavingsGoal"
 	selector.custom_minimum_size.y = 52
 	selector.accessibility_name = "Цель покупки в гараже"
-	selector.add_item("Выбери цель покупки")
-	selector.set_item_disabled(0,true)
+	selector.add_item("Без цели")
+	selector.set_item_metadata(0,"")
+	var stored_index := 0
+	var suggestion := ""
+	var cheapest := INF
 	for item in app.catalog.cars:
 		if item.id in data.ownedCars:
 			continue
-		selector.add_item(item.name+" · "+UI.money(app._catalog_car_price(item.id)))
-		selector.set_item_metadata(selector.item_count-1,item.id)
+		var price: float = app._catalog_car_price(item.id)
+		selector.add_item(item.name+" · "+UI.money(price))
+		var option_index := selector.item_count-1
+		selector.set_item_metadata(option_index,item.id)
 		if data.programs.targetCarId == item.id:
-			selector.select(selector.item_count-1)
+			stored_index = option_index
+		if price < cheapest:
+			cheapest = price
+			suggestion = item.id
 	if selector.item_count == 1:
 		target.add_child(_description("Все машины уже в гараже."))
 		selector.free()
 	else:
+		selector.select(stored_index)
 		target.add_child(selector)
-		var id: String = data.programs.targetCarId
-		if selector.selected <= 0:
-			selector.select(1)
-			id = str(selector.get_item_metadata(1))
+		var id := str(selector.get_item_metadata(stored_index)) if stored_index > 0 else suggestion
+		if stored_index == 0:
+			target.add_child(_description("Следующая по цене: "+str(app.car(id).name)))
 		var status: Dictionary = app.career.car_status(id)
 		var funds := UI.row(target)
 		_metric(funds,"Цена",UI.money(status.price))
 		_metric(funds,"Не хватает",UI.money(status.missingCredits))
 		_progress(target,mini(data.credits,status.price),status.price)
 		target.add_child(_description("Можно купить сейчас" if status.canBuy else ("До уровня %d осталось %d опыта" % [status.level,status.missingXp] if status.missingXp else "Уровень допуска получен")))
-		target.add_child(UI.button("Посмотреть в гараже",_garage_car.bind(app,id),status.canBuy))
+		var actions := UI.row(target,14)
+		if stored_index == 0:
+			var choose := UI.button("Копить на "+str(app.car(id).name),_target.bind(app,id),true)
+			choose.name = "CareerSetSuggestedGoal"
+			actions.add_child(choose)
+		actions.add_child(UI.button("Посмотреть в гараже",_garage_car.bind(app,id),status.canBuy and stored_index > 0))
 		selector.item_selected.connect(func(index: int):_target(app,str(selector.get_item_metadata(index))))
+
 
 	var goals := _card(columns)
 	goals.add_child(UI.label("Достижения",30))
@@ -712,3 +727,5 @@ static func _garage_car(app,id: String) -> void:
 static func _target(app,id: String) -> void:
 	if app.profile.transact(func():return app.career.set_target_car(id)):
 		app.show_screen("career")
+		var selector := app.body.find_child("CareerSavingsGoal",true,false) as OptionButton
+		if selector: selector.grab_focus()

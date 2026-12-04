@@ -214,6 +214,22 @@ func run() -> void:
 	portable.settings.fps = 30
 	check(transfer.import_payload(app,portable,transfer_options).ok,"The native app can import a valid preferences backup")
 	check(app.settings.quality=="low" and app.world.showroom_quality=="low" and root.msaa_3d==Viewport.MSAA_DISABLED and Engine.max_fps==30,"Restored graphics and frame cap apply immediately without relaunching")
+	app.profile.data.programs.targetCarId = ""
+	var savings_balance: float = app.profile.data.credits
+	app.career_tab = "profile"
+	app.show_screen("career")
+	var goal := app.body.find_child("CareerSavingsGoal",true,false) as OptionButton
+	var choose := app.body.find_child("CareerSetSuggestedGoal",true,false) as Button
+	check(goal != null and goal.selected==0 and choose != null and choose.text.contains(app.car("nord").name),"A cleared goal remains distinct from the cheapest unowned recommendation")
+	check(not app.body.find_children("*","ProgressBar",true,false).is_empty(),"The career profile and credit progress still build without a stored goal")
+	if choose:
+		choose.pressed.emit()
+		goal = app.body.find_child("CareerSavingsGoal",true,false) as OptionButton
+		check(goal != null and goal.get_item_metadata(goal.selected)=="nord" and app.profile.data.programs.targetCarId=="nord","A recommendation becomes a real goal only when chosen")
+	if goal:
+		goal.select(0)
+		goal.item_selected.emit(0)
+		check(app.profile.data.programs.targetCarId=="" and app.profile.data.credits==savings_balance,"Clearing a goal does not spend any credits")
 	app.queue_free()
 	await process_frame
 	print("NATIVE_UI_FLOWS: ",checks," checks, ",failures," failures")
