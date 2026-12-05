@@ -128,7 +128,12 @@ static func build(view,rows: Array) -> void:
 	var rating := int(feedback.get("ratingAdded",0))
 	var counts := bool(feedback.get("eligible",false)) and bool(feedback.get("countsForPromotion",false))
 	if career_result and receipt.get("ok",false):
-		column.add_child(UI.label("Рейтинг лиги +%d" % rating if counts else "Заезд вне рейтинга",22,ACCENT if rating>0 else UI.MUTED))
+		var rating_label := "Рейтинг лиги +%d" % rating if counts else "Заезд вне рейтинга"
+		if not promotion.is_empty():
+			rating_label = "Рейтинг завершённой лиги +%d" % rating
+		var reading := UI.label(rating_label,22,ACCENT if rating>0 else UI.MUTED)
+		reading.name = "FinishLeagueRatingAward"
+		column.add_child(reading)
 		var drift_target: float = float(view.event.get("driftTargetSeconds",0.0))
 		if drift_target > 0.0:
 			var goal_met: bool = reward.get("eventGoalMet",false)
