@@ -518,7 +518,7 @@ func _home() -> void:
 	var selected := car()
 	_menu_text(body,"A  P  E  X      G  R  A  N  D      P  R  I  X",Rect2(78,162,370,37),15,PAPER,450)
 	UI.rule(body,Rect2(79,200,56,3),UI.GOLD.lightened(0.22))
-	_menu_text(body,"Паддок",Rect2(82,212,548,123),89,PAPER,650)
+	_menu_text(body,"Главная",Rect2(82,212,548,123),89,PAPER,650).name = "HomeTitle"
 	_car_stripes(body,Vector2(78,399),50)
 	_menu_text(body,selected.name,Rect2(164,383,420,63),45,PAPER,650)
 	_menu_text(body,selected.klass,Rect2(165,440,340,34),23,MIST)
@@ -731,7 +731,7 @@ func _garage() -> void:
 		UI.slanted(buy,true)
 		buy.disabled = not status.get("canBuy",false)
 		UI.place(buy,body,Rect2(1424,879,408,67))
-	_menu_footer("Esc  ·  Паддок")
+	_menu_footer("Esc  ·  Главная")
 
 func _set_garage_angle(angle: String) -> void:
 	garage_angle = angle
@@ -962,7 +962,7 @@ func _races() -> void:
 	var practice := _menu_button("Инженерная практика",_start_engineering_practice)
 	UI.slanted(practice)
 	UI.place(practice,body,Rect2(1373,916,452,49))
-	_menu_footer("Esc  ·  Паддок")
+	_menu_footer("Esc  ·  Главная")
 func _options(parent: Node, caption: String, values: Array, selected: String, callback: Callable, labels: Array = []) -> void:
 	var row := UI.row(parent,12)
 	var title := UI.label(caption,20,UI.MUTED)

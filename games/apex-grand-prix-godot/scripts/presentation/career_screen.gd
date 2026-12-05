@@ -16,7 +16,7 @@ const LEAGUE_STYLE := {
 const TABS := [
 	["season","Следующий заезд","Твой чемпионат","Зарабатывай на свои машины. Apex GT ждёт чемпиона Apex Elite."],
 	["events","Все заезды","Заезды чемпионата","На зачётных этапах в рейтинг идёт лучший результат. Незачётные заезды приносят кредиты и опыт."],
-	["leagues","Лиги и призы","Лиги APEX","Пять ступеней карьеры. Открой следующую результатами на трассе."],
+	["leagues","Лиги и призы","Лиги APEX","Выбери лигу, посмотри условия и выйди на зачётный этап."],
 	["contracts","Задания","Заработать кредиты","Задания и спонсоры дают кредиты и опыт во время обычных гонок."],
 	["venues","Медали трасс","Медали трасс","Гоняйся с соперниками на одной трассе. Каждая новая медаль приносит кредиты и опыт."],
 	["profile","Мой гараж и результаты","Пилот и гараж","Опыт открывает новые машины для покупки. Кредиты за заезды можно тратить в гараже."],
@@ -231,41 +231,100 @@ static func _leagues(app,parent: Node) -> void:
 		_league_tile(app,ladder,id,index,selected == id,current_index)
 	var accent: Color = LEAGUE_ACCENTS[selected]
 	var progress: Dictionary = app.career.promotion_progress(selected)
-	var details := UI.row(parent,18)
+	var details := UI.row(parent,22)
 	details.name = "LeagueOverview"
-	var story := _league_panel(details,accent,1.56)
-	story.add_child(UI.label("ДИВИЗИОН "+LEAGUE_NUMBERS[selected_index]+" / V",17,accent))
-	var top := UI.row(story,16)
+	var story := _league_panel(details,accent,1.44)
+	var phase := "ТЕКУЩАЯ ЛИГА" if selected == current else "ПРОЙДЕНА" if selected_index < current_index else "ПРЕДПРОСМОТР · ЗАКРЫТА"
+	story.add_child(UI.label("ДИВИЗИОН "+LEAGUE_NUMBERS[selected_index]+" / V   ·   "+phase,16,accent))
 	var title := UI.label(LEAGUE_NAMES[selected],45)
 	title.name = "LeagueDetailTitle"
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
+	story.add_child(title)
 	story.add_child(_description(LEAGUE_STYLE[selected],20))
-	var metrics := UI.row(story,16)
-	_metric(metrics,"Минимум сложности",str(FIELD_NAMES[progress.league.ai]))
-	_metric(metrics,"Этапы в календаре",str(_league_calendar(app,selected).size()))
-	_metric(metrics,"Очки чемпионата",str(int(progress.championshipPoints)))
+	var season: Dictionary = progress.seasonReward
+	var reward_text := "%s + %d XP" % [UI.money(season.credits),int(season.xp)]
+	story.add_child(_description(("Бонус уже получен: " if season.earned else "Бонус сезона: ")+reward_text if season.available or season.earned else "Повышение уже засчитано.",17))
 	_divider(story)
-	if selected_index > current_index:
-		story.add_child(UI.label("Допуск закрыт",27,accent))
-		story.add_child(_description("Сначала пройди «%s». Ниже цели, которые откроются после допуска." % LEAGUE_NAMES[order[selected_index-1]]))
-		_objectives(app,story,progress,accent)
+	if selected_index < current_index:
+		story.add_child(UI.label("Повышение получено",30,accent))
+		story.add_child(_description("Можешь вернуться к этим заездам за кредитами и опытом. Они не повышают рейтинг твоей текущей лиги."))
+	elif progress.seasonComplete:
+		story.add_child(UI.label("Титул APEX Elite завоёван",30,accent))
+		story.add_child(_description("Все условия элитного сезона выполнены."))
 	else:
-		var caption := "Цели сезона" if selected == "apex-elite" else "Повышение в «%s»" % LEAGUE_NAMES[order[selected_index+1]]
-		story.add_child(UI.label(caption,26,accent))
-		if selected_index < current_index:
-			story.add_child(_description("Повышение уже получено. Старые этапы остаются доступны."))
-		else:
-			_objectives(app,story,progress,accent)
-			if int(progress.get("carryoverPoints",0)) > 0:
-				story.add_child(_description("Из прежнего зачёта: +%d к рейтингу. Допуск и победы проверяются отдельно." % int(progress.carryoverPoints),16))
-	var actions := UI.row(story,12)
-	var calendar := UI.button("Календарь лиги",_calendar.bind(app,selected),true)
+		var caption := "До титула APEX Elite" if selected == "apex-elite" else "Следующая: "+str(LEAGUE_NAMES[order[selected_index+1]])
+		story.add_child(UI.label(caption,27,accent))
+		_league_rating(story,progress,accent,selected_index > current_index)
+		_objectives(app,story,progress,accent,true)
+		if int(progress.get("carryoverPoints",0)) > 0:
+			story.add_child(_description("В рейтинг включено %d ед. из прежнего зачёта." % int(progress.carryoverPoints),15))
+	_league_next_action(app,details,selected,current,selected_index > current_index,accent,progress)
+
+static func _league_rating(parent: Node, progress: Dictionary, accent: Color, preview: bool) -> void:
+	var row := UI.row(parent,12)
+	var text := UI.column(row,1)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var remaining := int(progress.remainingPoints)
+	var progress_title := "Цель: %d рейтинга" % int(progress.league.promotionPoints) if preview else (
+		"Осталось рейтинга: %d" % remaining if remaining > 0 else "Рейтинг набран")
+	var label := UI.label(progress_title,30,accent)
+	label.name = "LeagueRatingRemaining"
+	text.add_child(label)
+	if not preview and remaining == 0:
+		text.add_child(_description("Проверь остальные условия ниже.",16))
+	var value := UI.label("%d / %d" % [int(progress.points),int(progress.league.promotionPoints)],24)
+	value.name = "LeagueRatingTotal"
+	value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(value)
+	var bar := ProgressBar.new()
+	bar.name = "LeagueRatingBar"
+	bar.custom_minimum_size.y = 11
+	bar.max_value = int(progress.league.promotionPoints)
+	bar.value = int(progress.points)
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("fill",UI.rail(accent))
+	parent.add_child(bar)
+
+static func _league_next_action(app,parent: Node,selected: String,current: String,locked: bool,accent: Color,progress: Dictionary) -> void:
+	var card := _league_panel(parent,accent,1.0)
+	var choice: Dictionary = app.career.next_season_event(app.selected_car) if selected == current and not progress.seasonComplete else {}
+	if not choice.is_empty():
+		var event: Dictionary = choice.event
+		var stage := _photo(card,"res://assets/venues/%s.webp" % event.trackId,138)
+		var words := _caption(stage,54)
+		words.add_child(UI.label("СЛЕДУЮЩИЙ ШАГ",17,accent))
+		words.add_child(UI.label(str(event.title),32))
+		var goal := _description(str(choice.goal),24)
+		goal.name = "LeagueNextGoal"
+		card.add_child(goal)
+		card.add_child(_description(_format(app,event),17))
+		var status: Dictionary = app.career.event_status(event.id,choice.carId)
+		var route := _event_route(app,event,status,choice.carId)
+		var action := UI.button(ENTRY_LABELS[route],_event.bind(app,event,choice.carId),true)
+		action.name = "LeagueNextAction"
+		action.custom_minimum_size.y = 60
+		card.add_child(action)
+		if not status.canEnter:
+			card.add_child(_description(_event_eligibility(app,event,status),16))
+		elif app.selected_car != choice.carId:
+			card.add_child(_description("Машина для заезда: "+str(app.career.car(choice.carId).name),16))
+	elif selected != current:
+		card.add_child(UI.label("Лига пока закрыта" if locked else "Эта лига уже пройдена",31,accent))
+		card.add_child(_description("Здесь можно посмотреть условия и этапы. Чтобы продвинуться, продолжай в текущей лиге." if locked else "Продолжай карьеру в текущей лиге или выбери старый этап в календаре."))
+		var action := UI.button("В мою лигу",_league_select.bind(app,current),true)
+		action.name = "LeagueBackToCurrent"
+		action.custom_minimum_size.y = 54
+		card.add_child(action)
+	elif not progress.seasonComplete:
+		card.add_child(UI.label("Выбери этап",31,accent))
+		card.add_child(_description("Сейчас нет рекомендованного заезда. В календаре видны требования и доступные этапы."))
+	if selected == "apex-elite":
+		if card.get_child_count() > 0: _divider(card)
+		card.add_child(UI.label("Трофей чемпиона",25,accent))
+		_trophy_status(app,card,app.career.champion_trophy())
+	var calendar := UI.button("Смотреть календарь",_calendar.bind(app,selected),choice.is_empty() and selected == current and not progress.seasonComplete)
 	calendar.name = "LeagueCalendar"
-	actions.add_child(calendar)
-	if selected == current:
-		actions.add_child(UI.button("Следующий заезд",_tab.bind(app,"season")))
-	_league_reward(app,details,selected,selected_index,current_index,accent,progress)
+	calendar.custom_minimum_size.y = 46
+	card.add_child(calendar)
 
 static func _league_calendar(app,id: String) -> Array:
 	if app.career.has_method("league_events"):
@@ -283,21 +342,22 @@ static func _league_tile(app,parent: Node,id: String,index: int,selected: bool,c
 	var accent: Color = LEAGUE_ACCENTS[id]
 	var tile := UI.button("",_league_select.bind(app,id))
 	tile.name = "LeagueTile_"+id
-	tile.custom_minimum_size = Vector2(0,125)
+	tile.custom_minimum_size = Vector2(0,106)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var base := UI.box(Color("1d272e") if selected else Color("151e25"),accent if selected else Color("35434d"),6)
 	base.border_width_top = 3 if selected else 1
 	tile.add_theme_stylebox_override("normal",base)
 	tile.add_theme_stylebox_override("hover",UI.box(Color("26343d"),accent,6))
 	tile.add_theme_stylebox_override("pressed",UI.box(Color("27373f"),accent,6))
-	tile.tooltip_text = LEAGUE_NAMES[id]
+	tile.accessibility_name = LEAGUE_NAMES[id]+" · "+("Текущая" if index == current_index else "Пройдена" if index < current_index else "Закрыта")
+	tile.tooltip_text = tile.accessibility_name
 	parent.add_child(tile)
 	var rank := UI.label(LEAGUE_NUMBERS[index],28,accent)
-	var state := UI.label("ТВОЯ ЛИГА" if index == current_index else "ОТКРЫТА" if index < current_index else "ЗАКРЫТА",14,accent if index == current_index else UI.MUTED)
+	var state := UI.label("ТВОЯ ЛИГА" if index == current_index else "ПРОЙДЕНА" if index < current_index else "ЗАКРЫТА",14,accent if index == current_index else UI.MUTED)
 	var name := UI.label(LEAGUE_NAMES[id],25)
-	UI.place(rank,tile,Rect2(18,9,83,40))
-	UI.place(state,tile,Rect2(18,50,266,25))
-	UI.place(name,tile,Rect2(18,77,290,39))
+	UI.place(rank,tile,Rect2(18,5,83,35))
+	UI.place(state,tile,Rect2(18,40,266,23))
+	UI.place(name,tile,Rect2(18,64,290,34))
 
 static func _league_panel(parent: Node,accent: Color,ratio: float = 1.0) -> VBoxContainer:
 	var panel := PanelContainer.new()
@@ -314,7 +374,7 @@ static func _league_panel(parent: Node,accent: Color,ratio: float = 1.0) -> VBox
 	parent.add_child(panel)
 	return UI.column(panel,11)
 
-static func _objectives(app,parent: Node,progress: Dictionary,accent: Color) -> void:
+static func _objectives(app,parent: Node,progress: Dictionary,accent: Color, compact: bool = false) -> void:
 	var goals: Array = progress.get("objectives",[])
 	if goals.is_empty() and not progress.league.promotionEvent.is_empty():
 		goals = [
@@ -328,9 +388,10 @@ static func _objectives(app,parent: Node,progress: Dictionary,accent: Color) -> 
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation",24)
-	grid.add_theme_constant_override("v_separation",8)
+	grid.add_theme_constant_override("v_separation",12 if compact else 8)
 	parent.add_child(grid)
 	for goal in goals:
+		if compact and goal.get("key") == "rating": continue
 		var card := UI.column(grid,2)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var target := maxi(1,int(goal.target))
@@ -344,7 +405,7 @@ static func _objectives(app,parent: Node,progress: Dictionary,accent: Color) -> 
 		var task := _description(goal_title,17)
 		task.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(task)
-		line.add_child(UI.label("%d / %d" % [value,target],16,accent if value >= target else UI.WHITE))
+		line.add_child(UI.label("Готово" if compact and goal.get("complete",false) else "%d / %d" % [value,target],17,accent if goal.get("complete",false) else UI.WHITE))
 		var bar := ProgressBar.new()
 		bar.custom_minimum_size.y = 5
 		bar.max_value = target
@@ -352,26 +413,6 @@ static func _objectives(app,parent: Node,progress: Dictionary,accent: Color) -> 
 		bar.show_percentage = false
 		bar.add_theme_stylebox_override("fill",UI.rail(accent))
 		card.add_child(bar)
-
-static func _league_reward(app,parent: Node,id: String,_index: int,_current: int,accent: Color,progress: Dictionary) -> void:
-	var card := _league_panel(parent,accent,1.0)
-	var elite := id == "apex-elite"
-	var image_path := "res://assets/thumbnails/apex-gt.png" if elite else "res://assets/venues/apex-park.webp"
-	var stage := _photo(card,image_path,185)
-	var words := _caption(stage,124)
-	words.add_child(UI.label("ТРОФЕЙ ЧЕМПИОНА" if elite else "НАГРАДА СЕЗОНА",21,accent))
-	if elite:
-		_trophy_status(app,card,app.career.champion_trophy())
-	else:
-		card.add_child(_description("За сезон начисляются кредиты и опыт. Машину для этапа пилот готовит или покупает сам."))
-	var season: Dictionary = progress.get("seasonReward",{})
-	if int(season.get("credits",0)) > 0:
-		_divider(card)
-		var earned := bool(season.get("earned",false))
-		card.add_child(UI.label(("Бонус получен  ·  " if earned else "Бонус за сезон  ·  ")+UI.money(season.credits),20,accent))
-		if not earned:
-			var detail := "Повышение уже было получено до нового регламента." if bool(progress.get("promoted",false)) else "Единовременно за выполнение целей лиги."
-			card.add_child(_description(detail,16))
 
 static func _trophy_status(app,parent: Node,trophy: Dictionary) -> void:
 	if trophy.claimed:

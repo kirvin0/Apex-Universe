@@ -18,6 +18,9 @@ func run() -> void:
 	app.profile.path = "user://tests/league-screen-profile.json"
 	app.settings_path = "user://tests/league-screen-settings.json"
 	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
+	app.show_screen("home")
+	var home := app.body.find_child("HomeTitle",true,false) as Label
+	check(home != null and home.text == "Главная","Home uses the same clear wording as the navigation")
 	app.career_tab = "leagues"
 	app.show_screen("career")
 	await process_frame
@@ -25,6 +28,14 @@ func run() -> void:
 	check(ladder != null and ladder.get_child_count() == 5,"All five divisions appear together")
 	var school := app.body.find_child("LeagueDetailTitle",true,false) as Label
 	check(school != null and app.career_detail_league.is_empty(),"First entrance defaults to the current league")
+	var next := app.body.find_child("LeagueNextAction",true,false) as Button
+	var left := app.body.find_child("LeagueRatingRemaining",true,false) as Label
+	var total := app.body.find_child("LeagueRatingTotal",true,false) as Label
+	check(next != null and next.text == "На старт" and not next.disabled,"The current league directly offers the recommended Rookie start")
+	check(left != null and left.text == "Осталось рейтинга: 24" and total != null and total.text == "0 / 24","Prominent remaining rating distinguishes the shortfall from the target")
+	if next != null:
+		var calendar := app.body.find_child("LeagueCalendar",true,false) as Button
+		check(next.get_global_rect().position.y < calendar.get_global_rect().position.y,"Recommended primary action appears before the calendar")
 	var elite := app.body.find_child("LeagueTile_apex-elite",true,false) as Button
 	if elite == null:
 		quit(1)
@@ -32,6 +43,15 @@ func run() -> void:
 	elite.pressed.emit()
 	await process_frame
 	check(app.career_detail_league == "apex-elite" and app.profile.data.leagueProgress.unlockedLeague == "rookie","Previewing a locked league must not unlock it")
+	var back := app.body.find_child("LeagueBackToCurrent",true,false) as Button
+	check(back != null and app.body.find_child("LeagueNextAction",true,false) == null,"A locked preview offers return, never a fake start")
+	if back != null:
+		back.pressed.emit()
+		await process_frame
+		check(app.career_detail_league == "rookie" and app.body.find_child("LeagueNextAction",true,false) != null,"Returning selects the player's actual league")
+		var elite_again := app.body.find_child("LeagueTile_apex-elite",true,false) as Button
+		elite_again.pressed.emit()
+		await process_frame
 	var calendar := app.body.find_child("LeagueCalendar",true,false) as Button
 	check(is_instance_valid(calendar),"A player can inspect a locked league calendar")
 	if calendar == null:
@@ -61,6 +81,17 @@ func run() -> void:
 		if button.text.begins_with("Забрать"):
 			claims.append(button)
 	check(claims.is_empty(),"Promotion no longer offers a free car")
+	app.profile.data.leagueProgress.unlockedLeague = "silver"
+	app.career_detail_league = "silver"
+	app.profile.data.leagueProgress.bestEventRatingPoints["port-cup"] = 17
+	app.show_screen("career")
+	var remaining := app.body.find_child("LeagueRatingRemaining",true,false) as Label
+	check(remaining != null and remaining.text == "Осталось рейтинга: 28","Silver shows the real 45 minus 17 rating shortfall")
+	app.profile.data.leagueProgress.bestEventRatingPoints["silver-aurora-cup"] = 14
+	app.profile.data.leagueProgress.bestEventRatingPoints["silver-summit"] = 14
+	app.show_screen("career")
+	remaining = app.body.find_child("LeagueRatingRemaining",true,false) as Label
+	check(remaining != null and remaining.text == "Рейтинг набран" and app.profile.data.leagueProgress.unlockedLeague == "silver","Meeting the rating alone never implies a promotion")
 	app.profile.data.leagueProgress.unlockedLeague = "apex-elite"
 	app.career_tab = "events"
 	app.career_calendar_league = "apex-elite"
@@ -81,6 +112,14 @@ func run() -> void:
 	if trophy: trophy.pressed.emit()
 	check(app.screen == "garage" and app.selected_car == "apex-gt" and app.profile.data.credits == cash,"Claim delivers Apex GT and charges nothing")
 	check(app.profile.load_from(app.profile.path) and app.career.champion_trophy().claimed and app.profile.data.ownedCars.count("apex-gt") == 1,"Trophy and vehicle survive reload without duplicates")
+	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
+	app._select_owned_car("aurora")
+	app.career_tab = "leagues"
+	app.career_detail_league = "rookie"
+	app.show_screen("career")
+	var start := app.body.find_child("LeagueNextAction",true,false) as Button
+	if start: start.pressed.emit()
+	check(start != null and is_instance_valid(app.race_view) and app.active_event.id == "club-sprint","Clicking the primary action starts the real recommended round")
 	app.queue_free()
 	await create_timer(0.25).timeout
 	print("LEAGUE SCREEN: %d checks; %d failures" % [checks,failures])

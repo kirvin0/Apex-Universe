@@ -34,9 +34,10 @@ static func build(view,rows: Array) -> void:
 	var spectator: bool = view.network_session!=null and not view.sim.player.is_player
 	var receipt: Dictionary = {"ok":true,"reward":{},"before":{},"after":{}} if spectator else load("res://scripts/domain/native_rewards.gd").new(app.profile,app.career).complete(result)
 	var reward: Dictionary = receipt.get("reward",{})
+	var promotion := _settled_promotion(receipt)
 	if app.weekend:
 		app.weekend.cancel()
-	_title(view,"ФИНИШ","Победа" if view.sim.player.position == 1 and not spectator else "Заезд завершён")
+	_title(view,"ФИНИШ","Повышение в лиге" if not promotion.is_empty() else ("Победа" if view.sim.player.position == 1 and not spectator else "Заезд завершён"))
 	var route := TrackMap.new()
 	UI.place(route,view.overlay,Rect2(875,57,249,168))
 	route.configure(view.source_track,[],null,view.sim.drag_distance_m)
@@ -94,6 +95,8 @@ static func build(view,rows: Array) -> void:
 		column.add_child(UI.label("Итоги гонки доступны всем участникам комнаты.",22,UI.MUTED))
 		_actions(view)
 		return
+	if not promotion.is_empty():
+		_promotion_card(column,app,promotion)
 	var reward_row := UI.row(column,28)
 	var credit_label := UI.label("+0 CR",42,ACCENT)
 	reward_row.add_child(credit_label)
@@ -139,11 +142,8 @@ static func build(view,rows: Array) -> void:
 		var season_prize: Dictionary = award.get("seasonPrize",{})
 		var podium_bonus := int(award.get("podiumCredits",0))
 		var message := ""
-		var promotion = reward.get("leaguePromotion")
 		var reason := str(feedback.get("reason",""))
-		if promotion is Dictionary:
-			message = "Открыта новая лига: %s." % CareerScreen.LEAGUE_NAMES[promotion.to]
-		elif not season_prize.is_empty():
+		if not season_prize.is_empty():
 			message = "Цели элитного сезона выполнены."
 		elif LEAGUE_RESULT_TEXT.has(reason):
 			message = LEAGUE_RESULT_TEXT[reason]
@@ -153,8 +153,9 @@ static func build(view,rows: Array) -> void:
 			message = "Рейтинг не изменился: лучший результат не побит."
 		elif feedback.leagueId != receipt.after.leagueId:
 			message = "Заезд засчитан в сезон предыдущей лиги."
-		if message != "":
-			var explanation := UI.label(message,20,ACCENT if promotion is Dictionary else UI.MUTED)
+		# The promotion card above is the only congratulations treatment.
+		if message != "" and promotion.is_empty():
+			var explanation := UI.label(message,20,UI.MUTED)
 			explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			column.add_child(explanation)
 		if reward.get("repeatPilotXp",false):
@@ -203,7 +204,63 @@ static func build(view,rows: Array) -> void:
 		else:
 			var tween: Tween = view.create_tween()
 			tween.tween_method(update_reward,0.0,1.0,1.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_actions(view)
+	_actions(view,false,str(promotion.get("to","")))
+
+# Render only the transition recorded by this successful save, not an already
+# opened league, an unsaved result, or a duplicate result screen.
+static func _settled_promotion(receipt: Dictionary) -> Dictionary:
+	if not receipt.get("ok",false): return {}
+	var value: Variant = receipt.get("reward",{}).get("leaguePromotion")
+	if not value is Dictionary: return {}
+	var from := str(value.get("from",""))
+	var to := str(value.get("to",""))
+	if from == to or not CareerScreen.LEAGUE_NAMES.has(from) or not CareerScreen.LEAGUE_NAMES.has(to): return {}
+	if str(receipt.get("before",{}).get("leagueId","")) != from or str(receipt.get("after",{}).get("leagueId","")) != to: return {}
+	return value
+
+static func _promotion_card(parent: VBoxContainer,app,promotion: Dictionary) -> void:
+	var to := str(promotion.to)
+	var tint: Color = CareerScreen.LEAGUE_ACCENTS[to]
+	var hero := PanelContainer.new()
+	hero.name = "FinishLeaguePromotion"
+	var style := UI.box(Color("1d2b37").lerp(tint,0.11),tint,10)
+	style.border_width_top = 3
+	style.content_margin_top = 14
+	style.content_margin_bottom = 15
+	hero.add_theme_stylebox_override("panel",style)
+	parent.add_child(hero)
+	var row := UI.row(hero,16)
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(70,80)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.add_theme_stylebox_override("panel",UI.box(tint,Color.TRANSPARENT,6,0))
+	row.add_child(badge)
+	var rank := NativePrograms.LEAGUES.find(to)
+	var number := UI.label(CareerScreen.LEAGUE_NUMBERS[rank],31,Color("141c24"))
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_child(number)
+	var copy := UI.column(row,3)
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.add_child(UI.label("ПОЗДРАВЛЯЕМ  /  НОВАЯ ЛИГА",15,tint))
+	var title := UI.label(CareerScreen.LEAGUE_NAMES[to],32)
+	title.name = "FinishPromotionNewLeague"
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(title)
+	var path := UI.label("%s  →  %s" % [CareerScreen.LEAGUE_NAMES[promotion.from],CareerScreen.LEAGUE_NAMES[to]],17,UI.MUTED)
+	path.name = "FinishPromotionTransition"
+	path.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(path)
+	var next: Dictionary = app.career.promotion_progress(to)
+	var target := "До титула" if to == "apex-elite" else "До следующей лиги"
+	var delta := UI.label("Рейтинг новой лиги  %d / %d  ·  %s: %d" % [next.points,next.league.promotionPoints,target,next.remainingPoints],16,tint)
+	delta.name = "FinishPromotionRating"
+	delta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(delta)
+	if not app.settings.reduced_motion:
+		hero.modulate.a = 0.30
+		var animation := hero.create_tween()
+		animation.tween_property(hero,"modulate:a",1.0,0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 static func _finish_objectives(column: VBoxContainer, app, league_id: String, receipt: Dictionary) -> void:
 	var progress: Dictionary = app.career.promotion_progress(league_id)
@@ -282,7 +339,7 @@ static func _metrics(parent: Control,values: Array) -> void:
 		reading.add_theme_font_override("font",RaceInstruments.italic(620))
 		UI.place(reading,surface,Rect2(left,81,width-31,48))
 
-static func _actions(view, qualified_for_race := false) -> void:
+static func _actions(view, qualified_for_race := false, new_league: String = "") -> void:
 	var actions := UI.row(view.overlay,20)
 	UI.rule(view.overlay,Rect2(72,905,1776,1))
 	actions.position = Vector2(72,938)
@@ -292,10 +349,12 @@ static func _actions(view, qualified_for_race := false) -> void:
 		if qualified_for_race:
 			items.push_front(["На старт гонки","qualified-race"])
 	if not view.event.is_empty() and view.session_kind.is_empty() and not view.network_session:
-		items.push_front(["Продолжить карьеру","career"])
+		items.push_front(["Открыть новую лигу","promotion"] if not new_league.is_empty() else ["Продолжить карьеру","career"])
 	for item in items:
 		var primary: bool = item == items[0]
-		var button := UI.button(item[0],_action.bind(view,item[1]),primary)
+		var button := UI.button(item[0],_action.bind(view,item[1],new_league),primary)
+		if item[1] == "promotion":
+			button.name = "FinishOpenNewLeague"
 		if item[1] == "qualified-race":
 			button.name = "StartQualifiedRace"
 		UI.slanted(button,primary)
@@ -304,8 +363,12 @@ static func _actions(view, qualified_for_race := false) -> void:
 		if primary:
 			button.grab_focus()
 
-static func _action(view,id: String) -> void:
-	if id == "qualified-race":
+static func _action(view,id: String,new_league: String = "") -> void:
+	if id == "promotion":
+		view.app.career_tab = "leagues"
+		view.app.career_detail_league = new_league
+		view.leave("career")
+	elif id == "qualified-race":
 		var app = view.app
 		view.leave("career")
 		app.call_deferred("_start_race")
