@@ -750,7 +750,10 @@ func _garage() -> void:
 		if not gate_event.is_empty() and not status.canBuy:
 			var CareerScreen = load("res://scripts/presentation/career_screen.gd")
 			var funding: Dictionary = CareerScreen.funding_event(self,gate_event)
-			var action := _menu_button("К свободному заезду" if funding.is_empty() else "К доступному этапу",_open_free_race if funding.is_empty() else _garage_focus_stage.bind(funding.id),true)
+			var purpose := "Заработать кредиты"
+			if status.missingXp > 0:
+				purpose = "Заработать кредиты и опыт" if status.missingCredits > 0 else "Заработать опыт"
+			var action := _menu_button(purpose,_open_free_race if funding.is_empty() else _garage_focus_stage.bind(funding.id),true)
 			action.name = "GarageFundingRace"
 			var recommendation: String = "Свободный заезд" if funding.is_empty() else str(funding.title)
 			var hint := _menu_text(body,recommendation,Rect2(1424,830,408,32),17,MIST)

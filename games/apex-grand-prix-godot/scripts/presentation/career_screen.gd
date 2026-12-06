@@ -742,15 +742,31 @@ static func funding_event(app,requested: Dictionary) -> Dictionary:
 	for league: Dictionary in leagues:
 		if league.id == available_league: break
 		ordered.insert(1,str(league.id))
-	# Prefer a playable championship stage, newest accessible league first.
-	# Side events can still finance a car, but do not grant league rating.
-	for points_stage: bool in [true,false]:
-		for id in ordered:
-			for stage: Dictionary in app.career.league_events(id):
-				if stage.leagueId != id or stage.id == requested.id or app.career.championship_event(stage) != points_stage: continue
-				var car_id: String = app.career.entry_car_for(stage,app.selected_car)
-				if app.career.event_status(stage.id,car_id).canEnter: return stage
-	return {}
+	# Prefer a new result on a full-length stage to grinding a discounted repeat.
+	# Keep short drag runs behind championship repeats for this funding shortcut.
+	var progress: Dictionary = app.profile.data.leagueProgress
+	var stats: Dictionary = app.profile.data.eventStats
+	var best_rank := 5
+	var choice := {}
+	for id in ordered:
+		for stage: Dictionary in app.career.league_events(id):
+			if stage.id == requested.id: continue
+			var previous: Dictionary = stats.get(stage.id,{})
+			var fresh := int(previous.get("bestPosition",0)) == 0 and int(previous.get("wins",0)) == 0
+			fresh = fresh and int(progress.bestPositionByEvent.get(stage.id,0)) == 0 and int(progress.bestEventRatingPoints.get(stage.id,0)) == 0
+			var championship: bool = app.career.championship_event(stage)
+			var rank := 4
+			if championship:
+				rank = 0 if fresh else 2
+			elif fresh:
+				rank = 3 if stage.mode == "drag" else 1
+			if rank >= best_rank: continue
+			var car_id: String = app.career.entry_car_for(stage,app.selected_car)
+			if car_id not in app.profile.data.ownedCars or not app.career.event_status(stage.id,car_id).canEnter: continue
+			if rank == 0: return stage
+			best_rank = rank
+			choice = stage
+	return choice
 
 static func _garage_car(app,id: String,event_id: String = "") -> void:
 	for index in app.catalog.cars.size():

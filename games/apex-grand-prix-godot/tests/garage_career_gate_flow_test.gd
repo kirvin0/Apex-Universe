@@ -44,6 +44,7 @@ func _run() -> void:
 	root.size = Vector2i(1280,720)
 	app.settings.quality = "low"
 	app.settings.reduced_motion = true
+	app.settings.ui = 0.0
 	var fixture: Dictionary = app.catalog.default_profile.duplicate(true)
 	fixture.leagueProgress.unlockedLeague = "silver"
 	check(app.profile.import_legacy(fixture),"The disposable Silver fixture only owns Aurora S1")
@@ -62,7 +63,7 @@ func _run() -> void:
 	check(level != null and "Уровень 4" in level.text and "1440 XP" in level.text,"Separate line shows the level gate and remaining experience")
 	var funding := control("GarageFundingRace") as Button
 	var hint := control("GarageFundingHint") as Label
-	check(control("GarageBuyCar") == null and funding != null and root.gui_get_focus_owner() == funding,"An actionable path replaces a disabled purchase and gets keyboard focus")
+	check(control("GarageBuyCar") == null and funding != null and root.gui_get_focus_owner() == funding and funding.text == "Заработать кредиты и опыт","An actionable path replaces a disabled purchase and gets keyboard focus")
 	check(hint != null and hint.text == app.career.event(FUNDING).title,"The recommended funding event is named before leaving the garage")
 	if funding == null:
 		await _done()
@@ -83,6 +84,46 @@ func _run() -> void:
 		await press_enter()
 		gate = control("LeagueStage_"+GATE) as Button
 		check(gate != null and root.gui_get_focus_owner() == gate,"Returning restores focus to the original event")
+	# Practice/qualifying/start without finishing does not use up a fresh race.
+	# A Silver driver has already collected the one-time awards from first races.
+	for warmup_id: String in ["club-sprint","rookie-harbor","club-sprint"]:
+		var warmup: Dictionary = app.career.event(warmup_id)
+		app.career.record_race(clean_win(warmup))
+	app.career.record_event_start(FUNDING)
+	app.profile.data.credits = 0 # Fixture: credits spent before opening the car gate.
+	var Career = preload("res://scripts/presentation/career_screen.gd")
+	var goal: Dictionary = app.career.event(GATE)
+	check(Career.funding_event(app,goal).id == FUNDING,"Entering but not finishing keeps the fresh current-league pick")
+	var stage: Dictionary = app.career.event(FUNDING)
+	var before: Dictionary = app.career.event_reward_preview(stage,"normal")
+	var finish: Dictionary = app.career.record_race(clean_win(stage))
+	var after: Dictionary = app.career.event_reward_preview(stage,"normal")
+	print("After payout: ",app.profile.data.credits," CR, ",app.profile.data.xp," XP, canBuy=",app.career.car_status("veloce").canBuy," first win=",finish.eventFirstClear)
+	check(finish.eventFirstClear and after.credits < before.credits and after.xp < before.xp and not app.career.car_status("veloce").canBuy,"A real settled win makes the repeat worth less but the required car is still out of reach")
+	await open_silver()
+	gate = control("LeagueStage_"+GATE) as Button
+	gate.grab_focus()
+	await press_enter()
+	var replacement: Dictionary = Career.funding_event(app,goal)
+	var candidate: String = replacement.get("id","")
+	print("After ",stage.id," -> ",candidate,"; clean win base ",before.credits," -> ",after.credits)
+	hint = control("GarageFundingHint") as Label
+	funding = control("GarageFundingRace") as Button
+	check(not candidate.is_empty() and candidate != FUNDING and hint != null and hint.text == replacement.title,"After a win the actual Garage offers another playable stage")
+	check(funding != null and funding.text == "Заработать кредиты","The button names the remaining credit shortfall, not an already met XP gate")
+	if funding:
+		await press_enter()
+	next = control("LeagueStage_"+candidate) as Button
+	check(next != null and root.gui_get_focus_owner() == next and app.career.event_status(candidate,"aurora").canEnter,"The alternative is focused and accepts the player's car")
+	check(int(app.profile.data.eventStats.get(candidate,{}).get("bestPosition",0)) == 0,"The alternative has not already paid out")
+	if next:
+		await press_enter()
+		check(app.screen == "briefing" and app.active_event.id == candidate and control("BriefingPayout") != null,"The alternative opens its own briefing and estimated payout")
+	var saved_stats: Dictionary = app.profile.data.eventStats.duplicate(true)
+	for owned_stage: Dictionary in app.career.league_events():
+		app.profile.data.eventStats[owned_stage.id] = {"starts":1,"wins":1,"bestPosition":1}
+	check(Career.funding_event(app,goal).id == FUNDING,"When everything has a result, a playable repeat remains available")
+	app.profile.data.eventStats = saved_stats
 	app.profile.data.credits = 9000.0
 	app.profile.data.xp = 12000.0
 	await open_silver()
@@ -102,6 +143,11 @@ func _run() -> void:
 	app.show_screen("garage")
 	check(control("GarageCareerStage") == null and control("GarageFundingRace") == null,"A normal garage visit does not inherit the career detour")
 	await _done()
+
+func clean_win(stage: Dictionary) -> Dictionary:
+	return {"eventId":stage.id,"carId":"aurora","mode":stage.mode,"trackId":stage.trackId,
+		"position":1,"opponents":stage.opponents,"laps":stage.laps,
+		"difficulty":app.career.event_difficulty(stage,"normal"),"collisions":0,"resets":0,"offTrackSeconds":0}
 
 func _done() -> void:
 	print("GARAGE CAREER GATE: %d checks, %d failures" % [checks,failures])
