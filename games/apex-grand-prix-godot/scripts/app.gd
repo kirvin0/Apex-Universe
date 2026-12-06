@@ -108,6 +108,10 @@ var career_tab := "season"
 var career_calendar_league := ""
 var career_detail_league := ""
 var workshop_section := "overview"
+var workshop_return := "garage"
+var practice_return := ""
+var briefing_return := "career"
+var briefing_opener := ""
 var weekend
 var online_session
 var settings_save_timer: Timer
@@ -303,9 +307,11 @@ func show_screen(next: String) -> void:
 		"garage": _garage()
 		"races": _races()
 		"career": _career()
+		"briefing": _briefing()
 		"settings": _settings()
 		"workshop": _workshop()
 		_: _home()
+	if screen == "workshop": _focus_body_button("WorkshopBack")
 	if changed and not bool(settings.reduced_motion):
 		body.modulate.a = 0.0
 		create_tween().tween_property(body,"modulate:a",1.0,0.2)
@@ -460,6 +466,9 @@ func _build_header() -> void:
 	UI.rule(top,Rect2(333,23,1,36),Color("617281"))
 	var sections := [["home","Главная"],["races","Гонки"],["garage","Гараж"],["career","Карьера"],["settings","Настройки"]]
 	var positions := [373,535,686,851,1022]
+	var current_section := "career" if screen == "briefing" else screen
+	if screen == "workshop":
+		current_section = "career" if workshop_return == "briefing" else workshop_return
 	for index in sections.size():
 		var id: String = sections[index][0]
 		var button := _menu_button(sections[index][1],_open_free_race if id == "races" else show_screen.bind(id))
@@ -470,7 +479,7 @@ func _build_header() -> void:
 		button.add_theme_color_override("font_color",MIST)
 		var x: int = positions[index]
 		UI.place(button,top,Rect2(x,10,158,61))
-		if screen == id or (id == "garage" and screen == "workshop"):
+		if current_section == id:
 			button.add_theme_color_override("font_color",UI.GOLD.lightened(0.2))
 			_menu_underline(top,Rect2(x-27,67,212,31))
 			UI.rule(top,Rect2(x+30,80,98,3),Color("fff1cf"))
@@ -721,6 +730,7 @@ func _garage() -> void:
 	if owned:
 		if gate_event.is_empty():
 			var tune := _menu_button("Открыть мастерскую  →",_open_viewed_workshop,chosen)
+			tune.name = "GarageWorkshop"
 			UI.slanted(tune,chosen)
 			UI.place(tune,body,Rect2(1424,879,408,67))
 		else:
@@ -845,7 +855,12 @@ func _open_viewed_workshop() -> void:
 	if id not in profile.data.ownedCars:
 		return
 	_select_owned_car(id)
-	show_screen("workshop")
+	active_event = {}
+	track_id = str(settings.get("track_id","apex-park"))
+	laps = int(settings.get("laps",3))
+	opponents = int(settings.get("opponents",7))
+	difficulty = str(settings.get("difficulty","normal"))
+	_open_workshop("garage")
 
 func _select_owned_car(id: String) -> void:
 	if id == selected_car:
@@ -993,9 +1008,12 @@ func _races() -> void:
 	start.name = "FreeRaceStart"
 	UI.slanted(start,true)
 	UI.place(start,body,Rect2(1373,837,452,68))
-	var practice := _menu_button("Инженерная практика",_start_engineering_practice)
+	var tune := _menu_button("Мастерская",_open_workshop.bind("races"))
+	tune.name = "FreeRaceWorkshop"
+	UI.place(tune,body,Rect2(1373,916,222,49))
+	var practice := _menu_button("Практика",_start_engineering_practice)
 	practice.name = "FreeRacePractice"
-	UI.place(practice,body,Rect2(1373,916,452,49))
+	UI.place(practice,body,Rect2(1603,916,222,49))
 	_menu_footer("Esc  ·  Главная")
 
 func _build_race_summary(is_drag: bool,electric: bool) -> void:
@@ -1328,7 +1346,12 @@ func _input(event: InputEvent) -> void:
 		world.orbit_camera(event.relative)
 		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and screen != "race":
-		show_screen("home")
+		if screen == "workshop":
+			_leave_workshop()
+		elif screen == "briefing":
+			_leave_briefing()
+		else:
+			show_screen("home")
 		get_viewport().set_input_as_handled()
 
 func _build_showroom_input() -> void:
@@ -1355,6 +1378,58 @@ func _showroom_input(event: InputEvent) -> void:
 				_set_garage_angle("body")
 			world.zoom(-0.35 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 0.35)
 
+func _open_workshop(destination: String) -> void:
+	workshop_return = destination
+	show_screen("workshop")
+
+func _focus_body_button(node_name: String) -> void:
+	if node_name.is_empty(): return
+	var target := body.find_child(node_name,true,false) as Button
+	if target and not target.disabled:
+		target.grab_focus()
+
+func _leave_workshop() -> void:
+	var destination := workshop_return
+	show_screen(destination)
+	match destination:
+		"briefing": _focus_body_button("BriefingWorkshop")
+		"races": _focus_body_button("FreeRaceWorkshop")
+		_: _focus_body_button("GarageWorkshop")
+
+func open_event_briefing(event: Dictionary, car_id: String) -> void:
+	briefing_return = "home" if screen == "home" else "career"
+	var focus := get_viewport().gui_get_focus_owner()
+	briefing_opener = str(focus.name) if focus and canvas.is_ancestor_of(focus) else ""
+	_select_owned_car(car_id)
+	active_event = event
+	track_id = str(event.trackId)
+	show_screen("briefing")
+	_focus_body_button("BriefingStart")
+
+func _leave_briefing() -> void:
+	active_event = {}
+	show_screen(briefing_return)
+	_focus_body_button(briefing_opener)
+
+func _briefing() -> void:
+	var Briefing = load("res://scripts/presentation/race_briefing.gd")
+	Briefing.build(self)
+
+func _briefing_start() -> void:
+	var event := active_event
+	if event.is_empty(): return
+	var status: Dictionary = career.event_status(event.id,selected_car)
+	if not status.unlocked: return
+	if not status.canEnter:
+		_open_workshop("briefing")
+		return
+	var rule: Dictionary = catalog.regulations.get(event.regulationId,catalog.regulations.free)
+	weekend.configure(event,selected_car,track_id,career.active_setup(selected_car),rule)
+	if rule.get("parc",false) and not weekend.can_start(status.inspection).ok:
+		start_engineering("qualifying")
+	else:
+		_start_race()
+
 func _start_race() -> void:
 	if not active_event.is_empty():
 		var status: Dictionary = career.event_status(active_event.id,selected_car)
@@ -1366,11 +1441,9 @@ func _start_race() -> void:
 	weekend.configure(active_event,selected_car,track_id,career.active_setup(selected_car),free_rule)
 	if not active_event.is_empty():
 		var inspection: Dictionary = career.inspect_entry(selected_car,active_event.id)
-		var rule: Dictionary = catalog.regulations.get(active_event.get("regulationId","free"),catalog.regulations.free)
-		weekend.configure(active_event,selected_car,track_id,career.active_setup(selected_car),rule)
 		var ready: Dictionary = weekend.can_start(inspection)
 		if not ready.ok:
-			show_screen("workshop")
+			if screen != "workshop": _open_workshop("briefing")
 			notify(str(ready.reason))
 			return
 	var RacePresentation = load("res://scripts/presentation/race_view.gd")
@@ -1382,6 +1455,11 @@ func _start_engineering_practice() -> void:
 	start_engineering("practice")
 
 func start_engineering(kind: String) -> void:
+	if kind == "practice":
+		if screen == "workshop":
+			practice_return = workshop_return
+		elif screen != "race":
+			practice_return = ""
 	if not active_event.is_empty():
 		track_id = str(active_event.trackId)
 	var rule: Dictionary = catalog.regulations.get(active_event.get("regulationId","free"),catalog.regulations.free)

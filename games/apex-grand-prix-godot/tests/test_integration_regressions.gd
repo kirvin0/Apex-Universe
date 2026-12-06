@@ -34,8 +34,9 @@ func run() -> void:
 	var pick: Dictionary = app.career.next_season_event(app.selected_car)
 	check(pick.event.id == event.id and pick.carId == "aurora","A new season recommends the accessible promotion trial")
 	var start = app.body.find_child("SeasonStart",true,false)
-	check(start != null and start.text == "На старт","First-time pilot sees a direct start")
+	check(start != null and start.text == "Подготовка к заезду","First-time pilot can prepare the recommended race")
 	if start != null: start.pressed.emit()
+	if app.screen == "briefing": app.body.get_node("BriefingStart").pressed.emit()
 	while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
 	await process_frame
 	var view = app.race_view
@@ -83,13 +84,18 @@ func run() -> void:
 		var locked = app.body.find_children("*","Button",true,false).filter(func(b):return b.text == "Закрыто")
 		check(locked.size()>0 and locked.all(func(b):return b.disabled),"Future league events remain locked")
 		var trial = app.career.event("silver-aurora-cup")
-		var probe = {"unlocked":true,"canEnter":true,"inspection":{"ok":true}}
-		check(career_screen._event_route(app,trial,probe,"aurora")=="qualifying","Parc ferme routes to qualifying first")
-		var rules = app.catalog.regulations[trial.regulationId]
-		app.weekend.configure(trial,"aurora",trial.trackId,app.career.active_setup("aurora"),rules)
+		var original_xp: float = app.profile.data.xp
+		app.profile.data.xp = 12000
+		app.profile.data.leagueProgress.unlockedLeague = "silver"
+		app.open_event_briefing(trial,"aurora")
+		check(app.body.get_node("BriefingStart").text.begins_with("На квалификацию"),"Parc ferme routes to qualifying first")
 		app.weekend.begin_qualification()
 		app.weekend.accept_qualification([{"nid":1,"best":90000}])
-		check(career_screen._event_route(app,trial,probe,"aurora")=="race","Qualified car can proceed directly to its race")
+		app.show_screen("briefing")
+		check(app.body.get_node("BriefingStart").text.begins_with("На старт"),"Qualified car can proceed from briefing to its race")
+		app.profile.data.xp = original_xp
+		app.profile.data.leagueProgress.unlockedLeague = "rookie"
+		app._leave_briefing()
 		check(not app.career.claim_champion_trophy(),"A new profile cannot claim the Apex GT")
 		app.career.record_race({"eventId":"drag-open-night","trackId":"drag-strip","mode":"drag","carId":"aurora","position":1,"opponents":1,"dragTimeMs":15000})
 		app.career.record_race({"eventId":"drift-invitational","mode":"drift","carId":"aurora","trackId":"sierra-alta","position":1,"opponents":3,"laps":2,"driftSeconds":20,"offTrackSeconds":0,"collisions":0,"resets":0})

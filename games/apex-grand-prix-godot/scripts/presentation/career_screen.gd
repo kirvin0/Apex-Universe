@@ -1,7 +1,6 @@
 extends RefCounted
 
 const UI = preload("res://scripts/presentation/ui.gd")
-const Weekend = preload("res://scripts/engineering/native_weekend.gd")
 const TEAL := Color("85dfcf")
 const LEAGUE_NAMES := {"rookie":"Школа пилотов","bronze":"Бронзовая лига","silver":"Серебряная лига","gold":"Золотая лига","apex-elite":"Элита APEX"}
 const LEAGUE_ACCENTS := {"rookie":Color("a8ceb9"),"bronze":Color("ce9b78"),"silver":Color("c3d0de"),"gold":Color("eac481"),"apex-elite":Color("acf0d6")}
@@ -21,7 +20,7 @@ const TABS := [
 	["venues","Медали трасс","Медали трасс","Гоняйся с соперниками на одной трассе. Каждая новая медаль приносит кредиты и опыт."],
 	["profile","Мой гараж и результаты","Пилот и гараж","Опыт открывает новые машины для покупки. Кредиты за заезды можно тратить в гараже."],
 ]
-const ENTRY_LABELS := {"locked":"Закрыто","workshop":"В мастерскую","purchase":"К машине в гараже","qualifying":"На квалификацию","race":"На старт"}
+const ENTRY_LABELS := {"locked":"Закрыто","purchase":"К машине в гараже","briefing":"Подготовка к заезду"}
 const FIELD_NAMES := {"easy":"Новички","normal":"Средний","hard":"Быстрые","insane":"Эксперты"}
 const GOALS = {"finishes":"Финиши", "clean":"Чистые заезды", "podiums":"Подиумы", "tracks":"Разные трассы", "cars":"Разные машины"}
 
@@ -178,7 +177,7 @@ static func _season(app,parent: Node) -> void:
 		entry.add_child(_description(notes,20))
 		var actions := UI.row(entry,20)
 		var status: Dictionary = app.career.event_status(event.id,choice.carId)
-		var action := UI.button(ENTRY_LABELS[_event_route(app,event,status,choice.carId)],_event.bind(app,event,choice.carId),true)
+		var action := UI.button(ENTRY_LABELS[_event_route(app,event,status)],_event.bind(app,event,choice.carId),true)
 		if app.selected_car != choice.carId: action.text += " · "+str(app.career.car(choice.carId).name)
 		action.name = "SeasonStart"
 		action.custom_minimum_size = Vector2(220,55)
@@ -307,7 +306,7 @@ static func _league_next_action(app,parent: Node,selected: String,current: Strin
 		card.add_child(goal)
 		card.add_child(_description(_format(app,event),17))
 		var status: Dictionary = app.career.event_status(event.id,choice.carId)
-		var route := _event_route(app,event,status,choice.carId)
+		var route := _event_route(app,event,status)
 		var action := UI.button(ENTRY_LABELS[route],_event.bind(app,event,choice.carId),true)
 		action.name = "LeagueNextAction"
 		action.custom_minimum_size.y = 60
@@ -508,7 +507,7 @@ static func _events(app,parent: Node) -> void:
 			if status.canEnter:
 				eligibility.add_theme_color_override("font_color",UI.GOLD)
 			row.add_child(eligibility)
-			var action := UI.button(ENTRY_LABELS[_event_route(app,event,status,car_id)],_event.bind(app,event,car_id),status.canEnter)
+			var action := UI.button(ENTRY_LABELS[_event_route(app,event,status)],_event.bind(app,event,car_id),status.canEnter)
 			action.name = "LeagueStage_"+str(event.id)
 			action.custom_minimum_size.x = 205
 			action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -531,18 +530,11 @@ static func _event_eligibility(app,event: Dictionary,status: Dictionary) -> Stri
 			return str(check.name)+" · "+str(check.get("detail",""))
 	return "Допуск получен"
 
-static func _event_route(app,event: Dictionary,status: Dictionary,car_id: String) -> String:
+static func _event_route(app,event: Dictionary,status: Dictionary) -> String:
 	if not status.unlocked: return "locked"
 	if not status.canEnter:
-		return "workshop" if app.career.entry_purchase_for(event).is_empty() else "purchase"
-	var rule: Dictionary = app.catalog.regulations[event.regulationId]
-	if rule.get("parc",false):
-		# Preview eligibility without disturbing the active qualifying grid.
-		var preview := Weekend.new()
-		preview.state = app.weekend.state.duplicate(true)
-		preview.configure(event,car_id,event.trackId,app.career.active_setup(car_id),rule)
-		if not preview.can_start(status.inspection).ok: return "qualifying"
-	return "race"
+		return "briefing" if app.career.entry_purchase_for(event).is_empty() else "purchase"
+	return "briefing"
 
 static func _event(app,event: Dictionary,car_id: String = "") -> void:
 	if car_id.is_empty(): car_id = app.selected_car
@@ -556,19 +548,7 @@ static func _event(app,event: Dictionary,car_id: String = "") -> void:
 		if not offer.is_empty():
 			_garage_car(app,offer.id,event.id)
 			return
-	app._select_owned_car(car_id)
-	app.active_event = event
-	app.track_id = str(event.trackId)
-	app.laps = int(event.laps)
-	app.opponents = int(event.opponents)
-	app.difficulty = app.career.event_difficulty(event,app.settings.get("difficulty","normal"))
-	if not status.canEnter:
-		app.show_screen("workshop")
-		app.notify(_event_eligibility(app,event,status))
-	elif _event_route(app,event,status,car_id) == "qualifying":
-		app.start_engineering("qualifying")
-	else:
-		app._start_race()
+	app.open_event_briefing(event,car_id)
 
 static func _contracts(app,parent: Node) -> void:
 	var daily := _card(parent)

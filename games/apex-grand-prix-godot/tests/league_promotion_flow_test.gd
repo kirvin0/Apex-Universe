@@ -43,6 +43,7 @@ func _run() -> void:
 	check(Results._settled_promotion({"ok":false,"reward":{"leaguePromotion":{"from":"rookie","to":"bronze"}},"before":{"leagueId":"rookie"},"after":{"leagueId":"bronze"}}).is_empty(),"A failed save can never celebrate")
 
 	CareerScreen._event(app,app.career.event("club-sprint"),"aurora")
+	app.body.get_node("BriefingStart").pressed.emit()
 	for i in 550:
 		await process_frame
 		if is_instance_valid(app.race_view) and app.race_view.sim != null and not is_instance_valid(app.race_view.loading_card): break

@@ -551,22 +551,19 @@ func _season_entry_reason(item: Dictionary, result: Dictionary, raw: Dictionary)
 		return "ineligible-entry"
 	return ""
 
-func record_race(raw: Dictionary) -> Dictionary:
-	if raw.get("sessionKind", "") in ["practice","qualifying"]: return {}
-	var result = normalize_result(raw)
-	if result.is_empty(): return {}
-	ensure_daily()
-	var active_deal = profile.programs.sponsors[profile.programs.activeSponsor]
-	if not active_deal.finished and active_deal.leagueId.is_empty(): active_deal.leagueId = profile.leagueProgress.unlockedLeague
-	var id = result.carId
-	var drag = result.mode == "drag"
-	var clean = result.hasCleanTelemetry and result.resets == 0 and result.collisions == 0 and not result.falseStart and result.offTrackSeconds <= 12
-	var competitive = result.participants > 1 and result.opponents > 0
-	var item := event(str(result.get("eventId", "")))
-	var event_id: String = item.get("id", "")
-	var entry_reason := _season_entry_reason(item,result,raw) if not item.is_empty() else ""
-	var valid_event: bool = not item.is_empty() and entry_reason.is_empty()
-	var goal_met = not item.has("driftTargetSeconds") or result.driftSeconds >= item.driftTargetSeconds
+func event_reward_preview(item: Dictionary, difficulty: String) -> Dictionary:
+	# Quote a clean win with the event's fixed format, without touching the save.
+	var result := {"position":1,"participants":int(item.opponents)+1,"opponents":item.opponents,
+		"laps":item.laps,"trackId":item.trackId,"mode":item.mode,"difficulty":event_difficulty(item,difficulty)}
+	var purse := _race_purse(item,result,true,true,true)
+	var wins := int(profile.eventStats.get(item.id,{}).get("wins",0))
+	var first_win: Dictionary = item.get("firstWinBonus",{}) if wins == 0 and result.opponents > 0 else {}
+	var earned_rating := int(profile.leagueProgress.bestEventRatingPoints.get(item.id,0))
+	var rating := maxi(0,int(league_points(item,1,result.participants,true).ratingPoints)-earned_rating) if championship_event(item) else 0
+	return {"credits":purse.credits,"xp":purse.xp,"rating":rating,"firstWin":first_win,"championship":championship_event(item)}
+
+func _race_purse(item: Dictionary,result: Dictionary,valid_event: bool,clean: bool,goal_met: bool) -> Dictionary:
+	var event_id: String = item.get("id","")
 	var payout_options = result.duplicate(true)
 	payout_options.clean = clean
 	if not event_id.is_empty():
@@ -586,6 +583,28 @@ func record_race(raw: Dictionary) -> Dictionary:
 			if championship_event(item):
 				pilot_xp = maxi(1,Tuning.js_round(pilot_xp * REPEAT_CHAMPIONSHIP_XP_SCALE))
 				repeat_championship_xp = true
+	return {"credits":race_credits,"xp":pilot_xp,"repeatPilotXp":repeat_championship_xp,"masteryXp":payout.xp}
+
+func record_race(raw: Dictionary) -> Dictionary:
+	if raw.get("sessionKind", "") in ["practice","qualifying"]: return {}
+	var result = normalize_result(raw)
+	if result.is_empty(): return {}
+	ensure_daily()
+	var active_deal = profile.programs.sponsors[profile.programs.activeSponsor]
+	if not active_deal.finished and active_deal.leagueId.is_empty(): active_deal.leagueId = profile.leagueProgress.unlockedLeague
+	var id = result.carId
+	var drag = result.mode == "drag"
+	var clean = result.hasCleanTelemetry and result.resets == 0 and result.collisions == 0 and not result.falseStart and result.offTrackSeconds <= 12
+	var competitive = result.participants > 1 and result.opponents > 0
+	var item := event(str(result.get("eventId", "")))
+	var event_id: String = item.get("id", "")
+	var entry_reason := _season_entry_reason(item,result,raw) if not item.is_empty() else ""
+	var valid_event: bool = not item.is_empty() and entry_reason.is_empty()
+	var goal_met = not item.has("driftTargetSeconds") or result.driftSeconds >= item.driftTargetSeconds
+	var purse := _race_purse(item,result,valid_event,clean,goal_met)
+	var race_credits: int = purse.credits
+	var pilot_xp: int = purse.xp
+	var repeat_championship_xp: bool = purse.repeatPilotXp
 	var previous_level = level(profile.xp)
 	if not profile.mastery.has(id): profile.mastery[id] = {"xp":0,"races":0,"wins":0,"bestLapMs":0,"claimedMilestones":[]}
 	var mastery = profile.mastery[id]
@@ -608,7 +627,7 @@ func record_race(raw: Dictionary) -> Dictionary:
 	if competitive and result.position <= 3: profile.podiums += 1
 	profile.distanceKm += result.distanceKm
 	mastery.races += 1
-	mastery.xp += payout.xp
+	mastery.xp += purse.masteryXp
 	if not drag and result.bestLapMs > 0 and (mastery.bestLapMs == 0 or result.bestLapMs < mastery.bestLapMs): mastery.bestLapMs = result.bestLapMs
 	if new_drag: profile.dragRecords[id] = result.dragTimeMs
 	var mastery_rewards: Array = []

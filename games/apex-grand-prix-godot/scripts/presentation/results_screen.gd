@@ -388,7 +388,9 @@ static func _actions(view, qualified_for_race := false, new_league: String = "")
 	if view.session_kind == "qualifying":
 		items[0][0] = "Повторить квалификацию"
 		if qualified_for_race:
-			items.push_front(["На старт гонки","qualified-race"])
+			items.push_front(["Подготовка к гонке","qualified-race"])
+	if view.session_kind == "practice" and not view.app.practice_return.is_empty():
+		items.push_front(["В мастерскую","workshop"])
 	if not view.event.is_empty() and view.session_kind.is_empty() and not view.network_session:
 		items.push_front(["Открыть новую лигу","promotion"] if not new_league.is_empty() else ["Продолжить карьеру","career"])
 	for item in items:
@@ -410,9 +412,8 @@ static func _action(view,id: String,new_league: String = "") -> void:
 		view.app.career_detail_league = new_league
 		view.leave("career")
 	elif id == "qualified-race":
-		var app = view.app
-		view.leave("career")
-		app.call_deferred("_start_race")
+		view.leave("briefing")
+		view.app._focus_body_button("BriefingStart")
 	elif id=="restart":
 		if view.network_session:
 			if view.network_session.role=="host":
@@ -422,10 +423,12 @@ static func _action(view,id: String,new_league: String = "") -> void:
 			return
 		var app = view.app
 		var kind: String = view.session_kind
-		view.leave("races")
 		if kind.is_empty():
-			app.call_deferred("_start_race")
+			view.leave("races" if view.event.is_empty() else "briefing")
+			app._focus_body_button("FreeRaceStart" if view.event.is_empty() else "BriefingStart")
 		else:
+			var from_workshop: bool = kind == "practice" and not app.practice_return.is_empty()
+			view.leave("workshop" if from_workshop else ("races" if view.event.is_empty() else "briefing"))
 			app.call_deferred("start_engineering",kind)
 	else:
 		if id == "career": view.app.career_tab = "season"

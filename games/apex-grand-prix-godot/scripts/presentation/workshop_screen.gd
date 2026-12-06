@@ -173,11 +173,15 @@ func _surface(rect: Rect2, color: Color = PANEL) -> void:
 	UI.place(panel,self,rect)
 
 func _build_navigation() -> void:
-	UI.place(_label("ГАРАЖ / МАСТЕРСКАЯ",14,BLUE,550),self,Rect2(57,103,290,24))
+	UI.place(_label("МАСТЕРСКАЯ  /  НАСТРОЙКА МАШИНЫ",14,BLUE,550),self,Rect2(57,103,560,24))
 	UI.place(_label(spec.name,48,UI.WHITE,680),self,Rect2(54,123,820,62))
 	var venue := _label(app.track().name,19,UI.MUTED,500)
 	venue.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(venue,self,Rect2(1464,131,400,34))
+	UI.place(venue,self,Rect2(1100,131,405,34))
+	var back := _action_button("←  Назад   ·   Esc",app._leave_workshop)
+	back.name = "WorkshopBack"
+	back.tooltip_text = "Вернуться туда, откуда открыта мастерская"
+	UI.place(back,self,Rect2(1534,114,332,58))
 	_surface(Rect2(54,198,1812,59),Color("111c26eb"))
 	for index in SECTIONS.size():
 		var item: Array = SECTIONS[index]
@@ -327,20 +331,20 @@ func _build_bench_panel() -> void:
 
 func _build_footer() -> void:
 	UI.rule(self,Rect2(54,959,1812,1),GLASS_LINE)
-	UI.place(_action_button("←  Гараж",app.show_screen.bind("garage")),self,Rect2(54,983,149,48))
-	UI.place(_action_button("Сохранить набор",_save_dialog),self,Rect2(216,983,209,48))
+	UI.place(_label("Настройки сохраняются автоматически",17,UI.MUTED),self,Rect2(54,983,360,48))
+	UI.place(_action_button("Сохранить набор",_save_dialog),self,Rect2(431,983,209,48))
 	undo_button = _action_button("↶",_undo)
 	undo_button.accessibility_name = "Отменить изменение"
 	undo_button.tooltip_text = "Отменить изменение · Ctrl+Z"
-	UI.place(undo_button,self,Rect2(441,983,51,48))
+	UI.place(undo_button,self,Rect2(656,983,51,48))
 	redo_button = _action_button("↷",_redo)
 	redo_button.accessibility_name = "Повторить изменение"
 	redo_button.tooltip_text = "Повторить изменение · Ctrl+Y"
-	UI.place(redo_button,self,Rect2(501,983,51,48))
-	UI.place(_label("НА ТРАССУ",14,UI.MUTED,550),self,Rect2(1117,983,126,48))
-	UI.place(_action_button("Практика",_start_session.bind("practice"),true),self,Rect2(1248,983,189,48))
-	UI.place(_action_button("Квалификация",_start_session.bind("qualifying")),self,Rect2(1449,983,226,48))
-	UI.place(_action_button("Гонка",_start_race),self,Rect2(1687,983,179,48))
+	UI.place(redo_button,self,Rect2(716,983,51,48))
+	UI.place(_action_button("Практика",_start_session.bind("practice")),self,Rect2(1195,983,208,48))
+	var done := _action_button("Готово · в гараж" if app.workshop_return == "garage" else "Готово · к заезду",app._leave_workshop,true)
+	done.name = "WorkshopDone"
+	UI.place(done,self,Rect2(1420,975,446,64))
 
 func _mark_panel_tab(button: Button, active: bool) -> void:
 	var base := UI.box(Color.TRANSPARENT,Color.TRANSPARENT,5,0)
@@ -988,10 +992,6 @@ func _toggle_heat() -> void:
 	pose_dirty = true
 	heat = not heat
 	display_buttons[2].set_pressed_no_signal(heat)
-
-func _start_race() -> void:
-	_flush_pending()
-	app._start_race()
 
 func _start_session(kind: String) -> void:
 	_flush_pending()

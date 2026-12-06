@@ -31,7 +31,7 @@ func run() -> void:
 	var next := app.body.find_child("LeagueNextAction",true,false) as Button
 	var left := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	var total := app.body.find_child("LeagueRatingTotal",true,false) as Label
-	check(next != null and next.text == "На старт" and not next.disabled,"The current league directly offers the recommended Rookie start")
+	check(next != null and next.text == "Подготовка к заезду" and not next.disabled,"The current league directly offers the recommended Rookie start")
 	check(left != null and left.text == "Осталось рейтинга: 24" and total != null and total.text == "0 / 24","Prominent remaining rating distinguishes the shortfall from the target")
 	if next != null:
 		var calendar := app.body.find_child("LeagueCalendar",true,false) as Button
@@ -129,7 +129,7 @@ func run() -> void:
 	app.show_screen("career")
 	var start := app.body.find_child("LeagueNextAction",true,false) as Button
 	if start: start.pressed.emit()
-	check(start != null and is_instance_valid(app.race_view) and app.active_event.id == "club-sprint","Clicking the primary action starts the real recommended round")
+	check(start != null and app.screen == "briefing" and not is_instance_valid(app.race_view) and app.active_event.id == "club-sprint","The recommended round opens for preparation before launching")
 	app.queue_free()
 	await create_timer(0.25).timeout
 	print("LEAGUE SCREEN: %d checks; %d failures" % [checks,failures])

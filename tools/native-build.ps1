@@ -80,6 +80,7 @@ try {
             'res://tests/drag_start_signal_test.gd',
             'res://tests/test_integration_regressions.gd',
             'res://tests/league_race_flow_test.gd',
+            'res://tests/race_briefing_flow_test.gd',
             'res://tests/driver_controls_test.gd',
             'res://tests/cockpit_presentation_test.gd',
             'res://tests/cockpit_import_test.gd',
@@ -105,7 +106,22 @@ try {
         )
         foreach ($check in $checks) {
             if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $check.Substring(6)) -PathType Leaf)) { throw "Required native check is missing: $check" }
-            Invoke-Godot ([IO.Path]::GetFileNameWithoutExtension($check)) (Native-Arguments $check)
+            if ($check -eq 'res://tests/race_briefing_flow_test.gd') {
+                $savedAppData = $env:APPDATA
+                $savedIsolation = $env:APEX_ISOLATED_ROOT
+                $testData = Join-Path $logRoot ('briefing-' + [guid]::NewGuid().ToString('N'))
+                [IO.Directory]::CreateDirectory($testData) | Out-Null
+                try {
+                    $env:APPDATA = $testData
+                    $env:APEX_ISOLATED_ROOT = $testData
+                    Invoke-Godot 'race_briefing_flow_test' (Native-Arguments $check)
+                } finally {
+                    $env:APPDATA = $savedAppData
+                    $env:APEX_ISOLATED_ROOT = $savedIsolation
+                }
+            } else {
+                Invoke-Godot ([IO.Path]::GetFileNameWithoutExtension($check)) (Native-Arguments $check)
+            }
         }
         $node = (Get-Command node -ErrorAction Stop).Source
         & $node --test (Join-Path $PSScriptRoot 'godot-release\test-transfer.mjs')

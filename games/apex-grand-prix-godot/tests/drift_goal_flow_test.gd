@@ -47,6 +47,8 @@ func run() -> void:
 		await done()
 		return
 	entry.pressed.emit()
+	check(app.body.find_child("BriefingRating",true,false).text == "Этап не влияет на рейтинг лиги","Drift preview does not promise championship rating")
+	app.body.get_node("BriefingStart").pressed.emit()
 	if not await ready():
 		check(false,"Drift challenge loads")
 		await done()

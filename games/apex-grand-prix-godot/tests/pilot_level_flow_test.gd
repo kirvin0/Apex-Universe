@@ -125,6 +125,7 @@ func run() -> void:
 	check(separated,"All header buttons have clear space away from XP labels")
 	var start := app.body.find_child("HomeFirstRace",true,false) as Button
 	start.pressed.emit()
+	app.body.get_node("BriefingStart").pressed.emit()
 	var view := await drive()
 	if view == null:
 		check(false,"First sprint completes")
@@ -142,6 +143,7 @@ func run() -> void:
 	var start_again: Dictionary = app.career.event("club-sprint")
 	const Career = preload("res://scripts/presentation/career_screen.gd")
 	Career._event(app,start_again,"aurora")
+	app.body.get_node("BriefingStart").pressed.emit()
 	view = await drive()
 	if view == null:
 		check(false,"Repeated sprint completes")

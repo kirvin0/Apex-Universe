@@ -77,11 +77,14 @@ func run() -> void:
 	app.career_calendar_league = "silver"
 	app.show_screen("career")
 	var entry := app.body.find_child("LeagueStage_"+EVENT,true,false) as Button
-	check(is_instance_valid(entry) and not entry.disabled and "квалификац" in entry.text,"Silver calendar offers the required qualifying action")
+	check(is_instance_valid(entry) and not entry.disabled and entry.text == "Подготовка к заезду","Silver calendar offers preparation")
 	if failures:
 		await done()
 		return
 	entry.pressed.emit()
+	var briefing := app.body.get_node_or_null("BriefingStart") as Button
+	check(briefing != null and "квалификац" in briefing.text,"Silver briefing explains the qualifying requirement")
+	if briefing: briefing.pressed.emit()
 	check(await ready("qualifying") and not app.weekend.state.lock.is_empty(),"Qualifying starts and applies parc fermé")
 	if failures:
 		await done()
@@ -102,7 +105,7 @@ func run() -> void:
 	var player_row: Node = order_list.get_node_or_null("QualifyingPlayerRow") if is_instance_valid(order_list) else null
 	check(is_instance_valid(order_list) and order_list.get_child_count() == grid.size(),"Results display all qualified entrants")
 	check(is_instance_valid(player_row) and player_row.get_index() == ids.find(local_id),"Results highlight the player at the correct starting place")
-	check(is_instance_valid(next) and next.is_visible_in_tree() and not next.disabled and next.has_focus(),"Results focus the direct action to start the same event")
+	check(is_instance_valid(next) and next.is_visible_in_tree() and not next.disabled and next.has_focus(),"Results focus preparation for the same event")
 	var telemetry := view.overlay.find_child("QualificationEngineeringDetails",true,false) as Control
 	var disclosure := view.overlay.find_child("QualificationEngineeringToggle",true,false) as Button
 	check(telemetry != null and not telemetry.is_visible_in_tree() and disclosure != null,"Qualifying shows the grid without telemetry by default")
@@ -115,7 +118,15 @@ func run() -> void:
 		await done()
 		return
 	next.pressed.emit()
-	check(await ready(""),"Direct action launches the same regular career race")
+	briefing = app.body.get_node_or_null("BriefingStart") as Button
+	check(briefing != null and briefing.text.begins_with("На старт") and ids == app.weekend.state.grid.rows.map(func(row):return row.nid),"Qualified briefing preserves the grid and unlocks Start")
+	var workshop := app.body.get_node_or_null("BriefingWorkshop") as Button
+	if workshop: workshop.pressed.emit()
+	check(app.screen == "workshop" and app.workshop._locked(),"Post-qualifying workshop retains parc fermé restrictions")
+	app._leave_workshop()
+	briefing = app.body.get_node_or_null("BriefingStart") as Button
+	if briefing: briefing.pressed.emit()
+	check(await ready(""),"Prepared action launches the same regular career race")
 	if is_instance_valid(app.race_view) and app.race_view.session_kind.is_empty():
 		var order: Array = app.race_view.sim.grid_cars().map(func(car):return car.nid)
 		check(order == ids and ids.find(local_id) == order.find(app.race_view.sim.player.nid),"The actual race starts in the displayed order")

@@ -22,6 +22,8 @@ func run() -> void:
 		return
 	var balance: int = app.profile.data.credits
 	start.pressed.emit()
+	var briefing := app.body.get_node_or_null("BriefingStart") as Button
+	if briefing: briefing.pressed.emit()
 	for i in 12:
 		await process_frame
 	var view = app.race_view
@@ -69,7 +71,11 @@ func run() -> void:
 	if not hidden_at_first or not details_work:
 		push_error("Finish summary must show rating by default; Enter reveals and collapses objectives without paying twice")
 	var ok: bool = hidden_at_first and details_work and finish_card != null and finish_card.get_child_count() == 5 and sim.player.finished and sim.player.laps_done == 2 and view.results_shown and progress.points > 0 and stored.bestPositionByEvent.has("club-sprint") and app.profile.data.credits > balance
+	if ok:
+		var repeat: Array = view.overlay.find_children("*","Button",true,false).filter(func(button):return button.text == "Ещё заезд")
+		if repeat.size() == 1: repeat[0].pressed.emit()
+		ok = app.screen == "briefing" and not is_instance_valid(app.race_view) and app.active_event.id == "club-sprint" and app.profile.data.credits == revenue
 	if not ok:
-		push_error("A completed two-lap league race must reach results and save career rating and credits")
+		push_error("A league finish must pay once and allow the same race to be prepared again without launching it")
 	print("LEAGUE RACE FLOW: ",ok," ticks=",ticks," position=",sim.player.position," rating=",progress.points," credits=",app.profile.data.credits-balance)
 	quit(0 if ok else 1)
