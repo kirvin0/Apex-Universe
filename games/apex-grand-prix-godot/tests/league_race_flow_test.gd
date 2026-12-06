@@ -41,7 +41,34 @@ func run() -> void:
 	var progress: Dictionary = app.career.promotion_progress()
 	var stored: Dictionary = app.profile.data.leagueProgress
 	var finish_card := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
-	var ok: bool = finish_card != null and finish_card.get_child_count() == 5 and sim.player.finished and sim.player.laps_done == 2 and view.results_shown and progress.points > 0 and stored.bestPositionByEvent.has("club-sprint") and app.profile.data.credits > balance
+	var details := view.overlay.find_child("FinishDetailsBody",true,false) as VBoxContainer
+	var toggle := view.overlay.find_child("FinishDetailsToggle",true,false) as Button
+	var rated := view.overlay.find_child("FinishLeagueRatingAward",true,false) as Label
+	var hidden_at_first := details != null and not details.is_visible_in_tree() and rated != null and rated.is_visible_in_tree()
+	var revenue: float = app.profile.data.credits
+	var xp: float = app.profile.data.xp
+	var details_work := false
+	if toggle != null and details != null:
+		toggle.grab_focus()
+		for down in [true,false]:
+			var enter := InputEventKey.new()
+			enter.keycode = KEY_ENTER
+			enter.physical_keycode = KEY_ENTER
+			enter.pressed = down
+			root.push_input(enter,true)
+		await process_frame
+		details_work = toggle.has_focus() and details.is_visible_in_tree() and finish_card != null and finish_card.is_visible_in_tree()
+		for down in [true,false]:
+			var enter := InputEventKey.new()
+			enter.keycode = KEY_ENTER
+			enter.physical_keycode = KEY_ENTER
+			enter.pressed = down
+			root.push_input(enter,true)
+		await process_frame
+		details_work = details_work and toggle.has_focus() and not details.is_visible_in_tree() and app.profile.data.credits == revenue and app.profile.data.xp == xp
+	if not hidden_at_first or not details_work:
+		push_error("Finish summary must show rating by default; Enter reveals and collapses objectives without paying twice")
+	var ok: bool = hidden_at_first and details_work and finish_card != null and finish_card.get_child_count() == 5 and sim.player.finished and sim.player.laps_done == 2 and view.results_shown and progress.points > 0 and stored.bestPositionByEvent.has("club-sprint") and app.profile.data.credits > balance
 	if not ok:
 		push_error("A completed two-lap league race must reach results and save career rating and credits")
 	print("LEAGUE RACE FLOW: ",ok," ticks=",ticks," position=",sim.player.position," rating=",progress.points," credits=",app.profile.data.credits-balance)

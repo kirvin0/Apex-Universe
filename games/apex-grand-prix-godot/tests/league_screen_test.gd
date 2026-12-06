@@ -64,6 +64,16 @@ func run() -> void:
 	app.career_tab = "season"
 	app.show_screen("career")
 	await process_frame
+	var season_rating := app.body.find_child("LeagueRatingRemaining",true,false) as Label
+	var season_details := app.body.find_child("SeasonLeagueDetails",true,false) as Button
+	check(season_rating != null and season_rating.text == "Осталось рейтинга: 24" and season_details != null,"The next-race page retains a focused rating summary and a separate detailed view")
+	if season_details != null:
+		season_details.pressed.emit()
+		await process_frame
+		check(app.career_tab == "leagues" and app.career_detail_league == "rookie" and app.body.find_child("LeagueNextAction",true,false) != null,"Season details open the current league, not the previously inspected Elite")
+		app.career_tab = "season"
+		app.show_screen("career")
+		await process_frame
 	var preview := app.body.find_child("SeasonViewPrize",true,false) as Button
 	check(preview != null and not app.career.champion_trophy().unlocked,"The new driver can preview the locked final trophy")
 	if preview != null: preview.pressed.emit()

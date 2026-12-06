@@ -41,6 +41,13 @@ func drive() -> bool:
 	return false
 
 func done() -> void:
+	if is_instance_valid(app.race_view):
+		# Use the as-played exit before freeing the entire application, so the
+		# departing race and its audio resources get a normal frame to drain.
+		app.race_view.leave("career")
+		await process_frame
+		check(app.screen == "career" and not is_instance_valid(app.race_view),"The player can leave the grid back to Career")
+		await create_timer(.2).timeout
 	print("QUALIFYING FLOW ",tally," checks, ",failures," failures")
 	app.queue_free()
 	await create_timer(.2).timeout
@@ -95,7 +102,15 @@ func run() -> void:
 	var player_row: Node = order_list.get_node_or_null("QualifyingPlayerRow") if is_instance_valid(order_list) else null
 	check(is_instance_valid(order_list) and order_list.get_child_count() == grid.size(),"Results display all qualified entrants")
 	check(is_instance_valid(player_row) and player_row.get_index() == ids.find(local_id),"Results highlight the player at the correct starting place")
-	check(is_instance_valid(next) and next.is_visible_in_tree() and not next.disabled,"Results give a direct action to start the same event")
+	check(is_instance_valid(next) and next.is_visible_in_tree() and not next.disabled and next.has_focus(),"Results focus the direct action to start the same event")
+	var telemetry := view.overlay.find_child("QualificationEngineeringDetails",true,false) as Control
+	var disclosure := view.overlay.find_child("QualificationEngineeringToggle",true,false) as Button
+	check(telemetry != null and not telemetry.is_visible_in_tree() and disclosure != null,"Qualifying shows the grid without telemetry by default")
+	if telemetry != null and disclosure != null:
+		disclosure.button_pressed = true
+		check(telemetry.is_visible_in_tree() and display.is_visible_in_tree() and next.is_visible_in_tree(),"Telemetry opens without hiding the grid or start")
+		disclosure.button_pressed = false
+		check(not telemetry.is_visible_in_tree(),"Telemetry can be collapsed again")
 	if not is_instance_valid(next):
 		await done()
 		return

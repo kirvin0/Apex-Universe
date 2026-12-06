@@ -14,7 +14,7 @@ const LEAGUE_STYLE := {
 	"apex-elite":"Гоняйся против сильнейших и закрой финальные цели сезона.",
 }
 const TABS := [
-	["season","Следующий заезд","Твой чемпионат","Зарабатывай на свои машины. Apex GT ждёт чемпиона Apex Elite."],
+	["season","Следующий заезд","Твой чемпионат","Следующий этап и твой прогресс в лиге."],
 	["events","Все заезды","Заезды чемпионата","На зачётных этапах в рейтинг идёт лучший результат. Незачётные заезды приносят кредиты и опыт."],
 	["leagues","Лиги и призы","Лиги APEX","Выбери лигу, посмотри условия и выйди на зачётный этап."],
 	["contracts","Задания","Заработать кредиты","Задания и спонсоры дают кредиты и опыт во время обычных гонок."],
@@ -187,29 +187,38 @@ static func _season(app,parent: Node) -> void:
 			actions.add_child(_description(_event_eligibility(app,event,status),18))
 		elif int(choice.wins) == 0 and event.has("firstWinBonus"):
 			actions.add_child(UI.label("За первую победу  +"+UI.money(event.firstWinBonus.credits),19,UI.GOLD))
-	var reward := UI.column(feature,0)
-	reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_season_progress(app,feature,progress)
+
+static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
+	var league_id: String = progress.league.id
+	var accent: Color = LEAGUE_ACCENTS[league_id]
+	var card := _league_panel(parent,accent)
+	card.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.add_child(UI.label("ТВОЯ ЛИГА",17,accent))
+	card.add_child(UI.label(LEAGUE_NAMES[league_id],32))
 	var trophy: Dictionary = app.career.champion_trophy()
-	var stage := _photo(reward,"res://assets/thumbnails/apex-gt.png",230)
-	var words := _caption(stage,140)
-	words.add_child(UI.label("ТРОФЕЙ APEX ELITE",16,TEAL))
-	words.add_child(UI.label("Apex GT",34))
-	var card := _card(reward)
-	card.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_trophy_status(app,card,trophy)
-	if not trophy.unlocked:
-		var show := UI.button("Цели Apex Elite",_league_select.bind(app,"apex-elite"))
-		show.name = "SeasonViewPrize"
-		show.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		card.add_child(show)
-	var league: Dictionary = progress.league
-	var panel := _card(parent)
-	var heading := "Цели элитного сезона"
-	if league.id != "apex-elite":
-		var next_id: String = app.career.Programs.LEAGUES[app.career.Programs.LEAGUES.find(league.id)+1]
-		heading = "До повышения  ·  "+str(LEAGUE_NAMES[next_id])
-	panel.add_child(UI.label(heading,26))
-	_objectives(app,panel,progress,LEAGUE_ACCENTS[league.id])
+	if trophy.unlocked:
+		_divider(card)
+		card.add_child(UI.label("Трофей чемпиона",24,accent))
+		_trophy_status(app,card,trophy)
+	elif not progress.seasonComplete:
+		_divider(card)
+		var heading := "До титула APEX Elite"
+		if league_id != "apex-elite":
+			var order: Array = app.career.Programs.LEAGUES
+			heading = "Следующая: "+str(LEAGUE_NAMES[order[order.find(league_id)+1]])
+		card.add_child(UI.label(heading,24))
+		_league_rating(card,progress,accent,false,"Открой условия лиги, чтобы проверить остальные цели.")
+		var current := UI.button("Условия лиги  →",_league_select.bind(app,league_id))
+		current.name = "SeasonLeagueDetails"
+		current.custom_minimum_size.y = 49
+		card.add_child(current)
+		if league_id != "apex-elite":
+			var preview := UI.button("Трофей Apex Elite",_league_select.bind(app,"apex-elite"))
+			preview.name = "SeasonViewPrize"
+			preview.flat = true
+			preview.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			card.add_child(preview)
 
 static func _purchase_hint(app,offer: Dictionary) -> String:
 	return "%s · ур. %d · %s" % [app.career.car(offer.id).name,int(offer.level),UI.money(offer.price)]
@@ -259,7 +268,7 @@ static func _leagues(app,parent: Node) -> void:
 			story.add_child(_description("В рейтинг включено %d ед. из прежнего зачёта." % int(progress.carryoverPoints),15))
 	_league_next_action(app,details,selected,current,selected_index > current_index,accent,progress)
 
-static func _league_rating(parent: Node, progress: Dictionary, accent: Color, preview: bool) -> void:
+static func _league_rating(parent: Node, progress: Dictionary, accent: Color, preview: bool, filled_hint: String = "Проверь остальные условия ниже.") -> void:
 	var row := UI.row(parent,12)
 	var text := UI.column(row,1)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -270,7 +279,7 @@ static func _league_rating(parent: Node, progress: Dictionary, accent: Color, pr
 	label.name = "LeagueRatingRemaining"
 	text.add_child(label)
 	if not preview and remaining == 0:
-		text.add_child(_description("Проверь остальные условия ниже.",16))
+		text.add_child(_description(filled_hint,16))
 	var value := UI.label("%d / %d" % [int(progress.points),int(progress.league.promotionPoints)],24)
 	value.name = "LeagueRatingTotal"
 	value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -545,8 +554,7 @@ static func _event(app,event: Dictionary,car_id: String = "") -> void:
 	if not status.canEnter:
 		var offer: Dictionary = app.career.entry_purchase_for(event)
 		if not offer.is_empty():
-			_garage_car(app,offer.id)
-			app.notify("Для допуска нужна своя машина: "+_purchase_hint(app,offer))
+			_garage_car(app,offer.id,event.id)
 			return
 	app._select_owned_car(car_id)
 	app.active_event = event
@@ -747,10 +755,29 @@ static func _profile(app,parent: Node) -> void:
 			else:
 				goals.add_child(_description("%s · %d / %d" % [GOALS.get(milestone.stat,milestone.stat),progress.current,progress.target],17))
 
-static func _garage_car(app,id: String) -> void:
+static func funding_event(app,requested: Dictionary) -> Dictionary:
+	var leagues: Array = app.catalog.career.LEAGUES
+	var available_league: String = app.profile.data.leagueProgress.unlockedLeague
+	var ordered: Array[String] = [available_league]
+	for league: Dictionary in leagues:
+		if league.id == available_league: break
+		ordered.insert(1,str(league.id))
+	# Prefer a playable championship stage, newest accessible league first.
+	# Side events can still finance a car, but do not grant league rating.
+	for points_stage: bool in [true,false]:
+		for id in ordered:
+			for stage: Dictionary in app.career.league_events(id):
+				if stage.leagueId != id or stage.id == requested.id or app.career.championship_event(stage) != points_stage: continue
+				var car_id: String = app.career.entry_car_for(stage,app.selected_car)
+				if app.career.event_status(stage.id,car_id).canEnter: return stage
+	return {}
+
+static func _garage_car(app,id: String,event_id: String = "") -> void:
 	for index in app.catalog.cars.size():
 		if app.catalog.cars[index].id == id:
 			app.viewed_index = index
+			app.garage_entry_event = event_id
+			app.garage_entry_car = id if not event_id.is_empty() else ""
 			if id in app.profile.data.ownedCars: app._select_owned_car(id)
 			app.show_screen("garage")
 			return

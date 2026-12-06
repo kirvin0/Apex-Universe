@@ -41,13 +41,15 @@ static func build(view,rows: Array) -> void:
 	var route := TrackMap.new()
 	UI.place(route,view.overlay,Rect2(875,57,249,168))
 	route.configure(view.source_track,[],null,view.sim.drag_distance_m)
+	var drag: bool = view.sim.settings.mode == "drag"
+	var trap_speed := float(result.get("dragTrapSpeedKmh",0.0))
 	_metrics(view.overlay,[
 		["ПОЗИЦИЯ","%d / %d" % [view.sim.player.position,view.sim.cars.size()]],
-		["МАКС. СКОРОСТЬ","%.0f км/ч" % result.topSpeedKmh if not spectator else "—"],
-		["ДИСТАНЦИЯ","%.2f км" % result.distanceKm if not spectator else "—"],
+		["ВРЕМЯ ЗАЕЗДА",UI.format_time(result.get("finish_time",result.get("race_time_ms",0)))],
+		["СКОРОСТЬ НА ФИНИШЕ","%.0f км/ч" % trap_speed if trap_speed > 0 else "—"] if drag else
+			["ЛУЧШИЙ КРУГ",UI.format_time(result.bestLapMs)],
 	])
-	UI.place(UI.label("Классификация",32),view.overlay,Rect2(72,287,1050,50))
-	var drag: bool = view.sim.settings.mode == "drag"
+	UI.place(UI.label("Места в заезде",32),view.overlay,Rect2(72,287,1050,50))
 	var penalty_ms: int = view.sim.player.drag_penalty_ms if drag and not spectator else 0
 	if penalty_ms > 0:
 		var notice := UI.label("Фальстарт: +%s с к итоговому времени" % UI.penalty_seconds(penalty_ms),20,Color("ffb29f"))
@@ -70,7 +72,8 @@ static func build(view,rows: Array) -> void:
 		if drag:
 			var speed := float(row.get("dragTrapSpeedKmh",0.0))
 			final_column = "%.0f км/ч" % speed if speed > 0.0 else "—"
-		_result_row(table,["%02d" % row.position,row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),final_column],row.get("is_player",false))
+		var local: bool = row.get("is_player",false) and not spectator
+		_result_row(table,["%02d" % row.position,"Ты" if local else row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),final_column],local)
 	var panel := PanelContainer.new()
 	UI.place(UI.label("Наблюдение" if spectator else "Прогресс пилота",32),view.overlay,Rect2(1174,287,674,50))
 	var career_result: bool = not view.event.is_empty() and not spectator
@@ -120,10 +123,15 @@ static func build(view,rows: Array) -> void:
 	bar.add_theme_stylebox_override("fill",UI.rail(ACCENT))
 	bar.value = UI.pilot_level_fraction(pilot_progress)
 	column.add_child(bar)
+	# Keep the settlement summary visible. The optional block is only attached
+	# once and opening it never runs the settlement or reward animation again.
+	var details := VBoxContainer.new()
+	details.name = "FinishDetailsBody"
+	details.add_theme_constant_override("separation",10)
 	if career_result and receipt.get("ok",false) and int(reward.get("bonusCredits",0)) > 0:
 		var split := UI.label("За финиш %s  ·  Бонусы +%s" % [UI.money(reward.raceCredits),UI.money(reward.bonusCredits)],17,UI.MUTED)
 		split.name = "FinishCreditBreakdown"
-		column.add_child(split)
+		details.add_child(split)
 	var feedback: Dictionary = reward.get("leagueFeedback",{})
 	var rating := int(feedback.get("ratingAdded",0))
 	var counts := bool(feedback.get("eligible",false)) and bool(feedback.get("countsForPromotion",false))
@@ -166,13 +174,13 @@ static func build(view,rows: Array) -> void:
 		if reward.get("repeatPilotXp",false):
 			var repeat_label := UI.label("Повтор результата: −%d%% к XP за финиш" % roundi((1.0-NativeCareer.REPEAT_CHAMPIONSHIP_XP_SCALE)*100.0),18,UI.MUTED)
 			repeat_label.name = "FinishRepeatPilotXP"
-			column.add_child(repeat_label)
+			details.add_child(repeat_label)
 		if not season_prize.is_empty():
-			column.add_child(UI.label("Включён бонус сезона: "+UI.money(season_prize.get("credits",0)),18,ACCENT))
+			details.add_child(UI.label("Включён бонус сезона: "+UI.money(season_prize.get("credits",0)),18,ACCENT))
 		elif podium_bonus > 0:
-			column.add_child(UI.label("Включён бонус первого подиума: "+UI.money(podium_bonus),18,ACCENT))
+			details.add_child(UI.label("Включён бонус первого подиума: "+UI.money(podium_bonus),18,ACCENT))
 		if counts:
-			_finish_objectives(column, app, str(feedback.leagueId), receipt)
+			_finish_objectives(details, app, str(feedback.leagueId), receipt)
 		if str(feedback.get("leagueId","")) == "apex-elite" and not season_prize.is_empty():
 			var trophy: Dictionary = app.career.champion_trophy()
 			if trophy.unlocked and not trophy.claimed:
@@ -209,7 +217,35 @@ static func build(view,rows: Array) -> void:
 		else:
 			var tween: Tween = view.create_tween()
 			tween.tween_method(update_reward,0.0,1.0,1.65).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var session_stats := UI.label("Макс. скорость: %.0f км/ч  ·  Дистанция: %.2f км" % [result.topSpeedKmh,result.distanceKm],18,UI.MUTED)
+	session_stats.name = "FinishSessionStats"
+	session_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.add_child(session_stats)
+	var expand := _disclosure("Детали заезда","Скрыть детали",details)
+	expand.name = "FinishDetailsToggle"
+	expand.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(expand)
+	column.add_child(details)
+	if career_result:
+		var fit := func():
+			panel.size.y = minf(542.0, column.get_combined_minimum_size().y + card.get_minimum_size().y)
+		column.minimum_size_changed.connect(fit)
+		fit.call()
 	_actions(view,false,str(promotion.get("to","")))
+
+static func _disclosure(closed_text: String, open_text: String, section: Control) -> Button:
+	var button := Button.new()
+	button.text = closed_text+"  ▾"
+	button.add_theme_font_override("font",UI.font(620))
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.custom_minimum_size = Vector2(214,49)
+	button.toggle_mode = true
+	section.hide()
+	button.toggled.connect(func(open: bool):
+		section.visible = open
+		button.text = (open_text+"  ▴") if open else (closed_text+"  ▾")
+	)
+	return button
 
 # Render only the transition recorded by this successful save, not an already
 # opened league, an unsaved result, or a duplicate result screen.
@@ -418,8 +454,18 @@ static func _practice(view,rows: Array) -> void:
 	var speed_lines := [{"name":"Этот заезд","color":ACCENT,"values":_points(run,"speed")}]
 	if comparison.get("available",false):
 		speed_lines.append({"name":"Предыдущий заезд","color":Color("8aabc4"),"values":_points(previous,"speed")})
+	var analysis_parent: Control = view.overlay
+	var plot_rect := Rect2(974,296,874,498)
 	if qualifying:
 		_qualifying_grid(view.overlay,grid)
+		plot_rect = Rect2(974,368,874,426)
+		analysis_parent = Control.new()
+		analysis_parent.name = "QualificationEngineeringDetails"
+		analysis_parent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.place(analysis_parent,view.overlay,Rect2(0,0,1920,1080))
+		var expand := _disclosure("Телеметрия","Скрыть телеметрию",analysis_parent)
+		expand.name = "QualificationEngineeringToggle"
+		UI.place(expand,view.overlay,Rect2(974,296,250,51))
 	else:
 		_chart(view.overlay,Rect2(72,296,874,498),"Скорость",speed_lines,"км/ч")
 	var electric: bool = view.source_car.get("engineering",{}).get("electric",view.source_car.id == "volt")
@@ -428,11 +474,11 @@ static func _practice(view,rows: Array) -> void:
 	if factory.get("available",false):
 		heat_lines.append({"name":"Заводская комплектация","color":Color("8aabc4"),"values":_points(factory,heat_key)})
 	var heat_title := "Температура электромотора" if electric else "Температура охлаждения"
-	_chart(view.overlay,Rect2(974,296,874,498),heat_title,heat_lines,"°C")
+	_chart(analysis_parent,plot_rect,heat_title,heat_lines,"°C")
 	var note := "Заводской график: тепловой расчёт по записанной нагрузке."
 	if not factory.get("available",false):
 		note = str(factory.get("reason","Недостаточно данных для заводского сравнения"))
-	UI.place(UI.label(note,21,UI.MUTED),view.overlay,Rect2(70,825,1750,50))
+	UI.place(UI.label(note,21,UI.MUTED),analysis_parent,Rect2(70,825,1750,50))
 	_actions(view,not grid.is_empty() and not view.event.is_empty())
 
 static func _qualifying_grid(parent: Control, grid: Array) -> void:
