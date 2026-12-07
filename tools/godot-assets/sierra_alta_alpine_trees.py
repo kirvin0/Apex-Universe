@@ -1,4 +1,4 @@
-"""Sierra Alta's stylized conifer ecotypes, with manually authored distance LODs.
+"""Sierra Alta's wind-shaped alpine conifer ecotypes, with manually authored distance LODs.
 Run Blender --background --python tools/godot-assets/sierra_alta_alpine_trees.py.
 The editable atlas separates all eight models. GLB pivots are centered at grade.
 """
@@ -12,9 +12,9 @@ ART=ROOT/"art/tracks/sierra-alta/sierra-alta-alpine-trees.blend"
 EXPORT=ROOT/"games/apex-grand-prix-godot/assets/tracks/sierra-alta-alpine-trees.glb"
 
 SPECIES={
-    "AlpineSpruce": (16.7,3.55,-.39,"71675D",["36574A","456B59","517761","628971","719680"],.19),
-    "SilverFir": (19.9,3.40,.26,"827568",["36543C","46664A","557857","668A66","769573"],.17),
-    "RidgePine": (11.8,4.0,1.15,"8D6D53",["3F593A","55744B","658355","74915D","819E6A"],.31),
+    "AlpineSpruce": (16.7,3.55,-.58,"756456",["29483F","395E53","496F5B","5A826B","729682"],.20),
+    "SilverFir": (18.8,3.40,.42,"948878",["3D5639","506648","617D55","789365","A3AE73"],.19),
+    "RidgePine": (10.7,4.0,1.92,"8E644C",["344F39","446B50","617A51","6D8355","829666"],.30),
     "YoungConifer": (5.8,1.47,.16,"76664C",["435B3E","527247","628350","749161","86A174"],.12),
 }
 
@@ -85,7 +85,11 @@ def conifer(name,seed,detail,mat):
     pine=name=="RidgePine"
     young=name=="YoungConifer"
     spruce=name=="AlpineSpruce"
-    bend=lambda t:(lean*t*t+(0.26 if pine else .10)*math.sin(t*5.87),h*t,-lean*.19*t)
+    # Alpine snow loading bends trunks downhill in the lower third,
+    # then vertical replacement leaders recover above the old bend.
+    def bend(t):
+        sway=(.57 if pine else .26)*math.sin(t*6.2)
+        return (lean*t*t+sway,h*t,-lean*.26*t+.12*math.sin(4.6*t))
     trunk=[]
     for i,t in enumerate((-.037,.04,.32,.61,.81,1.00)):
         q=bend(t)
@@ -114,10 +118,11 @@ def conifer(name,seed,detail,mat):
         for j in range(n):
             angle=seed*.09+i*2.40+j*math.tau/n+rng.uniform(-.24,.24)
             ax,az=math.cos(angle),math.sin(angle)
-            length=width*rng.uniform(.89,1.26)
-            rise=(-.15 if spruce else .037 if not pine else .13)
+            lee = math.cos(angle-(.8 if pine else -.45))
+            length=width*rng.uniform(.84,1.27)*(1.+lee*(.28 if pine else .14))
+            rise=(-.24 if spruce else .085 if not pine else .15)+(lee*.089 if pine else .025*math.sin(i*1.6))
             if young: rise=-.07+.24*t
-            offset=(j-.5*n)*(.10 if pine else .062)
+            offset=(j-.5*n)*(.19 if pine else .11)+rng.uniform(-.24,.24)*width
             if detail and (i<5 or pine):
                 # Small exposed branch below first fan; enclosed, tapered.
                 start=(center[0]+ax*.04,center[1]+offset,center[2]+az*.04)
@@ -126,13 +131,13 @@ def conifer(name,seed,detail,mat):
             main_fraction=(.28 if pine else .11 if spruce else .09)
             main_start=(center[0]+ax*length*main_fraction,
                 center[1]+offset,center[2]+az*length*main_fraction)
-            broad=(.49 if spruce else .57 if pine else .53)
+            broad=(.53 if spruce else .68 if pine else .63)
             b.bough(main_start,angle,length*(1.0-main_fraction+.07),length*broad,
                 rise-.013,1 if j%2 else -1,palette,detail)
-            if detail and t<.945:
+            if detail and t<.91:
                 start=(center[0]+ax*length*.52,center[1]+offset+length*(rise-.04)*.55,center[2]+az*length*.52)
                 for side in (-1,1):
-                    theta=angle+side*(.66 if spruce else .94 if pine else .78)
+                    theta=angle+side*(.51 if spruce else 1.05 if pine else .82)
                     smaller=length*(.55 if side<0 else .44)
                     b.bough(start,theta,smaller,smaller*(.42 if spruce else .50),
                         -.25 if spruce else .18 if pine else .04,side,palette,True)

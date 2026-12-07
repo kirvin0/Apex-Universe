@@ -32,6 +32,15 @@ func _initialize() -> void:
 		var meshes := graph.find_children("*","MeshInstance3D",true,false)
 		check(meshes.size() == spec[1],"Pack retains every APEX Park atlas mesh: "+str(spec[0]))
 		graph.free()
+	var sierra_sky := load("res://assets/tracks/sierra-alta-sculpted-skyline.glb") as PackedScene
+	if sierra_sky:
+		var graph := sierra_sky.instantiate()
+		var mountains := graph.find_children("*","MeshInstance3D",true,false)
+		check(mountains.size() == 2 and graph.find_child("Mesh_031",true,false) != null and graph.find_child("Mesh_032",true,false) != null,
+			"Pack contains Sierra Alta's two sculpted mountains at their original anchors")
+		graph.free()
+	else:
+		check(false,"Pack includes the Sierra Alta sculpted skyline")
 	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation", "terrain-cover"]:
 		var texture := load("res://assets/tracks/apex-park-%s.png" % map) as Texture2D
 		check(texture != null, "Pack loads the APEX Park map "+map)

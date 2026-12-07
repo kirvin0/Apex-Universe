@@ -68,13 +68,14 @@ class Rock:
         for i, (height, footprint, pigment) in enumerate(layers):
             rings.append([])
             ring_colors.append(pigment)
-            for x, y in samples:
+            for face_index,(x, y) in enumerate(samples):
+                zz_phase = face_index*1.24 + yaw
                 # Bedding remains coherent across the form, but fractures off at the crown.
-                jitter = r.uniform(-.055, .055) if i else 0
+                jitter = (r.uniform(-.065, .065) - .042 * math.sin(zz_phase + i*.79)) if i else 0
                 taper = footprint * (1 + jitter)
                 dx = w * ((x * taper * .5) + rake * height)
                 dy = d * ((y * taper * .5) - .055 * height)
-                zz = (height + slant * x + .036 * y + r.uniform(-.022, .022)) * h
+                zz = (height + slant*x + .051*y + r.uniform(-.026, .026)) * h
                 rings[-1].append(len(self.v))
                 self.v.append((ox + dx * c - dy * s, oy + dx * s + dy * c, oz + zz))
         self.facet(tuple(reversed(rings[0])), mix(base, (.08, .074, .059), .35))
@@ -86,7 +87,7 @@ class Rock:
                 dirt = max(.0, .13 * (1 - k / len(rings)) + r.uniform(-.05, .06))
                 tint = mix(base, (.09, .078, .063), dirt)
                 if pigment < 0:
-                    tint = mix(tint, (.078, .080, .076), -pigment)
+                    tint = mix(tint, (.072, .077, .081), -pigment * 1.05)
                 else:
                     tint = mix(tint, (.378, .365, .319), pigment)
                 if k > 1 and r.random() < lichen:

@@ -63,15 +63,15 @@ def rosette(name,x,y,z,angle,r,petals,color):
 def tussock():
     module("AlpineTussock")
     rng=random.Random(30144)
-    for i in range(24):
+    for i in range(22):
         a=i*2.399963+rng.uniform(-.17,.17)
         d=rng.uniform(.018,.28)
-        h=rng.uniform(.31,.79)*(1-.75*d)
-        reach=rng.uniform(.19,.62)*(.57+d*1.7)
+        h=rng.uniform(.25,.68)*(1-.75*d)
+        reach=rng.uniform(.27,.71)*(.57+d*1.7)
         colors=[("486152","668773","8b9b79"),("4a655d","648b80","93a897"),
                 ("565e41","7b8751","aca574"),("5f7268","8eaa95","b0be9e")][i%4]
         blade("Folded alpine meadow blade",(math.cos(a)*d,0,math.sin(a)*d),
-              a,h,reach,rng.uniform(.052,.105),colors)
+              a,h,reach,rng.uniform(.041,.093),colors)
 
 
 def juniper():
@@ -84,8 +84,9 @@ def juniper():
         a=i*2.399963
         start=rng.uniform(.035,.145)
         reach=rng.uniform(.34,.70)
-        h=rng.uniform(.33,.86)*(1.02-.42*reach)
-        a+=rng.uniform(-.25,.25)
+        h=rng.uniform(.23,.67)*(1.02-.42*reach)
+        a+=rng.uniform(-.31,.31)
+        reach*=.93+.18*math.cos(a-.52)
         ux,uz=math.cos(a),math.sin(a)
         base=(ux*start,0,uz*start)
         endpoint=(ux*reach,h,uz*reach)

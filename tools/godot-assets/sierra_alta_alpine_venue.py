@@ -106,6 +106,8 @@ def race_house():
     box("Service-level wall",(-.2,2.25,.25),(16.26,1.33,8.37),CREAM,.08)
     box("Race-control upper volume",(-1.07,4.10,.34),(12.47,2.55,7.44),WOOD,.08)
     box("Wraparound gallery soffit",(-.94,3.04,.0),(13.84,.32,9.17),INK,.07)
+    for x in (-7.15,-3.60,0.,3.55,5.15):
+        beam("Cantilever fin weathered timber",(x,4.99,-3.57),(x+.19,5.44,-4.42),.16,.19,ENDGRAIN)
     box("Deck seam trim",(-.94,3.11,-4.56),(13.85,.13,.09),ZINC)
     for i in range(9):
         x=-6.66+i*1.41
@@ -160,8 +162,11 @@ def shelter():
             beam("Battered glulam column",(x,y,z),(x*.972,4.16,z+.13),.205,.23,WOOD)
         brace(x,3.36,-2.38,.72,(-1 if x>0 else 1))
     # Slender eave over open timber trusses, not a closed venue box.
-    path=[(-6.98,3.88),(-3.91,4.13),(-1.07,5.03),(6.98,4.22)]
-    roof(path,-3.35,3.47,"4b595c",CREAM)
+    # The snow canopy climbs through two asymmetric glulam arches.
+    path=[(-6.98,3.94),(-4.18,4.48),(-1.07,5.02),(2.87,4.83),(6.98,4.06)]
+    roof(path,-3.35,3.47,"526465","C4B195")
+    for x,z,d in [(-6.44,-2.62,1),(-2.33,-2.62,-1),(2.33,-2.62,1),(6.44,-2.62,-1)]:
+        beam("Diagonal knee in open canopy",(x,2.38,z),(x+d*1.04,4.13,z+.25),.19,.16,ENDGRAIN)
     for z in (-2.43,.04,2.91):
         beam("Tension tie",(-6.77,3.65,z),(6.77,3.65,z),.09,.12,STEEL)
         for i in range(7):
@@ -200,6 +205,11 @@ def retreat():
     glass(-.95,1.79,-2.829,.73,.60,1)
     box("Entry door handle",(-.55,1.14,-2.887),(.099,.205,.083),CREAM,.02)
     box("Ridge view deck",(3.32,.66,.05),(2.90,.32,6.20),WOOD,.055)
+    # A compact braced sunbreak reads from the road without masking the pass.
+    for z in (-2.67,2.78):
+        beam("Lodge sunbreak post",(4.55,.80,z),(4.30,2.74,z),.14,.155,WOOD)
+        beam("Lodge sunbreak diagonal",(3.14,2.74,z),(4.35,2.09,z),.12,.11,ENDGRAIN)
+    roof([(2.03,3.36),(4.63,2.83)],-2.85,3.10,"535951","B99B6B",.10,False)
     for y,z in ((.22,-3.27),(.40,-3.04),(.58,-2.81)):
         box("Porch step",(3.22,y,z),(2.72,.17,.46),ENDGRAIN,.026)
     for z in (-2.78,-1.78,-.78,.22,1.22,2.22,3.02):

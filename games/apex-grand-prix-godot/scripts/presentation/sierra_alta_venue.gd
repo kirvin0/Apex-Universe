@@ -159,8 +159,18 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	return {"instances": count, "batches": batches.size(), "landmarks": 8 + lookouts + refuges, "refuges": refuges, "braking_boards": boards, "dressed_ridges": dressed_ridges, "lookouts": lookouts, "scree_shoulders": scree_shoulders,"alpine":alpine}
 
 static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
+	# Two visual-only mountain shells keep the original scene nodes, world
+	# origins and existing shader. The drivable road is a separate resource.
+	var sculpted: Dictionary = {}
+	var atlas := load("res://assets/tracks/sierra-alta-sculpted-skyline.glb") as PackedScene
+	if atlas:
+		var temporary := atlas.instantiate()
+		for item: MeshInstance3D in temporary.find_children("*","MeshInstance3D",true,false):
+			if item.mesh and item.mesh.get_surface_count() == 1:
+				sculpted[str(item.name)] = item.mesh
+		temporary.free()
 	var count := 0
-	for entry in [["Mesh_031", 165.0], ["Mesh_032", 196.0]]:
+	for entry in [["Mesh_031", 182.0], ["Mesh_032", 216.0]]:
 		var mountain := circuit.find_child(entry[0], true, false) as MeshInstance3D
 		if mountain == null or mountain.mesh == null:
 			continue
@@ -170,8 +180,18 @@ static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
 		material.set_shader_parameter("close_strata", detailed and entry[0] == "Mesh_031")
 		material.set_shader_parameter("shale",Color("4b5862"))
 		material.set_shader_parameter("limestone",Color("717d80"))
-		material.set_shader_parameter("alpine_snow",Color("a9bcc7"))
+		material.set_shader_parameter("alpine_snow",Color("93a8b1"))
 		mountain.set_surface_override_material(0, material)
+		if sculpted.has(entry[0]):
+			var art := MeshInstance3D.new()
+			art.name = "Sculpted_"+str(entry[0])
+			art.mesh = sculpted[entry[0]]
+			art.cast_shadow = mountain.cast_shadow
+			art.layers = mountain.layers
+			art.transform = mountain.transform
+			art.set_surface_override_material(0,material)
+			mountain.get_parent().add_child(art)
+			mountain.hide()
 		count += 1
 	return count
 

@@ -23,7 +23,7 @@ material.node_tree.links.new(vc.outputs["Color"], bsdf.inputs["Base Color"])
 IRON = (.092, .106, .109)
 MID = (.152, .173, .177)
 STEEL = (.326, .371, .393)
-LIME = (.303, .579, .035)
+LIME = (.61, .361, .085)  # Amber enamel and reflective pins
 MILK = (.725, .760, .727)
 GLASS = (.104, .188, .202)
 RUBBER = (.031, .034, .032)
@@ -119,8 +119,8 @@ for z in (.40, .80, 4.52, 4.82):
     m.tube((0,0,z),(0,0,z+.065),.236 if z<1 else .166,LIME,10)
 for x in (-.22,.22):
     m.tube((x,-.31,.45),(x,-.31,5.19),.030,STEEL)
-for i in range(16):
-    z=.56+i*.296
+for i in range(13):
+    z=.56+i*.37
     m.tube((-.22,-.31,z),(.22,-.31,z),.018,STEEL,6)
 for x in (-.35,.35):
     for y in (-.34,.34):
@@ -166,11 +166,13 @@ m.box(0,.785,.72,2.59,.195,1.02,IRON)
 m.box(0,.897,.98,2.35,.045,.09,LIME)
 m.box(0,.782,1.296,2.72,.35,.095,STEEL)
 m.box(0,-.62,2.09,2.57,.12,.58,GLASS)
-m.beam((0,-.99,2.841),(0,1.18,2.984),2.93,.155,IRON)
-m.box(0,1.18,2.933,2.95,.10,.245,MID)
-m.box(-.93,1.237,2.934,.48,.012,.158,LIME)
-m.sign("ALP",1.25,2.935,.026,IRON,-.91)
-m.sign("07",1.237,2.933,.031,MILK,.98)
+m.beam((0,-.99,2.841),(0,1.18,3.148),2.93,.145,IRON)
+m.box(0,1.18,3.079,2.95,.10,.19,MID)
+for x in (-1.20,1.20):
+    m.beam((x,.68,2.26),(x,1.04,3.04),.079,.088,STEEL)
+m.box(-.93,1.237,3.077,.48,.012,.158,LIME)
+m.sign("ALP",1.25,3.08,.026,IRON,-.91)
+m.sign("07",1.237,3.08,.031,MILK,.98)
 m.box(-.64,.305,1.149,.74,.447,.109,MID)
 m.box(-.65,.254,1.323,.30,.101,.224,IRON)
 # Simplified watchkeeper, tabard distinguishes from booth equipment.
@@ -197,7 +199,7 @@ for row in range(2):
             c = LIME if row==0 and q==2 and i in (0,5) else RUBBER
             m.rings((x,y,z),(x,y,z+.238),
                     [(0,r*.62),(0,r*.86),(.16,r*.98),(.75,r),(.97,r*.89),
-                     (1,r*.69),(.91,r*.60),(.15,r*.60),(0,r*.62)],c,n=10 if row == 0 else 8,cap=False)
+                     (1,r*.69),(.91,r*.60),(.15,r*.60),(0,r*.62)],c,n=10 if row == 0 else 6,cap=False)
 m.box(0,.746,.362,4.66,.102,.189,IRON)
 m.box(0,.752,.433,4.65,.118,.049,MID)
 for i in range(6):

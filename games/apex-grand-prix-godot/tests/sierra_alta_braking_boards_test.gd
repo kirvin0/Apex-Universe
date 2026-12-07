@@ -29,6 +29,12 @@ func run() -> void:
 		var near_finish := lower.get_surface_override_material(0) as ShaderMaterial
 		var far_finish := upper.get_surface_override_material(0) as ShaderMaterial
 		check(ridges == 2 and lower.mesh == lower_mesh and upper.mesh == upper_mesh, "Keep the original mountain geometry")
+		for source: MeshInstance3D in [lower,upper]:
+			var art := source.get_parent().get_node_or_null("Sculpted_"+str(source.name)) as MeshInstance3D
+			check(art != null and not source.visible and art.visible and art.transform == source.transform
+				and art.get_surface_override_material(0) == source.get_surface_override_material(0)
+				and art.mesh.get_faces().size() < source.mesh.get_faces().size() / 2,
+				"Redraw the decorative mountain at the original transform with substantially fewer triangles")
 		check(near_finish != null and far_finish != null and near_finish.shader == Venue.RIDGELINE and far_finish.shader == Venue.RIDGELINE
 			and near_finish.get_shader_parameter("close_strata") == detailed and not far_finish.get_shader_parameter("close_strata")
 			and near_finish.get_shader_parameter("snowline") < far_finish.get_shader_parameter("snowline"),
