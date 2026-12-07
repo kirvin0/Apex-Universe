@@ -37,7 +37,7 @@ func run() -> void:
 				var sky_cubemap := sky.get_shader_parameter("surroundings") as Texture2D
 				var correct_sky: bool = not sky.get_shader_parameter("use_baked") and scene_sky == null if id in ["port-aurora", "drag-strip","sierra-alta"] else (
 					sky.get_shader_parameter("use_baked") and scene_sky != null and scene_sky.resource_path == "res://assets/reflections/%s-sky.jpg" % id)
-				valid = (view.road_mesh.get_active_material(0) == (view.road_source if quality == "low" and id!="sierra-alta" else view.road_finish)
+				valid = (view.road_mesh.get_active_material(0) == (view.road_low_finish if quality == "low" and id!="sierra-alta" else view.road_finish)
 					and view.road_finish.get_shader_parameter("use_bump") == detailed
 					and (view.road_finish.shader == preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader") if id=="sierra-alta" else (view.road_finish.shader == preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader") if id=="port-aurora" else view.road_finish.get_shader_parameter("dry_park_finish") == (id == "apex-park")))
 					and view.road_finish.get_shader_parameter("matte_track_finish") == (id in ["port-aurora", "sierra-alta"])
@@ -46,6 +46,15 @@ func run() -> void:
 					and correct_sky
 					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low")
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
+			if quality == "low" and id in ["apex-park","port-aurora"]:
+				var dry := view.road_low_finish as StandardMaterial3D
+				var gltf := view.road_source as StandardMaterial3D
+				valid = (valid and dry != null and gltf != null and dry != gltf
+					and dry.albedo_texture == gltf.albedo_texture and dry.albedo_color == gltf.albedo_color
+					and dry.roughness >= .90 and dry.metallic == 0.0
+					and dry.specular_mode == BaseMaterial3D.SPECULAR_DISABLED)
+			elif quality == "low" and id == "drag-strip":
+				valid = valid and view.road_low_finish == view.road_source
 			if not valid:
 				failures += 1
 				push_error("Race graphics preset %s on %s" % [quality, id])

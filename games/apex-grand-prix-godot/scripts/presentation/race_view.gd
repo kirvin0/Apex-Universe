@@ -97,6 +97,7 @@ var race_sky: Sky
 var sun_light: DirectionalLight3D
 var road_mesh: MeshInstance3D
 var road_source: Material
+var road_low_finish: Material
 var road_finish: ShaderMaterial
 var venue_reflection: Texture2D
 var sector_atlas: Texture2D
@@ -373,6 +374,15 @@ func _build_world(track_data: Dictionary) -> void:
 		road_mesh = circuit.find_child("Mesh", true, false) as MeshInstance3D
 		if road_mesh and road_mesh.mesh:
 			road_source = road_mesh.mesh.surface_get_material(0)
+			road_low_finish = road_source
+			if (is_apex_park or is_port_aurora) and road_source is StandardMaterial3D:
+				# Keep the inexpensive imported diffuse surface, not the wet-looking
+				# highlight it produces in low-angle light on these two circuits.
+				var dry_road := road_source.duplicate() as StandardMaterial3D
+				dry_road.roughness = .96
+				dry_road.metallic = 0.0
+				dry_road.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+				road_low_finish = dry_road
 			road_finish = road_mesh.get_surface_override_material(0) as ShaderMaterial
 			if not road_finish:
 				if track_data.id == "sierra-alta":
@@ -443,7 +453,7 @@ func _apply_race_quality() -> void:
 	sun_light.directional_shadow_blend_splits = true
 	if road_finish:
 		road_finish.set_shader_parameter("use_bump", detailed)
-		road_mesh.set_surface_override_material(0, road_source if quality == "low" and sim.track.id != "sierra-alta" else road_finish)
+		road_mesh.set_surface_override_material(0, road_low_finish if quality == "low" and sim.track.id != "sierra-alta" else road_finish)
 	for paint in car_paints:
 		paint.set_shader_parameter("detailed", detailed)
 	if grid_probe:
