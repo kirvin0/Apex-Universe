@@ -6,6 +6,21 @@ const PACKS := [
 	"res://assets/tracks/apex-park-full-lap-works.glb",
 	"res://assets/tracks/apex-park-full-lap-details.glb",
 ]
+const ARCHITECTURE := "res://assets/tracks/apex-park-circuit-architecture.glb"
+
+static func replace_architecture(meshes: Dictionary, finish: StandardMaterial3D) -> void:
+	var pack := load(ARCHITECTURE) as PackedScene
+	if pack == null: return
+	var graph := pack.instantiate()
+	for node: MeshInstance3D in graph.find_children("*","MeshInstance3D",true,false):
+		var id := str(node.name)
+		if not meshes.has(id): continue
+		var mesh := node.mesh as ArrayMesh
+		if mesh and mesh.get_surface_count() == 1:
+			mesh.surface_set_material(0,finish)
+			meshes[id] = mesh
+	graph.free()
+
 # Model, station, lateral offset, distinct district, render range, casting.
 const LANDMARKS := [
 	["ArenaMediaCenter", 315.0, 23.8, 0, 340.0, true],
@@ -59,6 +74,8 @@ static func attach(venue: Node3D, track, terrain, quality: String, finish: Stand
 			mesh.surface_set_material(0, finish)
 			meshes[String(item.name)] = mesh
 		temporary.free()
+	replace_architecture(meshes,finish)
+	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
 	var cluster := Node3D.new()
 	cluster.name = "WholeLapArt"
 	venue.add_child(cluster)

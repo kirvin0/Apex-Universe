@@ -69,6 +69,7 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 			var green := str(item.name) in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","WoodlandCanopy","JuniperBed","HeatherBed"]
 			model.surface_set_material(0,foliage if green else finish)
 			meshes[str(item.name)] = model
+	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
 	if meshes.size() < 17 or not meshes.has("WoodlandCanopy"):
 		push_warning("APEX Park v2 biome atlas is incomplete")
 		catalog.free()

@@ -215,20 +215,35 @@ def aspen(name,seed):
 def strata(name,seed,width,depth,height,count):
     b = Builder(seed)
     w, d = width*.5, depth*.5
-    # Folds sit within the original clearance envelope. Wide bench lips
-    # alternate with narrow joints instead of stacking equally spaced rings.
-    b.hull([
-        (0.,-1.7,0.,w*.90,d*.91),(.11,height*.08,.03,w*.94,d*.95),
-        (w*.04,height*.20,d*.065,w*.86,d*.87),
-        (w*.07,height*.25,d*.01,w*.95,d*.92),
-        (-w*.09,height*.43,-d*.04,w*.78,d*.77),
-        (-w*.08,height*.48,-d*.035,w*.84,d*.84),
-        (w*.007,height*.62,-d*.13,w*.69,d*.73),
-        (-w*.16,height*.72,-d*.12,w*.66,d*.61),
-        (-w*.20,height*.85,-d*.14,w*.53,d*.52),
-        (-w*.14,height,d*.08,w*.34,d*.39),
-    ],["463F36","5B5B52","626E70","98A39B","596466",
-       "879588","646E6B","85918E","A5A89A"],count,.058,.24,True)
+    # Oblique basal shelves and slumping shoulders. Keep a compact
+    # footprint but break up the old stack-of-rings silhouette.
+    tilt = .16 if name == "SlateCut" else -.12
+    rings = [
+        (-.11,-.13,-.04,.81,.82),
+        (.028,.08,.07,.92,.89),
+        (.13,.01,.03,.87,.82),
+        (.23,-.063,-.03,.96,.93),
+        (.25,.072,-.14,.91,.89),
+        (.40,.12,-.17,.77,.71),
+        (.43,.04,-.10,.88,.79),
+        (.62,-.06,-.035,.74,.68),
+        (.67,-.11,.02,.71,.64),
+        (.79,-.08,.14,.56,.52),
+        (.90,-.16,.19,.51,.44),
+        (1.0,-.24,.21,.23,.27),
+    ]
+    b.hull([(w*(x+alt*tilt),height*alt,d*z,w*rx,d*rz)
+            for alt,x,z,rx,rz in rings],
+           ["514c40","6e7364","596d69","9ca698","64675a","727d75",
+            "9ca59a","65726b","89958c","636f67","929d8c","a0aa99"],
+           count,.041,.18,True)
+    # Some exposed faces are set back to leave visible fissures at the
+    # slope break instead of relying on a decal or transparent layer.
+    original_vertex_count=len(b.v)
+    for i,(x,ny,y) in enumerate(b.v[:original_vertex_count]):
+        ring = i//count
+        if ring in (2,4,5,8,9) and i%count in (1,2,count-2):
+            b.v[i]=(x*.91,ny*.90,y+.045*height*math.sin(i*1.41))
     material_rng = random.Random(seed+713)
     for i, face in enumerate(b.f):
         p, q, r = (b.v[j] for j in face[:3])
@@ -238,7 +253,7 @@ def strata(name,seed,width,depth,height,count):
         rise = normal[2]/max(.001,math.hypot(*normal))
         relative_y = sum(b.v[j][2] for j in face)/len(face)/height
         growth = material_rng.uniform(.38,.93)
-        moss = min(.64, max(0.,rise-.24)*growth*.91)
+        moss = min(.57, max(0.,rise-.24)*growth*.74)
         if relative_y < .29:
             moss = max(moss, .24*growth)
         tint = linear("5F6C42" if relative_y < .29 else "637853")
@@ -248,7 +263,7 @@ def strata(name,seed,width,depth,height,count):
 
 def shrub(name,seed,tints,flower):
     b=Builder(seed)
-    for i in range(7 if flower else 8):
+    for i in range(7 if flower else 6):
         a=i*2.399
         dx=b.r.uniform(.16,.86)*math.cos(a)
         dz=b.r.uniform(.18,.93)*math.sin(a)
@@ -267,7 +282,13 @@ def shrub(name,seed,tints,flower):
             v1=b.vert((dx,h*.48,dz)); v2=b.vert((dx+.075,h*.52,dz-.050)); v3=b.vert((dx+.24,h*.40,dz+.14))
             b.face((v1,v2,v3),"92AA55"); b.face((v3,v2,v1),"77944E")
         else:
-            b.hull([(dx,-.22,dz,.27,.25),(dx,h*.52,dz,.52,.45),(dx+.04,h,dz,.23,.31)],tints,7,.14,.25,True)
+            # Offset the crown along a branch rather than making uniform balls.
+            drift=.11*math.cos(a)
+            b.hull([(dx,-.18,dz,.19,.20),(dx*.87,h*.32,dz*.91,.42,.33),
+                    (dx+drift,h*.60,dz,.40,.31),(dx+drift*2,h*.85,dz+.13,.14,.19)],
+                   tints,5,.24,.25,True)
+            if i%2==0:
+                b.rod((dx*.63,-.03,dz*.69),(dx+drift,h*.64,dz+.05),.024,"5a5945",3)
     return b.make(name)
 
 

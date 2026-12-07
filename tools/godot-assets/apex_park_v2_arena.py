@@ -260,8 +260,8 @@ def seating(name, club, aisle, detail):
     if club:
         # Tall aluminium origami roof. Geometry may rise, but retain the
         # original negative-X reach and the 12 m repeat pitch.
-        roof = [(-1.48,top+4.30),(.15,top+4.84),(4.20,top+5.25),(7.7,top+4.92),(back_x+1.84,top+3.26)]
-        roof_strip("Pearl-aluminium upper roof",roof,span-.018,.32,PEARL,RED)
+        roof = [(-1.48,top+4.57),(.15,top+5.13),(4.20,top+5.26),(7.70,top+4.59),(back_x+1.84,top+3.26)]
+        roof_strip("Warm silver upper roof",roof,span-.018,.28,"B9C1BA","A65440")
         for x,y in roof[1:-1]:
             box("Long standing seam", (x,y+.025,0), (.086,.062,11.98), ALLOY)
         for z in ((-5.77,0.0) if detail else (-5.77,)):
@@ -271,10 +271,10 @@ def seating(name, club, aisle, detail):
         # Exposed underside like the concept: bronze soffit lining over
         # steel Warren frames. Roof surface is thinner from the approach.
         hanging = [(x,y-.339) for x,y in roof]
-        roof_strip("Fluted roof soffit",hanging,span-.056,.079,"c1ad96",SLATE)
+        roof_strip("Dark cedar soffit",hanging,span-.056,.075,"9B785A",SLATE)
         if detail:
             for z in (-5.77,0.0,5.77):
-                control = [(-1.28,top+4.04),(1.60,top+4.68),(4.24,top+4.92),(7.52,top+4.66),(back_x+1.33,top+3.33)]
+                control = [(-1.28,top+4.26),(1.60,top+4.79),(4.24,top+4.92),(7.52,top+4.27),(back_x+1.33,top+3.22)]
                 lower = [(x,y-.76) for x,y in control]
                 for i in range(len(control)-1):
                     x0,y0=control[i]
@@ -432,9 +432,12 @@ def pit():
     for x in (-5.65,5.65):
         box("Deep folded vertical cladding", (x,2.70,-.31),(.51,5.40,.74),PEARL,.053)
         box("Lower bumper casing", (x,.51,-.75),(.54,1.02,.216),RED,.046)
-    for y in (4.78,7.79,10.94):
-        box("Continuous ribbon slab", (0,y,-1.34),(12.187,.34,2.74),PEARL,.064)
+    for i,y in enumerate((4.78,7.79,10.94)):
+        box("Continuous ribbon slab", (0,y,-1.34),(12.187,.34,2.74),"B9C1BA" if i<2 else "777D79",.064)
         box("Dark underside", (0,y-.20,-2.64),(12.165,.107,.173),INK)
+    for x in (-5.40,-1.80,1.80,5.40):
+        beam("Tapered sunbreak rib",(x,8.64,-2.18),(x+.25,10.67,-2.02),.168,.14,"A88968")
+    roof_strip("Copper edge of club canopy",[(-6.02,10.83),(0.,11.19),(6.02,10.83)],1.26,.105,"8B9288","A65440")
     box("Pit level enamel band",(0,5.19,-1.38),(10.75,.45,.21),RED,.037)
     label("APEX     /     GARAGES",1.20,5.18,-1.51,.33,7.36,WHITE,rear=True)
     glazing("Team suite glass",11.21,5.62,7.59,-1.47,1.89)

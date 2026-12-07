@@ -23,6 +23,15 @@ func _initialize() -> void:
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
 	var venue := load("res://assets/tracks/apex-park-venue.glb") as PackedScene
 	check(venue != null, "Pack loads the Blender modules for APEX Park")
+	for spec: Array in [["botanic",26],["circuit-architecture",9]]:
+		var atlas := load("res://assets/tracks/apex-park-%s.glb" % spec[0]) as PackedScene
+		if atlas == null:
+			check(false,"Pack includes the new APEX Park atlas: "+str(spec[0]))
+			continue
+		var graph := atlas.instantiate()
+		var meshes := graph.find_children("*","MeshInstance3D",true,false)
+		check(meshes.size() == spec[1],"Pack retains every APEX Park atlas mesh: "+str(spec[0]))
+		graph.free()
 	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation", "terrain-cover"]:
 		var texture := load("res://assets/tracks/apex-park-%s.png" % map) as Texture2D
 		check(texture != null, "Pack loads the APEX Park map "+map)

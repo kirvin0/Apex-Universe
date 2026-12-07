@@ -74,6 +74,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		mesh.surface_set_material(0, material)
 		meshes[str(prototype.name)] = mesh
 	prototypes.free()
+	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
 	var remaster_count := 0
 	var arena := load(ARENA_V2) as PackedScene
 	if arena:
@@ -92,6 +93,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			meshes[str(prototype.name)] = mesh
 			remaster_count += 1
 		upgraded.free()
+	WHOLE_LAP.replace_architecture(meshes,finish)
 	var venue := Node3D.new()
 	venue.name = "APEXParkVenue"
 	circuit.add_child(venue)
