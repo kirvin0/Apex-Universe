@@ -104,6 +104,7 @@ var catalog_scroll: ScrollContainer
 var catalog_rows: VBoxContainer
 var garage_entry_event := ""
 var garage_entry_car := ""
+var funding_route: Dictionary = {}
 var career_tab := "season"
 var career_calendar_league := ""
 var career_detail_league := ""
@@ -196,6 +197,7 @@ func _after_player_change() -> void:
 	if online_session: online_session.leave()
 	online_session = null
 	if weekend: weekend.cancel()
+	funding_route = {}
 	active_event = {}
 	workshop = null
 	career_tab = "season"
@@ -276,6 +278,13 @@ func show_screen(next: String) -> void:
 	if screen == "workshop" and is_instance_valid(workshop):
 		workshop._flush_pending()
 	var changed := not is_instance_valid(body) or screen != next
+	# Only preserve a funding detour along its race setup, workshop and retry.
+	if next != screen and not (
+		(screen == "career" and next == "briefing") or
+		(screen in ["briefing","races","race"] and next in ["workshop","briefing","races"]) or
+		(screen == "workshop" and next in ["briefing","races"])
+	):
+		funding_route = {}
 	if next != "garage":
 		garage_entry_event = ""
 		garage_entry_car = ""
@@ -522,6 +531,7 @@ func _build_pilot_level() -> void:
 	UI.place(bar,top,Rect2(1214,40,180,4))
 
 func _open_free_race() -> void:
+	funding_route = {}
 	race_options_open = false
 	active_event = {}
 	laps = int(settings.get("laps",3))
@@ -753,7 +763,7 @@ func _garage() -> void:
 			var purpose := "Заработать кредиты"
 			if status.missingXp > 0:
 				purpose = "Заработать кредиты и опыт" if status.missingCredits > 0 else "Заработать опыт"
-			var action := _menu_button(purpose,_open_free_race if funding.is_empty() else _garage_focus_stage.bind(funding.id),true)
+			var action := _menu_button(purpose,_begin_funding.bind(gate_event.id,spec.id,str(funding.get("id",""))),true)
 			action.name = "GarageFundingRace"
 			var recommendation: String = "Свободный заезд" if funding.is_empty() else str(funding.title)
 			var hint := _menu_text(body,recommendation,Rect2(1424,830,408,32),17,MIST)
@@ -775,6 +785,28 @@ func _garage() -> void:
 				_garage_stage_return(gate_event,Rect2(1424,930,408,40))
 				buy.grab_focus()
 	_menu_footer("Esc  ·  Главная")
+
+func _begin_funding(target_event: String,target_car: String,race_event: String) -> void:
+	if race_event.is_empty():
+		_open_free_race()
+	else:
+		_garage_focus_stage(race_event)
+	funding_route = {"event":target_event,"car":target_car,"race":race_event}
+
+func funding_return_for(event_id: String) -> Dictionary:
+	return funding_route if not funding_route.is_empty() and funding_route.race == event_id else {}
+
+func return_to_funding_car(view,event_id: String) -> void:
+	var route := funding_return_for(event_id)
+	if not route.is_empty():
+		for index in catalog.cars.size():
+			if catalog.cars[index].id != route.car: continue
+			viewed_index = index
+			garage_angle = "body"
+			garage_entry_event = route.event
+			garage_entry_car = route.car
+			break
+	view.leave("garage")
 
 func _garage_stage_return(event: Dictionary, area: Rect2, primary: bool = false) -> void:
 	var back := _menu_button("К нужному этапу" if primary else "Назад к этапу",_garage_focus_stage.bind(event.id),primary)
@@ -1400,6 +1432,7 @@ func _leave_workshop() -> void:
 		_: _focus_body_button("GarageWorkshop")
 
 func open_event_briefing(event: Dictionary, car_id: String) -> void:
+	if funding_return_for(event.id).is_empty(): funding_route = {}
 	briefing_return = "home" if screen == "home" else "career"
 	var focus := get_viewport().gui_get_focus_owner()
 	briefing_opener = str(focus.name) if focus and canvas.is_ancestor_of(focus) else ""
@@ -1477,6 +1510,7 @@ func start_engineering(kind: String) -> void:
 		_start_session(RacePresentation,kind)
 
 func _start_session(script,kind: String) -> void:
+	if funding_return_for(str(active_event.get("id",""))).is_empty(): funding_route = {}
 	clear_controls()
 	screen = "race"
 	world.set_stage_active(false)

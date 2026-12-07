@@ -385,6 +385,12 @@ static func _actions(view, qualified_for_race := false, new_league: String = "")
 	UI.rule(view.overlay,Rect2(72,905,1776,1))
 	actions.position = Vector2(72,938)
 	var items := [["Ещё заезд","restart"],["В гараж","garage"],["Главная","home"]]
+	var funding: Dictionary = {}
+	if view.session_kind.is_empty() and not view.network_session:
+		funding = view.app.funding_return_for(str(view.event.get("id","")))
+	if not funding.is_empty():
+		items.remove_at(1)
+		items.push_front(["К машине: "+str(view.app.car(funding.car).name),"funding-car"])
 	if view.session_kind == "qualifying":
 		items[0][0] = "Повторить квалификацию"
 		if qualified_for_race:
@@ -392,10 +398,16 @@ static func _actions(view, qualified_for_race := false, new_league: String = "")
 	if view.session_kind == "practice" and not view.app.practice_return.is_empty():
 		items.push_front(["В мастерскую","workshop"])
 	if not view.event.is_empty() and view.session_kind.is_empty() and not view.network_session:
-		items.push_front(["Открыть новую лигу","promotion"] if not new_league.is_empty() else ["Продолжить карьеру","career"])
+		if not new_league.is_empty():
+			items.push_front(["Открыть новую лигу","promotion"])
+		else:
+			items.insert(0 if funding.is_empty() else 1,["Продолжить карьеру","career"])
 	for item in items:
 		var primary: bool = item == items[0]
 		var button := UI.button(item[0],_action.bind(view,item[1],new_league),primary)
+		if item[1] == "funding-car":
+			button.name = "FinishFundingCar"
+			button.tooltip_text = "Вернуться к машине для этапа «%s»" % str(view.app.career.event(funding.event).get("title",""))
 		if item[1] == "promotion":
 			button.name = "FinishOpenNewLeague"
 		if item[1] == "qualified-race":
@@ -407,7 +419,9 @@ static func _actions(view, qualified_for_race := false, new_league: String = "")
 			button.grab_focus()
 
 static func _action(view,id: String,new_league: String = "") -> void:
-	if id == "promotion":
+	if id == "funding-car":
+		view.app.return_to_funding_car(view,str(view.event.get("id","")))
+	elif id == "promotion":
 		view.app.career_tab = "leagues"
 		view.app.career_detail_league = new_league
 		view.leave("career")
