@@ -18,7 +18,7 @@ const SKYLINE := [
 	["HarborRailCrane",313.0,59.0,.95],
 	["EastBreakwaterBeacon",741.0,56.0,1.05],
 	["ContainerTransferShed",1113.0,54.0,1.05],
-	["HarborRailCrane",1385.0,80.0,1.14],
+	["HarborShipToShore",1385.0,80.0,1.04],
 	["BulkTransferSilos",1555.0,67.0,1.12],
 	["BulkTransferSilos",1762.0,65.0,.84],
 	["BulkTransferSilos",2007.0,-69.0,1.03],
@@ -41,6 +41,21 @@ const WORKS := [
 	["HarborMarshalDeck",2136.0,-25.1],
 	["HarborWeighStation",2333.0,23.9],
 	["HarborMarshalDeck",2583.0,-20.3],
+]
+const PUBLIC_FRONTAGE := [
+	["HarborCustomsPortico",72.0,-29.8],
+	["HarborFerryShelter",555.0,28.0],
+	["HarborFerryShelter",694.0,27.0],
+	["HarborCustomsPortico",2538.0,26.8],
+]
+# Trees are concentrated on the publicly accessible waterfront, not in loading yards.
+const QUAY_TREES := [
+	[56.0,-24.3,0], [91.0,-22.6,1], [103.0,-24.7,0],
+	[426.0,23.2,0], [443.0,25.1,1], [459.0,23.8,0],
+	[529.0,23.4,1], [540.0,24.8,0], [574.0,25.1,0],
+	[654.0,24.2,1], [670.0,21.8,0], [712.0,25.7,1],
+	[2492.0,23.0,1], [2514.0,24.0,0], [2553.0,24.5,0],
+	[2567.0,23.9,1], [2642.0,25.9,1], [2658.0,23.6,0],
 ]
 static var libraries: Dictionary = {}
 
@@ -139,7 +154,7 @@ static func attach(venue: Node3D, track, quality: String) -> Dictionary:
 		if not mesh: continue
 		var s: float=entry[1]
 		var side:=signf(entry[2])
-		var pose:=_pose(track,s,entry[2],side*PI*.60,-.04)
+		var pose:=_pose(track,s,entry[2],-side*PI*.60,-.04)
 		if not clears(track,pose,mesh.get_aabb()): continue
 		var node:=_add(root,mesh,"%s_%d"%[entry[0],s],pose,395.0,detailed)
 		node.set_meta("station_m",s)
@@ -191,10 +206,48 @@ static func attach(venue: Node3D, track, quality: String) -> Dictionary:
 			node.set_meta("headroom_m",headroom)
 			span=true
 			counts[1]+=1
+	var public_assets := _public_frontage(root,track,counts,detailed)
 	var watercraft := _waterside(root, _meshes("watercraft"))
 	var bollards:=_bollards(root,track,works.get("HarborDockBollard") as Mesh,quality)
 	root.set_meta("sector_counts",counts)
-	return {"sectors":counts,"apron_tiles":apron,"buildings":building_count,"skyline":panorama,"fixtures":fixtures,"gantry":span,"bollards":bollards,"watercraft":watercraft}
+	return {"sectors":counts,"apron_tiles":apron,"buildings":building_count,"skyline":panorama,"fixtures":fixtures,"gantry":span,"bollards":bollards,"watercraft":watercraft,"public_assets":public_assets}
+
+
+static func _public_frontage(root: Node3D, track, counts: PackedInt32Array, detailed: bool) -> Vector2i:
+	var meshes := _meshes("coastal-public")
+	var buildings := 0
+	var trees := 0
+	for entry: Array in PUBLIC_FRONTAGE:
+		var s: float = entry[1]
+		var offset: float = entry[2]
+		var mesh := meshes.get(entry[0]) as Mesh
+		if not mesh: continue
+		var pose := _pose(track,s,offset,-signf(offset)*PI*.57,-.11)
+		if not clears(track,pose,mesh.get_aabb(),1.1): continue
+		var node := _add(root,mesh,"%s_%d"%[entry[0],s],pose,285.0)
+		node.set_meta("station_m",s)
+		node.set_meta("sector",district(s))
+		counts[district(s)]+=1
+		buildings+=1
+	for entry: Array in QUAY_TREES:
+		var s: float = entry[0]
+		var offset: float = entry[1]
+		var species := "HarborTamarisk" if entry[2]==0 else "HarborHolmOak"
+		var far := meshes.get(species+"LOD") as Mesh
+		var near := meshes.get(species) as Mesh
+		if not far or not near: continue
+		var pose := _pose(track,s,offset,1.3+sin(s*.107)*.23,-.11)
+		if not clears(track,pose,near.get_aabb(),1.1) or not clears(track,pose,far.get_aabb(),1.1): continue
+		if detailed:
+			var node := _add(root,near,"%s_%d"%[species,s],pose,84.0)
+			node.visibility_range_end_margin=0.0
+			node.set_meta("station_m",s)
+		var node := _add(root,far,"%sFar_%d"%[species,s],pose,199.0)
+		node.visibility_range_begin=84.0 if detailed else 0.0
+		node.set_meta("station_m",s)
+		counts[district(s)]+=1
+		trees+=1
+	return Vector2i(buildings,trees)
 
 
 static func _apron(root: Node3D,track,detailed: bool) -> int:

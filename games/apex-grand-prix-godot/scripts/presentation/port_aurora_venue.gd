@@ -36,6 +36,13 @@ void fragment() {
 	float wide = sin(p.x * 0.057 + p.y * 0.18 + t) * 0.57
 		+ sin(p.x * -0.042 + p.y * 0.24 - t * 1.27) * 0.43;
 	vec3 tint = mix(deep_water.rgb, light_water.rgb, clamp(0.48 + 0.22 * wide, 0.0, 1.0));
+	// Original seawall is at world Z=276.62. Tint the shallower water without
+	// extra geometry, transparency or a full-screen reflection pass.
+	float seawall_distance = p.y - 276.62;
+	float shallows = 1.0 - smoothstep(0.0, 39.0 + wide * 7.0, seawall_distance);
+	float foam = 1.0 - smoothstep(0.3, 2.8, abs(seawall_distance - 1.6 - wide));
+	tint = mix(tint, vec3(0.236, 0.338, 0.305), shallows * 0.48);
+	tint = mix(tint, vec3(0.59, 0.65, 0.57), foam * 0.19);
 	if (fine_ripple) {
 		float crest_coord = p.y * 1.3 + p.x * 0.29 + wide * 1.7 + t * 1.6;
 		float detail_fade = 1.0 - smoothstep(0.5, 2.0, fwidth(crest_coord));
@@ -159,7 +166,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			for lane in mini(int(yard.w), 2 if not detailed else 3):
 				var s := float(station) + rng.randf_range(-.65, .65)
 				var offset := yard.z * (28.0 + lane * 6.8)
-				if HarborArt.reserves_plot(s,offset): continue
+				if HarborArt.reserves_plot(s,offset) or (offset>0.0 and absf(s-939.0)<25.0 and absf(offset-42.0)<13.0): continue
 				var pose := _roadside(track, s, offset)
 				if not track.clear_of_samples(pose.origin.x, pose.origin.z, 23.0):
 					continue
@@ -184,7 +191,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		node.name = key
 		node.multimesh = multi
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 560.0
+		node.visibility_range_end = 470.0
 		venue.add_child(node)
 		total += multi.instance_count
 	var crane := _crane(material)
@@ -196,15 +203,25 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var pose := _roadside(track, station, -59.0)
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, 35.0):
 			_add(venue, crane, pose, "YardCrane", 850.0)
+	# Long facades face the road. Near and background warehouses are separate kits.
 	var warehouses := [
-		[320.0, -51.0, "Cargo Transit Hall", 0], [620.0, -51.0, "Cold Stores", 1],
-		[1270.0, 52.0, "Rail Transfer Shed", 2], [1910.0, 52.0, "Fuel Dispatch", 3],
-		[2420.0, 52.0, "Customs Inspection", 4],
+		[320.0, -51.0, "HarborCargoTransit", 0], [620.0, -51.0, "HarborColdStore", 1],
+		[1270.0, 52.0, "HarborRailTransfer", 2], [1910.0, 52.0, "HarborFuelDispatch", 3],
+		[2420.0, 52.0, "HarborInspectionHall", 4], [939.0, 42.0, "HarborRailTransfer", 2],
 	]
-	for entry in warehouses:
-		var pose := _roadside(track, entry[0], entry[1])
-		if track.clear_of_samples(pose.origin.x, pose.origin.z, 28.0):
-			_add(venue, _warehouse(material, int(entry[3]), detailed), pose, entry[2], 720.0)
+	var warehouse_meshes := HarborArt._meshes("buildings")
+	var warehouse_count := 0
+	for entry: Array in warehouses:
+		var pose := _roadside(track,entry[0],entry[1])
+		if not track.clear_of_samples(pose.origin.x,pose.origin.z,28.0): continue
+		var art_pose := pose
+		art_pose.basis=pose.basis.rotated(Vector3.UP,-signf(entry[1])*PI*.51)
+		var hall := warehouse_meshes.get(entry[2]) as Mesh
+		if hall and HarborArt.clears(track,art_pose,hall.get_aabb(),3.0):
+			_add(venue,hall,art_pose,"%s_%d"%[entry[2],int(entry[0])],690.0)
+		else:
+			_add(venue,_warehouse(material,int(entry[3]),detailed),pose,"HarborHall_%d"%entry[0],690.0)
+		warehouse_count+=1
 	var tanks := _tank_cluster(material)
 	for station in [1040.0, 1510.0, 2060.0, 2510.0]:
 		var pose := _roadside(track, station, 58.0)
@@ -221,7 +238,18 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	# the loading silhouette, and the ship. The racing side stays unchanged.
 	_add(venue, _working_berth(material, detailed), _roadside(track, HERO_BERTH, 65.0), "WorkingBerth", 760.0)
 	_add(venue, _loading_crane(material, detailed), _roadside(track, HERO_BERTH - 32.0, 54.0), "ShipToShoreCrane", 1050.0)
-	_add(venue, _freighter(material, detailed), _roadside(track, HERO_BERTH, 96.0), "ContainerFreighter", 1100.0)
+	var berth_pose := _roadside(track, HERO_BERTH, 96.0)
+	var fleet := HarborArt._meshes("watercraft")
+	var imported := fleet.get("AuroraContainerFreighter") as Mesh
+	var far_ship := fleet.get("AuroraContainerFreighterLOD") as Mesh
+	if imported and far_ship and HarborArt.clears(track,berth_pose,imported.get_aabb(),3.0):
+		if detailed:
+			_add(venue, imported, berth_pose, "AuroraContainerFreighterNear", 185.0)
+		_add(venue, far_ship, berth_pose, "AuroraContainerFreighter", 925.0)
+		var hull := venue.get_node("AuroraContainerFreighter") as MeshInstance3D
+		hull.visibility_range_begin=185.0 if detailed else 0.0
+	else:
+		_add(venue, _freighter(material,detailed), berth_pose, "ContainerFreighter", 1100.0)
 	# The far side of the loop gets a different silhouette from the cranes.
 	var control_pose := _roadside(track, CONTROL_STATION, CONTROL_OFFSET)
 	var control_finish := material.duplicate() as StandardMaterial3D
@@ -246,7 +274,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var boards := BrakingBoards.attach(venue, track, BRAKING_ZONES, BOARD_DISTANCES, {
 		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
 	})
-	return {"containers": total, "cranes": 7, "warehouses": 5, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces,"whole_lap":harbor}
+	return {"containers": total, "cranes": 7, "warehouses": warehouse_count, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces,"whole_lap":harbor}
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)

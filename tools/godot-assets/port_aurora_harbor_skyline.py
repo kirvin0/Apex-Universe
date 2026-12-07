@@ -86,6 +86,37 @@ def crane():
     for i in range(13):
         box("Non-slip step rung",(5.24,1.38+i*.50,-4.78),(.65,.094,.13),STEEL)
 
+def ship_to_shore():
+    module("HarborShipToShore")
+    for x in (-7.8,7.8):
+        for z in (-5.2,5.2):
+            box("Rail bogie foundation",(x,.14,z),(3.1,.38,2.4),PIER,.12)
+            box("Rail wheel housing",(x,.74,z),(2.5,1.05,1.75),DUSK,.10)
+            beam("Blue portal leg",(x,1.0,z),(x*.70,20.0,z*.80),.75,1.07,BLUE)
+            beam("Diagonal knee support",(x,6.2,z),(x*.30,11.0,z*.87),.43,.57,BLUE)
+        beam("Lateral bogie tie",(x,1.52,-5.7),(x,1.52,5.7),.90,.69,DUSK)
+    for z in (-4.2,4.2):
+        beam("Cross axle I beam",(-7.3,9.3,z),(7.3,9.3,z),1.0,.78,BLUE)
+        beam("Creme rigid mast",(-5.47,19.7,z),(-4.05,31.0,z*.5),.64,.77,WALK)
+        beam("Mast back stay",(-4.05,31.0,z*.5),(5.4,19.8,z),.34,.42,BLUE)
+        for i in range(5):
+            beam("Luffing boom diagonal",(i*4.29-7.5,19.28,z*.32),
+                 (i*4.29-4.47,21.04,z*.32),.25,.25,AMBER)
+        beam("Upper boom flange",(-12.2,21.07,z*.32),(22.9,21.07,z*.32),.45,.42,WALK)
+        beam("Lower boom flange",(-12.2,19.24,z*.32),(22.9,19.24,z*.32),.37,.37,BLUE)
+        beam("Raised boom cable",(-4.05,31.0,z*.5),(21.72,21.07,z*.32),.088,.093,INK)
+        beam("Counterweight tie cable",(-4.05,31.0,z*.5),(-12.0,20.99,z*.32),.087,.093,INK)
+    beam("Mast crest",(-4.05,31.0,-2.1),(-4.05,31.0,2.1),.43,.40,AMBER)
+    box("Counterweight cassette",(-10.68,19.86,0),(3.21,1.46,3.98),BLUE,.09)
+    box("Spreader motion carriage",(17.13,18.95,0),(1.72,.81,4.08),AMBER,.07)
+    for z in (-1.35,1.35):
+        for x in (16.71,17.58):
+            beam("Spreader rope",(x,18.77,z),(x,14.24,z),.059,.063,INK)
+    box("Suspended no-load spreader",(17.13,14.20,0),(2.00,.35,3.57),AMBER,.07)
+    box("Glazed maintenance cab",(5.98,12.95,-4.95),(2.53,1.76,1.82),WALK,.07)
+    box("Maintenance cab glass",(5.98,13.07,-5.88),(2.36,1.11,.07),GLASS,.02)
+
+
 def beacon():
     module("EastBreakwaterBeacon")
     radial("Piled stone breakwater pedestal",0,0,[(-.84,4.13),(.67,4.13),(1.17,3.75)],PIER,10,.16)
@@ -192,6 +223,7 @@ def main():
     font_file=Path("C:/Windows/Fonts/arialbd.ttf")
     kit.font=bpy.data.fonts.load(str(font_file)) if font_file.exists() else bpy.data.fonts.get("Bfont")
     crane()
+    ship_to_shore()
     beacon()
     silos()
     shed()

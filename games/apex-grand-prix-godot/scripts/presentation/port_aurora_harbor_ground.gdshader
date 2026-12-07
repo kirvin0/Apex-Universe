@@ -32,6 +32,14 @@ void fragment(){
 	vec3 origin=concrete*wear*(1.0-seam*.16-bay_floor*cargo*.10);
 	origin=mix(origin,vec3(.59,.51,.21)*wear,clamp((bay_side+bay_end)*.50*cargo+aisle*.49+hatch*.74,0.0,.62));
 	origin=mix(origin,vec3(.62,.69,.65)*wear,walkway*.53);
+	// Walkable brick and local salt stains establish a different surface from the freight apron.
+	float public_strip=smoothstep(4.0,4.5,meters)*(1.0-smoothstep(11.9,12.4,meters))*windward;
+	float stagger=step(.49,fract(meters/1.26))*.54;
+	float brick_joints=max(line_at(.0,mod(meters,.63),.028),
+		line_at(.54,mod(station+stagger,1.08),.035));
+	float sea_salt=windward*smoothstep(25.0,36.0,meters)*(.76+.24*dither);
+	origin=mix(origin,vec3(.39,.328,.258)*wear*(1.0-brick_joints*.25),public_strip*.83);
+	origin=mix(origin,vec3(.42,.44,.36)*wear,sea_salt*.23);
 	float edges=smoothstep(.04,1.2,meters)*(1.0-smoothstep(40.0,43.0,meters));
 	ALBEDO=mix(concrete*.95,origin,edges);
 	ROUGHNESS=.94;

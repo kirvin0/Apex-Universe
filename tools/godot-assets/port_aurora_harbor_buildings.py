@@ -172,6 +172,18 @@ def customs():
         box("Temporary amber inspection bollard",(x,.71,-4.70),(.136,.89,.137),AMBER,.021)
     box("Customs desk wall",(-5.84,1.24,-3.90),(7.42,.34,.19),ALLOY,.03)
     chevrons(-8.8,1.23,-4.005,4)
+    # Distinct harbourmaster observation crown, visible above the racing approach.
+    for x in (4.38,8.39):
+        for z in (-2.72,1.28):
+            beam("Raised bridge crown support",(x,7.96,z),(x,8.95,z),.18,.19,ALLOY)
+    box("Harbourmaster lantern floor",(6.38,8.32,-.72),(4.79,.24,4.76),GRAPHITE,.08)
+    box("Harbourmaster lantern cabin",(6.38,8.99,-.72),(4.40,1.03,4.34),TEAL,.11)
+    for i in range(5):
+        pane(4.62+i*.88,9.08,-2.93,.77,.77,i)
+    seam_roof([(4.02,9.64),(6.38,10.18),(8.76,9.70)],-3.13,1.89,"945843",ZINC)
+    for x in (4.23,8.57):
+        box("Painted bridge wing",(x,8.54,-1.25),(.28,.47,3.98),CREAM,.03)
+
 
 
 def terminal():
@@ -209,6 +221,16 @@ def terminal():
             box("Warehousing side rib",(x,2.6,z),(.19,4.21,.17),ALLOY)
     for x in (-10.31,10.31):
         chevrons(x-.51,.84,-5.65,3)
+    # Roof-mounted mechanical skyline breaks up the warehouse from across the basin.
+    for x,y,z in ((-6.57,7.63,2.4),(.13,7.76,-.8),(6.10,6.02,2.2)):
+        box("Contrasting ventilation curb",(x,y,z),(1.54,.41,1.88),GRAPHITE,.07)
+        box("Zinc extraction head",(x,y+.39,z),(1.22,.55,1.54),"b8834e",.10)
+        box("Leeward extraction grille",(x,y+.42,z-.795),(.84,.34,.094),INK,.03)
+        for k in range(4):
+            box("Ventilation grille blade",(x,y+.29+k*.086,z-.85),(.91,.028,.042),ZINC)
+    for x in (-10.2,-4.3,1.9,7.8):
+        box("Industrial safety-orange fascia",(x,3.79,-6.249),(2.28,.19,.11),AMBER,.019)
+
 
 
 def waterfront():
@@ -245,6 +267,13 @@ def waterfront():
     beam("Quay balcony handrail",(-8.09,1.95,-5.45),(4.31,1.95,-5.45),.072,.081,CREAM)
     for i in range(5):
         pane(-7.60+i*1.47,2.25,-2.09,1.35,1.44,i)
+    # Ribbed sun screen and timber-faced promenade make the public sector stand apart.
+    box("Public promenade timber skirt",(-3.13,1.05,-5.54),(12.51,.59,.19),"987558",.04)
+    for x in (-8.94,-6.92,-4.90,-2.88,-.86,1.16,3.18,5.20):
+        beam("Warm wooden brise soleil",(x,5.63,-5.87),(x+.34,6.84,-5.52),.115,.21,"b39370")
+    beam("Long terrace pergola front rail",(-9.37,6.75,-5.82),(6.17,6.94,-5.82),.19,.15,TEAL)
+    box("Wraparound sea-facing public directory",(-8.72,1.65,-5.62),(.83,1.09,.17),TEAL,.04)
+
 
 
 def logistics():
@@ -274,6 +303,82 @@ def logistics():
         box("Square capped roof service duct",(2.87,5.80+i*.116,2.69),
             (.72,.09,.81),GRAPHITE if i%2==0 else ALLOY,.031)
     box("Hinged roof duct cap",(2.87,6.46,2.69),(.86,.153,.97),RUST,.03)
+    # Depot roof silhouettes and a contrasting return-gate service entrance.
+    box("Raised service clerestory",(-4.52,4.80,1.53),(2.47,1.69,4.52),INK,.07)
+    for i in range(3):
+        pane(-5.31+i*.70,5.12,-.77,.62,.66,i)
+    seam_roof([(-5.89,5.74),(-4.48,6.39),(-3.15,5.74)],-.93,3.95,RUST,ZINC)
+    box("Traffic-orange return gate corner",(-7.93,2.16,-3.82),(.52,3.52,.38),"bd763a",.048)
+    for i in range(4):
+        box("Stowage rack rail",(7.68,.78+i*.43,3.70),(1.0,.07,1.25),ZINC)
+    for x in (7.21,8.13):
+        beam("Equipment rack upright",(x,.31,3.61),(x,2.41,3.61),.10,.13,TEAL)
+
+
+
+def signature_warehouse(name, style):
+    module(name)
+    styles=(
+        ("ab6950","455963","b37d55","AURORA / CARGO TRANSIT",15.6),
+        ("627f87","28545d","598d89","02 / NORTH COLD STORE",16.5),
+        ("785d54","394c51","ca8245","03 / RAIL TRANSFER",10.9),
+        ("40575f","2b464b","c36147","04 / FUEL DISPATCH",8.6),
+        ("395965","274653","a99f83","05 / CUSTOMS INSPECTION",12.3),
+    )
+    facing, roof, accent, title, h=styles[style]
+    box("Warehouse foundation and stone skirt",(0,.74,0),(44.5,1.48,18.3),CONCRETE,.11)
+    box("Structural enclosure",(0,h*.50,0),(42.1,h,15.2),roof,.15)
+    for i,x in enumerate((-16.5,-5.5,5.5,16.5)):
+        box("Zinc-framed wall bays",(x,h*.59,-7.72),(10.7,h*.79,.28),facing,.10)
+        box("Colored loading bay spine",(x,h*.60,-7.91),(.34,h*.79,.26),accent,.063)
+        rolling_door(x,3.54,-8.04,7.58,4.51,str(style+1)+str(i+1),GRAPHITE)
+        for side in (-1,1):
+            box("Heavy loading bumper",(x+3.99*side,1.0,-8.32),(.32,1.38,.34),
+                AMBER if side==1 else INK,.063)
+        if h>10:
+            for j in range(3):
+                pane(x-2.85+j*2.85,h*.73,-7.92,2.60,.91 if style==2 else 1.38,i+j)
+    beam("Colored warehouse apron beam",(-21.0,6.42,-8.74),(21.0,6.42,-8.74),.38,.37,accent)
+    prism("Draining dock rain hood",[(-21.7,6.52,-8.06),(-21.7,6.21,-10.07),
+          (-21.7,6.03,-10.07),(-21.7,6.37,-8.06)],(43.4,0,0),roof)
+    for x in (-19.4,-12.,-4.1,4.1,12.,19.4):
+        beam("Tension bracket for loading hood",(x,7.27,-7.91),(x,6.29,-10.14),.12,.13,ZINC)
+    signboard(title,0,h*.86,-8.27,18.5,.87,INK)
+    for x in (-18.0,-11.,-4.,4.,11.,18.0):
+        box("Saw-cut loading apron tile seam",(x,.146,-8.85),(.038,.013,.59),INK)
+    if style in (0,2):
+        roofline=[(-21.8,h+.18)]
+        for x in (-18.,-7.5,3.0,12.85):
+            roofline += [(x,h+.29),(x+5.9,h+3.70),(x+8.8,h+.55)]
+        roofline += [(21.8,h+.21)]
+        section=[(x,y,-7.65) for x,y in roofline]+[(21.8,h-.2,-7.65),(-21.8,h-.2,-7.65)]
+        prism("Ribbed sawtooth warehouse upper shell",section,(0,0,15.30),facing)
+        seam_roof(roofline,-8.05,8.05,roof,ZINC,2.8)
+        for x in (-18.,-7.5,3.0,12.85):
+            beam("Colored rooftop diagonal", (x,h+.38,-8.11),(x+5.90,h+3.70,-8.11),.18,.19,accent)
+    elif style==1:
+        seam_roof([(-21.65,h+.56),(-6.,h+2.32),(21.65,h+.41)],-8.06,8.06,roof,ZINC,2.5)
+        for x in (-14.,-4.6,4.6,14.):
+            box("Cold-store rooftop heat exchange cabinet",(x,h+2.19,1.88),(5.85,3.52,5.33),accent,.16)
+            box("Top condenser dark slotted grille",(x,h+3.96,1.88),(5.30,.16,4.76),INK,.07)
+            for k in range(5):
+                box("Ventilation louvers",(x,h+1.50+k*.37,-.82),(5.46,.17,.12),ZINC)
+    elif style==3:
+        seam_roof([(-21.7,h+.32),(-11.,h+1.95),(12.,h+1.95),(21.7,h+.32)],-8.08,8.08,roof,ZINC,2.6)
+        for ix,x in enumerate((-15.5,-6.0,6.,15.5)):
+            height=h+2.14+(ix%2)*1.21
+            box("Process ventilation trunk",(x,height,3.4),(2.14,4.21,3.0),accent,.12)
+            box("Wide stack rain hood",(x,height+2.16,3.4),(2.44,.37,3.38),ZINC,.045)
+            beam("External process manifold riser",(x,6.62,-8.33),(x,h-.28,-8.33),.24,.23,accent)
+        beam("Color-coded horizontal manifold",(-19,h-.37,-8.34),(19,h-.37,-8.34),.28,.27,accent)
+    else:
+        seam_roof([(-21.68,h+.4),(-8.,h+1.08),(9.,h+1.08),(21.68,h+.4)],-8.02,8.02,roof,ZINC,2.7)
+        for x in (-16.5,-5.5,5.5,16.5):
+            box("Tall customs ventilation lantern",(x,h+1.95,0),(6.97,3.41,6.39),TEAL,.17)
+            for k in range(4):
+                pane(x-2.48+k*1.65,h+1.94,-3.227,1.44,1.90,k)
+            seam_roof([(x-3.66,h+3.64),(x+.46,h+4.38),(x+3.66,h+3.65)],
+                      -3.58,3.58,ZINC,accent,2.10)
 
 
 def main():
@@ -291,6 +396,9 @@ def main():
     terminal()
     waterfront()
     logistics()
+    for style,name in enumerate(("HarborCargoTransit","HarborColdStore","HarborRailTransfer",
+                                 "HarborFuelDispatch","HarborInspectionHall")):
+        signature_warehouse(name,style)
     bpy.context.scene.unit_settings.system="METRIC"
     bpy.context.scene.unit_settings.length_unit="METERS"
     bpy.context.preferences.filepaths.save_version=0

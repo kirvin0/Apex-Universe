@@ -41,6 +41,21 @@ func _initialize() -> void:
 		graph.free()
 	else:
 		check(false,"Pack includes the Sierra Alta sculpted skyline")
+	for spec: Array in [
+		["coastal-public",["HarborCustomsPortico","HarborFerryShelter","HarborTamarisk","HarborTamariskLOD","HarborHolmOak","HarborHolmOakLOD"]],
+		["watercraft",["AuroraContainerFreighter","AuroraContainerFreighterLOD"]],
+		["skyline",["HarborShipToShore"]],
+		["buildings",["HarborCargoTransit","HarborColdStore","HarborRailTransfer","HarborFuelDispatch","HarborInspectionHall"]],
+	]:
+		var pack := load("res://assets/tracks/port-aurora-harbor-%s.glb"%spec[0]) as PackedScene
+		if not pack:
+			check(false,"Pack contains Port Aurora asset bank: "+spec[0])
+			continue
+		var graph := pack.instantiate()
+		for piece: String in spec[1]:
+			var node := graph.find_child(piece,true,false) as MeshInstance3D
+			check(node!=null and node.mesh.get_surface_count()==1,"Port Aurora ships opaque batched scenery mesh: "+piece)
+		graph.free()
 	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation", "terrain-cover"]:
 		var texture := load("res://assets/tracks/apex-park-%s.png" % map) as Texture2D
 		check(texture != null, "Pack loads the APEX Park map "+map)

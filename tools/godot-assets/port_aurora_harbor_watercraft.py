@@ -1,6 +1,6 @@
 """Port Aurora's harbor service fleet, drawn at actual metres.
 Run Blender --background --python tools/godot-assets/port_aurora_harbor_watercraft.py.
-Editable parts in the source; three single-surface opaque GLB modules.
+Editable parts in the source; single-surface opaque GLB modules.
 Axis reference: waterline at Y=0, bow/facade forward along local -Z.
 """
 from pathlib import Path
@@ -190,6 +190,82 @@ def buoy():
     radial("Daylight warm signal cell",0,0,[(2.74,.23),(3.01,.23)],"E3B66F",10)
     radial("Lantern hood",0,0,[(3.01,.31),(3.17,.23)],BURGUNDY,10)
 
+def freighter(far=False):
+    module("AuroraContainerFreighterLOD" if far else "AuroraContainerFreighter")
+    # Forward is +Z here to match the berth along the existing coastline.
+    plan=[(0,-65),(7.7,-62),(10.9,-51),(11.3,-32),(11.3,36),
+          (10.4,49),(7.6,58),(3.3,65),(0,69),(-3.3,65),(-7.6,58),
+          (-10.4,49),(-11.3,36),(-11.3,-32),(-10.9,-51),(-7.7,-62)]
+    def ring(xscale,zscale,y,rise):
+        return [(x*xscale,y+rise*max(0,(z-41)/28)**1.5,z*zscale) for x,z in plan]
+    keel=ring(.69,.94,-4.05,.46)
+    water=ring(.91,.97,-.85,.30)
+    upper=ring(1.,1.,.04,.42)
+    deck=ring(.99,.996,4.76,1.10)
+    hull_band("Corrosion-red hull with raked bow",keel,water,"944d44")
+    hull_band("Cream load line and bumper band",water,upper,"a38c67")
+    hull_band("Blue-green container hull plating",upper,deck,"2c5660")
+    # A shallow raised forecastle hides the panel line from the racing approach.
+    box("Forecastle forward deck",(0,5.25,44),(15.77,.27,12.9),DECK,.2)
+    box("Anchor locker",(0,5.88,51),(3.02,1.26,3.8),TEAL,.2)
+    for x in (-5.6,5.6):
+        beam("Forward weather rail",(x,5.73,44),(x*.52,6.27,57),.14,.18,CREAM)
+    for side in (-1,1):
+        for i in range(0 if far else 13):
+            z=-51+i*7.82
+            x=side*(11.12-.07*max(0,abs(z)-35))
+            box("Dark scupper recess",(x,3.97,z),(.11,.35,.87),INK,.03)
+        for z in (-33,-2,31):
+            x=side*10.48
+            box("Painted mooring bollard",(x,5.26,z),(.53,.80,.62),INK,.09)
+    uppercolors=("996252","6c9694","b28d55","687c72","ada995")
+    for bay in range(7):
+        z=-33.0+bay*10.92
+        for column in range(3):
+            x=(column-1)*6.32
+            levels=((2,3,2),(3,3,2),(3,2,2),(2,3,2),(3,2,1),(2,2,1),(1,2,0))[bay][column]
+            for level in range(levels):
+                h=5.96+level*2.39
+                paint=uppercolors[(bay*2+column+level*2)%len(uppercolors)]
+                box("Color-coded cargo container",(x,h,z),(5.97,2.29,10.48),paint,0.0 if far else .061)
+                if not far: box("Weathered lower container rail",(x,h-1.10,z),(6.06,.105,10.58),"535c56")
+                if column!=1 and not far:
+                    side=-1 if column==0 else 1
+                    for rib in (-3.81,-2.52,-1.23,.06,1.35,2.64,3.93):
+                        box("Broad side corrugation",(x+side*2.99,h,z+rib),(.088,1.95,.13),paint)
+    for row in range(4):
+        y=6.13+row*2.54
+        w=17.64-row*1.71
+        z=-48.0-row*.40
+        box("Stepped aft accommodation",(0,y,z),(w,2.56,12.52),CREAM,.15)
+        box("Projecting promenade rail molding",(0,y+1.175,z),(w+.71,.24,13.07),ALLOY,.058)
+        for side in (-1,1):
+            box("Ribbon bridge glazing",(side*(w*.5+.026),y+.39,z),(.11,.87,10.31),GLASS)
+            for k in range(0 if far else 5):
+                box("Wide cabin glass mullion",(side*(w*.5+.098),y+.39,z-4.1+k*2.05),(.12,1.,.14),CREAM)
+    box("Raked wheelhouse",(0,16.53,-49.1),(13.7,2.50,9.96),CREAM,.25)
+    box("Forward wraparound wheelhouse glaze",(0,16.95,-44.09),(12.47,1.33,.16),GLASS,.09)
+    for k in range(0 if far else 8):
+        box("Wheelhouse forward mullion",(-5.96+k*1.702,16.95,-43.96),(.126,1.39,.14),ALLOY)
+    box("Wide positive bridge-wing roof",(0,17.92,-48.98),(16.21,.38,11.31),TEAL,.078)
+    radial("Merchant line tapered stack",0,-58.4,[(7.30,2.45),(19.9,2.05),(20.5,1.81)],
+           "a56a45",10,.16)
+    radial("Soot rim",0,-58.4,[(19.77,2.07),(20.56,1.82)],INK,10,.16)
+    beam("Radar mast",(0,18.05,-48.3),(0,24.28,-48.3),.28,.29,CREAM)
+    beam("Radome support",(-2.51,22.17,-48.3),(2.51,22.17,-48.3),.18,.19,CREAM)
+    box("Nav radar bar",(0,24.20,-48.22),(3.17,.23,.39),CREAM,.055)
+    for side in (-1,1):
+        box("Closed orange lifeboat",(side*8.15,10.18,-51.8),(2.37,1.79,7.15),ORANGE,.38)
+        box("Lifeboat pale canopy",(side*8.15,11.03,-51.8),(2.07,.45,6.57),CREAM,.18)
+        for z in () if far else (-49.4,-54.1):
+            beam("Boat deck side davit",(side*6.4,11.49,z),(side*8.71,12.74,z),.19,.22,ALLOY)
+        for z in () if far else (-24.35,27.17):
+            label("AURORA LINE",0,2.41,0,1.85,13.9,CREAM)
+            title=bpy.context.object
+            title.location=kit.xyz((side*11.31,2.41,z))
+            title.rotation_euler.rotate_axis("Y",side*math.pi/2)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     kit.paint=bpy.data.materials.new("Port Aurora | painted harbor fleet")
@@ -205,6 +281,8 @@ def main():
     tug()
     pontoon()
     buoy()
+    freighter()
+    freighter(far=True)
     scene=bpy.context.scene
     scene.unit_settings.system="METRIC"
     scene.unit_settings.length_unit="METERS"
@@ -234,7 +312,7 @@ def main():
         hi=tuple(round(max(p[d] for p in points),3) for d in range(3))
         tri=len(ob.data.loop_triangles)
         print(f"{group.name}: {tri} triangles; bounds {lo} to {hi}",flush=True)
-        assert tri<7000 and lo[1]<0.
+        assert tri < (12500 if group.name=="AuroraContainerFreighter" else 7000) and lo[1] < 0.
     bpy.ops.export_scene.gltf(filepath=str(EXPORT),export_format="GLB",
                               export_yup=True,export_vertex_color="ACTIVE",
                               export_animations=False)

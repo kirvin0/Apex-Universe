@@ -54,7 +54,17 @@ func run() -> void:
 			check(clear, "The control tower must remain fully outside every usable track apron")
 		check(venue.find_children("*", "CollisionObject3D", true, false).is_empty(), "Port scenery must remain non-colliding")
 		var vertex_total := 0
-		for title in ["WorkingBerth","ShipToShoreCrane","ContainerFreighter"]:
+		var detailed := quality in ["high","cinematic"]
+		var hull := venue.get_node_or_null("AuroraContainerFreighter") as MeshInstance3D
+		var near_hull := venue.get_node_or_null("AuroraContainerFreighterNear") as MeshInstance3D
+		check(hull!=null and (near_hull!=null)==detailed
+			and hull.visibility_range_begin==(185.0 if detailed else 0.0),
+			"The berth loads a scalable Blender silhouette on every preset")
+		if near_hull and hull:
+			check(near_hull.visibility_range_end==hull.visibility_range_begin
+				and near_hull.get_aabb().size.distance_to(hull.get_aabb().size)<.4,
+				"Only one freighter mesh renders at once without a silhouette gap")
+		for title in ["WorkingBerth","ShipToShoreCrane","AuroraContainerFreighterNear" if detailed else "AuroraContainerFreighter"]:
 			var scenery := venue.get_node_or_null(title) as MeshInstance3D
 			check(scenery != null and scenery.mesh.get_surface_count() == 1 and scenery.visibility_range_end > 0.0
 				and scenery.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
@@ -70,10 +80,10 @@ func run() -> void:
 					break
 			check(clear, "%s stays beyond the edge of the usable track apron" % title)
 		if quality == "low": low_vertices = vertex_total
-		check(0 < vertex_total and vertex_total < 17500 and ((vertex_total > low_vertices) == (quality in ["high","cinematic"])),
+		check(0 < vertex_total and vertex_total < (34000 if detailed else 12500) and ((vertex_total > low_vertices) == (quality in ["high","cinematic"])),
 			"High detail adds geometry; every preset retains a bounded silhouette batch (%s: %d verts)" % [quality,vertex_total])
 		check(info.get("worksites") == 3 and info.get("containers", 0) > 90, "Port uses three distinct worksites and populated cargo blocks")
-		for title in ["Cargo Transit Hall", "Cold Stores", "Rail Transfer Shed", "Fuel Dispatch", "Customs Inspection"]:
+		for title in ["HarborCargoTransit_320","HarborColdStore_620","HarborRailTransfer_1270","HarborFuelDispatch_1910","HarborInspectionHall_2420","HarborRailTransfer_939"]:
 			var building := venue.get_node_or_null(title) as MeshInstance3D
 			check(building != null and building.mesh.get_surface_count() == 1, title + " keeps its own roofline at each preset")
 		for title in ["BreakwaterBeacon", "FuelPipeRack", "CustomsRailSiding"]:
