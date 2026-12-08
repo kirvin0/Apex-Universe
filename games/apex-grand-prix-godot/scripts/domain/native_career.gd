@@ -6,28 +6,29 @@ const Programs = preload("native_programs.gd")
 const DIFFICULTY = {"easy":0.75,"normal":1.0,"hard":1.25,"insane":1.55}
 const PLACE_CREDITS = [360,270,215,170,140,115,95,75]
 const PLACE_XP = [105,75,55,40,30,22,16,12]
-# Windows career showroom unlocks. Keep the starter car and the first buy
-# reachable; championship prize cars do not go through the showroom.
+# Native showroom unlocks; ownership and previously earned progress are unchanged.
 const SHOWROOM_PILOT_LEVELS := {
 	"veloce":4,"nord":6,"kerbside":7,"tempest":8,"cinder":10,
-	"pinnacle":12,"volt":13,"stratos":15,"apex-gt":18,
+	"pinnacle":12,"volt":14,"stratos":17,"apex-gt":20,
 }
 # Tune only future native payouts. The shared XP curve, mastery, prices,
 # and earned balances remain unchanged.
 const RACE_CREDITS_SCALE := 0.82
 const PILOT_RACE_XP_SCALE := 0.76
-const DAILY_CREDITS_SCALE := 0.60
-const DAILY_XP_SCALE := 0.50
+const DAILY_CREDITS_SCALE := 0.46
+const DAILY_XP_SCALE := 0.38
 const REPEAT_EVENT_CREDITS_SCALE := 0.62
-const REPEAT_CHAMPIONSHIP_XP_SCALE := 0.65
+const REPEAT_EVENT_XP_SCALE := 0.65
+const PAYOUT_DIFFICULTY := {"easy":0.75,"normal":1.0,"hard":1.16,"insane":1.32}
+const CUSTOM_HISTORY_SIZE := 5
 ## Rank belongs to circuit championship results, not the drag and drift cups.
 ## Bronze onward asks the pilot to perform at three distinct venues.
 const SEASON_RULES := {
-	"rookie":{"points":24,"podiums":2,"venues":2,"finalWins":1,"credits":800,"xp":110,"podiumCredits":140},
-	"bronze":{"points":40,"podiums":2,"venues":3,"finalWins":1,"credits":1400,"xp":170,"podiumCredits":220},
-	"silver":{"points":45,"podiums":2,"venues":3,"finalWins":1,"credits":2300,"xp":220,"podiumCredits":320},
-	"gold":{"points":50,"podiums":3,"venues":3,"finalWins":1,"credits":3600,"xp":320,"podiumCredits":460},
-	"apex-elite":{"points":58,"podiums":3,"venues":3,"finalWins":2,"credits":6200,"xp":550,"podiumCredits":650},
+	"rookie":{"points":24,"podiums":2,"venues":2,"finalWins":1,"credits":680,"xp":95,"podiumCredits":115},
+	"bronze":{"points":40,"podiums":2,"venues":3,"finalWins":1,"credits":1100,"xp":145,"podiumCredits":165},
+	"silver":{"points":45,"podiums":2,"venues":3,"finalWins":1,"credits":1650,"xp":185,"podiumCredits":230},
+	"gold":{"points":50,"podiums":3,"venues":3,"finalWins":1,"credits":2500,"xp":250,"podiumCredits":315},
+	"apex-elite":{"points":58,"podiums":3,"venues":3,"finalWins":2,"credits":4200,"xp":400,"podiumCredits":450},
 }
 ## Native rounds inherit eligibility and technical rules from a shipped circuit
 ## round. Keep browser catalog and migration baselines unchanged.
@@ -65,7 +66,7 @@ func event(id: String) -> Dictionary:
 
 static func career_events(content: Dictionary) -> Array:
 	var original: Array = content.career.CAREER_EVENTS
-	var output := original.duplicate()
+	var output := original.duplicate(true)
 	for round in NATIVE_ROUNDS:
 		for template in original:
 			if template.id != round.base: continue
@@ -77,6 +78,12 @@ static func career_events(content: Dictionary) -> Array:
 			item.badge = "%s · ЧЕМПИОНАТ" % str(item.leagueId).to_upper()
 			output.append(item)
 			break
+	for item: Dictionary in output:
+		if not item.has("firstWinBonus"): continue
+		var sprint: bool = item.mode == "drag"
+		item.firstWinBonus = {
+			"credits":Tuning.js_round(item.firstWinBonus.credits*(0.50 if sprint else 0.76)),
+			"xp":Tuning.js_round(item.firstWinBonus.xp*(0.25 if sprint else 0.76))}
 	return output
 
 func league_events(id: String = "") -> Array:
@@ -258,7 +265,7 @@ func venue_progress(id: String) -> Dictionary:
 	output.steps = []
 	for medal in catalog.programs.VENUE_MEDALS:
 		if medal.id not in output.state.claimed:
-			output.next = medal
+			output.next = Programs.medal_reward(medal)
 			output.steps = Programs.steps(output.state, medal.goals)
 			break
 	return output
@@ -287,8 +294,12 @@ func daily_contracts() -> Array:
 				var item = contract.duplicate(true)
 				item.credits = Tuning.js_round(item.credits * DAILY_CREDITS_SCALE)
 				item.xp = Tuning.js_round(item.xp * DAILY_XP_SCALE)
-				if id == "podium": item.text = "Финишировать в тройке и опередить хотя бы одного соперника"
-				if id == "win": item.text = "Выиграть гонку хотя бы с одним соперником"
+				match id:
+					"finish": item.text = "Финишировать в кольцевом заезде"
+					"podium": item.text = "В кольцевом заезде финишировать в тройке, опередив соперника"
+					"win": item.text = "Выиграть кольцевую гонку с соперниками"
+					"clean": item.text = "Чисто финишировать в кольцевом заезде"
+					"speed": item.text = "Разогнаться до 180 км/ч в кольцевом заезде"
 				item.complete = id in profile.daily.claimed
 				output.append(item)
 	return output
@@ -369,21 +380,15 @@ func promotion_progress(id: String = "") -> Dictionary:
 static func _objective(key: String, label: String, current: int, target: int, preserved: bool) -> Dictionary:
 	return {"key":key,"label":label,"current":current,"target":target,"complete":preserved or current >= target}
 
-const CHAMPION_CAR := "apex-gt"
-
 func champion_trophy() -> Dictionary:
 	return {
-		"carId":CHAMPION_CAR,
 		"unlocked":profile.leagueProgress.unlockedLeague == "apex-elite" and promotion_progress("apex-elite").seasonComplete,
 		"claimed":profile.get("native",{}).get("championTrophy",false) == true,
-		"owned":CHAMPION_CAR in profile.ownedCars,
 	}
 
 func claim_champion_trophy() -> bool:
 	var trophy := champion_trophy()
 	if not trophy.unlocked or trophy.claimed: return false
-	if not trophy.owned: profile.ownedCars.append(CHAMPION_CAR)
-	if profile.programs.targetCarId == CHAMPION_CAR: profile.programs.targetCarId = ""
 	if not profile.has("native"): profile.native = {}
 	profile.native.championTrophy = true
 	return true
@@ -540,6 +545,7 @@ func normalize_result(raw: Dictionary) -> Dictionary:
 	return result
 
 func _season_entry_reason(item: Dictionary, result: Dictionary, raw: Dictionary) -> String:
+	if result.falseStart and result.mode == "drag": return "false-start"
 	var field := int(item.opponents) + 1
 	if result.participants != field or result.opponents != int(item.opponents) or int(raw.position) != result.position:
 		return "wrong-field"
@@ -552,38 +558,110 @@ func _season_entry_reason(item: Dictionary, result: Dictionary, raw: Dictionary)
 	return ""
 
 func event_reward_preview(item: Dictionary, difficulty: String) -> Dictionary:
-	# Quote a clean win with the event's fixed format, without touching the save.
+	# Quote only the core finish purse and separate conditional first win.
 	var result := {"position":1,"participants":int(item.opponents)+1,"opponents":item.opponents,
 		"laps":item.laps,"trackId":item.trackId,"mode":item.mode,"difficulty":event_difficulty(item,difficulty)}
-	var purse := _race_purse(item,result,true,true,true)
+	var row := _range_preview(item,result,true)
 	var wins := int(profile.eventStats.get(item.id,{}).get("wins",0))
 	var first_win: Dictionary = item.get("firstWinBonus",{}) if wins == 0 and result.opponents > 0 else {}
 	var earned_rating := int(profile.leagueProgress.bestEventRatingPoints.get(item.id,0))
 	var rating := maxi(0,int(league_points(item,1,result.participants,true).ratingPoints)-earned_rating) if championship_event(item) else 0
-	return {"credits":purse.credits,"xp":purse.xp,"rating":rating,"firstWin":first_win,"championship":championship_event(item)}
+	row.merge({"credits":row.creditsMax,"xp":row.xpMax,"rating":rating,"firstWin":first_win,"championship":championship_event(item)})
+	return row
+
+func free_reward_preview(options: Dictionary) -> Dictionary:
+	if options.get("sessionKind","") in ["practice","qualifying"]:
+		return {"creditsMin":0,"creditsMax":0,"xpMin":0,"xpMax":0,"practice":true,"repeat":false,"solo":true}
+	var result := {"position":1,"opponents":clampi(int(options.get("opponents",0)),0,8),
+		"laps":clampi(int(options.get("laps",1)),1,8),"trackId":options.get("trackId","apex-park"),
+		"mode":options.get("mode","circuit"),"difficulty":options.get("difficulty","normal")}
+	result.participants = int(result.opponents)+1
+	return _range_preview({},result,false)
+
+func _range_preview(item: Dictionary,result: Dictionary,event_valid: bool) -> Dictionary:
+	var best := _race_purse(item,result,event_valid,true,true)
+	var last := result.duplicate(true)
+	last.position = result.participants
+	# Missing a drifting objective is still a finish, but not a cup result.
+	var worst := _race_purse(item,last,event_valid,false,not item.has("driftTargetSeconds"))
+	return {"creditsMin":worst.credits,"creditsMax":best.credits,"xpMin":worst.xp,"xpMax":best.xp,
+		"solo":int(result.opponents) == 0,"practice":false,"repeat":best.repeatCustom}
+
+func recommended_custom_track() -> String:
+	var recent: Array = profile.get("native",{}).get("recentCustomTracks",[])
+	var best := "apex-park"
+	for id: String in ["sierra-alta","port-aurora"]:
+		if recent.count(id) < recent.count(best): best = id
+	return best
+
+func _repeated_custom(track_id: String) -> bool:
+	var recent: Array = profile.get("native",{}).get("recentCustomTracks",[])
+	return recent.count(track_id) >= 2
+
+func _remember_custom(track_id: String) -> void:
+	if not profile.has("native"): profile.native = {}
+	var recent: Array = profile.native.get("recentCustomTracks",[])
+	recent.append(track_id)
+	profile.native.recentCustomTracks = recent.slice(maxi(0,recent.size()-CUSTOM_HISTORY_SIZE))
 
 func _race_purse(item: Dictionary,result: Dictionary,valid_event: bool,clean: bool,goal_met: bool) -> Dictionary:
 	var event_id: String = item.get("id","")
-	var payout_options = result.duplicate(true)
+	var payout_options := result.duplicate(true)
 	payout_options.clean = clean
-	if not event_id.is_empty():
-		payout_options.rewardScale = item.get("rewardScale",1.0) if valid_event else 1.0
-	var payout = calculate_reward(payout_options)
-	# Stage purse stays useful for practice/recovery. The additional competitive
-	# purse is for a new best, never for repeating the same finished position.
+	var competitive := int(result.opponents) > 0 and int(result.participants) > 1
+	var drag: bool = result.get("mode") == "drag"
+	var counts := valid_event and goal_met
+	var reward_scale := float(item.get("rewardScale",1.0)) if counts else 1.0
+	# Stronger formats and difficulties still pay more, but no longer multiply
+	# an already long late-league race into a second season prize.
+	payout_options.rewardScale = lerpf(1.0,reward_scale,0.42)
+	var payout := calculate_reward(payout_options)
+	var difficulty := str(result.get("difficulty","normal"))
+	var challenge_target := float(PAYOUT_DIFFICULTY.get(difficulty,1.0))
+	if challenge_target > 1.0:
+		var finish_rank := float(int(result.position)-1) / maxi(1,int(result.participants)-1)
+		challenge_target = lerpf(1.0,challenge_target,1.0-0.75*finish_rank)
+	var challenge := challenge_target / float(DIFFICULTY.get(difficulty,1.0))
+	var cash_scale := RACE_CREDITS_SCALE * challenge
+	var xp_scale := PILOT_RACE_XP_SCALE * challenge
+	var repeat_custom := false
+	if event_id.is_empty() and competitive:
+		repeat_custom = _repeated_custom(str(result.trackId))
+		# Circuit custom races supply a parallel route to the garage. Short
+		# drag duels and repeating the same circuit are not optimal farms.
+		if drag:
+			cash_scale *= 0.80 if not repeat_custom else 0.50
+			xp_scale *= 0.84 if not repeat_custom else 0.52
+		else:
+			cash_scale *= 1.06 if not repeat_custom else 0.76
+			xp_scale *= 1.10 if not repeat_custom else 0.78
+			if not repeat_custom and int(result.laps) >= 4 and int(result.opponents) >= 5 and int(result.position) < int(result.participants):
+				xp_scale *= 1.12
+	elif not competitive:
+		cash_scale *= 0.58
+		xp_scale *= 0.52
+	if counts and championship_event(item):
+		xp_scale *= 0.90
+	if valid_event and not goal_met:
+		cash_scale *= 0.55
+		xp_scale *= 0.52
+	if result.get("falseStart",false):
+		cash_scale *= 0.28
+		xp_scale *= 0.20
 	var old_best := int(profile.leagueProgress.bestPositionByEvent.get(event_id,0))
 	var old_rating := int(profile.leagueProgress.bestEventRatingPoints.get(event_id,0))
-	var race_credits := maxi(1,Tuning.js_round(payout.credits * RACE_CREDITS_SCALE))
-	var pilot_xp := maxi(1,Tuning.js_round(payout.xp * PILOT_RACE_XP_SCALE))
-	var repeat_championship_xp := false
-	if valid_event and old_best > 0:
+	var race_credits := maxi(1,Tuning.js_round(payout.credits*cash_scale))
+	var pilot_xp := maxi(1,Tuning.js_round(payout.xp*xp_scale))
+	var repeat_event := false
+	if counts and old_best > 0:
 		var quote := league_points(item,result.position,result.participants,clean)
-		if not goal_met or (result.position >= old_best and int(quote.ratingPoints) <= old_rating):
-			race_credits = maxi(1,Tuning.js_round(race_credits * REPEAT_EVENT_CREDITS_SCALE))
-			if championship_event(item):
-				pilot_xp = maxi(1,Tuning.js_round(pilot_xp * REPEAT_CHAMPIONSHIP_XP_SCALE))
-				repeat_championship_xp = true
-	return {"credits":race_credits,"xp":pilot_xp,"repeatPilotXp":repeat_championship_xp,"masteryXp":payout.xp}
+		if result.position >= old_best and int(quote.ratingPoints) <= old_rating:
+			race_credits = maxi(1,Tuning.js_round(race_credits*REPEAT_EVENT_CREDITS_SCALE))
+			pilot_xp = maxi(1,Tuning.js_round(pilot_xp*REPEAT_EVENT_XP_SCALE))
+			repeat_event = true
+	var mastery_scale := 0.0 if result.get("falseStart",false) else (0.54 if not competitive else (0.70 if repeat_custom or repeat_event else 1.0))
+	return {"credits":race_credits,"xp":pilot_xp,"repeatPilotXp":repeat_event,
+		"repeatCustom":repeat_custom,"masteryXp":maxi(0,Tuning.js_round(payout.xp*mastery_scale))}
 
 func record_race(raw: Dictionary) -> Dictionary:
 	if raw.get("sessionKind", "") in ["practice","qualifying"]: return {}
@@ -595,16 +673,18 @@ func record_race(raw: Dictionary) -> Dictionary:
 	var id = result.carId
 	var drag = result.mode == "drag"
 	var clean = result.hasCleanTelemetry and result.resets == 0 and result.collisions == 0 and not result.falseStart and result.offTrackSeconds <= 12
-	var competitive = result.participants > 1 and result.opponents > 0
+	var competitive = result.participants > 1 and result.opponents > 0 and not result.falseStart
 	var item := event(str(result.get("eventId", "")))
 	var event_id: String = item.get("id", "")
 	var entry_reason := _season_entry_reason(item,result,raw) if not item.is_empty() else ""
 	var valid_event: bool = not item.is_empty() and entry_reason.is_empty()
 	var goal_met = not item.has("driftTargetSeconds") or result.driftSeconds >= item.driftTargetSeconds
 	var purse := _race_purse(item,result,valid_event,clean,goal_met)
+	if event_id.is_empty() and str(result.get("eventId","")).is_empty() and competitive:
+		_remember_custom(str(result.trackId))
 	var race_credits: int = purse.credits
 	var pilot_xp: int = purse.xp
-	var repeat_championship_xp: bool = purse.repeatPilotXp
+	var repeat_event_xp: bool = purse.repeatPilotXp
 	var previous_level = level(profile.xp)
 	if not profile.mastery.has(id): profile.mastery[id] = {"xp":0,"races":0,"wins":0,"bestLapMs":0,"claimedMilestones":[]}
 	var mastery = profile.mastery[id]
@@ -617,14 +697,15 @@ func record_race(raw: Dictionary) -> Dictionary:
 	var personal_best = new_drag if drag else record_time > 0 and (previous_best == 0 or record_time < previous_best)
 	var baseline = venue_record.get("rewardedDragMs",previous_drag) if drag else venue_record.get("rewardedLapMs",previous_best)
 	if baseline == 0: baseline = previous_best
-	var record_bonus = personal_best and (baseline == 0 or baseline-record_time >= maxf(50,baseline*0.005))
-	var bonus_credits = 100 if record_bonus else 0
-	var bonus_xp = 35 if record_bonus else 0
+	var record_bonus = clean and personal_best and (baseline == 0 or baseline-record_time >= maxf(50,baseline*0.005))
+	var record_credits := (35 if drag else 75) if record_bonus else 0
+	var bonus_credits = record_credits
+	var bonus_xp = (8 if drag else 25) if record_bonus else 0
 	profile.races += 1
 	if competitive and result.position == 1:
 		profile.wins += 1
 		mastery.wins += 1
-	if competitive and result.position <= 3: profile.podiums += 1
+	if competitive and result.position <= 3 and result.position < result.participants: profile.podiums += 1
 	profile.distanceKm += result.distanceKm
 	mastery.races += 1
 	mastery.xp += purse.masteryXp
@@ -635,12 +716,15 @@ func record_race(raw: Dictionary) -> Dictionary:
 	for milestone in catalog.career.CAR_MASTERY_REWARDS:
 		if milestone.level <= previous_mastery or milestone.level > current_mastery or milestone.level in mastery.claimedMilestones: continue
 		mastery.claimedMilestones.append(milestone.level)
-		mastery_rewards.append(milestone)
-		bonus_credits += milestone.credits
-		bonus_xp += milestone.xp
+		var earned: Dictionary = milestone.duplicate(true)
+		earned.credits = Tuning.js_round(milestone.credits*0.76)
+		earned.xp = Tuning.js_round(milestone.xp*0.68)
+		mastery_rewards.append(earned)
+		bonus_credits += earned.credits
+		bonus_xp += earned.xp
 	var claimed: Array = []
 	for contract in daily_contracts():
-		if contract.complete or not _contract_met(contract.id,result,competitive,clean,personal_best,new_drag): continue
+		if result.falseStart or contract.complete or not _contract_met(contract.id,result,competitive,clean,personal_best,new_drag): continue
 		profile.daily.claimed.append(contract.id)
 		claimed.append(contract)
 		bonus_credits += contract.credits
@@ -664,14 +748,16 @@ func record_race(raw: Dictionary) -> Dictionary:
 	var season: Dictionary = league_award.get("seasonPrize",{})
 	bonus_credits += class_bonus+int(season.get("credits",0))
 	bonus_xp += int(season.get("xp",0))
-	var program_reward = Programs.record(profile,result,{"competitive":competitive,"clean":clean,"goalMet":goal_met,"recordBonus":record_bonus,"recordBaseline":baseline},catalog)
+	var program_reward = Programs.record(profile,result,{"competitive":competitive,"clean":clean,"goalMet":goal_met,"recordBonus":record_bonus,"recordBaseline":baseline,"custom":str(result.get("eventId","")).is_empty()},catalog)
 	bonus_credits += program_reward.credits
 	bonus_xp += program_reward.xp
 	profile.credits += race_credits + bonus_credits
 	profile.xp += pilot_xp + bonus_xp
-	var reward := {"credits":race_credits+bonus_credits,"raceCredits":race_credits,"bonusCredits":bonus_credits,"xp":pilot_xp+bonus_xp,"raceXp":pilot_xp,"bonusXp":bonus_xp,"recordBonusCredits":100 if record_bonus else 0,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
-	if repeat_championship_xp:
+	var reward := {"credits":race_credits+bonus_credits,"raceCredits":race_credits,"bonusCredits":bonus_credits,"xp":pilot_xp+bonus_xp,"raceXp":pilot_xp,"bonusXp":bonus_xp,"recordBonusCredits":record_credits,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
+	if repeat_event_xp:
 		reward.repeatPilotXp = true
+	if purse.repeatCustom:
+		reward.repeatCustom = true
 	return reward
 
 func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met: bool) -> Dictionary:
@@ -710,6 +796,7 @@ func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met:
 	return {"eventId":item.id,"leagueId":item.leagueId,"points":award.points if counts else 0,"ratingPoints":award.ratingPoints if counts else 0,"eligible":true,"reason":reason,"pointsAdded":maxi(0,award.points-old_points) if better and counts else 0,"ratingAdded":maxi(0,award.ratingPoints-previous_rating) if better and counts else 0,"previousBestPosition":previous_position,"previousBestRating":previous_rating,"bestPosition":p.bestPositionByEvent.get(item.id,0),"unlockedLeague":p.unlockedLeague,"promotion":promotion,"goalMet":true,"countsForPromotion":counts,"podiumCredits":podium_credits,"seasonPrize":season_prize}
 
 static func _contract_met(id: String, result: Dictionary, competitive: bool, clean: bool, personal_best: bool, new_drag: bool) -> bool:
+	if result.mode == "drag" and id not in ["drag-finish","drag-record"]: return false
 	match id:
 		"finish": return true
 		"podium": return competitive and result.position <= 3 and result.position < result.participants

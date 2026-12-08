@@ -55,8 +55,8 @@ static func build(app) -> void:
 
 	_panel(body,Rect2(1115,251,747,712))
 	app._menu_text(body,"Награда за заезд",Rect2(1148,273,680,59),37,UI.WHITE,680)
-	app._menu_text(body,"Базовая выплата за чистую победу",Rect2(1149,342,675,38),22,UI.MUTED,570)
-	var base: Label = app._menu_text(body,"+%s   ·   +%d XP" % [UI.money(quote.credits),quote.xp],Rect2(1148,383,676,58),36,UI.GOLD,650)
+	app._menu_text(body,"За финиш · без отдельных бонусов",Rect2(1149,342,675,38),22,UI.MUTED,570)
+	var base: Label = app._menu_text(body,app._finish_payout_estimate(quote),Rect2(1148,383,676,58),36,UI.GOLD,650)
 	base.name = "BriefingPayout"
 	var rating_text := "Этап не влияет на рейтинг лиги"
 	if quote.championship:
@@ -66,9 +66,9 @@ static func build(app) -> void:
 	if not quote.firstWin.is_empty():
 		var bonus: Label = app._menu_text(body,"Первая победа: ещё +%s и +%d XP" % [UI.money(quote.firstWin.credits),quote.firstWin.xp],Rect2(1149,507,675,42),21,UI.WHITE,550)
 		bonus.name = "BriefingFirstWin"
-	var detail := "Выплата зависит от места и чистоты гонки. Дополнительные бонусы начисляются отдельно."
+	var detail := "Выплата зависит от места и чистоты гонки. Верхняя граница — за чистую победу."
 	if event.has("driftTargetSeconds"):
-		detail = "Для зачёта этапа: не менее %d с в заносе. Выплата зависит от результата." % int(event.driftTargetSeconds)
+		detail = "Для зачёта этапа: не менее %d с в заносе. Верхняя граница — за чистую победу с выполненной целью." % int(event.driftTargetSeconds)
 	_wrap(app,detail,Rect2(1149,568,675,87),20,UI.MUTED)
 	UI.rule(body,Rect2(1149,688,675,1),EDGE)
 

@@ -530,7 +530,7 @@ func _build_pilot_level() -> void:
 	bar.value = UI.pilot_level_fraction(progress)
 	UI.place(bar,top,Rect2(1214,40,180,4))
 
-func _open_free_race() -> void:
+func _open_free_race(for_funding: bool = false) -> void:
 	funding_route = {}
 	race_options_open = false
 	active_event = {}
@@ -538,6 +538,12 @@ func _open_free_race() -> void:
 	opponents = int(settings.get("opponents",7))
 	difficulty = str(settings.get("difficulty","normal"))
 	track_id = str(settings.get("track_id","apex-park"))
+	if for_funding:
+		# A starting suggestion only: the player can still configure everything.
+		laps = 5
+		opponents = 5
+		difficulty = "normal"
+		track_id = career.recommended_custom_track()
 	show_screen("races")
 
 func _home() -> void:
@@ -771,7 +777,14 @@ func _garage() -> void:
 			hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			action.tooltip_text = recommendation
 			UI.place(action,body,Rect2(1424,864,408,56))
-			_garage_stage_return(gate_event,Rect2(1424,930,408,40))
+			if funding.is_empty():
+				_garage_stage_return(gate_event,Rect2(1424,930,408,40))
+			else:
+				var custom := _menu_button("Свободный заезд",_begin_funding.bind(gate_event.id,spec.id,""))
+				custom.name = "GarageCustomFunding"
+				custom.tooltip_text = "Свой заезд: выбери трассу, круги и соперников"
+				UI.place(custom,body,Rect2(1424,930,202,40))
+				_garage_stage_return(gate_event,Rect2(1630,930,202,40))
 			action.grab_focus()
 		else:
 			var buy := _menu_button("Купить за "+UI.money(price),_choose_viewed,true)
@@ -788,7 +801,7 @@ func _garage() -> void:
 
 func _begin_funding(target_event: String,target_car: String,race_event: String) -> void:
 	if race_event.is_empty():
-		_open_free_race()
+		_open_free_race(true)
 	else:
 		_garage_focus_stage(race_event)
 	funding_route = {"event":target_event,"car":target_car,"race":race_event}
@@ -1039,6 +1052,11 @@ func _races() -> void:
 		_build_race_options(is_drag,electric)
 	else:
 		_build_race_summary(is_drag,electric)
+	var payout := _menu_text(body,"",Rect2(1373,808,452,28),18,UI.GOLD,620)
+	payout.name = "FreeRacePayout"
+	payout.mouse_filter = Control.MOUSE_FILTER_PASS
+	payout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_refresh_free_race_payout()
 	var start := _menu_button("На старт  →",_start_race,true)
 	start.name = "FreeRaceStart"
 	UI.slanted(start,true)
@@ -1048,8 +1066,36 @@ func _races() -> void:
 	UI.place(tune,body,Rect2(1373,916,222,49))
 	var practice := _menu_button("Практика",_start_engineering_practice)
 	practice.name = "FreeRacePractice"
+	practice.tooltip_text = "Тренировка без кредитов и опыта"
 	UI.place(practice,body,Rect2(1603,916,222,49))
 	_menu_footer("Esc  ·  Главная")
+
+func _refresh_free_race_payout() -> void:
+	if screen != "races" or not is_instance_valid(body): return
+	var payout := body.get_node_or_null("FreeRacePayout") as Label
+	if payout == null: return
+	var venue := track()
+	var drag := str(venue.mode) == "drag"
+	var quote: Dictionary = career.free_reward_preview({
+		"mode":"drag" if drag else "circuit","trackId":venue.id,
+		"laps":1 if drag else laps,"opponents":mini(opponents,1) if drag else opponents,
+		"difficulty":difficulty,
+	})
+	payout.text = "За финиш  "+_finish_payout_estimate(quote)
+	payout.tooltip_text = "Оценка выплаты за финиш. Зависит от места и чистоты заезда. Отдельные бонусы не включены."
+	if quote.solo:
+		payout.tooltip_text += "\nОдиночный заезд: выплата ниже, чем в гонке с соперниками."
+	if quote.repeat:
+		payout.tooltip_text += "\nНедавно гонял на этой трассе: за повторы выплата ниже."
+
+func _finish_payout_estimate(quote: Dictionary) -> String:
+	var credits := UI.money(quote.creditsMax)
+	if quote.creditsMin != quote.creditsMax:
+		credits = UI.money(quote.creditsMin).trim_suffix(" CR")+"–"+credits
+	var xp := str(quote.xpMax)
+	if quote.xpMin != quote.xpMax:
+		xp = str(quote.xpMin)+"–"+xp
+	return "≈ %s  ·  %s XP" % [credits,xp]
 
 func _build_race_summary(is_drag: bool,electric: bool) -> void:
 	var vehicle := _menu_button("",_open_current_garage)
@@ -1130,16 +1176,19 @@ func _set_laps(value: String) -> void:
 	settings.laps = laps
 	active_event = {}
 	_save_settings()
+	_refresh_free_race_payout()
 func _set_opponents(value: String) -> void:
 	opponents = int(value)
 	settings.opponents = opponents
 	active_event = {}
 	_save_settings()
+	_refresh_free_race_payout()
 func _set_difficulty(value: String) -> void:
 	difficulty = value
 	settings.difficulty = value
 	active_event = {}
 	_save_settings()
+	_refresh_free_race_payout()
 func _set_transmission(value: String) -> void:
 	transmission = value
 	settings.transmission = value

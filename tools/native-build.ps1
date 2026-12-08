@@ -65,6 +65,7 @@ try {
         $checks = @(
             'res://tests/domain/test_domain.gd',
             'res://tests/domain/test_league_season.gd',
+            'res://tests/domain/test_native_economy.gd',
             'res://tests/domain/test_engineering.gd',
             'res://tests/domain/test_sessions.gd',
             'res://tests/domain/test_transfer.gd',

@@ -46,14 +46,14 @@ func check_daily_contracts() -> void:
 	solo.participants = 1
 	var quoted_finish: Dictionary = pilot.daily_contracts()[0]
 	var solo_reward := pilot.record_race(solo)
-	check(quoted_finish.credits == 132 and quoted_finish.xp == 35 and solo_reward.claimedContracts[0] == quoted_finish,"Daily preview and settlement use the same reduced contract award")
+	check(quoted_finish.credits == 101 and quoted_finish.xp == 27 and solo_reward.claimedContracts[0] == quoted_finish,"Daily preview and settlement use the same reduced contract award")
 	check(pilot.profile.daily.claimed == ["finish"] and solo_reward.raceCredits > 0,"Solo race pays a purse and daily finish, never daily win or podium")
 	pilot.record_race(sample(pilot.event("drag-open-night"),"aurora",2))
 	check(pilot.profile.daily.claimed == ["finish"],"Second out of two is not a daily podium")
 	pilot.record_race(sample(pilot.event("club-sprint"),"aurora",3))
 	check(pilot.profile.daily.claimed == ["finish","podium"],"Third out of four earns the daily podium")
 	pilot.record_race(sample(pilot.event("drag-open-night"),"aurora",1))
-	check(pilot.profile.daily.claimed == ["finish","podium","win"],"Winning a head-to-head still earns the daily win")
+	check(pilot.profile.daily.claimed == ["finish","podium"],"A head-to-head win does not pay circuit dailies")
 	var replay := pilot.record_race(solo)
 	check(replay.claimedContracts.is_empty(),"Replays cannot claim the same daily prize again")
 	var clean_pilot := fresh()
@@ -92,12 +92,12 @@ func run() -> void:
 
 	var steady := fresh()
 	steady.profile.daily.claimed = steady.profile.daily.contractIds.duplicate()
-	check(not steady.claim_champion_trophy(),"A new pilot cannot claim the Apex GT")
+	check(not steady.claim_champion_trophy(),"A new pilot cannot claim the champion trophy")
 	finish(steady,"club-sprint",1)
 	var repeated := finish(steady,"club-sprint",1)
 	check(repeated.leagueAward.ratingAdded == 0 and not steady.promotion_progress().ready,"A talented player must perform at different venues")
 	var bronze := finish(steady,"rookie-harbor",2)
-	check(steady.profile.leagueProgress.unlockedLeague == "bronze" and bronze.leaguePromotion.credits == 800,"A circuit win and a different podium unlock Bronze without drag or drifting")
+	check(steady.profile.leagueProgress.unlockedLeague == "bronze" and bronze.leaguePromotion.credits == 680,"A circuit win and a different podium unlock Bronze without drag or drifting")
 	check(finish(steady,"rookie-harbor",1).leagueAward.seasonPrize.is_empty(),"Replaying a past season never pays its completion purse again")
 	var playoff := [
 		["bronze",["apex-cup","sierra-climb","bronze-harbor"],[1,2,3]],
@@ -147,11 +147,11 @@ func run() -> void:
 	check(steady.profile.native.seasonAwards.size() == 5,"Each season completes exactly once")
 	var championship := steady.promotion_progress("apex-elite")
 	check(championship.objectives.size() == 5 and championship.eventProgress.size() == 4,"Career UI can display the Elite objectives and complete calendar")
-	check(funding_races <= 4 and purchases.size() <= 4,"The complete title route is reachable with earned funds and a modest number of extra races")
+	check(funding_races in range(4,11) and purchases.size() <= 4,"The complete title route requires earned funds, with extra races but no grind wall")
 	print("Title achieved after ",steady.profile.races," results with ",funding_races," funding races")
 	var before_trophy: float = steady.profile.credits
 	check(steady.champion_trophy().unlocked and steady.claim_champion_trophy(),"Completing the Elite title grants the sole permanent trophy")
-	check("apex-gt" in steady.profile.ownedCars and steady.profile.credits == before_trophy and not steady.claim_champion_trophy(),"Trophy grants the car once and never deducts or substitutes credits")
+	check("apex-gt" not in steady.profile.ownedCars and steady.profile.credits == before_trophy and not steady.claim_champion_trophy(),"The title grants a collectible, never a free car or extra credits")
 	var already_owned := fresh()
 	already_owned.profile.leagueProgress.unlockedLeague = "apex-elite"
 	already_owned.profile.native = {"seasonAwards":["apex-elite"]}
@@ -162,15 +162,15 @@ func run() -> void:
 	restored.path = "user://league-season-test.json"
 	check(restored.import_legacy(steady.profile),"Updated native season saves round-trip")
 	var linked := NativeCareer.new(catalog,restored.data)
-	check(linked.profile.credits == steady.profile.credits and linked.champion_trophy().claimed and "apex-gt" in linked.profile.ownedCars and not linked.claim_champion_trophy(),"Credits and championship trophy round-trip without duplicate payouts")
+	check(linked.profile.credits == steady.profile.credits and linked.champion_trophy().claimed and "apex-gt" not in linked.profile.ownedCars and not linked.claim_champion_trophy(),"Credits and championship trophy round-trip without duplicate payouts")
 	check(linked.promotion_progress("apex-elite").seasonComplete and linked.profile.leagueProgress.bestPositionByEvent.get("elite-summit",0) == 1,"Native event results and title survive import")
 	var old: Dictionary = catalog.default_profile.duplicate(true)
 	old.leagueProgress.unlockedLeague = "gold"
 	old.leagueProgress.ratingByLeague.bronze = 99
 	old.credits = 12345
-	old.ownedCars = ["aurora","veloce","stratos"]
-	old.native = {"leaguePrizes":{"bronze":"veloce"}}
-	check(restored.import_legacy(old) and linked.promotion_progress("bronze").promoted and linked.profile.leagueProgress.unlockedLeague == "gold" and linked.profile.credits == 12345 and linked.profile.native.leaguePrizes.bronze == "veloce" and "veloce" in linked.profile.ownedCars and "stratos" in linked.profile.ownedCars,"Existing promotions, stored rating, wallet and garage reward markers survive")
+	old.ownedCars = ["aurora","veloce","stratos","apex-gt"]
+	old.native = {"championTrophy":true,"leaguePrizes":{"bronze":"veloce"}}
+	check(restored.import_legacy(old) and linked.promotion_progress("bronze").promoted and linked.profile.leagueProgress.unlockedLeague == "gold" and linked.profile.credits == 12345 and linked.profile.native.leaguePrizes.bronze == "veloce" and "veloce" in linked.profile.ownedCars and "stratos" in linked.profile.ownedCars and "apex-gt" in linked.profile.ownedCars and linked.champion_trophy().claimed,"Existing promotions, stored rating, wallet and garage reward markers survive")
 	check(linked.promotion_progress("bronze").historicalPoints == 99 and linked.promotion_progress("bronze").carryoverPoints == 10,"Preserve the old tally and cap carryover to a quarter of the new target")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(restored.path))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(restored.path+".bak"))

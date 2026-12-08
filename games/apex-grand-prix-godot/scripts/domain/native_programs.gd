@@ -93,8 +93,11 @@ static func sponsor_progress(profile: Dictionary, id: String, catalog: Dictionar
 	if goals.has("tracks") and tier >= 2: goals.tracks = 4
 	var league_id = state.leagueId if not state.leagueId.is_empty() else profile.leagueProgress.unlockedLeague
 	var league_index = maxi(0, LEAGUES.find(league_id))
-	var multiplier = (1 + mini(state.cycle, 4) * 0.2) * (1 + league_index * 0.15)
-	sponsor.merge({"state":state,"steps":steps(state, goals),"credits":Tuning.js_round(750 * multiplier),"xp":Tuning.js_round(180 * multiplier)}, true)
+	var multiplier = 1.0 + mini(int(state.cycle), 2) * 0.08 + league_index * 0.06
+	if int(state.cycle) > 0:
+		if id != "explorer": goals.tracks = 2
+		sponsor.description += " Для повторного контракта меняй трассы в свободных заездах с соперниками."
+	sponsor.merge({"state":state,"steps":steps(state, goals),"credits":Tuning.js_round(620 * multiplier),"xp":Tuning.js_round(140 * multiplier)}, true)
 	return sponsor
 
 static func milestone_progress(profile: Dictionary, milestone: Dictionary) -> Dictionary:
@@ -108,6 +111,18 @@ static func milestone_progress(profile: Dictionary, milestone: Dictionary) -> Di
 		current = value.size() if value is Array else integer(value)
 		target = milestone.target
 	return {"current":current,"target":target,"done":current >= target}
+
+static func medal_reward(medal: Dictionary) -> Dictionary:
+	var quote := medal.duplicate(true)
+	quote.credits = Tuning.js_round(medal.credits*0.78)
+	quote.xp = Tuning.js_round(medal.xp*0.75)
+	return quote
+
+static func milestone_reward(milestone: Dictionary) -> Dictionary:
+	var quote := milestone.duplicate(true)
+	quote.credits = Tuning.js_round(milestone.credits*(0.62 if milestone.has("league") else 0.80))
+	quote.xp = Tuning.js_round(milestone.xp*(0.60 if milestone.has("league") else 0.78))
+	return quote
 
 static func record(profile: Dictionary, result: Dictionary, context: Dictionary, catalog: Dictionary) -> Dictionary:
 	var state = profile.programs
@@ -125,7 +140,7 @@ static func record(profile: Dictionary, result: Dictionary, context: Dictionary,
 		if record[paid_key] == 0 and context.recordBaseline > 0: record[paid_key] = context.recordBaseline
 		if context.recordBonus: record[paid_key] = time
 	if not context.competitive or not context.goalMet or result.falseStart: return {"credits":0,"xp":0,"awards":awards}
-	var podium = result.position <= mini(3, result.participants)
+	var podium = result.position <= 3 and result.position < result.participants
 	for destination in [state.stats, venue]:
 		destination.finishes += 1
 		if context.clean: destination.clean += 1
@@ -134,7 +149,7 @@ static func record(profile: Dictionary, result: Dictionary, context: Dictionary,
 	if result.trackId not in state.stats.tracks: state.stats.tracks.append(result.trackId)
 	var active = state.activeSponsor
 	var deal = state.sponsors[active]
-	if not deal.finished and (not drag or active == "explorer"):
+	if not deal.finished and (int(deal.cycle) == 0 or context.get("custom",false)) and (not drag or active == "explorer"):
 		if deal.leagueId.is_empty(): deal.leagueId = profile.leagueProgress.unlockedLeague
 		deal.finishes += 1
 		if context.clean: deal.clean += 1
@@ -151,11 +166,13 @@ static func record(profile: Dictionary, result: Dictionary, context: Dictionary,
 		var venue_name = result.trackId
 		for definition in catalog.get("programs", {}).get("PROGRAM_VENUES", []):
 			if definition.id == result.trackId: venue_name = definition.name
-		awards.append({"id":"venue:%s:%s" % [result.trackId,medal.id],"kind":"venue","tier":medal.id,"venueId":result.trackId,"title":venue_name + ": " + medal.name,"credits":medal.credits,"xp":medal.xp})
+		var quote := medal_reward(medal)
+		awards.append({"id":"venue:%s:%s" % [result.trackId,medal.id],"kind":"venue","tier":medal.id,"venueId":result.trackId,"title":venue_name + ": " + medal.name,"credits":quote.credits,"xp":quote.xp})
 	for milestone in catalog.get("programs", {}).get("CAREER_MILESTONES", []):
 		if milestone.id in state.claimedMilestones or not milestone_progress(profile, milestone).done: continue
 		state.claimedMilestones.append(milestone.id)
-		awards.append({"id":milestone.id,"kind":"milestone","title":milestone.name,"credits":milestone.credits,"xp":milestone.xp})
+		var quote := milestone_reward(milestone)
+		awards.append({"id":milestone.id,"kind":"milestone","title":milestone.name,"credits":quote.credits,"xp":quote.xp})
 	var credits = 0
 	var xp = 0
 	for award in awards:

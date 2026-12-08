@@ -70,6 +70,17 @@ func _run() -> void:
 		await _done()
 		return
 	check(root.get_visible_rect().encloses(funding.get_global_rect()),"Funding CTA is within the compact 1280×720 canvas")
+	var custom := control("GarageCustomFunding") as Button
+	check(custom != null and root.get_visible_rect().encloses(custom.get_global_rect()),"A free-race alternative also fits the garage")
+	if custom:
+		custom.pressed.emit()
+		await process_frame
+		check(app.screen=="races" and app.laps==5 and app.opponents==5 and app.difficulty=="normal" and not is_instance_valid(app.race_view),"Free-race funding gives a configurable circuit suggestion, not a forced start")
+		check(app.funding_return_for("").get("car")=="veloce" and app.funding_return_for("").get("event")==GATE,"A custom run remembers the target car and stage")
+		await open_silver()
+		gate = control("LeagueStage_"+GATE) as Button
+		gate.pressed.emit()
+		await process_frame
 	await press_key()
 	var next := control("LeagueStage_"+FUNDING) as Button
 	check(app.screen == "career" and app.career_calendar_league == "silver" and not is_instance_valid(app.race_view),"Funding opens the right calendar without silently launching a session")

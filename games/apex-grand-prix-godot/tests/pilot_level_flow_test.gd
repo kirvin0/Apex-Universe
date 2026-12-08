@@ -45,7 +45,7 @@ func drive() -> Node:
 func check_pace() -> void:
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	check([NativeCareer.xp_for_level(2),NativeCareer.xp_for_level(3),NativeCareer.xp_for_level(4)] == [280,760,1440],"Existing XP and level gates stay calibrated and compatible with saves")
-	var requirements := {"veloce":4,"nord":6,"kerbside":7,"tempest":8,"cinder":10,"pinnacle":12,"volt":13,"stratos":15,"apex-gt":18}
+	var requirements := {"veloce":4,"nord":6,"kerbside":7,"tempest":8,"cinder":10,"pinnacle":12,"volt":14,"stratos":17,"apex-gt":20}
 	for id: String in requirements:
 		var data := NativeProfile.new(catalog)
 		var shop := NativeCareer.new(catalog,data.data)
@@ -74,7 +74,7 @@ func check_pace() -> void:
 		var first_purse_credits := 0
 		var first_buy := 0
 		var nord_available := 0
-		for race in range(1,41):
+		for race in range(1,51):
 			var reward := pilot.record_race(sample)
 			check(reward.xp > 0,"Every valid completed sprint, including P4, grants XP")
 			if race == 1:
@@ -90,7 +90,7 @@ func check_pace() -> void:
 				if milestones[i] == 0 and NativeCareer.level(pilot.profile.xp) >= i+2:
 					milestones[i] = race
 		print("CLUB P",place," · no daily/levels 2/3/4 ",milestones," · Veloce ",first_buy," · Nord ",nord_available)
-		check(first_buy in range(5,9) and nord_available in range(20,37) and nord_available > first_buy,"Veloce remains affordable without daily contracts; repeat-only Nord cannot match diverse league progression")
+		check(first_buy in range(5,11) and nord_available in range(25,49) and nord_available > first_buy,"Veloce remains affordable without daily contracts; repeat-only Nord cannot match diverse league progression")
 		check(milestones[0] in [1,2] and milestones[0] < milestones[2] and milestones[2] <= 12,"Early progress rewards finishing without requiring a victory or an instant jump to level 4")
 		check(pilot.promotion_progress().points <= 17,"XP from repeated finishes cannot farm promotion")
 		if place > 1:

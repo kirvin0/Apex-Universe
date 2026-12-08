@@ -167,6 +167,13 @@ func _replace(raw) -> bool:
 		for receipt in native.receipts:
 			if receipt is String and not receipt.strip_edges().is_empty() and receipt.length() <= 128 and receipt not in receipts: receipts.append(receipt)
 		normalized.native = {"receipts":receipts.slice(maxi(0,receipts.size()-256))}
+	var history: Array[String] = []
+	if native.get("recentCustomTracks") is Array:
+		for id in native.recentCustomTracks.slice(-NativeCareer.CUSTOM_HISTORY_SIZE):
+			if id is String and id in Programs.TRACKS: history.append(id)
+	if not history.is_empty():
+		if not normalized.has("native"): normalized.native = {}
+		normalized.native.recentCustomTracks = history
 	var prizes := {}
 	for id in Programs.LEGACY_LEAGUE_PRIZES:
 		var claimed = _dict(native.get("leaguePrizes")).get(id)
@@ -175,7 +182,7 @@ func _replace(raw) -> bool:
 	if not prizes.is_empty():
 		if not normalized.has("native"): normalized.native = {}
 		normalized.native.leaguePrizes = prizes
-	if native.get("championTrophy") == true and NativeCareer.CHAMPION_CAR in normalized.ownedCars:
+	if native.get("championTrophy") == true:
 		if not normalized.has("native"): normalized.native = {}
 		normalized.native.championTrophy = true
 	var completed := Programs.unique(native.get("seasonAwards"), Programs.LEAGUES)

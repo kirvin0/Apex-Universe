@@ -13,6 +13,7 @@ const LEAGUE_RESULT_TEXT := {
 	"wrong-format":"Рейтинг не начислен: формат гонки не соответствует регламенту.",
 	"below-difficulty":"Рейтинг не начислен: сложность ниже регламента лиги.",
 	"ineligible-entry":"Рейтинг не начислен: не выполнены требования допуска.",
+	"false-start":"За фальстарт начислена только часть выплаты за финиш.",
 }
 
 static func build(view,rows: Array) -> void:
@@ -37,7 +38,8 @@ static func build(view,rows: Array) -> void:
 	var promotion := _settled_promotion(receipt)
 	if app.weekend:
 		app.weekend.cancel()
-	_title(view,"ФИНИШ","Повышение в лиге" if not promotion.is_empty() else ("Победа" if view.sim.player.position == 1 and not spectator else "Заезд завершён"))
+	var competitive_win: bool = not spectator and view.sim.cars.size() > 1 and view.sim.player.position == 1 and not view.sim.player.false_start
+	_title(view,"ФИНИШ","Повышение в лиге" if not promotion.is_empty() else ("Победа" if competitive_win else "Заезд завершён"))
 	var route := TrackMap.new()
 	UI.place(route,view.overlay,Rect2(875,57,249,168))
 	route.configure(view.source_track,[],null,view.sim.drag_distance_m)
@@ -132,6 +134,8 @@ static func build(view,rows: Array) -> void:
 		var split := UI.label("За финиш %s  ·  Бонусы +%s" % [UI.money(reward.raceCredits),UI.money(reward.bonusCredits)],17,UI.MUTED)
 		split.name = "FinishCreditBreakdown"
 		details.add_child(split)
+	if reward.get("repeatCustom",false):
+		details.add_child(UI.label("Выплата за частый повтор трассы снижена. Сменить трассу можно в меню гонок.",17,UI.MUTED))
 	var feedback: Dictionary = reward.get("leagueFeedback",{})
 	var rating := int(feedback.get("ratingAdded",0))
 	var counts := bool(feedback.get("eligible",false)) and bool(feedback.get("countsForPromotion",false))
@@ -172,7 +176,7 @@ static func build(view,rows: Array) -> void:
 			explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			column.add_child(explanation)
 		if reward.get("repeatPilotXp",false):
-			var repeat_label := UI.label("Повтор результата: −%d%% к XP за финиш" % roundi((1.0-NativeCareer.REPEAT_CHAMPIONSHIP_XP_SCALE)*100.0),18,UI.MUTED)
+			var repeat_label := UI.label("Повтор результата: −%d%% к XP за финиш" % roundi((1.0-NativeCareer.REPEAT_EVENT_XP_SCALE)*100.0),18,UI.MUTED)
 			repeat_label.name = "FinishRepeatPilotXP"
 			details.add_child(repeat_label)
 		if not season_prize.is_empty():

@@ -427,22 +427,17 @@ static func _trophy_status(app,parent: Node,trophy: Dictionary) -> void:
 		parent.add_child(UI.label("Трофей получен",23,TEAL))
 		return
 	if not trophy.unlocked:
-		parent.add_child(_description("Apex GT выдаётся за титул, а не за открытие лиги. Выполни все цели сезона Apex Elite."))
+		parent.add_child(_description("Выполни все цели сезона Apex Elite, чтобы открыть чемпионский трофей. Apex GT покупается отдельно в гараже."))
 		return
-	parent.add_child(_description("Титул завоёван. Отметь трофей в коллекции." if trophy.owned else "Титул завоёван. Забери Apex GT в личный гараж."))
-	var claim := UI.button("Забрать трофей Apex GT",_claim_trophy.bind(app),true)
+	parent.add_child(_description("Титул завоёван. Отметь чемпионский трофей в карьере."))
+	var claim := UI.button("Забрать трофей Apex Elite",_claim_trophy.bind(app),true)
 	claim.name = "ClaimChampionTrophy"
 	parent.add_child(claim)
 
 static func _claim_trophy(app) -> void:
-	var trophy: Dictionary = app.career.champion_trophy()
 	if app.profile.transact(func():return app.career.claim_champion_trophy()):
-		if trophy.owned:
-			app.show_screen("career")
-			app.notify("Трофей Apex Elite отмечен в коллекции")
-		else:
-			_garage_car(app,trophy.carId)
-			app.notify("Трофей Apex Elite: Apex GT теперь в твоём гараже")
+		app.show_screen("career")
+		app.notify("Трофей Apex Elite отмечен в карьере")
 	else:
 		app.notify("Не удалось сохранить трофей. Попробуй ещё раз.")
 
@@ -728,7 +723,7 @@ static func _profile(app,parent: Node) -> void:
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(title)
 		var progress: Dictionary = app.career.milestone_progress(milestone)
-		line.add_child(UI.label("Получено" if claimed else UI.money(milestone.credits),17,TEAL if claimed else UI.GOLD))
+		line.add_child(UI.label("Получено" if claimed else UI.money(app.career.Programs.milestone_reward(milestone).credits),17,TEAL if claimed else UI.GOLD))
 		if not claimed:
 			if milestone.has("league"):
 				goals.add_child(_description("Дойди до лиги «%s»" % LEAGUE_NAMES[milestone.league],17))

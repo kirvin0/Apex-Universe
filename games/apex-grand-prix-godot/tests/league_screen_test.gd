@@ -120,8 +120,8 @@ func run() -> void:
 	check(trophy != null,"The completed title opens the trophy claim")
 	var cash: float = app.profile.data.credits
 	if trophy: trophy.pressed.emit()
-	check(app.screen == "garage" and app.selected_car == "apex-gt" and app.profile.data.credits == cash,"Claim delivers Apex GT and charges nothing")
-	check(app.profile.load_from(app.profile.path) and app.career.champion_trophy().claimed and app.profile.data.ownedCars.count("apex-gt") == 1,"Trophy and vehicle survive reload without duplicates")
+	check(app.screen == "career" and app.selected_car == "aurora" and app.profile.data.credits == cash,"The trophy stays in career and changes neither car nor wallet")
+	check(app.profile.load_from(app.profile.path) and app.career.champion_trophy().claimed and not "apex-gt" in app.profile.data.ownedCars,"The collectible survives reload without unlocking the car")
 	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
 	app._select_owned_car("aurora")
 	app.career_tab = "leagues"
