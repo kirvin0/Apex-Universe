@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cspcvd3er7d13"
-path="res://.godot/imported/sierra-alta-scenic-clouds.png-7cd879165028a3c9ab879c37137dde0a.ctex"
+uid="uid://bgn8ore8oaew3"
+path="res://.godot/imported/sierra-alta-photographic-sky.hdr-9027ad3e44a9cf26527683aebf4c8828.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/tracks/sierra-alta-scenic-clouds.png"
-dest_files=["res://.godot/imported/sierra-alta-scenic-clouds.png-7cd879165028a3c9ab879c37137dde0a.ctex"]
+source_file="res://assets/tracks/sierra-alta-photographic-sky.hdr"
+dest_files=["res://.godot/imported/sierra-alta-photographic-sky.hdr-9027ad3e44a9cf26527683aebf4c8828.ctex"]
 
 [params]
 
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

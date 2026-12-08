@@ -25,6 +25,12 @@ func run() -> void:
 		view.sim = {"track": NativeTrack.new(raw)}
 		view.app = {"settings": {"quality": "low"}}
 		view._build_world({"id": id})
+		if id != "drag-strip":
+			checks += 1
+			var panorama := (view.race_sky.sky_material as ShaderMaterial).get_shader_parameter("visible_sky") as Texture2D
+			if panorama == null or not valid_solar_panorama(panorama, view.sun_light.basis.z):
+				failures += 1
+				push_error("HDR sky needs mipmaps, a continuous seam and light-aligned sun on %s" % id)
 		for quality in ["cinematic", "high", "medium", "low"]:
 			view.app.settings.quality = quality
 			view._apply_race_quality()
@@ -37,10 +43,14 @@ func run() -> void:
 				var sky_cubemap := sky.get_shader_parameter("surroundings") as Texture2D
 				var clouds := sky.get_shader_parameter("cloud_map") as Texture2D
 				var is_drag: bool = id == "drag-strip"
-				var correct_sky: bool = not sky.get_shader_parameter("use_baked") and scene_sky == null and clouds != null
 				var horizon: Node = view.get_node_or_null("ScenicHorizon")
-				var expected_clouds_path := "res://assets/tracks/apex-park-cloud-noise.png" if is_drag else "res://assets/tracks/%s-scenic-clouds.png" % id
-				correct_sky = correct_sky and clouds.resource_path == expected_clouds_path
+				var correct_sky := clouds != null and clouds.resource_path == "res://assets/tracks/apex-park-cloud-noise.png"
+				if is_drag:
+					correct_sky = correct_sky and not sky.get_shader_parameter("use_baked") and scene_sky == null
+				else:
+					correct_sky = (correct_sky and sky.get_shader_parameter("use_baked") and scene_sky != null
+						and scene_sky.resource_path == "res://assets/tracks/%s-photographic-sky.hdr" % id
+						and scene_sky.get_size() == Vector2(3072, 1536))
 				if is_drag:
 					correct_sky = correct_sky and horizon == null
 				elif horizon != null:
@@ -62,7 +72,7 @@ func run() -> void:
 					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(2048, 1024)
 					and correct_sky
-					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" or id != "drag-strip")
+					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and is_drag)
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
 			if quality == "low" and id in ["apex-park","port-aurora"]:
 				var dry := view.road_low_finish as StandardMaterial3D
@@ -79,3 +89,25 @@ func run() -> void:
 		view.free()
 	print("GRAPHICS_QUALITY_TEST ",checks," checks, ",failures," failures")
 	quit(failures)
+
+
+func valid_solar_panorama(texture: Texture2D, sun: Vector3) -> bool:
+	var panorama := texture.get_image()
+	if panorama == null or not panorama.has_mipmaps():
+		return false
+	var w := panorama.get_width()
+	var h := panorama.get_height()
+	var sun_u := atan2(sun.x, sun.z) / TAU + 0.5
+	var sun_v := 0.5 - asin(sun.y) / PI
+	var brightness := 0.0
+	for dy in range(-4, 5):
+		for dx in range(-4, 5):
+			var pixel := panorama.get_pixel(posmod(int(w * sun_u) + dx, w), int(h * sun_v) + dy)
+			brightness = maxf(brightness, pixel.get_luminance())
+	if brightness < 2.0:
+		return false
+	var seam_error := 0.0
+	for y in range(8, h / 2, 8):
+		var difference := panorama.get_pixel(0, y) - panorama.get_pixel(w - 1, y)
+		seam_error += absf(difference.r) + absf(difference.g) + absf(difference.b)
+	return seam_error / float(h / 16) < 0.07

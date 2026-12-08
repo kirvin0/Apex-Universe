@@ -60,8 +60,8 @@ func _initialize() -> void:
 		var texture := load("res://assets/tracks/apex-park-%s.png" % map) as Texture2D
 		check(texture != null, "Pack loads the APEX Park map "+map)
 	for circuit_id in ["apex-park", "sierra-alta", "port-aurora"]:
-		var cloud_atlas := load("res://assets/tracks/%s-scenic-clouds.png" % circuit_id) as Texture2D
-		check(cloud_atlas != null and cloud_atlas.get_size() == Vector2(1536,768), "Pack contains custom weather atlas for "+circuit_id)
+		var sky_photo := load("res://assets/tracks/%s-photographic-sky.hdr" % circuit_id) as Texture2D
+		check(sky_photo != null and sky_photo.get_size() == Vector2(3072,1536), "Pack contains authored HDR panorama for "+circuit_id)
 		var scenery := load("res://assets/tracks/%s-distant-horizon.glb" % circuit_id) as PackedScene
 		if scenery == null:
 			check(false, "Pack contains custom distant landscape for "+circuit_id)

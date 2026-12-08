@@ -1,15 +1,12 @@
-"""Author layered, low-cost scenic horizons and directionally unique cloud atlases.
+"""Author layered, low-cost scenic horizons.
 Run from any directory with Blender: blender -b --python tools/godot-assets/circuit_horizons.py -- apex-park
-Inputs are original authored silhouettes and weather profiles. No course meshes edited.
+Inputs are original authored terrain silhouettes. No course meshes edited.
 """
 import math
 from pathlib import Path
-import struct
 import sys
-import zlib
 
 import bpy
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "art/tracks"
@@ -28,9 +25,6 @@ SCENERY = {
         "rugged": 0.32,
         "snow": None,
         "seed": 815,
-        "cloud": [(8, (1250, 2700), (235, 460), (155, 310), 0.67, 1.0),
-                  (4, (1000, 1800), (350, 540), (170, 245), .79, .96),
-                  (8, (2400, 4150), (270, 460), (170, 265), 0.32, .62)],
     },
     "sierra-alta": {
         "near": (1260, 94, [(1, 180, 17), (47, 253, 21), (83, 180, 18), (131, 242, 22),
@@ -43,9 +37,6 @@ SCENERY = {
         "rugged": 1.0,
         "snow": (295, 430),
         "seed": 1643,
-        "cloud": [(8, (2300, 4400), (610, 1000), (230, 400), 0.24, .93),
-                  (6, (1200, 2300), (410, 670), (150, 270), 0.40, .78),
-                  (6, (2000, 3800), (160, 340), (220, 350), 0.22, .45)],
     },
     "port-aurora": {
         "near": (920, 0, [(3, 35, 18), (54, 46, 22), (122, 70, 21),
@@ -58,9 +49,6 @@ SCENERY = {
         "snow": None,
         "seed": 3211,
         "estuary": True,
-        "cloud": [(9, (2800, 5200), (130, 295), (330, 590), 0.27, .86),
-                  (4, (1450, 2450), (275, 465), (235, 380), 0.38, .82),
-                  (3, (1750, 2750), (565, 770), (260, 440), 0.23, .62)],
     },
 }
 
@@ -286,97 +274,7 @@ def landscape(key,settings):
     print("Skyline mesh polygons:",sum(len(o.data.polygons) for o in bpy.data.objects if o.type=="MESH"))
 
 
-def png(path, array):
-    height,width,channels=array.shape
-    assert channels == 3
-    def chunk(tag, data):
-        return struct.pack(">I",len(data))+tag+data+struct.pack(">I",zlib.crc32(tag+data))
-    rows=b"".join(b"\0"+row.tobytes() for row in array)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" +
-        chunk(b"IHDR",struct.pack(">IIBBBBB",width,height,8,2,0,0,0)) +
-        chunk(b"IDAT",zlib.compress(rows,9))+chunk(b"IEND",b""))
-
-
-def cloud_map(key, config):
-    # Match the existing real sky projection and its normalized RG matte/light mask.
-    width,height=1536,768
-    x=np.arange(width,dtype=np.float32)[None,:]
-    y=np.arange(height//2,dtype=np.float32)[:,None]
-    azimuth=(x+.5)/width*TAU
-    elevation=(.5-(y+.5)/height)*np.pi
-    horiz=np.cos(elevation)
-    dy=np.sin(elevation)
-    edge_noise=.030*np.sin(azimuth*135+elevation*107)+.036*np.sin(azimuth*57-elevation*85)
-    edge_noise+=.017*np.cos(azimuth*221+elevation*159)+.009*np.sin(azimuth*347-elevation*229)
-    rng=np.random.default_rng(config["seed"])
-    mask=np.zeros((height//2,width),dtype=np.float32)
-    weights=np.zeros_like(mask)
-    clouds=[]
-    for count, dist, alt, spread, profile, opacity in config["cloud"]:
-        spin=rng.uniform(0,TAU)
-        for i in range(count):
-            angle=spin+i/count*TAU+rng.uniform(-.19,.19)
-            clouds.append((rng.uniform(*dist),angle,rng.uniform(*alt),rng.uniform(*spread),
-                           profile*rng.uniform(.72,1.28),opacity))
-    sun_angle={"apex-park":.63,"sierra-alta":3.35,"port-aurora":.98}[key]
-    for dist,angle,alt,spread,profile,opacity in sorted(clouds,reverse=True):
-        relative=azimuth-angle
-        ray_x=horiz*np.sin(relative)
-        ray_z=horiz*np.cos(relative)
-        columns=np.flatnonzero(np.cos(relative[0]) > .64)
-        ray_x,ray_z=ray_x[:,columns],ray_z[:,columns]
-        noise=edge_noise[:,columns]
-        sun_x,sun_z=np.sin(sun_angle-angle),-np.cos(sun_angle-angle)
-        puffs=[]
-        for i in range(13):
-            along=rng.uniform(-1.28,1.28)
-            size=rng.uniform(.23,.48)*spread
-            yy=alt+(1.0-abs(along))*spread*.37*profile+rng.uniform(-.26,.28)*spread*profile
-            puffs.append((dist+rng.uniform(-.63,.65)*spread,along*spread,yy,size))
-        puffs += [(dist+4,0,alt-spread*.13*profile,spread*.62),
-                  (dist-8,-spread*.30,alt+spread*.21*profile,spread*.46)]
-        for dz0,dx0,dy0,size in sorted(puffs,reverse=True):
-            rx,ry,rz=size*(1.94-.24*profile),size*.80*profile,size*1.35
-            dx,sy,dz=ray_x/rx,dy/ry,ray_z/rz
-            aa=dx*dx+sy*sy+dz*dz
-            bb=dx*dx0/rx+sy*dy0/ry+dz*dz0/rz
-            cc=(dx0/rx)**2+(dy0/ry)**2+(dz0/rz)**2
-            inside=1.-cc+bb*bb/aa + noise*(1.2 if profile>.55 else 1.85)
-            coverage=np.clip((inside+.04)*2.12,0,1)*(bb>0)
-            alpha=coverage*coverage*(3.-2.*coverage)*opacity
-            t=(bb-np.sqrt(np.maximum(0,aa*inside)))/aa
-            nx,ny,nz=dx*t-dx0/rx,sy*t-dy0/ry,dz*t-dz0/rz
-            light=np.clip(.53+nx*sun_x*.20+ny*.33+nz*sun_z*.15+noise*.24,0,1)
-            weights[:,columns]=weights[:,columns]*(1-alpha)+light*alpha
-            mask[:,columns]=mask[:,columns]*(1-alpha)+alpha
-    # High thread clouds are angular brush strokes, not more copies of the
-    # ellipsoid clouds. They also carry the separate wind direction of each venue.
-    streaks = {
-        "apex-park": (4, .26, .030, .42, .20),
-        "sierra-alta": (6, .39, .027, .58, -.35),
-        "port-aurora": (4, .18, .046, .74, .10),
-    }
-    count,altitude,thickness,density,tilt=streaks[key]
-    spin=rng.uniform(0,TAU)
-    for n in range(count):
-        anchor=spin+TAU*n/count
-        delta=(azimuth-anchor+np.pi)%TAU-np.pi
-        length=rng.uniform(.34,.68)
-        mid=altitude+rng.uniform(-.050,.091)+tilt*delta*.24+.026*np.sin(delta*3.0+n)
-        shear=np.sin(delta*10+elevation*138+n)*.007+edge_noise*.084
-        stroke=np.exp(-((elevation-mid+shear)/thickness)**2-(delta/length)**4)
-        feather=.38+.62*np.clip(.55 + .31*np.sin(delta*25.+elevation*180.+n) + edge_noise*7.,0,1)
-        alpha=stroke*feather*density
-        weights=weights*(1-alpha)+alpha*.83
-        mask=mask*(1-alpha)+alpha
-    rgb=np.zeros((height,width,3),dtype=np.uint8)
-    rgb[:height//2,:,0]=(np.clip(mask,0,1)*255).astype(np.uint8)
-    rgb[:height//2,:,1]=(np.clip(weights/np.maximum(mask,.001),0,1)*255).astype(np.uint8)
-    png(ASSETS/(key+"-scenic-clouds.png"),rgb)
-
-
 if __name__=="__main__":
     key=sys.argv[sys.argv.index("--")+1]
     settings=SCENERY[key]
     landscape(key,settings)
-    cloud_map(key,settings)

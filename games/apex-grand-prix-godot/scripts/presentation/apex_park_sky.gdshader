@@ -10,7 +10,7 @@ uniform vec3 cloud_shadow : source_color = vec3(0.55, 0.64, 0.75);
 
 uniform sampler2D surroundings : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool captured_horizon = false;
-uniform sampler2D visible_sky : source_color, filter_linear, repeat_enable;
+uniform sampler2D visible_sky : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_baked = false;
 uniform bool draw_clouds = true;
 uniform float cloud_cover = 1.0;
@@ -19,7 +19,22 @@ void sky() {
 	float elevation = EYEDIR.y;
 	vec3 sky_color;
 	if (use_baked) {
-		sky_color = textureLod(visible_sky, SKY_COORDS, 0.0).rgb;
+		// The bake uses azimuth from +Z through +X and leaves the horizon level.
+		// Wrap screen derivatives at the azimuth seam to avoid a blur stripe.
+		vec2 uv = vec2(atan(EYEDIR.x, EYEDIR.z) / TAU + 0.5, 0.5 - asin(clamp(elevation, -1.0, 1.0)) / PI);
+		uv.y = clamp(uv.y, 0.0004, 0.9996);
+		vec2 dx = dFdx(uv);
+		vec2 dy = dFdy(uv);
+		dx.x -= round(dx.x);
+		dy.x -= round(dy.x);
+		sky_color = textureGrad(visible_sky, uv, dx, dy).rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		// HDR textures are linear; the GL sky pass expects display-space color.
+		// A soft shoulder preserves cloud detail before its 8-bit target.
+		vec3 display_sky = sky_color / (vec3(1.0) + sky_color * 0.60);
+		sky_color = mix(12.92 * display_sky, 1.055 * pow(display_sky, vec3(1.0 / 2.4)) - 0.055,
+			step(vec3(0.0031308), display_sky));
+#endif
 	} else {
 		sky_color = mix(horizon, zenith, pow(clamp(elevation * 1.65, 0.0, 1.0), 0.56));
 		sky_color = mix(sky_color, lower, smoothstep(0.006, 0.23, -elevation));

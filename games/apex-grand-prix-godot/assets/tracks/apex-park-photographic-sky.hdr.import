@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dj2c85sttf1py"
-path="res://.godot/imported/apex-park-scenic-clouds.png-d8b65b5b5c87071ac144f5a87fa65b8e.ctex"
+uid="uid://dvdh6vnli354p"
+path="res://.godot/imported/apex-park-photographic-sky.hdr-289dfcd2e3b4b860e07fa79d5bba5cbb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/tracks/apex-park-scenic-clouds.png"
-dest_files=["res://.godot/imported/apex-park-scenic-clouds.png-d8b65b5b5c87071ac144f5a87fa65b8e.ctex"]
+source_file="res://assets/tracks/apex-park-photographic-sky.hdr"
+dest_files=["res://.godot/imported/apex-park-photographic-sky.hdr-289dfcd2e3b4b860e07fa79d5bba5cbb.ctex"]
 
 [params]
 
@@ -37,4 +37,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

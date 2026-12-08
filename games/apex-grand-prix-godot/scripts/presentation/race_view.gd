@@ -264,19 +264,13 @@ func _build_world(track_data: Dictionary) -> void:
 	if ResourceLoader.exists(sectors_path):
 		sector_atlas = load(sectors_path)
 	reflection_origin = sim.track.drag_start_s if track_data.get("mode") == "drag" else 0.0
-	var sky_path := "res://assets/reflections/%s-sky.jpg" % track_data.id
-	if not is_port_aurora and not is_drag_strip and track_data.id!="sierra-alta" and ResourceLoader.exists(sky_path):
-		atmosphere.set_shader_parameter("visible_sky", load(sky_path))
-		atmosphere.set_shader_parameter("use_baked", true)
 	if is_apex_park:
-		atmosphere.set_shader_parameter("use_baked", str(app.settings.get("quality","high")) == "low")
 		atmosphere.set_shader_parameter("zenith", Color("286ab0"))
 		atmosphere.set_shader_parameter("horizon", Color("b4d3e6"))
 		atmosphere.set_shader_parameter("cloud_light", Color("fff5df"))
 		atmosphere.set_shader_parameter("cloud_shadow", Color("879fbf"))
 		atmosphere.set_shader_parameter("cloud_cover", .92)
 	elif track_data.id == "sierra-alta":
-		atmosphere.set_shader_parameter("use_baked",false)
 		atmosphere.set_shader_parameter("zenith",Color("315f9b"))
 		atmosphere.set_shader_parameter("horizon",Color("bed6e8"))
 		atmosphere.set_shader_parameter("lower",Color("9fb5bd"))
@@ -284,9 +278,6 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("cloud_shadow",Color("91a6be"))
 		atmosphere.set_shader_parameter("cloud_cover",.80)
 	elif is_port_aurora:
-		# The original baked blue sky masked all Port Aurora palette inputs.
-		# Use the live sky aligned with the actual light; keep the local cubemap
-		# scenery so paint and mirrors retain their harbor reflections.
 		atmosphere.set_shader_parameter("zenith", Color("4c7197"))
 		atmosphere.set_shader_parameter("horizon", Color("cbae9c"))
 		atmosphere.set_shader_parameter("lower", Color("788795"))
@@ -450,7 +441,7 @@ func _apply_race_quality() -> void:
 	var detailed := quality in ["high", "cinematic"]
 	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
 	var atmosphere := race_sky.sky_material as ShaderMaterial
-	atmosphere.set_shader_parameter("draw_clouds", quality != "low" or ScenicHorizon.show_clouds_on_low(atmosphere, sim.track.id))
+	atmosphere.set_shader_parameter("draw_clouds", quality != "low" and atmosphere.get_shader_parameter("use_baked") != true)
 	if not bool(app.settings.get("adaptive",true)): frame_budget.reset()
 	_apply_shadow_budget(quality)
 	sun_light.directional_shadow_split_1 = .28
