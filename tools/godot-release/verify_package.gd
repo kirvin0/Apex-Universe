@@ -59,6 +59,17 @@ func _initialize() -> void:
 	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation", "terrain-cover"]:
 		var texture := load("res://assets/tracks/apex-park-%s.png" % map) as Texture2D
 		check(texture != null, "Pack loads the APEX Park map "+map)
+	for circuit_id in ["apex-park", "sierra-alta", "port-aurora"]:
+		var cloud_atlas := load("res://assets/tracks/%s-scenic-clouds.png" % circuit_id) as Texture2D
+		check(cloud_atlas != null and cloud_atlas.get_size() == Vector2(1536,768), "Pack contains custom weather atlas for "+circuit_id)
+		var scenery := load("res://assets/tracks/%s-distant-horizon.glb" % circuit_id) as PackedScene
+		if scenery == null:
+			check(false, "Pack contains custom distant landscape for "+circuit_id)
+			continue
+		var horizon := scenery.instantiate()
+		var layers := horizon.find_children("*","MeshInstance3D",true,false)
+		check(layers.size() == (3 if circuit_id == "port-aurora" else 2), "Pack preserves Blender horizon layers for "+circuit_id)
+		horizon.free()
 	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var manifest = JSON.parse_string(FileAccess.get_file_as_string("res://assets/manifest.json"))
 	if not catalog is Dictionary or not manifest is Dictionary:

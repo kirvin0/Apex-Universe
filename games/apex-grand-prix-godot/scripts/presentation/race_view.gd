@@ -4,6 +4,7 @@ const Simulation = preload("res://scripts/driving/native_race.gd")
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const Assets = preload("res://assets/native_assets.gd")
 const ParkArt = preload("res://scripts/presentation/track_visual_polish.gd")
+const ScenicHorizon = preload("res://scripts/presentation/race_horizons.gd")
 const SierraVenue = preload("res://scripts/presentation/sierra_alta_venue.gd")
 const PortVenue = preload("res://scripts/presentation/port_aurora_venue.gd")
 const DragVenue = preload("res://scripts/presentation/drag_strip_venue.gd")
@@ -299,6 +300,7 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("cloud_light", Color("ece4cb"))
 		atmosphere.set_shader_parameter("cloud_shadow", Color("9ab0bb"))
 		atmosphere.set_shader_parameter("cloud_cover", .41)
+	ScenicHorizon.apply_sky(atmosphere, track_data.id)
 	race_sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	race_sky.sky_material = atmosphere
 	config.sky = race_sky
@@ -370,6 +372,7 @@ func _build_world(track_data: Dictionary) -> void:
 			PortVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
 		elif track_data.id == "drag-strip":
 			DragVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
+		ScenicHorizon.attach(self, circuit, track_data.id)
 
 		road_mesh = circuit.find_child("Mesh", true, false) as MeshInstance3D
 		if road_mesh and road_mesh.mesh:
@@ -446,7 +449,8 @@ func _apply_race_quality() -> void:
 	var quality := str(app.settings.quality)
 	var detailed := quality in ["high", "cinematic"]
 	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
-	(race_sky.sky_material as ShaderMaterial).set_shader_parameter("draw_clouds", quality != "low")
+	var atmosphere := race_sky.sky_material as ShaderMaterial
+	atmosphere.set_shader_parameter("draw_clouds", quality != "low" or ScenicHorizon.show_clouds_on_low(atmosphere, sim.track.id))
 	if not bool(app.settings.get("adaptive",true)): frame_budget.reset()
 	_apply_shadow_budget(quality)
 	sun_light.directional_shadow_split_1 = .28

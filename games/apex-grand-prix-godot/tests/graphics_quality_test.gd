@@ -35,8 +35,26 @@ func run() -> void:
 				var sky := view.race_sky.sky_material as ShaderMaterial
 				var scene_sky := sky.get_shader_parameter("visible_sky") as Texture2D
 				var sky_cubemap := sky.get_shader_parameter("surroundings") as Texture2D
-				var correct_sky: bool = not sky.get_shader_parameter("use_baked") and scene_sky == null if id in ["port-aurora", "drag-strip","sierra-alta"] else (
-					sky.get_shader_parameter("use_baked") and scene_sky != null and scene_sky.resource_path == "res://assets/reflections/%s-sky.jpg" % id)
+				var clouds := sky.get_shader_parameter("cloud_map") as Texture2D
+				var is_drag: bool = id == "drag-strip"
+				var correct_sky: bool = not sky.get_shader_parameter("use_baked") and scene_sky == null and clouds != null
+				var horizon: Node = view.get_node_or_null("ScenicHorizon")
+				var expected_clouds_path := "res://assets/tracks/apex-park-cloud-noise.png" if is_drag else "res://assets/tracks/%s-scenic-clouds.png" % id
+				correct_sky = correct_sky and clouds.resource_path == expected_clouds_path
+				if is_drag:
+					correct_sky = correct_sky and horizon == null
+				elif horizon != null:
+					var mountains := horizon.find_children("*", "MeshInstance3D", true, false)
+					correct_sky = correct_sky and mountains.size() == (3 if id == "port-aurora" else 2)
+					for backdrop: MeshInstance3D in mountains:
+						correct_sky = (correct_sky and backdrop.layers == 1
+							and backdrop.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							and (backdrop.material_override is StandardMaterial3D and backdrop.material_override.vertex_color_use_as_albedo
+								or (id == "apex-park" and backdrop.name == "NearLandscape" and backdrop.material_override is ShaderMaterial))
+							and backdrop.mesh.get_surface_count() == 1
+							and not backdrop.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR].is_empty())
+				else:
+					correct_sky = false
 				valid = (view.road_mesh.get_active_material(0) == (view.road_low_finish if quality == "low" and id!="sierra-alta" else view.road_finish)
 					and view.road_finish.get_shader_parameter("use_bump") == detailed
 					and (view.road_finish.shader == preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader") if id=="sierra-alta" else (view.road_finish.shader == preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader") if id=="port-aurora" else view.road_finish.get_shader_parameter("dry_park_finish") == (id == "apex-park")))
@@ -44,7 +62,7 @@ func run() -> void:
 					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(2048, 1024)
 					and correct_sky
-					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low")
+					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" or id != "drag-strip")
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
 			if quality == "low" and id in ["apex-park","port-aurora"]:
 				var dry := view.road_low_finish as StandardMaterial3D
