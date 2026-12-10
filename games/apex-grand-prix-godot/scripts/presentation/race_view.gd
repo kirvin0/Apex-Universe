@@ -8,6 +8,7 @@ const ScenicHorizon = preload("res://scripts/presentation/race_horizons.gd")
 const SierraVenue = preload("res://scripts/presentation/sierra_alta_venue.gd")
 const PortVenue = preload("res://scripts/presentation/port_aurora_venue.gd")
 const DragVenue = preload("res://scripts/presentation/drag_strip_venue.gd")
+const SIERRA_CLOUDS = preload("res://assets/tracks/sierra-alta-cloud-mask.png")
 const ParkTyreMarks = preload("res://scripts/presentation/apex_park_tyre_marks.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
@@ -271,12 +272,15 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("cloud_shadow", Color("879fbf"))
 		atmosphere.set_shader_parameter("cloud_cover", .92)
 	elif track_data.id == "sierra-alta":
-		atmosphere.set_shader_parameter("zenith",Color("315f9b"))
-		atmosphere.set_shader_parameter("horizon",Color("bed6e8"))
-		atmosphere.set_shader_parameter("lower",Color("9fb5bd"))
-		atmosphere.set_shader_parameter("cloud_light",Color("fbf6eb"))
-		atmosphere.set_shader_parameter("cloud_shadow",Color("91a6be"))
-		atmosphere.set_shader_parameter("cloud_cover",.80)
+		atmosphere.set_shader_parameter("cloud_map",SIERRA_CLOUDS)
+		atmosphere.set_shader_parameter("zenith",Color("3c79b6"))
+		atmosphere.set_shader_parameter("horizon",Color("b8d3e2"))
+		atmosphere.set_shader_parameter("lower",Color("91adbd"))
+		atmosphere.set_shader_parameter("cloud_light",Color("fbf8ef"))
+		atmosphere.set_shader_parameter("cloud_shadow",Color("839bae"))
+		atmosphere.set_shader_parameter("cloud_cover",.66)
+		atmosphere.set_shader_parameter("cloud_scale",Vector2.ONE)
+		atmosphere.set_shader_parameter("cloud_offset",Vector2.ZERO)
 	elif is_port_aurora:
 		atmosphere.set_shader_parameter("zenith", Color("4c7197"))
 		atmosphere.set_shader_parameter("horizon", Color("cbae9c"))
@@ -305,8 +309,8 @@ func _build_world(track_data: Dictionary) -> void:
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	if track_data.id == "sierra-alta":
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		config.ambient_light_color = Color("bdcce1")
-		config.ambient_light_energy = .41
+		config.ambient_light_color = Color("c4d5e0")
+		config.ambient_light_energy = .43
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	config.tonemap_exposure = .90 if is_apex_park else .93
@@ -314,8 +318,8 @@ func _build_world(track_data: Dictionary) -> void:
 	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a7bdd3")
 	config.fog_density = 0.00022 if not is_apex_park else 0.00029
 	if track_data.id == "sierra-alta":
-		config.fog_light_color = Color("aec9de")
-		config.fog_density = .00036
+		config.fog_light_color = Color("afc8d8")
+		config.fog_density = .00024
 	if is_port_aurora:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		config.ambient_light_color = Color("c2d5df")
@@ -340,8 +344,9 @@ func _build_world(track_data: Dictionary) -> void:
 		sun.light_energy = 1.09
 		sun.light_specular = .40
 	elif track_data.id == "sierra-alta":
-		sun.rotation_degrees = Vector3(-35, 62, 0)
-		sun.light_color = Color("fff1dc")
+		sun.rotation_degrees = Vector3(-33, 56, 0)
+		sun.light_color = Color("fff0dc")
+		sun.light_energy = 1.08
 		sun.light_specular = .30
 	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)

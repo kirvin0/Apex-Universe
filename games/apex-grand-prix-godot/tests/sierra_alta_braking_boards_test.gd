@@ -49,7 +49,7 @@ func run() -> void:
 		for bank: MeshInstance3D in forebanks:
 			var shader := bank.get_surface_override_material(0) as ShaderMaterial
 			check(shader != null and shader.shader == Venue.RIDGELINE and bank.mesh == forebanks[bank]
-				and is_equal_approx(shader.get_shader_parameter("snowline"), 83.0),
+				and is_equal_approx(shader.get_shader_parameter("snowline"), 97.0),
 				"The same shoulder mesh keeps a lower snowline than the distant massif")
 		terrain.free()
 	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/sierra-alta-instances.json"))

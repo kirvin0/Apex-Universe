@@ -114,7 +114,9 @@ def conifer(name,seed,detail,mat):
         else:
             width=w*(max(.04,1.035-t)/.83)**.64*(.88+.12*math.sin(t*10))
         if i==len(stations)-1: width=min(width,w*.23)
-        n=(4 if i<7 else 3) if detail else 3
+        # A few narrower, overlapping sprays read as a dense crown in motion;
+        # the previous three/four broad blades left a repeated paper-fan edge.
+        n=(5 if i<8 else 4) if detail else 4
         for j in range(n):
             angle=seed*.09+i*2.40+j*math.tau/n+rng.uniform(-.24,.24)
             ax,az=math.cos(angle),math.sin(angle)
@@ -131,7 +133,7 @@ def conifer(name,seed,detail,mat):
             main_fraction=(.28 if pine else .11 if spruce else .09)
             main_start=(center[0]+ax*length*main_fraction,
                 center[1]+offset,center[2]+az*length*main_fraction)
-            broad=(.53 if spruce else .68 if pine else .63)
+            broad=(.46 if spruce else .57 if pine else .54)
             b.bough(main_start,angle,length*(1.0-main_fraction+.07),length*broad,
                 rise-.013,1 if j%2 else -1,palette,detail)
             if detail and t<.91:
@@ -203,7 +205,7 @@ def main():
             hi=tuple(round(max(p[d] for p in points),3) for d in range(3))
             tri=len(ob.data.loop_triangles)
             print(ob.name,tri,"triangles; bounds",lo,hi,flush=True)
-            assert tri<=(1850 if detail else 300)
+            assert tri<=(2450 if detail else 420)
             assert abs(lo[1])<.8 and abs(hi[1]-SPECIES[name][0])<.8
             atlas.append((ob,i,j))
     EXPORT.parent.mkdir(parents=True,exist_ok=True)

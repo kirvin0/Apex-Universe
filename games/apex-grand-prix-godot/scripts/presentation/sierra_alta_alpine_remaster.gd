@@ -6,7 +6,10 @@ const ROCKS := ["RoadCutSlate", "TalusBoulder", "LongShelf", "AlpineNeedles", "S
 const LIB := "res://assets/tracks/sierra-alta-alpine-"
 const TERRACE_SHADER = preload("res://scripts/presentation/sierra_alta_alpine_ground.gdshader")
 const ROAD_SHADER = preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader")
-const GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
+const RIDGELINE_SHADER = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
+const FOLIAGE_SHADER = preload("res://scripts/presentation/sierra_alta_foliage.gdshader")
+const GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
+const ROAD_GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
 const LOD_END := 155.0
 const BUILDINGS := [
 	["AlpineRaceHouse", 118.0, -26.0, "RACE CONTROL"],
@@ -94,20 +97,25 @@ static func _meshes(package: String) -> Dictionary:
 	var holder := packed.instantiate()
 	var data := {}
 	var materials := {}
+	var foliage := ShaderMaterial.new()
+	foliage.shader=FOLIAGE_SHADER
 	for node: MeshInstance3D in holder.find_children("*","MeshInstance3D",true,false):
 		var mesh := node.mesh as ArrayMesh
 		if not mesh or mesh.get_surface_count()!=1: continue
 		var m := mesh.surface_get_material(0) as StandardMaterial3D
 		if m:
-			var id := m.get_instance_id()
-			if not materials.has(id):
-				var painted := m.duplicate() as StandardMaterial3D
-				painted.vertex_color_use_as_albedo=true
-				painted.vertex_color_is_srgb=false
-				painted.albedo_color=Color(.73,.77,.78) if package=="rocks" else Color.WHITE
-				materials[id]=painted
 			mesh=mesh.duplicate() as ArrayMesh
-			mesh.surface_set_material(0,materials[id])
+			if package=="trees":
+				mesh.surface_set_material(0,foliage)
+			else:
+				var id := m.get_instance_id()
+				if not materials.has(id):
+					var painted := m.duplicate() as StandardMaterial3D
+					painted.vertex_color_use_as_albedo=true
+					painted.vertex_color_is_srgb=false
+					painted.albedo_color=Color(.73,.77,.78) if package=="rocks" else Color.WHITE
+					materials[id]=painted
+				mesh.surface_set_material(0,materials[id])
 		data[String(node.name)]=mesh
 	holder.free()
 	return data
@@ -168,11 +176,17 @@ static func attach(root: Node3D, track, quality: String) -> Dictionary:
 		var tile := _object(root,terrain[name],name,Transform3D.IDENTITY,0.0)
 		tile.material_override=terrain_finish
 	var mountains := _meshes("skyline")
+	var massif_finish := ShaderMaterial.new()
+	massif_finish.shader=RIDGELINE_SHADER
+	massif_finish.set_shader_parameter("alpine_grain",GRAIN)
+	massif_finish.set_shader_parameter("vertex_paint",true)
+	massif_finish.set_shader_parameter("snowline",164.0)
 	var massifs := 0
 	for entry: Array in LANDSCAPE:
 		var terrain_mesh := mountains.get(entry[0]) as Mesh
 		if not terrain_mesh: continue
-		_object(root,terrain_mesh,"%s_%d"%[entry[0],massifs],Transform3D(Basis(Vector3.UP,entry[2]).scaled_local(Vector3(1.09,.84,1.10)*float(entry[3])),entry[1]),0.0)
+		var massif := _object(root,terrain_mesh,"%s_%d"%[entry[0],massifs],Transform3D(Basis(Vector3.UP,entry[2]).scaled_local(Vector3(1.09,.84,1.10)*float(entry[3])),entry[1]),0.0)
+		massif.material_override=massif_finish
 		massifs+=1
 	var venues := _meshes("venue")
 	var buildings := 0
@@ -338,7 +352,7 @@ static func trackside_finishes(circuit: Node3D, detailed: bool) -> void:
 		var finish := ShaderMaterial.new()
 		finish.shader=shader
 		finish.set_shader_parameter("paint_map",m.albedo_texture)
-		finish.set_shader_parameter("grain_map",GRAIN)
+		finish.set_shader_parameter("grain_map",ROAD_GRAIN)
 		finish.set_shader_parameter("detailed",detailed)
 		finish.set_shader_parameter("kerb",id in ["Mesh_004","Mesh_005"])
 		mesh.set_surface_override_material(0,finish)

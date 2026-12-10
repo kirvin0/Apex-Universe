@@ -4,9 +4,15 @@ extends RefCounted
 
 const DIRECTORY := "res://assets/tracks/"
 const CIRCUITS := ["apex-park", "sierra-alta", "port-aurora"]
+const SIERRA_RIDGE = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
+const SIERRA_GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 
 static func apply_sky(material: ShaderMaterial, track_id: String) -> void:
 	if track_id not in CIRCUITS:
+		return
+	# Sierra Alta uses its tuned blue-sky / alpine cloud mask in the shared sky
+	# shader. Do not bind the older overcast photographic panorama for it.
+	if track_id == "sierra-alta":
 		return
 	var path := DIRECTORY + track_id + "-photographic-sky.hdr"
 	if not ResourceLoader.exists(path):
@@ -30,11 +36,22 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 	panorama.name = "ScenicHorizon"
 	# These assets contain dry pastel atmospheric shading in vertex colours;
 	# a single inexpensive fogged material replaces per-object lighting.
-	var finish := StandardMaterial3D.new()
-	finish.resource_name = "Scenic horizon / atmospheric vertex paint"
-	finish.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-	finish.vertex_color_use_as_albedo = true
+	var finish: Material
+	if track_id == "sierra-alta":
+		var alpine := ShaderMaterial.new()
+		alpine.resource_name = "Sierra Alta / weathered distant mountain strata"
+		alpine.shader = SIERRA_RIDGE
+		alpine.set_shader_parameter("alpine_grain", SIERRA_GRAIN)
+		alpine.set_shader_parameter("vertex_paint", true)
+		alpine.set_shader_parameter("snowline", 168.0)
+		finish = alpine
+	else:
+		var vertex_paint := StandardMaterial3D.new()
+		vertex_paint.resource_name = "Scenic horizon / atmospheric vertex paint"
+		vertex_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		vertex_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+		vertex_paint.vertex_color_use_as_albedo = true
+		finish = vertex_paint
 	for item: MeshInstance3D in panorama.find_children("*", "MeshInstance3D", true, false):
 		item.material_override = finish
 		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

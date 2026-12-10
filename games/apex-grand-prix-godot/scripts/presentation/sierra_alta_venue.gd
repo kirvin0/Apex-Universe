@@ -5,6 +5,7 @@ const ALPINE = preload("res://scripts/presentation/sierra_alta_alpine_remaster.g
 const CELL := 220.0
 const VERGE = preload("res://scripts/presentation/sierra_alta_verge.gdshader")
 const VERGE_GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
+const MOUNTAIN_GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 const LOOKOUTS := [Vector2(510.0,-24.0), Vector2(1090.0,-26.0), Vector2(1750.0,-25.5), Vector2(2470.0,-24.0)]
 const RIDGELINE = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
 const SUMMIT_STATION := 1480.0
@@ -170,17 +171,18 @@ static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
 				sculpted[str(item.name)] = item.mesh
 		temporary.free()
 	var count := 0
-	for entry in [["Mesh_031", 182.0], ["Mesh_032", 216.0]]:
+	for entry in [["Mesh_031", 202.0], ["Mesh_032", 232.0]]:
 		var mountain := circuit.find_child(entry[0], true, false) as MeshInstance3D
 		if mountain == null or mountain.mesh == null:
 			continue
 		var material := ShaderMaterial.new()
 		material.shader = RIDGELINE
+		material.set_shader_parameter("alpine_grain",MOUNTAIN_GRAIN)
 		material.set_shader_parameter("snowline", entry[1])
 		material.set_shader_parameter("close_strata", detailed and entry[0] == "Mesh_031")
-		material.set_shader_parameter("shale",Color("4b5862"))
-		material.set_shader_parameter("limestone",Color("717d80"))
-		material.set_shader_parameter("alpine_snow",Color("93a8b1"))
+		material.set_shader_parameter("shale",Color("526168"))
+		material.set_shader_parameter("limestone",Color("718087"))
+		material.set_shader_parameter("alpine_snow",Color("899a9f"))
 		mountain.set_surface_override_material(0, material)
 		if sculpted.has(entry[0]):
 			var art := MeshInstance3D.new()
@@ -201,10 +203,11 @@ static func _dress_scree_shoulders(circuit: Node3D, detailed: bool) -> int:
 	# Treat the slate here differently from the bare massifs further away.
 	var finish := ShaderMaterial.new()
 	finish.shader = RIDGELINE
+	finish.set_shader_parameter("alpine_grain",MOUNTAIN_GRAIN)
 	finish.set_shader_parameter("shale", Color("596451"))
 	finish.set_shader_parameter("limestone", Color("838474"))
-	finish.set_shader_parameter("alpine_snow", Color("b4c7ca"))
-	finish.set_shader_parameter("snowline", 83.0)
+	finish.set_shader_parameter("alpine_snow", Color("9eafae"))
+	finish.set_shader_parameter("snowline", 97.0)
 	finish.set_shader_parameter("close_strata", detailed)
 	var count := 0
 	for title in ["Mesh_008", "Mesh_009"]:
@@ -508,11 +511,12 @@ static func _add_warning(parent: Node3D, pose: Transform3D) -> void:
 static func _tone_legacy_cliffs(circuit: Node3D, detailed: bool) -> void:
 	var stone := ShaderMaterial.new()
 	stone.shader=RIDGELINE
+	stone.set_shader_parameter("alpine_grain",MOUNTAIN_GRAIN)
 	stone.set_shader_parameter("shale",Color("556162"))
 	stone.set_shader_parameter("limestone",Color("898c82"))
-	stone.set_shader_parameter("alpine_snow",Color("c4d2d7"))
+	stone.set_shader_parameter("alpine_snow",Color("a5b2b4"))
 	stone.set_shader_parameter("close_strata",detailed)
-	stone.set_shader_parameter("snowline",129.0)
+	stone.set_shader_parameter("snowline",145.0)
 	var rock_cut := circuit.find_child("Mesh_028",true,false) as GeometryInstance3D
 	if rock_cut: rock_cut.material_override=stone
 	var batches := circuit.get_node_or_null("NativeTrackInstances")

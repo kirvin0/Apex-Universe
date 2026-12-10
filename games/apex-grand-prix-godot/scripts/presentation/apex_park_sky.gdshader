@@ -7,6 +7,8 @@ uniform vec3 horizon : source_color = vec3(0.66, 0.79, 0.87);
 uniform vec3 lower : source_color = vec3(0.51, 0.62, 0.69);
 uniform vec3 cloud_light : source_color = vec3(1.0, 0.97, 0.89);
 uniform vec3 cloud_shadow : source_color = vec3(0.55, 0.64, 0.75);
+uniform vec2 cloud_scale = vec2(1.0);
+uniform vec2 cloud_offset = vec2(0.0);
 
 uniform sampler2D surroundings : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool captured_horizon = false;
@@ -51,11 +53,12 @@ void sky() {
 		if (draw_clouds && elevation > 0.005) {
 			// Across the panorama seam the UV jumps by one whole repeat. Use
 			// the wrapped gradients to avoid choosing a blurred mip on that ray.
-			vec2 dx = dFdx(SKY_COORDS);
-			vec2 dy = dFdy(SKY_COORDS);
+			vec2 cloud_uv = SKY_COORDS * cloud_scale + cloud_offset;
+			vec2 dx = dFdx(SKY_COORDS) * cloud_scale;
+			vec2 dy = dFdy(SKY_COORDS) * cloud_scale;
 			dx.x -= round(dx.x);
 			dy.x -= round(dy.x);
-			vec2 cloud = textureGrad(cloud_map, SKY_COORDS, dx, dy).rg;
+			vec2 cloud = textureGrad(cloud_map, cloud_uv, dx, dy).rg;
 			float lightness = smoothstep(0.19, 0.91, cloud.g + solar_alignment * 0.08);
 			vec3 cumulus = mix(cloud_shadow, cloud_light, lightness);
 			cumulus = mix(cumulus, horizon, (1.0 - smoothstep(0.019, 0.16, elevation)) * 0.25);

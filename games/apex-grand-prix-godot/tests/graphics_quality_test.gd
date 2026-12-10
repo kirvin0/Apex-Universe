@@ -25,7 +25,18 @@ func run() -> void:
 		view.sim = {"track": NativeTrack.new(raw)}
 		view.app = {"settings": {"quality": "low"}}
 		view._build_world({"id": id})
-		if id != "drag-strip":
+		if id == "sierra-alta":
+			checks += 1
+			var alpine_sky := view.race_sky.sky_material as ShaderMaterial
+			var cloud_mask := alpine_sky.get_shader_parameter("cloud_map") as Texture2D
+			var visible_sky := alpine_sky.get_shader_parameter("visible_sky") as Texture2D
+			var aligned_sun: Vector3 = alpine_sky.get_shader_parameter("sun_direction")
+			if (cloud_mask == null or cloud_mask.resource_path != "res://assets/tracks/sierra-alta-cloud-mask.png"
+				or cloud_mask.get_size() != Vector2(1024, 512) or alpine_sky.get_shader_parameter("use_baked")
+				or visible_sky != null or not aligned_sun.is_equal_approx(view.sun_light.basis.z.normalized())):
+				failures += 1
+				push_error("Alpine sky uses the tiled cloud mask, a procedural gradient and the real sun direction")
+		elif id != "drag-strip":
 			checks += 1
 			var panorama := (view.race_sky.sky_material as ShaderMaterial).get_shader_parameter("visible_sky") as Texture2D
 			if panorama == null or not valid_solar_panorama(panorama, view.sun_light.basis.z):
@@ -44,9 +55,14 @@ func run() -> void:
 				var clouds := sky.get_shader_parameter("cloud_map") as Texture2D
 				var is_drag: bool = id == "drag-strip"
 				var horizon: Node = view.get_node_or_null("ScenicHorizon")
-				var correct_sky := clouds != null and clouds.resource_path == "res://assets/tracks/apex-park-cloud-noise.png"
+				var is_sierra: bool = id == "sierra-alta"
+				var expected_cloud := "res://assets/tracks/sierra-alta-cloud-mask.png" if is_sierra else "res://assets/tracks/apex-park-cloud-noise.png"
+				var correct_sky := clouds != null and clouds.resource_path == expected_cloud
 				if is_drag:
 					correct_sky = correct_sky and not sky.get_shader_parameter("use_baked") and scene_sky == null
+				elif is_sierra:
+					correct_sky = (correct_sky and not sky.get_shader_parameter("use_baked")
+						and scene_sky == null and clouds.get_size() == Vector2(1024, 512))
 				else:
 					correct_sky = (correct_sky and sky.get_shader_parameter("use_baked") and scene_sky != null
 						and scene_sky.resource_path == "res://assets/tracks/%s-photographic-sky.hdr" % id
@@ -59,7 +75,9 @@ func run() -> void:
 					for backdrop: MeshInstance3D in mountains:
 						correct_sky = (correct_sky and backdrop.layers == 1
 							and backdrop.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-							and (backdrop.material_override is StandardMaterial3D and backdrop.material_override.vertex_color_use_as_albedo
+							and (is_sierra and backdrop.material_override is ShaderMaterial
+								and backdrop.material_override.shader == preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
+								or backdrop.material_override is StandardMaterial3D and backdrop.material_override.vertex_color_use_as_albedo
 								or (id == "apex-park" and backdrop.name == "NearLandscape" and backdrop.material_override is ShaderMaterial))
 							and backdrop.mesh.get_surface_count() == 1
 							and not backdrop.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR].is_empty())
@@ -72,7 +90,7 @@ func run() -> void:
 					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(2048, 1024)
 					and correct_sky
-					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and is_drag)
+					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and (is_drag or is_sierra))
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
 			if quality == "low" and id in ["apex-park","port-aurora"]:
 				var dry := view.road_low_finish as StandardMaterial3D
