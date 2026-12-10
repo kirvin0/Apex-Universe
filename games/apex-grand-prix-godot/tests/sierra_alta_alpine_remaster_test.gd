@@ -62,12 +62,32 @@ func _run() -> void:
 			check(safe and overhead>20,"Arch over the approach must have real full-width clearance")
 		var shadowless:=true
 		var with_colors:=0
+		var spatial_batches:=true
 		for batch: MultiMeshInstance3D in place.find_children("*","MultiMeshInstance3D",true,false):
+			if batch.multimesh and batch.multimesh.instance_count>0:
+				var local_center:=Vector3.ZERO
+				for instance_id in batch.multimesh.instance_count:
+					local_center+=batch.multimesh.get_instance_transform(instance_id).origin
+				local_center/=float(batch.multimesh.instance_count)
+				spatial_batches=spatial_batches and local_center.length()<.01 and batch.multimesh.get_aabb().size.length()<520.0
 			if not batch.name.begins_with("Alpine") and not batch.name.begins_with("SilverFir") and not batch.name.begins_with("RidgePine") and not batch.name.begins_with("YoungConifer"): continue
 			var material:=batch.multimesh.mesh.surface_get_material(0) as BaseMaterial3D
 			if material and material.vertex_color_use_as_albedo: with_colors+=1
 			shadowless=shadowless and batch.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		check(shadowless and with_colors>30,"Repeated tree batches retain vertex paint and avoid duplicated shadow passes")
+		check(spatial_batches,"MultiMesh scenery is centered per spatial batch for correct distance and frustum culling")
+		if quality=="high":
+			var far_tree: GeometryInstance3D
+			var near_tree: GeometryInstance3D
+			for geometry: GeometryInstance3D in place.find_children("*","GeometryInstance3D",true,false):
+				if not geometry.has_meta("sierra_visibility_kind"): continue
+				if geometry.get_meta("sierra_visibility_kind")=="tree" and far_tree==null: far_tree=geometry
+				if geometry.get_meta("sierra_visibility_kind")=="near_tree" and near_tree==null: near_tree=geometry
+			Alpine.apply_visibility_budget(place,"high",3)
+			var reduced:=far_tree!=null and far_tree.visibility_range_end<float(far_tree.get_meta("sierra_base_visibility_end"))
+			var near_kept:=near_tree!=null and is_equal_approx(near_tree.visibility_range_end,float(near_tree.get_meta("sierra_base_visibility_end")))
+			check(reduced and near_kept,"Adaptive culling shortens distant tree LOD while preserving nearby detail")
+			Alpine.apply_visibility_budget(place,"high",0)
 		var road_source:=circuit.find_child("Mesh_004",true,false) as MeshInstance3D
 		check(road_source!=null and road_source.get_active_material(0) is ShaderMaterial,"Red-white kerbs use the revised finish without changing geometry")
 		print("SIERRA ALTA ALPINE ",quality,": ",JSON.stringify(art))

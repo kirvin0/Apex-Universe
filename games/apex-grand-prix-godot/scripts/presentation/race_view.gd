@@ -119,6 +119,11 @@ var performance_update_at := 0.0
 var loading_card: ColorRect
 var loading_stage: Label
 var loading_bar: ProgressBar
+var sierra_venue: Node3D
+var sierra_viewport_captured := false
+var sierra_saved_scaling_mode := Viewport.SCALING_3D_MODE_BILINEAR
+var sierra_saved_scaling_scale := 1.0
+var sierra_saved_msaa := Viewport.MSAA_2X
 
 func _loading_screen(track_data: Dictionary, car_name: String, drag_distance_m: float) -> void:
 	loading_card = ColorRect.new()
@@ -368,6 +373,7 @@ func _build_world(track_data: Dictionary) -> void:
 				park_start_lights = lamps.multimesh
 		elif track_data.id == "sierra-alta":
 			SierraVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
+			sierra_venue = circuit.get_node_or_null("SierraAltaVenue") as Node3D
 		elif track_data.id == "port-aurora":
 			PortVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
 		elif track_data.id == "drag-strip":
@@ -448,11 +454,20 @@ func _set_drag_tree(phase: int, false_start: bool) -> void:
 func _apply_race_quality() -> void:
 	var quality := str(app.settings.quality)
 	var detailed := quality in ["high", "cinematic"]
+	var is_sierra: bool = sim.track.id == "sierra-alta"
 	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
 	var atmosphere := race_sky.sky_material as ShaderMaterial
 	atmosphere.set_shader_parameter("draw_clouds", quality != "low" and atmosphere.get_shader_parameter("use_baked") != true)
+	if is_sierra:
+		frame_budget.configure_thresholds([0.0170,0.0195,0.0240],[0.0167,0.0182,0.0215])
+	else:
+		frame_budget.restore_default_thresholds()
 	if not bool(app.settings.get("adaptive",true)): frame_budget.reset()
 	_apply_shadow_budget(quality)
+	if is_sierra:
+		_apply_sierra_frame_budget(quality)
+	else:
+		_restore_sierra_viewport()
 	sun_light.directional_shadow_split_1 = .28
 	sun_light.directional_shadow_blend_splits = true
 	if road_finish:
@@ -470,6 +485,37 @@ func _apply_shadow_budget(quality: String) -> void:
 	sun_light.shadow_enabled=quality!="low"
 	sun_light.directional_shadow_max_distance=frame_budget.distance(quality)
 	sun_light.directional_shadow_mode=frame_budget.shadow_mode(quality)
+
+func _apply_sierra_frame_budget(quality: String) -> void:
+	if is_instance_valid(sierra_venue): SierraVenue.apply_frame_budget(sierra_venue,quality,frame_budget.level if bool(app.settings.get("adaptive",true)) else 0)
+	var viewport := get_viewport()
+	if not viewport: return
+	if not sierra_viewport_captured:
+		sierra_saved_scaling_mode=viewport.scaling_3d_mode
+		sierra_saved_scaling_scale=viewport.scaling_3d_scale
+		sierra_saved_msaa=viewport.msaa_3d
+		sierra_viewport_captured=true
+	var scale := sierra_saved_scaling_scale
+	if quality == "medium": scale=minf(scale,.92)
+	elif quality == "low": scale=minf(scale,.82)
+	var adaptive_level: int = frame_budget.level if bool(app.settings.get("adaptive",true)) else 0
+	var adaptive_scale: float = [1.0,.92,.84,.76][clampi(adaptive_level,0,3)]
+	scale=maxf(.68,scale*adaptive_scale)
+	viewport.scaling_3d_mode=sierra_saved_scaling_mode if scale>=.999 else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale=sierra_saved_scaling_scale if scale>=.999 else scale
+	viewport.msaa_3d=Viewport.MSAA_DISABLED if quality=="low" or adaptive_level>=2 else sierra_saved_msaa
+
+func _restore_sierra_viewport() -> void:
+	if not sierra_viewport_captured: return
+	var viewport := get_viewport()
+	if viewport:
+		viewport.scaling_3d_mode=sierra_saved_scaling_mode
+		viewport.scaling_3d_scale=sierra_saved_scaling_scale
+		viewport.msaa_3d=sierra_saved_msaa
+	sierra_viewport_captured=false
+
+func _exit_tree() -> void:
+	_restore_sierra_viewport()
 
 func _build_cars() -> void:
 	if is_instance_valid(cockpit_presentation):
@@ -782,9 +828,12 @@ func _process(delta: float) -> void:
 	visual_time += minf(delta,0.1)
 	if is_instance_valid(performance_panel) and performance_panel.visible:
 		_update_performance_panel(delta)
-	var adaptive: bool = bool(app.settings.get("adaptive",true)) and str(app.settings.quality)!="low"
+	var quality := str(app.settings.quality)
+	var is_sierra: bool = sim.track.id == "sierra-alta"
+	var adaptive: bool = bool(app.settings.get("adaptive",true)) and (quality!="low" or is_sierra)
 	if frame_budget.tick(delta,adaptive):
-		_apply_shadow_budget(str(app.settings.quality))
+		_apply_shadow_budget(quality)
+		if is_sierra: _apply_sierra_frame_budget(quality)
 	controls = _driving_input(_primary_gamepad())
 	controls.merge(pulses,true)
 	pulses.clear()

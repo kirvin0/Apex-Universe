@@ -159,14 +159,54 @@ static func _object(root: Node3D, mesh: Mesh, name: String, tr: Transform3D, dis
 	node.transform=tr
 	node.visibility_range_end=distance
 	node.visibility_range_end_margin=12.0
+	node.set_meta("sierra_base_visibility_begin",node.visibility_range_begin)
+	node.set_meta("sierra_base_visibility_end",distance)
+	var kind := "landmark"
+	if name.begins_with("AlpineRaceHouse") or name.begins_with("AlpineSpectatorShelter") or name.begins_with("AlpineRidgeRetreat"):
+		kind = "building"
+	elif name == "AlpineTrailSpan":
+		kind = "structure"
+	elif name.begins_with("RoadCutSlate") or name.begins_with("TalusBoulder") or name.begins_with("LongShelf") or name.begins_with("AlpineNeedles") or name.begins_with("SnowCrown") or name.begins_with("ScreeCluster"):
+		kind = "rock"
+	elif name.begins_with("AlpineTyreProtection") or name.begins_with("AlpineMarshalBooth"):
+		kind = "safety"
+	node.set_meta("sierra_visibility_kind",kind)
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 	return node
 
 
+static func apply_visibility_budget(root: Node, quality: String, level: int) -> void:
+	if not is_instance_valid(root): return
+	var factors := {
+		"tree": [1.0,.78,.56,.40],
+		"rock": [1.0,.84,.68,.52],
+		"groundcover": [1.0,.70,.48,.32],
+		"building": [1.0,.86,.72,.58],
+		"structure": [1.0,.90,.80,.68],
+		"safety": [1.0,.90,.78,.66],
+		"landmark": [1.0,.96,.90,.82],
+		"near_tree": [1.0,1.0,1.0,1.0],
+	}
+	var idx := clampi(level,0,3)
+	for geometry: GeometryInstance3D in root.find_children("*","GeometryInstance3D",true,false):
+		if not geometry.has_meta("sierra_base_visibility_end"): continue
+		var base_end := float(geometry.get_meta("sierra_base_visibility_end"))
+		if base_end <= 0.0: continue
+		var base_begin := float(geometry.get_meta("sierra_base_visibility_begin",0.0))
+		var kind := str(geometry.get_meta("sierra_visibility_kind","landmark"))
+		var range_factor: float = factors.get(kind,[1.0,1.0,1.0,1.0])[idx]
+		var quality_scale := 1.0
+		if quality == "medium": quality_scale = .92
+		elif quality == "low": quality_scale = .82
+		var target := base_end * range_factor * quality_scale
+		geometry.visibility_range_end=maxf(target,base_begin+12.0)
+
+
 static func attach(root: Node3D, track, quality: String) -> Dictionary:
 	var district_counts := PackedInt32Array([0,0,0,0,0])
 	var detailed := quality in ["high","cinematic"]
+	var building_range := 360.0 if detailed else (300.0 if quality=="medium" else 220.0)
 	var terrain := _meshes("terraces")
 	var terrain_finish := ShaderMaterial.new()
 	terrain_finish.shader=TERRACE_SHADER
@@ -200,7 +240,7 @@ static func attach(root: Node3D, track, quality: String) -> Dictionary:
 		var bounds := mesh.get_aabb()
 		if not _clear(track,pose,bounds,1.4): continue
 		pose.origin.y+=1.24
-		var build := _object(root,mesh,"%s_%d"%[entry[0],s],pose,360.0,detailed)
+		var build := _object(root,mesh,"%s_%d"%[entry[0],s],pose,building_range,detailed)
 		var foundation := BoxMesh.new()
 		foundation.size=Vector3(bounds.size.x*.87,3.8,bounds.size.z*.85)
 		var masonry := StandardMaterial3D.new()
@@ -229,7 +269,7 @@ static func attach(root: Node3D, track, quality: String) -> Dictionary:
 				var foot := tr*Vector3(13.45*side,0,z)
 				span_clear=span_clear and track.clear_of_samples(foot.x,foot.z,track.apron+.28)
 		if span_clear:
-			var gateway := _object(root,span,"AlpineTrailSpan",tr,350.0,detailed)
+			var gateway := _object(root,span,"AlpineTrailSpan",tr,building_range,detailed)
 			gateway.set_meta("road_clearance_m",7.5)
 			district_counts[2]+=1
 	var rock_meshes := _meshes("rocks")
@@ -241,7 +281,8 @@ static func attach(root: Node3D, track, quality: String) -> Dictionary:
 		var tr := _frame(track,s,entry[2],_track_yaw(track,s)+signf(entry[2])*PI*.47)
 		tr.basis=tr.basis.scaled_local(Vector3.ONE*float(entry[3]))
 		if not _clear(track,tr,mesh.get_aabb(),.85): continue
-		_object(root,mesh,"%s_%d"%[entry[0],s],tr,310.0,detailed)
+		var rock_range := 310.0 if detailed else (245.0 if quality=="medium" else 190.0)
+		_object(root,mesh,"%s_%d"%[entry[0],s],tr,rock_range,detailed)
 		district_counts[district(s)]+=1
 		hero_rocks+=1
 	var trees := _trees(root,track,quality,_meshes("trees"),rock_meshes)
@@ -259,6 +300,8 @@ static func _trees(root: Node3D, track, quality: String, meshes: Dictionary, sto
 	var batches := {}
 	var count := 0
 	var rock_count := 0
+	var tree_range := 620.0 if detailed else (500.0 if quality=="medium" else 360.0)
+	var rock_range := 245.0 if detailed else (190.0 if quality=="medium" else 140.0)
 	var stride := 10 if detailed else (15 if quality=="medium" else 20)
 	for meter: int in range(0,roundi(track.length),stride):
 		var sector := district(meter)
@@ -304,11 +347,11 @@ static func _trees(root: Node3D, track, quality: String, meshes: Dictionary, sto
 		if not far: far=stone.get(key) as Mesh
 		if not far: continue
 		if batch.near and meshes.has(key+"Near"):
-			_instances(root,name+"_High",meshes[key+"Near"],poses,0.0,LOD_END)
-			_instances(root,name,far,poses,LOD_END,620.0)
+			_instances(root,name+"_High",meshes[key+"Near"],poses,0.0,LOD_END,"near_tree")
+			_instances(root,name,far,poses,LOD_END,tree_range,"tree")
 			lod_batches+=1
 		else:
-			_instances(root,name,far,poses,0.0,620.0 if is_tree else 245.0)
+			_instances(root,name,far,poses,0.0,tree_range if is_tree else rock_range,"tree" if is_tree else "rock")
 	return {"trees":count,"scree":rock_count,"batches":batches.size(),"lod_pairs":lod_batches}
 
 
@@ -319,7 +362,7 @@ static func _enqueue(batches: Dictionary,key: String, tr: Transform3D, near: boo
 	batches[id].poses.append(tr)
 
 
-static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m: float,to_m: float) -> void:
+static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m: float,to_m: float,kind: String="tree") -> void:
 	# Use a local batch origin, so distance and frustum checks are per forest
 	# group, not measured from the entire circuit's coordinate origin.
 	var center := Vector3.ZERO
@@ -339,6 +382,10 @@ static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m:
 	node.position=center
 	node.visibility_range_begin=from_m
 	node.visibility_range_end=to_m
+	node.set_meta("sierra_base_visibility_begin",from_m)
+	node.set_meta("sierra_base_visibility_end",to_m)
+	node.set_meta("sierra_visibility_kind",kind)
+	node.visibility_range_end_margin=18.0
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 
@@ -393,8 +440,9 @@ static func _groundcover(root: Node3D,track,quality: String,meshes: Dictionary) 
 				if not _clear(track,tr,mesh.get_aabb(),.85): continue
 				_enqueue(banks,key,tr,false,meter)
 				n+=1
+	var cover_range := 109.0 if detailed else (76.0 if quality=="medium" else 48.0)
 	for group: String in banks:
-		_instances(root,group,meshes[banks[group].name],banks[group].poses,0.0,109.0)
+		_instances(root,group,meshes[banks[group].name],banks[group].poses,0.0,cover_range,"groundcover")
 	return n
 
 

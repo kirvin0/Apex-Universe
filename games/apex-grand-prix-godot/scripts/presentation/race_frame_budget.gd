@@ -6,6 +6,8 @@ const MIN_RECOVER_SECONDS := 5.0
 const PRESSURE := [0.018,0.0305,0.044]
 const RECOVER := [0.0172,0.0285,0.039]
 const DISTANCE := [1.0,.65,.48,.34]
+var pressure_thresholds: Array = PRESSURE.duplicate()
+var recovery_thresholds: Array = RECOVER.duplicate()
 var frame_ms := 16.666
 var level := 0
 var demand := 0
@@ -19,15 +21,24 @@ func reset() -> bool:
 	frame_ms=16.666
 	return changed
 
+func configure_thresholds(pressure: Array, recovery: Array) -> void:
+	if pressure.size() != 3 or recovery.size() != 3:
+		return
+	pressure_thresholds = pressure.duplicate()
+	recovery_thresholds = recovery.duplicate()
+
+func restore_default_thresholds() -> void:
+	configure_thresholds(PRESSURE, RECOVER)
+
 func tick(delta: float, enabled: bool) -> bool:
 	if not enabled: return reset() if level != 0 or demand != 0 else false
 	if not is_finite(delta) or delta<=0.0: return false
 	var dt:=minf(delta,.10)
 	frame_ms=lerpf(frame_ms,dt*1000.0,1.0-exp(-1.6*dt))
 	var next:=level
-	if level<3 and frame_ms>float(PRESSURE[level])*1000.0:
+	if level<3 and frame_ms>float(pressure_thresholds[level])*1000.0:
 		next=level+1
-	elif level>0 and frame_ms<float(RECOVER[level-1])*1000.0:
+	elif level>0 and frame_ms<float(recovery_thresholds[level-1])*1000.0:
 		next=level-1
 	if next==level:
 		dwell=0.0

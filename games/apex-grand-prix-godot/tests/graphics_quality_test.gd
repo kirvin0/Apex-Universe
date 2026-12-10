@@ -18,6 +18,9 @@ func run() -> void:
 		push_error("Cinematic retains its explicit8xAA mode")
 	world.free()
 	for id in ["apex-park", "drag-strip", "port-aurora", "sierra-alta"]:
+		var original_scaling_mode := root.scaling_3d_mode
+		var original_scaling_scale := root.scaling_3d_scale
+		var original_msaa := root.msaa_3d
 		var view = preload("res://scripts/presentation/race_view.gd").new()
 		root.add_child(view)
 		view.set_process(false)
@@ -92,6 +95,9 @@ func run() -> void:
 					and correct_sky
 					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and (is_drag or is_sierra))
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
+				if is_sierra and quality == "low":
+					valid = (valid and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR
+						and is_equal_approx(root.scaling_3d_scale,.82) and root.msaa_3d == Viewport.MSAA_DISABLED)
 			if quality == "low" and id in ["apex-park","port-aurora"]:
 				var dry := view.road_low_finish as StandardMaterial3D
 				var gltf := view.road_source as StandardMaterial3D
@@ -104,7 +110,19 @@ func run() -> void:
 			if not valid:
 				failures += 1
 				push_error("Race graphics preset %s on %s" % [quality, id])
+		if id == "sierra-alta":
+			for sample in 55 * 4: view.frame_budget.tick(1.0/55.0,true)
+			checks += 1
+			view._apply_sierra_frame_budget("low")
+			if view.frame_budget.level == 0 or root.scaling_3d_scale >= .82:
+				failures += 1
+				push_error("Sierra Alta low preset adapts scenery and render scale during a sustained frame-time drop")
 		view.free()
+		if id == "sierra-alta":
+			checks += 1
+			if root.scaling_3d_mode != original_scaling_mode or not is_equal_approx(root.scaling_3d_scale,original_scaling_scale) or root.msaa_3d != original_msaa:
+				failures += 1
+				push_error("Sierra Alta restores the user's viewport rendering settings when leaving the race")
 	print("GRAPHICS_QUALITY_TEST ",checks," checks, ",failures," failures")
 	quit(failures)
 

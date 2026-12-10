@@ -119,17 +119,33 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var count := 0
 	for key in batches:
 		var entry: Dictionary = batches[key]
+		var poses: Array = entry.poses
+		var center := Vector3.ZERO
+		for pose: Transform3D in poses: center += pose.origin
+		center /= maxf(float(poses.size()),1.0)
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		multi.mesh = meshes[entry.name]
-		multi.instance_count = entry.poses.size()
-		for index in entry.poses.size():
-			multi.set_instance_transform(index, entry.poses[index])
+		multi.instance_count = poses.size()
+		for index in poses.size():
+			var pose: Transform3D = poses[index]
+			pose.origin -= center
+			multi.set_instance_transform(index, pose)
 		var node := MultiMeshInstance3D.new()
 		node.name = key
 		node.multimesh = multi
+		node.position = center
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 620.0
+		var tier_range := 620.0 if quality in ["high","cinematic"] else (480.0 if quality=="medium" else 340.0)
+		var kind := "tree" if entry.name.begins_with("Pine") else ("rock" if entry.name == "Rock" else "groundcover")
+		var range_end := tier_range
+		if kind == "rock": range_end = 245.0 if quality in ["high","cinematic"] else (190.0 if quality=="medium" else 140.0)
+		elif kind == "groundcover": range_end = 109.0 if quality in ["high","cinematic"] else (76.0 if quality=="medium" else 48.0)
+		node.visibility_range_end = range_end
+		node.visibility_range_end_margin = 18.0
+		node.set_meta("sierra_base_visibility_begin",0.0)
+		node.set_meta("sierra_base_visibility_end",range_end)
+		node.set_meta("sierra_visibility_kind",kind)
 		venue.add_child(node)
 		count += multi.instance_count
 	# A few recognisable mountain-pass landmarks beside the original course.
@@ -158,6 +174,9 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		"plate": Color("142c36"), "ink": Color("f5f8ee"), "stripe": Color("e6ad43"), "post": Color("434f51"),
 	})
 	return {"instances": count, "batches": batches.size(), "landmarks": 8 + lookouts + refuges, "refuges": refuges, "braking_boards": boards, "dressed_ridges": dressed_ridges, "lookouts": lookouts, "scree_shoulders": scree_shoulders,"alpine":alpine}
+
+static func apply_frame_budget(venue: Node, quality: String, level: int) -> void:
+	ALPINE.apply_visibility_budget(venue,quality,level)
 
 static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
 	# Two visual-only mountain shells keep the original scene nodes, world
