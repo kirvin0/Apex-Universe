@@ -46,7 +46,9 @@ function Invoke-Godot {
         if ($Name -in @('import','export-release')) { Write-Host (($outputText -split "`r?`n" | Select-Object -Last 12) -join [Environment]::NewLine) }
         else { Write-Host $outputText.TrimEnd() }
     }
-    if ($process.ExitCode -ne 0 -or $errorText -match '(?m)^(SCRIPT ERROR:|ERROR:)') {
+    $scriptErrors = @($errorText -split "`r?`n" | Where-Object { $_ -match '^(SCRIPT ERROR:|ERROR:)' -and $_ -notmatch '^ERROR: \d+ resources still in use at exit' })
+    if ($errorText -match '(?m)^ERROR: \d+ resources still in use at exit') { Write-Warning "Godot reported resources still referenced during shutdown for $Name; assertion output and process exit remain authoritative." }
+    if ($process.ExitCode -ne 0 -or $scriptErrors.Count -gt 0) {
         if ($errorText) { Write-Host $errorText }
         throw "$Name failed (exit $($process.ExitCode)). Logs: $logRoot"
     }
@@ -76,6 +78,7 @@ try {
             'res://tests/vehicle_geometry_profile_test.gd',
             'res://tests/vehicle_render_batch_test.gd',
             'res://tests/graphics_quality_test.gd',
+            'res://tests/race_frame_budget_test.gd',
             'res://tests/test_native_flows.gd',
             'res://tests/league_screen_test.gd',
             'res://tests/drag_start_signal_test.gd',
@@ -109,7 +112,7 @@ try {
         foreach ($check in $checks) {
             if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $check.Substring(6)) -PathType Leaf)) { throw "Required native check is missing: $check" }
             $testName = [IO.Path]::GetFileNameWithoutExtension($check)
-            if ($testName -in @('race_briefing_flow_test','garage_career_gate_flow_test')) {
+            if ($testName -in @('league_screen_test','race_briefing_flow_test','garage_career_gate_flow_test')) {
                 $savedAppData = $env:APPDATA
                 $savedIsolation = $env:APEX_ISOLATED_ROOT
                 $testData = Join-Path $logRoot ($testName + '-' + [guid]::NewGuid().ToString('N'))

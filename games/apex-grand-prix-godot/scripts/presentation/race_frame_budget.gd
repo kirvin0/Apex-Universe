@@ -1,11 +1,11 @@
 extends RefCounted
 ## Optional shadow-distance budget. It never changes simulation, visibility of
 ## race information, mirrors, AA, or the user's saved graphic preset.
-const MIN_RAISE_SECONDS := 2.25
-const MIN_RECOVER_SECONDS := 3.6
-const PRESSURE := [0.023,0.0305,0.044]
-const RECOVER := [0.0189,0.0248,0.035]
-const DISTANCE := [1.0,.73,.52,.33]
+const MIN_RAISE_SECONDS := 1.8
+const MIN_RECOVER_SECONDS := 5.0
+const PRESSURE := [0.018,0.0305,0.044]
+const RECOVER := [0.0172,0.0285,0.039]
+const DISTANCE := [1.0,.65,.48,.34]
 var frame_ms := 16.666
 var level := 0
 var demand := 0
