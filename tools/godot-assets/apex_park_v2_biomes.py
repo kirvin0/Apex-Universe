@@ -318,44 +318,61 @@ def ridge(name,seed,colors,snow=False):
             crooked=math.sin(t*7.7+seed*.03)*8.5+math.sin(t*19.1-seed*.13)*3.3
             dz=depth-crooked
             cross=math.exp(-abs(dz/(20 if dz<0 else 32))**1.42)
-            # Ribs are angled toward adjacent valley outlets, instead of random
-            # triangle heights. Accessory spurs widen the stone at midslope.
-            fault=x*.21+depth*.11+1.6*math.sin(x*.027+seed*.05)
-            rib=(.5+.5*math.sin(fault))**2.5
+            # Tributary cuts widen as they leave the spine. Their different
+            # lean on the two faces makes each ridge read at grazing angles.
+            direction=-1. if dz<0. else 1.
+            run=abs(dz)
+            flow=x*(.16+.066*math.exp(-run/34.)) + direction*.143*run
+            flow+=.98*math.sin(x*.047+seed*.067)+.52*math.sin(run*.086)
+            gully=(.5+.5*math.cos(flow))**5
+            rib=(.5+.5*math.sin(flow+.71))**2.5
             notch=math.cos(x*.078-depth*.12+seed*.07)*math.sin(x*.14+depth*.05)
             ridge_at=math.exp(-((dz-33-10*math.cos(t*6.7+seed)) / 22.)**2)
             north_spur=math.exp(-((dz+35.-14*math.sin(t*10.4))/24.)**2)
             h=65.*edge*spine*(cross+.24*ridge_at+.13*north_spur)
-            h+=edge*(4.4*rib*(1.-cross)*max(ridge_at,north_spur)*2.1+2.25*notch)
-            h+=edge*cross*(2.45*math.sin(t*57+seed*.2)+.55*math.sin(t*127+seed))
-            h-=3.9
+            sidewall=(1.-math.exp(-run/5.))*math.exp(-run/58.)
+            h+=edge*sidewall*(5.6*rib - 10.4*gully)*(.6+.4*spine)
+            crest=math.exp(-(dz/12.)**2)
+            h+=edge*crest*(3.25*math.sin(t*57+seed*.2)+1.35*math.cos(t*114+seed))
+            h+=edge*(1.55*notch+.9*math.sin(x*.27+dz*.18)*sidewall)-3.9
             point=b.vert((x,h,depth))
             row.append(point)
-            coords.append((h,dz,rib,notch))
+            coords.append((h,dz,rib,gully))
         verts.append(row)
         hz.append(coords)
     def mix(a,c,t):
         return tuple(v*(1-t)+z*t for v,z in zip(a,c))
+    stone_low,stone_high=map(linear,colors)
+    sediment_low,sediment_high=map(linear,("76837F","A3A393"))
+    talus_low,talus_high=map(linear,("3F554E","718271"))
+    shade_blue=linear("4C6472")
+    snow_warm,snow_cold=map(linear,("D8E1E0","C4D0D4"))
     for j in range(nz):
         for i in range(nx):
-            h,dz,rib,notch=hz[j][i]
+            h,dz,rib,gully=hz[j][i]
             west=hz[j][max(0,i-1)][0]; east=hz[j][min(nx-1,i+1)][0]
             prev=hz[max(0,j-1)][i][0]; post=hz[min(nz-1,j+1)][i][0]
-            slope=math.hypot((east-west)*.166,(post-prev)*.110)
-            low=max(0.,min(1.,(25-h)/16))
-            geology=.50+.24*math.sin(h*.81+dz*.23)+.26*rib
+            dx=(east-west)*.166
+            dz_slope=(post-prev)*.110
+            slope=math.hypot(dx,dz_slope)
+            falloff=max(0.,min(1.,(29-h)/15))
+            outcrop=max(0.,min(1.,(slope-.16)*1.25))
+            strata=.50+.24*math.sin(h*.81+dz*.23)+.26*rib
+            stone=mix(stone_low,stone_high,strata)
+            sediment=mix(sediment_low,sediment_high,.18+.59*strata)
+            tone=mix(stone,sediment,outcrop*(.36+.44*rib))
+            talus=mix(talus_low,talus_high,.15+.63*rib)
+            tone=mix(tone,talus,falloff*(1.-.38*outcrop))
+            # Exposed faces are warmer; sheltered gullies keep a cooler tint.
+            illumination=max(-.37,min(.29,dx*.32-dz_slope*.23))
+            tone=tuple(v*(1.+illumination) for v in tone)
+            tone=mix(tone,shade_blue,gully*(.22+.24*(1.-falloff)))
             if snow:
-                stone=mix(linear(colors[0]),linear(colors[1]),geology)
-                talus=mix(linear("4E625E"),linear("667465"),.18+.63*rib)
-            else:
-                stone=mix(linear(colors[0]),linear(colors[1]),geology)
-                talus=mix(linear("405547"),linear("5E7259"),.13+.60*rib)
-            tone=mix(stone,talus,low)
-            # Frost is limited to shaded narrow creases well above the foothills,
-            # as broken snow fingers. Warm stone ribs remain visible between them.
-            if snow and h>36.+5.3*math.sin(i*.27) and 3.7<abs(dz)<25.0 and slope<1.55:
-                snow_m=max(0,min(1,(h-35)/17))*(.80 if dz<0 else .43)*(.26+.74*rib if i%11<8 else .30)*1.62
-                tone=mix(tone,linear("CBD4D5"),min(.75,snow_m))
+                line=35.+4.8*math.sin(i*.27+seed)+1.9*math.cos(j*.46+i*.18)
+                snow_m=max(0.,min(1.,(h-line)/12.))
+                shade=1.-max(0.,min(1.,(slope-.81)*.90))
+                snow_m*=shade*(.31+.52*gully+.17*rib)
+                tone=mix(tone,(snow_warm if dz<0 else snow_cold),snow_m)
             b.pigments[verts[j][i]]=tone
     for j in range(nz-1):
         for i in range(nx-1):

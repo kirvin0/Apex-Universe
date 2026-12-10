@@ -62,10 +62,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	finish.roughness = .79
 	finish.metallic_specular = .25
 	finish.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var foliage_finish := finish.duplicate() as StandardMaterial3D
-	foliage_finish.emission_enabled = true
-	foliage_finish.emission = Color("405122")
-	foliage_finish.emission_energy_multiplier = .48
+	var foliage_finish := preload("res://scripts/presentation/apex_park_wind.gd").grass()
 	for prototype: MeshInstance3D in prototypes.find_children("*", "MeshInstance3D", true, false):
 		var mesh := prototype.mesh as ArrayMesh
 		var material: Material = finish

@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 import bpy
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "art/tracks"
@@ -23,6 +24,7 @@ SCENERY = {
         "near_palette": ("65897d","92a592","537e78"),
         "far_palette": ("95aabc","bec8d2","7a92a9"),
         "rugged": 0.32,
+        "park_skyline": True,
         "snow": None,
         "seed": 815,
     },
@@ -94,7 +96,7 @@ def hills(a, base, peaks, rugged, layer):
 
 
 def mesh_colored(label, vertices, faces, shades, material):
-    mesh = bpy.data.meshes.new(label + " · geometry")
+    mesh = bpy.data.meshes.new(label + " В· geometry")
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
     shade = mesh.color_attributes.new(name="ScenicColors", type="FLOAT_COLOR", domain="POINT")
@@ -134,12 +136,14 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
     bands = [(0.70,-0.36),(0.80,0.12),(0.86,0.34),(0.92,0.61),(0.98,0.82),
              (1.05,1.0),(1.24,0.46)]
     alp = settings["snow"] is not None
-    if alp:
+    park_far = settings.get("park_skyline",False) and layer==1
+    subdivisions = 3 if alp else 2 if park_far else 1
+    if subdivisions > 1:
         # Keep a deeper cross-section in the alpine profile so the summits
         # can carry real buttresses and couloirs instead of triangular cards.
-        bands = [(lerp(bands[i][0],bands[i+1][0],n/3.),
-                  lerp(bands[i][1],bands[i+1][1],n/3.))
-                 for i in range(len(bands)-1) for n in range(3)] + [bands[-1]]
+        bands = [(lerp(bands[i][0],bands[i+1][0],n/subdivisions),
+                  lerp(bands[i][1],bands[i+1][1],n/subdivisions))
+                 for i in range(len(bands)-1) for n in range(subdivisions)] + [bands[-1]]
     vertices, shades, faces = [], [], []
     mid, bright, dark = [color(x) for x in palette]
     for j in range(slices):
@@ -156,7 +160,7 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
             height = lerp(height,-19.0,channel)
         for b,(rad, elev) in enumerate(bands):
             zone = b/(len(bands)-1)
-            phase = b if not alp else b/3.
+            phase = b/subdivisions
             r = radius * (rad*offset+.016*math.cos(a*17+2.7*phase))
             h = max(14,height)*elev + math.sin(a*20+.7*phase)*settings["rugged"]*(0 if b in [0,5] else 15)
             if settings.get("estuary") and layer==0:
@@ -172,6 +176,10 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
                 # not another taller silhouette pasted in front of them.
                 if layer==0:
                     h *= .52
+            if park_far:
+                mask=math.sin(math.pi*zone)**1.35
+                h+=mask*(13.*ribs-27.*ravine**3)
+                r+=mask*(-19.*ribs+25.*ravine**3)
             x,y=r*math.cos(a),r*math.sin(a)
             if terrain:
                 # Buried leading/trailing skirts. The grassy ramp uses the
@@ -193,6 +201,14 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
                 stone = hmix(dark,mid,.29+.63*ribs)
                 shade = hmix(shade,stone,.34+.21*ravine)
                 shade = hmix(shade,bright,snow*(.64+.35*windward)*bands_of_stone)
+            if park_far:
+                facet=.52+.28*math.sin(31*a-3.7*zone)+.20*ribs
+                cold_face=hmix(dark,mid,.28+.60*facet)
+                sunlight=hmix(mid,bright,.34+.61*facet)
+                shade=hmix(cold_face,sunlight,.16+.55*ribs*(1.-.52*ravine))
+                frost=max(0.,min(1.,(h-238.+17.*math.sin(13*a))/41.))
+                shade=hmix(shade,bright,frost*(.33+.52*ravine))
+                shade=hmix(shade,mid,(1.-max(0.,elev))*.45)
             shades.append(shade)
     size=len(bands)
     for j in range(slices):

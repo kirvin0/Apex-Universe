@@ -3,6 +3,8 @@ extends RefCounted
 ## the deterministic placement, batching, distance rules or drivable geometry.
 
 const PACK := "res://assets/tracks/apex-park-botanic.glb"
+const WIND := preload("res://scripts/presentation/apex_park_wind.gd")
+const STATIC_CANOPIES := ["PineBelt", "WoodlandCanopy"]
 static var _atlas: Dictionary = {}
 
 static func replace_trees(prototypes: Dictionary) -> void:
@@ -22,8 +24,10 @@ static func replace_trees(prototypes: Dictionary) -> void:
 		for model: MeshInstance3D in graph.find_children("*","MeshInstance3D",true,false):
 			var mesh := model.mesh as ArrayMesh
 			if mesh and mesh.get_surface_count() == 1:
-				mesh.surface_set_material(0,foliage)
-				_atlas[str(model.name)] = mesh
+				var id := str(model.name)
+				var distant := id.ends_with("Far") or id in STATIC_CANOPIES
+				mesh.surface_set_material(0, foliage if distant else WIND.tree())
+				_atlas[id] = mesh
 		graph.free()
 	for id in prototypes:
 		if _atlas.has(id):

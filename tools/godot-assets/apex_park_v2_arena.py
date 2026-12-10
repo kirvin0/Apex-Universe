@@ -12,7 +12,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import apex_park_venue as kit
-from apex_park_venue import box, beam, solid, label, painted_blocks, module, finish, xyz, rgb
+from apex_park_venue import box, beam, solid, label, module, finish, xyz, rgb
 
 ROOT = Path(__file__).resolve().parents[2]
 BLEND = ROOT / "art/tracks/apex-park/apex-park-v2-arena.blend"
@@ -205,6 +205,35 @@ def painted_people(people):
     shape.data.color_attributes.active_color.data.foreach_set("color",flat)
 
 
+def seat_shells(seats):
+    # A single indexed shell: the bucket, hip wings and curved backrest
+    # are continuous. Retain the old width, seat pitch and top clearance.
+    vertices, faces, shades = [], [], []
+    profile = [(-.30,.025),(.14,.025),(.14,.425),(.056,.425),
+               (.022,.162),(-.285,.122)]
+    for x, y, z, tint in seats:
+        start = len(vertices)
+        for side in (-1, 1):
+            for i,(dx,dy) in enumerate(profile):
+                half_width = (.211,.208,.169,.188,.196,.214)[i]
+                vertices.append(xyz((x+dx,y+dy,z+side*half_width)))
+        shell = [(5,4,3,2,1,0),(6,7,8,9,10,11)]
+        shell += [(i,(i+1)%6,(i+1)%6+6,i+6) for i in range(6)]
+        for i, face in enumerate(shell):
+            faces.append(tuple(start+j for j in face))
+            shade = rgb(tint)
+            scale = (.79,.83,.62,.78,.88,1.14,1.06,1.01)[i]
+            shades.extend((*[min(1.0, c*scale) for c in shade[:3]],1.0) for _ in face)
+    if not vertices:
+        return
+    mesh=bpy.data.meshes.new("Moulded grandstand seat shells")
+    mesh.from_pydata(vertices,[],faces)
+    mesh.update()
+    shape=bpy.data.objects.new(mesh.name,mesh)
+    finish(shape,mesh.name,INK)
+    shape.data.color_attributes.active_color.data.foreach_set("color",[v for col in shades for v in col])
+
+
 def seating(name, club, aisle, detail):
     module(name)
     span = 6.0
@@ -227,8 +256,7 @@ def seating(name, club, aisle, detail):
                     continue
                 bright = (i in [1,2,3,8,9] if club else i in [3,4,5])
                 tint = rng.choice((RED,CORAL,RED,"80152d") if bright else ("2c3546","3e4a5b","50586a"))
-                shells.extend([((x-.08,y+.075,z),(.43,.13,.43),tint),
-                               ((x+.09,y+.249,z),(.11,.38,.43),tint)])
+                shells.append((x,y,z,tint))
                 occupancy = (.65 if i < 4 else .40) if club else (.45 if i<3 else .25)
                 if rng.random() < occupancy:
                     jacket = rng.choice(("d58448","5b7189","ddb26a","d6c6b0","446869","b92e4a","343d51"))
@@ -238,7 +266,7 @@ def seating(name, club, aisle, detail):
             if aisle:
                 box("Visible half step", (x-.245,y-.11,0),(.46,.20,2.52), ASH)
                 box("Step nosing", (x-.484,y+.014,0),(.025,.038,2.46), PEARL)
-        painted_blocks("Seat shells", shells)
+        seat_shells(shells)
         if people:
             painted_people(people)
         for z in (-4.2,-2.8,0,2.8,4.2):
@@ -253,8 +281,19 @@ def seating(name, club, aisle, detail):
                     box("Far seat rows",(x,y+.19,z),(.56,.39,4.44),tint)
             else:
                 box("Far seat rows",(x,y+.19,0),(.56,.39,11.61),tint)
-    box("White chamfered front belt",(.075,.83,0),(.26,.64,11.98),PEARL,.055)
-    box("Continuous red front pinstripe",(-.075,.68,0),(.045,.15,11.92),RED)
+    box("Chamfered graphite fascia shell",(.075,.83,0),(.26,.64,11.98),"353E4B",.055)
+    box("Continuous red front pinstripe",(-.075,.64,0),(.045,.084,11.92),RED)
+    box("Drawn brushed-metal cap",(-.047,1.034,0),(.058,.071,11.92),"BAC6C7",.014)
+    for z in (-4.65,-1.55,1.55,4.65):
+        box("Glazed graphite fascia cassette",(-.058,.84,z),(.026,.26,2.52),
+            "424E5D" if club else "687578",.008)
+    if detail:
+        for z in (-5.58,-3.12,0,3.12,5.58):
+            box("Folded vertical cladding joint",(-.068,.85,z),(.021,.255,.045),ALLOY)
+    if aisle:
+        box("Tiger amber access lintel",(-.079,.91,0),(.019,.142,1.28),"BC975E",.008)
+        for z in (-.43,-.22,0,.22,.43):
+            beam("Exit lintel staggered marking",(-.092,.87,z),(-.092,.957,z+.058),.016,.056,INK)
     box("Front safety rail",(-.034,1.49,0),(.102,.07,11.98),ALLOY)
     box("Back concourse", (back_x+.85,top-.10,0),(1.72,.24,11.99),SLATE)
     box("Concourse guard", (back_x+1.7,top+.59,0),(.13,1.22,11.95),INK)
@@ -262,6 +301,12 @@ def seating(name, club, aisle, detail):
         for z in (-1.37,1.37):
             beam("Stepped stair balustrade",(.14,1.40,z),(back_x+.38,top+.86,z),.093,.080,RED)
         box("Entry gate blade",(.06,1.01,0),(.14,.62,2.44),INK)
+        for side in (-1,1):
+            z = side*1.37
+            for row in range(1,rows,3):
+                x,y = .72+row*.92,.74+row*.54
+                beam("Stair handrail stanchion",(x,y+.01,z),(x+.057,y+.81,z),.066,.066,ALLOY)
+                box("Visible silver edge tread",(x-.18,y+.092,0),(.11,.031,2.44),"AEB9BA",.004)
     if club:
         # Tall aluminium origami roof. Geometry may rise, but retain the
         # original negative-X reach and the 12 m repeat pitch.
@@ -291,6 +336,13 @@ def seating(name, club, aisle, detail):
                         beam("Truss rise",(*l0,z),(x1,y1,z),.078,.081,ALLOY)
             for x,y in hanging[1:4]:
                 box("Transverse roof purlin",(x,y-.17,0),(.15,.16,11.86),INK,.018)
+            # Pale structural ties frame the dark ceiling in the driver's view.
+            for z in (-5.74,0,5.74):
+                beam("Visible alloy canopy edge tie",(-1.28,top+4.15,z),
+                     (1.60,top+4.68,z),.118,.113,"B9C1BA")
+            for z in (-3.15,3.15):
+                beam("Continuous warm soffit light",(-.86,top+4.49,z),
+                     (.66,top+4.63,z),.048,.084,"E9C68A")
             for x,y in ((.6,top+4.45),(3.75,top+4.78),(7.18,top+4.46)):
                 for z in (-4.32,-1.48,1.48,4.32):
                     box("Framed luminaire",(x,y-.15,z),(.58,.14,.53),INK,.044)
@@ -332,7 +384,7 @@ def glazing(name, width, lo, hi, z, ratio=3):
         box(name,(x,(lo+hi)*.5,z),(step-.16,low,.11),tint,.017)
         box("Upper diffuse sky reflection",(x,hi-low*.19,z-.059),
             (step-.21,low*.28,.018), LIGHT_GLASS)
-        box("Façade bronze-capped transom",(x,lo+low*.43,z-.084),
+        box("FaГ§ade bronze-capped transom",(x,lo+low*.43,z-.084),
             (step-.14,.052,.11),"a6a8a3")
         box("Protruding steel mullion",(x-step*.5,lo+low*.5,z-.10),
             (.11,low+.11,.23),INK,.012)
@@ -448,7 +500,7 @@ def pit():
     glazing("Team suite glass",11.21,5.62,7.59,-1.47,1.89)
     glazing("Hospitality glazing",11.21,8.03,10.57,-1.46,1.89)
     for x in (-5.52,5.52):
-        beam("Angular façade frame",(x,4.9,-2.52),(x*.99,7.6,-2.05),.28,.21,ALLOY)
+        beam("Angular faГ§ade frame",(x,4.9,-2.52),(x*.99,7.6,-2.05),.28,.21,ALLOY)
         beam("Upper blade",(x*.99,7.82,-2.13),(x,10.63,-1.74),.30,.26,PEARL)
     for x in (-3.64,3.64):
         box("Ceiling light", (x,4.51,-1.96),(1.33,.12,.43),WHITE,.045)
@@ -502,13 +554,13 @@ def pit():
     box("Projecting lower separator",(0,-2.20,-.87),(15.14,.28,1.85),PEARL,.051)
     roof_strip("Continuous raised timing-gallery visor",
                [(-7.59,2.69),(-6.87,2.91),(6.87,2.91),(7.59,2.69)],1.48,.235,PEARL,RED)
-    box("Red façade blade",(0,2.54,-1.48),(15.15,.13,.18),RED,.023)
+    box("Red faГ§ade blade",(0,2.54,-1.48),(15.15,.13,.18),RED,.023)
     for x in (-6.90,-3.45,0,3.45,6.90):
         beam("Steel visor bracket",(x,1.68,-.46),(x,2.54,-1.32),.157,.19,ALLOY)
 
 
 def gantry():
-    """Exact legacy ±14.5 placement and active lamp receivers at y=9.34."""
+    """Exact legacy В±14.5 placement and active lamp receivers at y=9.34."""
     module("Gantry")
     for direction in (-1,1):
         x = direction*14.5
