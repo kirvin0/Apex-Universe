@@ -56,32 +56,44 @@ def stone_field(rng, x, y, period):
     return core * ridge, mineral
 
 
+def save_data(name, path, channels):
+    pixels = np.dstack((*channels, np.ones_like(channels[0])))
+    image = bpy.data.images.new(name, width=SIDE, height=SIDE, alpha=False, float_buffer=False)
+    image.colorspace_settings.name = "Non-Color"
+    image.pixels.foreach_set(np.asarray(np.clip(pixels, 0, 1), dtype=np.float32).reshape(-1))
+    image.filepath_raw = str(path)
+    image.file_format = "PNG"
+    image.save()
+
+
 def main():
     rng = np.random.default_rng(744259)
     uv = np.arange(SIDE, dtype=np.float32) / SIDE
     x, y = np.meshgrid(uv, uv)
     fine = lattice(rng, x, y, 172)
-    mac = lattice(rng, x, y, 12)
+    micro = lattice(rng, x, y, 239)
+    grout = lattice(rng, x, y, 12)
     dust = lattice(rng, x, y, 45)
-    stones, mineral = stone_field(rng, x, y, 88)
-    coarse, chalk = stone_field(rng, x, y, 37)
-    aggregate = (.385 + .24 * (fine-.5) + .11 * (mac-.5) +
-                 stones * (.12 + .28*mineral) + coarse * (.03 + .10*chalk) +
-                 .05 * dust)
-    heights = stones * (.45 + mineral*.13) + coarse*.23 + .20*fine + .06*dust
+    stones, mineral = stone_field(rng, x, y, 112)
+    coarse, chalk = stone_field(rng, x, y, 47)
+    aggregate = (.36 + .10 * (fine-.5) + .065 * (grout-.5) +
+                 stones * (.10 + .33*mineral) + coarse * (.03 + .10*chalk) +
+                 .075 * dust + .055 * micro)
+    heights = stones * (.49 + mineral*.13) + coarse*.23 + .20*fine + .06*dust
     gx = np.roll(heights, -1, axis=1) - np.roll(heights, 1, axis=1)
     gy = np.roll(heights, -1, axis=0) - np.roll(heights, 1, axis=0)
-    nx, ny = -gx*.82, -gy*.82
+    nx, ny = -gx*.96, -gy*.96
     norm = np.sqrt(nx*nx + ny*ny + 1)
-    rgba = np.dstack((aggregate, .5 + .5*nx/norm, .5 + .5*ny/norm, np.ones_like(x)))
-    image = bpy.data.images.new("APEX Dry Aggregate", width=SIDE, height=SIDE, alpha=False, float_buffer=False)
-    image.colorspace_settings.name = "Non-Color"
-    image.pixels.foreach_set(np.asarray(np.clip(rgba,0,1), dtype=np.float32).reshape(-1))
-    image.filepath_raw = str(OUT)
-    image.file_format = "PNG"
-    image.save()
-    print(f"Blender baked {SIDE} square aggregate atlas at {OUT}")
+    save_data("APEX Dry Aggregate", OUT, (aggregate, .5 + .5*nx/norm, .5 + .5*ny/norm))
 
+    # One repeatable linear-data map for stone pores, rolled-metal grain and
+    # fine dirt. Channels are independent so they can be sampled together.
+    pores = smooth(.33, .77, fine * .46 + dust * .31 + coarse * .23)
+    rolled = lattice(rng, x, y, 146)
+    grain = .63 * rolled + .37 * micro
+    patina = dust * .32 + grout * .53 + fine * .15
+    save_data("APEX Venue Surface Data", OUT.with_name("apex-park-surface-data.png"), (pores, grain, patina))
+    print("Baked seamless 512 px asphalt and venue data atlases")
 
 if __name__ == "__main__":
     main()

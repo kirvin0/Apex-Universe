@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, diffuse_burley;
 
 #include "res://scripts/presentation/apex_park_landscape.gdshaderinc"
 
@@ -35,5 +35,9 @@ void fragment() {
 		float texture_wear = .78 + .26 * dot(painted,vec3(.2126,.7152,.0722));
 		ALBEDO = vinyl * texture_wear;
 	}
-	ROUGHNESS = .87;
+	float flange = smoothstep(.68,.77,abs(fract(UV.y)-.5)*2.0);
+	ALBEDO *= 1.0 - .12*flange;
+	METALLIC = mix(.40, .05, max(safety_paint,arena_area));
+	ROUGHNESS = mix(.62, .83, max(safety_paint,arena_area)) + .07*flange;
+	SPECULAR = .21;
 }

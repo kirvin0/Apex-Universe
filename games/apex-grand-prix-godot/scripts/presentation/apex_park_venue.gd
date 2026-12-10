@@ -93,7 +93,8 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			meshes[str(prototype.name)] = mesh
 			remaster_count += 1
 		upgraded.free()
-	WHOLE_LAP.replace_architecture(meshes,finish)
+	var architecture := preload("res://scripts/presentation/apex_park_venue_finish.gd").architecture()
+	WHOLE_LAP.replace_architecture(meshes,architecture)
 	var venue := Node3D.new()
 	venue.name = "APEXParkVenue"
 	circuit.add_child(venue)
@@ -112,7 +113,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	var technical := venue.get_node_or_null("APEXParkTechnicalV2")
 	BIOMES_V2.attach(venue,track,quality,terrain)
 	var biomes := venue.get_node_or_null("ParkV2Biomes")
-	var start_building_meshes := _load_start_buildings(finish)
+	var start_building_meshes := _load_start_buildings(architecture)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 21357
 	for entry in VENUES:
@@ -135,7 +136,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			var brace := _roadside(track, float(station), side*track.apron, true)
 			brace.origin.y = track.py[station]+1.20
 			_queue(batches, "FenceBracket", brace)
-	var lap_art := WHOLE_LAP.attach(venue, track, terrain, quality, finish)
+	var lap_art := WHOLE_LAP.attach(venue, track, terrain, quality, finish, architecture)
 	var landscape_props := _dress_landmarks(venue, track, batches, meshes, terrain)
 	_install_woodland_terrace(venue, track, meshes, terrain, quality)
 	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality, biomes != null)

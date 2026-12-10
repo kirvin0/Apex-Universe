@@ -56,7 +56,7 @@ func _initialize() -> void:
 			var node := graph.find_child(piece,true,false) as MeshInstance3D
 			check(node!=null and node.mesh.get_surface_count()==1,"Port Aurora ships opaque batched scenery mesh: "+piece)
 		graph.free()
-	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation", "terrain-cover"]:
+	for map in ["paving", "paving-normal", "paving-rough", "painted-kerb", "barrier-rail", "turf-detail", "cloud-noise", "elevation", "terrain-cover", "v3-aggregate", "surface-data"]:
 		var texture := load("res://assets/tracks/apex-park-%s.png" % map) as Texture2D
 		check(texture != null, "Pack loads the APEX Park map "+map)
 	for circuit_id in ["apex-park", "sierra-alta", "port-aurora"]:

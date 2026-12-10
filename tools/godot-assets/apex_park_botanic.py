@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ART = ROOT / "art/tracks/apex-park/apex-park-botanic.blend"
 EXPORT = ROOT / "games/apex-grand-prix-godot/assets/tracks/apex-park-botanic.glb"
 bpy.ops.wm.read_factory_settings(use_empty=True)
-mat = bpy.data.materials.new("APEX botanic • opaque bark and foliage")
+mat = bpy.data.materials.new("APEX botanic вЂў opaque bark and foliage")
 mat.use_nodes = True
 nodes = mat.node_tree.nodes
 shader = nodes.get("Principled BSDF")
@@ -92,6 +92,28 @@ class Tree:
             k=rim[(i+1)%len(rim)]
             self.face((j,k,top),greens[(i+1)%len(greens)],r.uniform(.82,1.14),True)
             self.face((k,j,under),greens[0],r.uniform(.77,.94),True)
+
+    def shape_crown(self, phase, height, spread, broad, far):
+        # Lean changes between whorls on conifers, while deciduous crowns
+        # stay broad. Normalize each axis to keep the original prototype
+        # bounds, clearances and any foundations calculated from the AABB.
+        bounds = [(min(p[i] for p in self.verts), max(p[i] for p in self.verts)) for i in range(3)]
+        shifted = []
+        for x, y, z in self.verts:
+            t = max(0., min(1., z / height))
+            crown = max(0., t-.24) / .76
+            sway = .075 if far else .15
+            azimuth = math.atan2(y, x)
+            scallop = 1. + (.11 if broad else .17) * crown * math.sin(azimuth*3. + phase + t*8.6)
+            shifted.append((x*scallop + spread*sway*crown*math.sin(phase+t*6.4),
+                            y*scallop + spread*sway*crown*math.cos(phase+t*7.7),
+                            z + height*.045*crown*math.sin(azimuth*2. + phase+t*5.)))
+        new_bounds = [(min(p[i] for p in shifted), max(p[i] for p in shifted)) for i in range(3)]
+        self.verts = [
+            tuple(lo + (p[i]-nlo)*(hi-lo)/(nhi-nlo)
+                  for i, ((lo, hi), (nlo, nhi)) in enumerate(zip(bounds, new_bounds)))
+            for p in shifted
+        ]
 
     def export(self, name):
         mesh=bpy.data.meshes.new(name)
@@ -207,6 +229,7 @@ def model(name, seed, height, spread, form, far=False):
                     b.spray(pt,a+side*r.uniform(.55,.95),span*.68,span*.38,-.16 if form=="spruce" else .17,greens)
                 pt=root+Vector((dx*span*.49,dy*span*.49,dz*.49))
                 b.spray(pt,a,span*.64,span*.40,.17 if pine else -.04,greens)
+    b.shape_crown(spin, height, spread, broad, far)
     return b.export(name)
 
 

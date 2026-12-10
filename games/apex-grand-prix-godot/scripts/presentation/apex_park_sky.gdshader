@@ -12,6 +12,7 @@ uniform sampler2D surroundings : source_color, filter_linear_mipmap, repeat_enab
 uniform bool captured_horizon = false;
 uniform sampler2D visible_sky : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_baked = false;
+uniform bool park_day_grade = false;
 uniform bool draw_clouds = true;
 uniform float cloud_cover = 1.0;
 
@@ -28,6 +29,12 @@ void sky() {
 		dx.x -= round(dx.x);
 		dy.x -= round(dy.x);
 		sky_color = textureGrad(visible_sky, uv, dx, dy).rgb;
+		if (park_day_grade) {
+			float air = 1.0 - smoothstep(.01,.32,max(elevation,0.0));
+			float luma = dot(sky_color, vec3(.2126,.7152,.0722));
+			sky_color = mix(sky_color, vec3(luma*.97,luma*1.05,luma*1.14),air*.34);
+			sky_color *= mix(vec3(.93,1.014,1.10),vec3(.99,1.015,1.03),air);
+		}
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 		// HDR textures are linear; the GL sky pass expects display-space color.
 		// A soft shoulder preserves cloud detail before its 8-bit target.

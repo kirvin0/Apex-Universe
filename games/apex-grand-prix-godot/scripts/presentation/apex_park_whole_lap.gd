@@ -8,7 +8,7 @@ const PACKS := [
 ]
 const ARCHITECTURE := "res://assets/tracks/apex-park-circuit-architecture.glb"
 
-static func replace_architecture(meshes: Dictionary, finish: StandardMaterial3D) -> void:
+static func replace_architecture(meshes: Dictionary, finish: Material) -> void:
 	var pack := load(ARCHITECTURE) as PackedScene
 	if pack == null: return
 	var graph := pack.instantiate()
@@ -59,7 +59,7 @@ static func reserves_plot(station: float, offset: float) -> bool:
 	return false
 
 
-static func attach(venue: Node3D, track, terrain, quality: String, finish: StandardMaterial3D) -> Dictionary:
+static func attach(venue: Node3D, track, terrain, quality: String, finish: Material, architecture: Material) -> Dictionary:
 	var meshes := {}
 	for path: String in PACKS:
 		var pack := load(path) as PackedScene
@@ -71,10 +71,12 @@ static func attach(venue: Node3D, track, terrain, quality: String, finish: Stand
 			var mesh := item.mesh as ArrayMesh
 			if mesh == null or mesh.get_surface_count() != 1:
 				continue
-			mesh.surface_set_material(0, finish)
-			meshes[String(item.name)] = mesh
+			var id := String(item.name)
+			var structure := LANDMARKS.any(func(entry): return entry[0] == id)
+			mesh.surface_set_material(0, architecture if structure else finish)
+			meshes[id] = mesh
 		temporary.free()
-	replace_architecture(meshes,finish)
+	replace_architecture(meshes,architecture)
 	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
 	var cluster := Node3D.new()
 	cluster.name = "WholeLapArt"

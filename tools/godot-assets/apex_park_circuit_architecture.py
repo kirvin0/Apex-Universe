@@ -31,8 +31,16 @@ def glazing(x,y,z,w,h,panes,frame=DARK):
     for i in range(panes):
         px=x-w*.5+(i+.5)*w/panes
         step=w/panes-.073
-        box("Glazed bay",(px,y,z-.06),(step,h,.07),GLASS[i%4])
-        box("Glazing: light at top",(px,y+h*.32,z-.102),(step-.025,h*.24,.016),GLASS[(i+2)%4])
+        box("Glazed bay", (px, y, z-.06), (step, h, .07), GLASS[i%4], .012)
+        box("Clerestory glass insert", (px, y+h*.32, z-.103), (step-.052, h*.24, .017), GLASS[(i+2)%4], .005)
+        box("Insulated horizontal glazing mullion", (px, y+h*.185, z-.119),
+            (step+.028, .047, .04), "26363C", .006)
+        box("Lower window pressure cap", (px, y-h*.455, z-.122),
+            (step*.87, .036, .037), "7B8A89", .005)
+        if i < panes-1:
+            edge = px+w/(2*panes)
+            box("Metal channel between bays", (edge, y, z-.113), (.066, h+.066, .070),
+                frame, .009)
     sill(x-w*.5-.13,x+w*.5+.13,y-h*.51,z-.13,frame)
 
 def slab(width=12.4,depth=7.6):

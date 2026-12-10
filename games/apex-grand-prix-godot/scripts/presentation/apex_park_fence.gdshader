@@ -10,12 +10,12 @@ void fragment() {
 	vec2 antialias = clamp(footprint * 0.50, vec2(0.015), vec2(0.19));
 	vec2 coverage = 1.0 - smoothstep(vec2(0.031) - antialias, vec2(0.045) + antialias, thickness);
 	float braid = max(coverage.x, coverage.y);
-	float visibility = 1.0 - smoothstep(0.20, 0.66, max(footprint.x, footprint.y));
+	float visibility = 1.0 - smoothstep(0.15, 0.47, max(footprint.x, footprint.y));
 	if (braid * visibility < 0.02) {
 		discard;
 	}
 	ALBEDO = mix(vec3(0.19, 0.22, 0.23), vec3(0.39, 0.42, 0.43), coverage.x * 0.40 + coverage.y * 0.16);
 	ROUGHNESS = 0.76;
 	METALLIC = 0.14;
-	ALPHA = braid * visibility * 0.83;
+	ALPHA = braid * visibility * 0.73;
 }

@@ -17,8 +17,8 @@ static func replace_trees(prototypes: Dictionary) -> void:
 		foliage.roughness = .88
 		foliage.metallic_specular = .18
 		foliage.emission_enabled = true
-		foliage.emission = Color("566e5d")
-		foliage.emission_energy_multiplier = .10
+		foliage.emission = Color("415c45")
+		foliage.emission_energy_multiplier = .16
 		for model: MeshInstance3D in graph.find_children("*","MeshInstance3D",true,false):
 			var mesh := model.mesh as ArrayMesh
 			if mesh and mesh.get_surface_count() == 1:

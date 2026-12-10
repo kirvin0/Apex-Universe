@@ -57,36 +57,41 @@ def make_atlas():
         color = np.ones((side,side,3),dtype=np.float32)
         value = np.full((side,side),.76,dtype=np.float32)
         if name == "roof":
-            # Broad warm slats with narrow rounded standing seams, readable
-            # from low chase/cockpit even without dynamic contact shadows.
-            rib = np.mod(u*9,1.)
-            seam = np.exp(-np.power((rib-.058)/.050,2))
-            base = .69+.13*np.sin(2*math.pi*rib)+.018*noise-.20*seam
-            color = base[:,:,None] * np.array([1.00,.89,.76])
-            value = .70+.17*seam
+            rib = np.mod(u*9, 1.)
+            seam = np.exp(-((rib-.058)/.041)**2)
+            ridge = np.exp(-((rib-.114)/.040)**2)
+            grain = .012*noise + .022*np.sin(u*math.pi*51 + v*.86)
+            base = .73+.091*np.cos(2*math.pi*rib)+grain-.21*seam+.065*ridge
+            color = base[:,:,None] * np.array([.94,.90,.83])
+            value = .71+.17*seam-.054*ridge
         if name == "glass":
-            # Silhouette lighting reflected on the coated glazing. Broad,
-            # muted cyan is a stylized sky reflection, not fake transparency.
             reflect = np.clip((v-.05)*1.31,0,1)
-            diagonal = np.exp(-np.power((v-.58-u*.20)/.105,2))
-            tint = .65+.21*reflect+.14*diagonal+.007*noise
-            color = tint[:,:,None] * np.array([.88,.97,1.06])
-            value = .30-.13*reflect
+            diagonal = np.exp(-((v-.52-u*.28)/.142)**2)
+            cloud = np.sin(u*math.pi*2.7+.51)*np.sin(v*math.pi*3.1)
+            interior = np.clip(1.-v*4.,0,1)
+            tint = .48 + .27*reflect + .16*diagonal + .061*cloud + .073*interior
+            color = tint[:,:,None] * np.array([.76,.94,1.08])
+            value = .36-.12*reflect + .033*interior
         if name == "metal":
-            grain = .89+.059*np.cos(u*2*math.pi*5)+.013*noise
-            color = grain[:,:,None] * np.array([.952,.97,1.0])
-            value = .59+.043*np.sin(v*2*math.pi)
+            grain = .82+.038*np.cos(u*2*math.pi*27)+.013*noise
+            rolled = .060*np.sin(v*math.pi*.92)
+            speck = np.clip(-noise-.42,0,2)*.027
+            color = (grain + rolled - speck)[:,:,None] * np.array([.89,.95,1.0])
+            value = .62+.06*np.sin(v*2*math.pi)+speck
         if name == "concrete":
-            macro = np.sin(u*math.pi*7)*np.sin(v*math.pi*5)*.056
-            speck = .86+.037*noise+macro
-            washes = (1-v)*.069*np.sin(u*math.pi*5+.9)**6
-            color = (speck-washes)[:,:,None] * np.array([1.,.98,.94])
-            value = .86+.024*noise
+            macro = np.sin(u*math.pi*7)*np.sin(v*math.pi*5)*.045
+            pores = np.clip(-noise-1.08,0,2)*.071
+            runoff = .12*(1-v)*np.sin(u*math.pi*9+.9)**8
+            smooth = .88+.023*noise+macro-pores-runoff
+            color = smooth[:,:,None] * np.array([.96,.944,.906])
+            value = .87+.023*noise+runoff*.30
         if name == "shutter":
             phase = np.mod(v*12,1)
-            seam = np.exp(-np.power((phase-.12)/.059,2))
-            color = (.74+.12*np.sin(phase*math.pi)+.01*noise-.23*seam)[:,:,None] * np.array([.92,.98,1.])
-            value = .68+.16*seam
+            seam = np.exp(-((phase-.12)/.053)**2)
+            top = np.exp(-((phase-.31)/.089)**2)
+            dirt = .075*np.clip((.27-v)*4.,0,1)*(1.+np.sin(u*45.)*.45)
+            color = (.72+.10*np.sin(phase*math.pi)+.01*noise-.24*seam+.062*top-dirt)[:,:,None] * np.array([.91,.956,.99])
+            value = .70+.18*seam-.07*top
         if name == "screen":
             lines = .89+.045*np.cos(v*2*math.pi*47)*np.cos(u*2*math.pi*57)
             color = lines[:,:,None]*np.ones(3)

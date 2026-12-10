@@ -27,6 +27,9 @@ void fragment() {
 	// Read the pasture macro-pattern from existing channels, one fewer texture fetch.
 	float pasture = mix(mottles, 1.0-cover.b, .22);
 	vec3 ground_normal = normalize(world_normal);
+	float slope = smoothstep(.09,.43,1.0-ground_normal.y);
+	float moisture = smoothstep(.55,.88,pasture * .62 + cover.b * .19 + mottles * .38);
+	float gully = smoothstep(.67,.89,mottles + slope*.20) * slope;
 	float sunlight = smoothstep(0.82, 0.99, ground_normal.y);
 	float crown = smoothstep(-17.0, 36.0, world_position.y);
 	vec3 palette = mix(low_ground, grass, crown);
@@ -72,9 +75,15 @@ void fragment() {
 	vec3 gravel = mix(vec3(.29,.260,.202),vec3(.48,.428,.341),smoothstep(.59,.96,aggregate));
 	palette = mix(palette, gravel, grounds.r*.93);
 	palette = mix(palette, vec3(.175,.186,.181)*(1.0+(aggregate-.82)*.20), grounds.g*.95);
-	float ground_luma = dot(palette, vec3(.2126,.7152,.0722));
-	palette = mix(palette, vec3(ground_luma*.93,ground_luma*1.06,ground_luma*.80), .29);
-	ALBEDO = palette * (1.0 + variation);
+	float natural_ground = 1.0 - max(grounds.r, grounds.g);
+	float distance_detail = 1.0 - smoothstep(130.0, 490.0, length(VERTEX));
+	float scattered_dry = smoothstep(.49,.83,mottles * .81 + (1.0-aggregate) * .21);
+	palette = mix(palette * vec3(.88,.96,.96), palette * vec3(.83,.96,.91), moisture * natural_ground);
+	palette = mix(palette, vec3(.285,.306,.214), scattered_dry * .33 * natural_ground * (1.0-wooded));
+	palette = mix(palette, vec3(.26,.253,.207), gully * .58 * natural_ground);
+	variation += distance_detail * (aggregate - .80) * .29;
+	palette = mix(palette, vec3(.22,.31,.33), distance_fade*.30);
+	ALBEDO = palette * (1.0 + variation) * vec3(.90,.91,.94);
 	NORMAL = normalize((VIEW_MATRIX * vec4(ground_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 }

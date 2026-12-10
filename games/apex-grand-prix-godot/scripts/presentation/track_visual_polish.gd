@@ -2,6 +2,7 @@ extends RefCounted
 ## Art direction for APEX Park's imported visual scene. Surface overrides
 ## and decorative ribbons leave the source road and NativeTrack intact.
 
+const FINISH = preload("res://scripts/presentation/apex_park_venue_finish.gd")
 const PAVING = preload("res://assets/tracks/apex-park-paving.png")
 const PARK_AGGREGATE = preload("res://assets/tracks/apex-park-v3-aggregate.png")
 const PAVING_NORMAL = preload("res://assets/tracks/apex-park-paving-normal.png")
@@ -41,6 +42,8 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	if track_root.has_meta("apex_park_visual_polish"):
 		return track_root.get_meta("apex_park_visual_polish")
 	var material_cache: Dictionary = {}
+	var edge_finish := FINISH.mineral(Color("e5e3d8"))
+	var concrete_finish := FINISH.mineral(Color("b6b7ad"))
 	var hillside := ShaderMaterial.new()
 	hillside.shader = TURF_SHADER
 	hillside.set_shader_parameter("turf_detail", TURF)
@@ -76,6 +79,9 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 				continue
 			if kind == "net":
 				mesh_instance.set_surface_override_material(surface, mesh_wire)
+				continue
+			if kind == "edge" or kind == "concrete":
+				mesh_instance.set_surface_override_material(surface, edge_finish if kind == "edge" else concrete_finish)
 				continue
 			var source := mesh_instance.mesh.surface_get_material(surface) as StandardMaterial3D
 			if source == null:
@@ -249,16 +255,10 @@ static func _build_track_dressing(parent: Node3D, track, quality: String) -> voi
 				if outer > inner:
 					_quad(safety_paint,track,s,s+2,side*inner,side*outer,side*inner,side*outer,Color.WHITE,Color.WHITE,false)
 					paint_segments += 1
-	var gravel_mat := StandardMaterial3D.new()
-	gravel_mat.albedo_color = Color("b9a37d")
-	gravel_mat.albedo_texture = PAVING_ROUGH
-	gravel_mat.roughness = 1.0
+	var gravel_mat := FINISH.mineral(Color("aca083"))
 	_mount(parent, "GravelSafetyAprons", gravel, gravel_mat)
 	if paint_segments > 0:
-		var paint := StandardMaterial3D.new()
-		paint.albedo_color = Color("527761")
-		paint.albedo_texture = PAVING
-		paint.roughness = .94
+		var paint := FINISH.mineral(Color("416359"))
 		_mount(parent,"PaintedSafetyAprons",safety_paint,paint)
 
 	var grid := SurfaceTool.new()
@@ -269,9 +269,7 @@ static func _build_track_dressing(parent: Node3D, track, quality: String) -> voi
 		for edge in [centre-1.30, centre+1.18]:
 			_quad(grid, track, s-1.65, s+1.05, edge, edge+.12, edge, edge+.12, Color.WHITE, Color.WHITE)
 		_quad(grid, track, s+1.05, s+1.20, centre-1.30, centre+1.30, centre-1.30, centre+1.30, Color.WHITE, Color.WHITE)
-	var white := StandardMaterial3D.new()
-	white.albedo_color = Color("e0e0d7")
-	white.roughness = .84
+	var white := FINISH.mineral(Color("d9d9cf"))
 	_mount(parent, "StartingGridPaint", grid, white)
 
 	if quality == "low":
@@ -331,10 +329,11 @@ static func _point(track, frame: Dictionary, lateral: float, road: bool) -> Vect
 	return Vector3(frame.x+frame.rx*lateral, frame.y+surface, frame.z+frame.rz*lateral)
 
 
-static func _mount(parent: Node3D, name: String, tool: SurfaceTool, material: StandardMaterial3D) -> MeshInstance3D:
+static func _mount(parent: Node3D, name: String, tool: SurfaceTool, material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = name
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if material is StandardMaterial3D:
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tool.set_material(material)
 	node.mesh = tool.commit()
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
