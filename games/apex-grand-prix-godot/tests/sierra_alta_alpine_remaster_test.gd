@@ -30,7 +30,7 @@ func _run() -> void:
 		check(art.terraces==50 and art.massifs==11,"All terrain and eleven massif placements are required")
 		check(art.buildings>=5 and art.rocks>=13 and art.arch,"Distinct course landmarks should not be silently rejected")
 		check(art.districts.size()==5 and Array(art.districts).all(func(x):return x>=2),"All five sectors have new scenery")
-		check(art.equipment>=14 and art.groundcover>=100,"Safety props and botanical details appear in both quality tiers")
+		check(art.equipment>=14 and art.groundcover >= (600 if quality=="high" else 100),"Safety props and denser alpine verge planting appear in both quality tiers")
 		check(art.forest.trees>=180,"New conifers must be used throughout the lap")
 		check(art.forest.lod_pairs>20 if quality=="high" else art.forest.lod_pairs==0,"High has paired LODs; Low uses only distant designs")
 		check(place.find_children("*","CollisionObject3D",true,false).is_empty(),"No invented physics colliders")

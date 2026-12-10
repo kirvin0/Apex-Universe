@@ -373,22 +373,26 @@ static func _groundcover(root: Node3D,track,quality: String,meshes: Dictionary) 
 	rng.seed=69331
 	var banks:={}
 	var n:=0
-	var stride:=16 if quality in ["high","cinematic"] else (27 if quality=="medium" else 38)
+	var detailed := quality in ["high","cinematic"]
+	var stride:=13 if detailed else (27 if quality=="medium" else 38)
 	for meter: int in range(0,roundi(track.length),stride):
 		var sector:=district(meter)
 		for side: float in [-1.0,1.0]:
-			var s:=float(meter)+rng.randf_range(-4.0,5.0)
-			var off:=side*rng.randf_range(15.95,21.5)
-			if _reserved(s,off): continue
-			var key: String = ["AlpineTussock","AlpineJuniper","AlpineGoldFlowers","AlpineMauveFlowers"][rng.randi_range(0,3)]
-			if sector==3 and key.ends_with("Flowers"): key="AlpineTussock"
-			var mesh:=meshes.get(key) as Mesh
-			if not mesh: continue
-			var tr:=_frame(track,s,off,rng.randf_range(0.0,TAU))
-			tr.basis=tr.basis.scaled(Vector3.ONE*rng.randf_range(.85,1.30))
-			if not _clear(track,tr,mesh.get_aabb(),.85): continue
-			_enqueue(banks,key,tr,false,meter)
-			n+=1
+			# Small clumps fill the existing verge without changing its shape or
+			# colliders. Wider offsets keep low flowers clear of the white line.
+			for clump: int in range(2 if detailed else 1):
+				var s:=float(meter)+rng.randf_range(-5.0,5.5)
+				var off:=side*rng.randf_range(16.6,25.0)
+				if _reserved(s,off): continue
+				var key: String = ["AlpineTussock","AlpineJuniper","AlpineGoldFlowers","AlpineMauveFlowers"][rng.randi_range(0,3)]
+				if sector==3 and key.ends_with("Flowers"): key="AlpineTussock"
+				var mesh:=meshes.get(key) as Mesh
+				if not mesh: continue
+				var tr:=_frame(track,s,off,rng.randf_range(0.0,TAU))
+				tr.basis=tr.basis.scaled(Vector3.ONE*rng.randf_range(.72,1.23))
+				if not _clear(track,tr,mesh.get_aabb(),.85): continue
+				_enqueue(banks,key,tr,false,meter)
+				n+=1
 	for group: String in banks:
 		_instances(root,group,meshes[banks[group].name],banks[group].poses,0.0,109.0)
 	return n

@@ -23,10 +23,13 @@ void fragment() {
 	float shoulder = smoothstep(half_width-.72,half_width-.07,abs(across));
 	float seam = exp(-abs(abs(across)-half_width+.88)*14.0) * smoothstep(.5,.8,sin(phase*11.0+step(0.0,across)*1.24));
 	float braking = datum.g * pair * mix(.16,.29,smoothstep(.16,.47,grain));
+	// Twin wheel paths retain a subtle rubber sheen on straights; braking
+	// zones accumulate a little more rubber without painting a uniform stripe.
+	float rubber = pair * (.10 + datum.g * .12);
 	float tone = .151*(1.0 + repairs + 1.9*(grit-.30) + 1.08*(grain-.30)
-		+ .15*shoulder - .10*lane - .12*seam - braking);
+		+ .15*shoulder - .10*lane - .12*seam - braking - rubber);
 	ALBEDO = clamp(tone,.083,.218)*vec3(.99,1.015,1.038)*surface_tint.rgb;
-	ROUGHNESS = clamp(.93-.17*lane+grit*.06,.74,.98);
+	ROUGHNESS = clamp(.93-.17*lane-.12*pair+grit*.06,.58,.98);
 	SPECULAR = .19;
 	if (use_bump) {
 		NORMAL_MAP = texture(normal_map, sample_at*.64).rgb;
