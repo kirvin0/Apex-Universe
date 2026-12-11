@@ -57,7 +57,73 @@ func _run() -> void:
 			elif far_tree:
 				check(item.visibility_range_begin==(84.0 if preset=="high" else 0.0),"Distant tree has no detail gap at its transition")
 		check(info.braking_boards==6 and info.textured_water and info.textured_quay,"Braking boards, water and quay surfaces remain active")
+		var work_assets := Art._meshes("works")
+		for title: String in ["HarborContainerBlue", "HarborContainerOxide", "HarborContainerOchre", "HarborContainerTeal"]:
+			var authored_container := work_assets.get(title) as Mesh
+			var far_container := work_assets.get(title+"LOD") as Mesh
+			var dims := authored_container.get_aabb().size if authored_container else Vector3.ZERO
+			var sorted_dims: Array = [dims.x,dims.y,dims.z]
+			sorted_dims.sort()
+			check(authored_container != null and authored_container.get_surface_count() == 1
+				and far_container != null and far_container.get_surface_count() == 1
+				and far_container.surface_get_array_len(0) < authored_container.surface_get_array_len(0)
+				and sorted_dims[0] > 2.35 and sorted_dims[0] < 3.5
+				and sorted_dims[1] > 2.35 and sorted_dims[1] < 3.5
+				and sorted_dims[2] > 11.0 and sorted_dims[2] < 12.2,
+				"Blender container is detailed, one-surface, and remains inside the freight envelope: "+title)
+		var port_venue := circuit.get_node("PortAuroraVenue") as Node3D
+		var container_batches := port_venue.find_children("Container*", "MultiMeshInstance3D", false, false)
+		check(container_batches.size() == info.get("container_batches",0) and container_batches.size() < info.get("containers",0),
+			"Container instances are split into spatial draw batches")
+		for batch_node: MultiMeshInstance3D in container_batches:
+			var bounds := batch_node.multimesh.custom_aabb
+			var furthest := 0.0
+			for instance in batch_node.multimesh.instance_count:
+				var p: Vector3 = batch_node.multimesh.get_instance_transform(instance).origin
+				furthest = maxf(furthest,Vector2(p.x,p.z).length())
+			check(bounds.size.x < 220.0 and bounds.size.y < 12.0 and bounds.size.z < 220.0 and furthest < 130.0,
+				"Container batch has a tight local culling bound: "+String(batch_node.name))
+			if preset == "high" and batch_node.name.ends_with("_Near"):
+				check(batch_node.visibility_range_end == 105.0,"Close container LOD uses the high-detail model only within 105 metres")
+			elif batch_node.name.ends_with("_Far"):
+				check(batch_node.visibility_range_begin == (105.0 if preset == "high" else 0.0),
+					"Container LOD transition has no distance gap")
+		var flood_batches := port_venue.find_children("Floodlight*", "MultiMeshInstance3D", false, false)
+		check(flood_batches.size() == info.get("floodlight_batches",0)
+			and flood_batches.size() < info.get("floodlights",0) and info.get("floodlights",0) > 10,
+			"Repeated floodlights are spatially instanced and range-culled")
+		for flood_batch: MultiMeshInstance3D in flood_batches:
+			check(flood_batch.multimesh.custom_aabb.size.x < 220.0 and flood_batch.multimesh.custom_aabb.size.z < 220.0,
+				"Floodlight batch uses a local cell bound")
+		var crane_asset := Art._meshes("works").get("HarborRailCraneDetail") as Mesh
+		var crane_dims := crane_asset.get_aabb().size if crane_asset else Vector3.ZERO
+		check(crane_asset != null and crane_asset.get_surface_count() == 1 and crane_dims.y > 24.0
+			and maxf(crane_dims.x,crane_dims.z) > 32.0,
+			"Detailed luffing crane remains one draw with the full port-scale silhouette")
+		var crane_nodes: Array[MeshInstance3D] = []
+		for crane_node: MeshInstance3D in port_venue.find_children("*", "MeshInstance3D", false, false):
+			if crane_node.name.begins_with("QuaysideCrane") or crane_node.name.begins_with("YardCrane"):
+				crane_nodes.append(crane_node)
+		var expected_cranes := int(info.get("cranes",0)) * (2 if preset == "high" else 1)
+		check(crane_asset != null and info.get("cranes",0) == 7 and crane_nodes.size() == expected_cranes,
+			"The port cranes use a close Blender asset plus a distant silhouette")
+		for crane_node: MeshInstance3D in crane_nodes:
+			var detail := crane_node.name.contains("Detail")
+			check((crane_node.mesh == crane_asset if detail else crane_node.mesh != crane_asset)
+				and crane_node.mesh.get_surface_count() == 1
+				and crane_node.visibility_range_end == (225.0 if detail else (900.0 if crane_node.name.begins_with("Quayside") else 850.0))
+				and crane_node.visibility_range_begin == (0.0 if detail or preset != "high" else 225.0)
+				and Art.clears(track,crane_node.transform,crane_node.mesh.get_aabb(),1.1),
+				"Detailed crane keeps one draw and stays outside the driveable apron: "+String(crane_node.name))
 		check(art.find_children("*","CollisionObject3D",true,false).is_empty(),"No new physics bodies in art")
+		var sea: MeshInstance3D
+		for water_node: MeshInstance3D in circuit.find_children("*","MeshInstance3D",true,false):
+			if String(water_node.get_meta("source_name",water_node.name)) == "port-open-sea":
+				sea = water_node
+				break
+		var water_finish := sea.material_override as ShaderMaterial if sea else null
+		check(water_finish != null and water_finish.get_shader_parameter("water_normal") is Texture2D,
+			"Port sea uses the scrolling tiled water-normal surface")
 		var gantry:=art.get_node_or_null("HarborRaceGantry") as MeshInstance3D
 		if gantry:
 			var allowed:=true

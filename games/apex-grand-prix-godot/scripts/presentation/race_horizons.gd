@@ -10,6 +10,11 @@ const SIERRA_GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 static func apply_sky(material: ShaderMaterial, track_id: String) -> void:
 	if track_id not in CIRCUITS:
 		return
+	# Port Aurora uses the authored procedural marine sky in race_view.gd. Its
+	# old overcast HDR panorama flattens the horizon and washes out the working
+	# harbour, so keep it out of both the visible sky and the lighting cubemap.
+	if track_id == "port-aurora":
+		return
 	# Sierra Alta uses its tuned blue-sky / alpine cloud mask in the shared sky
 	# shader. Do not bind the older overcast photographic panorama for it.
 	if track_id == "sierra-alta":

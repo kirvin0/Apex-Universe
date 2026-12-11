@@ -20,13 +20,13 @@ void fragment(){
 	float patches=texture(aggregate_map,vec2(x*.21,s*.043)).r;
 	float seam=exp(-abs(abs(x)-half_width+1.09)*15.0)*smoothstep(.15,.55,sin(phase*11.0+step(0.0,x)*1.8));
 	float lap_fades=.09*sin(phase*3.0+.9)+.04*sin(phase*13.0);
-	float rubber=.11*lane+.19*tracks*datum.g;
-	float tone=.108*(1.0+2.55*(grit-.28)+1.2*(patches-.28)+lap_fades-rubber-.1*seam);
-	ALBEDO=clamp(tone,.049,.169)*vec3(1.045,1.01,.973)*surface_tint.rgb;
-	ROUGHNESS=clamp(.93-.14*lane,.74,.98);
-	SPECULAR=.19;
+	float rubber=.09*lane+.17*tracks*datum.g;
+	float tone=.132*(1.0+1.75*(grit-.28)+.82*(patches-.28)+lap_fades-rubber-.08*seam);
+	ALBEDO=clamp(tone,.073,.185)*vec3(1.025,1.015,.995)*surface_tint.rgb;
+	ROUGHNESS=clamp(.95-.13*lane,.79,.99);
+	SPECULAR=.17;
 	if(use_bump){
 		NORMAL_MAP=texture(normal_map,vec2(x*.62,s*.65)).rgb;
-		NORMAL_MAP_DEPTH=.29;
+		NORMAL_MAP_DEPTH=.20;
 	}
 }

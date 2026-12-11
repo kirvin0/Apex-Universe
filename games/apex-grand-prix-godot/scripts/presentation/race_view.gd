@@ -287,12 +287,13 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("cloud_scale",Vector2.ONE)
 		atmosphere.set_shader_parameter("cloud_offset",Vector2.ZERO)
 	elif is_port_aurora:
-		atmosphere.set_shader_parameter("zenith", Color("4c7197"))
-		atmosphere.set_shader_parameter("horizon", Color("cbae9c"))
-		atmosphere.set_shader_parameter("lower", Color("788795"))
-		atmosphere.set_shader_parameter("cloud_light", Color("eac2a3"))
-		atmosphere.set_shader_parameter("cloud_shadow", Color("677992"))
-		atmosphere.set_shader_parameter("cloud_cover", .87)
+		atmosphere.set_shader_parameter("zenith", Color("367fab"))
+		atmosphere.set_shader_parameter("horizon", Color("b9d1d1"))
+		atmosphere.set_shader_parameter("lower", Color("87a5aa"))
+		atmosphere.set_shader_parameter("cloud_light", Color("fff2dc"))
+		atmosphere.set_shader_parameter("cloud_shadow", Color("8799a0"))
+		atmosphere.set_shader_parameter("cloud_cover", .59)
+		atmosphere.set_shader_parameter("cloud_scale", Vector2(.88, .92))
 	elif is_drag_strip:
 		atmosphere.set_shader_parameter("zenith", Color("538bb2"))
 		atmosphere.set_shader_parameter("horizon", Color("ced0bd"))
@@ -327,11 +328,11 @@ func _build_world(track_data: Dictionary) -> void:
 		config.fog_density = .00024
 	if is_port_aurora:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		config.ambient_light_color = Color("c2d5df")
+		config.ambient_light_color = Color("bdcfd1")
 		config.ambient_light_sky_contribution = 0.0
-		config.ambient_light_energy = .41
-		config.fog_light_color = Color("a3aebc")
-		config.fog_density = .00030
+		config.ambient_light_energy = .43
+		config.fog_light_color = Color("a2bdc0")
+		config.fog_density = .00017
 	environment.environment = config
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
@@ -345,9 +346,9 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("park_day_grade",true)
 	if is_port_aurora:
 		sun.rotation_degrees = Vector3(-22, -54, 0)
-		sun.light_color = Color("ffddbd")
-		sun.light_energy = 1.09
-		sun.light_specular = .40
+		sun.light_color = Color("ffe6cb")
+		sun.light_energy = 1.16
+		sun.light_specular = .34
 	elif track_data.id == "sierra-alta":
 		sun.rotation_degrees = Vector3(-33, 56, 0)
 		sun.light_color = Color("fff0dc")

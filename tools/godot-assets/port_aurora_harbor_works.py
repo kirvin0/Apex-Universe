@@ -124,6 +124,8 @@ letters.update({
  "I":("111","010","010","010","111"),"N":("101","111","111","111","101"),
  "D":("110","101","101","101","110"),"C":("111","100","100","100","111"),
  "K":("101","101","110","101","101"),"B":("110","101","110","101","110"),
+ "X":("101","101","010","101","101"),"1":("010","110","010","010","111"),
+ "4":("101","101","111","001","001"),
  "E":("111","100","110","100","111"),"G":("111","100","101","101","111"),
 })
 
@@ -321,14 +323,182 @@ m.box(0,-.17,2.13,.37,.242,.53,MID)
 m.box(0,-.023,2.18,.18,.018,.091,AMBER)
 equipment("HarborInspectionLight",m,objs)
 
+
+def container_side_badge(m, label, x, y, z, size, color):
+    """Low-profile enamel lettering on the long corrugated sides."""
+    facing = 1 if x > 0 else -1
+    start = -(4*len(label)-1)*size*.5
+    for char in label:
+        for row_index,row in enumerate(letters.get(char,())):
+            i=0
+            while i < 3:
+                if row[i]=='0':
+                    i+=1
+                    continue
+                end=i+1
+                while end < 3 and row[end]=='1':
+                    end+=1
+                m.box(x+facing*.012,y+start+size*(i+end-1)*.5,
+                      z+size*(2-row_index),.027,size*(end-i)-.004,
+                      size-.004,color)
+                i=end
+        start += 4*size
+
+
+def container(name, pigment, serial, accent):
+    """One reusable, detailed 40-foot container with real folded side ribs."""
+    m=Mesh()
+    body=tuple(pigment)
+    shadow=tuple(max(.008,c*.64) for c in body)
+    light=tuple(min(.95,c*1.22+.025) for c in body)
+    # ISO shell and continuous top/bottom rails retain the existing 11.6 x 2.85 x 2.55m envelope.
+    m.box(0,0,1.275,2.85,11.60,2.55,body)
+    for x in (-1.432,1.432):
+        m.box(x,0,.105,.094,11.47,.15,IRON)
+        m.box(x,0,2.445,.094,11.47,.16,light)
+        # Closely spaced folded sheet ribs; one mesh per colour keeps the yard instanced.
+        for index in range(27):
+            y=-5.15+index*.394
+            rib=light if index%4==0 else shadow
+            m.box(x*1.025,y,1.275,.076,.084,2.20,rib)
+        for y in (-5.58,5.58):
+            for z in (.19,2.36):
+                m.box(x*1.06,y,z,.17,.19,.17,STEEL)
+        # Factory markings and a small serial panel are geometry, not a flat decal.
+        m.box(x*1.055,-3.66,1.79,.035,1.69,.55,IRON)
+        container_side_badge(m,"APEX",x*1.071,-3.66,1.88,.112,WHITE)
+        container_side_badge(m,serial,x*1.071,-3.66,1.60,.064,accent)
+        m.box(x*1.055,-.85,.29,.035,1.36,.14,accent)
+    # Shallow, wide roof ribs catch light without tessellating the whole roof.
+    for y in range(-5,6):
+        m.box(0,y,2.568,2.72,.035,.035,STEEL if y%2==0 else MILK)
+    # Twin end doors, latch rods, hinges, corner castings and stamped APEX plates.
+    for y in (-5.79,5.79):
+        m.box(0,y,1.275,2.60,.12,2.27,shadow)
+        m.box(-.65,y*1.014,1.275,1.24,.035,2.12,body)
+        m.box(.65,y*1.014,1.275,1.24,.035,2.12,body)
+        for x in (-1.22,-.92,-.06,.06,.92,1.22):
+            m.box(x,y*1.027,1.275,.047,.068,2.13,light if abs(x)>.1 else STEEL)
+        for x in (-.99,.99):
+            m.box(x,y*1.04,1.27,.075,.11,1.58,STEEL)
+            for z in (.53,.82,1.11,1.40,1.69,1.98):
+                m.box(x,y*1.02,z,.14,.12,.08,AMBER if z==1.40 else IRON)
+        m.box(0,y,2.31,2.68,.09,.13,light)
+        m.box(0,y,.24,2.68,.09,.13,light)
+        m.box(0,y,1.91,1.22,.035,.45,IRON)
+        badge(m,"APEX",y*1.015,1.98,.104,WHITE)
+        badge(m,serial,y*1.015,1.59,.069,accent)
+    equipment(name,m,objs)
+
+
+def container_lod(name, pigment, accent):
+    """Low-polygon freight silhouette for batches beyond close viewing range."""
+    m=Mesh()
+    body=tuple(pigment)
+    shadow=tuple(max(.008,c*.63) for c in body)
+    m.box(0,0,1.275,2.85,11.60,2.55,body)
+    for x in (-1.432,1.432):
+        m.box(x,0,.105,.094,11.47,.15,IRON)
+        m.box(x,0,2.445,.094,11.47,.16,STEEL)
+        for index in range(10):
+            y=-4.95+index*1.10
+            m.box(x*1.025,y,1.275,.076,.085,2.20,shadow)
+        m.box(x*1.055,-3.66,1.69,.035,1.52,.40,IRON)
+        m.box(x*1.056,-.85,.29,.035,1.36,.14,accent)
+        for y in (-5.58,5.58):
+            for z in (.19,2.36):
+                m.box(x*1.06,y,z,.17,.19,.17,STEEL)
+    for y in (-5.79,5.79):
+        m.box(0,y,1.275,2.60,.12,2.27,shadow)
+        m.box(-.65,y*1.014,1.275,1.24,.035,2.12,body)
+        m.box(.65,y*1.014,1.275,1.24,.035,2.12,body)
+        for x in (-1.22,-.92,-.06,.06,.92,1.22):
+            m.box(x,y*1.027,1.275,.047,.068,2.13,STEEL)
+        for x in (-.99,.99):
+            m.box(x,y*1.04,1.27,.075,.11,1.58,STEEL)
+        m.box(0,y*1.04,2.31,2.68,.09,.13,STEEL)
+        m.box(0,y*1.04,.24,2.68,.09,.13,STEEL)
+    equipment(name,m,objs)
+
+
+# Four shared colourways; each remains a single opaque surface and a single draw per spatial batch.
+container("HarborContainerBlue",(.078,.202,.267),"A02",(.81,.66,.36))
+container("HarborContainerOxide",(.355,.142,.094),"B17",(.91,.70,.38))
+container("HarborContainerOchre",(.381,.286,.093),"C04",(.94,.82,.52))
+container("HarborContainerTeal",(.113,.253,.207),"D11",(.75,.82,.70))
+container_lod("HarborContainerBlueLOD",(.078,.202,.267),(.81,.66,.36))
+container_lod("HarborContainerOxideLOD",(.355,.142,.094),(.91,.70,.38))
+container_lod("HarborContainerOchreLOD",(.381,.286,.093),(.94,.82,.52))
+container_lod("HarborContainerTealLOD",(.113,.253,.207),(.75,.82,.70))
+
+
+def container_crane_detail():
+    """Single opaque, vertex-painted gantry crane for the near 225 m LOD."""
+    m=Mesh()
+    INK=(.027,.031,.029)
+    DARK_RUST=(.22,.11,.08)
+    RUST=(.56,.19,.10)
+    # Rail bogies and four portal legs; z is up in the Blender source.
+    for y in (-6.1,6.1):
+        m.beam((-14.0,y,.31),(15.0,y,.31),.48,.38,INK)
+        m.beam((-14.0,y,.63),(15.0,y,.63),.18,.19,STEEL)
+        for x in (-11.0,-5.0,2.0,9.0,14.0):
+            m.rings((x,y-.30,.88),(x,y+.30,.88),[(0,.38),(1,.38)],IRON,10,True)
+            m.tube((x,y-.34,.88),(x,y+.34,.88),.075,AMBER,8)
+    for x in (-7.0,7.0):
+        for y in (-5.85,5.85):
+            inward = 1.0 if x < 0 else -1.0
+            m.beam((x,y,1.0),(x+inward*1.18,y,11.65),.74,.82,OXIDE)
+            m.beam((x,y,2.4),(x+inward*.90,y,8.35),.47,.50,DARK_RUST)
+            m.beam((x+inward*1.18,y,11.65),(x+inward*.15,y,6.7),.38,.42,STEEL)
+        for y in (-6.3,6.3):
+            m.beam((x-1.6,y,11.75),(x+1.6,y,11.75),.42,.46,AMBER)
+    # Torsionally stiff top portal and longitudinal upper walkways.
+    for x in (-7.0,7.0):
+        m.beam((x,-6.3,12.0),(x,6.3,12.0),.78,.72,STEEL)
+        m.beam((x,-6.3,12.5),(x,6.3,12.5),.40,.38,OXIDE)
+        for y in (-5.8,-3.0,0.0,3.0,5.8):
+            m.beam((x,y,11.95),(x,y,12.5),.19,.20,AMBER)
+    for y in (-6.3,6.3):
+        m.beam((-7.0,y,12.25),(9.0,y,12.25),.80,.70,DARK_RUST)
+        m.beam((-7.0,y,12.75),(9.0,y,12.75),.32,.30,STEEL)
+    # High luffing boom with clear triangular bays and cables.
+    lower=[(-5.0,0.0,13.15),(0.0,0.0,15.0),(5.5,0.0,17.1),(11.0,0.0,19.5),(17.0,0.0,21.8),(22.5,0.0,23.8)]
+    upper=[(x-.25,y,z+2.35) for x,y,z in lower]
+    for i in range(len(lower)-1):
+        m.beam(lower[i],lower[i+1],.42,.48,OXIDE)
+        m.beam(upper[i],upper[i+1],.39,.42,AMBER)
+        m.beam(lower[i],upper[i+1],.22,.25,RUST)
+        m.beam(lower[i],upper[i],.19,.22,STEEL)
+    m.beam((-3.9,0.0,19.4),(0.0,0.0,13.4),.33,.38,OXIDE)
+    m.beam((-3.9,0.0,19.4),(17.2,0.0,24.0),.09,.10,INK)
+    # Trolley, hanging cables, hook and operator cab make the silhouette legible.
+    m.box(14.2,0.0,21.0,2.3,3.8,1.35,STEEL)
+    m.box(14.2,0.0,21.82,2.55,4.0,.22,AMBER)
+    for x in (13.55,14.85):
+        for y in (-1.6,1.6):
+            m.tube((x,y,20.28),(x,y,8.2),.052,INK,6)
+    m.box(14.2,0.0,8.0,4.2,7.8,.58,AMBER)
+    for x in (13.5,14.9):
+        m.rings((x,-3.1,8.0),(x,3.1,8.0),[(0,.18),(1,.18)],INK,8,True)
+    m.box(-4.4,-5.1,9.4,3.5,2.0,2.3,TEAL)
+    m.box(-4.4,-6.16,9.55,2.8,.12,1.35,GLASS)
+    m.box(-4.4,-5.1,10.65,3.9,2.3,.28,AMBER)
+    m.sign("APEX",-6.25,8.65,.31,WHITE,x=-4.4)
+    equipment("HarborRailCraneDetail",m,objs)
+
+
+container_crane_detail()
+
 for o in objs:
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(EXPORT),export_format="GLB",use_selection=True,
                           export_texcoords=False,export_normals=True,export_materials="EXPORT")
-for obj,(x,y) in zip(objs, ((0,0),(-11,-9),(-3,-9),(2,-9),(6,-9),(10,-9))):
+layout=((0,0),(-11,-9),(-3,-9),(2,-9),(6,-9),(10,-9),(-24,-24),(-12,-24),(0,-24),(12,-24),(-24,-37),(-12,-37),(0,-37),(12,-37))
+for obj,(x,y) in zip(objs, layout):
     obj.location=(x,y,0)
     obj.data.calc_loop_triangles()
-    print(f"HARBOR {obj.name} triangles={len(obj.data.loop_triangles)}")
+    print(f"HARBOR {obj.name} triangles={len(obj.data.loop_triangles)} vertices={len(obj.data.vertices)}")
 bpy.context.view_layer.objects.active=objs[0]
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(ART))

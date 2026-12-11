@@ -39,6 +39,17 @@ func run() -> void:
 				or visible_sky != null or not aligned_sun.is_equal_approx(view.sun_light.basis.z.normalized())):
 				failures += 1
 				push_error("Alpine sky uses the tiled cloud mask, a procedural gradient and the real sun direction")
+		elif id == "port-aurora":
+			checks += 1
+			var port_sky := view.race_sky.sky_material as ShaderMaterial
+			var port_visible_sky := port_sky.get_shader_parameter("visible_sky") as Texture2D
+			var port_clouds := port_sky.get_shader_parameter("cloud_map") as Texture2D
+			var aligned_sun: Vector3 = port_sky.get_shader_parameter("sun_direction")
+			if (port_visible_sky != null or port_sky.get_shader_parameter("use_baked")
+				or port_clouds == null or port_clouds.resource_path != "res://assets/tracks/apex-park-cloud-noise.png"
+				or not aligned_sun.is_equal_approx(view.sun_light.basis.z.normalized())):
+				failures += 1
+				push_error("Port Aurora uses its procedural maritime sky and real sun direction")
 		elif id != "drag-strip":
 			checks += 1
 			var panorama := (view.race_sky.sky_material as ShaderMaterial).get_shader_parameter("visible_sky") as Texture2D
@@ -63,6 +74,8 @@ func run() -> void:
 				var correct_sky := clouds != null and clouds.resource_path == expected_cloud
 				if is_drag:
 					correct_sky = correct_sky and not sky.get_shader_parameter("use_baked") and scene_sky == null
+				elif id == "port-aurora":
+					correct_sky = (correct_sky and not sky.get_shader_parameter("use_baked") and scene_sky == null)
 				elif is_sierra:
 					correct_sky = (correct_sky and not sky.get_shader_parameter("use_baked")
 						and scene_sky == null and clouds.get_size() == Vector2(1024, 512))
@@ -93,7 +106,7 @@ func run() -> void:
 					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(2048, 1024)
 					and correct_sky
-					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and (is_drag or is_sierra))
+					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and (is_drag or is_sierra or id == "port-aurora"))
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
 				if is_sierra and quality == "low":
 					valid = (valid and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR

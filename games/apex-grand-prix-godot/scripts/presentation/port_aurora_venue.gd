@@ -4,6 +4,9 @@ extends RefCounted
 const HarborArt = preload("res://scripts/presentation/port_aurora_harbor_remaster.gd")
 const BrakingBoards = preload("res://scripts/presentation/track_braking_boards.gd")
 const CELL := 180.0
+const PORT_ASPHALT_AGGREGATE = preload("res://assets/tracks/port-aurora-asphalt-aggregate.png")
+const PORT_ASPHALT_NORMAL = preload("res://assets/tracks/port-aurora-asphalt-normal.png")
+const PORT_WATER_NORMAL = preload("res://assets/tracks/port-aurora-water-normal.png")
 const INK := Color("23313a")
 const STEEL := Color("566771")
 const CONCRETE := Color("929b9a")
@@ -20,9 +23,11 @@ const QUAY_SURFACE = preload("res://scripts/presentation/port_aurora_quay.gdshad
 const HARBOR_WATER := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
-uniform vec4 deep_water : source_color = vec4(0.10, 0.25, 0.30, 1.0);
-uniform vec4 light_water : source_color = vec4(0.29, 0.49, 0.52, 1.0);
-uniform vec4 dusk_glint : source_color = vec4(0.77, 0.62, 0.43, 1.0);
+uniform vec4 deep_water : source_color = vec4(0.075, 0.19, 0.235, 1.0);
+uniform vec4 light_water : source_color = vec4(0.23, 0.40, 0.43, 1.0);
+uniform vec4 reflected_sky : source_color = vec4(0.38, 0.53, 0.53, 1.0);
+uniform vec4 dusk_glint : source_color = vec4(0.92, 0.81, 0.63, 1.0);
+uniform sampler2D water_normal : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform bool fine_ripple = false;
 varying vec2 world_xz;
 
@@ -32,27 +37,30 @@ void vertex() {
 
 void fragment() {
 	vec2 p = world_xz;
-	float t = TIME * 0.36;
-	float wide = sin(p.x * 0.057 + p.y * 0.18 + t) * 0.57
-		+ sin(p.x * -0.042 + p.y * 0.24 - t * 1.27) * 0.43;
-	vec3 tint = mix(deep_water.rgb, light_water.rgb, clamp(0.48 + 0.22 * wide, 0.0, 1.0));
+	vec2 water_uv = p * 0.018 + vec2(TIME * 0.006, -TIME * 0.0025);
+	vec3 ripple = texture(water_normal, water_uv).rgb * 2.0 - 1.0;
+	// Keep normals broad and shallow: distant water must not alias into bright
+	// checker-like highlights on the compatibility renderer.
+	float ripple_scale = fine_ripple ? 0.32 : 0.22;
+	vec3 tangent_normal = normalize(vec3(ripple.xy * ripple_scale, max(ripple.z, 0.2)));
+	vec3 world_normal = normalize(vec3(tangent_normal.x, tangent_normal.z, tangent_normal.y));
+	NORMAL = normalize(mat3(VIEW_MATRIX) * world_normal);
+	float crest = clamp(0.5 + (ripple.x + ripple.y) * 0.28, 0.0, 1.0);
+	vec3 tint = mix(deep_water.rgb, light_water.rgb, 0.38 + 0.16 * crest);
+	float fresnel = pow(1.0 - max(dot(normalize(NORMAL), normalize(VIEW)), 0.0), 4.0);
+	tint = mix(tint, reflected_sky.rgb, fresnel * 0.24);
 	// Original seawall is at world Z=276.62. Tint the shallower water without
 	// extra geometry, transparency or a full-screen reflection pass.
 	float seawall_distance = p.y - 276.62;
-	float shallows = 1.0 - smoothstep(0.0, 39.0 + wide * 7.0, seawall_distance);
-	float foam = 1.0 - smoothstep(0.3, 2.8, abs(seawall_distance - 1.6 - wide));
-	tint = mix(tint, vec3(0.236, 0.338, 0.305), shallows * 0.48);
-	tint = mix(tint, vec3(0.59, 0.65, 0.57), foam * 0.19);
-	if (fine_ripple) {
-		float crest_coord = p.y * 1.3 + p.x * 0.29 + wide * 1.7 + t * 1.6;
-		float detail_fade = 1.0 - smoothstep(0.5, 2.0, fwidth(crest_coord));
-		float crest = smoothstep(0.84, 0.99, sin(crest_coord)) * detail_fade;
-		float grazing = 1.0 - abs(dot(normalize(NORMAL), normalize(VIEW)));
-		tint = mix(tint, dusk_glint.rgb, crest * grazing * 0.16);
-	}
+	float shallows = 1.0 - smoothstep(0.0, 42.0 + crest * 3.0, seawall_distance);
+	float foam = 1.0 - smoothstep(0.18, 2.05, abs(seawall_distance - 1.45 - (crest - 0.5) * 0.7));
+	tint = mix(tint, vec3(0.17, 0.31, 0.32), shallows * 0.42);
+	tint = mix(tint, vec3(0.76, 0.82, 0.76), foam * 0.24);
+	tint += dusk_glint.rgb * (1.0 - world_normal.y) * (0.018 + 0.012 * crest);
 	ALBEDO = tint;
-	ROUGHNESS = 0.38 + wide * 0.07;
-	SPECULAR = 0.4;
+	ROUGHNESS = 0.50 + crest * 0.04;
+	METALLIC = 0.0;
+	SPECULAR = 0.32;
 }
 """
 
@@ -68,6 +76,7 @@ static func _dress_water(circuit: Node3D, detailed: bool) -> bool:
 	shader.code = HARBOR_WATER
 	var material := ShaderMaterial.new()
 	material.shader = shader
+	material.set_shader_parameter("water_normal", PORT_WATER_NORMAL)
 	material.set_shader_parameter("fine_ripple", detailed)
 	water.material_override = material
 	return true
@@ -121,12 +130,18 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	material.vertex_color_is_srgb = true
 	material.roughness = 0.78
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var containers := [
-		_container(Color("47768a"), material),
-		_container(Color("b46e50"), material),
-		_container(Color("c4a354"), material),
-		_container(Color("657d70"), material),
-	]
+	var authored_containers := HarborArt._meshes("works")
+	var containers: Array[Mesh] = []
+	var distant_containers: Array[Mesh] = []
+	var container_names := ["HarborContainerBlue", "HarborContainerOxide", "HarborContainerOchre", "HarborContainerTeal"]
+	var distant_container_names := ["HarborContainerBlueLOD", "HarborContainerOxideLOD", "HarborContainerOchreLOD", "HarborContainerTealLOD"]
+	var fallback_colors := [Color("47768a"), Color("b46e50"), Color("c4a354"), Color("657d70")]
+	for i in container_names.size():
+		var authored := authored_containers.get(container_names[i]) as Mesh
+		var fallback := _container(fallback_colors[i], material)
+		containers.append(authored if authored else fallback)
+		var far := authored_containers.get(distant_container_names[i]) as Mesh
+		distant_containers.append(far if far else fallback)
 	var detailed := quality in ["high", "cinematic"]
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
@@ -179,30 +194,46 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 						pose.origin.y += 2.77
 						_queue(batches, "Container2", pose)
 	var total := 0
+	var container_draw_batches := 0
 	for key in batches:
 		var entry: Dictionary = batches[key]
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = containers[int(entry.kind)]
-		multi.instance_count = entry.poses.size()
-		for index in entry.poses.size():
-			multi.set_instance_transform(index, entry.poses[index])
-		var node := MultiMeshInstance3D.new()
-		node.name = key
-		node.multimesh = multi
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.visibility_range_end = 470.0
-		venue.add_child(node)
-		total += multi.instance_count
-	var crane := _crane(material)
+		var kind := int(entry.kind)
+		if detailed:
+			_batch_instances(venue, entry.poses, containers[kind], key + "_Near", 105.0, entry.center)
+			var far_node := _batch_instances(venue, entry.poses, distant_containers[kind], key + "_Far", 470.0, entry.center)
+			far_node.visibility_range_begin = 105.0
+			container_draw_batches += 2
+		else:
+			_batch_instances(venue, entry.poses, distant_containers[kind], key + "_Far", 360.0, entry.center)
+			container_draw_batches += 1
+		total += entry.poses.size()
+	var crane := authored_containers.get("HarborRailCraneDetail") as Mesh
+	var detailed_crane_available := crane != null
+	if not crane:
+		crane = _crane(material)
+	var crane_silhouette := _crane(material)
 	var pier := _pier(material)
+	var crane_count := 0
 	for station in [35.0, 190.0, 460.0, 735.0]:
-		_add(venue, pier, _roadside(track, station, 43.0), "CargoPier", 700.0)
-		_add(venue, crane, _roadside(track, station, 43.0), "QuaysideCrane", 900.0)
+		var pose := _roadside(track, station, 43.0)
+		_add(venue, pier, pose, "CargoPier_%d" % int(station), 700.0)
+		crane_count += 1
+		if detailed and detailed_crane_available:
+			_add(venue, crane, pose, "QuaysideCraneDetail_%d" % int(station), 225.0)
+			var far_crane := _add(venue, crane_silhouette, pose, "QuaysideCrane_%d" % int(station), 900.0)
+			far_crane.visibility_range_begin = 225.0
+		else:
+			_add(venue, crane_silhouette, pose, "QuaysideCrane_%d" % int(station), 900.0)
 	for station in [1090.0, 1700.0, 2230.0]:
 		var pose := _roadside(track, station, -59.0)
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, 35.0):
-			_add(venue, crane, pose, "YardCrane", 850.0)
+			crane_count += 1
+			if detailed and detailed_crane_available:
+				_add(venue, crane, pose, "YardCraneDetail_%d" % int(station), 225.0)
+				var far_crane := _add(venue, crane_silhouette, pose, "YardCrane_%d" % int(station), 850.0)
+				far_crane.visibility_range_begin = 225.0
+			else:
+				_add(venue, crane_silhouette, pose, "YardCrane_%d" % int(station), 850.0)
 	# Long facades face the road. Near and background warehouses are separate kits.
 	var warehouses := [
 		[320.0, -51.0, "HarborCargoTransit", 0], [620.0, -51.0, "HarborColdStore", 1],
@@ -228,12 +259,18 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, 31.0):
 			_add(venue, tanks, pose, "FuelDepot", 760.0)
 	var lamp := _floodlight(material)
+	var lamp_batches := {}
 	for station in range(55, 2660, 105 if detailed else 145):
 		for side in [-1.0, 1.0]:
 			if HarborArt.reserves_plot(float(station),side*21.5): continue
 			var pose := _roadside(track, float(station), side * 21.5)
 			if track.clear_of_samples(pose.origin.x, pose.origin.z, 12.0):
-				_add(venue, lamp, pose, "Floodlight", 390.0)
+				_queue(lamp_batches, "Floodlight", pose)
+	var lamp_count := 0
+	for key in lamp_batches:
+		var entry: Dictionary = lamp_batches[key]
+		var batch_node := _batch_instances(venue, entry.poses, lamp, key, 300.0, entry.center)
+		lamp_count += batch_node.multimesh.instance_count
 	# Three coupled but separately culled scenery draws: the quay texture/depth,
 	# the loading silhouette, and the ship. The racing side stays unchanged.
 	_add(venue, _working_berth(material, detailed), _roadside(track, HERO_BERTH, 65.0), "WorkingBerth", 760.0)
@@ -274,20 +311,61 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var boards := BrakingBoards.attach(venue, track, BRAKING_ZONES, BOARD_DISTANCES, {
 		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
 	})
-	return {"containers": total, "cranes": 7, "warehouses": warehouse_count, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces,"whole_lap":harbor}
+	return {"containers": total, "container_batches": container_draw_batches, "container_cells": batches.size(), "cranes": crane_count, "floodlights": lamp_count, "floodlight_batches": lamp_batches.size(), "warehouses": warehouse_count, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces,"whole_lap":harbor}
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)
 	return Transform3D(Basis(Vector3.UP, atan2(float(frame.tx), float(frame.tz))), Vector3(frame.x + frame.rx * offset, frame.y, frame.z + frame.rz * offset))
 
 static func _queue(batches: Dictionary, kind: String, pose: Transform3D) -> void:
-	var key := "%s_%d_%d" % [kind, floori(pose.origin.x / CELL), floori(pose.origin.z / CELL)]
+	var cell_x := floori(pose.origin.x / CELL)
+	var cell_z := floori(pose.origin.z / CELL)
+	var key := "%s_%d_%d" % [kind, cell_x, cell_z]
 	if not batches.has(key):
 		var poses: Array[Transform3D] = []
-		batches[key] = {"kind": kind.trim_prefix("Container").to_int(), "poses": poses}
+		batches[key] = {"kind": kind.trim_prefix("Container").to_int(), "poses": poses, "center": Vector3((cell_x + 0.5) * CELL, 0.0, (cell_z + 0.5) * CELL)}
 	batches[key].poses.append(pose)
 
-static func _add(parent: Node3D, mesh: Mesh, pose: Transform3D, title: String, distance: float) -> void:
+
+static func _batch_local_bounds(mesh: Mesh, poses: Array, origin: Vector3) -> AABB:
+	var bounds := AABB()
+	var seeded := false
+	var source := mesh.get_aabb()
+	for pose: Transform3D in poses:
+		var local_pose := pose
+		local_pose.origin -= origin
+		for x: float in [source.position.x, source.end.x]:
+			for y: float in [source.position.y, source.end.y]:
+				for z: float in [source.position.z, source.end.z]:
+					var point := local_pose * Vector3(x,y,z)
+					if not seeded:
+						bounds = AABB(point, Vector3.ZERO)
+						seeded = true
+					else:
+						bounds = bounds.expand(point)
+	return bounds.grow(0.12) if seeded else AABB(Vector3.ZERO, Vector3.ONE)
+
+
+static func _batch_instances(parent: Node3D, poses: Array, mesh: Mesh, name: String, distance: float, origin: Vector3) -> MultiMeshInstance3D:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = poses.size()
+	for index in poses.size():
+		var pose: Transform3D = poses[index]
+		pose.origin -= origin
+		multi.set_instance_transform(index, pose)
+	multi.custom_aabb = _batch_local_bounds(mesh, poses, origin)
+	var node := MultiMeshInstance3D.new()
+	node.name = name
+	node.multimesh = multi
+	node.position = origin
+	node.visibility_range_end = distance
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+static func _add(parent: Node3D, mesh: Mesh, pose: Transform3D, title: String, distance: float) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = title
 	node.mesh = mesh
@@ -295,6 +373,7 @@ static func _add(parent: Node3D, mesh: Mesh, pose: Transform3D, title: String, d
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = distance
 	parent.add_child(node)
+	return node
 
 static func _tool() -> SurfaceTool:
 	var tool := SurfaceTool.new()

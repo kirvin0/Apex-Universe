@@ -3,7 +3,9 @@ extends RefCounted
 const PACK := "res://assets/tracks/port-aurora-harbor-"
 const GROUND = preload("res://scripts/presentation/port_aurora_harbor_ground.gdshader")
 const PAVEMENT = preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader")
-const GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
+const GRAIN = preload("res://assets/tracks/port-aurora-concrete-grain.png")
+const ASPHALT_AGGREGATE = preload("res://assets/tracks/port-aurora-asphalt-aggregate.png")
+const ASPHALT_NORMAL = preload("res://assets/tracks/port-aurora-asphalt-normal.png")
 const BUILDINGS := [
 	["HarborCustomsHQ",128.0,-29.0,0],
 	["HarborWaterfrontOps",405.0,29.3,1],
@@ -83,6 +85,8 @@ static func road_finish(track, quality: String, factory: Script) -> ShaderMateri
 	dst.shader = PAVEMENT
 	for key: String in ["aggregate_map","normal_map","line_map","lap_length","half_width","use_bump"]:
 		dst.set_shader_parameter(key,src.get_shader_parameter(key))
+	dst.set_shader_parameter("aggregate_map",ASPHALT_AGGREGATE)
+	dst.set_shader_parameter("normal_map",ASPHALT_NORMAL)
 	return dst
 
 
