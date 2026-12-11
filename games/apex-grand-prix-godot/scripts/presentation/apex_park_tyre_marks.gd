@@ -9,7 +9,7 @@ const CELL := 77.0
 const CELL_LIMIT := 48
 const STROKES_PER_CELL := 256
 const SAMPLE_SPACING := .37
-const MAX_LINK := 3.4
+const ROAD_LIFT := .008
 
 var track: NativeTrack
 var material := ShaderMaterial.new()
@@ -46,70 +46,104 @@ func configure(quality: String) -> void:
 			dirty.erase(key)
 
 
-func deposit(car, binding: Dictionary, player_position: Vector3) -> void:
-	var id: int = car.get_instance_id()
-	if car.ghost or binding.get("placement_changed", false) or car.pos.distance_squared_to(player_position) > max_distance_squared:
+func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, delta := 1.0/60.0) -> void:
+	var id := car.get_instance_id()
+	var stopped := car.speed < 1.5 and car.throttle < .1
+	if car.ghost or stopped or binding.get("placement_changed", false) or car.pos.distance_squared_to(player_position) > max_distance_squared:
 		contacts.erase(id)
 		return
-	var slip := AUDIO.tyre_slip_levels(car)
-	if maxf(slip.x, slip.y) < .12:
-		contacts.erase(id)
+	# Slip can begin at launch, or with only two wheels still on the asphalt.
+	# Each contact patch checks its own road surface below.
+	var slip := AUDIO.tyre_slip_levels(car, true)
+	var history: Dictionary = contacts.get(id, {})
+	if history.is_empty() and maxf(slip.x, slip.y) <= .20:
 		return
-	if not contacts.has(id):
-		contacts[id] = {}
-	var history: Dictionary = contacts[id]
-	var half_width := float(binding.geometry.wheel_width)*.46
+	var hint := int(car.surface.index)
+	var radius := float(binding.geometry.wheel_radius)
+	var near_edge := absf(float(car.surface.lateral)) > track.half_width-float(binding.geometry.get("track", 1.8))
+	var max_link := clampf(car.speed*maxf(delta, 0.0)*1.6+.7, 1.5, 12.0)
 	for i in WHEELS.size():
 		var tag: StringName = WHEELS[i]
-		var axle := 0 if i < 2 else 1
-		var intensity := clampf((slip[axle]-.12)/.88, 0.0, 1.0)*float(car.contact[axle])
-		var wheel: Node3D = binding.corners[String(tag)].pivot
-		if intensity < .017 or not is_instance_valid(wheel):
+		var axle := i / 2
+		var corner: Dictionary = binding.corners[String(tag)]
+		var wheel: Node3D = corner.pivot
+		var load_ratio := car.wheel_load_ratio[i]*float(car.contact[axle])
+		var last: Dictionary = history.get(tag, {})
+		var pressure := smoothstep(.16, 1.0, slip[axle]) * clampf(load_ratio, 0.0, 1.5)
+		var opacity := minf(.70, pressure*.55)
+		if not is_instance_valid(wheel) or load_ratio < .12 or float(car.contact[axle]) < .16 or (opacity < .01 and (last.is_empty() or last.alpha < .01)):
 			history.erase(tag)
 			continue
 		var center := wheel.global_position
-		var last: Dictionary = history.get(tag, {})
-		var opacity := .09 + .67*pow(intensity, .72)
+		var height: float
+		if near_edge:
+			var surface := ROAD.sample(track, center.x, center.z, hint)
+			if not surface.rendered_triangle or surface.surface_kind not in [&"asphalt", &"kerb"]:
+				history.erase(tag)
+				continue
+			height = surface.y
+		else:
+			height = ROAD.height(track, center.x, center.z, hint, corner.road_cache)
+		if center.y-radius > height+.045:
+			history.erase(tag)
+			continue
 		if last.is_empty():
-			history[tag] = {"center": center, "pair": [], "distance": 0.0, "alpha": 0.0}
+			history[tag] = {"center": center, "pair": [], "distance": float(i)*17.37, "alpha": 0.0, "direction": Vector3.ZERO}
 			continue
 		var movement: Vector3 = center-last.center
 		movement.y = 0.0
 		var span := movement.length()
 		if span < SAMPLE_SPACING:
 			continue
-		if span > MAX_LINK:
+		var direction := movement/span
+		if span > max_link or direction.dot(last.direction) < -.2:
 			history.erase(tag)
 			continue
-		var across := movement.cross(Vector3.UP)/span*half_width
-		var steps := ceili(span/.64)
+		# Across a sideways slide the patch sweeps its fore-aft length. In a
+		# straight lock-up it sweeps the full tread width of this axle.
+		var width := float(binding.geometry.wheel_width if axle == 0 else binding.geometry.get("rear_wheel_width", binding.geometry.wheel_width))
+		var across := direction.cross(Vector3.UP)
+		var axle_projection := clampf(absf(across.dot(wheel.global_basis.x.normalized())), 0.0, 1.0)
+		var half_width := width*.48*lerpf(.82, 1.0, clampf(load_ratio,0.0,1.0))
+		var half_length := radius*.22
+		across *= sqrt(lerpf(half_length*half_length, half_width*half_width, axle_projection*axle_projection))
+		var steps := ceili(span/(.22 if near_edge else .62))
 		var start: Vector3 = last.center
-		var hint := int(car.surface.index)
 		var previous: Array = last.pair
 		if previous.is_empty():
 			previous = _road_edges(start, across, hint)
 		for step in range(1, steps+1):
 			var at := start.lerp(center, float(step)/steps)
 			var pair := _road_edges(at, across, hint)
-			var length: float = last.distance+span/steps
-			if not previous.is_empty() and not pair.is_empty():
-				_add_strip(previous, pair, last.alpha, opacity, last.distance, length)
+			var step_length := span/steps
+			var length: float = last.distance+step_length
+			var next_alpha := move_toward(float(last.alpha), opacity, step_length*.68)
+			if not previous.is_empty() and not pair.is_empty() and maxf(last.alpha, next_alpha) >= .01:
+				_add_strip(previous, pair, last.alpha*previous[2], next_alpha*pair[2], last.distance, length)
 			last.distance = length
-			last.alpha = opacity if not pair.is_empty() else 0.0
+			last.alpha = next_alpha if not pair.is_empty() else 0.0
 			previous = pair
 		last.center = center
 		last.pair = previous
+		last.direction = direction
+	if history.is_empty():
+		contacts.erase(id)
+	else:
+		contacts[id] = history
 
 
 func _road_edges(center: Vector3, across: Vector3, hint: int) -> Array:
 	var edges := []
+	var transfer := 0.0
 	for side: float in [-1.0, 1.0]:
 		var point := center+across*side
 		var road := ROAD.sample(track, point.x, point.z, hint)
-		if absf(float(road.lateral)) >= track.half_width-.14 or not road.rendered_triangle:
+		if not road.rendered_triangle or road.surface_kind not in [&"asphalt", &"kerb"]:
 			return []
-		point.y = float(road.y)+.017
+		point.y = float(road.y)+ROAD_LIFT
 		edges.append(point)
+		transfer += .31 if road.surface_kind == &"kerb" else .5
+	edges.append(transfer)
 	return edges
 
 
@@ -130,7 +164,7 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 		node.mesh = ArrayMesh.new()
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
-		cells[key] = {"node": node, "points": PackedVector3Array(), "colors": PackedColorArray(),
+		cells[key] = {"node": node, "points": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(),
 			"uv": PackedVector2Array(), "indices": PackedInt32Array(), "cursor": 0, "last": 0}
 	var cell: Dictionary = cells[key]
 	var count: int = cell.points.size() / 4
@@ -138,15 +172,21 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 	if count < strip_budget:
 		var first := count * 4
 		cell.points.resize(first + 4)
+		cell.normals.resize(first + 4)
 		cell.colors.resize(first + 4)
 		cell.uv.resize(first + 4)
-		cell.indices.append_array([first, first+1, first+2, first+1, first+3, first+2])
+		cell.indices.append_array([first, first+2, first+1, first+1, first+2, first+3])
 	else:
 		slot = cell.cursor
 		cell.cursor = (slot + 1) % count
+	var along: Vector3 = end[0]-start[0]
+	var across: Vector3 = start[1]-start[0]
+	var normal := along.cross(across).normalized()
+	if normal.y < 0.0: normal = -normal
 	for i in 4:
 		var vertex := slot * 4 + i
 		cell.points[vertex] = start[i] if i < 2 else end[i-2]
+		cell.normals[vertex] = normal
 		cell.colors[vertex] = Color(1, 1, 1, alpha_start if i < 2 else alpha_end)
 		cell.uv[vertex] = Vector2(i % 2, distance_start if i < 2 else distance_end)
 	cell.last = sequence
@@ -170,6 +210,7 @@ func update_meshes(delta: float) -> void:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = cell.points
+		arrays[Mesh.ARRAY_NORMAL] = cell.normals
 		arrays[Mesh.ARRAY_COLOR] = cell.colors
 		arrays[Mesh.ARRAY_TEX_UV] = cell.uv
 		arrays[Mesh.ARRAY_INDEX] = cell.indices

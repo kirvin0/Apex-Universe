@@ -17,6 +17,21 @@ static func configure(track,source:Dictionary)->void:
 	profile_generation+=1
 	profile.cache_key=profile_generation
 	track.set_meta("rendered_road_profile",profile)
+	if track.has_meta("perimeter_kerbs"): _apply_perimeter_kerbs(track,profile)
+	track.set_meta("rendered_road_revision",profile_generation)
+
+# Venue dressing replaces the two exported kerbs on APEX Park. Keep that
+# overlay local to this track instance; the base ribbon cache is shared.
+static func set_perimeter_kerbs(track, ribbons: Dictionary) -> void:
+	track.set_meta("perimeter_kerbs", ribbons)
+	if track.has_meta("rendered_road_profile"):
+		_apply_perimeter_kerbs(track, track.get_meta("rendered_road_profile"))
+
+static func _apply_perimeter_kerbs(track, profile: Dictionary) -> void:
+	profile.ribbons = profile.ribbons.duplicate()
+	profile.ribbons.merge(track.get_meta("perimeter_kerbs"),true)
+	profile_generation+=1
+	profile.cache_key=profile_generation
 	track.set_meta("rendered_road_revision",profile_generation)
 
 static func _load_ribbons(track, profile: Dictionary) -> void:
@@ -125,6 +140,13 @@ static func _ribbon_height(ribbon:Dictionary,x:float,z:float,row_hint:int,rail_h
 			var b:Vector3=vertices[row*width+rail+1]
 			var c:Vector3=vertices[next*width+rail+1]
 			var d:Vector3=vertices[next*width+rail]
+			if ribbon.get("from_inner_edge",false):
+				# The perimeter mesh divides along b-d; the exported strips use a-c.
+				var top=_triangle_height(a,b,d,x,z)
+				if top!=null:return top
+				top=_triangle_height(b,c,d,x,z)
+				if top!=null:return top
+				continue
 			var height=_triangle_height(a,b,c,x,z)
 			if height!=null:
 				_remember_triangle(height_cache,ribbon,rail,a,b,c)
@@ -141,6 +163,7 @@ static func _mesh_height(profile:Dictionary,point:Dictionary,x:float,z:float,hw:
 	var lateral:=float(point.lateral)
 	var rail:=clampi(int(floor((lateral+hw)/(2.0*hw)*float(profile.across))),0,int(profile.across)-1)
 	var height=_ribbon_height(profile.ribbons.asphalt,x,z,row,rail,height_cache)
+	if height!=null:point.surface_kind=&"asphalt"
 	if height!=null and absf(lateral)<hw-0.25:return height
 	var side:="left" if lateral<0.0 else "right"
 	for prefix in ["apron_","kerb_"]:
@@ -149,9 +172,12 @@ static func _mesh_height(profile:Dictionary,point:Dictionary,x:float,z:float,hw:
 		var ribbon:Dictionary=profile.ribbons[name]
 		var rails:PackedFloat64Array=ribbon.rails
 		var column:=0
-		while column<rails.size()-2 and lateral>float(rails[column+1]):column+=1
+		var rail_offset := absf(lateral) if ribbon.get("from_inner_edge",false) else lateral
+		while column<rails.size()-2 and rail_offset>float(rails[column+1]):column+=1
 		var overlay=_ribbon_height(ribbon,x,z,row,column)
-		if overlay!=null:height=float(overlay) if height==null else maxf(float(height),float(overlay))
+		if overlay!=null and (height==null or float(overlay)>=float(height)):
+			height=overlay
+			point.surface_kind=&"kerb" if prefix=="kerb_" else &"apron"
 	return height
 
 static func _profile(track)->Dictionary:
@@ -189,6 +215,7 @@ static func sample(track,x:float,z:float,hint:int=-1,height_cache=null)->Diction
 	if not track is NativeTrack: point=point.duplicate()
 	var profile:=_profile(track)
 	var hw:=float(track.get("half_width"))
+	point.surface_kind=&"unknown"
 	var exact=_mesh_height(profile,point,x,z,hw,height_cache)
 	point.rendered_triangle=exact!=null
 	if exact!=null:

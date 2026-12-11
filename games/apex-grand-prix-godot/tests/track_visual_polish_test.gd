@@ -50,8 +50,8 @@ func run() -> void:
 	if outfield_base == null or not outfield_base.get_surface_override_material(0) is ShaderMaterial or outfield == null or outfield.visible:
 		push_error("The authored meadow replaces the outfield and preserves the intermediate grass verge")
 		failures += 1
-	if rubber == null or rubber.visible or park.get_node_or_null("BrakingRubber0") == null:
-		push_error("Authored braking strokes must replace the legacy twin lines")
+	if rubber == null or rubber.visible or park.get_node_or_null("BrakingRubber0") != null:
+		push_error("The circuit should leave individual skid marks to live tyre contact")
 		failures += 1
 	var terrain := park.get_node_or_null("APEXParkTerrain")
 	if hill == null or hill.visible or terrain == null or terrain.get_child_count() != 51 or not _check_terrain(track):

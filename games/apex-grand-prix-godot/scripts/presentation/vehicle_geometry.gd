@@ -135,6 +135,95 @@ static func validate(model: Node3D, spec: Dictionary) -> Dictionary:
 	if box.size.z<3.0 or box.size.z>7.0 or box.size.x<1.0 or box.size.x>3.5: errors.append("Imported vehicle bounds do not use the native metre scale")
 	return {"geometry":geometry,"checks":checks,"errors":errors,"bounds":box}
 
+# The automatic mesh simplifier can remove an entire sector of a smooth tyre.
+# Resample the imported casing profile around the axle for its distant LOD.
+# This references existing vertices (including normals and UVs) in the same draw.
+static func _tread_lod_indices(points: PackedVector3Array, frame: Transform3D, radius: float, half_width: float) -> PackedInt32Array:
+	const SEGMENTS := 32
+	var profile := [Vector2(-1.0, .77), Vector2(-1.0, .90), Vector2(-.33, 1.0),
+			Vector2(.33, 1.0), Vector2(1.0, .90), Vector2(1.0, .77)]
+	var selected := PackedInt32Array()
+	var errors := PackedFloat32Array()
+	selected.resize(SEGMENTS * profile.size())
+	selected.fill(-1)
+	errors.resize(selected.size())
+	errors.fill(INF)
+	for i in points.size():
+		var vertex := frame * points[i]
+		var angle := atan2(vertex.z, vertex.y)
+		var sector := posmod(roundi(angle * SEGMENTS / TAU), SEGMENTS)
+		var direction := Vector2.from_angle(sector * TAU / SEGMENTS)
+		for j in profile.size():
+			var target := Vector3(profile[j].x * half_width, direction.x * profile[j].y * radius, direction.y * profile[j].y * radius)
+			var error := vertex.distance_squared_to(target)
+			var slot: int = sector * profile.size() + j
+			if error < errors[slot]:
+				errors[slot] = error
+				selected[slot] = i
+	if selected.has(-1):
+		return PackedInt32Array()
+	var indices := PackedInt32Array()
+	for i in SEGMENTS:
+		var row := i * profile.size()
+		var next := ((i + 1) % SEGMENTS) * profile.size()
+		for j in profile.size() - 1:
+			indices.append_array(PackedInt32Array([selected[row+j], selected[row+j+1], selected[next+j+1],
+					selected[row+j], selected[next+j+1], selected[next+j]]))
+	return indices
+
+static func _preserve_tyre_lod(spin: Node3D, radius: float) -> void:
+	# The rally tyre has its own authored tread LOD, including individual blocks.
+	if spin.find_child("rally-tread-lod*", true, false) != null:
+		return
+	for part: MeshInstance3D in spin.find_children("*", "MeshInstance3D", true, false):
+		var source := part.mesh as ArrayMesh
+		if source == null or source.get_surface_count() != 1 or not _source_visible(part, spin):
+			continue
+		if source.has_meta("native_tyre_casing"):
+			return
+		var frame := _relative(part, spin)
+		var box := frame * source.get_aabb()
+		if box.size.x < .4 * radius or box.size.y < 1.96 * radius or box.size.z < 1.96 * radius:
+			continue
+		if source.surface_get_array_index_len(0) < 600:
+			continue
+		var variants: Dictionary = source.get_meta("native_tyre_lods", {})
+		var key := [frame, radius]
+		if variants.has(key):
+			part.mesh = variants[key]
+			return
+		var surface := RenderingServer.mesh_get_surface(source.get_rid(), 0)
+		var lods: Array = surface.get("lods", [])
+		if lods.is_empty():
+			continue
+		var arrays := source.surface_get_arrays(0)
+		var indices := _tread_lod_indices(arrays[Mesh.ARRAY_VERTEX], frame, radius, box.size.x * .5)
+		if indices.is_empty():
+			continue
+		var levels := {}
+		# Keep the intermediate imported surface. Replace only the coarse levels
+		# where progressively deleting wheel sectors breaks contact as it rolls.
+		if lods.size() > 1:
+			var first_lod: PackedByteArray = lods[0].index_data
+			var stride := 2 if source.surface_get_array_len(0) <= 65536 else 4
+			var imported := PackedInt32Array()
+			imported.resize(first_lod.size() / stride)
+			for i in imported.size():
+				imported[i] = first_lod.decode_u16(i*stride) if stride == 2 else first_lod.decode_u32(i*stride)
+			levels[float(lods[0].edge_length)] = imported
+		levels[float(lods[mini(1, lods.size()-1)].edge_length)] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], levels,
+				source.surface_get_format(0) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+		mesh.surface_set_material(0, source.surface_get_material(0))
+		mesh.surface_set_name(0, source.surface_get_name(0))
+		mesh.resource_name = source.resource_name
+		mesh.set_meta("native_tyre_casing", true)
+		variants[key] = mesh
+		source.set_meta("native_tyre_lods", variants)
+		part.mesh = mesh
+		return
+
 static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 	var coordinate_frame := _contract_node(model)
 	if coordinate_frame!=null: model=coordinate_frame
@@ -149,6 +238,7 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 	for tag in TAGS:
 		var pivot := model.find_child("wheel_"+tag,true,false) as Node3D
 		var spin := model.find_child("wheel_spin_"+tag,true,false) as Node3D
+		if spin: _preserve_tyre_lod(spin, float(state.geometry.wheel_radius))
 		var model_base := _relative(pivot,model) if pivot else Transform3D.IDENTITY
 		state.corners[tag]={"pivot":pivot,"spin":spin,"base":pivot.transform if pivot else Transform3D.IDENTITY,"model_base":model_base,"model_base_inverse":model_base.affine_inverse(),"parent_frame":_parent_frame(pivot,model,parent_frames) if pivot else {},"spin_base":spin.transform if spin else Transform3D.IDENTITY,"phase":0.0,"travel":0.0,"road_cache":{}}
 	if state.steering: state.steering_base=state.steering.transform

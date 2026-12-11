@@ -56,6 +56,12 @@ func run() -> void:
 			if panorama == null or not valid_solar_panorama(panorama, view.sun_light.basis.z):
 				failures += 1
 				push_error("HDR sky needs mipmaps, a continuous seam and light-aligned sun on %s" % id)
+		if id!="drag-strip":
+			checks+=1
+			var baked:=view.find_child("racing-line-rubber-deposits",true,false) as Node3D
+			if baked==null or baked.is_visible_in_tree():
+				failures+=1
+				push_error("Live tyre marks must replace the visible baked pair on "+id)
 		for quality in ["cinematic", "high", "medium", "low"]:
 			view.app.settings.quality = quality
 			view._apply_race_quality()

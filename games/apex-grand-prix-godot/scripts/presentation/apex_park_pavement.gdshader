@@ -20,10 +20,8 @@ void park_course(vec2 road, vec2 datum, float distance_to_line, out vec3 color,
 	vec2 cross_axis = vec2(road.x * .135 + road.y * .013, road.y * .057);
 	vec3 paving = texture(park_atlas, cross_axis).rgb;
 	float polish = exp(-.36 * distance_to_line * distance_to_line);
-	float wheel_path = abs(abs(distance_to_line) - .78);
-	float paired = 1.0 - smoothstep(.10, .54, wheel_path);
-	float streak = texture(aggregate_map, road * vec2(1.63, .027)).r;
-	float rubber = .15 * polish + paired * datum.g * (.16 + .28 * streak);
+	// Repeated passes polish a broad lane. Distinct tyre prints come from racing cars.
+	float rubber = polish * mix(.08, .15, datum.g);
 	float phase = TAU * road.y / lap_length;
 	float paving_lot = .040 * sin(phase * 3.0 - .65) + .065 * sin(phase * 7.0 + .84);
 	float f = smoothstep(4.4, 6.7, abs(road.x));
@@ -37,7 +35,7 @@ void park_course(vec2 road, vec2 datum, float distance_to_line, out vec3 color,
 	// Cool mineral chips, warmer dust outside the wheel tracks.
 	vec3 tint = mix(vec3(.94, 1.0, 1.04), vec3(1.13, 1.02, .87), f * .62);
 	color = tint * tone;
-	roughness = clamp(.965 - .105 * polish - .075 * paired * datum.g + .13 * (mineral.r-.48), .79, .99);
+	roughness = clamp(.965 - .105 * polish + .13 * (mineral.r-.48), .79, .99);
 	vec2 slope = mineral.gb * 2.0 - 1.0;
 	tangent_normal = vec3(mineral.gb, sqrt(max(.05, 1.0 - dot(slope, slope)))*.5+.5);
 }
@@ -67,8 +65,7 @@ void fragment() {
 		float streak = texture(aggregate_map, path * vec2(2.07, .039) + vec2(.3, 0.0)).r;
 		float coarse = texture(aggregate_map, path * vec2(.19, .024)).r;
 		float lane = 1.0 - smoothstep(.62, 2.3, abs(distance_to_line));
-		float paired = 1.0 - smoothstep(.095, .50, abs(abs(distance_to_line) - .77));
-		float rubber = (lane * .11 + paired * .24) * mix(.74, 1.28, datum.g);
+		float rubber = lane * mix(.08, .15, datum.g);
 		float margin = smoothstep(5.1, 7.5, abs(across)) * .075;
 		float weather = (mineral - .283) * 4.35 + (stone - .283) * 1.72 + (coarse - .283) * 1.40;
 		weather += (streak - .283) * (1.40 + lane * 1.20);

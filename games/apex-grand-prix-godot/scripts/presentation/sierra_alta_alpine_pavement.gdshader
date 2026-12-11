@@ -15,21 +15,17 @@ void fragment() {
 	vec2 datum = texture(line_map, vec2(fract(station / lap_length),0.5)).rg;
 	float offset = across - (datum.r*2.0-1.0)*half_width;
 	float lane = 1.0-smoothstep(.72,2.4,abs(offset));
-	float pair = 1.0-smoothstep(.13,.41,abs(abs(offset)-.77));
 	vec2 sample_at = vec2(across,station);
 	float grit = texture(aggregate_map,sample_at*vec2(.58,.69)).r;
 	float grain = texture(aggregate_map,sample_at*vec2(1.39,.047)).r;
 	float repairs = .055*sin(phase*6.0)+.036*sin(phase*17.0+.9);
 	float shoulder = smoothstep(half_width-.72,half_width-.07,abs(across));
 	float seam = exp(-abs(abs(across)-half_width+.88)*14.0) * smoothstep(.5,.8,sin(phase*11.0+step(0.0,across)*1.24));
-	float braking = datum.g * pair * mix(.16,.29,smoothstep(.16,.47,grain));
-	// Twin wheel paths retain a subtle rubber sheen on straights; braking
-	// zones accumulate a little more rubber without painting a uniform stripe.
-	float rubber = pair * (.10 + datum.g * .12);
+	float rubber = lane * mix(.08,.16,datum.g);
 	float tone = .151*(1.0 + repairs + 1.9*(grit-.30) + 1.08*(grain-.30)
-		+ .15*shoulder - .10*lane - .12*seam - braking - rubber);
+		+ .15*shoulder - .12*seam - rubber);
 	ALBEDO = clamp(tone,.083,.218)*vec3(.99,1.015,1.038)*surface_tint.rgb;
-	ROUGHNESS = clamp(.93-.17*lane-.12*pair+grit*.06,.58,.98);
+	ROUGHNESS = clamp(.93-.13*lane+grit*.06,.58,.98);
 	SPECULAR = .19;
 	if (use_bump) {
 		NORMAL_MAP = texture(normal_map, sample_at*.64).rgb;

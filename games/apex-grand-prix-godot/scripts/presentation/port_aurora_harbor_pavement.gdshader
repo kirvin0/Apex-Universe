@@ -15,12 +15,11 @@ void fragment(){
 	vec2 datum=texture(line_map,vec2(fract(s/lap_length),.5)).rg;
 	float offset=x-(datum.r*2.0-1.0)*half_width;
 	float lane=1.0-smoothstep(.62,2.6,abs(offset));
-	float tracks=1.0-smoothstep(.13,.5,abs(abs(offset)-.79));
 	float grit=texture(aggregate_map,vec2(x*.49,s*.65)).r;
 	float patches=texture(aggregate_map,vec2(x*.21,s*.043)).r;
 	float seam=exp(-abs(abs(x)-half_width+1.09)*15.0)*smoothstep(.15,.55,sin(phase*11.0+step(0.0,x)*1.8));
 	float lap_fades=.09*sin(phase*3.0+.9)+.04*sin(phase*13.0);
-	float rubber=.09*lane+.17*tracks*datum.g;
+	float rubber=lane*mix(.07,.14,datum.g);
 	float tone=.132*(1.0+1.75*(grit-.28)+.82*(patches-.28)+lap_fades-rubber-.08*seam);
 	ALBEDO=clamp(tone,.073,.185)*vec3(1.025,1.015,.995)*surface_tint.rgb;
 	ROUGHNESS=clamp(.95-.13*lane,.79,.99);

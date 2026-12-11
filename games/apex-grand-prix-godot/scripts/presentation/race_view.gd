@@ -407,6 +407,8 @@ func _build_world(track_data: Dictionary) -> void:
 					road_finish = ParkArt._pavement(sim.track,str(app.settings.quality),is_apex_park)
 			road_finish.set_shader_parameter("surface_tint", Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE)
 			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
+		var baked_marks := circuit.find_child("racing-line-rubber-deposits",true,false) as Node3D
+		if baked_marks: baked_marks.hide()
 		tyre_marks = ParkTyreMarks.new(sim.track)
 		add_child(tyre_marks)
 		# Capture stationary scenery only, so cars never remain in the cubemap.
@@ -596,7 +598,7 @@ func _build_cars() -> void:
 			var plane := PlaneMesh.new()
 			plane.size = Vector2(float(vehicle.spec.body.W) * 1.14, float(vehicle.spec.body.L) * 1.06)
 			footprint.mesh = plane
-			footprint.position.y = .041
+			footprint.position.y = .004
 			footprint.material_override = contact_finish
 			footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(footprint)
@@ -974,7 +976,7 @@ func _update_visuals(delta: float) -> void:
 		if solve_links:
 			VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
 		if lay_rubber:
-			tyre_marks.deposit(vehicle, wheels, sim.player.pos)
+			tyre_marks.deposit(vehicle, wheels, sim.player.pos, delta)
 	if lay_rubber:
 		tyre_marks.update_meshes(delta)
 	var player = sim.player

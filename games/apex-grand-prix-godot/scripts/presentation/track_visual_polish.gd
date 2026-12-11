@@ -105,7 +105,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 		terrain.mount(track_root, track, hillside)
 		KERBS.mount(track_root, track)
 		venue_info = VENUE.attach(track_root, track, quality, terrain)
-		_build_track_dressing(track_root, track, quality)
+		_build_track_dressing(track_root, track)
 	var report := {"applied": true, "overrides": overrides, "venue": venue_info}
 	track_root.set_meta("apex_park_visual_polish", report)
 	return report
@@ -233,7 +233,7 @@ static func _tint(base: Color, tint: Color) -> Color:
 	return Color(base.r*tint.r, base.g*tint.g, base.b*tint.b, base.a)
 
 
-static func _build_track_dressing(parent: Node3D, track, quality: String) -> void:
+static func _build_track_dressing(parent: Node3D, track) -> void:
 	var gravel := SurfaceTool.new()
 	gravel.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var safety_paint := SurfaceTool.new()
@@ -272,46 +272,12 @@ static func _build_track_dressing(parent: Node3D, track, quality: String) -> voi
 	var white := FINISH.mineral(Color("d9d9cf"))
 	_mount(parent, "StartingGridPaint", grid, white)
 
-	if quality == "low":
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 92117
-	var rubber_mat := StandardMaterial3D.new()
-	rubber_mat.vertex_color_use_as_albedo = true
-	rubber_mat.vertex_color_is_srgb = true
-	rubber_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rubber_mat.roughness = 1.0
-	var zone_index := 0
-	# Braking approached from the existing AI racing line, broken up into
-	# feathered strokes. Worn lines follow corners without a continuous seam.
-	for turn: int in [54, 347, 441, 554, 647, 733, 872, 936, 1037, 1135, 1263, 1392, 1498, 1582, 1686, 1734, 1818, 1922, 2088, 2170, 2308, 2422, 2510, 2649]:
-		var rubber := SurfaceTool.new()
-		rubber.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for mark in range(6):
-			var start := turn-rng.randi_range(15, 66)
-			var finish := start+rng.randi_range(10, 36)*2
-			var lateral := rng.randf_range(.40, 1.18)*(-1.0 if mark%2 == 0 else 1.0)
-			var width := rng.randf_range(.10, .42)
-			var opacity := rng.randf_range(.09, .24)
-			for s in range(start, finish, 2):
-				var u0 := float(s-start) / float(finish-start)
-				var u1 := float(s+2-start) / float(finish-start)
-				var o0 := float(track.line_offset[track.idx(s)])+lateral+u0*sin(turn+mark)*.42
-				var o1 := float(track.line_offset[track.idx(s+2)])+lateral+u1*sin(turn+mark)*.42
-				var c0 := Color(.08, .075, .073, sin(PI*u0)*opacity)
-				var c1 := Color(.08, .075, .073, sin(PI*u1)*opacity)
-				_quad(rubber, track, s, s+2, o0-width, o0, o1-width, o1, c0, c1, true, true)
-				_quad(rubber, track, s, s+2, o0+width, o0, o1+width, o1, c0, c1, true, true)
-		var marks := _mount(parent, "BrakingRubber%d" % zone_index, rubber, rubber_mat)
-		marks.visibility_range_end = 235.0
-		zone_index += 1
 
-
-static func _quad(tool: SurfaceTool, track, s0: float, s1: float, a0: float, b0: float, a1: float, b1: float, c0: Color, c1: Color, road: bool = true, feather: bool = false) -> void:
+static func _quad(tool: SurfaceTool, track, s0: float, s1: float, a0: float, b0: float, a1: float, b1: float, c0: Color, c1: Color, road: bool = true) -> void:
 	var f0: Dictionary = track.at(s0)
 	var f1: Dictionary = track.at(s1)
 	var points := [_point(track, f0, a0, road), _point(track, f0, b0, road), _point(track, f1, a1, road), _point(track, f1, b1, road)]
-	var colors := [Color(c0, 0.0) if feather else c0, c0, Color(c1, 0.0) if feather else c1, c1]
+	var colors := [c0, c0, c1, c1]
 	for i in [0, 1, 3, 0, 3, 2]:
 		var point: Vector3 = points[i]
 		tool.set_color(colors[i])
