@@ -33,98 +33,235 @@
           "source": "Nox Sound Essentials CC0 / Vehicle_Car_Engine_1000_RPM_Rear_Exterior_Loop_Mono.wav"
         },
         {
-          "file": "aurora-coast-2000",
-          "rpm": 2000,
-          "reference": "recordist label",
-          "seconds": 1.5,
-          "source": "Nox Sound Essentials CC0 / Vehicle_Car_Engine_2000_RPM_Rear_Exterior_Loop_Mono.wav"
+          "file": "aurora-coast-take-106",
+          "rpm": 4001,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 106,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 133.38,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "aurora-coast-take-96",
+          "rpm": 5548,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 96,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 184.94,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         }
       ],
-      "ignition": "ignition"
+      "ignition": "ignition",
+      "power": [
+        {
+          "file": "aurora-power-take-18",
+          "rpm": 2221,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 18,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 74.03,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "aurora-power-take-29",
+          "rpm": 2984,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 29,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 99.47,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "aurora-power-take-39",
+          "rpm": 3876,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 39,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 129.19,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "aurora-power-take-48",
+          "rpm": 5081,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 48,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 169.38,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "aurora-power-take-91",
+          "rpm": 6270,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 91,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 209.01,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        }
+      ]
     },
     "veloce": {
       "steady": [
         {
-          "file": "veloce-steady-980",
-          "rpm": 980,
+          "file": "veloce-steady-take-2p5",
+          "rpm": 1012,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 322.29,
-          "sourceRpm": 980,
-          "reference": "estimated from recording"
+          "seconds": 2.5,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 50.58,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
-          "file": "veloce-steady-1964",
-          "rpm": 1964,
+          "file": "veloce-steady-take-259p9",
+          "rpm": 2172,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 312.33,
-          "sourceRpm": 1964,
-          "reference": "estimated from recording"
+          "seconds": 259.9,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 108.62,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
-          "file": "veloce-steady-2948",
-          "rpm": 2948,
+          "file": "veloce-steady-take-262p4",
+          "rpm": 2731,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 279.21,
-          "sourceRpm": 2948,
-          "reference": "estimated from recording"
+          "seconds": 262.4,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 136.55,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
-          "file": "veloce-steady-4064",
-          "rpm": 4064,
+          "file": "veloce-steady-take-93",
+          "rpm": 3448,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 332.61,
-          "sourceRpm": 2540,
-          "reference": "pitch-extended from recorded reference"
+          "seconds": 93,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 172.4,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
-          "file": "veloce-steady-5464",
-          "rpm": 5464,
+          "file": "veloce-steady-take-97",
+          "rpm": 4521,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 333.69,
-          "sourceRpm": 2732,
-          "reference": "pitch-extended from recorded reference"
-        },
-        {
-          "file": "veloce-steady-6486",
-          "rpm": 6486,
-          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 279.21,
-          "sourceRpm": 2948,
-          "reference": "pitch-extended from recorded reference"
+          "seconds": 97,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 226.04,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "coast": [
         {
-          "file": "veloce-coast-980",
-          "rpm": 980,
+          "file": "veloce-coast-take-294",
+          "rpm": 1823,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 74.25,
-          "sourceRpm": 980,
-          "reference": "estimated from recording"
+          "seconds": 294,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 91.16,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         },
         {
-          "file": "veloce-coast-1628",
-          "rpm": 1628,
+          "file": "veloce-coast-take-291",
+          "rpm": 2680,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 255.09,
-          "sourceRpm": 1628,
-          "reference": "estimated from recording"
+          "seconds": 291,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 133.98,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         },
         {
-          "file": "veloce-coast-2516",
-          "rpm": 2516,
+          "file": "veloce-coast-take-288",
+          "rpm": 3497,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 258.69,
-          "sourceRpm": 2516,
-          "reference": "estimated from recording"
+          "seconds": 288,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 174.84,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         },
         {
-          "file": "veloce-coast-4529",
-          "rpm": 4529,
+          "file": "veloce-coast-take-285",
+          "rpm": 4372,
           "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
-          "seconds": 258.69,
-          "sourceRpm": 2516,
-          "reference": "pitch-extended from recorded reference"
+          "seconds": 285,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 218.6,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "veloce-coast-take-282p2",
+          "rpm": 5261,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 282.2,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 263.04,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        }
+      ],
+      "power": [
+        {
+          "file": "veloce-power-take-266p3",
+          "rpm": 2001,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 266.3,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 100.06,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "veloce-power-take-269",
+          "rpm": 2625,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 269,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 131.25,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "veloce-power-take-272",
+          "rpm": 3572,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 272,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 178.58,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "veloce-power-take-275",
+          "rpm": 4468,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 275,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 223.42,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "veloce-power-take-278p7",
+          "rpm": 5696,
+          "source": "Sonniss 2020, part 8 / Pole Position / Nissan_GTR_t6_Onbrd_Drive_Ramps_Engine_Left_Valve_DPA4062.wav",
+          "seconds": 278.7,
+          "excerptSeconds": 1.55,
+          "sourceOrderHz": 284.8,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
         }
       ]
     },
@@ -173,6 +310,78 @@
           "reference": "estimated from recording",
           "seconds": 117.81,
           "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav"
+        },
+        {
+          "file": "nord-coast-take-65",
+          "rpm": 3514,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
+          "seconds": 65,
+          "excerptSeconds": 1.45,
+          "sourceOrderHz": 175.72,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "nord-coast-take-63",
+          "rpm": 4351,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
+          "seconds": 63,
+          "excerptSeconds": 1.45,
+          "sourceOrderHz": 217.53,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "nord-coast-take-26",
+          "rpm": 4742,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
+          "seconds": 26,
+          "excerptSeconds": 1.45,
+          "sourceOrderHz": 237.1,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        }
+      ],
+      "power": [
+        {
+          "file": "nord-power-take-9",
+          "rpm": 2828,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
+          "seconds": 9,
+          "excerptSeconds": 1.45,
+          "sourceOrderHz": 141.4,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "nord-power-take-13",
+          "rpm": 3492,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
+          "seconds": 13,
+          "excerptSeconds": 1.45,
+          "sourceOrderHz": 174.61,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "nord-power-take-55p1",
+          "rpm": 5373,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
+          "seconds": 55.1,
+          "excerptSeconds": 0.68,
+          "sourceOrderHz": 268.63,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "nord-power-take-57p08",
+          "rpm": 6569,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
+          "seconds": 57.08,
+          "excerptSeconds": 0.68,
+          "sourceOrderHz": 328.45,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
         }
       ]
     },
@@ -192,46 +401,297 @@
           "seconds": 1.5,
           "source": "Sonniss 2020, part 12 / Soundholder / Porsche Cayenne I 4.8 V8 engine 5k rpm loop mono.wav"
         }
+      ],
+      "power": [
+        {
+          "file": "tempest-power-take-150p3",
+          "rpm": 1893,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 150.3,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 63.09,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "tempest-power-take-152p5",
+          "rpm": 2979,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 152.5,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 99.32,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "tempest-power-take-154p8",
+          "rpm": 4236,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 154.8,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 141.2,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "tempest-power-take-157p3",
+          "rpm": 5700,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 157.3,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 190.02,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "tempest-power-take-160",
+          "rpm": 7397,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 160,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 246.56,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "tempest-power-take-162p4",
+          "rpm": 8844,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 162.4,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 294.81,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        }
+      ],
+      "coast": [
+        {
+          "file": "tempest-coast-take-180",
+          "rpm": 2489,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 180,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 82.98,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "tempest-coast-take-177",
+          "rpm": 3312,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 177,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 110.39,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "tempest-coast-take-174",
+          "rpm": 4193,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 174,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 139.76,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "tempest-coast-take-171",
+          "rpm": 5238,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 171,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 174.6,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "tempest-coast-take-168",
+          "rpm": 6459,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 168,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 215.31,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "tempest-coast-take-165",
+          "rpm": 7933,
+          "source": "Sonniss 2020, part 7 / Pole Position / ferrari_458_t8_onbrd_drive_ramps_stop_off_intake_left_DPA4062.wav",
+          "seconds": 165,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 264.42,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        }
       ]
     },
     "pinnacle": {
       "steady": [
         {
-          "file": "pinnacle-steady-1340",
-          "rpm": 1340,
-          "reference": "estimated from recording",
-          "seconds": 172.41,
-          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav"
+          "file": "pinnacle-steady-take-505",
+          "rpm": 1003,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 505,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 25.09,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
-          "file": "pinnacle-steady-1844",
-          "rpm": 1844,
-          "reference": "estimated from recording",
-          "seconds": 225.09,
-          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav"
+          "file": "pinnacle-steady-take-200p9",
+          "rpm": 1411,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 200.9,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 35.29,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "pinnacle-steady-take-105",
+          "rpm": 3199,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 105,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 79.97,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "pinnacle-steady-take-108",
+          "rpm": 3851,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 108,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 96.29,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "pinnacle-steady-take-115",
+          "rpm": 5692,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 115,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 142.29,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "coast": [
         {
-          "file": "pinnacle-coast-1028",
-          "rpm": 1028,
-          "reference": "estimated from recording",
-          "seconds": 15.81,
-          "source": "Sonniss 2019, part 3 / Pole Position / Aston_Martin_DB9_t7_Onbrd_Start_Idle_Blips_Steadies_in_Neutral_Off_Engine_Right_DPA4062.wav"
+          "file": "pinnacle-coast-take-240",
+          "rpm": 2760,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 240,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 69.0,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         },
         {
-          "file": "pinnacle-coast-2876",
-          "rpm": 2876,
-          "reference": "estimated from recording",
-          "seconds": 49.77,
-          "source": "Sonniss 2019, part 3 / Pole Position / Aston_Martin_DB9_t7_Onbrd_Start_Idle_Blips_Steadies_in_Neutral_Off_Engine_Right_DPA4062.wav"
+          "file": "pinnacle-coast-take-237",
+          "rpm": 3829,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 237,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 95.72,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         },
         {
-          "file": "pinnacle-coast-5468",
-          "rpm": 5468,
-          "reference": "estimated from recording",
-          "seconds": 133.65,
-          "source": "Sonniss 2019, part 3 / Pole Position / Aston_Martin_DB9_t7_Onbrd_Start_Idle_Blips_Steadies_in_Neutral_Off_Engine_Right_DPA4062.wav"
+          "file": "pinnacle-coast-take-234",
+          "rpm": 4666,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 234,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 116.65,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "pinnacle-coast-take-231",
+          "rpm": 5613,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 231,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 140.31,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "pinnacle-coast-take-228",
+          "rpm": 6678,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 228,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 166.96,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        }
+      ],
+      "power": [
+        {
+          "file": "pinnacle-power-take-206p1",
+          "rpm": 1349,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 206.1,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 33.73,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "pinnacle-power-take-210",
+          "rpm": 2260,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 210,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 56.5,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "pinnacle-power-take-214",
+          "rpm": 3430,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 214,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 85.74,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "pinnacle-power-take-218",
+          "rpm": 4661,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 218,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 116.52,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "pinnacle-power-take-222",
+          "rpm": 5982,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 222,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 149.56,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "pinnacle-power-take-225",
+          "rpm": 7315,
+          "source": "Sonniss 2020, part 7 / Pole Position / lamborghini_aventador_t14_onbrd_start_drive_ramps_stop_off_exhaust_right_DPA4062.wav",
+          "seconds": 225,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 182.87,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
         }
       ]
     },
@@ -272,6 +732,120 @@
           "seconds": 82.05,
           "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
         }
+      ],
+      "power": [
+        {
+          "file": "kerbside-power-take-230p3",
+          "rpm": 1795,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 230.3,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 59.83,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "kerbside-power-take-234",
+          "rpm": 2793,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 234,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 93.1,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "kerbside-power-take-239",
+          "rpm": 4013,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 239,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 133.77,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "kerbside-power-take-244",
+          "rpm": 5025,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 244,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 167.49,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "kerbside-power-take-249",
+          "rpm": 5999,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 249,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 199.97,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "kerbside-power-take-253p7",
+          "rpm": 6900,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 253.7,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 230.0,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        }
+      ],
+      "coast": [
+        {
+          "file": "kerbside-coast-take-274",
+          "rpm": 1956,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 274,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 65.19,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "kerbside-coast-take-268",
+          "rpm": 3033,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 268,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 101.09,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "kerbside-coast-take-264",
+          "rpm": 4168,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 264,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 138.92,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "kerbside-coast-take-260",
+          "rpm": 5485,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 260,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 182.85,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "kerbside-coast-take-257p5",
+          "rpm": 6401,
+          "source": "Sonniss 2024, part 4 / Pole Position / Citroen DS3 WRC - t3 - ONBRD - RAMPS - Drive Stop - EXHAUST - MKH8040.wav",
+          "seconds": 257.5,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 213.36,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        }
       ]
     },
     "cinder": {
@@ -296,6 +870,140 @@
           "reference": "estimated from recording",
           "seconds": 46.53,
           "source": "Sonniss 2020, part 2 / aXLsound / Mustang_Mach1 - 010 ONBOARD drive fast - engine B.wav"
+        }
+      ],
+      "power": [
+        {
+          "file": "cinder-power-take-225p6",
+          "rpm": 1445,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 225.6,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 96.34,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "cinder-power-take-229",
+          "rpm": 2399,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 229,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 159.97,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "cinder-power-take-232",
+          "rpm": 3222,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 232,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 214.79,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "cinder-power-take-235",
+          "rpm": 4029,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 235,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 268.58,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "cinder-power-take-238",
+          "rpm": 4845,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 238,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 322.97,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "cinder-power-take-242p4",
+          "rpm": 6171,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 242.4,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 411.38,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        }
+      ],
+      "coast": [
+        {
+          "file": "cinder-coast-take-267",
+          "rpm": 1668,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 267,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 111.23,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "cinder-coast-take-264",
+          "rpm": 2140,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 264,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 142.65,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "cinder-coast-take-260",
+          "rpm": 2757,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 260,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 183.79,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "cinder-coast-take-257",
+          "rpm": 3260,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 257,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 217.35,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "cinder-coast-take-253",
+          "rpm": 4029,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 253,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 268.61,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "cinder-coast-take-250",
+          "rpm": 4680,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 250,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 312.02,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "cinder-coast-take-246",
+          "rpm": 5705,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 246,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 380.35,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         }
       ]
     },
@@ -322,16 +1030,225 @@
           "seconds": 12.0,
           "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Acceleration Medium, Driving At Constant Speed 06 (3ch Mix).wav"
         }
+      ],
+      "power": [
+        {
+          "file": "stratos-power-take-140p5",
+          "rpm": 1405,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 140.5,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 70.25,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "stratos-power-take-143",
+          "rpm": 2039,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 143,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 101.96,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "stratos-power-take-146",
+          "rpm": 2926,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 146,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 146.32,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "stratos-power-take-149",
+          "rpm": 4232,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 149,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 211.59,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "stratos-power-take-151p5",
+          "rpm": 5832,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 151.5,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 291.59,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "stratos-power-take-154p8",
+          "rpm": 7626,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 154.8,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 381.32,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        }
+      ],
+      "coast": [
+        {
+          "file": "stratos-coast-take-171",
+          "rpm": 2775,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 171,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 138.73,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "stratos-coast-take-168",
+          "rpm": 3931,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 168,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 196.55,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "stratos-coast-take-165",
+          "rpm": 5136,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 165,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 256.82,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "stratos-coast-take-162",
+          "rpm": 6115,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 162,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 305.73,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "stratos-coast-take-158",
+          "rpm": 7123,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 158,
+          "excerptSeconds": 2.0,
+          "sourceOrderHz": 356.15,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        }
       ]
     },
     "volt": {
       "steady": [
         {
-          "file": "volt-steady-6000",
-          "rpm": 6000,
-          "reference": "reference for motor texture",
-          "seconds": 4.0,
-          "source": "Sonniss 2019, part 1 / 3maze / motor_long_006.wav"
+          "file": "volt-steady-take-107",
+          "rpm": 2803,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 107,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 467.21,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "volt-steady-take-124",
+          "rpm": 3369,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 124,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 561.58,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "volt-steady-take-146",
+          "rpm": 4585,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 146,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 764.18,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "volt-steady-take-167p5",
+          "rpm": 5483,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 167.5,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 913.88,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "volt-steady-take-189p5",
+          "rpm": 6133,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 189.5,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 1022.24,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        },
+        {
+          "file": "volt-steady-take-218",
+          "rpm": 9537,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 218,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 1589.53,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "driving or stationary reference; pedal position unavailable"
+        }
+      ],
+      "coast": [
+        {
+          "file": "volt-coast-take-414p5",
+          "rpm": 3368,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 414.5,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 561.38,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "volt-coast-take-379p7",
+          "rpm": 4156,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 379.7,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 692.7,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "volt-coast-take-263p2",
+          "rpm": 6590,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 263.2,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 1098.34,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "volt-coast-take-260",
+          "rpm": 8442,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
+          "seconds": 260,
+          "excerptSeconds": 3.2,
+          "sourceOrderHz": 1407.07,
+          "reference": "relative playback speed inferred from electric harmonic",
+          "passage": "descending or reduced-load passage"
         }
       ]
     },
@@ -371,6 +1288,120 @@
           "reference": "estimated from recording",
           "seconds": 95.73,
           "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+        }
+      ],
+      "power": [
+        {
+          "file": "apex-gt-power-take-460p3",
+          "rpm": 1804,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 460.3,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 60.14,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "apex-gt-power-take-463",
+          "rpm": 2936,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 463,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 97.86,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "apex-gt-power-take-465",
+          "rpm": 4230,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 465,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 141.0,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "apex-gt-power-take-466p8",
+          "rpm": 5537,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 466.8,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 184.58,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        },
+        {
+          "file": "apex-gt-power-take-469",
+          "rpm": 7032,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 469,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 234.39,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "driving take"
+        }
+      ],
+      "coast": [
+        {
+          "file": "apex-gt-coast-take-486",
+          "rpm": 1514,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 486,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 50.46,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "apex-gt-coast-take-483",
+          "rpm": 2712,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 483,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 90.41,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "apex-gt-coast-take-481",
+          "rpm": 3647,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 481,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 121.56,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "apex-gt-coast-take-478",
+          "rpm": 4499,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 478,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 149.98,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "apex-gt-coast-take-475",
+          "rpm": 5977,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 475,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 199.24,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
+        },
+        {
+          "file": "apex-gt-coast-take-472p7",
+          "rpm": 7234,
+          "source": "Sonniss 2024, part 5 / Pole Position / McLaren 720S - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - BETA58.wav",
+          "seconds": 472.7,
+          "excerptSeconds": 1.4,
+          "sourceOrderHz": 241.12,
+          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "passage": "descending or reduced-load passage"
         }
       ]
     }

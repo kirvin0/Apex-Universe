@@ -24,6 +24,11 @@ var gravel_gain := 0.0
 var gravel_rate := 1.0
 var gravel_cursor := 0.0
 var gravel_level := 0.0
+var input_mesh_hz := 40.0
+var input_mesh_gain := 0.0
+var _input_phase := 0.0
+var _input_hz := 40.0
+var _input_level := 0.0
 var engagement := PackedFloat32Array()
 var engagement_frame := 0
 var engagement_gain := 0.0
@@ -71,7 +76,12 @@ func render_block() -> PackedVector2Array:
 		for band in active_bands:
 			var sample := 0.0
 			if gearbox and band==0:
-				sample=sin(phases[band])
+				_input_hz+=(input_mesh_hz-_input_hz)*.006
+				_input_level+=(input_mesh_gain-_input_level)*.004
+				_input_phase=fmod(_input_phase+TAU*_input_hz/RATE,TAU)
+				var axle := sin(phases[band])
+				var tooth := sin(_input_phase)
+				sample=lerpf(axle,tooth*(.84+.16*cos(_input_phase)),_input_level)
 				phases[band]=fmod(phases[band]+gear_increment,TAU)
 			else:
 				var offset := int(phases[band])

@@ -3,6 +3,10 @@ extends RefCounted
 
 const Model = preload("res://scripts/audio/native_audio_model.gd")
 const RATE := 22050.0
+const BLOCK := 256
+# One 11.6 ms block of a 21 ms gain envelope and a 14 ms pitch envelope.
+const GAIN_FOLLOW := 0.428
+const PITCH_FOLLOW := 0.565
 
 class EngineLoop:
 	var bank: String
@@ -41,20 +45,24 @@ var smooth_level := 0.0
 var active := false
 var applied := {}
 var anchors: Array[EngineLoop] = []
+var banks: Dictionary = {}
 var field_mix := 0.0
+var wanted_field_mix := 0.0
 var field_samples := PackedFloat32Array()
 var has_field_bank := false
 var use_anchors := false
+var needs_start_phase := true
 var target_car: WeakRef
 var output := PackedVector2Array()
 
 func _init() -> void:
-	output.resize(256)
-	field_samples.resize(256)
+	output.resize(BLOCK)
+	field_samples.resize(BLOCK)
 
 func configure(id_value: String) -> void:
 	if profile_id==id_value: return
 	profile_id=id_value
+	needs_start_phase = true
 	var data := Model.load_library()
 	profile=data.profiles.get(id_value,data.profiles.aurora)
 	var waves := Model.wave_bank(id_value)
@@ -63,6 +71,7 @@ func configure(id_value: String) -> void:
 	var record_bank: Dictionary=data.recordings.get(id_value,{})
 	var field: Dictionary = Model.field_bank().cars.get(id_value, {})
 	anchors.clear()
+	banks.clear()
 	for bank in ["steady", "coast", "power"]:
 		var clips: Array = field.get(bank, []) if not field.is_empty() else record_bank.get(bank, [])
 		for item in clips:
@@ -77,8 +86,11 @@ func configure(id_value: String) -> void:
 			anchor.rate = source.sample_rate
 			anchor.cursor = anchor.start
 			anchors.append(anchor)
+			if not banks.has(bank): banks[bank] = []
+			banks[bank].append(anchor)
 	has_field_bank = not field.is_empty() and not anchors.is_empty()
 	field_mix = 0.0
+	wanted_field_mix = 0.0
 	var clip := {} if has_field_bank else Model.clip(str(record_bank.get("texture","")))
 	recording=clip.get("samples",PackedFloat32Array())
 	recording_rate=float(clip.get("sample_rate",32000.0))
@@ -96,6 +108,16 @@ func configure(id_value: String) -> void:
 func set_vehicle(car,options: Dictionary,dt: float) -> void:
 	var spec: Dictionary=Model.value(car,"spec",{})
 	configure(str(spec.get("id","aurora")))
+	if needs_start_phase:
+		# Identical cars on the grid must not play the same engine cycle in lockstep.
+		var entrant := maxi(1, int(Model.value(car, "num", 1)))
+		var cycle_offset := fmod((entrant-1)*.61803398875, 1.0)
+		phase_exhaust = cycle_offset*exhaust_wave.size()
+		phase_intake = cycle_offset*intake_wave.size()
+		phase_turbo = cycle_offset*TAU
+		for anchor in anchors:
+			anchor.cursor = anchor.start + cycle_offset*(anchor.samples.size()-anchor.start)
+		needs_start_phase = false
 	parameters=Model.voice_parameters(car,profile,options)
 	signal_state=parameters.state
 	var target: float=signal_state.boost
@@ -111,53 +133,84 @@ func quiet() -> void:
 	target_car=null
 
 func _select_anchors(doppler: float) -> void:
-	var rpm: float=signal_state.rpm
-	var load: float=signal_state.load
+	var rpm: float = signal_state.rpm
+	var load: float = signal_state.load
 	for anchor in anchors:
-		anchor.target=0.0
-		var ratio := lerpf(.76, 1.54, signal_state.rev) if profile.electric else rpm / anchor.rpm
-		anchor.target_step=clampf(ratio,.68,1.48)*doppler*anchor.rate/RATE
-	var has_coast := false
-	for anchor in anchors:
-		has_coast = has_coast or anchor.bank == "coast"
-	for bank in ["steady", "coast","power"]:
-		var lower: EngineLoop
-		var upper: EngineLoop
-		for anchor in anchors:
-			if anchor.bank!=bank: continue
-			if anchor.rpm<=rpm: lower=anchor
-			if anchor.rpm>=rpm and upper==null: upper=anchor
-		if lower==null and upper==null: continue
-		if lower==null: lower=upper
-		if upper==null: upper=lower
-		var power_mix := sqrt(load if bank=="power" else 1.0-load)
-		if bank=="steady":
-			power_mix=lerpf(.57, 1.0, load)
-			if has_coast: power_mix*=sqrt(lerpf(.13, 1.0, load))
-			if profile.electric: power_mix=clampf(.10+signal_state.effort*.62+signal_state.coast*.42,0.0,1.0)
-		var blend := 0.0 if lower.rpm==upper.rpm else clampf((rpm-lower.rpm)/(upper.rpm-lower.rpm),0,1)
-		lower.target=power_mix*sqrt(1.0-blend)*lower.gain*_pitch_coverage(lower, rpm)
-		if blend>0.0: upper.target=power_mix*sqrt(blend)*upper.gain*_pitch_coverage(upper, rpm)
+		anchor.target = 0.0
+		var ratio := rpm / anchor.rpm
+		if profile.electric:
+			# Road recordings contain rolling noise as well as motor orders. Keep the
+			# soundscape credible outside their relative speed references.
+			ratio = clampf(ratio, .65, 1.65) if anchors.size() > 1 else lerpf(.76, 1.54, signal_state.rev)
+		anchor.target_step = ratio * doppler * anchor.rate / RATE
+
+	var strength := 0.0
+	if profile.electric:
+		var motor_gain := clampf(.10 + signal_state.effort*.62 + signal_state.coast*.42, 0.0, 1.0)
+		var regen := smoothstep(.05, .75, signal_state.coast)
+		var drive := smoothstep(.15, .8, signal_state.effort) * (1.0-regen)
+		var specific := _select_bank("coast", rpm, motor_gain*sqrt(regen))
+		specific += _select_bank("power", rpm, motor_gain*sqrt(drive))
+		var steady_gain := sqrt(maxf(0.0, motor_gain*motor_gain-specific))
+		strength = specific + _select_bank("steady", rpm, steady_gain)
+	else:
+		# A clutch cut and stationary idle both have little torque, but neither is overrun.
+		var coast := smoothstep(0.0, .8, signal_state.coast) * float(signal_state.engagement)
+		var power := smoothstep(.18, .85, load) * (1.0-coast)
+		strength = _select_bank("coast", rpm, sqrt(coast)) + _select_bank("power", rpm, sqrt(power))
+		# Sparse or absent coast/power recordings leave room for the steady bank.
+		var steady_gain := lerpf(.68, 1.0, load) * sqrt(maxf(0.0, 1.0-strength))
+		strength += _select_bank("steady", rpm, steady_gain)
+	wanted_field_mix = minf(.96, sqrt(strength)*1.3) if has_field_bank else 0.0
+	if profile.electric: wanted_field_mix *= .78 if anchors.size() > 1 else .63
+
+func _select_bank(bank: String, rpm: float, gain: float) -> float:
+	if gain <= .0001 or not banks.has(bank): return 0.0
+	var clips: Array = banks[bank]
+	var lower: EngineLoop = clips.front()
+	var upper: EngineLoop = clips.back()
+	for anchor: EngineLoop in clips:
+		if anchor.rpm <= rpm: lower = anchor
+		if anchor.rpm >= rpm:
+			upper = anchor
+			break
+	var blend := 0.0
+	if lower != upper:
+		# Octaves are uniform in log frequency. Ease away from each recorded reference.
+		blend = smoothstep(0.0, 1.0, log(rpm/lower.rpm) / log(upper.rpm/lower.rpm))
+	lower.target = gain * sqrt(1.0-blend) * lower.gain * _pitch_coverage(lower, rpm)
+	var energy := lower.target * lower.target
+	if upper != lower:
+		upper.target = gain * sqrt(blend) * upper.gain * _pitch_coverage(upper, rpm)
+		energy += upper.target * upper.target
+	return energy
 
 func _pitch_coverage(anchor: EngineLoop, rpm: float) -> float:
 	if not has_field_bank or profile.electric: return 1.0
 	var ratio := rpm / anchor.rpm
-	return 1.0 - smoothstep(1.38, 2.15, maxf(ratio, 1.0 / maxf(.05, ratio))) * .75
+	# Fade an overly stretched recording into the matching firing-order synthesis.
+	# Its pitch must keep tracking the engine until the last audible sample.
+	return 1.0 - smoothstep(1.45, 3.2, maxf(ratio, 1.0 / maxf(.05, ratio)))
 
-func _mix_recorded_block() -> void:
+func _mix_recorded_block(block_start_rpm: float) -> void:
 	field_samples.fill(0.0)
 	for anchor in anchors:
 		var target: float=anchor.target if use_anchors and active else 0.0
 		var gain := anchor.level
-		if target+gain<.0001: continue
+		if target+gain<.0001:
+			anchor.level = 0.0
+			continue
 		var samples := anchor.samples
 		var size := samples.size()
 		var start := anchor.start
 		var cursor := anchor.cursor
-		var step := anchor.step if gain>.001 else anchor.target_step
-		var step_change := (anchor.target_step-step)/256.0
-		for frame in range(256):
-			gain += (target-gain)*.0022
+		var step := anchor.step
+		if gain <= .001:
+			step = anchor.target_step if profile.electric else block_start_rpm / anchor.rpm * anchor.rate / RATE
+		var step_change := (anchor.target_step-step)*PITCH_FOLLOW/BLOCK
+		var gain_change := (target-gain)*GAIN_FOLLOW/BLOCK
+		for frame in range(BLOCK):
+			gain += gain_change
 			var index := int(cursor)
 			var next := index+1 if index+1<size else start
 			field_samples[frame] += lerpf(samples[index], samples[next], cursor-index)*gain
@@ -173,14 +226,26 @@ func render_block() -> PackedVector2Array:
 		output.fill(Vector2.ZERO)
 		return output
 	if applied.is_empty(): applied=parameters.duplicate()
-	for key in ["exhaust_hz","intake_hz","exhaust_lp","intake_lp","exhaust_gain","intake_gain","lp","pan","texture_gain","texture_rate"]:
+	var block_start_rpm: float = applied.exhaust_hz * 120.0
+	var exhaust_step: float = applied.exhaust_hz/RATE*exhaust_wave.size()
+	var intake_step: float = applied.intake_hz/RATE*intake_wave.size()
+	applied.exhaust_hz = lerpf(applied.exhaust_hz, parameters.exhaust_hz, PITCH_FOLLOW)
+	applied.intake_hz = lerpf(applied.intake_hz, parameters.intake_hz, PITCH_FOLLOW)
+	var exhaust_delta: float = (applied.exhaust_hz/RATE*exhaust_wave.size()-exhaust_step)/BLOCK
+	var intake_delta: float = (applied.intake_hz/RATE*intake_wave.size()-intake_step)/BLOCK
+	for key in ["exhaust_lp","intake_lp","exhaust_gain","intake_gain","lp","pan","texture_gain","texture_rate"]:
 		applied[key]=lerpf(applied[key],parameters[key],.31)
-	var exhaust_step: float=applied.exhaust_hz/RATE*exhaust_wave.size()
-	var intake_step: float=applied.intake_hz/RATE*intake_wave.size()
 	var recording_step: float=applied.texture_rate*recording_rate/RATE
 	var a_ex := 1.0-exp(-TAU*minf(9000.0,applied.exhaust_lp)/RATE)
 	var a_in := 1.0-exp(-TAU*minf(9000.0,applied.intake_lp)/RATE)
-	var a_sum := 1.0-exp(-TAU*minf(9000.0,applied.lp)/RATE)
+	var final_cutoff: float = applied.lp
+	if use_anchors and has_field_bank and not profile.electric:
+		# Closed-throttle exhaust loses its upper harmonics even in a steady-only bank.
+		var breathing: float = maxf(signal_state.load, .45 * signal_state.effort)
+		var source_cutoff: float = 1550.0 + signal_state.rev*2050.0 + 6200.0*smoothstep(.04, .8, breathing)
+		final_cutoff = minf(final_cutoff, source_cutoff)
+	applied.final_cutoff = lerpf(applied.get("final_cutoff", final_cutoff), final_cutoff, GAIN_FOLLOW)
+	var a_sum := 1.0-exp(-TAU*minf(9000.0,applied.final_cutoff)/RATE)
 	var a_hp := 1.0-exp(-TAU*42.0/RATE)
 	var texture_center: float=profile.bump*3.0+signal_state.rev*1250.0
 	var a_record_low := 1.0-exp(-TAU*minf(9000.0,texture_center*1.65)/RATE)
@@ -212,19 +277,18 @@ func render_block() -> PackedVector2Array:
 	var turbo_level: float=boost*profile.whistleGain*0.46
 	var turbo_phase := phase_turbo
 	var has_anchors := not anchors.is_empty()
-	if has_anchors: _mix_recorded_block()
-	var target_mix := 0.0
-	if use_anchors and has_field_bank:
-		for anchor in anchors: target_mix += anchor.target*anchor.target
-		target_mix = minf(.91, sqrt(target_mix)*1.27)
-		if profile.electric: target_mix *= .63
+	if has_anchors: _mix_recorded_block(block_start_rpm)
+	var target_mix := wanted_field_mix if use_anchors and active else 0.0
 	var recorded_blend := field_mix
+	var blend_delta := (target_mix-field_mix)*GAIN_FOLLOW/BLOCK
 	var recorded_gain := 1.46 if has_field_bank else .92
-	for i in range(256):
+	for i in range(BLOCK):
 		var eidx := int(phase_e)
 		var iidx := int(phase_i)
 		var exhaust := lerpf(exhaust_wave[eidx],exhaust_wave[eidx+1 if eidx+1<exhaust_size else 0],phase_e-eidx)
 		var intake := lerpf(intake_wave[iidx],intake_wave[iidx+1 if iidx+1<intake_size else 0],phase_i-iidx)
+		exhaust_step += exhaust_delta
+		intake_step += intake_delta
 		phase_e+=exhaust_step
 		phase_i+=intake_step
 		if phase_e>=exhaust_size: phase_e-=exhaust_size
@@ -242,8 +306,8 @@ func render_block() -> PackedVector2Array:
 			texture=(record_low-record_high)*texture_gain
 		var raw := filtered_e*exhaust_gain+filtered_i*intake_gain+texture
 		if has_anchors:
-			recorded_blend += (target_mix-recorded_blend)*.0022
-			raw = raw*(1.0-recorded_blend*.82) + field_samples[i]*recorded_gain
+			recorded_blend += blend_delta
+			raw = raw*(1.0-recorded_blend*.93) + field_samples[i]*recorded_gain
 		if turbo_level>0.000001:
 			raw+=sin(turbo_phase)*turbo_level
 			turbo_phase+=turbo_step

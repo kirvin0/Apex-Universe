@@ -139,6 +139,7 @@ func run() -> void:
 		audio.configure(spec,{"master":0.5})
 		identities.append(audio.profiles[spec.id].layout)
 	check(identities.size()==10 and identities[6]!=identities[0] and identities[7]=="electric-awd","Cinder, Stratos, Apex GT and EV use distinct source identities")
+	_check_acoustics(catalog, audio)
 	_check_shift_timing(catalog, audio, Race)
 	_check_recorded_banks(catalog.cars, audio, Model)
 	audio.update_bench({"rpm":3600.0,"throttle":0.7,"load":0.8,"speedKmh":75.0},catalog.cars[7])
@@ -204,6 +205,8 @@ func _check_shift_timing(catalog: Dictionary, audio, race_class) -> void:
 		if car_spec.powertrain.electric:
 			check(not car.shift_up() and not audio.shift_waves.has(car_spec.id+":up") and audio.voices[0].parameters.shift_gain==1.0, "Volt does not fake a gear change")
 			continue
+		var input_frequency: float=audio.beds[1].input_mesh_hz
+		var axle_frequency: float=audio.beds[1].frequencies[0]
 		var settled_rpm: float=car.rpm
 		check(car.shift_up(), car_spec.id+" can request a manual shift")
 		car.step_gearbox(dt, wheel_speed, wheel_speed)
@@ -216,6 +219,7 @@ func _check_shift_timing(catalog: Dictionary, audio, race_class) -> void:
 			audio.update_vehicle(car, [], dt)
 			if ready and audio._pending_shift==0: fired+=1
 		check(fired==1 and audio.last_event=="shift:up" and car.rpm<settled_rpm, car_spec.id+" engages once after the upshift and drops RPM")
+		check(audio.beds[1].input_mesh_hz<input_frequency and is_equal_approx(audio.beds[1].frequencies[0],axle_frequency),car_spec.id+" changes gear-mesh tone while the differential follows wheel speed")
 		var up: PackedFloat32Array=audio.shift_waves[car_spec.id+":up"]
 		var down: PackedFloat32Array=audio.shift_waves[car_spec.id+":down"]
 		check(not up.is_empty() and hash(up)!=hash(down) and not waveforms.has(hash(up)), car_spec.id+" has distinct upshift and downshift waveforms")
@@ -230,3 +234,32 @@ func _check_shift_timing(catalog: Dictionary, audio, race_class) -> void:
 		car.step_gearbox(dt, wheel_speed, wheel_speed)
 		audio.update_vehicle(car, [], dt)
 		check(car.gear==2 and audio._pending_shift==2, car_spec.id+" uses the same audio timing in automatic mode")
+
+func _check_acoustics(catalog: Dictionary, audio) -> void:
+	var spec: Dictionary=catalog.cars.filter(func(car): return car.id=="veloce")[0]
+	audio.configure(spec,{"camera":"cockpit","audioOutput":"headphones"})
+	var bus: int=audio.bus_indices.engineVolume
+	check(AudioServer.is_bus_effect_enabled(bus,0),"Cockpit motor has stereo early reflections")
+	audio.apply_settings({"audioOutput":"mono"})
+	check(not AudioServer.is_bus_effect_enabled(bus,0),"Mono cockpit bypasses stereo taps")
+	audio.apply_settings({"camera":"chase","audioOutput":"headphones"})
+	check(not AudioServer.is_bus_effect_enabled(bus,0),"Chase camera leaves the cabin acoustic")
+	var profile: Dictionary=audio.voices[0].profile
+	var veloce_valve: AudioStreamWAV=audio._make_event("bov",profile)
+	var kerbside_valve: AudioStreamWAV=audio._make_event("bov",audio.profiles.kerbside)
+	check(kerbside_valve.get_length()>veloce_valve.get_length() and kerbside_valve.data!=veloce_valve.data,"Pressure release follows the car-specific valve")
+	for hz in [30,60,120]:
+		var dt:=1.0/float(hz)
+		audio._throttle_release(1.0,.8,.42,profile,dt)
+		audio.last_event=""
+		var fired:=0
+		for i in range(1,ceili(hz*.3)+1):
+			audio._throttle_release(maxf(0.0,1.0-i*dt/.18),.8,.22,profile,dt)
+			if audio.last_event=="bov:veloce":
+				fired+=1
+				audio.last_event=""
+		check(fired==1,"Quick analogue throttle release vents once at %d Hz"%hz)
+		audio._throttle_release(1.0,.8,.42,profile,dt)
+		for i in range(1,hz+1):
+			audio._throttle_release(1.0-float(i)/hz,.7,.08,profile,dt)
+		check(audio.last_event=="","Easing off slowly avoids a spurious dump valve at %d Hz"%hz)

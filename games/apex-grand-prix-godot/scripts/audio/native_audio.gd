@@ -36,12 +36,15 @@ var _pending_shift := 0
 var _shift_direction := 0
 var _shift_load := 0.0
 var _previous_throttle := 0.0
-var _previous_rpm := 0.0
+var _lift_remaining := 0.0
+var _lift_boost := 0.0
+var _lift_rev := 0.0
 var _impact_cooldown := 0.0
 var _pop_cooldown := 0.0
 var _limiter_cooldown := 0.0
 var _nearest: Array = [null,null,null,null]
 var _distances := PackedFloat32Array([INF,INF,INF,INF])
+var _cabin_reflections: AudioEffectDelay
 var _compressor: AudioEffectCompressor
 var _room: AudioEffectReverb
 var _wind: AudioStreamPlayer
@@ -103,7 +106,9 @@ func configure(car_spec: Dictionary,audio_settings: Dictionary = {}) -> void:
 	_shift_load=0.0
 	if beds.size()>1: beds[1].engagement = PackedFloat32Array()
 	_previous_throttle=0.0
-	_previous_rpm=0.0
+	_lift_remaining=0.0
+	_pop_cooldown=0.0
+	_limiter_cooldown=0.0
 	_previous_lap=0
 	_previous_best=0.0
 	_was_invalid=false
@@ -202,14 +207,21 @@ func _make_buses() -> void:
 		bus_names[key]=name_value
 		bus_indices[key]=index
 		AudioServer.set_bus_send(index,"Master" if key=="master" else bus_names.master)
+	# First returns from the side glass and dash. Only the player's motor excites this space.
+	_cabin_reflections=AudioEffectDelay.new()
+	_cabin_reflections.dry=1.0
+	_cabin_reflections.tap1_delay_ms=5.8
+	_cabin_reflections.tap2_delay_ms=9.7
+	_cabin_reflections.tap1_pan=-.72
+	_cabin_reflections.tap2_pan=.58
+	_cabin_reflections.tap1_level_db=-17.0
+	_cabin_reflections.tap2_level_db=-20.0
+	_cabin_reflections.feedback_active=false
+	AudioServer.add_bus_effect(bus_indices.engineVolume,_cabin_reflections)
 	_compressor=AudioEffectCompressor.new()
 	_compressor.attack_us=12000.0
 	_compressor.release_ms=240.0
 	AudioServer.add_bus_effect(bus_indices.master,_compressor)
-	var limiter := AudioEffectLimiter.new()
-	limiter.ceiling_db=-0.5
-	limiter.threshold_db=-1.0
-	AudioServer.add_bus_effect(bus_indices.master,limiter)
 	_room=AudioEffectReverb.new()
 	_room.dry=1.0
 	_room.wet=0.0
@@ -219,6 +231,10 @@ func _make_buses() -> void:
 	_room.predelay_msec=17.0
 	_room.predelay_feedback=.10
 	AudioServer.add_bus_effect(bus_indices.master,_room)
+	var limiter := AudioEffectLimiter.new()
+	limiter.ceiling_db=-0.5
+	limiter.threshold_db=-1.0
+	AudioServer.add_bus_effect(bus_indices.master,limiter)
 
 func _add_generator(bus_key: String) -> void:
 	var generator := AudioStreamGenerator.new()
@@ -263,6 +279,7 @@ func apply_settings(raw: Dictionary) -> void:
 		var index := AudioServer.get_bus_index(bus_names[key])
 		AudioServer.set_bus_volume_db(index,linear_to_db(maxf(0.00001,level)))
 		AudioServer.set_bus_mute(index,level<=0.00001 or _bus_mutes.get(key,false))
+	AudioServer.set_bus_effect_enabled(bus_indices.engineVolume,0,camera_mode=="cockpit" and settings.audioOutput!="mono")
 	var night: bool=settings.audioRange=="night"
 	_compressor.threshold=-24.0 if night else -16.0 if settings.audioRange=="dynamic" else -10.0
 	_compressor.ratio=7.0 if night else 4.0 if settings.audioRange=="dynamic" else 2.5
@@ -314,7 +331,7 @@ func update_vehicle(player,others: Array,dt: float, frame: Dictionary = {}) -> v
 	_select_rivals(player,others,dt)
 	_update_rival_skid(dt)
 	_update_beds(player,dt)
-	_transients(player)
+	_transients(player,dt)
 	_scene_events(player,frame)
 
 func _select_rivals(player,others: Array,dt: float) -> void:
@@ -479,8 +496,16 @@ func _update_beds(car,_dt: float) -> void:
 		surface_pan+=road.tyre_pan[i]*(wheel.kerb+wheel.gravel+wheel.grass)*wheel.load*.25
 	road.rolling_pan=surface_pan
 	var gearbox=beds[1]
-	gearbox.gains[0]=clampf(speed/13.0,0.0,1.0)*(0.0018+state.effort*0.013+state.coast*0.004)*profile.whine*(1.18 if camera_mode=="cockpit" else 0.75)
-	gearbox.frequencies[0]=clampf(state.meshHz,48.0,4600.0)
+	var gear := maxi(1,int(Model.value(car,"gear",1)))
+	var straight_cut: bool=profile.gearbox in ["sequential","rally"]
+	var moving := smoothstep(.8,14.0,speed)
+	var transmitted: float=state.effort*.012+state.coast*(.010 if straight_cut else .004)
+	gearbox.gains[0]=moving*(.0012+transmitted)*profile.whine*(1.18 if camera_mode=="cockpit" else .62)
+	# Differential follows the wheels. The selected gear pair follows the input shaft.
+	gearbox.frequencies[0]=clampf(state.meshHz,30.0,4300.0)
+	var pinion_teeth := 17+mini(gear,7)
+	gearbox.input_mesh_hz=clampf(state.rpm*pinion_teeth/60.0,40.0,4800.0)
+	gearbox.input_mesh_gain=0.0 if profile.electric else state.engagement*(.62 if straight_cut else .26)
 	var coolant := maxf(float(thermal.get("coolant",25.0)),float(thermal.get("inverter",25.0)))
 	var fan := smoothstep(84.0,107.0,coolant)*float(setup.get("values",{}).get("fanDuty",70.0))*.01
 	gearbox.gains[1]=fan*.027/(1.0+speed*.08)
@@ -544,20 +569,16 @@ func _mix_venue_layer(player: AudioStreamPlayer, key: String, target: float, dt:
 		player.stop()
 	player.volume_db=linear_to_db(maxf(.0001,gain))
 
-func _transients(car) -> void:
+func _transients(car, dt: float) -> void:
 	var gear := int(Model.value(car,"gear",1))
 	var throttle := float(Model.value(car,"throttle",0.0))
-	var rpm := float(Model.value(car,"rpm",0.0))
 	var profile: Dictionary=voices[0].profile
 	if not profile.electric:
 		if _start_pending:
 			_play_event("ignition:"+voices[0].profile_id,"engineVolume",.72)
 			_start_pending=false
 		_update_shift(car, gear, profile)
-		if _previous_throttle>0.55 and throttle<0.18 and _previous_rpm>0.42 and voices[0].boost>0.25: _play_event("bov:"+voices[0].profile_id,"engineVolume")
-		if _previous_throttle>0.6 and throttle<0.1 and _previous_rpm>0.55 and _pop_cooldown<=0.0 and profile.crackle>=.36:
-			_pop_cooldown=0.12
-			_play_event("pop:"+voices[0].profile_id,"engineVolume",clampf(profile.crackle,.15,.85))
+		_throttle_release(throttle, voices[0].signal_state.rev, voices[0].boost, profile, dt)
 		if Model.value(car,"over_rev",false) and float(Model.value(car,"power_cut",1.0))<0.2 and _limiter_cooldown<=0.0 and Model.value(car,"shift_flash",0.0)<=0.0 and profile.crackle>=.36:
 			_limiter_cooldown=0.1
 			_play_event("pop:"+voices[0].profile_id,"engineVolume",clampf(profile.crackle,.15,.85))
@@ -575,7 +596,26 @@ func _transients(car) -> void:
 	_previous_reverse=reverse
 	_previous_gear=gear
 	_previous_throttle=throttle
-	_previous_rpm=rpm
+
+func _throttle_release(throttle: float, rev: float, boost: float, profile: Dictionary, dt: float) -> void:
+	# The pedal can cross from full load to overrun over several input frames.
+	if throttle>=.62:
+		_lift_remaining=.32
+		_lift_boost=boost
+		_lift_rev=rev
+		return
+	if _lift_remaining<=0.0: return
+	_lift_remaining=maxf(0.0,_lift_remaining-dt)
+	if throttle>.18 or _lift_remaining<=0.0: return
+	var release := sqrt(_lift_remaining/.32)
+	_lift_remaining=0.0
+	var id_value: String=voices[0].profile_id
+	if _lift_boost>.12 and _lift_rev>.34:
+		var pressure := smoothstep(.1,.85,_lift_boost)
+		_play_event("bov:"+id_value,"engineVolume",release*lerpf(.18,.92,pressure),lerpf(1.09,.90,pressure))
+	if _lift_rev>.55 and _pop_cooldown<=0.0 and profile.crackle>=.36:
+		_pop_cooldown=.2
+		_play_event("pop:"+id_value,"engineVolume",release*profile.crackle*smoothstep(.44,.9,_lift_rev),lerpf(.91,1.08,_lift_rev))
 
 func _update_shift(car, gear: int, profile: Dictionary) -> void:
 	if Model.value(car, "reverse", false):
@@ -725,6 +765,7 @@ func stop_all() -> void:
 		bed.engagement=PackedFloat32Array()
 	_pending_shift=0
 	_previous_gear=0
+	_lift_remaining=0.0
 	_ambience_id=""
 
 func ui_event(kind: String) -> void:
@@ -749,23 +790,18 @@ func _prepare_profile_events(profile: Dictionary) -> void:
 
 func _engagement_wave(profile: Dictionary, downshift: bool) -> PackedFloat32Array:
 	var character: Dictionary=Model.SHIFT_PROFILES.get(profile.gearbox, Model.SHIFT_PROFILES.road)
-	var duration: float=character.tail*(1.13 if downshift else 1.0)
+	var direction := "down" if downshift else "up"
+	var take := Model.field_loop("selector-%s-%s"%[profile.gearbox,direction])
+	var recording: PackedFloat32Array=take.get("samples",PackedFloat32Array())
 	var samples := PackedFloat32Array()
-	samples.resize(ceili(RATE*duration*2.1))
-	var body_hz: float=92.0+profile.pipeHz*.073
-	var mesh_hz: float=clampf(profile.shiftHz*.62, 520.0, 1360.0)
-	var body_gain: float=character.body*lerpf(.82, 1.13, profile.transfer)*(1.08 if downshift else 1.0)
-	var low := 0.0
-	var high := 0.0
-	for i in range(samples.size()):
-		var t := i/RATE
-		var raw := noise[(i*13+int(profile.shiftHz))%noise.size()]
-		low+=(raw-low)*.145
-		high+=(raw-high)*.47
-		var body := (sin(TAU*body_hz*t)+.23*sin(TAU*body_hz*1.72*t))*body_gain*exp(-t*4.5/duration)
-		var mesh: float=(high-low+.12*sin(TAU*mesh_hz*t))*character.mesh*exp(-t*10.0/duration)
-		var gate := smoothstep(0.0,.002,t)*(1.0-smoothstep(duration,duration*2.03,t))
-		samples[i]=(body+mesh)*gate
+	samples.resize(recording.size())
+	# Soften the selector in a dual-clutch car. A sequential linkage transmits more contact noise.
+	var level: float=(character.body+character.mesh)*lerpf(.72,1.05,profile.transfer)
+	var high_cut := 1.0-exp(-TAU*(profile.shiftHz+profile.pipeHz)*1.45/RATE)
+	var filtered := 0.0
+	for i in range(recording.size()):
+		filtered+=(recording[i]-filtered)*high_cut
+		samples[i]=filtered*level
 	return samples
 
 func _play_event(key: String,bus_key: String,gain: float=1.0,pitch: float=1.0) -> void:
@@ -778,6 +814,11 @@ func _play_event(key: String,bus_key: String,gain: float=1.0,pitch: float=1.0) -
 	selected.stop()
 	selected.bus=bus_names[bus_key]
 	selected.stream=event_cache[key]
+	if bus_key=="engineVolume":
+		if camera_mode=="cockpit":
+			gain*=lerpf(.46,.86,_open_window)
+		elif camera_mode=="tv" and not voices[0].parameters.is_empty():
+			gain*=voices[0].parameters.level
 	selected.volume_db=linear_to_db(maxf(.001,gain))
 	selected.pitch_scale=pitch
 	selected.play()
@@ -788,7 +829,14 @@ func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
 		"respawn":[0.3,440.0,0.075,0.06],"horn":[0.42,405.0,0.043,0.0],"wall":[0.35,96.0,0.3,0.3],"contact":[0.22,390.0,0.12,0.25],
 		"ignition":[.33,82.0,.11,.08],"suspension":[.12,74.0,.12,.16],"reverse":[.065,310.0,.065,.08],
 		"bov":[0.27,float(profile.get("bovHz",3600.0)),0.0,0.095],"pop":[0.07,float(profile.get("pipeHz",720.0)),0.07,0.18]}.get(kind,[0.03,620.0,0.03,0.02])
-	var frames := int(preset[0]*RATE)
+	var vent := kind=="bov"
+	var afterfire := kind=="pop"
+	var duration := float(preset[0])
+	if vent: duration=clampf(float(profile.spoolOut)*1.12,.14,.38)
+	var frames := int(duration*RATE)
+	var air_low := 0.0
+	var air_high := 0.0
+	var offset := int(profile.get("pipeHz",0))*13
 	var pcm := PackedByteArray()
 	pcm.resize(frames*2)
 	for i in range(frames):
@@ -798,7 +846,18 @@ func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
 		var tone: float = sin(TAU*preset[1]*t*(1.0-.38*u if kind in ["wall","suspension","contact"] else 1.0)+(u*u*30.0 if kind in ["lap","finish","respawn"] else 0.0))*preset[2]
 		if kind=="ignition": tone*=.48+.52*sin(TAU*(11.0+u*9.0)*t)
 		if kind=="horn": tone+=sin(TAU*480.0*t)*0.043+sin(TAU*810.0*t)*0.009
-		var sample := clampf((tone+noise[(i*7)%noise.size()]*preset[3])*envelope,-0.95,0.95)
+		var texture: float = noise[(i*7+offset)%noise.size()]
+		if vent:
+			# The pressure drop opens a noisy band which darkens as the valve closes.
+			var center := float(profile.bovHz)*lerpf(1.0,.48,u)
+			air_low+=(texture-air_low)*(1.0-exp(-TAU*center*.38/RATE))
+			air_high+=(texture-air_high)*(1.0-exp(-TAU*center*1.7/RATE))
+			texture=(air_high-air_low)*3.2
+		elif afterfire:
+			# A brief broadband pulse excites the exhaust, then the resonance dies away.
+			tone=sin(TAU*profile.pipeHz*.20*t)*.095*exp(-t*95.0)
+			texture*=exp(-t*140.0)*2.1
+		var sample := clampf((tone+texture*preset[3])*envelope,-0.95,0.95)
 		pcm.encode_s16(i*2,int(sample*32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format=AudioStreamWAV.FORMAT_16_BITS

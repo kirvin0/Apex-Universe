@@ -15,24 +15,28 @@ These earlier engine loops remain available as a fallback. The Windows game now 
 
 ## Windows recording bank
 
-[The recording manifest](recorded/bank.json) lists the authors, original filenames, source collections and excerpt times. RPM values come from the recordist's label where provided. The other combustion values are estimates from the firing harmonics. Volt's entry identifies a playback reference for its electric mechanism recording.
+[The recording manifest](recorded/bank.json) gives the source collection, recording, microphone where labelled, and original excerpt time. The new driving recordings come from Pole Position Production through the [Sonniss GameAudioGDC archive](https://sonniss.com/gameaudiogdc/). The [licence](https://sonniss.com/gdc-bundle-license/) permits editing and synchronizing these sounds in games. The source recordings are available from the publisher.
 
-| APEX car | Recorded references |
+| APEX car | Driving, steady and release references |
 | --- | --- |
-| Aurora S1 | BMW E30 and low-RPM material from Nox Sound |
-| Veloce GT | Nissan GT-R R35, left valve microphone. Lower-energy passages on lift; upper RPM bands pitch-extended from the same recording (source RPM and excerpt times in the manifest). |
-| Nord RS | BMW M4 driving and unloaded takes |
-| Tempest X | Porsche Cayenne 4.8 V8 |
-| Pinnacle V12 | Lamborghini Aventador and Aston Martin DB9 V12 |
-| Kerbside | Ford Focus RS |
-| Cinder | Dodge Challenger 426 Hemi and Ford Mustang Mach 1 |
-| Stratos | BMW 3 Series E46 |
-| Volt E-RS | 3maze electric motor for the drivetrain texture |
-| APEX GT | BMW Z4 GT3 |
+| Aurora S1 | Lancia Delta Integrale HF cabin, recorded steady-speed steps and lower-load intervals. The original BMW E30 cabin and Nox low-speed loop remain for the steady or idle range. |
+| Veloce GT | Nissan GT-R R35 left valve microphone. Separate excerpts from several loaded pulls and the following deceleration cover both sides of the throttle. |
+| Nord RS | BMW M4 engine-center microphone on driving and gear-change runs, with the original M4 exterior unloaded references at lower RPM. |
+| Tempest X | Ferrari 458 intake on a high-revving V8 pull and release. Earlier Porsche Cayenne V8 steady references at 2,000 and 5,000 RPM. |
+| Pinnacle V12 | Lamborghini Aventador right exhaust on the idle, pull and following lift. The partly isolated exhaust bank carries strong subharmonics whose order changes in prominence under load. |
+| Kerbside | Citroën DS3 WRC onboard exhaust accelerating and lifting in the same gear. Ford Focus RS engine microphone in the steady bank. |
+| Cinder | Dodge Challenger Shaker SRT8 left exhaust, independent rising and falling sections, alongside the steady Challenger Hemi and Mustang Mach 1 references. |
+| Stratos | Nissan Skyline R33 inline-six exhaust on long acceleration and overrun passes. BMW E46 supplies the idle and lower-speed steady sound. |
+| Volt E-RS | Kia Niro Hybrid, recorded during electric-only driving, motor/engine mix. Distinct excerpts capture held speeds and falling motor tones. |
+| APEX GT | McLaren 720S twin-turbo V8 left exhaust under load and on release, with BMW Z4 GT3 material in the steady bank. |
 
-The native mixer fades between adjacent RPM anchors and blends in its procedural acoustics beyond the recorded range. The coast slot currently uses neutral or unloaded recordings. Actual overrun still follows the simulated throttle, torque and engine speed. Use independent measured on-throttle and off-throttle passes when they become available.
+For the new combustion loops, the preparation tool follows a crank-related harmonic over each excerpt and corrects small speed changes within the excerpt. It then finds a correlated wrap and overlaps the edges. This retains changes in air, exhaust and mechanical noise as the sample plays. Veloce's top loaded anchor comes directly from a high-speed interval of the GT-R run. Above the highest available RPM, playback pitch follows the simulated engine.
 
-The game uses short, filtered and crossfaded mono PCM16 loops at 22.05 kHz. It loads the banks during audio setup and keeps them in memory during the race. To replace a loop, keep the anchors in ascending RPM order and record the source time, speed reference, microphone and load status. Maintain the loop boundary and check the mix between anchors and at the rev limiter.
+Recorded RPMs are estimates unless explicitly labelled by the recordist. The source files provide no synchronized torque, pedal or tachometer channel. Load and release labels describe the selected driving passage. Volt uses relative playback references derived from the electric tonal line. Its source provides neither shaft speed nor a regeneration measurement.
+
+The banks use mono signed PCM16 at 22.05 kHz. From the repository root, run `python tools/audio/prepare_engine_banks.py ORIGINAL_WAV_DIRECTORY` to recreate the new driving loops. Pass `--car veloce` to rebuild one bank. The source basenames, order estimates and time intervals are in the preparation tool. Only edited game excerpts ship.
+
+The shift-selector clips `selector-{road,dct,sequential,rally}-{up,down}.wav` use Ziph's interior gear-stick recordings from [Some sounds (CC0)](https://opengameart.org/content/some-sounds-0). Original WAV numbers are road 01/02, DCT 04/10, sequential 06/11 and rally 03/09. Each excerpt isolates and filters a single detent. The native mixer applies gearbox-specific gain and timing. Volt uses a single forward ratio.
 
 Nox Sound also supplies the ignition and horn, a gravel texture, the handbrake and the forest, mountain and harbor ambience. The grandstand loop is from Game Audio Factory. SoundBits and BlueZone supply metal layers for barrier and body panel impacts. Rasterloom supplies the short skid transient. The steady tyre loops retain Dorian CLAIR's recordings. See the manifest for the exact takes and ambience excerpt times.
 
@@ -53,9 +57,9 @@ nord: {
 }
 ```
 
-Use original or redistribution-cleared PCM, typically mono 48 kHz, with a stable measured RPM, consistent recording gain and mic position, no gear change, no music, no wind or tyre sound. Capture idle and several steady anchors up to redline under power and on overrun. Document the source and licence before adding files. The example paths above illustrate the format. Run `node games/apex-grand-prix-godot/scripts/audio/tests/export_audio.mjs` from the repository root after copying the supplied mono PCM16 recordings into the Godot assets folder. Godot loads the compiled banks and matches pitch to crank RPM within the playback cap. The two nearest RPM anchors crossfade on each of the power and coast buses. The procedural engine remains available while files load or if decoding fails. The current Volt profile generates electrical layers without playback from the combustion bank.
+Use original or redistribution-cleared PCM, typically mono 48 kHz, with a stable measured RPM, consistent recording gain and mic position, no gear change, no music, no wind or tyre sound. Capture idle and several steady anchors up to redline under power and on overrun. Document the source and licence before adding files. The example paths above illustrate the format. Run `node games/apex-grand-prix-godot/scripts/audio/tests/export_audio.mjs` from the repository root after copying the supplied mono PCM16 recordings into the Godot assets folder. Godot loads the compiled banks and matches pitch to crank RPM within the playback cap. The two nearest RPM anchors crossfade on each of the power and coast buses. The procedural engine remains available while files load or if decoding fails. The native Volt profile adds electrical drive and regeneration synthesis to its recorded electric drive bank.
 
-Recordings most useful for the next content pass include separate close exhaust and induction takes, straight-cut gear whine, loaded EV motor/inverter and reduction gear, asphalt and gravel at different speeds, suspension and brake transients, and controlled wind recordings with cabin and exterior mics. The current CC0 field excerpts are not calibrated multi-RPM recordings of the in-game cars.
+Recordings most useful for the next content pass include separate close exhaust and induction takes, straight-cut gear whine, separately metered EV traction, regeneration and reduction-gear channels, asphalt and gravel at different speeds, suspension and brake transients, and controlled wind recordings with cabin and exterior mics. The current CC0 field excerpts are not calibrated multi-RPM recordings of the in-game cars.
 
 
 ## Godot integration
