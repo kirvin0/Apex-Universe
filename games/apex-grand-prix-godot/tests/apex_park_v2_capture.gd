@@ -250,6 +250,13 @@ func benchmark(driver) -> Dictionary:
 	# route, AI and workload regardless of machine speed. This is a relative
 	# GPU/production-view benchmark, not an interactive physics-cadence run.
 	var ticks_per_frame := 2 if benchmark_drag else 6
+	# Allow production-rate (one 60 Hz simulation tick per rendered frame)
+	# comparisons as well as accelerated full-lap profiling. The latter is
+	# useful for repeatable sector coverage, while one tick reflects the normal
+	# interactive render workload more faithfully.
+	var tick_override := OS.get_environment("APEX_BENCH_TICKS_PER_FRAME")
+	if tick_override.is_valid_int():
+		ticks_per_frame = clampi(tick_override.to_int(), 1, 8)
 	var force := OS.get_environment("APEX_REVIEW_FORCE_DRAW") == "1"
 	if force:
 		RenderingServer.render_loop_enabled = false
@@ -262,6 +269,10 @@ func benchmark(driver) -> Dictionary:
 	var sectors := {}
 	var static_peak := 0.0
 	var video_peak := 0.0
+	var sample_limit := 4000 if ticks_per_frame > 1 else 18000
+	var sample_override := OS.get_environment("APEX_BENCH_MAX_FRAMES")
+	if sample_override.is_valid_int():
+		sample_limit = clampi(sample_override.to_int(), 300, 24000)
 	var warm := 0
 	for i in 90:
 		view._update_visuals(0.0)
@@ -272,7 +283,7 @@ func benchmark(driver) -> Dictionary:
 			await RenderingServer.frame_post_draw
 		warm += 1
 	var before := benchmark_draws if force else Engine.get_frames_drawn()
-	while not _route_complete() and frames.size()<4000:
+	while not _route_complete() and frames.size()<sample_limit:
 		var frame_start := Time.get_ticks_usec()
 		var s := float(view.sim.player.surface.s)
 		for j in ticks_per_frame: step(driver)

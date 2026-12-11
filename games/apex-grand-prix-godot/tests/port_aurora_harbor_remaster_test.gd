@@ -21,6 +21,36 @@ func _run() -> void:
 		root.add_child(circuit)
 		Assets.apply_source_visibility(circuit)
 		Assets.attach_track_instances(circuit,"port-aurora")
+		var imported_batches := circuit.get_node("NativeTrackInstances").find_children("*", "MultiMeshInstance3D", false, false)
+		var imported_instances := 0
+		for batch_node: MultiMeshInstance3D in imported_batches:
+			imported_instances += batch_node.multimesh.instance_count
+			var source_name := str(batch_node.get_meta("source_name",""))
+			var range_end := 0.0
+			if source_name.begins_with("catch-fence-supports"): range_end=1050.0
+			elif source_name.begins_with("port-aurora-container-yards"): range_end=900.0
+			elif source_name.begins_with("port-waterfront-warehouses"): range_end=1500.0
+			elif source_name.begins_with("port-industrial-skyline"): range_end=1950.0
+			elif source_name.begins_with("venue-architecture"): range_end=1200.0
+			elif source_name == "start-lights": range_end=420.0
+			if range_end > 0.0:
+				var cell_size := float(batch_node.get_meta("batch_cell_size",0.0))
+				var cell_x := int(batch_node.get_meta("batch_cell_x",0))
+				var cell_z := int(batch_node.get_meta("batch_cell_z",0))
+				var expected_origin := Vector3((cell_x+.5)*cell_size,0.0,(cell_z+.5)*cell_size)
+				var first := batch_node.to_global(batch_node.multimesh.get_instance_transform(0).origin)
+				var last_index := batch_node.multimesh.instance_count-1
+				var last := batch_node.to_global(batch_node.multimesh.get_instance_transform(last_index).origin)
+				check(batch_node.position.is_equal_approx(expected_origin)
+					and floori(first.x/cell_size)==cell_x and floori(first.z/cell_size)==cell_z
+					and floori(last.x/cell_size)==cell_x and floori(last.z/cell_size)==cell_z,
+					"Port batch transforms are centered in their correct world-space culling cell: "+String(batch_node.name))
+				check(is_equal_approx(batch_node.visibility_range_end,range_end)
+					and batch_node.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+					and batch_node.visibility_range_end_margin>0.0,
+					"Port scenery uses a tested, softly faded visibility distance: "+source_name)
+		check(imported_batches.size() == 26 and imported_instances == 981,
+			"Port static scenery is submitted in 26 distance-aware spatial batches without losing any of its 981 instances")
 		var info:=Venue.attach(circuit,track,preset)
 		var total: Dictionary=info.whole_lap
 		var art:=circuit.get_node("PortAuroraVenue/HarborWholeLap") as Node3D

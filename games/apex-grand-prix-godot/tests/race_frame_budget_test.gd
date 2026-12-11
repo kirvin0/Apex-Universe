@@ -1,6 +1,9 @@
 extends SceneTree
 const Budget = preload("res://scripts/presentation/race_frame_budget.gd")
 const Road = preload("res://scripts/presentation/rendered_road.gd")
+const RaceView = preload("res://scripts/presentation/race_view.gd")
+class AppStub extends RefCounted:
+	var settings := {"adaptive":true}
 var checks:=0
 var failures:=0
 func _initialize() -> void: call_deferred("_run")
@@ -40,6 +43,35 @@ func _run() -> void:
 	check(alpine.level==0,"Sierra Alta's tighter adaptive threshold preserves stable 60 FPS without reducing quality")
 	feed(alpine,55,4)
 	check(alpine.level==1,"Sierra Alta begins trimming distant scenery and render scale during a sustained sub-60 interval")
+	var harbor:=Budget.new()
+	harbor.configure_thresholds([.0170,.0195,.0240],[.0167,.0182,.0215])
+	feed(harbor,60,8)
+	check(harbor.level==0,"Port Aurora keeps native 3D resolution while meeting the 60 FPS budget")
+	feed(harbor,55,4)
+	check(harbor.level==1,"Port Aurora enters adaptive 3D scaling after sustained sub-60 FPS")
+	var render_view:=RaceView.new()
+	root.add_child(render_view)
+	render_view.app=AppStub.new()
+	render_view.frame_budget=harbor
+	var viewport:=render_view.get_viewport()
+	var original_scale:=viewport.scaling_3d_scale
+	var original_mode:=viewport.scaling_3d_mode
+	var original_msaa:=viewport.msaa_3d
+	harbor.level=0
+	render_view._apply_port_frame_budget("high")
+	check(is_equal_approx(viewport.scaling_3d_scale,original_scale) and viewport.msaa_3d==original_msaa,
+		"Port Aurora leaves stable high-quality rendering untouched")
+	harbor.level=1
+	render_view._apply_port_frame_budget("high")
+	check(is_equal_approx(viewport.scaling_3d_scale,.92),"Port Aurora first adaptive step lowers only 3D render scale gently")
+	harbor.level=2
+	render_view._apply_port_frame_budget("high")
+	check(is_equal_approx(viewport.scaling_3d_scale,.84) and viewport.msaa_3d==Viewport.MSAA_DISABLED,
+		"Port Aurora further reduces expensive 3D work only under sustained frame pressure")
+	render_view._restore_port_viewport()
+	check(is_equal_approx(viewport.scaling_3d_scale,original_scale) and viewport.scaling_3d_mode==original_mode and viewport.msaa_3d==original_msaa,
+		"Port Aurora restores the user's viewport settings after leaving the race")
+	render_view.free()
 	alpine.restore_default_thresholds()
 	check(is_equal_approx(float(alpine.pressure_thresholds[0]),.018),"Non-Sierra tracks restore the shared default adaptive thresholds")
 	var data:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/port-aurora.json"))

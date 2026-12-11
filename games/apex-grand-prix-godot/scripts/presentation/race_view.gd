@@ -124,6 +124,10 @@ var sierra_viewport_captured := false
 var sierra_saved_scaling_mode := Viewport.SCALING_3D_MODE_BILINEAR
 var sierra_saved_scaling_scale := 1.0
 var sierra_saved_msaa := Viewport.MSAA_2X
+var port_viewport_captured := false
+var port_saved_scaling_mode := Viewport.SCALING_3D_MODE_BILINEAR
+var port_saved_scaling_scale := 1.0
+var port_saved_msaa := Viewport.MSAA_2X
 
 func _loading_screen(track_data: Dictionary, car_name: String, drag_distance_m: float) -> void:
 	loading_card = ColorRect.new()
@@ -456,10 +460,15 @@ func _apply_race_quality() -> void:
 	var quality := str(app.settings.quality)
 	var detailed := quality in ["high", "cinematic"]
 	var is_sierra: bool = sim.track.id == "sierra-alta"
+	var is_port: bool = sim.track.id == "port-aurora"
 	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
 	var atmosphere := race_sky.sky_material as ShaderMaterial
 	atmosphere.set_shader_parameter("draw_clouds", quality != "low" and atmosphere.get_shader_parameter("use_baked") != true)
 	if is_sierra:
+		frame_budget.configure_thresholds([0.0170,0.0195,0.0240],[0.0167,0.0182,0.0215])
+	elif is_port:
+		# Port's dense industrial skyline needs to trim 3D work as soon as
+		# sustained frame time crosses the 60 FPS budget.
 		frame_budget.configure_thresholds([0.0170,0.0195,0.0240],[0.0167,0.0182,0.0215])
 	else:
 		frame_budget.restore_default_thresholds()
@@ -467,8 +476,13 @@ func _apply_race_quality() -> void:
 	_apply_shadow_budget(quality)
 	if is_sierra:
 		_apply_sierra_frame_budget(quality)
+		_restore_port_viewport()
+	elif is_port:
+		_restore_sierra_viewport()
+		_apply_port_frame_budget(quality)
 	else:
 		_restore_sierra_viewport()
+		_restore_port_viewport()
 	sun_light.directional_shadow_split_1 = .28
 	sun_light.directional_shadow_blend_splits = true
 	if road_finish:
@@ -515,8 +529,36 @@ func _restore_sierra_viewport() -> void:
 		viewport.msaa_3d=sierra_saved_msaa
 	sierra_viewport_captured=false
 
+func _apply_port_frame_budget(quality: String) -> void:
+	var viewport := get_viewport()
+	if not viewport: return
+	if not port_viewport_captured:
+		port_saved_scaling_mode=viewport.scaling_3d_mode
+		port_saved_scaling_scale=viewport.scaling_3d_scale
+		port_saved_msaa=viewport.msaa_3d
+		port_viewport_captured=true
+	var scale := port_saved_scaling_scale
+	if quality == "medium": scale=minf(scale,.92)
+	elif quality == "low": scale=minf(scale,.82)
+	var adaptive_level: int = frame_budget.level if bool(app.settings.get("adaptive",true)) else 0
+	var adaptive_scale: float = [1.0,.92,.84,.76][clampi(adaptive_level,0,3)]
+	scale=maxf(.68,scale*adaptive_scale)
+	viewport.scaling_3d_mode=port_saved_scaling_mode if scale>=.999 else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale=port_saved_scaling_scale if scale>=.999 else scale
+	viewport.msaa_3d=Viewport.MSAA_DISABLED if quality=="low" or adaptive_level>=2 else port_saved_msaa
+
+func _restore_port_viewport() -> void:
+	if not port_viewport_captured: return
+	var viewport := get_viewport()
+	if viewport:
+		viewport.scaling_3d_mode=port_saved_scaling_mode
+		viewport.scaling_3d_scale=port_saved_scaling_scale
+		viewport.msaa_3d=port_saved_msaa
+	port_viewport_captured=false
+
 func _exit_tree() -> void:
 	_restore_sierra_viewport()
+	_restore_port_viewport()
 
 func _build_cars() -> void:
 	if is_instance_valid(cockpit_presentation):
@@ -831,10 +873,12 @@ func _process(delta: float) -> void:
 		_update_performance_panel(delta)
 	var quality := str(app.settings.quality)
 	var is_sierra: bool = sim.track.id == "sierra-alta"
-	var adaptive: bool = bool(app.settings.get("adaptive",true)) and (quality!="low" or is_sierra)
+	var is_port: bool = sim.track.id == "port-aurora"
+	var adaptive: bool = bool(app.settings.get("adaptive",true)) and (quality!="low" or is_sierra or is_port)
 	if frame_budget.tick(delta,adaptive):
 		_apply_shadow_budget(quality)
 		if is_sierra: _apply_sierra_frame_budget(quality)
+		elif is_port: _apply_port_frame_budget(quality)
 	controls = _driving_input(_primary_gamepad())
 	controls.merge(pulses,true)
 	pulses.clear()

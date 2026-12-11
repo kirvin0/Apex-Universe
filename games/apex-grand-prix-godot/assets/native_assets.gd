@@ -31,9 +31,13 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 				var node:=MultiMeshInstance3D.new()
 				node.name=record.name
 				node.multimesh=record.buffer
+				node.position=record.get("position",Vector3.ZERO)
+				node.visibility_range_end_margin=float(record.get("visibility_range_end_margin",0.0))
+				node.visibility_range_fade_mode=int(record.get("visibility_range_fade_mode",GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED))
 				node.cast_shadow=record.shadow
 				node.visibility_range_end=record.distance
-				if record.has("source_name"): node.set_meta("source_name",record.source_name)
+				for meta_key: String in ["source_name","batch_cell_size","batch_cell_x","batch_cell_z"]:
+					if record.has(meta_key): node.set_meta(meta_key,record[meta_key])
 				parent.add_child(node)
 			static_venue_cache.remove_at(i)
 			static_venue_cache.append(entry)
@@ -65,6 +69,10 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 		batches = coalesce_track_batches(batches, 512.0)
 	elif track_id == "sierra-alta":
 		batches = coalesce_track_batches(batches, 256.0)
+	elif track_id == "port-aurora":
+		# Non-shadowing port scenery is light enough for 512 m cells; keep shadow
+		# casters in 256 m cells so distant container yards do not inflate shadows.
+		batches = coalesce_track_batches(batches, 512.0, 256.0, true)
 	for batch in batches:
 		if not meshes.has(batch.prototype):
 			push_error("Missing native track prototype: " + String(batch.prototype))
@@ -86,6 +94,7 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 		var node := MultiMeshInstance3D.new()
 		node.name = "%s_%d" % [batch.get("name", "Props"), index]
 		node.multimesh = multimesh
+		node.position = batch.get("origin",Vector3.ZERO)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch.get("cast_shadow", true) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if track_id == "apex-park":
 			var source_name := str(batch.get("source_name", batch.get("name", "")))
@@ -96,6 +105,30 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 				node.visibility_range_end = 122.0
 			elif source_name.begins_with("grandstand-spectator"):
 				node.visibility_range_end = 250.0
+		elif track_id == "port-aurora":
+			var source_name := str(batch.get("source_name", batch.get("name", "")))
+			node.set_meta("source_name",source_name)
+			if batch.has("cell_size"):
+				node.set_meta("batch_cell_size",batch.cell_size)
+				node.set_meta("batch_cell_x",batch.cell_x)
+				node.set_meta("batch_cell_z",batch.cell_z)
+			var range_end := 0.0
+			if source_name.begins_with("catch-fence-supports"):
+				range_end=1050.0
+			elif source_name.begins_with("port-aurora-container-yards"):
+				range_end=900.0
+			elif source_name.begins_with("port-waterfront-warehouses"):
+				range_end=1500.0
+			elif source_name.begins_with("port-industrial-skyline"):
+				range_end=1950.0
+			elif source_name.begins_with("venue-architecture"):
+				range_end=1200.0
+			elif source_name == "start-lights":
+				range_end=420.0
+			if range_end > 0.0:
+				node.visibility_range_end=range_end
+				node.visibility_range_end_margin=minf(75.0,range_end*.08)
+				node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		if colors is Array:
 			for surface in range(multimesh.mesh.get_surface_count()):
 				var material := multimesh.mesh.surface_get_material(surface) as BaseMaterial3D
@@ -107,15 +140,16 @@ static func attach_track_instances(track_root: Node3D, track_id: String, prototy
 	if stock:
 		var props: Array[Dictionary]=[]
 		for node: MultiMeshInstance3D in parent.get_children():
-			var record := {"name":node.name,"buffer":node.multimesh,"shadow":node.cast_shadow,"distance":node.visibility_range_end}
-			if node.has_meta("source_name"): record.source_name=node.get_meta("source_name")
+			var record := {"name":node.name,"buffer":node.multimesh,"shadow":node.cast_shadow,"distance":node.visibility_range_end,"position":node.position,"visibility_range_end_margin":node.visibility_range_end_margin,"visibility_range_fade_mode":node.visibility_range_fade_mode}
+			for meta_key: String in ["source_name","batch_cell_size","batch_cell_x","batch_cell_z"]:
+				if node.has_meta(meta_key): record[meta_key]=node.get_meta(meta_key)
 			props.append(record)
 		if static_venue_cache.size()>=STATIC_VENUE_CACHE_LIMIT: static_venue_cache.pop_front()
 		static_venue_cache.append({"track_id":track_id,"exclude":exclude,"props":props})
 	track_root.add_child(parent)
 	return parent
 
-static func coalesce_track_batches(batches: Array, cell_size: float) -> Array:
+static func coalesce_track_batches(batches: Array, cell_size: float, shadow_cell_size := 0.0, center_cells := false) -> Array:
 	var groups: Dictionary = {}
 	var sector_size := maxf(64.0, cell_size)
 	for source in batches:
@@ -131,6 +165,8 @@ static func coalesce_track_batches(batches: Array, cell_size: float) -> Array:
 		# Grass blades and leaf clumps are culled at close range. Their AABBs
 		# need to be tighter than the sectors used for persistent props.
 		var chunk_size := minf(sector_size, 128.0) if source_name.begins_with("oak-leaf-detail") or source_name.begins_with("verge-grass-detail") else sector_size
+		if casts_shadow and shadow_cell_size > 0.0:
+			chunk_size = minf(chunk_size, shadow_cell_size)
 		for instance_index in range(int(transforms.size() / 16)):
 			var offset := instance_index * 16
 			var cell_x := floori(float(transforms[offset + 12]) / chunk_size)
@@ -161,7 +197,16 @@ static func coalesce_track_batches(batches: Array, cell_size: float) -> Array:
 	var keys: Array = groups.keys()
 	keys.sort()
 	for key in keys:
-		result.append(groups[key])
+		var group: Dictionary = groups[key]
+		if center_cells:
+			var origin := Vector3((float(group.cell_x)+.5)*float(group.cell_size),0.0,(float(group.cell_z)+.5)*float(group.cell_size))
+			var centered: Array = group.transforms
+			for transform_offset in range(0,centered.size(),16):
+				centered[transform_offset+12]=float(centered[transform_offset+12])-origin.x
+				centered[transform_offset+13]=float(centered[transform_offset+13])-origin.y
+				centered[transform_offset+14]=float(centered[transform_offset+14])-origin.z
+			group["origin"]=origin
+		result.append(group)
 	return result
 
 static func car_paint(source: StandardMaterial3D, color: Color, venue: Texture2D, studio: bool, detailed: bool) -> ShaderMaterial:
