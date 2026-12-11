@@ -230,6 +230,9 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	_audio()
 	if present:
 		app.canvas.move_child(loading_card,-1)
+		loading_stage.text = "Готовим камеры и покрытие"
+		loading_bar.value = 97
+		await _warm_race_views()
 		await _loading_step("Стартовая решётка готова",100)
 		loading_card.hide()
 		loading_card.queue_free()
@@ -237,6 +240,22 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 		set_process_unhandled_key_input(true)
 	sim.race_finished.connect(_finished)
 	set_process(true)
+
+func _warm_race_views() -> void:
+	var start_mode := camera_mode
+	for lens: String in ["chase","cockpit"]:
+		camera_mode = lens
+		did_position_camera = false
+		_update_visuals(0.0)
+		_update_camera_hud()
+		if lens == "chase" and tyre_marks:
+			await tyre_marks.warm_up(camera)
+		else:
+			await RenderingServer.frame_post_draw
+	camera_mode = start_mode
+	did_position_camera = false
+	_update_visuals(0.0)
+	_update_camera_hud()
 
 static func opponent_roster(owner_app,race_event: Dictionary) -> Array:
 	if race_event.has("rivalCar"):

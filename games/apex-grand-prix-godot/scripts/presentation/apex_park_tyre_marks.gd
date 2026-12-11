@@ -31,6 +31,20 @@ func _init(road: NativeTrack) -> void:
 	material.shader = INK
 
 
+# Draw the actual ribbon layout once under the loading screen. Compatibility
+# otherwise compiles the first visible surface during a player's braking zone.
+func warm_up(camera: Camera3D) -> void:
+	if not cells.is_empty() or not contacts.is_empty(): return
+	var lens := camera.global_transform
+	var center := lens * Vector3(0,0,-2.5)
+	var across := lens.basis.x * .2
+	var along := lens.basis.y * .45
+	_add_strip([center-across,center+across],[center+along-across,center+along+across],.5,.5,0.0,.45)
+	update_meshes(1.0)
+	await RenderingServer.frame_post_draw
+	reset_session()
+
+
 func configure(quality: String) -> void:
 	cell_budget = 12 if quality == "low" else 24 if quality == "medium" else CELL_LIMIT
 	strip_budget = 96 if quality == "low" else 160 if quality == "medium" else STROKES_PER_CELL
