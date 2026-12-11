@@ -13,6 +13,9 @@ var link
 var catalog: Dictionary = {}
 var options: Dictionary = {}
 var role := "host"
+const WHEEL_PHYSICS_VERSION := 2
+var wheel_physics := false
+var last_wheel_sync := -1.0
 var host_plays := true
 var seats: Dictionary = {}
 var roster: Dictionary = {}
@@ -48,6 +51,7 @@ func _init(native_race,net_link,data_catalog: Dictionary,opts: Dictionary = {}) 
 	input_rate=clampf(float(options.get("inputRate",30.0)),5.0,60.0)
 	auto_lag=not options.has("lag")
 	lag=clampf(float(options.get("lag",100.0)),0.0,200.0)
+	wheel_physics=role=="host"
 	race.network_role=role
 	link.msg_received.connect(receive)
 	link.peer_changed.connect(_peer_changed)
@@ -56,7 +60,7 @@ func _init(native_race,net_link,data_catalog: Dictionary,opts: Dictionary = {}) 
 	if link.has_signal("closed"): link.closed.connect(_link_closed)
 	for i in range(race.cars.size()):
 		var car=race.cars[i]
-		car.network_stock=true
+		car.network_stock=not wheel_physics
 		car.nid=1 if car.is_player else 99+i
 	if role=="host":
 		if not host_plays and race.player!=null:
@@ -83,7 +87,7 @@ func _peer_changed(message: Dictionary) -> void:
 	if role=="host" and message.get("ev","")=="leave": release(int(message.get("id",0)))
 
 func send_hello() -> void:
-	link.send({"k":"hey","n":link.name,"c":options.get("car",race.player.spec.id),"p":int(options.get("paint",0))},"host")
+	link.send({"k":"hey","fv":WHEEL_PHYSICS_VERSION,"n":link.name,"c":options.get("car",race.player.spec.id),"p":int(options.get("paint",0))},"host")
 
 func _spec_by_id(id_value: String) -> Dictionary:
 	for spec in catalog.get("cars",[]):
@@ -107,14 +111,16 @@ func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 	var spec := _spec_by_id(str(meta.get("car","veloce")))
 	if spec.is_empty(): return {}
 	var seat := {"id":connection_id,"nid":Codec.seat_nid(connection_id),"name":str(meta.get("name","игрок")).left(14),"car":spec.id,"paint":clampi(int(meta.get("paint",0)),0,9)}
+	seat.wheel_physics=meta.get("fv",1)==WHEEL_PHYSICS_VERSION
 	seats[connection_id]=seat
+	if not seat.wheel_physics: _set_wheel_physics(false)
 	var car=Vehicle.new(spec,race.track)
 	car.num=race.cars.size()+1
 	car.nid=seat.nid
 	car.driver_name=seat.name
 	car.remote=true
 	car.paint_index=seat.paint
-	car.network_stock=true
+	car.network_stock=not wheel_physics
 	car.manual=not car.powertrain.electric and race.settings.get("transmission","auto")=="manual"
 	var frame: Dictionary=race.track.at(race.track.length-36.0-race.cars.size()*15.0)
 	var lateral := -3.4 if race.cars.size()%2==0 else 3.4
@@ -129,6 +135,14 @@ func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 	publish()
 	event({"e":"join","n":seat.name})
 	return seat
+
+func _set_wheel_physics(enabled: bool) -> void:
+	if wheel_physics==enabled: return
+	wheel_physics=enabled
+	last_wheel_sync=-1.0
+	for car in race.cars:
+		car.network_stock=not enabled
+		if not enabled: car.reset_tyres()
 
 func release(connection_id: int) -> void:
 	if not seats.has(connection_id): return
@@ -146,7 +160,7 @@ func roster_message(to_connection: int = 0) -> Dictionary:
 	var entries: Array=[]
 	for car in race.grid_cars():
 		entries.append({"i":car.nid,"k":"r" if car.remote else "l" if car.is_player else "a","n":car.driver_name,"c":car.spec.id,"p":car.paint_index})
-	return {"k":"ros","s":entries,"g":{"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else Codec.seat_nid(to_connection)}
+	return {"k":"ros","s":entries,"g":{"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else Codec.seat_nid(to_connection)}
 
 func publish() -> void:
 	for connection_id in seats: link.send(roster_message(connection_id),connection_id)
@@ -165,6 +179,13 @@ func command(command_value: String,extra: Dictionary = {}) -> void:
 
 func start(skip_countdown: bool = false) -> void:
 	if role!="host" or race.cars.is_empty(): return
+	var compatible := true
+	for seat in seats.values():
+		if not seat.wheel_physics: compatible=false
+	if compatible!=wheel_physics:
+		_set_wheel_physics(compatible)
+		publish()
+	last_wheel_sync=-1.0
 	race.clock=0.0
 	race.race_clock=0.0
 	race.accumulator=0.0
@@ -208,7 +229,7 @@ func receive(data: Dictionary,from: int = 0) -> void:
 func _receive_host(data: Dictionary,from: int) -> void:
 	match str(data.get("k","")):
 		"hey":
-			var seat := claim(from,{"name":data.get("n","игрок"),"car":data.get("c","veloce"),"paint":data.get("p",0)})
+			var seat := claim(from,{"fv":data.get("fv",1),"name":data.get("n","игрок"),"car":data.get("c","veloce"),"paint":data.get("p",0)})
 			if not seat.is_empty():
 				link.send(roster_message(from),from)
 				link.send(snapshot_message(),from)
@@ -276,6 +297,7 @@ func _accept_roster(data: Dictionary) -> void:
 	if identical:
 		roster_changed.emit(roster)
 		return
+	wheel_physics=config.get("fv",1)==WHEEL_PHYSICS_VERSION
 	var previous_state: String=race.state
 	race.settings.merge({"mode":config.get("md","circuit"),"laps":int(config.get("lp",3)),"difficulty":config.get("cd","normal"),"transmission":config.get("tr","auto"),"careerEventId":""},true)
 	race.track=Track.new(track_data)
@@ -295,7 +317,7 @@ func _accept_roster(data: Dictionary) -> void:
 		car.paint_index=clampi(int(entry.get("p",0)),0,9)
 		car.is_player=car.nid==you
 		car.ghost=not car.is_player
-		car.network_stock=true
+		car.network_stock=not wheel_physics
 		car.manual=car.is_player and not car.powertrain.electric and race.settings.transmission=="manual"
 		race.cars.append(car)
 		if car.is_player: race.player=car
@@ -305,15 +327,24 @@ func _accept_roster(data: Dictionary) -> void:
 	roster_changed.emit(roster)
 	status_changed.emit("waiting" if previous_state=="idle" else previous_state)
 
-func snapshot_message() -> Dictionary:
+func snapshot_message(include_wheels: bool = true) -> Dictionary:
 	var encoded: Array=[]
 	for car in race.cars: encoded.append(Codec.encode_car(car,car.nid))
-	return {"k":"snap","t":roundi(race.clock*100.0),"st":Codec.STATES.find(race.state),"li":race.lights,"rc":roundi(race.race_clock*1000.0),"dg":roundi(race.drag_go_at*1000.0),"lp":race.laps,"q":encoded}
+	var message := {"k":"snap","t":roundi(race.clock*100.0),"st":Codec.STATES.find(race.state),"li":race.lights,"rc":roundi(race.race_clock*1000.0),"dg":roundi(race.drag_go_at*1000.0),"lp":race.laps,"q":encoded}
+
+	if wheel_physics and include_wheels:
+		var tyres: Array=[]
+		for car in race.cars:
+			tyres.append(Codec.encode_wheels(car))
+		message.ty=tyres
+	return message
 
 func broadcast() -> void:
 	if not link.online or seats.is_empty(): return
-	var message := snapshot_message()
+	var with_wheels := wheel_physics and (last_wheel_sync<0.0 or elapsed-last_wheel_sync>=0.2)
+	var message := snapshot_message(with_wheels)
 	if link.send(message):
+		if with_wheels: last_wheel_sync=elapsed
 		sent+=1
 		bytes_sent+=JSON.stringify(message).length()
 
@@ -345,6 +376,8 @@ func _accept_snapshot(message: Dictionary) -> void:
 		Codec.apply_book(car,value,race.track,race.settings.mode)
 		if not feeds.has(car.nid): feeds[car.nid]=Codec.Feed.new()
 		feeds[car.nid].push(now,value)
+	if wheel_physics and message.get("ty",null) is Array and message.ty.size()<=race.cars.size():
+		for sample in message.ty: Codec.apply_wheel_sample(race,sample)
 	if new_state=="finished" and not was_finished: race.race_finished.emit(race.results())
 
 func _pose_cars(dt: float) -> void:

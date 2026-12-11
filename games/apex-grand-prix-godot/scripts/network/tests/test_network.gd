@@ -114,5 +114,36 @@ func run() -> void:
 	check(race.telemetry.is_empty(),"Each online start begins a fresh telemetry trace")
 	host.release(7)
 	check(race.car_by_nid(1007)==null,"A departing seat is removed without resetting other cars")
+	check(not host.wheel_physics and not packet.has("ty"),"Old peers use the original stock model and snapshot")
+	host.receive({"k":"hey","fv":2,"c":"volt"},8)
+	host.start(true)
+	client.receive(host.roster_message(8))
+	var enhanced=race.car_by_nid(1008)
+	var remote_start_brake_temperature: float=enhanced.thermal.brakes
+	check(not enhanced.network_stock and not client_race.player.network_stock,"Two native peers use identical enhanced physics")
+	enhanced.wheel_tyre_temp[3]=112.4
+	enhanced.wheel_tyre_core[3]=81.2
+	enhanced.wheel_tyre_pressure[3]=30.84
+	enhanced.wheel_tyre_wear[3]=0.0725
+	packet=host.snapshot_message()
+	client.receive(packet)
+	var received=client_race.player
+	check(is_equal_approx(received.wheel_tyre_temp[3],112.4) and is_equal_approx(received.wheel_tyre_core[3],81.2)
+		and is_equal_approx(received.wheel_tyre_pressure[3],30.84) and is_equal_approx(received.wheel_tyre_wear[3],0.0725),"Client receives the authoritative state of the loaded tyre")
+	for sample in packet.ty:
+		if int(sample[0])==received.nid:
+			sample[13]=330
+			sample[16]=-1
+	client.receive(packet)
+	check(is_equal_approx(received.wheel_tyre_temp[3],112.4),"An invalid wheel packet cannot partially overwrite temperatures")
+	check(not host.snapshot_message(false).has("ty"),"Motion snapshots can omit slow tyre state")
+	host.receive({"k":"hey","c":"aurora"},9)
+	client.receive(host.roster_message(8))
+	check(race.player.network_stock and client_race.player.network_stock and not host.snapshot_message().has("ty"),"An older peer switches the whole room to compatible prediction")
+	host.release(9)
+	enhanced.thermal.brakes=630.0
+	host.start(true)
+	check(not race.player.network_stock and is_zero_approx(enhanced.wheel_tyre_wear[3]),"Following grid restores enhanced simulation and fresh tyres")
+	check(enhanced.thermal.brakes==remote_start_brake_temperature,"Restarted room clears previous brake heat before the first lap")
 	print("NETWORK CHECKS: %d, failures: %d"%[checks,failures.size()])
 	quit(0 if failures.is_empty() else 1)

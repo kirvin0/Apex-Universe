@@ -162,20 +162,16 @@ static func tyre_slip_levels(car, all_surfaces: bool=false) -> Vector2:
 	var rear := maxf(maxf((absf(float(value(car,"ar_rel",value(car,"slip_rear",value(car,"slip",0.0)))))-0.085)/0.25,(absf(float(value(car,"kap_r",0.0)))-0.14)/0.48),float(value(car,"drifting",0.0))*0.96)
 	return Vector2(clampf(front,0.0,1.0)*moving,clampf(rear,0.0,1.0)*moving)
 
-# Force/slip are axle totals in the driving model. Split only the contact
-# footprint and lateral weight transfer by corner; never fabricate four sensors.
 static func contact_mix(car) -> Dictionary:
 	var track = value(car, "track", null)
 	var surface: Dictionary = value(car, "surface", {})
 	var axle_contact: Array = value(car, "contact", [1.0, 1.0])
+	var wheel_loads: Array = value(car, "wheel_load_ratio", [])
 	var body: Dictionary = value(car, "spec", {}).get("body", {})
 	var width := float(body.get("track", 1.55))
 	var wb := float(value(car, "phys", {}).get("wb", 2.5))
 	var right: Vector3 = value(car, "right", Vector3(-1, 0, 0))
 	var forward: Vector3 = value(car, "forward", Vector3(0, 0, 1))
-	var lateral_accel := float(value(car, "last_lat_accel", 0.0))
-	var lateral_transfer := clampf(lateral_accel * 0.08, -0.37, 0.37)
-	var longitudinal := clampf(float(value(car, "throttle")) * .12 - float(value(car, "brake")) * .21,-.21,.12)
 	var theme := str(value(track, "theme", "park"))
 	var rough := 1.0 if theme == "mountain" else 0.54 if theme == "harbor" else 0.18
 	var result := {"road":0.0,"kerb":0.0,"runoff":0.0,"grass":0.0,"rough":rough,"wheels":[]}
@@ -194,7 +190,9 @@ static func contact_mix(car) -> Dictionary:
 			if track.radius[i]<=250.0:
 				kerb = off*(1.0-smoothstep(track.half_width+track.kerb_width-.08,track.half_width+track.kerb_width+.08,lateral))
 			if theme in ["park","drag"]: grass = (off-kerb)*smoothstep(track.apron-.2,track.apron+.2,lateral)
-		var weight := clampf(float(axle_contact[axle]),0.0,1.0) * (1.0+side*lateral_transfer) * (1.0-longitudinal if front else 1.0+longitudinal)
+		var weight := clampf(float(axle_contact[axle]),0.0,1.0)
+		if wheel_loads.size() == 4:
+			weight *= maxf(0.0,wheel_loads[index])
 		var road := 1.0-off
 		var gravel := off-kerb-grass
 		var material := "асфальт"

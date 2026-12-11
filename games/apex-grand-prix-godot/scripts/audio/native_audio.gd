@@ -2,6 +2,7 @@ class_name NativeAudio
 extends Node
 
 const Model = preload("res://scripts/audio/native_audio_model.gd")
+const Vehicle = preload("res://scripts/driving/native_vehicle.gd")
 const Voice = preload("res://scripts/audio/native_audio_voice.gd")
 const Bed = preload("res://scripts/audio/native_audio_bed.gd")
 const RATE := 22050.0
@@ -452,23 +453,25 @@ func _update_beds(car,_dt: float) -> void:
 	var slips := Model.tyre_slip_levels(car,true)
 	var spec: Dictionary=Model.value(car,"spec",{})
 	var setup: Dictionary=Model.value(car,"setup",{})
-	var temperatures: Array=Model.value(car,"tyre_temp",[65.0,65.0])
-	var wear: Array=Model.value(car,"tyre_wear",[0.0,0.0])
+	var temperatures: Array=Model.value(car,"wheel_tyre_temp",[])
+	var pressures: Array=Model.value(car,"wheel_tyre_pressure",[])
+	var wear: Array=Model.value(car,"wheel_tyre_wear",[])
 	var tyre_slip: float = maxf(slips.x, slips.y)*(contact.road + contact.kerb*.45)
 	if tyre_slip>.56 and _previous_tyre_slip<.43 and _skid_cooldown<=0.0:
 		_play_event("skid", "roadVolume", (.16 if camera_mode=="cockpit" else .27)*tyre_slip)
 		_skid_cooldown=.7
 	_previous_tyre_slip=lerpf(_previous_tyre_slip, tyre_slip, .37)
-	var optimum := float({"road":55.0,"sport":65.0,"soft":80.0,"hard":85.0}.get(setup.get("compound","sport"),65.0))
+	var compound: Dictionary=Vehicle.COMPOUNDS.get(setup.get("compound","sport"),Vehicle.COMPOUNDS.sport)
 	var surface_pan := 0.0
 	var car_position: Vector3=Model.value(car,"pos",Vector3.ZERO)
 	for i in range(4):
 		var axle := i/2
 		var wheel: Dictionary=contact.wheels[i]
-		var deviation := minf(0.16,absf(temperatures[axle]-optimum)*0.0025)
-		var pressure := float(setup.get("values",{}).get("pressureF" if axle==0 else "pressureR",28.0))
-		var response: float=wheel.load*(1.0-deviation*0.7+wear[axle]*0.12)
-		var tone: float=float(Model.TYRE_TONE.get(spec.get("id","aurora"),0.0))+(pressure-28.0)*0.004+wear[axle]*0.022+deviation*0.08+(0.025 if axle==0 else 0.0)
+		var deviation := minf(0.16,absf(temperatures[i]-compound.optimum)*0.0025) if temperatures.size()==4 else 0.0
+		var pressure_delta := float(pressures[i])-28.0 if pressures.size()==4 else 0.0
+		var worn := float(wear[i]) if wear.size()==4 else 0.0
+		var response: float=wheel.load*(1.0-deviation*0.7+worn*0.12)
+		var tone: float=float(Model.TYRE_TONE.get(spec.get("id","aurora"),0.0))+pressure_delta*0.004+worn*0.022+deviation*0.08+(0.025 if axle==0 else 0.0)
 		var level: float = (slips.x*0.68 if axle==0 else slips.y)*(wheel.road+wheel.kerb*0.56)*response
 		road.tyre_gains[i]=pow(maxf(0.0,level),0.7)*0.22*(0.64 if camera_mode=="cockpit" else 0.68 if camera_mode=="tv" else 1.0)
 		road.tyre_rates[i]=0.92+minf(speed/90.0,1.0)*0.14+level*0.025+tone

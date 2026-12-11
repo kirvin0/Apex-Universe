@@ -58,6 +58,8 @@ func run() -> void:
 	var wet_contact: Dictionary=Model.contact_mix({"contact":[0.0,1.0],"off_track":1.0})
 	check(wet_contact.road==0.0 and is_equal_approx(wet_contact.runoff,.5), "Missing front contact does not amplify the remaining axle")
 	check(wet_contact.wheels.size()==4 and wet_contact.wheels[0].load==0.0 and wet_contact.wheels[3].load>0.0,"Contact has four independent positions and correct axle lift")
+	var cornering: Dictionary=Model.contact_mix({"wheel_load_ratio":[1.45,.55,1.3,.7],"contact":[1.0,0.5]})
+	check(is_equal_approx(cornering.wheels[0].load,1.45) and is_equal_approx(cornering.wheels[3].load,.35),"Wheel sound follows physical corner load and the axle contact fraction")
 	var left: Vector3=Model.spatial(Vector3(-8,0,4),Vector3(12,0,-6),Vector3.RIGHT,10.0)
 	var right: Vector3=Model.spatial(Vector3(8,0,4),Vector3(12,0,6),Vector3.RIGHT,10.0)
 	check(left.y<0.0 and right.y>0.0 and left.z>1.0 and right.z<1.0,"Passing sound pans and Doppler changes sign")
@@ -73,6 +75,10 @@ func run() -> void:
 	race.player.surface={}
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
 	check(audio.beds[0].tyre_gains[0]==0.0 and audio.beds[0].tyre_gains[2]>0.0,"Loaded rear can squeal while airborne front is quiet")
+	var rates: PackedFloat32Array = audio.beds[0].tyre_rates.duplicate()
+	race.player.wheel_tyre_pressure[2]+=5.0
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(is_equal_approx(float(audio.beds[0].tyre_rates[2]-rates[2]),0.02) and is_equal_approx(audio.beds[0].tyre_rates[3],rates[3]),"Gauge pressure changes the pitch of its own wheel")
 	check(audio.beds[1].gains[1]>0.0,"Heat requests a cooling fan layer")
 	check(audio._venue_ambience.playing and audio._ambience_id=="grandstand","Start area of APEX Park uses the recorded grandstand")
 	for frame in 60: audio._update_venue_ambience("park",1.0,15.0,1.0/60.0)

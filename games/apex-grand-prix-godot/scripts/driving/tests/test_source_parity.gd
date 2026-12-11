@@ -36,6 +36,7 @@ func run() -> void:
 			if entry.id==test.track: raw_track=entry
 		var track=Track.new(raw_track)
 		var car=Vehicle.new(spec,track)
+		car.network_stock=true
 		var frame: Dictionary=track.at(test.startS)
 		car.place_at(frame.x,frame.z,atan2(-frame.tx,frame.tz))
 		var recorded: Array=inputs.get(test.get("tier",""),[])

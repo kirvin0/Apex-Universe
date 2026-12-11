@@ -18,6 +18,33 @@ static func encode_car(car,id_value: int) -> Array:
 		roundi(car.lap_start*10.0),roundi(clampf(car.off_track,0.0,1.0)*100.0),roundi(clampf(car.drifting,0.0,1.0)*100.0),flags,
 		roundi(car.drag_distance_m*100.0),roundi(car.drag_time_ms),roundi(car.drag_trap_speed_kmh),roundi(car.finish_time)]
 
+static func encode_wheels(car) -> Array:
+	var sample: Array=[car.nid]
+	for i in range(4):
+		sample.append(roundi(car.wheel_tyre_temp[i]*10.0))
+		sample.append(roundi(car.wheel_tyre_core[i]*10.0))
+		sample.append(roundi(car.wheel_tyre_pressure[i]*100.0))
+		sample.append(roundi(car.wheel_tyre_wear[i]*10000.0))
+	return sample
+
+static func apply_wheel_sample(race, sample: Variant) -> void:
+	if not sample is Array or sample.size()!=17: return
+	for value in sample:
+		if not (value is float or value is int) or not is_finite(float(value)): return
+	var car=race.car_by_nid(int(sample[0]))
+	if car==null: return
+	for i in range(4):
+		var off := 1+i*4
+		if sample[off]<-800 or sample[off]>3000 or sample[off+1]<-800 or sample[off+1]>3000: return
+		if sample[off+2]<0 or sample[off+2]>15000 or sample[off+3]<0 or sample[off+3]>10000: return
+	for i in range(4):
+		var off := 1+i*4
+		car.wheel_tyre_temp[i]=float(sample[off])/10.0
+		car.wheel_tyre_core[i]=float(sample[off+1])/10.0
+		car.wheel_tyre_pressure[i]=float(sample[off+2])/100.0
+		car.wheel_tyre_wear[i]=float(sample[off+3])/10000.0
+	car.refresh_tyre_averages()
+
 static func valid_car(value) -> bool:
 	if not value is Array or value.size()!=WIDTH: return false
 	for field in value:

@@ -1019,6 +1019,14 @@ static func sensor_text(vehicle) -> String:
 		return "МОТОР  %.0f°C   ЭЛЕКТРОНИКА  %.0f°C\nБАТАРЕЯ  %.0f°C   ЗАРЯД  %.0f%%\nКПП  %.0f°C   ТОРМОЗА  %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.motor,thermal.inverter,electric.get("packC",25.0),100*electric.get("soc",0.0),thermal.gearbox,thermal.brakes,thermal.powerFactor*100]
 	return "ОХЛАЖДЕНИЕ  %.0f°C   МАСЛО  %.0f°C\nКПП  %.0f°C   ТОРМОЗА  %.0f°C\nШИНЫ  %.0f / %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.coolant,thermal.oil,thermal.gearbox,thermal.brakes,vehicle.tyre_temp[0],vehicle.tyre_temp[1],thermal.powerFactor*100]
 
+static func tyre_sensor_text(sample: Dictionary) -> String:
+	var wheels := PackedStringArray()
+	for suffix in Telemetry.WHEEL_SUFFIXES:
+		var tread = sample.get("temp"+suffix)
+		var pressure = sample.get("pressure"+suffix)
+		wheels.append("%s / %s" % ["%.0f°" % tread if Telemetry._finite(tread) else "—","%.1f" % pressure if Telemetry._finite(pressure) else "—"])
+	return "ПРОТЕКТОР °C  /  ДАВЛЕНИЕ psi\nПЕРЕД   Л  %s     П  %s\nЗАД        Л  %s     П  %s" % Array(wheels)
+
 func _update_start_signal() -> void:
 	var drag: bool = sim.settings.mode == "drag"
 	var phase := -1
@@ -1085,8 +1093,14 @@ func _update_hud() -> void:
 		_update_order()
 	_update_start_signal()
 	center_label.text = "ВНЕ ТРАССЫ" if not start_panel.visible and player.off_track and app.settings.get("notices",true) else ""
-	if not session_kind.is_empty():
-		sensor_label.text = sensor_text(player)
+	if sensor_panel.visible:
+		if session_kind == "practice" and app.workshop_section == "chassis":
+			var samples: Array = telemetry.record.samples
+			var sample: Dictionary = samples[-1] if not samples.is_empty() else {}
+			if sample.is_empty(): Telemetry.write_tyre_sample(sample,player)
+			sensor_label.text = tyre_sensor_text(sample)
+		else:
+			sensor_label.text = sensor_text(player)
 
 func _update_order() -> void:
 	var first := clampi(sim.player.position-1,1,maxi(1,sim.cars.size()-2))
@@ -1293,7 +1307,7 @@ func apply_settings() -> void:
 		_apply_race_quality()
 	camera_mode = str(app.settings.camera)
 	did_position_camera = false
-	if sim and sim.player and sim.player.is_player:
+	if sim and sim.player and sim.player.is_player and network_session==null:
 		sim.player.manual = not sim.player.powertrain.electric and (sim.settings.mode=="drag" or app.settings.transmission=="manual")
 		sim.settings.transmission = "manual" if sim.player.manual else "auto"
 	if hud:

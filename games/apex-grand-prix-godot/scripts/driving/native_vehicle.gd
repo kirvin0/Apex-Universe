@@ -4,6 +4,8 @@ extends RefCounted
 const Thermal = preload("res://scripts/driving/native_thermal.gd")
 const G := 9.81
 const CG_H := 0.45
+const GRID_TYRE_C := 65.0
+const ATMOSPHERE_PSI := 14.696
 const COMPOUNDS := {
 	"road":{"grip":0.98,"optimum":55.0,"window":45.0,"wear":0.000006},
 	"sport":{"grip":1.0,"optimum":65.0,"window":35.0,"wear":0.000014},
@@ -70,6 +72,9 @@ var engine_load := 0.0
 var lf := 0.0
 var lr := 0.0
 var a_long := 0.0
+var load_transfer_accel := 0.0
+var drive_pedal := 0.0
+var brake_pressure := 0.0
 var slip_rear := 0.0
 var kap_f := 0.0
 var kap_r := 0.0
@@ -82,6 +87,14 @@ var thermal_input := {"rpmFraction":0.0,"throttle":0.0,"speedKmh":0.0,"brake":0.
 var electric := {}
 var tyre_temp := [65.0,65.0]
 var tyre_wear := [0.0,0.0]
+# Surface and carcass temperatures in Celsius, pressure in gauge psi, wear as
+# a fraction of tread consumed. Indices run front-left, front-right, rear-left, rear-right.
+var wheel_tyre_temp: Array[float] = [65.0,65.0,65.0,65.0]
+var wheel_tyre_core: Array[float] = [65.0,65.0,65.0,65.0]
+var wheel_tyre_pressure: Array[float] = [28.0,28.0,28.0,28.0]
+var wheel_tyre_wear: Array[float] = [0.0,0.0,0.0,0.0]
+var wheel_load_ratio: Array[float] = [1.0,1.0,1.0,1.0]
+var axle_grips: Array[float] = [1.0,1.0]
 var contact := [1.0,1.0]
 var wing_angle := 10.0
 var road_velocity := 0.0
@@ -147,6 +160,7 @@ func _init(car_spec: Dictionary = {},track_data = null) -> void:
 	lf=float(phys.get("wb",2.5))*(0.52-0.1*float(phys.get("drift",0.55)))
 	lr=float(phys.get("wb",2.5))-lf
 	wing_angle=float(setup.values.get("wing",10.0))
+	reset_tyres()
 
 func _default_setup() -> Dictionary:
 	var values := {"ecu":1.0,"tc":0.8,"coolingDuct":65.0,"fanDuty":70.0,"powerLock":35.0,"coastLock":20.0,
@@ -182,6 +196,32 @@ func configure_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
 	powertrain=new_powertrain.duplicate(true)
 	gear_sel=clampi(gear_sel,1,int(powertrain.gears))
 	gear=gear_sel
+	_refresh_tyre_pressure()
+
+func reset_tyres() -> void:
+	wheel_tyre_temp.fill(GRID_TYRE_C)
+	wheel_tyre_core.fill(GRID_TYRE_C)
+	wheel_tyre_wear.fill(0.0)
+	wheel_load_ratio.fill(1.0)
+	tyre_temp.fill(GRID_TYRE_C)
+	tyre_wear.fill(0.0)
+	_refresh_tyre_pressure()
+
+static func _tyre_pressure(set_pressure: float, core_c: float) -> float:
+	# The garage sets warm grid pressure. At fixed volume the *absolute* gas
+	# pressure follows the absolute core temperature, even as the tread cools.
+	return (set_pressure+ATMOSPHERE_PSI)*(core_c+273.15)/(GRID_TYRE_C+273.15)-ATMOSPHERE_PSI
+
+func _refresh_tyre_pressure() -> void:
+	for wheel in range(4):
+		var set_pressure := float(setup.values.pressureF if wheel<2 else setup.values.pressureR)
+		wheel_tyre_pressure[wheel]=_tyre_pressure(set_pressure,wheel_tyre_core[wheel])
+
+func refresh_tyre_averages() -> void:
+	for axle in range(2):
+		var left := 2*axle
+		tyre_temp[axle]=(wheel_tyre_temp[left]+wheel_tyre_temp[left+1])*0.5
+		tyre_wear[axle]=(wheel_tyre_wear[left]+wheel_tyre_wear[left+1])*0.5
 
 func reset_energy() -> void:
 	if not electric.is_empty(): electric=Thermal.electric_state(spec.batteryKwh)
@@ -201,6 +241,9 @@ func place_at(x: float,z: float,heading: float) -> void:
 	reverse=false
 	state={"v_long":0.0,"v_lat":0.0,"omega":0.0}
 	a_long=0.0
+	load_transfer_accel=0.0
+	drive_pedal=0.0
+	brake_pressure=0.0
 	slip_rear=0.0
 	kap_f=0.0
 	kap_r=0.0
@@ -307,16 +350,27 @@ func step(dt: float,input: Dictionary) -> void:
 	var m := powertrain
 	var driven_front: float=1.0 if m.drive=="FWD" else 0.0 if m.drive=="RWD" else v.frontSplit/100.0
 	driven_wheel_speed=speed_abs*(1.0+maxf(0.0,kap_f*driven_front+kap_r*(1.0-driven_front)))
+	if not network_stock:
+		# The gearbox is coupled to the rolling direction of the driven wheels.
+		var front_speed := vf*cos(steer)+(lateral_speed+omega*lf)*sin(steer)
+		var front_rolling := front_speed + kap_f*maxf(1.4,absf(front_speed))
+		var rear_rolling := vf + kap_r*maxf(1.4,absf(vf))
+		driven_wheel_speed = lerpf(absf(rear_rolling), absf(front_rolling), driven_front)
+		drive_pedal = lerpf(drive_pedal, throttle, 1.0-exp(-dt*(30.0 if m.electric else 16.0)))
+		brake_pressure = lerpf(brake_pressure, brake, 1.0-exp(-dt*(23.0 if brake>brake_pressure else 38.0)))
+	else:
+		drive_pedal = throttle
+		brake_pressure = brake
 	step_gearbox(dt,driven_wheel_speed,vf)
-	var drive_a: float=throttle*wheel_force(m,driven_wheel_speed,gear)/m.mass*lerpf(1.0,0.62,off_track)*power_cut
+	var drive_a: float=drive_pedal*wheel_force(m,driven_wheel_speed,gear)/m.mass*lerpf(1.0,0.62,off_track)*power_cut
 	if reverse and vf<1.2: drive_a=-phys.base*0.42
-	var brake_a: float=brake*phys.brake*v.brakeForce/100.0*lerpf(1.0,0.5,off_track)
+	var brake_a: float=brake_pressure*phys.brake*v.brakeForce/100.0*lerpf(1.0,0.5,off_track)
 	var regen_a := 0.0
 	var axle_limit := 0.0
 	if not electric.is_empty():
 		electric.driveKw=0.0
 		electric.regenKw=0.0
-		var demand := Thermal.electric_demand(electric,m,vf,throttle,brake_a,v,network_stock)
+		var demand := Thermal.electric_demand(electric,m,vf,drive_pedal,brake_a,v,network_stock)
 		var available_a: float=wheel_force(m,driven_wheel_speed,1)/m.mass
 		axle_limit=available_a*demand.limit*0.72
 		electric.effort=demand.pedal*demand.limit*clampf(available_a/(phys.base*0.92),0.0,1.0)
@@ -328,6 +382,15 @@ func step(dt: float,input: Dictionary) -> void:
 	wing_angle=Thermal.adaptive_wing(base_wing,float(v.get("wingTravel",100.0)),wing_angle,vf,steer,brake,dt) if active_wing else base_wing
 	var drag: float=m.drag*Thermal.wing_drag_factor(wing_angle)/Thermal.wing_drag_factor(base_wing) if active_wing else m.drag
 	var coast_a: float=((m.rolling+drag*vf*vf)/m.mass+(0.35+rev_frac*0.55 if throttle<0.02 and not m.electric else 0.0))*signf(vf)
+	var engine_drag := 0.0
+	if not network_stock:
+		coast_a = (m.rolling+drag*speed_abs*absf(vf))/m.mass*signf(vf)
+		if not m.electric and not reverse:
+			# Pumping torque follows RPM and is multiplied by the engaged gear.
+			var coupled := smoothstep(float(m.idle), float(m.idle)*1.6, rpm_at(m,driven_wheel_speed,gear))
+			var overrun_torque: float = m.peakTorque * (0.055+0.115*minf(1.2,rev_frac))
+			engine_drag = overrun_torque*m.ratios[gear-1]*m.final*m.efficiency/(m.radius*m.mass)*coupled*(1.0-drive_pedal)*signf(vf)
+			if shift_flash>0.0: engine_drag=0.0
 	var compound: Dictionary=COMPOUNDS.get(setup.get("compound","sport"),COMPOUNDS.sport)
 	var vertical_speed: float=(surface.y-last_road_y)/maxf(0.001,dt)
 	var road_rate := absf(vertical_speed-road_velocity)/maxf(0.001,dt)
@@ -344,31 +407,39 @@ func step(dt: float,input: Dictionary) -> void:
 	driveline_torque_nm = absf(drive_a) * m.mass * m.radius / maxf(0.01, m.ratios[gear - 1] * m.final * m.efficiency)
 	delivered_wheel_kw = absf(drive_a) * m.mass * driven_wheel_speed / 1000.0
 	var damper_support: float=1.0 if network_stock else float(m.effects.get("damperSupport",1.0))*thermal.damperFactor
-	var axle_grips := [1.0,1.0]
 	for i in range(2):
 		var suffix := "F" if i==0 else "R"
-		var slip_value := absf(kap_f if i==0 else kap_r)+absf(af_rel if i==0 else ar_rel)
-		if not network_stock:
-			tyre_temp[i]+=((25.0-tyre_temp[i])*0.006+speed_abs*(0.003+slip_value*0.06))*dt
-			tyre_wear[i]=clampf(tyre_wear[i]+compound.wear*speed_abs*(0.15+slip_value*2.0)*dt,0.0,0.85)
 		var target := clampf(1.0-road_rate*0.006*(v["bump"+suffix]/4.0)*(v["spring"+suffix]/70.0)*(100.0/v["ride"+suffix])/damper_support,0.65,1.0)
 		contact[i]=lerpf(contact[i],target,1.0-exp(-dt*(12.0/(v["rebound"+suffix]/6.0))))
+		if not network_stock:
+			axle_grips[i]=_update_axle_tyres(i,dt,speed_abs,vf,aero*(1.0+(wing_angle-10.0)*0.035),compound)
+			continue
+		# Legacy network stock uses the original axle grip at fixed tyre condition.
 		var pressure: float=v["pressure"+suffix]+(tyre_temp[i]-65.0)*0.035
 		var heat_grip := clampf(1.0-maxf(0.0,absf(tyre_temp[i]-compound.optimum)-compound.window)*0.003,0.72,1.0)
 		var lateral_load: float=absf(last_lat_accel)*(v["spring"+suffix]/70.0+v["arb"+suffix]/25.0)*0.011
 		var camber := absf(v["camber"+suffix])
 		axle_grips[i]=compound.grip*(1.0-minf(0.16,pow((pressure-28.0)/20.0,2.0)))*heat_grip*(1.0-tyre_wear[i]*0.24)*contact[i]*(1.0-lateral_load)*(1.0-camber*0.006+minf(1.0,absf(last_lat_accel))*camber*0.014)
+	if not network_stock:
+		refresh_tyre_averages()
 	var t := {"mu":mu,"aero":aero*(1.0+(wing_angle-10.0)*0.035),"kf":16.0,"kr":lerpf(20.0,15.5,phys.drift),"sf":1.4,"sr":1.32,"kapP":0.12,
-		"relaxF":0.75*(1.0+v.toeF)*28.0/v.pressureF,"relaxR":0.95*(1.0+v.toeR)*28.0/v.pressureR,
+		"relaxF":0.75*(1.0+v.toeF)*28.0/(v.pressureF if network_stock else 0.5*(wheel_tyre_pressure[0]+wheel_tyre_pressure[1])),
+		"relaxR":0.95*(1.0+v.toeR)*28.0/(v.pressureR if network_stock else 0.5*(wheel_tyre_pressure[2]+wheel_tyre_pressure[3])),
 		"yawDamp":0.35+lerpf(v.coastLock,v.powerLock,throttle)*0.006+maxf(0.0,v.toeR)*0.6,
 		"frontSplit":driven_front,"brakeBias":v.brakeBias/100.0,"aeroFront":float(v.get("aeroBalance",45.0))/100.0,"tc":v.tc,
 		"muF":axle_grips[0],"muR":axle_grips[1],"drive":drive_a,"regen":regen_a,"axleLimit":axle_limit,"brake":brake_a,"coast":coast_a,
 		"lock":drift_state*clampf((speed_abs-2.5)/6.0,0.0,1.0),"reverse":reverse}
 	tyre_context=t
+	if not network_stock:
+		t.engineDrag = engine_drag
+		var slope_normal := sqrt(1.0+g_pitch*g_pitch+g_roll*g_roll)
+		t.slopeLong = G*g_pitch/slope_normal
+		t.slopeLat = G*g_roll/slope_normal
+		t.lateralDrag = drag*speed_abs/m.mass
 	state.v_long=vf
 	state.v_lat=lateral_speed
 	state.omega=omega
-	var steps := clampi(int(ceil(dt/0.006)),1,6)
+	var steps := clampi(int(ceil(dt/0.006)),1,6 if network_stock else 17)
 	var sd := dt/steps
 	for _i in range(steps): step_tyres(sd,state,t)
 	if not electric.is_empty():
@@ -378,11 +449,16 @@ func step(dt: float,input: Dictionary) -> void:
 	var v_lat: float=state.v_lat
 	omega=state.omega
 	slip=atan2(v_lat,maxf(2.5,absf(v_long)))
-	if absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6:
+	var level_ground: bool = network_stock or absf(g_pitch)*G <= m.rolling/m.mass
+	if absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6 and level_ground:
 		v_long*=maxf(0.0,1.0-8.0*dt)
 		v_lat*=maxf(0.0,1.0-8.0*dt)
 		omega*=maxf(0.0,1.0-6.0*dt)
-	if throttle<0.02 and brake<0.02 and not reverse and absf(v_long)<0.35: v_long=0.0
+	if throttle<0.02 and brake<0.02 and not reverse and absf(v_long)<0.35 and level_ground: v_long=0.0
+	if not network_stock and brake_a > absf(drive_a+G*g_pitch) and absf(v_long)<0.18 and absf(v_lat)<0.18:
+		v_long=0.0
+		v_lat=0.0
+		omega=0.0
 	if electric.is_empty() and reverse and v_long>-0.2 and throttle<0.02: v_long=maxf(v_long-2.2*dt,-9.0)
 	var total := sqrt(v_long*v_long+v_lat*v_lat)
 	var spin_angle := 0.0 if total<3.0 else atan2(v_lat,absf(v_long))
@@ -407,6 +483,73 @@ func step(dt: float,input: Dictionary) -> void:
 	_update_road_pose()
 	var glow_work := clampf((brake+drift_state*0.7)*clampf(speed/24.0,0.0,1.0),0.0,1.4)
 	disc_glow=lerpf(disc_glow,glow_work,1.0-exp(-(5.0 if glow_work>disc_glow else 0.5)*dt))
+
+func _update_axle_tyres(axle: int, dt: float, speed_abs: float, vf: float, aero: float, compound: Dictionary) -> float:
+	var front := axle==0
+	var v: Dictionary=setup.values
+	var pressure_set := float(v.pressureF if front else v.pressureR)
+	var spring := float(v.springF if front else v.springR)
+	var arb := float(v.arbF if front else v.arbR)
+	var camber := absf(float(v.camberF if front else v.camberR))
+	var toe := deg_to_rad(absf(float(v.toeF if front else v.toeR)))
+	var cg_height := CG_H+(float(v.rideF)+float(v.rideR)-200.0)/2000.0
+	var track_width := maxf(0.7,float(spec.body.get("track",1.6)))
+	# Roll stiffness partitions the chassis' lateral weight transfer between axles.
+	# Positive body lateral acceleration is towards the right, loading the left.
+	var roll_share: float=(spring+arb)/(v.springF+v.springR+v.arbF+v.arbR)
+	var axle_normal := axle_load(front,load_transfer_accel,aero)
+	var left_share := clampf(0.5+last_lat_accel*G*cg_height*roll_share/(track_width*axle_normal),0.025,0.975)
+	var static_normal: float=G*(lr if front else lf)/phys.wb*0.5
+	var angle := steer if front else 0.0
+	var hub_lateral := lateral_speed+omega*(lf if front else -lr)
+	var longitudinal := vf*cos(angle)+hub_lateral*sin(angle)
+	var across_tread := hub_lateral*cos(angle)-vf*sin(angle)
+	# The contact solver defines kappa against a regularised hub speed. The
+	# velocity difference therefore survives a spinning wheel at zero road speed.
+	var slip_speed := absf(kap_f if front else kap_r)*maxf(1.4,absf(longitudinal))
+	var force := front_force if front else rear_force
+	var slip_power: float=powertrain.mass*(absf(force.x)*slip_speed+absf(force.y*across_tread))
+	var corner_camber := 1.0-camber*0.006+minf(1.0,absf(last_lat_accel))*camber*0.014
+	var axle_grip := 0.0
+	for side in range(2):
+		var wheel := 2*axle+side
+		var share := left_share if side==0 else 1.0-left_share
+		var load_ratio := axle_normal*share/static_normal
+		wheel_load_ratio[wheel]=load_ratio
+		axle_grip+=share*_update_wheel_tyre(wheel,dt,speed_abs,pressure_set,load_ratio,slip_power*share,toe,compound)
+	return axle_grip*contact[axle]*corner_camber
+
+func _update_wheel_tyre(wheel: int, dt: float, speed_abs: float, pressure_set: float, load_ratio: float, slip_watts: float, toe: float, compound: Dictionary) -> float:
+	var surface_c := wheel_tyre_temp[wheel]
+	var core_c := wheel_tyre_core[wheel]
+	var pressure := wheel_tyre_pressure[wheel]
+	var ambient := float(thermal_input.ambient)
+	var flex := clampf(28.0/maxf(12.0,pressure),0.7,1.8)
+	# Surface friction heats a thin tread layer. Hysteresis heats the carcass
+	# while rolling, and hot brakes gradually conduct heat through the rim.
+	var flex_heat := speed_abs*load_ratio*flex*0.012
+	var scrub_heat := speed_abs*load_ratio*toe*1.6
+	var surface_to_core := (surface_c-core_c)*0.065
+	var air_loss := (surface_c-ambient)*(0.0035+0.00039*speed_abs)
+	# Flow across the sidewalls and rim removes heat from the carcass as well
+	# as the tread. At a standstill the assembly cools by natural convection.
+	var core_loss := (core_c-ambient)*(0.0025+0.00011*speed_abs)
+	var brake_heat := maxf(0.0,float(thermal.brakes)-core_c)*0.0008
+	surface_c=clampf(surface_c+dt*(slip_watts*0.000105+scrub_heat+flex_heat*0.35-surface_to_core-air_loss),ambient,240.0)
+	core_c=clampf(core_c+dt*(surface_to_core*0.23+flex_heat*0.40+brake_heat-core_loss),ambient,180.0)
+	pressure=_tyre_pressure(pressure_set,core_c)
+	var hot := maxf(0.0,surface_c-float(compound.optimum)-float(compound.window))
+	var cold := maxf(0.0,float(compound.optimum)-float(compound.window)-surface_c)
+	var abrasion := speed_abs*(0.012+toe*0.25)*load_ratio*flex+slip_watts*0.00018
+	var wear := minf(1.0,wheel_tyre_wear[wheel]+dt*float(compound.wear)*abrasion*(1.0+minf(3.0,hot*0.035)))
+	wheel_tyre_temp[wheel]=surface_c
+	wheel_tyre_core[wheel]=core_c
+	wheel_tyre_pressure[wheel]=pressure
+	wheel_tyre_wear[wheel]=wear
+	var heat_factor := maxf(0.52,1.0-hot*0.0058-cold*0.0040)
+	var pressure_factor := 1.0-minf(0.22,pow((pressure-28.0)/21.0,2.0))
+	var load_factor := clampf(pow(maxf(0.08,load_ratio),-0.09),0.81,1.15)
+	return float(compound.grip)*heat_factor*pressure_factor*load_factor*(1.0-0.36*wear)
 
 func _resolve_wall(dt: float) -> void:
 	var wall_at: float=track.apron-0.75
@@ -484,6 +627,7 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	var vden := maxf(1.4,absf(s.v_long))
 	var brk: float=t.brake*clampf(absf(s.v_long)/0.9,0.0,1.0)
 	var a_dem: float=t.drive-t.coast-brk*sgn
+	if not network_stock: a_dem=load_transfer_accel
 	var peak_f: float=t.mu*t.muF*axle_load(true,a_dem,t.aero)
 	var peak_r: float=t.mu*t.muR*axle_load(false,a_dem,t.aero)
 	var slide := clampf((absf(ar_rel)-0.1)/0.2,0.0,1.0)
@@ -494,6 +638,9 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	var diff_transfer: float=1.0-lateral_transfer*(1.0-v.powerLock/100.0)
 	var x_f: float=t.drive*t.frontSplit*diff_transfer*clampf(1.05-maxf(0.0,kap_f)*spin_cut,0.12,1.0)
 	var x_r: float=t.drive*(1.0-t.frontSplit)*diff_transfer*clampf(1.05-maxf(0.0,kap_r)*spin_cut,0.12,1.0)
+	if not network_stock:
+		x_f -= t.engineDrag*t.frontSplit
+		x_r -= t.engineDrag*(1.0-t.frontSplit)
 	if not electric.is_empty():
 		var limit: float=absf(t.drive)*0.72 if t.reverse else t.axleLimit
 		x_f=clampf(x_f,-limit,limit)
@@ -505,6 +652,14 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 		var bb := -minf(brk,room)
 		var hold_f := 1.0/(1.0+maxf(0.0,absf(kap_f)-0.14)*11.0)
 		var hold_r := 1.0/(1.0+maxf(0.0,absf(kap_r)-0.14)*11.0)
+		if not network_stock:
+			bb = -brk
+			# Brake pressure is apportioned before ABS. Each axle can release its
+			# own pressure as lateral force consumes its available friction.
+			var front_room := sqrt(maxf(0.0,peak_f*peak_f-front_force.y*front_force.y))
+			var rear_room := sqrt(maxf(0.0,peak_r*peak_r-rear_force.y*rear_force.y))
+			hold_f = minf(hold_f,maxf(0.0,0.98*front_room+sgn*x_f)/maxf(0.001,brk*t.brakeBias))
+			hold_r = minf(hold_r,maxf(0.0,0.98*rear_room+sgn*x_r)/maxf(0.001,brk*(1.0-t.brakeBias)))
 		brake_modulation = 1.0 - (hold_f * t.brakeBias + hold_r * (1.0 - t.brakeBias))
 		if not electric.is_empty(): regen_share=minf(t.regen/brk,1.0)*(-bb)*(t.brakeBias*hold_f+(1.0-t.brakeBias)*hold_r)
 		x_f+=sgn*bb*t.brakeBias*hold_f
@@ -525,10 +680,22 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 		var rate: float=22.0*t.lock*sd
 		kap_r+=clampf(-0.3*sgn-kap_r,-rate,rate)
 	var acceleration: float=fxf+fxr-t.coast
+	if not network_stock:
+		var steering_cos := cos(steer)
+		var steering_sin := sin(steer)
+		# Front patch forces above are measured in the steered wheel's frame.
+		var front_long := fxf*steering_cos-fyf*steering_sin
+		fyf = fyf*steering_cos+fxf*steering_sin
+		acceleration = front_long+fxr-t.coast+t.slopeLong
+		load_transfer_accel = lerpf(load_transfer_accel,front_long+fxr,1.0-exp(-sd*16.0))
 	var speed_before: float=s.v_long
 	s.v_long+=acceleration*sd
 	s.v_lat+=(fyf+fyr)*sd
-	if brk>0.0005 and not t.reverse and s.v_long<0.0: s.v_long=0.0
+	if not network_stock:
+		s.v_lat += (t.slopeLat - t.lateralDrag*s.v_lat)*sd
+	if brk>0.0005 and not t.reverse:
+		if network_stock and s.v_long<0.0: s.v_long=0.0
+		elif not network_stock and s.v_long*speed_before<0.0: s.v_long=0.0
 	if not electric.is_empty(): Thermal.step_electric(electric,powertrain.mass,t.drive,regen_share,fxf,fxr,speed_before,s.v_long,sd)
 	var on_brakes := clampf(-acceleration/9.0,0.0,1.0)
 	var moment: float=(lf*fyf-lr*fyr)/(0.36*phys.wb*phys.wb)-t.yawDamp*s.omega
@@ -560,4 +727,5 @@ func snapshot() -> Dictionary:
 		"rpm":rpm,"rev_frac":rev_frac,"gear":gear,"manual":manual,"slip":slip,"drifting":drifting,"off_track":off_track,"impact":impact,
 		"lap":lap,"laps_done":laps_done,"best_lap":best_lap,"valid_best":valid_best,"validBest":valid_best,"lap_times":lap_times.duplicate(),"lap_invalid":lap_invalid,"finished":finished,"finish_time":finish_time,
 		"progress":progress,"drag_distance_m":drag_distance_m,"drag_time_ms":drag_time_ms,"drag_penalty_ms":drag_penalty_ms,"drag_trap_speed_kmh":drag_trap_speed_kmh,"false_start":false_start,
-		"thermal":thermal.duplicate(true),"tyre_temp":tyre_temp.duplicate(),"tyre_wear":tyre_wear.duplicate(),"contact":contact.duplicate(),"electric":electric.duplicate(true),"wing_angle":wing_angle}
+		"thermal":thermal.duplicate(true),"tyre_temp":tyre_temp.duplicate(),"tyre_wear":tyre_wear.duplicate(),"contact":contact.duplicate(),"electric":electric.duplicate(true),"wing_angle":wing_angle,
+		"wheel_tyre_temp":wheel_tyre_temp.duplicate(),"wheel_tyre_core":wheel_tyre_core.duplicate(),"wheel_tyre_pressure":wheel_tyre_pressure.duplicate(),"wheel_tyre_wear":wheel_tyre_wear.duplicate(),"wheel_load_ratio":wheel_load_ratio.duplicate()}

@@ -120,7 +120,9 @@ func build_speed_profile(flying_attempt: bool = false) -> void:
 			var i := count-1-step_index
 			var next := (i+1)%count
 			var next_speed := speed_profile[next]
-			var tyre_brake: float=p.grip*2.3*0.62*(1.0+p.down*next_speed*next_speed)
+			# Retain a margin for pressure buildup and the selected front/rear bias.
+			var brake_grip := 0.62 if v.network_stock else 0.71
+			var tyre_brake: float=p.grip*2.3*brake_grip*(1.0+p.down*next_speed*next_speed)
 			var decel := minf(p.brake,tyre_brake)*brake_skill
 			if anticipates_turns:
 				# Cornering and braking share the tyres. Start braking earlier through linked bends.
@@ -351,6 +353,10 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	var plan := minf(corner_line,ceiling)
 	target_speed=plan
 	var aim_line := line_offset_at(j)+line_bias+drift+lane+noise
+	if not own.network_stock and pass_target!=null and pass_side!=0.0:
+		# The passing lane is relative to the rival. Reusing the racing line
+		# at the lookahead point can steer back across it before clearing.
+		aim_line += line_offset_at(pass_target.surface.index)-line_offset_at(j)
 	var edge: float = track.half_width - own.spec.body.W * .5 - .3
 	var want_offset := clampf(aim_line, -edge, edge)
 	var dx: float=track.px[j]+track.rx[j]*want_offset-own.pos.x-own.vx*prediction

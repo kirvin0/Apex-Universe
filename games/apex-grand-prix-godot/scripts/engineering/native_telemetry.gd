@@ -3,6 +3,8 @@ extends RefCounted
 
 const Tuning = preload("res://scripts/domain/native_tuning.gd")
 const Thermal = preload("res://scripts/driving/native_thermal.gd")
+const WHEEL_SUFFIXES = ["FL","FR","RL","RR"]
+const WHEEL_CHANNELS = {"temp":"wheel_tyre_temp","core":"wheel_tyre_core","pressure":"wheel_tyre_pressure","wear":"wheel_tyre_wear"}
 const THERMAL_KEYS = ["coolant","oil","gearbox","clutch","brakes","damperF","damperR","motor","inverter"]
 const INPUT_KEYS = {"rpmFraction":"thermalRpmFraction","throttle":"thermalThrottle","brake":"thermalBrake","slip":"thermalSlip","roadLoad":"thermalRoadLoad","speedKmh":"thermalSpeedKmh","ambient":"thermalAmbient"}
 const META = ["id","car","track","setup","conditions","initialThermal","focus","time","top","accelerationMs","bestLap","laps","kind","savedAt"]
@@ -79,19 +81,29 @@ static func sample_vehicle(vehicle) -> Dictionary:
 	if model is Dictionary and _finite(model.get("redline")) and _finite(model.get("idle")):
 		if _finite(rpm): output.actualRpm = model.idle+rpm*(model.redline-model.idle)
 		elif output.has("rpm"): output.actualRpm = output.rpm*model.redline
-	var setup = vehicle.get("setup")
+	var contact = vehicle.get("contact")
+	if contact is Array:
+		if contact.size()>0 and _finite(contact[0]): output.contactF = contact[0]
+		if contact.size()>1 and _finite(contact[1]): output.contactR = contact[1]
+	write_tyre_sample(output,vehicle)
+	return output
+
+static func write_tyre_sample(output: Dictionary, vehicle) -> void:
+	for key in WHEEL_CHANNELS:
+		var values = vehicle.get(WHEEL_CHANNELS[key])
+		if not values is Array or values.size() != 4: continue
+		for wheel in 4:
+			if _finite(values[wheel]): output[key+WHEEL_SUFFIXES[wheel]] = values[wheel]
+		if key == "pressure":
+			if _finite(values[0]) and _finite(values[1]): output.pressureF = (values[0]+values[1])*0.5
+			if _finite(values[2]) and _finite(values[3]): output.pressureR = (values[2]+values[3])*0.5
 	var temperatures = vehicle.get("tyre_temp")
 	var wear = vehicle.get("tyre_wear")
-	var contact = vehicle.get("contact")
 	for index in 2:
 		var suffix = "F" if index == 0 else "R"
-		if contact is Array and contact.size() > index and _finite(contact[index]): output["contact"+suffix] = contact[index]
 		if temperatures is Array and temperatures.size() > index and _finite(temperatures[index]):
 			output["temp"+suffix] = temperatures[index]
-			var cold = setup.get("values",{}).get("pressure"+suffix) if setup is Dictionary else null
-			if _finite(cold): output["pressure"+suffix] = cold+(temperatures[index]-65)*0.035
 		if wear is Array and wear.size() > index and _finite(wear[index]): output["wear"+suffix] = wear[index]
-	return output
 
 static func focus(spec: Dictionary, setup: Dictionary, section: String = "") -> String:
 	if SECTION_FOCUS.has(section): return SECTION_FOCUS[section]

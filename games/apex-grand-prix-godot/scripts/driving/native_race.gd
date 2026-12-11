@@ -4,6 +4,7 @@ extends RefCounted
 const Track = preload("res://scripts/driving/native_track.gd")
 const Vehicle = preload("res://scripts/driving/native_vehicle.gd")
 const Driver = preload("res://scripts/driving/native_ai.gd")
+const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
 const FIXED_STEP := 1.0/60.0
 const PARKED := {"throttle":0.0,"brake":1.0,"steer":0.0,"handbrake":false,"reverse":false}
 signal state_changed(new_state: String)
@@ -143,6 +144,7 @@ func place_on_grid() -> void:
 			frame=track.at(track.length-36.0-slot_index*15.0)
 			lateral=-3.4 if slot_index%2==0 else 3.4
 		car.reset_energy()
+		car.thermal=Vehicle.Thermal.create()
 		car.place_at(frame.x+frame.rx*lateral,frame.z+frame.rz*lateral,atan2(-frame.tx,frame.tz))
 		car.progress=car.surface.s-track.length
 		car.lap=1
@@ -153,8 +155,7 @@ func place_on_grid() -> void:
 		car.best_lap=0.0
 		car.valid_best=0.0
 		car.lap_invalid=false
-		car.tyre_temp.fill(65.0)
-		car.tyre_wear.fill(0.0)
+		car.reset_tyres()
 		car.finished=false
 		car.finish_time=0
 		car.drag_distance_m=0.0
@@ -435,10 +436,11 @@ func _record_telemetry(dt: float) -> void:
 	telemetry_clock+=dt
 	if telemetry_clock<0.1: return
 	telemetry_clock=fmod(telemetry_clock,0.1)
-	telemetry.append({"time":race_clock,"s":player.surface.s,"speed":player.speed_kmh,"rpm":player.rpm,"gear":player.gear,
+	var sample := {"time":race_clock,"s":player.surface.s,"speed":player.speed_kmh,"rpm":player.rpm,"gear":player.gear,
 		"throttle":player.throttle,"brake":player.brake,"steer":player.steer,"slip":absf(player.slip),"yaw":player.omega,
-		"offTrack":player.off_track,"tempF":player.tyre_temp[0],"tempR":player.tyre_temp[1],"wearF":player.tyre_wear[0],"wearR":player.tyre_wear[1],
-		"thermal":player.thermal.duplicate(true),"thermalInput":player.thermal_input.duplicate(true),"thermal_input":player.thermal_input.duplicate(true),"thermalFrames":thermal_frames.duplicate(true),"soc":player.electric.get("soc",1.0),"packC":player.electric.get("packC",25.0)})
+		"offTrack":player.off_track,"thermal":player.thermal.duplicate(true),"thermalInput":player.thermal_input.duplicate(true),"thermal_input":player.thermal_input.duplicate(true),"thermalFrames":thermal_frames.duplicate(true),"soc":player.electric.get("soc",1.0),"packC":player.electric.get("packC",25.0)}
+	Telemetry.write_tyre_sample(sample,player)
+	telemetry.append(sample)
 	thermal_frames.clear()
 	if telemetry.size()>12000: telemetry.pop_front()
 

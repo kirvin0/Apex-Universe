@@ -559,6 +559,9 @@ func _parameters(column: VBoxContainer) -> void:
 				last_axle = axle
 			caption = caption.get_slice(":",1).strip_edges()
 			caption = caption.left(1).to_upper() + caption.substr(1)
+		if parameter.key in ["pressureF","pressureR"]:
+			parameter = parameter.duplicate()
+			parameter.help = "Задаёт давление относительно атмосферы при стартовой температуре шины 65 °C. В заезде давление меняется с температурой внутри каждой шины. Показания видны на внешней камере в практике из раздела «Шасси»."
 		_parameter_row(column,parameter,caption)
 	if section in ["chassis","vehicle"]:
 		column.add_child(_label("Состав шин",18))
@@ -633,6 +636,8 @@ func _parameter_help(parameter: Dictionary) -> void:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation",12)
 	_paragraph(content,str(parameter.help),UI.WHITE)
+	if parameter.key in ["pressureF","pressureR"]:
+		_paragraph(content,"Это давление на старте при 65 °C. В заезде оно растёт по мере прогрева шины изнутри. Показания каждого колеса доступны в практике.")
 	_paragraph(content,"Заводское значение  "+_value(parameter.value,parameter.unit))
 	var reset := UI.button("Вернуть заводское значение",func():
 		_queue_value(parameter.key,parameter.value)
@@ -922,7 +927,51 @@ func _trace_dialog(record: Dictionary, records: Array) -> void:
 	var sample: Dictionary = samples[-1] if not samples.is_empty() else {}
 	for metric in Telemetry.metrics(spec,sample,focus):
 		_paragraph(column,"%s: %s %s" % [metric.label,"—" if metric.value == null else "%.1f" % metric.value,metric.unit])
+	if not samples.is_empty():
+		_tyre_history(column,samples)
 	app.dialog("Телеметрия · "+record.track,column)
+
+func _tyre_history(column: VBoxContainer, samples: Array) -> void:
+	var has_wheels: bool = samples.any(func(point): return point.has("tempFL"))
+	var suffixes: Array = Telemetry.WHEEL_SUFFIXES if has_wheels else ["F","R"]
+	var positions := ["Переднее левое","Переднее правое","Заднее левое","Заднее правое"] if has_wheels else ["Передняя ось","Задняя ось"]
+	var channels := ["temp","core","pressure","wear"] if has_wheels else ["temp","pressure","wear"]
+	var headers := ["Протектор, °C","Внутри, °C","Давление, psi","Износ, %"] if has_wheels else ["Температура, °C","Давление¹, psi","Износ, %"]
+	var heading := _label("Шины",21,SAND)
+	column.add_child(heading)
+	var scrub := HSlider.new()
+	scrub.accessibility_name = "Момент измерения шин"
+	scrub.max_value = samples.size()-1
+	scrub.step = 1
+	scrub.value = scrub.max_value
+	scrub.editable = samples.size()>1
+	column.add_child(scrub)
+	var table := GridContainer.new()
+	table.columns = channels.size()+1
+	table.add_theme_constant_override("h_separation",24)
+	column.add_child(table)
+	table.add_child(_label("Колесо" if has_wheels else "Ось",16,UI.MUTED))
+	for title in headers: table.add_child(_label(title,16,UI.MUTED))
+	var cells: Array[Label] = []
+	for position_name in positions:
+		table.add_child(_label(position_name,17))
+		for channel in channels:
+			var cell := _label("—",17)
+			table.add_child(cell)
+			cells.append(cell)
+	var show_sample := func(index: float):
+		var point: Dictionary = samples[int(index)]
+		heading.text = "Шины  ·  %.1f с" % point.t
+		var cell_index := 0
+		for suffix in suffixes:
+			for key in channels:
+				var value = point.get(key+suffix)
+				cells[cell_index].text = "%.1f" % (value * (100.0 if key=="wear" else 1.0)) if Telemetry._finite(value) else "—"
+				cell_index += 1
+	scrub.value_changed.connect(show_sample)
+	show_sample.call(scrub.value)
+	if not has_wheels:
+		_paragraph(column,"¹ В этой записи давление рассчитывалось по средней температуре оси.")
 
 func _update_forecast() -> void:
 	var forecast:=Tuning.forecast(Tuning.tuned_car(spec,setup.installed),setup)

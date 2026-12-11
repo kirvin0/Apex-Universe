@@ -46,6 +46,14 @@ func drive(section: String) -> bool:
 		var action: Dictionary = pilot.update(1.0/60.0,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock})
 		view.touch_input = action
 		view._process(1.0/60.0)
+		if section == "chassis" and i == 480:
+			var last: Dictionary = view.telemetry.record.samples[-1]
+			check(view.sensor_panel.visible and view.sensor_label.text.contains("%.0f° / %.1f" % [last.tempFL,last.pressureFL]),"Chassis practice shows the sampled front-left tread and gauge pressure under load")
+			view.camera_mode = "cockpit"
+			check(not view.sensor_panel.visible,"The tyre readout stays outside the cockpit")
+			view.camera_mode = "chase"
+			var native: Dictionary = sim.telemetry[-1]
+			check(is_equal_approx(native.pressureR,(native.pressureRL+native.pressureRR)*0.5) and native.has("coreFL") and native.has("wearFR"),"Race telemetry carries the same wheel channels and axle pressure average")
 		if sim.state == "finished": break
 	return view.results_shown and view.telemetry.record.samples.size() > 90 and view.telemetry.record.top > 10
 
@@ -108,6 +116,17 @@ func run() -> void:
 		history_button.pressed.emit()
 		await process_frame
 		check(label(app.canvas,"Температуры в начале") or label(app.canvas,"Предыдущий совместимый заезд"),"Workshop renders comparison from the saved trace")
+		var scrub: HSlider = app.popup.find_children("*","HSlider",true,false)[0]
+		var saved: Array = history[-1].samples
+		check(label(app.popup,"Переднее левое") and label(app.popup,"Внутри, °C") and label(app.popup,"%.1f" % saved[-1].pressureRR),"Four-corner history opens on the final measured pressures")
+		scrub.value = 0
+		check(label(app.popup,"Шины  ·  %.1f с" % saved[0].t),"History slider selects the first recorded instant")
+		app._close_dialog()
+	var legacy: Dictionary = Telemetry._decode({"car":"volt","track":"apex-park","setup":app.career.active_setup("volt"),"columns":["t","tempF","tempR","pressureF","pressureR","wearF","wearR"],"data":[[0.1,60.0,66.0,27.7,28.2,0.01,0.03]]})
+	app.workshop._trace_dialog(legacy,[])
+	check(label(app.popup,"Передняя ось") and label(app.popup,"27.7") and not label(app.popup,"Переднее левое"),"Version-one axle history retains original readings without inventing four corners")
+	app._close_dialog()
+	check(await drive("chassis"),"Chassis practice runs with the four-wheel readout")
 	print("ENGINEERING HISTORY ",checks," checks, ",failures," failures")
 	app.queue_free()
 	await create_timer(.2).timeout
