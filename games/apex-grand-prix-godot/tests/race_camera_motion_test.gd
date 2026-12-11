@@ -24,6 +24,10 @@ func run() -> void:
 		var distance: float=car.pos.z-view.camera.position.z
 		check(distance<=9.0,"Chase camera must not retreat to "+str(distance)+" metres at 200km/h / "+str(rate)+"FPS")
 		check(view.camera.fov>64.0 and view.camera.fov<=74.0,"Speed FOV stays subtle and bounded")
+		check(is_equal_approx(view.camera.near,.32),"Chase lens preserves distant depth precision")
+		view.camera_mode="cockpit"
+		view._update_visuals(0.0)
+		check(is_equal_approx(view.camera.near,.06),"Entering the cabin restores close clipping for instruments")
 		view.queue_free()
 		await process_frame
 	var motion:=Motion.new()

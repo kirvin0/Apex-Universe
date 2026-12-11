@@ -46,6 +46,7 @@ func _init(raw: Dictionary = {}) -> void:
 	pz = PackedFloat64Array(raw.get("pz",[]))
 	n = mini(px.size(),pz.size())
 	_build_projection_bounds()
+	_build_projection_cells()
 	length = n*ds
 	for key in ["tx","tz","rx","rz","curv","radius"]:
 		set(key,PackedFloat64Array(raw.get(key,[])))
@@ -184,12 +185,66 @@ func _build_projection_bounds() -> void:
 		projection_bounds.append(min_z)
 		projection_bounds.append(max_z)
 
+# Index the nearest centreline samples around the drivable ribbon, where wheel
+# contact and AI make repeated queries. Farther queries retain the block scan.
+const CONTACT_CELL := 6.0
+const CONTACT_RADIUS := 15.0
+var projection_cells := {}
+
+func _build_projection_cells() -> void:
+	if n <= 81: return
+	for i in n:
+		var x := px[i]
+		var z := pz[i]
+		var previous := posmod(i-1,n)
+		var next := (i+1)%n
+		var prev_x := px[previous]-x
+		var prev_z := pz[previous]-z
+		var next_x := px[next]-x
+		var next_z := pz[next]-z
+		# The difference of squared distances to two samples is affine. If
+		# even the most favourable corner loses to a neighbour, the whole
+		# cell can omit this sample. Keep borderline candidates for ties.
+		var prev_limit := prev_x*prev_x+prev_z*prev_z + CONTACT_CELL*(absf(prev_x)+absf(prev_z)) + 1e-8
+		var next_limit := next_x*next_x+next_z*next_z + CONTACT_CELL*(absf(next_x)+absf(next_z)) + 1e-8
+		for cx in range(floori((x-CONTACT_RADIUS)/CONTACT_CELL),floori((x+CONTACT_RADIUS)/CONTACT_CELL)+1):
+			var dx := (cx+.5)*CONTACT_CELL-x
+			for cz in range(floori((z-CONTACT_RADIUS)/CONTACT_CELL),floori((z+CONTACT_RADIUS)/CONTACT_CELL)+1):
+				var dz := (cz+.5)*CONTACT_CELL-z
+				if 2.0*(dx*prev_x+dz*prev_z)>prev_limit or 2.0*(dx*next_x+dz*next_z)>next_limit: continue
+				var key := Vector2i(cx,cz)
+				if not projection_cells.has(key): projection_cells[key]=[]
+				projection_cells[key].append(i)
+
+func _nearest_in_cell(candidates: Array, x: float, z: float, first: int, hinted: bool) -> int:
+	var distance := INF
+	var rank := n
+	var nearest_index := -1
+	for i: int in candidates:
+		var dx := px[i]-x
+		var dz := pz[i]-z
+		var d := dx*dx+dz*dz
+		if d > distance: continue
+		# Equal distances use the same scan order, including across index 0.
+		var order := posmod(i-first,n) if hinted else i
+		if d < distance or order < rank:
+			distance=d
+			rank=order
+			nearest_index=i
+	if distance <= CONTACT_RADIUS*CONTACT_RADIUS and (not hinted or rank < 81):
+		return nearest_index
+	return -1
+
 func nearest(x: float,z: float,hint: int = -1) -> int:
 	if n == 0 or not is_finite(x) or not is_finite(z):
 		return maxi(0,hint)
 	var best_i := maxi(0,hint)
 	var best_d := INF
 	var first := 0 if hint < 0 else posmod(hint-40,n)
+	var candidates = projection_cells.get(Vector2i(floori(x/CONTACT_CELL),floori(z/CONTACT_CELL)))
+	if candidates != null:
+		var index := _nearest_in_cell(candidates,x,z,first,hint>=0)
+		if index >= 0: return index
 	var remaining := n if hint < 0 else 81
 	if hint >= 0:
 		var seed := posmod(hint,n)

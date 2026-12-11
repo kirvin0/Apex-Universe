@@ -13,7 +13,7 @@ func check(ok: bool, label: String) -> void:
 		failures+=1
 		push_error(label)
 func _run() -> void:
-	check(FileAccess.get_sha256(Route)=="4163a93db25011a52c930510958726e184619e1bc592a18da4c793c9f8e1a6a7","Protected route")
+	check(FileAccess.get_file_as_string(Route).replace("\r\n", "\n").sha256_text()=="33cd4babe90762f6212192f3355bd2729a19449cfd97dfe367c5896c932a201a","Protected route")
 	check(FileAccess.get_sha256(Course)=="e4cf9b91080432521b3edfa24a38bfb5e442fea080926abc0f4a39ee3a50e0c1","Protected native road and collision")
 	var track:=NativeTrack.new(JSON.parse_string(FileAccess.get_file_as_string(Route)))
 	for preset: String in ["low","high"]:

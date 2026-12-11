@@ -100,6 +100,7 @@ var sun_light: DirectionalLight3D
 var road_mesh: MeshInstance3D
 var road_source: Material
 var road_low_finish: Material
+var road_edge_overlay: ShaderMaterial
 var road_finish: ShaderMaterial
 var venue_reflection: Texture2D
 var sector_atlas: Texture2D
@@ -407,6 +408,7 @@ func _build_world(track_data: Dictionary) -> void:
 					road_finish = ParkArt._pavement(sim.track,str(app.settings.quality),is_apex_park)
 			road_finish.set_shader_parameter("surface_tint", Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE)
 			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
+			_bind_road_edges(circuit)
 		var baked_marks := circuit.find_child("racing-line-rubber-deposits",true,false) as Node3D
 		if baked_marks: baked_marks.hide()
 		tyre_marks = ParkTyreMarks.new(sim.track)
@@ -425,6 +427,24 @@ func _build_world(track_data: Dictionary) -> void:
 		grid_probe.visible = app.settings.quality == "cinematic"
 		add_child(grid_probe)
 	_apply_race_quality()
+
+func _bind_road_edges(circuit: Node3D) -> void:
+	var right := circuit.find_child("Mesh_002", true, false) as MeshInstance3D
+	var left := circuit.find_child("Mesh_003", true, false) as MeshInstance3D
+	if not right or not left or not right.mesh: return
+	var paint := right.mesh.surface_get_material(0) as BaseMaterial3D
+	if not paint or not paint.albedo_texture: return
+	road_finish.set_shader_parameter("edge_paint", paint.albedo_texture)
+	road_finish.set_shader_parameter("paint_edges", true)
+	# Low uses the original imported road material. Its paint pass shares the
+	# same road mesh and LOD, and renders before live tyre marks.
+	road_edge_overlay = ShaderMaterial.new()
+	road_edge_overlay.shader = preload("res://scripts/presentation/road_edge_overlay.gdshader")
+	road_edge_overlay.set_shader_parameter("edge_paint", paint.albedo_texture)
+	road_edge_overlay.set_shader_parameter("half_width", sim.track.half_width)
+	road_edge_overlay.render_priority = -1
+	right.hide()
+	left.hide()
 
 func _bind_drag_tree(circuit: Node3D) -> void:
 	# Use the authored tree and clone only its five lenses, never the shared glTF materials.
@@ -474,6 +494,7 @@ func _apply_race_quality() -> void:
 		frame_budget.configure_thresholds([0.0170,0.0195,0.0240],[0.0167,0.0182,0.0215])
 	else:
 		frame_budget.restore_default_thresholds()
+	frame_budget.set_fps_limit(int(app.settings.get("fps",60)))
 	if not bool(app.settings.get("adaptive",true)): frame_budget.reset()
 	_apply_shadow_budget(quality)
 	if is_sierra:
@@ -489,7 +510,9 @@ func _apply_race_quality() -> void:
 	sun_light.directional_shadow_blend_splits = true
 	if road_finish:
 		road_finish.set_shader_parameter("use_bump", detailed)
-		road_mesh.set_surface_override_material(0, road_low_finish if quality == "low" and sim.track.id != "sierra-alta" else road_finish)
+		var imported_road: bool = quality == "low" and sim.track.id != "sierra-alta"
+		road_mesh.set_surface_override_material(0, road_low_finish if imported_road else road_finish)
+		road_mesh.material_overlay = road_edge_overlay if imported_road else null
 	for paint in car_paints:
 		paint.set_shader_parameter("detailed", detailed)
 	if grid_probe:
@@ -634,6 +657,8 @@ func _build_cars() -> void:
 			binding.reflection_finishes = finishes
 			binding.reflection_step = -1
 		binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
+		if vehicle.is_player and is_instance_valid(cockpit_presentation):
+			cockpit_presentation.isolate_player_from_mirrors()
 		wheel_nodes.append(binding)
 		car_nodes.append(root)
 
@@ -993,6 +1018,10 @@ func _update_visuals(delta: float) -> void:
 		camera_position=Vector3(point.x+point.rx*22,point.y+8,point.z+point.rz*22)
 		target=car_nodes[player_index].global_position+Vector3.UP
 	did_position_camera=true
+	# Outside the car the lens can start farther forward, giving distant
+	# track markings and guard rails more depth precision in Compatibility.
+	var near_plane := .06 if cabin_view else .32
+	if not is_equal_approx(camera.near, near_plane): camera.near = near_plane
 	camera.position = camera_position
 	camera.fov=frame.fov
 	camera.look_at(target,frame.up)

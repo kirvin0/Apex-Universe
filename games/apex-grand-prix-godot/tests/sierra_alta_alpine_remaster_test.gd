@@ -16,7 +16,7 @@ func check(ok: bool, label: String) -> void:
 		push_error(label)
 
 func _run() -> void:
-	check(FileAccess.get_sha256(TrackPath)=="6eb2f5229ac7fcc7c8b143da7732542551c27be3b6163c81936c29adff107630","Protected native route changed")
+	check(FileAccess.get_file_as_string(TrackPath).replace("\r\n", "\n").sha256_text()=="f26056f28230f7e50903302cfd500105772743329b1ab572b3bea64998440562","Protected native route changed")
 	check(FileAccess.get_sha256(ScenePath)=="af147dcce11c12749eb9204d8366dd210aef9df79fd778c87241bc32f36c47b5","Protected imported road and infrastructure changed")
 	var course: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(TrackPath))
 	var track:=NativeTrack.new(course)

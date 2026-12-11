@@ -4,10 +4,13 @@ const Dashboard=preload("res://scripts/presentation/cockpit_dashboard.gd")
 const Telemetry=preload("res://scripts/presentation/cockpit_telemetry.gd")
 const Glazing=preload("res://scripts/presentation/vehicle_glazing.gd")
 const MIRROR_LAYER=16
+const OWNER_LAYER=1 << 19
 var model: Node3D
 var roles := {}
 var viewports: Array=[]
 var mirrors: Array=[]
+var owner_layers: Dictionary={}
+var cockpit_mirrors_active:=false
 var headlights: Array=[]
 var dashboard
 var dashboard_view: SubViewport
@@ -89,12 +92,12 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	_bind_auxiliary(spec)
 	for role in ["mirror_center","mirror_left","mirror_right"]:
 		if not roles.has(role):continue
+		var face: MeshInstance3D=roles[role].face
+		if face==null or face.mesh==null:continue
 		var viewport:=SubViewport.new()
 		viewport.name="Cockpit"+role
-		var face: MeshInstance3D=roles[role].face
-		var dimensions=data(roles[role].node,"mirror_size",null)
-		var bounds: Vector3=face.mesh.get_aabb().size if face!=null and face.mesh!=null else Vector3(.24,.08,0)
-		var size: Vector2=Vector2(dimensions[0],dimensions[1]) if dimensions is Array and dimensions.size()==2 else Vector2(bounds.x,bounds.y)
+		var bounds:=face.mesh.get_aabb().size
+		var size:=Vector2(bounds.x*face.global_basis.x.length(),bounds.y*face.global_basis.y.length())
 		viewport.world_3d=get_world_3d()
 		viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		viewport.msaa_3d=Viewport.MSAA_2X
@@ -104,11 +107,14 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		camera.near=.045
 		camera.far=110
 		camera.fov=43
-		camera.cull_mask=1048575 & ~MIRROR_LAYER
+		camera.cull_mask=1048575 & ~(MIRROR_LAYER | OWNER_LAYER)
 		viewport.add_child(camera)
 		camera.current=true
 		viewports.append(viewport)
 		var entry:={"role":role,"viewport":viewport,"camera":camera,"size":size,"clock":0.0,"visible":false,"render_requests":0}
+		var seat: Dictionary=spec.get("cockpit",{}).get("eye",{})
+		if not seat.is_empty():
+			entry.optical_adjustment=_mirror_adjustment(face,Vector3(seat.x,seat.y,seat.z),role)
 		mirrors.append(entry)
 		_configure_mirror_target(entry)
 		_bind_texture(roles[role],viewport.get_texture(),true,_mirror_uv_rises(face))
@@ -146,6 +152,15 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			mesh.set_surface_override_material(surface,duplicate)
 			target.append(duplicate)
 	return true
+
+# The player shell and its batched suspension remain visible to the main
+# camera. Reflection cameras can now see an adjacent rival at any distance,
+# including behind a solid mid-engine bulkhead, without another render pass.
+func isolate_player_from_mirrors() -> void:
+	for geometry: GeometryInstance3D in model.find_children("*","GeometryInstance3D",true,false):
+		if geometry.layers & 1:
+			owner_layers[geometry]=geometry.layers
+			geometry.layers=OWNER_LAYER
 
 func _bind_auxiliary(spec: Dictionary) -> void:
 	var id: String=str(spec.get("id",""))
@@ -224,10 +239,11 @@ func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool,flip_vertical
 		material.uv1_scale=Vector3(-1,1,1)
 		material.uv1_offset=Vector3(1,0,0)
 		face.layers=MIRROR_LAYER
+		entry.live_mirror_material=material
 	if flip_vertical:
 		material.uv1_scale.y=-1
 		material.uv1_offset.y=1
-	face.material_override=material
+	if not flip:face.material_override=material
 
 func configure_quality(level: String) -> void:
 	var selected: String=level if level in ["low","medium","high","cinematic"] else "medium"
@@ -243,7 +259,10 @@ func _configure_mirror_target(entry: Dictionary) -> void:
 	var width: int=384 if center else 256
 	if mirror_quality in ["high","cinematic"]:width=512 if center else 384
 	elif mirror_quality=="low":width=256 if center else 192
-	entry.viewport.size=Vector2i(width,maxi(8,roundi(width*entry.size.y/maxf(.001,entry.size.x))))
+	entry.target_size=Vector2i(width,maxi(8,roundi(width*entry.size.y/maxf(.001,entry.size.x))))
+	# Resizing invalidates the texture. A live glass keeps its previous image
+	# until the renderer can draw the replacement at the new preset.
+	if entry.render_requests==0:entry.viewport.size=entry.target_size
 
 func _mirror_interval() -> float:
 	# A sustained slow frame lowers the target frequency; the per-frame cap below
@@ -284,7 +303,11 @@ func _update_mirrors(delta: float) -> void:
 			entry.clock=0.0;entry.visible=false
 			continue
 		entry.clock=maxf(0.0,float(entry.clock)-interval)
+		if entry.viewport.size!=entry.target_size:entry.viewport.size=entry.target_size
 		entry.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		var surface: Dictionary=roles[entry.role]
+		if surface.face.material_override!=surface.live_mirror_material:
+			surface.face.material_override=surface.live_mirror_material
 		entry.render_requests+=1
 		mirror_render_requests+=1
 		break # One extra 3D view per main frame.
@@ -358,11 +381,17 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		if role.begins_with("vent_"):_pose(role,Vector3.RIGHT,(float(switches.distribution)-1)*.28,dt)
 	_update_lights()
 	if not cockpit_visible or paused:
+		if not cockpit_visible and cockpit_mirrors_active:
+			for entry in mirrors:
+				var surface: Dictionary=roles[entry.role]
+				surface.face.material_override=surface.original_material
+		cockpit_mirrors_active=cockpit_visible
 		instrument_clock=.08 # Refresh immediately on the first visible frame.
 		auxiliary_clock=.04
 		for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		for entry in mirrors:entry.clock=0.0;entry.visible=false
 		return
+	cockpit_mirrors_active=true
 	instrument_clock+=dt
 	auxiliary_clock+=dt
 	if instrument_clock>=.08:
@@ -374,6 +403,20 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		auxiliary_clock=0.0
 		auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	_update_mirrors(dt)
+
+# Calibrate the optics at the designed seating position. Some source housings
+# share fixed angles across vehicles with very different seating heights. The
+# correction is fixed in vehicle space, so moving the eye still gives parallax.
+func _mirror_adjustment(face: MeshInstance3D,seat: Vector3,role: String) -> Basis:
+	var frame:=model.global_transform.affine_inverse()*face.global_transform
+	var center:=frame*face.mesh.get_aabb().get_center()
+	var normals: PackedVector3Array=face.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	if normals.is_empty():return Basis.IDENTITY
+	var normal: Vector3=(frame.basis.inverse().transposed()*normals[0]).normalized()
+	var ray: Vector3=(center-seat).normalized().bounce(normal)
+	var side_target:=signf(center.x)*2.8 if role!="mirror_center" else 0.0
+	var target:=Vector3(side_target,center.y,-24.0)
+	return Basis(Quaternion(ray,(target-center).normalized()))
 
 func _mirror_projection(entry: Dictionary) -> bool:
 	var face: MeshInstance3D=roles[entry.role].face
@@ -399,7 +442,14 @@ func _mirror_projection(entry: Dictionary) -> bool:
 		reflected=center+(reflected-center)*magnification
 		distance*=magnification
 	var camera: Camera3D=entry.camera
-	camera.global_transform=Transform3D(Basis(right,up,-normal),reflected)
+	var optical_frame:=Basis(right,up,-normal)
+	var camera_origin:=reflected
+	if entry.has("optical_adjustment"):
+		var vehicle_frame:=model.global_basis.orthonormalized()
+		var adjustment: Basis=vehicle_frame*entry.optical_adjustment*vehicle_frame.transposed()
+		optical_frame=adjustment*optical_frame
+		camera_origin=center+adjustment*(reflected-center)
+	camera.global_transform=Transform3D(optical_frame,camera_origin)
 	var near_plane: float=distance+.002
 	var offset:=Vector2((center-reflected).dot(right),(center-reflected).dot(up))*near_plane/distance
 	camera.keep_aspect=Camera3D.KEEP_HEIGHT
@@ -459,6 +509,9 @@ func interact(camera: Camera3D,position: Vector2) -> bool:
 func shutdown() -> void:
 	if disposed:return
 	disposed=true
+	for geometry in owner_layers:
+		if is_instance_valid(geometry):geometry.layers=owner_layers[geometry]
+	owner_layers.clear()
 	for entry in roles.values():
 		if is_instance_valid(entry.node):entry.node.transform=entry.base
 		if entry.has("original_material") and is_instance_valid(entry.face):

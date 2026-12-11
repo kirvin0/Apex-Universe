@@ -28,7 +28,7 @@ func advance(rig,frames: int,delta: float) -> Array:
 				counts[index]+=1;passes+=1
 			viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		peak_passes=maxi(peak_passes,passes)
-	check(peak_passes<=2,"At most two mirror passes are requested in one frame")
+	check(peak_passes<=1,"At most one mirror pass is requested in one frame")
 	return counts
 
 func run() -> void:
@@ -47,7 +47,14 @@ func run() -> void:
 	check(counts.all(func(count):return count>=14 and count<=16),"A mirror partly inside the camera view keeps refreshing when its pivot is offscreen")
 	camera.fov=75
 	var owned_children:=rig.get_child_count()
+	var old_sizes:=rig.mirrors.map(func(entry):return entry.viewport.size)
 	rig.configure_quality("high")
+	check(old_sizes==rig.mirrors.map(func(entry):return entry.viewport.size),"A live quality change keeps existing rendered images until each replacement can draw")
+	rig.tick(sample,1./60.,true)
+	var resized:=0
+	for i in rig.mirrors.size():
+		if rig.mirrors[i].viewport.size!=old_sizes[i]:resized+=1
+	check(resized==1,"Only the scheduled visible mirror reallocates on the first frame after a quality change")
 	counts=advance(rig,120,1.0/60.0)
 	print("MIRROR_REFRESH_COUNTS high=",counts)
 	check(counts.all(func(count):return count>=38 and count<=41),"High quality refreshes every visible mirror at 20Hz")

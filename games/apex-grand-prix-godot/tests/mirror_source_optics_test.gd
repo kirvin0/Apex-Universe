@@ -99,7 +99,7 @@ func run() -> void:
 		var arrays: Array=face.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 		var mapping_error:=0.0
-		var live:=face.material_override as StandardMaterial3D
+		var live:=rig.roles[entry.role].live_mirror_material as StandardMaterial3D
 		for index in points.size():
 			var projected: Vector2=entry.camera.unproject_position(face.global_transform*points[index])/Vector2(entry.viewport.size)
 			var mapped:=uv[index]*Vector2(live.uv1_scale.x,live.uv1_scale.y)+Vector2(live.uv1_offset.x,live.uv1_offset.y)

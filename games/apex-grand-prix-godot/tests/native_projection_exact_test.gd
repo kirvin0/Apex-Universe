@@ -32,5 +32,21 @@ func _initialize() -> void:
 			if track.nearest(x,z,hint) != old_scan(track,x,z,hint) or track.project_height(x,z,hint)!=float(track.project(x,z,hint).y) or track.height_at(float(i)*track.ds+.42)!=float(track.at(float(i)*track.ds+.42).y):
 				wrong += 1
 				push_error("Search order regression: %s (%f, %f), hint %d" % [id,x,z,hint])
+	# The two straights overlap exactly but are farther apart in route order
+	# than the driver's 81-point window. Include cell edges, equidistant
+	# samples, and the two ends of the window as the only eligible winners.
+	var x_values := PackedFloat64Array()
+	var z_values := PackedFloat64Array()
+	for i in 200:
+		x_values.append(float(i%100))
+		z_values.append(0.0)
+	var crossing := NativeTrack.new({"px":x_values,"pz":z_values})
+	for x: float in [0.0,.5,6.0,12.5,50.0,88.5,99.0]:
+		for z: float in [0.0,6.0,14.999,15.0,15.001]:
+			for hint: int in [-1,0,9,40,49,60,90,100,140,159,199,217]:
+				checked+=1
+				if crossing.nearest(x,z,hint) != old_scan(crossing,x,z,hint):
+					wrong+=1
+					push_error("Overlap or window-end regression: (%f, %f), hint %d" % [x,z,hint])
 	print("NATIVE PROJECTION: %d queries, %d mismatches" % [checked,wrong])
 	quit(1 if wrong > 0 else 0)

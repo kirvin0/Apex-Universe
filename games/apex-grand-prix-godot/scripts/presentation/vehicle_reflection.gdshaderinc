@@ -18,6 +18,17 @@ vec3 reflected_venue(vec3 ray, vec3 position_world, float lod) {
 		ray = normalize(position_world + ray * travel - vec3(0.0, 1.05, 0.0));
 	}
 	vec2 uv = vec2(0.5 + atan(ray.z, ray.x) / TAU, 0.5 - asin(clamp(ray.y, -1.0, 1.0)) / PI);
+	// One pixel on a distant curved panel can cover many panorama texels.
+	// Use a wrapped footprint so the longitude seam does not create a dull band.
+	vec2 dx = dFdx(uv);
+	vec2 dy = dFdy(uv);
+	dx.x -= round(dx.x);
+	dy.x -= round(dy.x);
+	vec2 extent_px = vec2(textureSize(venue_reflection, 0)) * (sector_position >= 0.0 ? 0.5 : 1.0);
+	dx *= extent_px;
+	dy *= extent_px;
+	float footprint_lod = 0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy))));
+	lod = max(lod, min(footprint_lod, 6.0));
 	if (sector_position >= 0.0) {
 		float index = floor(sector_position);
 		vec3 a = textureLod(venue_reflection, sector_uv(index, uv, lod), lod).rgb;
