@@ -14,6 +14,7 @@ var bus_indices: Dictionary = {}
 var voices: Array = []
 var players: Array[AudioStreamPlayer] = []
 var playbacks: Array = []
+var _blocks_due := PackedInt32Array()
 var beds: Array = []
 var event_players: Array[AudioStreamPlayer] = []
 var event_cache: Dictionary = {}
@@ -48,7 +49,7 @@ var _cabin_reflections: AudioEffectDelay
 var _compressor: AudioEffectCompressor
 var _room: AudioEffectReverb
 var _wind: AudioStreamPlayer
-var _park_trees: AudioStreamPlayer
+var _track_bus: StringName
 var _venue_ambience: AudioStreamPlayer
 var _impact_player: AudioStreamPlayer3D
 var _rival_skid: AudioStreamPlayer3D
@@ -127,7 +128,6 @@ func _setup() -> void:
 	# Decode every small shared bank during configuration. Voice switches later
 	# only select cached arrays; no disk access or waveform construction in play.
 	for id_value in profiles: Model.wave_bank(id_value)
-	for path in data.clips: Model.clip(path)
 	for field in Model.field_bank().cars.values():
 		for bank in ["steady", "coast", "power"]:
 			for anchor in field.get(bank, []): Model.field_loop(anchor.file)
@@ -145,17 +145,15 @@ func _setup() -> void:
 	for kind in ["road","gearbox","ambient"]:
 		beds.append(Bed.new(kind,noise))
 		_add_generator({"road":"roadVolume","gearbox":"gearboxVolume","ambient":"ambientVolume"}[kind])
-	var scrub := Model.clip("assets/audio/tyres/scrub.wav")
-	var slide := Model.clip("assets/audio/tyres/slide.wav")
-	beds[0].scrub=scrub.samples
-	beds[0].slide=slide.samples
-	beds[0].scrub_rate=scrub.sample_rate
-	beds[0].slide_rate=slide.sample_rate
+	var scrub := Model.pcm_loop("res://assets/audio/tyres/scrub.wav")
+	var slide := Model.pcm_loop("res://assets/audio/tyres/slide.wav")
+	beds[0].scrub=scrub.get("samples",PackedFloat32Array())
+	beds[0].slide=slide.get("samples",PackedFloat32Array())
+	beds[0].scrub_rate=scrub.get("sample_rate",22050.0)
 	var gravel := Model.field_loop("gravel")
 	beds[0].gravel=gravel.get("samples", PackedFloat32Array())
 	for i in range(4):
-		var clip := scrub if i<2 else slide
-		beds[0].tyre_phases[i]=clip.loop_start+(clip.samples.size()-clip.loop_start)*(.19+.17*i)
+		beds[0].tyre_phases[i]=beds[0].scrub.size()*(.19+.17*i)
 	_wind=AudioStreamPlayer.new()
 	_wind.bus=bus_names.ambientVolume
 	_wind.volume_db=-80.0
@@ -164,10 +162,6 @@ func _setup() -> void:
 	_venue_ambience.bus=bus_names.ambientVolume
 	_venue_ambience.volume_db=-80.0
 	add_child(_venue_ambience)
-	_park_trees=AudioStreamPlayer.new()
-	_park_trees.bus=bus_names.ambientVolume
-	_park_trees.volume_db=-80
-	add_child(_park_trees)
 	_impact_player=AudioStreamPlayer3D.new()
 	_impact_player.bus=bus_names.impactVolume
 	_impact_player.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
@@ -178,7 +172,8 @@ func _setup() -> void:
 	_rival_skid.bus=bus_names.rivalVolume
 	_rival_skid.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
 	_rival_skid.volume_db=-80.0
-	var skid_stream := load("res://assets/audio/tyres/scrub.wav") as AudioStreamWAV
+	var skid_stream: AudioStreamWAV
+	if not scrub.is_empty(): skid_stream=load("res://assets/audio/tyres/scrub.wav") as AudioStreamWAV
 	if skid_stream!=null:
 		skid_stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		skid_stream.loop_begin=scrub.loop_start
@@ -206,7 +201,16 @@ func _make_buses() -> void:
 		AudioServer.set_bus_name(index,name_value)
 		bus_names[key]=name_value
 		bus_indices[key]=index
-		AudioServer.set_bus_send(index,"Master" if key=="master" else bus_names.master)
+		if key=="master":
+			AudioServer.set_bus_send(index,"Master")
+			_track_bus="APEX_Track_"+suffix
+			AudioServer.add_bus()
+			var track_index := AudioServer.bus_count-1
+			AudioServer.set_bus_name(track_index,_track_bus)
+			AudioServer.set_bus_send(track_index,name_value)
+		else:
+			var dry_bus: bool=key in ["ambientVolume","uiVolume"]
+			AudioServer.set_bus_send(index,bus_names.master if dry_bus else _track_bus)
 	# First returns from the side glass and dash. Only the player's motor excites this space.
 	_cabin_reflections=AudioEffectDelay.new()
 	_cabin_reflections.dry=1.0
@@ -230,7 +234,7 @@ func _make_buses() -> void:
 	_room.hipass=.36
 	_room.predelay_msec=17.0
 	_room.predelay_feedback=.10
-	AudioServer.add_bus_effect(bus_indices.master,_room)
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(_track_bus),_room)
 	var limiter := AudioEffectLimiter.new()
 	limiter.ceiling_db=-0.5
 	limiter.threshold_db=-1.0
@@ -246,6 +250,7 @@ func _add_generator(bus_key: String) -> void:
 	add_child(player)
 	players.append(player)
 	playbacks.append(null)
+	_blocks_due.append(0)
 
 func _start_players() -> void:
 	for i in range(players.size()):
@@ -474,10 +479,10 @@ func _update_beds(car,_dt: float) -> void:
 	var pressures: Array=Model.value(car,"wheel_tyre_pressure",[])
 	var wear: Array=Model.value(car,"wheel_tyre_wear",[])
 	var tyre_slip: float = maxf(slips.x, slips.y)*(contact.road + contact.kerb*.45)
-	if tyre_slip>.56 and _previous_tyre_slip<.43 and _skid_cooldown<=0.0:
+	if tyre_slip>.78 and _previous_tyre_slip<.32 and brake>.65 and _skid_cooldown<=0.0:
 		_play_event("skid", "roadVolume", (.16 if camera_mode=="cockpit" else .27)*tyre_slip)
 		_skid_cooldown=.7
-	_previous_tyre_slip=lerpf(_previous_tyre_slip, tyre_slip, .37)
+	_previous_tyre_slip=tyre_slip
 	var compound: Dictionary=Vehicle.COMPOUNDS.get(setup.get("compound","sport"),Vehicle.COMPOUNDS.sport)
 	var surface_pan := 0.0
 	var car_position: Vector3=Model.value(car,"pos",Vector3.ZERO)
@@ -489,9 +494,11 @@ func _update_beds(car,_dt: float) -> void:
 		var worn := float(wear[i]) if wear.size()==4 else 0.0
 		var response: float=wheel.load*(1.0-deviation*0.7+worn*0.12)
 		var tone: float=float(Model.TYRE_TONE.get(spec.get("id","aurora"),0.0))+pressure_delta*0.004+worn*0.022+deviation*0.08+(0.025 if axle==0 else 0.0)
-		var level: float = (slips.x*0.68 if axle==0 else slips.y)*(wheel.road+wheel.kerb*0.56)*response
+		var tyre_sliding: float=slips.x if axle==0 else slips.y
+		var level: float=tyre_sliding*(wheel.road+wheel.kerb*.56)*response
+		road.tyre_slide[i]=smoothstep(.19,.85,tyre_sliding)
 		road.tyre_gains[i]=pow(maxf(0.0,level),0.7)*0.22*(0.64 if camera_mode=="cockpit" else 0.68 if camera_mode=="tv" else 1.0)
-		road.tyre_rates[i]=0.92+minf(speed/90.0,1.0)*0.14+level*0.025+tone
+		road.tyre_rates[i]=0.78+minf(speed/90.0,1.0)*0.14+tyre_sliding*0.24+tone
 		road.tyre_pan[i]=clampf((car_position+wheel.offset-_listener_position).normalized().dot(_listener_right)*.76,-.8,.8)
 		surface_pan+=road.tyre_pan[i]*(wheel.kerb+wheel.gravel+wheel.grass)*wheel.load*.25
 	road.rolling_pan=surface_pan
@@ -523,10 +530,10 @@ func _update_beds(car,_dt: float) -> void:
 	var arc := float(Model.value(car,"surface",{}).get("s",100000.0))
 	var near := minf(arc,maxf(0.0,float(Model.value(track,"length",1000000.0))-arc))
 	var theme := str(Model.value(track,"theme",""))
-	var crowd := 1.0-smoothstep(80.0,240.0,near) if theme in ["park","drag"] else 0.0
-	var reflection := .09*crowd if theme=="park" else .075 if theme=="harbor" else 0.0
+	var stand_proximity := 1.0-smoothstep(80.0,240.0,near) if theme in ["park","drag"] else 0.0
+	var reflection := .16*stand_proximity if theme in ["park","drag"] else .075 if theme=="harbor" else 0.0
 	if Model.value(car,"audio_room",false): reflection=.14
-	_room.wet=lerpf(_room.wet,reflection*(.24 if camera_mode=="cockpit" else 1.0),.07)
+	_room.wet=lerpf(_room.wet,reflection*(.24 if camera_mode=="cockpit" else 1.0),1.0-exp(-_dt*4.5))
 	var wind_mix := (0.12 if theme=="mountain" else 0.065) * (lerpf(.35,.9,_open_window) if camera_mode=="cockpit" else .8 if camera_mode=="hood" else 1.0)
 	if track==null: wind_mix=0.0
 	_ambient_mix=lerpf(_ambient_mix,wind_mix,.07)
@@ -537,13 +544,14 @@ func _update_beds(car,_dt: float) -> void:
 			_wind.stream=clip
 		_wind.play()
 	_wind.volume_db=linear_to_db(maxf(.0001,_ambient_mix))
-	_update_venue_ambience(theme, crowd, speed, _dt)
+	_update_venue_ambience(theme, stand_proximity, speed, _dt)
 
-func _update_venue_ambience(theme: String, crowd: float, speed: float, dt: float) -> void:
-	var key := "grandstand" if theme in ["park","drag"] else theme
+func _update_venue_ambience(theme: String, stand_proximity: float, speed: float, dt: float) -> void:
+	var key := "forest" if theme=="park" else theme
 	var enabled := Model.mix_level(settings,"ambientVolume")>.001
 	var perspective := lerpf(.45,.88,_open_window) if camera_mode=="cockpit" else 1.0
-	var level := float({"grandstand":.62*crowd,"mountain":.27,"harbor":.40,"forest":.32}.get(key,0.0))
+	var level := float({"mountain":.27,"harbor":.40,"forest":.32}.get(key,0.0))
+	if theme=="park": level*=1.0-.86*stand_proximity
 	var exposure := perspective / (1.0+speed*.005)
 	if key != _ambience_id:
 		_venue_ambience.stop()
@@ -551,8 +559,6 @@ func _update_venue_ambience(theme: String, crowd: float, speed: float, dt: float
 		_venue_ambience.volume_db=-80
 		_ambience_id=key
 	_mix_venue_layer(_venue_ambience,key,level*exposure if enabled else 0.0, dt)
-	var tree_level := .33*(1.0-.86*crowd) if theme=="park" and enabled else 0.0
-	_mix_venue_layer(_park_trees,"forest",tree_level*exposure,dt)
 
 func _mix_venue_layer(player: AudioStreamPlayer, key: String, target: float, dt: float) -> void:
 	var gain := lerpf(db_to_linear(player.volume_db),target,1.0-exp(-3.5*dt))
@@ -575,7 +581,8 @@ func _transients(car, dt: float) -> void:
 	var profile: Dictionary=voices[0].profile
 	if not profile.electric:
 		if _start_pending:
-			_play_event("ignition:"+voices[0].profile_id,"engineVolume",.72)
+			if absf(float(Model.value(car,"speed",0.0)))<1.0 and voices[0].signal_state.rev<.1:
+				_play_event("ignition:"+voices[0].profile_id,"engineVolume",.72)
 			_start_pending=false
 		_update_shift(car, gear, profile)
 		_throttle_release(throttle, voices[0].signal_state.rev, voices[0].boost, profile, dt)
@@ -698,12 +705,16 @@ func update_bench(frame: Dictionary,spec: Dictionary = {}) -> void:
 func _process(_dt: float) -> void:
 	if not _initialized or paused or _focus_suspended or not race_active or settings.master<=.00001: return
 	var started := Time.get_ticks_usec()
-	for i in range(players.size()):
-		var playback=playbacks[i]
-		if playback==null: continue
-		var blocks := mini(16,playback.get_frames_available()/BLOCK)
-		for _block in range(blocks):
-			playback.push_buffer(voices[i].render_block() if i<5 else beds[i-5].render_block())
+	# When a frame runs late, feed the emptiest queues first. A whole engine's
+	# catch-up batch must not delay the first playable block of the other buses.
+	var deepest := 0
+	for i in range(playbacks.size()):
+		_blocks_due[i]=mini(16,playbacks[i].get_frames_available()/BLOCK) if playbacks[i]!=null else 0
+		deepest=maxi(deepest,_blocks_due[i])
+	for remaining in range(deepest,0,-1):
+		for i in range(playbacks.size()):
+			if _blocks_due[i]>=remaining:
+				playbacks[i].push_buffer(voices[i].render_block() if i<5 else beds[i-5].render_block())
 	_dsp_samples+=1
 	if _dsp_samples%30==0:
 		var total_skips := 0
@@ -726,7 +737,6 @@ func set_paused(value: bool) -> void:
 	for player in players: player.stream_paused=value or _focus_suspended or settings.master<=.00001
 	if _wind: _wind.stream_paused=value or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=value or _focus_suspended
-	if _park_trees: _park_trees.stream_paused=value or _focus_suspended
 	if _rival_skid: _rival_skid.stream_paused=value or _focus_suspended
 	if value and _impact_player: _impact_player.stop()
 	if value:
@@ -739,7 +749,6 @@ func _set_window_focus(focused: bool) -> void:
 	for player in event_players: player.stream_paused=_focus_suspended
 	if _wind: _wind.stream_paused=paused or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=paused or _focus_suspended
-	if _park_trees: _park_trees.stream_paused=paused or _focus_suspended
 	if _impact_player: _impact_player.stream_paused=paused or _focus_suspended
 	if _rival_skid: _rival_skid.stream_paused=paused or _focus_suspended
 	_listener_valid=false
@@ -747,7 +756,6 @@ func _set_window_focus(focused: bool) -> void:
 func stop_all() -> void:
 	race_active=false
 	if _wind: _wind.stop()
-	if _park_trees: _park_trees.stop()
 	if _venue_ambience: _venue_ambience.stop()
 	if _impact_player: _impact_player.stop()
 	if _rival_skid: _rival_skid.stop()
@@ -783,7 +791,10 @@ func _prepare_profile_events(profile: Dictionary) -> void:
 		if event_cache.has(key): continue
 		var file: String = Model.field_bank().cars.get(id_value, {}).get(kind, "")
 		var recorded := Model.field_stream(file)
-		event_cache[key]=recorded if recorded!=null else _make_event(kind,profile)
+		if recorded!=null:
+			event_cache[key]=recorded
+		elif kind!="ignition" and not profile.electric:
+			event_cache[key]=_make_event(kind,profile)
 	if profile.electric or shift_waves.has(id_value+":up"): return
 	shift_waves[id_value+":up"]=_engagement_wave(profile, false)
 	shift_waves[id_value+":down"]=_engagement_wave(profile, true)
@@ -827,7 +838,7 @@ func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
 	var preset: Array={"click":[0.016,2350.0,0.035,0.0],"select":[0.022,1500.0,0.03,0.0],"back":[0.04,150.0,0.025,0.024],"error":[0.08,88.0,0.04,0.05],
 		"countdown":[0.16,828.0,0.055,0.015],"go":[0.3,1040.0,0.085,0.02],"lap":[0.24,620.0,0.036,0.02],"finish":[0.64,420.0,0.055,0.025],
 		"respawn":[0.3,440.0,0.075,0.06],"horn":[0.42,405.0,0.043,0.0],"wall":[0.35,96.0,0.3,0.3],"contact":[0.22,390.0,0.12,0.25],
-		"ignition":[.33,82.0,.11,.08],"suspension":[.12,74.0,.12,.16],"reverse":[.065,310.0,.065,.08],
+		"suspension":[.12,74.0,.12,.16],"reverse":[.065,310.0,.065,.08],
 		"bov":[0.27,float(profile.get("bovHz",3600.0)),0.0,0.095],"pop":[0.07,float(profile.get("pipeHz",720.0)),0.07,0.18]}.get(kind,[0.03,620.0,0.03,0.02])
 	var vent := kind=="bov"
 	var afterfire := kind=="pop"
@@ -844,7 +855,6 @@ func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
 		var u := float(i)/maxi(1,frames-1)
 		var envelope := minf(1.0,t/0.008)*pow(1.0-u,2.0)
 		var tone: float = sin(TAU*preset[1]*t*(1.0-.38*u if kind in ["wall","suspension","contact"] else 1.0)+(u*u*30.0 if kind in ["lap","finish","respawn"] else 0.0))*preset[2]
-		if kind=="ignition": tone*=.48+.52*sin(TAU*(11.0+u*9.0)*t)
 		if kind=="horn": tone+=sin(TAU*480.0*t)*0.043+sin(TAU*810.0*t)*0.009
 		var texture: float = noise[(i*7+offset)%noise.size()]
 		if vent:
@@ -922,3 +932,5 @@ func _exit_tree() -> void:
 	for key in bus_names:
 		var index := AudioServer.get_bus_index(bus_names[key])
 		if index>0: AudioServer.remove_bus(index)
+	var track_index := AudioServer.get_bus_index(_track_bus)
+	if track_index>0: AudioServer.remove_bus(track_index)

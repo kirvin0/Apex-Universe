@@ -12,13 +12,14 @@ const SHIFT_PROFILES := {
 }
 static var library: Dictionary = {}
 static var wave_cache: Dictionary = {}
-static var clip_cache: Dictionary = {}
 static var recorded_library: Dictionary = {}
 static var recorded_cache: Dictionary = {}
 
 static func field_bank() -> Dictionary:
 	if recorded_library.is_empty():
-		recorded_library = JSON.parse_string(FileAccess.get_file_as_string("res://assets/audio/recorded/bank.json"))
+		const PATH := "res://assets/audio/recorded/bank.json"
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(PATH)) if FileAccess.file_exists(PATH) else null
+		recorded_library = parsed if parsed is Dictionary and parsed.get("cars") is Dictionary else {"cars": {}, "ambience": {}}
 	return recorded_library
 
 static func field_stream(file: String) -> AudioStreamWAV:
@@ -26,16 +27,21 @@ static func field_stream(file: String) -> AudioStreamWAV:
 	return ResourceLoader.load("res://assets/audio/recorded/" + file + ".wav") as AudioStreamWAV
 
 static func field_loop(file: String) -> Dictionary:
-	if not recorded_cache.has(file):
-		var stream := field_stream(file)
+	return pcm_loop("res://assets/audio/recorded/" + file + ".wav")
+
+static func pcm_loop(path: String) -> Dictionary:
+	if not recorded_cache.has(path):
+		if not ResourceLoader.exists(path): return {}
+		var stream := load(path) as AudioStreamWAV
 		if stream == null or stream.stereo or stream.format != AudioStreamWAV.FORMAT_16_BITS: return {}
 		var pcm := stream.data
+		if pcm.size()<4 or pcm.size()%2!=0 or stream.mix_rate<=0: return {}
 		var samples := PackedFloat32Array()
 		samples.resize(pcm.size() / 2)
 		for i in range(samples.size()):
 			samples[i] = pcm.decode_s16(i * 2) / 32768.0
-		recorded_cache[file] = {"samples": samples, "sample_rate": float(stream.mix_rate), "loop_start": 0}
-	return recorded_cache[file]
+		recorded_cache[path] = {"samples": samples, "sample_rate": float(stream.mix_rate), "loop_start": 0}
+	return recorded_cache[path]
 
 static func load_library() -> Dictionary:
 	if library.is_empty(): library=JSON.parse_string(FileAccess.get_file_as_string("res://data/audio.json"))
@@ -47,14 +53,6 @@ static func wave_bank(id_value: String) -> Array:
 		var data: Dictionary=library.waves.get(id_value,library.waves.aurora)
 		wave_cache[id_value]=[Marshalls.base64_to_raw(data.exhaust).to_float32_array(),Marshalls.base64_to_raw(data.intake).to_float32_array()]
 	return wave_cache[id_value]
-
-static func clip(path: String) -> Dictionary:
-	load_library()
-	if path.is_empty() or not library.clips.has(path): return {}
-	if not clip_cache.has(path):
-		var data: Dictionary=library.clips[path]
-		clip_cache[path]={"samples":Marshalls.base64_to_raw(data.pcm).to_float32_array(),"sample_rate":float(data.sample_rate),"loop_start":int(data.loop_start)}
-	return clip_cache[path]
 
 static func value(object,key: String,fallback = 0.0):
 	if object==null: return fallback
@@ -92,7 +90,9 @@ static func engine_state(car,profile: Dictionary) -> Dictionary:
 	var rpm := idle+rev*(redline-idle)
 	var wheel_speed := float(value(car,"driven_wheel_speed",value(car,"drivenWheelSpeed",absf(float(value(car,"speed",0.0))))))
 	var electric: bool=profile.electric
-	var natural_coast := (1.0-throttle/0.12)*minf(rev*1.7,1.0) if wheel_speed>2.0 and throttle<0.12 else 0.0
+	var free_rev := bool(value(car,"audio_free_rev",value(car,"audioFreeRev",false)))
+	var shifting := not electric and float(value(car,"shift_flash",value(car,"shiftFlash",0.0)))>0.0
+	var natural_coast := (1.0-throttle/0.12)*minf(rev*1.7,1.0) if not free_rev and wheel_speed>2.0 and throttle<0.12 else 0.0
 	var ev: Dictionary=value(car,"electric",{})
 	var coast := clampf(float(ev.get("regenKw",0.0))/85.0,0.0,1.0) if electric and not ev.is_empty() else natural_coast
 	var normalized_torque := 0.65+rev*0.3
@@ -106,10 +106,10 @@ static func engine_state(car,profile: Dictionary) -> Dictionary:
 		effort = clampf(float(actual_torque) / maxf(1.0, float(motor.get("peakTorque", 0.0))), 0.0, 1.25)
 	if electric and ev.has("driveKw") and not ev.has("effort"):
 		effort = maxf(effort, clampf((float(ev.driveKw) - 0.62) / maxf(1.0, float(ev.limitKw)), 0.0, 1.0))
-	var engagement := 0.0 if bool(value(car,"audio_free_rev",value(car,"audioFreeRev",false))) else cut if float(value(car,"shift_flash",value(car,"shiftFlash",0.0)))>0.0 else 1.0
+	var engagement := 0.0 if free_rev else cut if shifting else 1.0
 	var coupled := engagement*clampf(wheel_speed/9.0,0.0,1.0)
 	var load := clampf(effort*(0.23+0.77*coupled)+coast*0.09,0.0,1.0)
-	return {"rpm":rpm,"rev":rev,"load":load,"throttle":throttle,"coast":coast,"effort":effort,"engagement":engagement,
+	return {"rpm":rpm,"rev":rev,"load":load,"throttle":throttle,"coast":coast,"effort":effort,"engagement":engagement,"shifting":shifting,
 		"torque":float(actual_torque) if actual_torque != null else effort*float(motor.get("peakTorque",0.0)),"wheelSpeed":wheel_speed,"meshHz":wheel_speed*float(motor.get("final",3.5))*18.0/(TAU*float(motor.get("radius",0.33))),
 		"boost":0.0 if electric else profile.turbo*clampf(rev*0.54+load*0.82-0.25,0.0,1.0)}
 
@@ -132,8 +132,7 @@ static func voice_parameters(car,profile: Dictionary,options: Dictionary = {}) -
 		"intake_gain":(effort*0.076+coast*0.035 if electric else (0.03+profile.intakeGain*(0.09+load*0.31))*(1.25-rear*0.5)) if options.get("intake",true) else 0.0,
 		"exhaust_lp":680.0+2450.0*rev+540.0*coast if electric else profile.pipeHz+profile.pipeSweep*(0.23+rev*0.67+load*0.34),
 		"intake_lp":1700.0+rev*2400.0 if electric else profile.intakeHz+rev*profile.intakeSweep,
-		"level":minf(0.88,output*float(options.get("level",1.0))),"lp":float(options.get("lp",6500.0)),"pan":float(options.get("pan",0.0)), "shift_gain": shift_gain,
-		"texture_gain":profile.sampleGain*(0.035+load*0.17) if not electric and options.get("recordings",true) else 0.0,"texture_rate":(0.82+rev*0.43)*float(options.get("dop",1.0))}
+		"level":minf(0.88,output*float(options.get("level",1.0))),"lp":float(options.get("lp",6500.0)),"pan":float(options.get("pan",0.0)), "shift_gain": shift_gain}
 	return result
 
 static func gearbox_transition(car, profile: Dictionary) -> Dictionary:

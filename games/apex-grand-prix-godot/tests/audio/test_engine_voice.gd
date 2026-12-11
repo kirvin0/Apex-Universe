@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Voice = preload("res://scripts/audio/native_audio_voice.gd")
+const Vehicle = preload("res://scripts/driving/native_vehicle.gd")
+const DT := Voice.BLOCK / Voice.RATE
 
 var checks := 0
 var failures := 0
@@ -20,6 +22,7 @@ func _initialize() -> void:
 			"throttle": .95, "speed": 36.0, "driven_wheel_speed": 36.0
 		}
 		voice.set_vehicle(car, {}, 1./60.)
+		_check_gears(spec)
 		if spec.powertrain.electric:
 			_check_electric(voice, car)
 			continue
@@ -27,6 +30,8 @@ func _initialize() -> void:
 		if spec.id == "veloce":
 			_check_loads(voice, car)
 			_check_grid(car)
+			_check_missing_bank(car)
+			_check_loop_entry()
 	print("ENGINE VOICE CHECKS: %d, failures: %d" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -61,6 +66,156 @@ func _bank_gain(voice: NativeAudioVoice, bank: String) -> float:
 		if anchor.bank == bank: energy += anchor.target * anchor.target
 	return sqrt(energy)
 
+func _check_missing_bank(car: Dictionary) -> void:
+	var original := Voice.Model.field_bank()
+	for entry in [{}, {"steady":[{"file":"", "rpm":1000}]}]:
+		Voice.Model.recorded_library = {"cars":{car.spec.id:entry}}
+		var fallback := Voice.new()
+		var synth := Voice.new()
+		fallback.set_vehicle(car, {}, DT)
+		synth.set_vehicle(car, {"recordings":false}, DT)
+		var matched := fallback.anchors.is_empty()
+		var energy := 0.0
+		for i in 12:
+			var block := fallback.render_block()
+			matched = matched and block==synth.render_block()
+			for sample in block: energy+=sample.length_squared()
+		check(matched and energy>.01, "Unavailable field PCM uses the running procedural engine")
+	Voice.Model.recorded_library = original
+
+func _check_loop_entry() -> void:
+	var voice := Voice.new()
+	voice.active = true
+	voice.use_anchors = true
+	voice.has_field_bank = true
+	voice.profile = {"electric": false}
+	for polarity in [1.0, -1.0]:
+		var loop := Voice.EngineLoop.new()
+		loop.rate = Voice.RATE
+		loop.rpm = Voice.RATE*120.0/128.0
+		loop.target = .5
+		loop.level = .5 if polarity>0.0 else 0.0
+		loop.cursor = 4080
+		for i in 4096:
+			loop.samples.append(polarity*sin(TAU*i/128.0))
+		voice.anchors.append(loop)
+	for block in 12:
+		voice._mix_recorded_block(voice.anchors[0].rpm)
+	var energy := 0.0
+	for value in voice.field_samples: energy+=value*value
+	check(sqrt(energy/Voice.BLOCK)>.65,"Opposite-phase takes keep their firing tone through a crossover at the loop seam")
+
+# Measure repetition in the final PCM across one four-stroke cycle. Several
+# orders may be present, so allow a small lag tolerance for the microphone takes.
+func _periodicity(samples: PackedFloat32Array, rpm: float) -> Dictionary:
+	var period := Voice.RATE * 120.0 / rpm
+	# Isolate crank orders from broadband induction and exhaust noise.
+	var band := PackedFloat32Array()
+	var low := 0.0
+	var sub := 0.0
+	var sub2 := 0.0
+	var alpha := 1.0-exp(-TAU*1000.0/Voice.RATE)
+	var rumble := 1.0-exp(-TAU*100.0/Voice.RATE)
+	for sample in samples:
+		low += alpha*(sample-low)
+		sub += rumble*(low-sub)
+		var high := low-sub
+		sub2 += rumble*(high-sub2)
+		band.append(high-sub2)
+	var best := -1.0
+	var best_lag := 0
+	for lag in range(floori(period*.94), ceili(period*1.06)+1):
+		var cross := 0.0
+		var first := 0.0
+		var second := 0.0
+		for i in range(128+lag, samples.size(), 4):
+			var a := band[i]
+			var b := band[i-lag]
+			cross += a*b
+			first += a*a
+			second += b*b
+		var score := cross / sqrt(maxf(1e-16, first*second))
+		if score > best:
+			best = score
+			best_lag = lag
+	return {"score": best, "rpm": Voice.RATE*120.0/maxi(1, best_lag)}
+
+func _gear_segment(car: NativeVehicle, voice: NativeAudioVoice, speed: float) -> Dictionary:
+	var samples := PackedFloat32Array()
+	var energy := 0.0
+	var cut_energy := 0.0
+	var cut_frames := 0
+	var phase_error := 0.0
+	var continuity := true
+	var max_cut_power_loss := 0.0
+	car.vz = speed
+	car.driven_wheel_speed = speed
+	for frame in 44:
+		var previous_power := _bank_gain(voice, "power") if not voice.parameters.is_empty() else 0.0
+		car.step_gearbox(DT, speed, speed)
+		car.driveline_torque_nm = car.powertrain.peakTorque*car.throttle*car.power_cut
+		voice.set_vehicle(car, {}, DT)
+		var phase := voice.phase_exhaust
+		var hz: float = voice.applied.get("exhaust_hz", voice.parameters.exhaust_hz)
+		var block := voice.render_block()
+		# The per-sample ramp increments frequency before advancing phase.
+		var final_hz: float = voice.applied.exhaust_hz
+		var turns := DT*((hz+final_hz)*.5+(final_hz-hz)/(2.*Voice.BLOCK))
+		var actual_phase := voice.phase_exhaust / voice.exhaust_wave.size()
+		phase_error = maxf(phase_error, absf(wrapf(actual_phase-phase/voice.exhaust_wave.size()-turns,-.5,.5)))
+		if car.shift_flash > 0.0:
+			max_cut_power_loss = maxf(max_cut_power_loss, previous_power-_bank_gain(voice, "power"))
+		for s in block:
+			continuity = continuity and s.is_finite() and s.length() < .96
+			if car.shift_flash > 0.0:
+				cut_energy += s.x*s.x
+				cut_frames += 1
+			if frame >= 28:
+				samples.append(s.x)
+				energy += s.x*s.x
+	var rpm: float = voice.signal_state.rpm
+	var measured := {} if car.powertrain.electric else _periodicity(samples, rpm)
+	return {"rpm": rpm, "pcm": measured, "rms": sqrt(energy/samples.size()),
+		"cut_rms": sqrt(cut_energy/maxi(1,cut_frames)), "cut_frames": cut_frames,
+		"continuous": continuity and phase_error < 1e-5, "cut_power_loss": max_cut_power_loss}
+
+func _check_gears(spec: Dictionary) -> void:
+	var car := Vehicle.new(spec)
+	car.manual = true
+	car.throttle = .95
+	var voice := Voice.new()
+	var motor := car.powertrain
+	var rpm_per_mps: float = 60.0*motor.final / (TAU*motor.radius)
+	if motor.electric:
+		var ev := _gear_segment(car, voice, motor.redline*.64/(rpm_per_mps*motor.ratios[0]))
+		check(car.gear==1 and not car.shift_up() and not car.shift_down() and ev.cut_frames==0
+			and ev.rms>.01 and ev.continuous, "Volt produces continuous motor PCM through its fixed reduction")
+		return
+	var minimum_periodicity := 1.0
+	var widest_error := 0.0
+	for index in range(motor.ratios.size()-1):
+		car.gear_sel = index+1
+		var speed: float = motor.shiftRpm*.94/(rpm_per_mps*motor.ratios[index])
+		var lower := _gear_segment(car, voice, speed)
+		check(car.shift_up(), "%s accepts %d to %d" % [spec.id,index+1,index+2])
+		var upper := _gear_segment(car, voice, speed)
+		check(car.shift_down(), "%s accepts %d to %d" % [spec.id,index+2,index+1])
+		var back := _gear_segment(car, voice, speed)
+		for segment in [lower, upper, back]:
+			minimum_periodicity = minf(minimum_periodicity, segment.pcm.score)
+			widest_error = maxf(widest_error, absf(segment.pcm.rpm/segment.rpm-1.0))
+			check(segment.rms>.015 and segment.continuous and segment.pcm.score>.20,
+				"%s gears %d/%d PCM periodicity %.3f, RMS %.3f, phase continuous %s" % [
+					spec.id, index+1, index+2, segment.pcm.score, segment.rms, segment.continuous])
+		check(upper.cut_frames>0 and back.cut_frames>0 and minf(upper.cut_rms,back.cut_rms)>.005
+			and maxf(upper.cut_power_loss,back.cut_power_loss)<.20,
+			"%s keeps a continuous exhaust take during both cuts in gears %d/%d" % [spec.id,index+1,index+2])
+		var ratio: float = motor.ratios[index+1]/motor.ratios[index]
+		check(absf(upper.pcm.rpm/lower.pcm.rpm-ratio)<.065 and absf(upper.pcm.rpm/back.pcm.rpm-ratio)<.065,
+			"%s audible upshift and downshift track gears %d/%d at constant axle speed" % [spec.id,index+1,index+2])
+	print("%s %d gears, minimum PCM cycle correlation %.3f, maximum measured RPM error %.1f%%" % [
+		spec.id, motor.gears, minimum_periodicity, widest_error*100.0])
+
 func _check_loads(voice: NativeAudioVoice, car: Dictionary) -> void:
 	car.merge({"rpm": 0.0, "throttle": 0.0, "speed": 0.0, "driven_wheel_speed": 0.0}, true)
 	voice.set_vehicle(car, {}, 1./60.)
@@ -82,6 +237,12 @@ func _check_loads(voice: NativeAudioVoice, car: Dictionary) -> void:
 	voice.set_vehicle(car, {}, 1./60.)
 	check(_bank_gain(voice, "coast") < .001 and voice.parameters.shift_gain < 1.0,
 		"Full-pedal shift cuts torque without starting closed-throttle overrun")
+	car.merge({"rpm": .55, "throttle": 0.0, "power_cut": 1.0, "shift_flash": 0.0, "audio_free_rev": true}, true)
+	voice.set_vehicle(car, {}, 1./60.)
+	check(voice.signal_state.coast==0.0 and _bank_gain(voice,"coast")<.001,
+		"A free-rev lift does not pick road-speed engine braking")
+	car.audio_free_rev = false
+	car.throttle = 1.0
 	car.power_cut = 1.0
 	car.shift_flash = 0.0
 	voice.set_vehicle(car, {}, 1./60.)

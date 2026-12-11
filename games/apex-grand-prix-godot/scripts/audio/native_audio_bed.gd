@@ -12,9 +12,10 @@ var kind := "road"
 var scrub := PackedFloat32Array()
 var slide := PackedFloat32Array()
 var scrub_rate := 48000.0
-var slide_rate := 48000.0
 var tyre_phases := PackedFloat64Array([0,0,0,0])
 var tyre_rates := PackedFloat32Array([1,1,1,1])
+var tyre_slide := PackedFloat32Array([0,0,0,0])
+var tyre_blend := PackedFloat32Array([0,0,0,0])
 var tyre_gains := PackedFloat32Array([0,0,0,0])
 var tyre_pan := PackedFloat32Array([-.4,.4,-.4,.4])
 var tyre_smooth := PackedFloat64Array([0,0,0,0])
@@ -61,7 +62,7 @@ func render_block() -> PackedVector2Array:
 		band_pans[band]=rolling_pan if road and not mono and (band==1 or band==2 or band==4) else 0.0
 		coefficients[band]=1.0-exp(-TAU*minf(9000.0,frequencies[band])/RATE)
 	active_wheels.clear()
-	if road and not scrub.is_empty() and not slide.is_empty():
+	if road and not scrub.is_empty() and slide.size()==scrub.size():
 		for wheel in range(4):
 			if tyre_gains[wheel]+tyre_smooth[wheel]>.00003: active_wheels.append(wheel)
 	var gravel_active := gravel_gain+gravel_level>.00003 and not gravel.is_empty()
@@ -93,16 +94,19 @@ func render_block() -> PackedVector2Array:
 			left+=filtered[band]*levels[band]*(1.0-pan)
 			right+=filtered[band]*levels[band]*(1.0+pan)
 		for wheel in active_wheels:
-			var clip := scrub if wheel<2 else slide
-			var rate := scrub_rate if wheel<2 else slide_rate
+			# Both textures share a circular sample grid. Slip, including front
+			# lockup or rear wheelspin, determines which friction sound is heard.
 			var cursor := tyre_phases[wheel]
 			var index := int(cursor)
-			var start := int(rate*.075)
-			var next := index+1 if index+1<clip.size() else start
-			var sample := lerpf(clip[index],clip[next],cursor-index)*tyre_smooth[wheel]
+			var next := index+1 if index+1<scrub.size() else 0
+			var fraction := cursor-index
+			tyre_blend[wheel]+=(tyre_slide[wheel]-tyre_blend[wheel])*.0016
+			var rolling := lerpf(scrub[index],scrub[next],fraction)
+			var sliding := lerpf(slide[index],slide[next],fraction)
+			var sample := lerpf(rolling,sliding,tyre_blend[wheel])*tyre_smooth[wheel]
 			tyre_smooth[wheel]+=(tyre_gains[wheel]-tyre_smooth[wheel])*(.0018 if tyre_gains[wheel]>tyre_smooth[wheel] else .00055)
-			cursor+=tyre_rates[wheel]*rate/RATE
-			tyre_phases[wheel]=cursor if cursor<clip.size() else start+fmod(cursor-start,clip.size()-start)
+			cursor+=tyre_rates[wheel]*scrub_rate/RATE
+			tyre_phases[wheel]=cursor if cursor<scrub.size() else fmod(cursor,scrub.size())
 			var pan := tyre_pan[wheel] if not mono else 0.0
 			left+=sample*(1.0-pan)
 			right+=sample*(1.0+pan)

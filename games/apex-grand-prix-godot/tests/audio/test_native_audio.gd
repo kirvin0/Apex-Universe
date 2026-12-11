@@ -80,12 +80,21 @@ func run() -> void:
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
 	check(is_equal_approx(float(audio.beds[0].tyre_rates[2]-rates[2]),0.02) and is_equal_approx(audio.beds[0].tyre_rates[3],rates[3]),"Gauge pressure changes the pitch of its own wheel")
 	check(audio.beds[1].gains[1]>0.0,"Heat requests a cooling fan layer")
-	check(audio._venue_ambience.playing and audio._ambience_id=="grandstand","Start area of APEX Park uses the recorded grandstand")
+	check(audio._venue_ambience.playing and audio._ambience_id=="forest","Park ambience selects the natural trackside bed")
+	check(audio.beds[0].scrub.size()==audio.beds[0].slide.size() and audio.beds[0].scrub.size()>0,"Tyre friction beds share the same circular grid")
+	check(not Model.field_bank().ambience.has("grandstand"),"Venue bank excludes the spoken crowd loop")
+	check(AudioServer.get_bus_send(audio.bus_indices.engineVolume)==audio._track_bus and AudioServer.get_bus_send(audio.bus_indices.uiVolume)==audio.bus_names.master,"Track reflections apply to the engine and spare the UI")
 	for frame in 60: audio._update_venue_ambience("park",1.0,15.0,1.0/60.0)
-	var stand_db:float=audio._venue_ambience.volume_db
-	var tree_db:float=audio._park_trees.volume_db
+	var tree_db:float=audio._venue_ambience.volume_db
 	for frame in 60: audio._update_venue_ambience("park",0.05,15.0,1.0/60.0)
-	check(audio._park_trees.playing and audio._venue_ambience.playing and audio._venue_ambience.volume_db < stand_db-10 and audio._park_trees.volume_db > tree_db+8, "Passing the grandstand crossfades both live ambience layers")
+	check(audio._venue_ambience.volume_db>tree_db+8,"Trees become audible away from the stands")
+	audio._update_venue_ambience("drag",1.0,15.0,1.0/60.0)
+	check(not audio._venue_ambience.playing,"Drag start has no repeating crowd")
+	race.player.contact=[1.0,1.0]
+	race.player.kap_f=.8
+	race.player.kap_r=0
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(audio.beds[0].tyre_slide[0]>.8 and audio.beds[0].tyre_slide[2]<.1,"Front lockup enables sliding texture on the affected wheels")
 	audio.contact_event(.6,race.player.pos+Vector3(1.2,0.35,0.0))
 	check(audio.last_event=="contact" and audio._impact_player.stream==audio.event_cache["impact-panel"],"Panel impact uses the vehicle source position and material recording")
 	audio._impact_cooldown=0.0

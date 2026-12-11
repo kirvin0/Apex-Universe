@@ -13,6 +13,8 @@ import numpy as np
 from scipy import signal
 from scipy.io import wavfile
 
+from engine_orders import render
+
 OUTPUT = Path(__file__).resolve().parents[2] / "games/apex-grand-prix-godot/assets/audio/recorded"
 RATE = 22050
 # Car: (bundle and microphone recording, reference harmonic per crank revolution).
@@ -56,15 +58,20 @@ TAKES = {
     "apex-gt": {"power": [(460.3,60,8),(463,98,19),(465,141,23),(466.8,183,24),(469,234,25)],
                 "coast": [(486,51,-11),(483,91,-12),(481,122,-11),(478,150,-15),(475,199,-19),(472.7,240,-14)]},
     "volt": {"steady": [(107,459,0),(124,558,0),(146,740,0),(167.5,900,2),(189.5,1014,4),(218,1594,0)],
-             "coast": [(414.5,575,-5),(379.7,687,-45),(263.2,1085,-20),(260,1408,-118)]},
+             "coast": [(410.25,365,-43),(379.7,687,-45),(263.2,1085,-20),(260,1408,-118)]},
 }
 
-# Retain a measured idle, original steady-speed recordings or labelled neutral
-# reference where these add a distinct part of the range.
-RETAIN = {
-    "aurora": {"coast": ["aurora-coast-1000"]},
-    "nord": {"coast": ["nord-coast-800", "nord-coast-1628", "nord-coast-2900"]},
+# Three old idle beds are replaced by measured periods from the same
+# microphone used on that car's main drive takes.
+IDLE_REPLACEMENTS = {
+    "aurora-coast-1000": (1.65, 35.1),
+    "stratos-steady-850": (133.7, 42.21),
+    "cinder-steady-1028": (517.7, 85.0),
 }
+# These secondary microphones measure the full firing line, while some
+# single-bank exhaust guides in SOURCES follow a subharmonic instead.
+LEGACY_ORDERS = {"aurora": 2, "nord": 3, "tempest": 4, "kerbside": 2,
+                 "cinder": 4, "stratos": 3, "apex-gt": 4}
 DURATIONS = {"veloce": 1.55, "nord": 1.45, "apex-gt": 1.4, "volt": 3.2}
 REFERENCE = {"power": "driving take", "steady": "driving or stationary reference; pedal position unavailable", "coast": "descending or reduced-load passage"}
 
@@ -80,11 +87,14 @@ def source_audio(path):
     return signal.resample_poly(mono, RATE // factor, rate // factor).astype(np.float32)
 
 
-def follow_order(audio, center, frequency, slope, duration):
+def follow_order(audio, center, frequency, slope, duration, electric=False):
     offsets = np.linspace(-duration / 2, duration / 2, 33)
     candidates = np.linspace(.90, 1.10, 161)
     harmonics = np.array([.5, 1, 1.5, 2, 3, 4])
     weights = np.array([.4, 1, .4, .85, .55, .4])
+    if electric:
+        harmonics = np.array([1, 2, 3])
+        weights = np.array([1, .85, .4])
     bins = np.fft.rfftfreq(16384, 1 / RATE)
     frequencies = []
     for offset in offsets:
@@ -102,68 +112,81 @@ def follow_order(audio, center, frequency, slope, duration):
     return offsets, tracked
 
 
-def quiet_boundary(pcm):
-    # The waveform is already circular. Put the file edge on a low-slope
-    # crossing so even a player starting at sample zero avoids a steep attack.
-    step = abs(int(pcm[0]) - int(pcm[-1]))
-    if step <= 2000:
-        return pcm
-    head = pcm[:2048].astype(np.int32)
-    cut = 1 + np.argmin(np.abs(np.diff(head)) + .2 * np.abs(head[1:]))
-    return np.roll(pcm, -cut)
-
-
-def make_loop(audio, center, frequency, slope, duration, car, mode):
-    offsets, tracked = follow_order(audio, center, frequency, slope, duration)
+def build_take(audio, center, frequency, slope, duration, car, mode, stem, order):
+    offsets, tracked = follow_order(audio, center, frequency, slope, duration, car == "volt")
     anchor = float(np.median(tracked))
     start = round((center-duration/2) * RATE)
     source = audio[start:start+round(duration*RATE)].astype(np.float64)
-    t = np.arange(len(source)) / RATE
-    # Integrate the measured order over time. Inverting it straightens the
-    # local RPM ramp while retaining the actual induction/exhaust spectrum.
-    relative = np.interp(t-duration/2, offsets, tracked) / anchor
-    fixed = np.cumsum(relative)
-    clip = np.interp(np.arange(1, fixed[-1]), fixed, source)
-    low = 210 if car == "volt" else 36
-    high = 6400 if mode == "coast" else 9000
-    clip = signal.sosfiltfilt(signal.butter(3, [low, high], fs=RATE, btype="bandpass", output="sos"), clip)
-    overlap = round(RATE * .11)
-    tail_start = len(clip) - overlap
-    earliest = tail_start - round(RATE * .16)
-    head = clip[:overlap]
-    search = clip[earliest:]
-    similarity = signal.correlate(search, head, mode="valid", method="fft")
-    power = signal.fftconvolve(search**2, np.ones(overlap), mode="valid")
-    join = earliest + int(np.argmax(similarity / np.sqrt(np.maximum(power, 1e-16))))
-    fade = np.sin(np.linspace(0, np.pi/2, overlap))**2
-    loop = np.r_[clip[join:join+overlap] * (1-fade) + head * fade, clip[overlap:join]]
-    loop -= loop.mean()
-    level = {"power": .18, "steady": .145, "coast": .115}[mode]
-    gain = min(level / np.sqrt(np.mean(loop**2)), .88 / np.max(np.abs(loop)))
-    return quiet_boundary(np.round(loop * gain * 32767).astype("<i2")), anchor
+    time = np.arange(len(source)) / RATE - duration/2
+    rates = np.interp(time, offsets, tracked)
+    # A combustion cycle is two crank turns. For the electric motor,
+    # project only multiples of the measured winding tone.
+    order_per_cycle = 1 if car == "volt" else 2 * order
+    loop = render(source, rates, anchor, order_per_cycle, mode, stem, car == "volt")
+    return loop, anchor
 
 
 def prepare(car, source_path, output, manifest):
     collection, name, order = SOURCES[car]
     if source_path.name != name:
         raise ValueError(f"{car} requires {name}")
-    audio = source_audio(source_path)
+    main_audio = source_audio(source_path)
+    primary_source = f"Sonniss {collection} / Pole Position / {name}"
     entry = manifest["cars"][car]
-    for mode, takes in TAKES[car].items():
-        keep = RETAIN.get(car, {}).get(mode, [])
-        clips = [clip for clip in entry.get(mode, []) if clip["file"] in keep]
-        for center, frequency, slope in takes:
+    previous_name, secondary_audio = "", None
+
+    for mode in ("steady", "power", "coast"):
+        clips = []
+        for existing in entry.get(mode, []):
+            stem = existing["file"]
+            if "-take-" in stem:
+                continue
+            original = existing["source"]
+            center = existing["seconds"]
+            guide_order = LEGACY_ORDERS[car]
+            guide_hz = existing.get("analysisGuideHz", existing["rpm"] * guide_order / 60)
+            if stem in IDLE_REPLACEMENTS:
+                original = primary_source
+                center, guide_hz = IDLE_REPLACEMENTS[stem]
+                guide_order = order
+            filename = original.rsplit(" / ", 1)[-1]
+            if filename == name:
+                audio = main_audio
+            else:
+                if filename != previous_name:
+                    secondary_audio = source_audio(source_path.parent / filename)
+                    previous_name = filename
+                audio = secondary_audio
+            # A local slope estimate also handles a short original track with
+            # a fast drive-by or gear pull surrounding its steady anchor.
+            duration = .68 if car == "nord" and stem == "nord-steady-6452" else 1.65
+            offsets, frequencies = follow_order(audio, center, guide_hz, 0, duration)
+            slope = float(np.polyfit(offsets, frequencies, 1)[0])
+            pcm, anchor = build_take(audio, center, guide_hz, slope, duration, car, mode, stem, guide_order)
+            wavfile.write(output / (stem + ".wav"), RATE, pcm)
+            clips.append(dict(file=stem, rpm=round(anchor*60/guide_order), source=original, seconds=center,
+                              excerptSeconds=duration, analysisGuideHz=guide_hz, sourceOrderHz=round(anchor, 2),
+                              reference="estimated from motor orders", passage=REFERENCE[mode]))
+
+        for center, frequency, slope in TAKES[car].get(mode, []):
             length = DURATIONS.get(car, 2.0)
             if car == "nord" and center in (55.1, 57.08):
                 length = .68
-            loop, anchor = make_loop(audio, center, frequency, slope, length, car, mode)
-            rpm = round(anchor * 60 / order)
+            elif car == "stratos" and center == 154.8:
+                # The driver lifts at 155.3 s. End this last loaded take before it.
+                length = .70
+            elif car == "volt" and center == 410.25:
+                # First part of the falling 380 Hz winding line and its octave.
+                length = .95
             stem = f"{car}-{mode}-take-{str(center).replace('.', 'p')}"
+            loop, anchor = build_take(main_audio, center, frequency, slope, length, car, mode, stem, order)
+            rpm = round(anchor * 60 / order)
             wavfile.write(output / (stem + ".wav"), RATE, loop)
-            reference = "relative playback speed inferred from electric harmonic" if car == "volt" else "estimated from crank orders; locally RPM-stabilized"
-            clips.append(dict(file=stem, rpm=rpm, source=f"Sonniss {collection} / Pole Position / {name}", seconds=center,
+            reference = "relative playback speed inferred from electric harmonic" if car == "volt" else "estimated from crank orders"
+            clips.append(dict(file=stem, rpm=rpm, source=primary_source, seconds=center,
                               excerptSeconds=length, sourceOrderHz=round(anchor, 2), reference=reference, passage=REFERENCE[mode]))
-        entry[mode] = sorted(clips, key=lambda clip: clip["rpm"])
+        if clips:
+            entry[mode] = sorted(clips, key=lambda clip: clip["rpm"])
 
 
 def main():
@@ -174,10 +197,15 @@ def main():
     args = parser.parse_args()
     manifest_path = args.output / "bank.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    for car in [args.car] if args.car else SOURCES:
+    selected = [args.car] if args.car else list(SOURCES)
+    for car in selected:
         path = args.originals if args.originals.is_file() else args.originals / SOURCES[car][1]
         prepare(car, path, args.output, manifest)
-    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # Only update the cars rebuilt by this invocation.
+    newest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for car in selected:
+        newest["cars"][car] = manifest["cars"][car]
+    manifest_path.write_text(json.dumps(newest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -4,33 +4,49 @@
       "steady": [
         {
           "file": "aurora-steady-1004",
-          "rpm": 1004,
-          "reference": "estimated from recording",
+          "rpm": 1003,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav",
           "seconds": 14.49,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 33.46666666666667,
+          "sourceOrderHz": 33.42,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "aurora-steady-2852",
-          "rpm": 2852,
-          "reference": "estimated from recording",
+          "rpm": 2867,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav",
           "seconds": 72.57,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 95.06666666666666,
+          "sourceOrderHz": 95.57,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "aurora-steady-4244",
-          "rpm": 4244,
-          "reference": "estimated from recording",
+          "rpm": 4248,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav",
           "seconds": 75.33,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_E30_t6_Onbrd_Start_Drive_Steady_RPMs_Stop_Off_Interior_ORTF_MKH8040.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 141.46666666666667,
+          "sourceOrderHz": 141.61,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "coast": [
         {
           "file": "aurora-coast-1000",
-          "rpm": 1000,
-          "reference": "recordist label",
-          "seconds": 1.5,
-          "source": "Nox Sound Essentials CC0 / Vehicle_Car_Engine_1000_RPM_Rear_Exterior_Loop_Mono.wav"
+          "rpm": 1051,
+          "source": "Sonniss 2020, part 7 / Pole Position / Lancia_Delta_Integrale_t6_Onbrd_Drive_Steady_RPMs_Interior_DPA4021.wav",
+          "seconds": 1.65,
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 35.1,
+          "sourceOrderHz": 35.05,
+          "reference": "estimated from motor orders",
+          "passage": "descending or reduced-load passage"
         },
         {
           "file": "aurora-coast-take-106",
@@ -39,7 +55,7 @@
           "seconds": 106,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 133.38,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -49,7 +65,7 @@
           "seconds": 96,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 184.94,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ],
@@ -62,7 +78,7 @@
           "seconds": 18,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 74.03,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -72,7 +88,7 @@
           "seconds": 29,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 99.47,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -82,7 +98,7 @@
           "seconds": 39,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 129.19,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -92,7 +108,7 @@
           "seconds": 48,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 169.38,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -102,7 +118,7 @@
           "seconds": 91,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 209.01,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ]
@@ -116,7 +132,7 @@
           "seconds": 2.5,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 50.58,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -126,7 +142,7 @@
           "seconds": 259.9,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 108.62,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -136,7 +152,7 @@
           "seconds": 262.4,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 136.55,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -146,7 +162,7 @@
           "seconds": 93,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 172.4,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -156,7 +172,7 @@
           "seconds": 97,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 226.04,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
@@ -168,7 +184,7 @@
           "seconds": 294,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 91.16,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -178,7 +194,7 @@
           "seconds": 291,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 133.98,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -188,7 +204,7 @@
           "seconds": 288,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 174.84,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -198,7 +214,7 @@
           "seconds": 285,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 218.6,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -208,7 +224,7 @@
           "seconds": 282.2,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 263.04,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ],
@@ -220,7 +236,7 @@
           "seconds": 266.3,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 100.06,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -230,7 +246,7 @@
           "seconds": 269,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 131.25,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -240,7 +256,7 @@
           "seconds": 272,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 178.58,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -250,7 +266,7 @@
           "seconds": 275,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 223.42,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -260,7 +276,7 @@
           "seconds": 278.7,
           "excerptSeconds": 1.55,
           "sourceOrderHz": 284.8,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ]
@@ -269,47 +285,71 @@
       "steady": [
         {
           "file": "nord-steady-2012",
-          "rpm": 2012,
-          "reference": "estimated from recording",
+          "rpm": 2017,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
           "seconds": 90.0,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 100.6,
+          "sourceOrderHz": 100.87,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "nord-steady-4436",
-          "rpm": 4436,
-          "reference": "estimated from recording",
+          "rpm": 4441,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
           "seconds": 62.85,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 221.8,
+          "sourceOrderHz": 222.05,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "nord-steady-6452",
-          "rpm": 6452,
-          "reference": "estimated from recording",
+          "rpm": 6578,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav",
           "seconds": 57.09,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t4_Onbrd_Drive_Gearshifts_Engine_Center_DPA4061.wav"
+          "excerptSeconds": 0.68,
+          "analysisGuideHz": 322.6,
+          "sourceOrderHz": 328.89,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "coast": [
         {
           "file": "nord-coast-800",
-          "rpm": 800,
-          "reference": "estimated from recording",
+          "rpm": 727,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav",
           "seconds": 20.85,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 40.0,
+          "sourceOrderHz": 36.34,
+          "reference": "estimated from motor orders",
+          "passage": "descending or reduced-load passage"
         },
         {
           "file": "nord-coast-1628",
-          "rpm": 1628,
-          "reference": "estimated from recording",
+          "rpm": 1631,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav",
           "seconds": 74.37,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 81.4,
+          "sourceOrderHz": 81.55,
+          "reference": "estimated from motor orders",
+          "passage": "descending or reduced-load passage"
         },
         {
           "file": "nord-coast-2900",
-          "rpm": 2900,
-          "reference": "estimated from recording",
+          "rpm": 2949,
+          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav",
           "seconds": 117.81,
-          "source": "Sonniss 2020, part 6 / Pole Position / BMW_M4_t7_Ext_Start_Idle_Blips_Steady_in_Netural_Off_XY_RSM191.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 145.0,
+          "sourceOrderHz": 147.43,
+          "reference": "estimated from motor orders",
+          "passage": "descending or reduced-load passage"
         },
         {
           "file": "nord-coast-take-65",
@@ -318,7 +358,7 @@
           "seconds": 65,
           "excerptSeconds": 1.45,
           "sourceOrderHz": 175.72,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -328,7 +368,7 @@
           "seconds": 63,
           "excerptSeconds": 1.45,
           "sourceOrderHz": 217.53,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -338,7 +378,7 @@
           "seconds": 26,
           "excerptSeconds": 1.45,
           "sourceOrderHz": 237.1,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ],
@@ -350,7 +390,7 @@
           "seconds": 9,
           "excerptSeconds": 1.45,
           "sourceOrderHz": 141.4,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -360,7 +400,7 @@
           "seconds": 13,
           "excerptSeconds": 1.45,
           "sourceOrderHz": 174.61,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -370,7 +410,7 @@
           "seconds": 55.1,
           "excerptSeconds": 0.68,
           "sourceOrderHz": 268.63,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -380,7 +420,7 @@
           "seconds": 57.08,
           "excerptSeconds": 0.68,
           "sourceOrderHz": 328.45,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ]
@@ -389,17 +429,25 @@
       "steady": [
         {
           "file": "tempest-steady-2000",
-          "rpm": 2000,
-          "reference": "recordist label",
+          "rpm": 1997,
+          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Cayenne I 4.8 V8 engine 2k rpm loop mono.wav",
           "seconds": 1.5,
-          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Cayenne I 4.8 V8 engine 2k rpm loop mono.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 133.33333333333334,
+          "sourceOrderHz": 133.11,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "tempest-steady-5000",
-          "rpm": 5000,
-          "reference": "recordist label",
+          "rpm": 4842,
+          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Cayenne I 4.8 V8 engine 5k rpm loop mono.wav",
           "seconds": 1.5,
-          "source": "Sonniss 2020, part 12 / Soundholder / Porsche Cayenne I 4.8 V8 engine 5k rpm loop mono.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 333.3333333333333,
+          "sourceOrderHz": 322.8,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "power": [
@@ -410,7 +458,7 @@
           "seconds": 150.3,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 63.09,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -420,7 +468,7 @@
           "seconds": 152.5,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 99.32,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -430,7 +478,7 @@
           "seconds": 154.8,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 141.2,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -440,7 +488,7 @@
           "seconds": 157.3,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 190.02,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -450,7 +498,7 @@
           "seconds": 160,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 246.56,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -460,7 +508,7 @@
           "seconds": 162.4,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 294.81,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ],
@@ -472,7 +520,7 @@
           "seconds": 180,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 82.98,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -482,7 +530,7 @@
           "seconds": 177,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 110.39,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -492,7 +540,7 @@
           "seconds": 174,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 139.76,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -502,7 +550,7 @@
           "seconds": 171,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 174.6,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -512,7 +560,7 @@
           "seconds": 168,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 215.31,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -522,7 +570,7 @@
           "seconds": 165,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 264.42,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ]
@@ -536,7 +584,7 @@
           "seconds": 505,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 25.09,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -546,7 +594,7 @@
           "seconds": 200.9,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 35.29,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -556,7 +604,7 @@
           "seconds": 105,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 79.97,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -566,7 +614,7 @@
           "seconds": 108,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 96.29,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
@@ -576,7 +624,7 @@
           "seconds": 115,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 142.29,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
@@ -588,7 +636,7 @@
           "seconds": 240,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 69.0,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -598,7 +646,7 @@
           "seconds": 237,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 95.72,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -608,7 +656,7 @@
           "seconds": 234,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 116.65,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -618,7 +666,7 @@
           "seconds": 231,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 140.31,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -628,7 +676,7 @@
           "seconds": 228,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 166.96,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ],
@@ -640,7 +688,7 @@
           "seconds": 206.1,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 33.73,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -650,7 +698,7 @@
           "seconds": 210,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 56.5,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -660,7 +708,7 @@
           "seconds": 214,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 85.74,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -670,7 +718,7 @@
           "seconds": 218,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 116.52,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -680,7 +728,7 @@
           "seconds": 222,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 149.56,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -690,7 +738,7 @@
           "seconds": 225,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 182.87,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ]
@@ -699,38 +747,58 @@
       "steady": [
         {
           "file": "kerbside-steady-932",
-          "rpm": 932,
-          "reference": "estimated from recording",
+          "rpm": 962,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav",
           "seconds": 184.53,
-          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 31.066666666666666,
+          "sourceOrderHz": 32.05,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "kerbside-steady-2012",
-          "rpm": 2012,
-          "reference": "estimated from recording",
+          "rpm": 2026,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav",
           "seconds": 104.73,
-          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 67.06666666666666,
+          "sourceOrderHz": 67.54,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "kerbside-steady-2948",
-          "rpm": 2948,
-          "reference": "estimated from recording",
+          "rpm": 2951,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav",
           "seconds": 30.45,
-          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 98.26666666666667,
+          "sourceOrderHz": 98.36,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "kerbside-steady-4364",
-          "rpm": 4364,
-          "reference": "estimated from recording",
+          "rpm": 4354,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav",
           "seconds": 20.13,
-          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 145.46666666666667,
+          "sourceOrderHz": 145.15,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "kerbside-steady-6668",
-          "rpm": 6668,
-          "reference": "estimated from recording",
+          "rpm": 6669,
+          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav",
           "seconds": 82.05,
-          "source": "Sonniss 2020, part 7 / Pole Position / Ford_Focus_RS_t5_Onbrd_Drive_Ramps_Stop_Off_Engine_MKH8020.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 222.26666666666668,
+          "sourceOrderHz": 222.31,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "power": [
@@ -741,7 +809,7 @@
           "seconds": 230.3,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 59.83,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -751,7 +819,7 @@
           "seconds": 234,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 93.1,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -761,7 +829,7 @@
           "seconds": 239,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 133.77,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -771,7 +839,7 @@
           "seconds": 244,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 167.49,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -781,7 +849,7 @@
           "seconds": 249,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 199.97,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -791,7 +859,7 @@
           "seconds": 253.7,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 230.0,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ],
@@ -803,7 +871,7 @@
           "seconds": 274,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 65.19,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -813,7 +881,7 @@
           "seconds": 268,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 101.09,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -823,7 +891,7 @@
           "seconds": 264,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 138.92,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -833,7 +901,7 @@
           "seconds": 260,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 182.85,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -843,7 +911,7 @@
           "seconds": 257.5,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 213.36,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ]
@@ -852,24 +920,36 @@
       "steady": [
         {
           "file": "cinder-steady-1028",
-          "rpm": 1028,
-          "reference": "estimated from recording",
-          "seconds": 81.69,
-          "source": "Sonniss 2016, part 3 / Pole Position / Dodge_Challenger_Hemi_-70_t3_onboard_driving_steady_rpms_shutdown_Interior_L.wav"
+          "rpm": 1277,
+          "source": "Sonniss 2020, part 6 / Pole Position / Dodge_Challenger_Shaker_SRT8_t5_Onbrd_Drive_Ramps_Stop_Off_Exhaust_Left_DPA4062.wav",
+          "seconds": 517.7,
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 85.0,
+          "sourceOrderHz": 85.15,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "cinder-steady-1772",
-          "rpm": 1772,
-          "reference": "estimated from recording",
+          "rpm": 1767,
+          "source": "Sonniss 2020, part 2 / aXLsound / Mustang_Mach1 - 010 ONBOARD drive fast - engine B.wav",
           "seconds": 68.01,
-          "source": "Sonniss 2020, part 2 / aXLsound / Mustang_Mach1 - 010 ONBOARD drive fast - engine B.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 118.13333333333334,
+          "sourceOrderHz": 117.82,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "cinder-steady-2996",
-          "rpm": 2996,
-          "reference": "estimated from recording",
+          "rpm": 2997,
+          "source": "Sonniss 2020, part 2 / aXLsound / Mustang_Mach1 - 010 ONBOARD drive fast - engine B.wav",
           "seconds": 46.53,
-          "source": "Sonniss 2020, part 2 / aXLsound / Mustang_Mach1 - 010 ONBOARD drive fast - engine B.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 199.73333333333332,
+          "sourceOrderHz": 199.77,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "power": [
@@ -880,7 +960,7 @@
           "seconds": 225.6,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 96.34,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -890,7 +970,7 @@
           "seconds": 229,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 159.97,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -900,7 +980,7 @@
           "seconds": 232,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 214.79,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -910,7 +990,7 @@
           "seconds": 235,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 268.58,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -920,7 +1000,7 @@
           "seconds": 238,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 322.97,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -930,7 +1010,7 @@
           "seconds": 242.4,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 411.38,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ],
@@ -942,7 +1022,7 @@
           "seconds": 267,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 111.23,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -952,7 +1032,7 @@
           "seconds": 264,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 142.65,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -962,7 +1042,7 @@
           "seconds": 260,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 183.79,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -972,7 +1052,7 @@
           "seconds": 257,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 217.35,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -982,7 +1062,7 @@
           "seconds": 253,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 268.61,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -992,7 +1072,7 @@
           "seconds": 250,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 312.02,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1002,7 +1082,7 @@
           "seconds": 246,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 380.35,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ]
@@ -1011,24 +1091,36 @@
       "steady": [
         {
           "file": "stratos-steady-850",
-          "rpm": 850,
-          "reference": "estimated from recording",
-          "seconds": 1.0,
-          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Idle, Loop 07 (NTG4) Exhaust.wav"
+          "rpm": 843,
+          "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
+          "seconds": 133.7,
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 42.21,
+          "sourceOrderHz": 42.16,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "stratos-steady-2156",
-          "rpm": 2156,
-          "reference": "estimated from recording",
+          "rpm": 2195,
+          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Acceleration Medium, Driving At Constant Speed 06 (3ch Mix).wav",
           "seconds": 14.13,
-          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Acceleration Medium, Driving At Constant Speed 06 (3ch Mix).wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 107.8,
+          "sourceOrderHz": 109.75,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "stratos-steady-2924",
-          "rpm": 2924,
-          "reference": "estimated from recording",
+          "rpm": 2839,
+          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Acceleration Medium, Driving At Constant Speed 06 (3ch Mix).wav",
           "seconds": 12.0,
-          "source": "Sonniss 2019, part 1 / Andrew Vailcross / BMW E46, Cars, Vehicles, Engine, Acceleration Medium, Driving At Constant Speed 06 (3ch Mix).wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 146.2,
+          "sourceOrderHz": 141.93,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "power": [
@@ -1039,7 +1131,7 @@
           "seconds": 140.5,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 70.25,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1049,7 +1141,7 @@
           "seconds": 143,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 101.96,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1059,7 +1151,7 @@
           "seconds": 146,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 146.32,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1069,7 +1161,7 @@
           "seconds": 149,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 211.59,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1079,17 +1171,17 @@
           "seconds": 151.5,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 291.59,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
           "file": "stratos-power-take-154p8",
-          "rpm": 7626,
+          "rpm": 7644,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Nissan R33 Skyline - t5 - ONBRD - RAMPS - Drive - EXHAUST - Left - RE50.wav",
           "seconds": 154.8,
-          "excerptSeconds": 2.0,
-          "sourceOrderHz": 381.32,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "excerptSeconds": 0.7,
+          "sourceOrderHz": 382.21,
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ],
@@ -1101,7 +1193,7 @@
           "seconds": 171,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 138.73,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1111,7 +1203,7 @@
           "seconds": 168,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 196.55,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1121,7 +1213,7 @@
           "seconds": 165,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 256.82,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1131,7 +1223,7 @@
           "seconds": 162,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 305.73,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1141,7 +1233,7 @@
           "seconds": 158,
           "excerptSeconds": 2.0,
           "sourceOrderHz": 356.15,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ]
@@ -1154,47 +1246,47 @@
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 107,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 467.21,
+          "sourceOrderHz": 467.16,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "volt-steady-take-124",
-          "rpm": 3369,
+          "rpm": 3390,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 124,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 561.58,
+          "sourceOrderHz": 564.99,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "volt-steady-take-146",
-          "rpm": 4585,
+          "rpm": 4586,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 146,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 764.18,
+          "sourceOrderHz": 764.25,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "volt-steady-take-167p5",
-          "rpm": 5483,
+          "rpm": 5480,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 167.5,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 913.88,
+          "sourceOrderHz": 913.37,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "volt-steady-take-189p5",
-          "rpm": 6133,
+          "rpm": 6134,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 189.5,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 1022.24,
+          "sourceOrderHz": 1022.26,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "driving or stationary reference; pedal position unavailable"
         },
@@ -1204,49 +1296,49 @@
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 218,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 1589.53,
+          "sourceOrderHz": 1589.44,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "coast": [
         {
-          "file": "volt-coast-take-414p5",
-          "rpm": 3368,
+          "file": "volt-coast-take-410p25",
+          "rpm": 2221,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
-          "seconds": 414.5,
-          "excerptSeconds": 3.2,
-          "sourceOrderHz": 561.38,
+          "seconds": 410.25,
+          "excerptSeconds": 0.95,
+          "sourceOrderHz": 370.15,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "descending or reduced-load passage"
         },
         {
           "file": "volt-coast-take-379p7",
-          "rpm": 4156,
+          "rpm": 4171,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 379.7,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 692.7,
+          "sourceOrderHz": 695.15,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "descending or reduced-load passage"
         },
         {
           "file": "volt-coast-take-263p2",
-          "rpm": 6590,
+          "rpm": 6609,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 263.2,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 1098.34,
+          "sourceOrderHz": 1101.55,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "descending or reduced-load passage"
         },
         {
           "file": "volt-coast-take-260",
-          "rpm": 8442,
+          "rpm": 8449,
           "source": "Sonniss 2021–23, part 6 / Pole Position / Kia Niro Hybrid - t11 - ONBRD - STEADY RPMS - ELECTRIC - Drive Stop x2 - ENGINE - Mix.wav",
           "seconds": 260,
           "excerptSeconds": 3.2,
-          "sourceOrderHz": 1407.07,
+          "sourceOrderHz": 1408.09,
           "reference": "relative playback speed inferred from electric harmonic",
           "passage": "descending or reduced-load passage"
         }
@@ -1256,38 +1348,58 @@
       "steady": [
         {
           "file": "apex-gt-steady-1124",
-          "rpm": 1124,
-          "reference": "estimated from recording",
+          "rpm": 1123,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav",
           "seconds": 116.73,
-          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 74.93333333333334,
+          "sourceOrderHz": 74.89,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "apex-gt-steady-1820",
-          "rpm": 1820,
-          "reference": "estimated from recording",
+          "rpm": 1731,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav",
           "seconds": 135.69,
-          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 121.33333333333333,
+          "sourceOrderHz": 115.42,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "apex-gt-steady-2660",
-          "rpm": 2660,
-          "reference": "estimated from recording",
+          "rpm": 2669,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav",
           "seconds": 73.29,
-          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 177.33333333333334,
+          "sourceOrderHz": 177.91,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "apex-gt-steady-4124",
-          "rpm": 4124,
-          "reference": "estimated from recording",
+          "rpm": 4113,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav",
           "seconds": 81.0,
-          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 274.93333333333334,
+          "sourceOrderHz": 274.19,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         },
         {
           "file": "apex-gt-steady-5420",
-          "rpm": 5420,
-          "reference": "estimated from recording",
+          "rpm": 5430,
+          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav",
           "seconds": 95.73,
-          "source": "Sonniss 2017, part 6 / Pole Position / BMW_Z4_GT3_t1_onboard_startup_exit_pit_warmup_enter_pit_shutdown_engine_1.wav"
+          "excerptSeconds": 1.65,
+          "analysisGuideHz": 361.3333333333333,
+          "sourceOrderHz": 362.01,
+          "reference": "estimated from motor orders",
+          "passage": "driving or stationary reference; pedal position unavailable"
         }
       ],
       "power": [
@@ -1298,7 +1410,7 @@
           "seconds": 460.3,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 60.14,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1308,7 +1420,7 @@
           "seconds": 463,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 97.86,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1318,7 +1430,7 @@
           "seconds": 465,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 141.0,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1328,7 +1440,7 @@
           "seconds": 466.8,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 184.58,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         },
         {
@@ -1338,7 +1450,7 @@
           "seconds": 469,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 234.39,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "driving take"
         }
       ],
@@ -1350,7 +1462,7 @@
           "seconds": 486,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 50.46,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1360,7 +1472,7 @@
           "seconds": 483,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 90.41,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1370,7 +1482,7 @@
           "seconds": 481,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 121.56,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1380,7 +1492,7 @@
           "seconds": 478,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 149.98,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1390,7 +1502,7 @@
           "seconds": 475,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 199.24,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         },
         {
@@ -1400,7 +1512,7 @@
           "seconds": 472.7,
           "excerptSeconds": 1.4,
           "sourceOrderHz": 241.12,
-          "reference": "estimated from crank orders; locally RPM-stabilized",
+          "reference": "estimated from crank orders",
           "passage": "descending or reduced-load passage"
         }
       ]
@@ -1451,11 +1563,6 @@
       "file": "venue-mountain.ogg",
       "seconds": 7.0,
       "source": "Nox Sound Essentials CC0 / Ambiance_Wind_Forest_Loop_Stereo.wav"
-    },
-    "grandstand": {
-      "file": "venue-grandstand.ogg",
-      "seconds": 2.4,
-      "source": "Sonniss 2016, part 2 / Game Audio Factory / GAF SFX03 - Audience Reactions - Small Crowd Men, Cheer Applause, Long, Decrescendo, Crescendo, EN - ORTF.wav"
     }
   }
 }
