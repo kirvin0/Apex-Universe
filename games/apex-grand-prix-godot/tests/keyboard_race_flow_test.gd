@@ -66,6 +66,13 @@ func run() -> void:
 	check(await tab_to("APEX Drag Strip"),"Tab reaches the Drag Strip venue")
 	await key(KEY_ENTER)
 	check(app.track_id=="drag-strip" and focus_text()=="APEX Drag Strip","Venue selection retains visible keyboard focus after rebuilding")
+	var vehicle := app.body.get_node("FreeRaceVehicle") as Button
+	vehicle.grab_focus()
+	await key(KEY_ENTER)
+	check(app.screen == "garage" and app.body.has_node("GarageReturnToRace"),"Changing the car offers a direct route back to this race")
+	await key(KEY_ESCAPE)
+	check(app.screen == "races" and app.track_id == "drag-strip","Garage Back restores the configured race and its venue")
+	check(root.gui_get_focus_owner() == app.body.get_node_or_null("FreeRaceVehicle"),"Returning from the garage restores focus to the car selector")
 	check(app.body.get_node_or_null("RaceSummary1") != null and not app.race_options_open,"Free Race opens with a summary, not a wall of settings")
 	check(await tab_to("Настроить заезд"),"Tab reaches the settings disclosure")
 	await key(KEY_ENTER)

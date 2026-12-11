@@ -64,6 +64,7 @@ static func build(view,rows: Array) -> void:
 	_result_row(heading,["Поз.","Пилот","Время","На финише" if drag else "Лучший круг"],false,true)
 	var scroller := ScrollContainer.new()
 	scroller.name = "Classification"
+	scroller.follow_focus = true
 	scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	UI.place(scroller,view.overlay,Rect2(72,393,1052,492))
 	var table := UI.column(scroller,0)
@@ -81,7 +82,9 @@ static func build(view,rows: Array) -> void:
 	var career_result: bool = not view.event.is_empty() and not spectator
 	UI.place(panel,view.overlay,Rect2(1174,345,674,542 if career_result else 0))
 	panel.name = "FinishProgress"
-	var card := UI.box(SURFACE,UI.LINE,10)
+	var card := UI.box(Color("192a36"),ACCENT,4)
+	card.set_border_width_all(0)
+	card.border_width_top = 2
 	card.content_margin_left = 30
 	card.content_margin_right = 30
 	card.content_margin_top = 22
@@ -356,38 +359,53 @@ static func _result_row(table: VBoxContainer,values: Array,player: bool,heading 
 	table.add_child(line)
 
 static func _title(view,eyebrow: String,heading: String) -> void:
-	var badge := Control.new()
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(badge,view.overlay,Rect2(62,58,282,38))
-	RaceInstruments.glass(badge,Color("202b37ef"),15,0.50,false,7.0)
-	var status := UI.label(eyebrow,16,ACCENT)
-	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	UI.place(status,badge,Rect2(18,0,246,38))
-	var title := UI.label(heading,61)
-	title.add_theme_font_override("font",RaceInstruments.italic(710))
-	UI.place(title,view.overlay,Rect2(69,107,800,75))
-	UI.place(UI.label(view.source_track.name+" · "+view.source_car.name,22,UI.MUTED),view.overlay,Rect2(72,189,790,34))
-	UI.rule(view.overlay,Rect2(72,256,1776,1))
+	# The photograph belongs to the circuit just driven, including the drag strip.
+	var venue_path := "res://assets/venues/%s.webp" % view.source_track.id
+	if ResourceLoader.exists(venue_path):
+		var photo := TextureRect.new()
+		photo.texture = load(venue_path)
+		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.place(photo,view.overlay,Rect2(0,0,1920,256))
+		var fade := GradientTexture2D.new()
+		fade.fill_from = Vector2(0,0.2)
+		fade.fill_to = Vector2(1,0.8)
+		fade.gradient = Gradient.new()
+		fade.gradient.offsets = PackedFloat32Array([0.0,0.48,1.0])
+		fade.gradient.colors = PackedColorArray([Color("08131bf5"),Color("08131ba9"),Color("08131bf5")])
+		var overlay := TextureRect.new()
+		overlay.texture = fade
+		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.place(overlay,view.overlay,Rect2(0,0,1920,256))
+	UI.rule(view.overlay,Rect2(72,69,32,3),ACCENT)
+	UI.place(UI.label(eyebrow,17,ACCENT),view.overlay,Rect2(120,51,718,36))
+	var title := UI.label(heading,62)
+	UI.place(title,view.overlay,Rect2(68,88,803,86))
+	UI.place(UI.label(view.source_track.name+"   /   "+view.source_car.name,23),view.overlay,Rect2(72,184,788,40))
+	UI.rule(view.overlay,Rect2(0,255,1920,1))
 
 static func _metrics(parent: Control,values: Array) -> void:
-	var surface := Control.new()
-	UI.place(surface,parent,Rect2(1160,57,688,168))
-	RaceInstruments.glass(surface,SURFACE,30,0.41)
-	var width := (surface.size.x-54)/values.size()
+	var surface := Panel.new()
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := UI.box(Color("0b1821d9"),UI.LINE,4)
+	surface.add_theme_stylebox_override("panel",style)
+	UI.place(surface,parent,Rect2(1148,66,700,140))
+	var width := surface.size.x/values.size()
 	for index in values.size():
-		var left := index*width+35
+		var left := index*width
 		if index > 0:
-			UI.rule(surface,Rect2(left-18,25,1,118))
-		UI.place(UI.label(values[index][0],14,UI.MUTED),surface,Rect2(left,42,width-36,28))
+			UI.rule(surface,Rect2(left,32,1,76))
+		UI.place(UI.label(values[index][0],14,UI.MUTED),surface,Rect2(left+18,24,width-30,24))
 		var reading := UI.label(values[index][1],32,ACCENT if index==0 else UI.WHITE)
 		reading.add_theme_font_override("font",RaceInstruments.italic(620))
-		UI.place(reading,surface,Rect2(left,81,width-31,48))
+		UI.place(reading,surface,Rect2(left+18,62,width-24,48))
 
 static func _actions(view, qualified_for_race := false, new_league: String = "") -> void:
-	var actions := UI.row(view.overlay,20)
+	var actions := UI.row(view.overlay,16)
 	UI.rule(view.overlay,Rect2(72,905,1776,1))
 	actions.position = Vector2(72,938)
+	actions.size.x = 1776
 	var items := [["Ещё заезд","restart"],["В гараж","garage"],["Главная","home"]]
 	var funding: Dictionary = {}
 	if view.session_kind.is_empty() and not view.network_session:
@@ -406,8 +424,15 @@ static func _actions(view, qualified_for_race := false, new_league: String = "")
 			items.push_front(["Открыть новую лигу","promotion"])
 		else:
 			items.insert(0 if funding.is_empty() else 1,["Продолжить карьеру","career"])
+	var primary_item: Array = items.pop_front()
+	items.append(primary_item)
 	for item in items:
-		var primary: bool = item == items[0]
+		var primary: bool = item == primary_item
+		if primary:
+			var spacer := Control.new()
+			spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			actions.add_child(spacer)
 		var button := UI.button(item[0],_action.bind(view,item[1],new_league),primary)
 		if item[1] == "funding-car":
 			button.name = "FinishFundingCar"
@@ -417,7 +442,7 @@ static func _actions(view, qualified_for_race := false, new_league: String = "")
 		if item[1] == "qualified-race":
 			button.name = "StartQualifiedRace"
 		UI.slanted(button,primary)
-		button.custom_minimum_size.x = 300
+		button.custom_minimum_size = Vector2(316 if primary else 216,59)
 		actions.add_child(button)
 		if primary:
 			button.grab_focus()

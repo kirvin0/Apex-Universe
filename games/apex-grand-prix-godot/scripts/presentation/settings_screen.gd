@@ -10,58 +10,45 @@ const CATEGORIES = [
 ]
 
 static func build(app,parent: Control,category: String = "controls") -> void:
-	UI.place(UI.label("Настройки",53),parent,Rect2(70,112,850,87))
-	var save_status := UI.label("Изменения сохраняются автоматически",20,UI.MUTED)
+	var heading := UI.label("Настройки",58)
+	UI.place(heading,parent,Rect2(64,112,900,80))
+	var save_status := UI.label("Изменения сохраняются автоматически",18,UI.MUTED)
 	save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(save_status,parent,Rect2(1190,133,660,52))
-	UI.rule(parent,Rect2(70,223,1780,1))
+	UI.place(save_status,parent,Rect2(1176,134,676,42))
 
-	var sidebar := VBoxContainer.new()
-	sidebar.add_theme_constant_override("separation",9)
-	UI.place(sidebar,parent,Rect2(70,258,317,560))
-	var title := ""
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",8)
+	UI.place(tabs,parent,Rect2(64,223,1792,64))
+	var summary := ""
 	for entry in CATEGORIES:
 		var active: bool = entry[1] == category
 		var choice := UI.button(entry[0],_change_category.bind(app,parent,entry[1]))
-		UI.slanted(choice,active)
 		choice.name = "SettingsTab_"+entry[1]
-		choice.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		choice.get_theme_stylebox("normal").content_margin_left = 30
-		choice.custom_minimum_size.y = 52
-		sidebar.add_child(choice)
-		var inset := MarginContainer.new()
-		inset.add_theme_constant_override("margin_left",18)
-		inset.add_theme_constant_override("margin_bottom",9)
-		sidebar.add_child(inset)
-		inset.add_child(UI.label(entry[2],16,UI.MUTED))
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice.add_theme_font_size_override("font_size",23)
+		var surface := UI.box(Color("283239") if active else Color("15212a"),Color("334049"),4,0)
+		surface.border_width_bottom = 3 if active else 1
+		surface.border_color = UI.GOLD if active else Color("43505a")
+		choice.add_theme_stylebox_override("normal",surface)
+		choice.add_theme_color_override("font_color",UI.GOLD if active else UI.MUTED)
+		tabs.add_child(choice)
 		if active:
-			title = entry[0]
-	var transfer := UI.button("Сохранение и перенос  →",app._save_transfer)
-	UI.slanted(transfer)
-	transfer.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	transfer.get_theme_stylebox("normal").content_margin_left = 30
-	transfer.custom_minimum_size.y = 52
-	sidebar.add_child(transfer)
+			summary = entry[2]
+	UI.place(UI.label(summary,28,UI.WHITE),parent,Rect2(64,312,1660,52))
 
-	UI.rule(parent,Rect2(413,258,1,744))
-	UI.place(UI.label(title,37),parent,Rect2(455,250,1100,66))
 	var scroll := ScrollContainer.new()
+	scroll.name = "SettingsFields"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	UI.place(scroll,parent,Rect2(455,330,1395,672))
-	var fields := UI.column(scroll,18)
+	UI.place(scroll,parent,Rect2(64,388,1792,558))
+	var fields := UI.row(scroll,26)
 	fields.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if category == "audio":
-		var split := UI.row(fields,20)
-		var mix := _group(split,"Микшер")
-		mix.set_meta("mixer",true)
-		_audio_levels(app,mix)
-		var output := _group(split,"Воспроизведение")
-		output.custom_minimum_size.x = 475
-		output.set_meta("stacked",true)
-		_audio_output(app,output)
-	else:
-		_category_controls(app,fields,category)
+	_category_controls(app,fields,category)
+
+	UI.rule(parent,Rect2(64,974,1792,1))
+	var transfer := UI.button("Сохранение и перенос",app._save_transfer)
+	transfer.name = "SettingsSaveTransfer"
+	UI.place(transfer,parent,Rect2(1510,992,346,48))
 
 static func _change_category(app,parent: Control,category: String) -> void:
 	for child in parent.get_children():
@@ -89,21 +76,22 @@ static func build_controls(app,parent: Node,width: float = 820) -> void:
 
 static func _group(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("1a304544"),UI.LINE,5)
+	var style := UI.box(Color("15212a"),Color("3b4a54"),6)
 	style.set_border_width_all(0)
 	style.border_width_top = 1
 	style.content_margin_left = 25
 	style.content_margin_right = 25
-	style.content_margin_top = 19
+	style.content_margin_top = 24
 	style.content_margin_bottom = 20
 	panel.add_theme_stylebox_override("panel",style)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(panel)
-	var fields := UI.column(panel,9)
-	fields.add_child(UI.label(title,27,UI.GOLD))
+	var fields := UI.column(panel,12)
+	fields.add_child(UI.label(title,28,UI.WHITE))
 	return fields
 
-static func _category_controls(app,column: VBoxContainer,category: String) -> void:
+static func _category_controls(app,column: BoxContainer,category: String) -> void:
 	match category:
 		"controls":
 			var driving := _group(column,"Вождение")
@@ -114,7 +102,7 @@ static func _category_controls(app,column: VBoxContainer,category: String) -> vo
 			_select(app,touch,"Сенсорный руль","touch_style",[["buttons","Кнопки"],["wheel","Руль"]])
 			var help := UI.button("Справочник управления  →",app._controls)
 			help.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			column.add_child(help)
+			driving.add_child(help)
 		"graphics":
 			var display := _group(column,"Экран")
 			_select(app,display,"Режим экрана (F11)","window_mode",[["window","В окне"],["fullscreen","Полный экран"]])
@@ -136,6 +124,7 @@ static func _category_controls(app,column: VBoxContainer,category: String) -> vo
 			_toggle(app,motion,"Уменьшить движение интерфейса","reduced_motion")
 
 static func _audio_levels(app,column: VBoxContainer) -> void:
+	column.add_theme_constant_override("separation",5)
 	_slider(app,column,"Общая громкость","master",0,1,0.01)
 	for bus in [["engine","Двигатель"],["rivals","Соперники"],["gearbox","Трансмиссия"],["tyres","Шины и дорога"],["impact","Удары"],["ambient","Окружение"],["ui","Интерфейс"]]:
 		_slider(app,column,bus[1],bus[0],0,1,0.01)
@@ -161,10 +150,9 @@ static func _field(parent: Node,title: String) -> BoxContainer:
 	divider.custom_minimum_size.y = 1
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(divider)
-	var stacked := parent.has_meta("stacked")
-	var row: BoxContainer = UI.column(parent,5) if stacked else UI.row(parent,16)
+	var row := UI.row(parent,16)
 	var label := UI.label(title,20,UI.WHITE)
-	label.custom_minimum_size = Vector2(176 if parent.has_meta("mixer") or stacked else 250,34)
+	label.custom_minimum_size = Vector2(200,40)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(label)

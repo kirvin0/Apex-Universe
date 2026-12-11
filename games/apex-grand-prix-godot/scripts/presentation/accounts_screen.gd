@@ -7,7 +7,7 @@ const Accounts = preload("res://scripts/domain/native_accounts.gd")
 
 static func build(app) -> void:
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(1000,568)
+	scroll.custom_minimum_size = Vector2(1000,460)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	var content := VBoxContainer.new()
@@ -15,16 +15,17 @@ static func build(app) -> void:
 	scroll.add_child(content)
 	content.add_theme_constant_override("separation",18)
 
-	var active := _section(content,true)
-	active.add_child(UI.label("АКТИВНЫЙ ПИЛОТ",16,UI.GOLD))
-	var active_name := UI.label(app.accounts.display_name(),41)
-	active_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	active.add_child(active_name)
-	active.add_child(UI.label("Карьера и настройки хранятся на этом устройстве.",19,UI.MUTED))
-
 	var options := UI.row(content,18)
-	var selection := _section(options)
-	selection.add_child(UI.label("Сменить пилота",29))
+	var selection := _section(options,true)
+	selection.add_child(UI.label("АКТИВНЫЙ ПИЛОТ",16,UI.GOLD))
+	var active_name := UI.label(app.accounts.display_name(),39)
+	active_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	selection.add_child(active_name)
+	var data: Dictionary = app.profile.data
+	var standing := UI.label("Уровень %d   ·   Побед %d из %d" % [app.career.level(data.xp),data.wins,data.races],19,UI.MUTED)
+	selection.add_child(standing)
+	selection.add_child(HSeparator.new())
+	selection.add_child(UI.label("Выбрать пилота",21))
 	var players := OptionButton.new()
 	players.custom_minimum_size.y = 50
 	players.fit_to_longest_item = false
@@ -44,6 +45,9 @@ static func build(app) -> void:
 
 	var creation := _section(options)
 	creation.add_child(UI.label("Новый пилот",29))
+	var location := UI.label("Карьера и настройки будут храниться на этом компьютере.",18,UI.MUTED)
+	location.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	creation.add_child(location)
 	var nickname := LineEdit.new()
 	nickname.name = "PilotName"
 	nickname.custom_minimum_size.y = 50
@@ -66,8 +70,10 @@ static func build(app) -> void:
 	creation.add_child(create)
 
 	var backup := _section(content)
-	backup.add_child(UI.label("Резервная копия профиля",26))
-	var actions := UI.row(backup,12)
+	var actions := UI.row(backup,14)
+	var heading := UI.label("Перенос профиля",25)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(heading)
 	if not app.accounts.state.active.is_empty():
 		actions.add_child(UI.button("Сохранить копию",func(): Transfer._choose_export(app)))
 	actions.add_child(UI.button("Восстановить профиль",func(): _restore_dialog(app)))
@@ -75,7 +81,7 @@ static func build(app) -> void:
 
 static func _section(parent: Node,emphasis: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("24425c70") if emphasis else Color("1a304544"),UI.GOLD if emphasis else UI.LINE,5)
+	var style := UI.box(Color("1c303b") if emphasis else Color("14222d"),UI.GOLD if emphasis else UI.LINE,5)
 	style.set_border_width_all(0)
 	style.border_width_top = 1
 	style.content_margin_left = 23

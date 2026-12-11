@@ -19,6 +19,9 @@ var start_button: Button
 var leave_button: Button
 var room_label: Label
 var copy_button: Button
+var invite_entry: VBoxContainer
+var browser_section: VBoxContainer
+var room_actions: HBoxContainer
 
 static func build(owner_app):
 	var controller = new()
@@ -36,7 +39,7 @@ func _field(parent: Node,title: String,control: Control) -> void:
 
 func _section(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("1a304544"),UI.LINE,5)
+	var style := UI.box(Color("14222d"),UI.LINE,5)
 	style.set_border_width_all(0)
 	style.border_width_top = 1
 	style.content_margin_left = 21
@@ -47,7 +50,8 @@ func _section(parent: Node,title: String) -> VBoxContainer:
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(panel)
 	var section := UI.column(panel,11)
-	section.add_child(UI.label(title,28))
+	if not title.is_empty():
+		section.add_child(UI.label(title,28))
 	return section
 
 func _build(owner_app) -> void:
@@ -60,13 +64,13 @@ func _build(owner_app) -> void:
 	session = app.online_session
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(1050,624)
+	scroll.custom_minimum_size = Vector2(1050,534)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	content = UI.column(scroll,16)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var details := UI.row(content,16)
-	var entry := _section(details,"Подключение")
+	var entry := _section(details,"Пилот и машина")
 	entry.custom_minimum_size.x = 460
 	name_edit = LineEdit.new()
 	name_edit.name = "OnlineName"
@@ -83,39 +87,22 @@ func _build(owner_app) -> void:
 			car_select.select(car_select.item_count-1)
 	_field(entry,"Машина",car_select)
 
-	var connection := UI.row(entry,9)
-	room_edit = LineEdit.new()
-	room_edit.name = "OnlineRoom"
-	room_edit.max_length = 8
-	room_edit.placeholder_text = "Код приглашения"
-	room_edit.text = session.room
-	room_edit.custom_minimum_size = Vector2(196,46)
-	room_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	room_edit.accessibility_name = "Код приглашения"
-	connection.add_child(room_edit)
-	join_button = UI.button("Войти по коду",_join)
-	UI.slanted(join_button)
-	join_button.name = "OnlineJoin"
-	connection.add_child(join_button)
-	room_edit.text_submitted.connect(func(_text: String):
-		if not join_button.disabled:
-			_join())
 
 	entry.add_child(HSeparator.new())
 	create_button = UI.button("Создать комнату",_create)
 	UI.slanted(create_button,true)
 	create_button.name = "OnlineCreate"
-	entry.add_child(create_button)
 	host_plays = CheckBox.new()
 	host_plays.name = "OnlineHostPlays"
-	host_plays.text = "Хост участвует в гонке"
+	host_plays.text = "Участвовать в гонке как пилот"
 	host_plays.button_pressed = bool(session.config.get("host_plays",true))
 	entry.add_child(host_plays)
+	entry.add_child(create_button)
 
-	var room := _section(details,"Комната")
+	var room := _section(details,"")
 	room.custom_minimum_size.x = 505
 	var room_header := UI.row(room,10)
-	room_label = UI.label("",25,UI.GOLD)
+	room_label = UI.label("",27)
 	room_label.name = "OnlineRoomStatus"
 	room_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	room_header.add_child(room_label)
@@ -136,19 +123,38 @@ func _build(owner_app) -> void:
 	roster_list.add_theme_font_size_override("font_size",17)
 	roster_list.select_mode = ItemList.SELECT_SINGLE
 	room.add_child(roster_list)
-	var actions := UI.row(room,10)
+	room_actions = UI.row(room,10)
 	start_button = UI.button("Начать гонку",_start)
 	UI.slanted(start_button,true)
 	start_button.name = "OnlineStart"
 	start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	actions.add_child(start_button)
+	room_actions.add_child(start_button)
 	leave_button = UI.button("Выйти",_leave)
 	UI.slanted(leave_button)
 	leave_button.name = "OnlineLeave"
-	actions.add_child(leave_button)
+	room_actions.add_child(leave_button)
 
-	var network := _section(content,"Локальная сеть")
-	var browser_row := UI.row(network,10)
+	invite_entry = UI.column(room,5)
+	var connection := UI.row(invite_entry,9)
+	room_edit = LineEdit.new()
+	room_edit.name = "OnlineRoom"
+	room_edit.max_length = 8
+	room_edit.placeholder_text = "Код приглашения"
+	room_edit.text = session.room
+	room_edit.custom_minimum_size = Vector2(196,46)
+	room_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_edit.accessibility_name = "Код приглашения"
+	connection.add_child(room_edit)
+	join_button = UI.button("Войти по коду",_join)
+	UI.slanted(join_button)
+	join_button.name = "OnlineJoin"
+	connection.add_child(join_button)
+	room_edit.text_submitted.connect(func(_text: String):
+		if not join_button.disabled:
+			_join())
+	browser_section = UI.column(room,6)
+	browser_section.add_child(UI.label("Открытые комнаты",17,UI.MUTED))
+	var browser_row := UI.row(browser_section,10)
 	rooms_select = OptionButton.new()
 	rooms_select.name = "OnlineRooms"
 	rooms_select.accessibility_name = "Найденные комнаты"
@@ -161,8 +167,8 @@ func _build(owner_app) -> void:
 
 	var server_options := CheckButton.new()
 	server_options.text = "Другой адрес сервера"
-	network.add_child(server_options)
-	var address := UI.column(network,4)
+	content.add_child(server_options)
+	var address := UI.column(content,4)
 	server_edit = LineEdit.new()
 	server_edit.name = "OnlineServer"
 	server_edit.text = str(session.config.get("server_url",Session.DEFAULT_URL))
@@ -231,9 +237,15 @@ func _render_status(value: String) -> void:
 	status_label.text=str(messages.get(value,value))
 	if value in ["refused","bad-url"] and not session.error_text.is_empty(): status_label.text=session.error_text
 	if value=="waiting" and session.role=="host": status_label.text="Комната открыта. Пригласи пилотов и начни гонку."
-	room_label.text=session.room if not session.room.is_empty() else "Нет подключения"
-	copy_button.visible = not session.room.is_empty()
-	if session.room.is_empty(): copy_button.text = "Копировать код"
+	var has_room: bool = not session.role.is_empty() and (session.connected or value in ["connecting","joining","waiting","retry","waiting-for-host","countdown","racing","paused","finished"])
+	room_label.text = "Комната "+session.room if has_room and not session.room.is_empty() else "Войти в комнату"
+	status_label.visible = value != "off"
+	invite_entry.visible = not has_room
+	browser_section.visible = not has_room
+	roster_list.visible = has_room
+	room_actions.visible = has_room
+	copy_button.visible = has_room and not session.room.is_empty()
+	if not copy_button.visible: copy_button.text = "Копировать код"
 	start_button.disabled=session.role!="host" or not session.connected or session.race==null or session.race.cars.is_empty() or session.race.state not in ["idle","finished"]
 	leave_button.disabled=session.role.is_empty()
 	var locked: bool = not session.role.is_empty() and session.connected

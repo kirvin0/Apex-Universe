@@ -19,16 +19,17 @@ static func build(app) -> void:
 	var quote: Dictionary = app.career.event_reward_preview(event,difficulty)
 	var body: Control = app.body
 	var league := str(CareerScreen.LEAGUE_NAMES.get(event.leagueId,"Лига APEX"))
-	app._menu_text(body,"КАРЬЕРА  /  "+league.to_upper(),Rect2(56,112,1300,32),19,UI.GOLD,670)
-	var title: Label = app._menu_text(body,event.title,Rect2(52,147,1807,85),58,UI.WHITE,700)
-	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-
-	var photo := Rect2(56,251,1038,394)
+	app._menu_text(body,"Карьера  /  "+league,Rect2(56,115,1430,37),22,UI.GOLD,560)
+	var photo := Rect2(56,180,1038,465)
 	app._picture(body,"res://assets/venues/%s.webp" % venue.id,photo,true)
 	app._photo_shade(body,photo)
 	var format := "Драг · 402 м" if event.mode == "drag" else ("1 круг" if int(event.laps) == 1 else "%d %s" % [event.laps,"круга" if int(event.laps) in [2,3,4] else "кругов"])
-	app._menu_text(body,venue.name,Rect2(84,528,963,65),45,UI.WHITE,680)
-	app._menu_text(body,"%s   ·   Соперники: %d (%s)" % [format,event.opponents,LEVELS.get(difficulty,"Средний")],Rect2(85,593,980,42),22,UI.WHITE,550)
+	app._menu_text(body,venue.name,Rect2(86,437,650,40),25,UI.WHITE,530)
+	var title: Label = app._menu_text(body,event.title,Rect2(82,487,969,83),56,UI.WHITE,700)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	app._menu_text(body,"%s   ·   Соперники: %d (%s)" % [format,event.opponents,LEVELS.get(difficulty,"Средний")],Rect2(86,581,970,41),22,UI.WHITE,540)
+	UI.rule(body,Rect2(906,200,163,105),Color("0c1721da"))
+	app._track_outline(body,venue,Rect2(922,217,131,72),UI.WHITE,2.4,true)
 
 	_panel(body,Rect2(56,664,1038,299))
 	app._menu_text(body,"МАШИНА",Rect2(83,688,576,31),17,UI.MUTED,660)
@@ -53,10 +54,10 @@ static func build(app) -> void:
 			button.add_theme_stylebox_override("pressed",UI.box(Color("344c59"),UI.GOLD,5))
 			UI.place(button,body,Rect2(637+i*217,840,210,60))
 
-	_panel(body,Rect2(1115,251,747,712))
-	app._menu_text(body,"Награда за заезд",Rect2(1148,273,680,59),37,UI.WHITE,680)
-	app._menu_text(body,"За финиш · без отдельных бонусов",Rect2(1149,342,675,38),22,UI.MUTED,570)
-	var base: Label = app._menu_text(body,app._finish_payout_estimate(quote),Rect2(1148,383,676,58),36,UI.GOLD,650)
+	_panel(body,Rect2(1115,180,747,783))
+	app._menu_text(body,"Награда за заезд",Rect2(1148,212,680,59),37,UI.WHITE,680)
+	app._menu_text(body,"За финиш · без отдельных бонусов",Rect2(1149,299,675,38),22,UI.MUTED,570)
+	var base: Label = app._menu_text(body,app._finish_payout_estimate(quote),Rect2(1148,347,676,58),36,UI.GOLD,650)
 	base.name = "BriefingPayout"
 	var rating_text := "Этап не влияет на рейтинг лиги"
 	if quote.championship:

@@ -3,8 +3,8 @@ extends RefCounted
 const WHITE = Color("f1f4f8")
 const MUTED = Color("a8bbcc")
 const GOLD = Color("f4d8ab")
-const PANEL = Color("112435dc")
-const LINE = Color("59758b8c")
+const PANEL = Color("1a2a35f2")
+const LINE = Color("64788580")
 const RIBBON = preload("res://scripts/presentation/ribbon.gdshader")
 static var font_cache: Dictionary = {}
 
@@ -30,8 +30,8 @@ static func theme() -> Theme:
 	result.default_font_size = 21
 	for kind in ["Label","Button","OptionButton","LineEdit","CheckBox","CheckButton","PopupMenu","ItemList"]:
 		result.set_color("font_color",kind,WHITE)
-	var surface := box(PANEL, LINE, 2)
-	var hover := box(Color("25435bd9"), Color("85a0b3ac"), 4)
+	var surface := box(PANEL, LINE, 5)
+	var hover := box(Color("293e4b"), Color("8ba1ac"), 5)
 	var focus := box(Color.TRANSPARENT,GOLD,2,2)
 	for kind in ["Button","OptionButton","LineEdit"]:
 		result.set_stylebox("normal",kind,surface)
@@ -46,6 +46,7 @@ static func theme() -> Theme:
 	for kind in ["PanelContainer","Panel","PopupPanel","PopupMenu","TabContainer","ItemList"]:
 		result.set_stylebox("panel",kind,surface)
 	var field := box(Color("0a1d2bc9"),LINE,5)
+	result.set_stylebox("panel","PopupMenu",box(Color("15232d"),Color("566b78"),6))
 	result.set_stylebox("normal","LineEdit",field)
 	result.set_stylebox("read_only","LineEdit",box(Color("212832"),LINE,3))
 	result.set_color("font_placeholder_color","LineEdit",MUTED)

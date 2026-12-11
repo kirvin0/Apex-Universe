@@ -9,16 +9,16 @@ const Geometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const Chart = preload("res://scripts/presentation/workshop_chart.gd")
 const FONT = preload("res://assets/fonts/GolosText.ttf")
 const SECTIONS = [["engine","Двигатель"],["gearing","Трансмиссия"],["suspension","Подвеска"],["chassis","Шасси"],["brakes","Тормоза"],["vehicle","Машина"]]
-const GLASS_LINE = Color("314452")
+const GLASS_LINE = Color("37464f")
 const INK = Color("0e1822")
-const PANEL = Color("101c26f4")
-const FIELD = Color("162531")
+const PANEL = Color("101b21f5")
+const FIELD = Color("1b2931")
 const BLUE = Color("83c1de")
 const SAND = Color("efd3a5")
 const GREEN = Color("a3d1bc")
 const PLOT_RECT = Rect2(554,710,410,221)
-const MODEL_CENTER = Vector2(966,462)
-const MODEL_SIZE = Vector2(774,284)
+const MODEL_CENTER = Vector2(966,483)
+const MODEL_SIZE = Vector2(802,287)
 const DEFAULT_MODE = {"engine":"pull","gearing":"gearing","suspension":"suspension","chassis":"chassis","brakes":"brakes","vehicle":"vehicle"}
 const BENCH_STATUS = {
 	"braking":"Торможение", "cooling":"Охлаждение", "accelerating":"Разгон потока",
@@ -76,6 +76,9 @@ var pose_dirty := true
 var bench
 var motion
 var charts: Array[Control] = []
+var expanded_charts: Array[Control] = []
+var expanded_play: Button
+var expanded_status: Label
 var reading_titles: Array[Label] = []
 var reading_values: Array[Label] = []
 var mode_hint: Label
@@ -173,7 +176,7 @@ func _surface(rect: Rect2, color: Color = PANEL) -> void:
 	UI.place(panel,self,rect)
 
 func _build_navigation() -> void:
-	UI.place(_label("МАСТЕРСКАЯ  /  НАСТРОЙКА МАШИНЫ",14,BLUE,550),self,Rect2(57,103,560,24))
+	UI.place(_label("ГАРАЖ   /   МАСТЕРСКАЯ",15,SAND,550),self,Rect2(57,103,560,24))
 	UI.place(_label(spec.name,48,UI.WHITE,680),self,Rect2(54,123,820,62))
 	var venue := _label(app.track().name,19,UI.MUTED,500)
 	venue.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -182,28 +185,30 @@ func _build_navigation() -> void:
 	back.name = "WorkshopBack"
 	back.tooltip_text = "Вернуться туда, откуда открыта мастерская"
 	UI.place(back,self,Rect2(1534,114,332,58))
-	_surface(Rect2(54,198,1812,59),Color("111c26eb"))
+	UI.rule(self,Rect2(54,253,1812,1),GLASS_LINE)
 	for index in SECTIONS.size():
 		var item: Array = SECTIONS[index]
 		var button := _action_button(item[1],_select_section.bind(item[0]))
 		section_buttons[item[0]] = button
-		UI.place(button,self,Rect2(62+index*300,205,296,45))
+		UI.place(button,self,Rect2(54+index*303,196,297,57))
 
 func _build_settings_panel() -> void:
 	_surface(Rect2(54,281,458,655))
 	var tabs := [["settings","Регулировки"],["parts","Детали"],["saved","Наборы"],["inspection","Допуск"],["history","История"]]
-	UI.rule(self,Rect2(76,342,413,1),GLASS_LINE)
-	UI.rule(self,Rect2(76,875,413,1),GLASS_LINE)
+	var widths := [117,73,78,73,85]
+	var x := 70
 	for index in tabs.size():
 		var item: Array = tabs[index]
 		var button := _action_button(item[1],_select_tab.bind(item[0]))
+		button.name = "WorkshopTab_"+str(item[0])
+		button.add_theme_font_size_override("font_size",16)
+		_mark_panel_tab(button,false)
 		tab_buttons[item[0]] = button
-		if index < 3:
-			UI.place(button,self,Rect2(76+index*138,297,136,45))
-		else:
-			UI.place(button,self,Rect2(76+(index-3)*124,883,119,39))
+		UI.place(button,self,Rect2(x,294,widths[index],46))
+		x += widths[index]
+	UI.rule(self,Rect2(70,344,426,1),GLASS_LINE)
 	pane = Control.new()
-	UI.place(pane,self,Rect2(76,360,414,499))
+	UI.place(pane,self,Rect2(74,362,418,551))
 
 func _build_model_controls() -> void:
 	section_title = _label("",29,UI.WHITE,620)
@@ -237,6 +242,9 @@ func _build_model_controls() -> void:
 		button.tooltip_text = tips[index]
 		display_buttons.append(button)
 		UI.place(button,self,Rect2(554+index*151,649,142,41))
+	var enlarge := _action_button("Развернуть графики",_open_chart_view)
+	enlarge.name = "ExpandBenchCharts"
+	UI.place(enlarge,self,Rect2(1157,649,224,41))
 	for index in 2:
 		var chart := Chart.new()
 		chart.follow_samples = true
@@ -257,7 +265,7 @@ func _action_button(caption: String, callback: Callable, primary: bool = false) 
 
 func _build_bench_panel() -> void:
 	_surface(Rect2(1420,281,446,655))
-	UI.place(_label("Стенд",28,UI.WHITE,620),self,Rect2(1443,296,172,41))
+	UI.place(_label("Испытания",27,UI.WHITE,620),self,Rect2(1443,296,180,41))
 	status = _label("",15,UI.MUTED,550)
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UI.place(status,self,Rect2(1603,301,241,33))
@@ -277,10 +285,11 @@ func _build_bench_panel() -> void:
 	UI.place(mode_hint,self,Rect2(1443,393,400,54))
 	play_button = _action_button("Запустить тест",_toggle_bench,true)
 	UI.place(play_button,self,Rect2(1443,459,261,47))
-	var reset := _action_button("Сбросить",func():
+	var reset := _action_button("Сброс теста",func():
 		_flush_pending()
 		_reset_bench()
 	)
+	reset.add_theme_font_size_override("font_size",16)
 	reset.tooltip_text = "Очистить графики и вернуть исходную температуру"
 	UI.place(reset,self,Rect2(1716,459,127,47))
 	progress = ProgressBar.new()
@@ -347,13 +356,26 @@ func _build_footer() -> void:
 	UI.place(done,self,Rect2(1420,975,446,64))
 
 func _mark_panel_tab(button: Button, active: bool) -> void:
-	var base := UI.box(Color.TRANSPARENT,Color.TRANSPARENT,5,0)
-	var selected := UI.box(Color("24333b"),SAND,5,0)
+	var section_switch := button in section_buttons.values()
+	var base := UI.box(Color("15212bea") if section_switch else Color.TRANSPARENT,Color.TRANSPARENT,4,0)
+	var selected := UI.box(SAND if section_switch else Color("27343c"),SAND,4,0)
 	selected.border_width_bottom = 2
+	var hovered := UI.box(SAND.lightened(0.10) if section_switch and active else Color("2c3941"),GLASS_LINE,4,0)
+	var focus := UI.box(Color.TRANSPARENT,SAND,4,2)
+	for face in [base,selected,hovered,focus]:
+		face.content_margin_left = 4
+		face.content_margin_right = 4
 	button.add_theme_stylebox_override("normal",selected if active else base)
-	button.add_theme_stylebox_override("hover",UI.box(Color("253746"),Color.TRANSPARENT,5,0))
+	button.add_theme_stylebox_override("hover",hovered)
 	button.add_theme_stylebox_override("pressed",selected)
-	button.add_theme_color_override("font_color",SAND if active else UI.MUTED)
+	button.add_theme_stylebox_override("hover_pressed",selected)
+	button.add_theme_stylebox_override("disabled",base)
+	button.add_theme_stylebox_override("focus",focus)
+	var ink := Color("1c211f") if section_switch else SAND
+	button.add_theme_color_override("font_color",ink if active else UI.WHITE)
+	button.add_theme_color_override("font_hover_color",ink if active else UI.WHITE)
+	button.add_theme_color_override("font_focus_color",ink if active else UI.WHITE)
+	button.add_theme_color_override("font_pressed_color",ink)
 
 func _select_section(id: String) -> void:
 	_flush_pending()
@@ -429,7 +451,7 @@ func _frame_model(model: Node3D) -> void:
 		return
 	var target: Vector2 = MODEL_SIZE * app.canvas.scale
 	var ratio := maxf(bounds.size.x / target.x,bounds.size.y / target.y)
-	if ratio > 1.02:
+	if absf(ratio-1.0) > 0.02:
 		app.world.zoom(app.world.distance * (ratio - 1.0))
 		bounds = _projected_model_bounds(model,camera)
 	var depth := maxf(0.1,-camera.to_local(model.global_position).z)
@@ -949,20 +971,51 @@ func _configure_charts() -> void:
 			bench_view.readings[3] = ["wheelPowerHp","На колёсах","л.с."]
 	mode_hint.text = bench_view.hint
 	for index in charts.size():
-		var definition: Array = bench_view.plots[index]
-		var series: Array = []
-		for field_index in range(2,definition.size()):
-			var field: Array = definition[field_index]
-			series.append({
-				"key":field[0], "label":field[1], "color":SAND if field_index == 2 else BLUE,
-				"scale":field[2] if field.size() > 2 else 1.0,
-				"step":field[3] if field.size() > 3 else false
-			})
-		charts[index].configure(definition[0],definition[1],series,bench.duration)
+		_set_chart_series(charts[index],index)
 	for index in reading_titles.size():
 		reading_titles[index].text = bench_view.readings[index][1]
 		reading_titles[index].tooltip_text = bench_view.readings[index][1]
 	plotted_samples = 0
+
+func _set_chart_series(chart: Control, index: int) -> void:
+	var definition: Array = bench_view.plots[index]
+	var series: Array = []
+	for field_index in range(2,definition.size()):
+		var field: Array = definition[field_index]
+		series.append({
+			"key":field[0], "label":field[1], "color":SAND if field_index == 2 else BLUE,
+			"scale":field[2] if field.size() > 2 else 1.0,
+			"step":field[3] if field.size() > 3 else false
+		})
+	chart.configure(definition[0],definition[1],series,bench.duration)
+
+func _open_chart_view() -> void:
+	var plots := VBoxContainer.new()
+	plots.add_theme_constant_override("separation",14)
+	expanded_charts.clear()
+	var actions := UI.row(plots,16)
+	expanded_status = _label(status.text,20,UI.MUTED)
+	expanded_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(expanded_status)
+	expanded_play = _action_button(play_button.text,_toggle_bench,true)
+	expanded_play.custom_minimum_size = Vector2(220,44)
+	actions.add_child(expanded_play)
+	for index in charts.size():
+		var plot := Chart.new()
+		plot.follow_samples = true
+		plot.custom_minimum_size = Vector2(1040,245)
+		plots.add_child(plot)
+		_set_chart_series(plot,index)
+		if bench.elapsed > 0:
+			plot.set_samples(bench.samples)
+		expanded_charts.append(plot)
+	plots.tree_exiting.connect(func():
+		if not expanded_charts.is_empty() and expanded_charts[0].get_parent() == plots:
+			expanded_charts.clear()
+			expanded_play = null
+			expanded_status = null
+	)
+	app.dialog(mode_selector.get_item_text(mode_selector.selected),plots)
 
 func _toggle_bench() -> void:
 	pose_dirty = true
@@ -975,6 +1028,8 @@ func _toggle_bench() -> void:
 		working_view = true
 	display_buttons[0].set_pressed_no_signal(working_view)
 	play_button.text = "Пауза" if running else "Продолжить"
+	if is_instance_valid(expanded_play):
+		expanded_play.text = play_button.text
 	_render_panel()
 
 func _toggle_explosion() -> void:
@@ -1017,6 +1072,9 @@ func _process(delta: float) -> void:
 		plotted_samples = bench.samples.size()
 		for chart in charts:
 			chart.set_samples(bench.samples if frame.elapsed > 0 else [])
+		for chart in expanded_charts:
+			if is_instance_valid(chart):
+				chart.set_samples(bench.samples if frame.elapsed > 0 else [])
 	_update_readings(frame)
 	pose_dirty = false
 
@@ -1025,6 +1083,9 @@ func _update_readings(frame: Dictionary) -> void:
 	var caption := stage if running else "Завершён" if frame.finished else "Пауза" if frame.elapsed > 0 else "Готов"
 	status.text = "%s · %.0f / %.0f с" % [caption,frame.elapsed,frame.duration]
 	status.add_theme_color_override("font_color",GREEN if frame.finished else SAND if running else UI.MUTED)
+	if is_instance_valid(expanded_status):
+		expanded_status.text = status.text
+		expanded_play.text = play_button.text
 	status.tooltip_text = "Часть настроек изменена во время проверки" if frame.liveAdjusted else ""
 	progress.value = float(frame.elapsed) / maxf(1.0,float(frame.duration))
 	var heating: Dictionary = spec.get("engineering",{}).get("thermal",{})
