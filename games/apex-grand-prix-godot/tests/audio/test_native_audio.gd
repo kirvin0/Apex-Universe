@@ -58,7 +58,21 @@ func run() -> void:
 	close_rival.refresh_frames()
 	close_rival.kap_r=.7
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
-	check(audio._rival_skid.playing and audio._rival_skid.global_position.is_equal_approx(close_rival.pos),"Nearby rival slip uses a spatial native stream")
+	check(audio._rival_tyres.size()==4 and audio._rival_tyres.all(func(layer):return layer.playing and layer.global_position.is_equal_approx(close_rival.pos)),"Nearby rival slip uses the spatial tyre bank")
+	check(audio._rival_levels.z>audio._rival_levels.y,"Nearby opponent is spinning the rear wheels")
+	audio.set_paused(true)
+	check(audio._rival_tyres.all(func(layer):return not layer.playing),"Pause cancels all rival tyre layers, including pending starts")
+	audio.set_paused(false)
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(audio._rival_tyres.all(func(layer):return layer.playing),"Audible sliding opponents resume with the race")
+	audio._set_window_focus(false)
+	check(audio._rival_tyres.all(func(layer):return not layer.playing),"Switching apps silences the spatial tyres")
+	audio._set_window_focus(true)
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	audio.apply_settings({"tyres":0.0})
+	audio.update_vehicle(race.player,race.cars,1.0/60.0)
+	check(audio._rival_tyres.all(func(layer):return not layer.playing),"Road mute also silences the rival tyre sources")
+	audio.apply_settings({"tyres":.6})
 	close_rival.kap_r=0.0
 	var wet_contact: Dictionary=Model.contact_mix({"contact":[0.0,1.0],"off_track":1.0})
 	check(wet_contact.road==0.0 and is_equal_approx(wet_contact.runoff,.5), "Missing front contact does not amplify the remaining axle")
@@ -87,7 +101,7 @@ func run() -> void:
 	check(audio.beds[1].gains[1]>0.0,"Heat requests a cooling fan layer")
 	check(audio._venue_ambience.playing and audio._ambience_id=="forest","Park ambience selects the natural trackside bed")
 	check(audio._venue_ambience.stream == forest_stream,"Race playback keeps the preloaded circuit loop")
-	check(audio.beds[0].scrub.size()==audio.beds[0].slide.size() and audio.beds[0].scrub.size()>0,"Tyre friction beds share the same circular grid")
+	check(audio.beds[0].tyre_samples.size()==9*22050 and audio.Tyres.clips.all(func(clip):return clip.loop_end==9*22050 and clip.loop_begin==0),"Tyre friction beds share the same circular grid")
 	check(not Model.field_bank().ambience.has("grandstand"),"Venue bank excludes the spoken crowd loop")
 	check(AudioServer.get_bus_send(audio.bus_indices.engineVolume)==audio._track_bus and AudioServer.get_bus_send(audio.bus_indices.uiVolume)==audio.bus_names.master,"Track reflections apply to the engine and spare the UI")
 	for frame in 60: audio._update_venue_ambience("park",1.0,15.0,1.0/60.0)
@@ -97,10 +111,10 @@ func run() -> void:
 	audio._update_venue_ambience("drag",1.0,15.0,1.0/60.0)
 	check(not audio._venue_ambience.playing,"Drag start has no repeating crowd")
 	race.player.contact=[1.0,1.0]
-	race.player.kap_f=.8
+	race.player.kap_f=-.8
 	race.player.kap_r=0
 	audio.update_vehicle(race.player,race.cars,1.0/60.0)
-	check(audio.beds[0].tyre_slide[0]>.8 and audio.beds[0].tyre_slide[2]<.1,"Front lockup enables sliding texture on the affected wheels")
+	check(audio.beds[0].tyre_slide[0]>.8 and audio.beds[0].tyre_along[0]<-.9 and audio.beds[0].tyre_slide[2]<.1,"Front lockup enables sliding texture on the affected wheels")
 	audio.contact_event(.6,race.player.pos+Vector3(1.2,0.35,0.0))
 	check(audio.last_event=="contact" and audio._impact_player.stream==audio.event_cache["impact-panel"],"Panel impact uses the vehicle source position and material recording")
 	audio._impact_cooldown=0.0
@@ -159,13 +173,106 @@ func run() -> void:
 	_check_recorded_banks(catalog.cars, audio, Model)
 	audio.update_bench({"rpm":3600.0,"throttle":0.7,"load":0.8,"speedKmh":75.0},catalog.cars[7])
 	check(audio.debug_render_finite(256),"Loaded bench can render the electric profile without race nodes")
+	_check_drift(catalog,audio)
 	audio.stop_all()
 	check(audio.active_rivals==0 and not audio.race_active,"Stop clears race and rival voices")
 	audio.queue_free()
 	await process_frame
+	_check_tyre_presets(catalog.cars)
 	await create_timer(0.5).timeout
 	print("NATIVE AUDIO CHECKS: %d, failures: %d"%[checks,failures.size()])
 	quit(0 if failures.is_empty() else 1)
+
+func _check_tyre_presets(cars: Array) -> void:
+	var bench = preload("res://scripts/audio/audio_bench.gd").new()
+	root.add_child(bench)
+	bench.open(cars,{"master":.6,"tyres":.8})
+	bench.find_child("AudioPlay",true,false).pressed.emit()
+	bench.audio._set_window_focus(true)
+	for i in cars.size():
+		var spec: Dictionary=cars[i]
+		var drive: String=spec.powertrain.drive
+		bench.car_select.select(i)
+		bench.car_select.item_selected.emit(i)
+		for preset in [1,2,3]:
+			bench.tyre_mode.select(preset)
+			bench.tyre_mode.item_selected.emit(preset)
+			bench._process(1.0/60)
+			var road=bench.audio.beds[0]
+			match preset:
+				1:
+					check(road.tyre_gains[2]>.01 and road.tyre_slide[2]>.9 and absf(road.tyre_along[2])<.1,spec.id+" drift preset isolates lateral friction")
+				2:
+					for axle in [0,2]:
+						var driven := (drive!="RWD" if axle==0 else drive!="FWD")
+						check((road.tyre_gains[axle]>.01 and road.tyre_along[axle]>.9)==driven,spec.id+" spin preset follows "+drive)
+				3:
+					check(road.tyre_along[0]<-.9 and road.tyre_along[2]<-.9,spec.id+" braking preset locks both axles")
+	bench.confirmed.emit()
+
+func _check_drift(catalog: Dictionary, audio) -> void:
+	var road = audio.beds[0]
+	var hashes := {}
+	for clip: AudioStreamWAV in audio.Tyres.clips:
+		hashes[hash(clip.data)] = true
+		check(clip.format==AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate==22050 and not clip.stereo,"Uncompressed native tyre samples")
+		var n := clip.data.size()
+		check(abs(clip.data.decode_s16(0)-clip.data.decode_s16(n-2))<4096,"Tyre loop wraps without a full-scale jump")
+	check(hashes.size()==4,"Four independent recordings for scrub, drift, spin and lock")
+	for spec in catalog.cars:
+		audio.configure(spec,{"camera":"chase","audioOutput":"speakers","master":.55,"tyres":.75})
+		var frame := {"speedKmh":99.0,"throttle":.6,"ar_rel":.42,"af_rel":.02,"kap_f":0.0,"kap_r":.03}
+		audio.update_bench(frame,spec)
+		check(road.tyre_gains[0]==0.0 and road.tyre_gains[2]>.1 and road.tyre_slide[2]>.95 and absf(road.tyre_along[2])<.01,spec.id+" lateral slide stays on the loaded axle")
+		var chase: float=road.tyre_gains[2]
+		audio.apply_camera("cockpit")
+		audio.update_bench(frame,spec)
+		check(road.tyre_gains[2]<chase*.7 and AudioServer.is_bus_effect_enabled(audio.bus_indices.roadVolume,0),spec.id+" cockpit dulls and attenuates road sound")
+		audio.apply_camera("hood")
+		frame.ar_rel=0.0
+		frame.kap_r=.68
+		audio.update_bench(frame,spec)
+		check(road.tyre_along[2]>.95 and road.tyre_slide[2]>.95,spec.id+" powered wheelspin has a separate layer")
+		frame.kap_r=-.65
+		frame.brake=.95
+		audio.update_bench(frame,spec)
+		check(road.tyre_along[2]<-.95 and audio.last_event!="skid",spec.id+" lock uses the sustained recording without a second triggered squeal")
+		frame.off_track=1.0
+		audio.update_bench(frame,spec)
+		check(road.tyre_gains[2]==0.0 and road.gravel_gain>0.0,spec.id+" gravel replaces the asphalt squeal")
+		frame.off_track=0.0
+		frame.kap_r=0.0
+		frame.ar_rel=.05
+		audio.update_bench(frame,spec)
+		check(road.tyre_gains[2]==0.0,spec.id+" grip is quiet")
+	var focus := {"spec":catalog.cars[0],"speed":24.0,"pos":Vector3.ZERO,"ar_rel":.4,"kap_r":.26,"contact":[1.0,1.0]}
+	audio.apply_camera("tv")
+	audio.update_vehicle(focus,[],1.0/60,{"position":Vector3(0,2,80)})
+	check(road.tyre_gains[2]<.01,"Distant trackside camera attenuates the car's tyres")
+	audio.apply_camera("chase")
+	audio.update_vehicle(focus,[],1.0/60)
+	check(road.tyre_along[2]>.0 and road.tyre_along[2]<1.0,"Combined slip mixes spin with lateral friction")
+	audio.apply_settings({"audioOutput":"mono"})
+	var peak := 0.0
+	var mono := true
+	road.tyre_phases[2]=road.tyre_samples.size()-.5
+	for block in 30:
+		for sample in road.render_block():
+			mono = mono and sample.is_finite() and sample.x==sample.y
+			peak=maxf(peak,absf(sample.x))
+	check(mono and peak>.01 and peak<.9,"Drift renders across the loop boundary with mono compatibility and headroom")
+	focus.speed=0.0
+	focus.kap_r=0.0
+	audio.update_vehicle(focus,[],1.0/60)
+	check(road.tyre_gains[2]==0.0,"Residual angle at rest cannot hold a squeal")
+	focus.driven_wheel_speed=16.0
+	focus.throttle=1.0
+	focus.ar_rel=0.0
+	focus.kap_r=.87
+	audio.update_vehicle(focus,[],1.0/60)
+	check(road.tyre_gains[2]>.1 and road.tyre_along[2]>.9,"Burnout is audible even before the car moves")
+	audio.stop_all()
+	check(road.render_block().count(Vector2.ZERO)==256,"Restart clears friction, smoothing and gravel tails")
 
 func _check_recorded_banks(cars: Array, audio, model) -> void:
 	var hashes := {}

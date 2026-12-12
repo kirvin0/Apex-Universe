@@ -21,6 +21,9 @@ func _initialize() -> void:
 	check(not FileAccess.file_exists("res://data/source-fixtures.json"),"Source fixtures stay outside the release")
 	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
+	for layer in ["scrub","slide","spin","lock"]:
+		var clip := load("res://assets/audio/tyres/%s.wav"%layer) as AudioStreamWAV
+		check(clip!=null and not clip.stereo and clip.format==AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate==22050 and clip.data.size()==9*22050*2,"Pack includes the native tyre layer "+layer)
 	var venue := load("res://assets/tracks/apex-park-venue.glb") as PackedScene
 	check(venue != null, "Pack loads the Blender modules for APEX Park")
 	for spec: Array in [["botanic",26],["circuit-architecture",9]]:
@@ -110,7 +113,7 @@ func _initialize() -> void:
 			check(bool(validation.geometry.authored),"Pack retains the new shared vehicle construction contract"+suffix)
 			check(validation.errors.is_empty(),"Pack retains Aurora dimensions and wheel pivots"+suffix)
 			model.free()
-	for path in ["res://scripts/app.gd","res://scripts/domain/native_profile.gd","res://scripts/domain/native_career.gd","res://scripts/domain/native_rewards.gd","res://scripts/presentation/save_transfer.gd","res://scripts/presentation/workshop_screen.gd","res://scripts/presentation/race_view.gd","res://scripts/network/native_net_race.gd"]:
+	for path in ["res://scripts/audio/audio_bench.gd","res://scripts/audio/tyre_sound.gd","res://scripts/app.gd","res://scripts/domain/native_profile.gd","res://scripts/domain/native_career.gd","res://scripts/domain/native_rewards.gd","res://scripts/presentation/save_transfer.gd","res://scripts/presentation/workshop_screen.gd","res://scripts/presentation/race_view.gd","res://scripts/network/native_net_race.gd"]:
 		var script = load(path)
 		check(script != null and script.can_instantiate(),"Pack includes loadable runtime script "+path)
 	print("PACKAGE: %d checks, %d failures" % [checks,failures.size()])

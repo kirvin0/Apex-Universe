@@ -1,6 +1,7 @@
 class_name NativeAudioBed
 extends RefCounted
 
+const Tyres = preload("res://scripts/audio/tyre_sound.gd")
 const RATE := 22050.0
 var output := PackedVector2Array()
 var gains := PackedFloat32Array([0,0,0,0,0,0])
@@ -9,16 +10,16 @@ var phases := PackedFloat64Array([0,1731,5732,8723,11991,0])
 var filtered := PackedFloat64Array([0,0,0,0,0,0])
 var noise := PackedFloat32Array()
 var kind := "road"
-var scrub := PackedFloat32Array()
-var slide := PackedFloat32Array()
-var scrub_rate := 48000.0
+var tyre_samples := PackedVector4Array()
 var tyre_phases := PackedFloat64Array([0,0,0,0])
 var tyre_rates := PackedFloat32Array([1,1,1,1])
 var tyre_slide := PackedFloat32Array([0,0,0,0])
-var tyre_blend := PackedFloat32Array([0,0,0,0])
+var tyre_along := PackedFloat32Array([0,0,0,0])
 var tyre_gains := PackedFloat32Array([0,0,0,0])
 var tyre_pan := PackedFloat32Array([-.4,.4,-.4,.4])
-var tyre_smooth := PackedFloat64Array([0,0,0,0])
+var _tyre_steps := PackedFloat32Array([1,1,1,1])
+var _tyre_pans := PackedFloat32Array([0,0,0,0])
+var _tyre_levels := PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 var rolling_pan := 0.0
 var gravel := PackedFloat32Array()
 var gravel_gain := 0.0
@@ -60,9 +61,10 @@ func render_block() -> PackedVector2Array:
 		if gains[band] + levels[band] <= .00003: continue
 		active_bands.append(band)
 	active_wheels.clear()
-	if road and not scrub.is_empty() and slide.size()==scrub.size():
+	if road and not tyre_samples.is_empty():
 		for wheel in range(4):
-			if tyre_gains[wheel]+tyre_smooth[wheel]>.00003: active_wheels.append(wheel)
+			if tyre_gains[wheel]>0.0 or _tyre_levels[wheel].length_squared()>1.0e-9:
+				active_wheels.append(wheel)
 	var gravel_active := gravel_gain+gravel_level>.00003 and not gravel.is_empty()
 	if active_bands.is_empty() and active_wheels.is_empty() and not gravel_active and engagement_frame>=engagement.size():
 		output.fill(Vector2.ZERO)
@@ -126,28 +128,47 @@ func _mix_band(band: int, pan: float, gear_mesh: bool) -> void:
 	filtered[band]=value
 	phases[band]=phase
 
+func reset_tyres() -> void:
+	tyre_gains.fill(0.0)
+	tyre_slide.fill(0.0)
+	tyre_along.fill(0.0)
+	_tyre_levels.fill(Vector4.ZERO)
+	_tyre_pans.fill(0.0)
+	_tyre_steps.fill(1.0)
+	gravel_level = 0.0
+	gravel_gain = 0.0
+	for i in 4:
+		tyre_phases[i] = tyre_samples.size()*(.071+.236*i)
+
 func _mix_tyre(wheel: int) -> void:
-	var size := scrub.size()
+	var size := tyre_samples.size()
 	var cursor := tyre_phases[wheel]
-	var step := tyre_rates[wheel]*scrub_rate/RATE
-	var gain := tyre_smooth[wheel]
-	var target := tyre_gains[wheel]
-	var slide_target := tyre_slide[wheel]
-	var pan := tyre_pan[wheel] if not mono else 0.0
-	var left_gain := 1.0-pan
-	var right_gain := 1.0+pan
-	for frame in output.size():
+	var level := _tyre_levels[wheel]
+	var target := Tyres.weights(tyre_slide[wheel],tyre_along[wheel])*tyre_gains[wheel]
+	var count := output.size()
+	var dt := count/RATE
+	# Smooth in audio time rather than frame time. Ramp through the block
+	# so that changes of traction, pitch and camera don't click at 256 frames.
+	var attack := target.length_squared()>level.length_squared()
+	var end := level.lerp(target,1.0-exp(-dt/(.022 if attack else .064)))
+	var delta := (end-level)/count
+	var quiet := level.length_squared()<1.0e-9
+	var step := tyre_rates[wheel] if quiet else _tyre_steps[wheel]
+	var rate_delta := (tyre_rates[wheel]-step)*(1.0-exp(-dt/.066))/count
+	var pan := 0.0 if mono else tyre_pan[wheel] if quiet else _tyre_pans[wheel]
+	var pan_delta := 0.0 if mono else (tyre_pan[wheel]-pan)*(1.0-exp(-dt/.032))/count
+	for frame in count:
 		var index := int(cursor)
 		var next := index+1 if index+1<size else 0
-		var fraction := cursor-index
-		tyre_blend[wheel]+=(slide_target-tyre_blend[wheel])*.0016
-		var rolling := lerpf(scrub[index],scrub[next],fraction)
-		var sliding := lerpf(slide[index],slide[next],fraction)
-		var sample := lerpf(rolling,sliding,tyre_blend[wheel])*gain
-		gain+=(target-gain)*(.0018 if target>gain else .00055)
-		cursor+=step
-		if cursor>=size: cursor=fmod(cursor,size)
-		mix_left[frame]+=sample*left_gain
-		mix_right[frame]+=sample*right_gain
-	tyre_phases[wheel]=cursor
-	tyre_smooth[wheel]=gain
+		var sample := tyre_samples[index].lerp(tyre_samples[next],cursor-index).dot(level)
+		mix_left[frame] += sample*(1.0-pan)
+		mix_right[frame] += sample*(1.0+pan)
+		level += delta
+		pan += pan_delta
+		step += rate_delta
+		cursor += step
+		if cursor>=size: cursor -= size
+	tyre_phases[wheel] = cursor
+	_tyre_levels[wheel] = end
+	_tyre_steps[wheel] = step
+	_tyre_pans[wheel] = pan

@@ -11,6 +11,7 @@ var copy_settings: Dictionary
 var car_select: OptionButton
 var surface_select: OptionButton
 var camera_select: OptionButton
+var tyre_mode: OptionButton
 var rpm: HSlider
 var gas: HSlider
 var speed: HSlider
@@ -28,6 +29,8 @@ var paused := true
 var redraw := 0.0
 
 func open(cars: Array, settings: Dictionary) -> void:
+	theme=UI.theme()
+	theme.default_font_size=16
 	catalog=cars
 	copy_settings=settings.duplicate()
 	title="Звуковой стенд"
@@ -42,6 +45,9 @@ func open(cars: Array, settings: Dictionary) -> void:
 		if cars[i].id==settings.get("car","aurora"): car_select.select(i)
 	surface_select=_options(column,"Покрытие",["Асфальт","Гравий"])
 	camera_select=_options(column,"Слушатель",["Снаружи","В салоне","С капота","В гараже"])
+	tyre_mode=_options(column,"Сценарий шин",["Свободная настройка","Боковой занос","Пробуксовка","Блокировка колёс"])
+	tyre_mode.name="TyreScenario"
+	tyre_mode.item_selected.connect(_tyre_scenario)
 	rpm=_slider(column,"Обороты",10500,1200,"об/мин")
 	gas=_slider(column,"Газ",100,25,"%")
 	speed=_slider(column,"Скорость",350,35,"км/ч")
@@ -73,6 +79,7 @@ func open(cars: Array, settings: Dictionary) -> void:
 	var solo := _options(column,"Прослушивание",buses)
 	solo.item_selected.connect(func(index: int): audio.set_bus_solo("" if index==0 else Model.BUS_KEYS[index-1]))
 	var play := Button.new()
+	play.name="AudioPlay"
 	play.text="Включить звук"
 	play.custom_minimum_size.y=44
 	column.add_child(play)
@@ -82,14 +89,28 @@ func open(cars: Array, settings: Dictionary) -> void:
 		_refresh_gears()
 		play.text="Включить звук" if paused else "Пауза"
 	)
-	telemetry=Label.new()
-	telemetry.add_theme_font_size_override("font_size",14)
+	telemetry=UI.label("",14,UI.MUTED)
 	column.add_child(telemetry)
 	audio=Audio.new()
 	add_child(audio)
 	audio.set_paused(true)
 	audio.configure(catalog[car_select.selected],copy_settings)
-	popup_centered(Vector2i(610,590))
+	popup_centered(Vector2i(640,620))
+
+func _tyre_scenario(index: int) -> void:
+	# Leave the chosen car, surface, camera, solo bus and playback state alone.
+	var settings: Array=[
+		[35,0,25,0,.12],
+		[86,90,66,0,.66],
+		[24,90,96,0,.78],
+		[74,90,0,96,.23],
+	][index]
+	speed.value=settings[0]
+	slip.value=settings[1]
+	gas.value=settings[2]
+	braking.value=settings[3]
+	var motor: Dictionary=catalog[car_select.selected].powertrain
+	rpm.value=lerpf(motor.idle,motor.redline,settings[4])
 
 func _refresh_gears() -> void:
 	var motor: Dictionary=catalog[car_select.selected].powertrain
@@ -145,9 +166,25 @@ func _process(dt: float) -> void:
 	audio.apply_camera(["chase","cockpit","hood","chase"][camera_select.selected])
 	var frame := {"actualRpm":rpm_value,"throttle":gas.value*.01,
 		"speedKmh":speed.value,"off_track":float(surface_select.selected),"contact":[1.0,1.0],
-		"kap_f":slip.value*.007,"kap_r":slip.value*.008,"brake":braking.value*.01,
+		"af_rel":slip.value*.0014,"ar_rel":slip.value*.004,
+		"kap_f":-braking.value*.007,"kap_r":slip.value*.005*gas.value*.01-braking.value*.004,
+		"brake":braking.value*.01,
 		"gear":gear,"shift_flash":shift_remaining,"power_cut":.18 if shift_remaining>0.0 else 1.0,
 		"audio_room":camera_select.selected==3,"dt":dt,"powertrain":motor}
+	if tyre_mode.selected==1:
+		frame.kap_r=slip.value*.002*gas.value*.01-braking.value*.004
+	elif tyre_mode.selected==2:
+		var drive: String=motor.get("drive","RWD")
+		var spin := slip.value*.008*gas.value*.01
+		frame.af_rel=0.0
+		frame.ar_rel=0.0
+		frame.kap_f=spin if drive!="RWD" else 0.0
+		frame.kap_r=spin if drive!="FWD" else 0.0
+	elif tyre_mode.selected==3:
+		frame.af_rel=0.0
+		frame.ar_rel=0.0
+		frame.kap_f=-slip.value*.008*braking.value*.01
+		frame.kap_r=frame.kap_f*.82
 	audio.update_bench(frame,car)
 	if shift_remaining>0.0:
 		shift_remaining=maxf(0.0,shift_remaining-dt)

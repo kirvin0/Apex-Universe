@@ -4,6 +4,7 @@ extends Node
 const Model = preload("res://scripts/audio/native_audio_model.gd")
 const Vehicle = preload("res://scripts/driving/native_vehicle.gd")
 const Voice = preload("res://scripts/audio/native_audio_voice.gd")
+const Tyres = preload("res://scripts/audio/tyre_sound.gd")
 const Bed = preload("res://scripts/audio/native_audio_bed.gd")
 const RATE := 22050.0
 const BLOCK := 256
@@ -52,8 +53,11 @@ var _wind: AudioStreamPlayer
 var _track_bus: StringName
 var _venue_ambience: AudioStreamPlayer
 var _impact_player: AudioStreamPlayer3D
-var _rival_skid: AudioStreamPlayer3D
-var _rival_skid_level := 0.0
+var _rival_tyres: Array[AudioStreamPlayer3D] = []
+var _rival_levels := Vector4.ZERO
+var _rival_rate := 1.0
+var _rival_source: WeakRef
+var _cabin_road: AudioEffectLowPassFilter
 var _ambience_id := ""
 var _focus_suspended := false
 var _listener_position := Vector3.ZERO
@@ -68,8 +72,6 @@ var _impact_previous := 0.0
 var _start_pending := true
 var _contact: Dictionary = {}
 var _road_shock := 0.0
-var _previous_tyre_slip := 0.0
-var _skid_cooldown := 0.0
 var _suspension_cooldown := 0.0
 var _bus_mutes: Dictionary = {}
 var _previous_reverse := false
@@ -120,6 +122,8 @@ func configure(car_spec: Dictionary,audio_settings: Dictionary = {}) -> void:
 	_impact_previous=0.0
 	_start_pending=true
 	_camera_changed=true
+	beds[0].reset_tyres()
+	_stop_rival_tyres()
 	_prepare_profile_events(voices[0].profile)
 
 func _setup() -> void:
@@ -145,15 +149,10 @@ func _setup() -> void:
 	for kind in ["road","gearbox","ambient"]:
 		beds.append(Bed.new(kind,noise))
 		_add_generator({"road":"roadVolume","gearbox":"gearboxVolume","ambient":"ambientVolume"}[kind])
-	var scrub := Model.pcm_loop("res://assets/audio/tyres/scrub.wav")
-	var slide := Model.pcm_loop("res://assets/audio/tyres/slide.wav")
-	beds[0].scrub=scrub.get("samples",PackedFloat32Array())
-	beds[0].slide=slide.get("samples",PackedFloat32Array())
-	beds[0].scrub_rate=scrub.get("sample_rate",22050.0)
+	Tyres.prepare()
+	beds[0].tyre_samples=Tyres.samples
 	var gravel := Model.field_loop("gravel")
 	beds[0].gravel=gravel.get("samples", PackedFloat32Array())
-	for i in range(4):
-		beds[0].tyre_phases[i]=beds[0].scrub.size()*(.19+.17*i)
 	_wind=AudioStreamPlayer.new()
 	_wind.bus=bus_names.ambientVolume
 	_wind.volume_db=-80.0
@@ -168,18 +167,16 @@ func _setup() -> void:
 	_impact_player.panning_strength=.68
 	_impact_player.max_polyphony=1
 	add_child(_impact_player)
-	_rival_skid=AudioStreamPlayer3D.new()
-	_rival_skid.bus=bus_names.rivalVolume
-	_rival_skid.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
-	_rival_skid.volume_db=-80.0
-	var skid_stream: AudioStreamWAV
-	if not scrub.is_empty(): skid_stream=load("res://assets/audio/tyres/scrub.wav") as AudioStreamWAV
-	if skid_stream!=null:
-		skid_stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
-		skid_stream.loop_begin=scrub.loop_start
-		skid_stream.loop_end=scrub.samples.size()
-		_rival_skid.stream=skid_stream
-	add_child(_rival_skid)
+	# A single spatial patch for the loudest nearby rival. All layers share a
+	# cursor and keep running through changes of grip until the patch fades.
+	for clip in Tyres.clips:
+		var layer := AudioStreamPlayer3D.new()
+		layer.stream=clip
+		layer.bus=bus_names.rivalVolume
+		layer.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
+		layer.volume_db=-80.0
+		add_child(layer)
+		_rival_tyres.append(layer)
 	for _i in range(4):
 		var player := AudioStreamPlayer.new()
 		player.bus=bus_names.uiVolume
@@ -222,6 +219,10 @@ func _make_buses() -> void:
 	_cabin_reflections.tap2_level_db=-20.0
 	_cabin_reflections.feedback_active=false
 	AudioServer.add_bus_effect(bus_indices.engineVolume,_cabin_reflections)
+	_cabin_road=AudioEffectLowPassFilter.new()
+	_cabin_road.cutoff_hz=2200.0
+	_cabin_road.resonance=.32
+	AudioServer.add_bus_effect(bus_indices.roadVolume,_cabin_road)
 	_compressor=AudioEffectCompressor.new()
 	_compressor.attack_us=12000.0
 	_compressor.release_ms=240.0
@@ -290,7 +291,11 @@ func apply_settings(raw: Dictionary) -> void:
 	_compressor.ratio=7.0 if night else 4.0 if settings.audioRange=="dynamic" else 2.5
 	for bed in beds: bed.mono=settings.audioOutput=="mono"
 	_impact_player.panning_strength=0.0 if settings.audioOutput=="mono" else .68
-	_rival_skid.panning_strength=0.0 if settings.audioOutput=="mono" else .78
+	AudioServer.set_bus_effect_enabled(bus_indices.roadVolume,0,camera_mode=="cockpit")
+	for layer in _rival_tyres:
+		layer.panning_strength=0.0 if settings.audioOutput=="mono" else .78
+	if settings.master<=.00001 or Model.mix_level(settings,"roadVolume")<=.00001 or Model.mix_level(settings,"rivalVolume")<=.00001:
+		_stop_rival_tyres()
 	for player in players: player.stream_paused=paused or _focus_suspended or settings.master<=.00001
 	for i in range(max_rivals+1,voices.size()): voices[i].quiet()
 	active_rivals=mini(active_rivals,max_rivals)
@@ -315,7 +320,6 @@ func update_vehicle(player,others: Array,dt: float, frame: Dictionary = {}) -> v
 	_suspension_cooldown=maxf(0.0,_suspension_cooldown-dt)
 	_impact_cooldown=maxf(0.0,_impact_cooldown-dt)
 	_pop_cooldown=maxf(0.0,_pop_cooldown-dt)
-	_skid_cooldown=maxf(0.0,_skid_cooldown-dt)
 	_limiter_cooldown=maxf(0.0,_limiter_cooldown-dt)
 	var cabin := camera_mode=="cockpit"
 	var mode_tone: Dictionary={"chase":{"level":1.0,"lp":7200.0,"rear":0.95},"cockpit":{"level":0.91,"lp":2800.0,"rear":0.42},"hood":{"level":0.95,"lp":8200.0,"rear":0.1},"tv":{"level":0.8,"lp":5200.0,"rear":0.7}}.get(camera_mode,{"level":1.0,"lp":7200.0,"rear":0.95})
@@ -417,30 +421,66 @@ func _update_rival(voice,rival,origin: Vector3,dt: float) -> void:
 		"rear":clampf(.5+.5*offset.normalized().dot(facing),0,1),
 		"intake":distance<32.0,"recordings":distance<26.0,"pan":pan},dt)
 
+func _stop_rival_tyres() -> void:
+	for layer in _rival_tyres:
+		if layer.playing: layer.stop()
+	_rival_levels=Vector4.ZERO
+	_rival_rate=1.0
+	_rival_source=null
+
 func _update_rival_skid(dt: float) -> void:
-	var gain := 0.0
-	var source: Vector3
-	var pitch := 1.0
+	if _rival_tyres.is_empty() or settings.master<=.00001 or settings.roadVolume<=.00001: return
+	var best = null
+	var strongest := 0.0
+	var best_slip := 0.0
+	var front := false
+	var previous = _rival_source.get_ref() if _rival_source!=null else null
 	for rival in _nearest:
 		if rival==null: break
 		var distance: float=_listener_position.distance_to(rival.pos)
-		if distance>27.0: continue
-		var slip := Model.tyre_slip_levels(rival)
-		var load := maxf(slip.x*rival.contact[0],slip.y*rival.contact[1])
-		var level := smoothstep(.11,.76,load)/(1.0+pow(distance/10.0,2.0))
-		if level<=gain: continue
-		gain=level
-		source=rival.pos
-		pitch=clampf(.91+rival.speed*.0015,.91,1.09)
-	if gain>0.0:
-		_rival_skid.global_position=source
-		_rival_skid.pitch_scale=pitch
-	var target := gain*.24*Model.mix_level(settings,"roadVolume")*(.44 if camera_mode=="cockpit" else 1.0)
-	if target<=.002 and _rival_skid_level<=.002 and not _rival_skid.playing: return
-	_rival_skid_level=lerpf(_rival_skid_level,target,1.0-exp(-14.0*dt))
-	_rival_skid.volume_db=linear_to_db(maxf(.0001,_rival_skid_level))
-	if _rival_skid_level>.004 and not _rival_skid.playing and _rival_skid.stream!=null: _rival_skid.play()
-	if _rival_skid_level<=.002 and _rival_skid.playing: _rival_skid.stop()
+		if distance>29.0: continue
+		var slips := Model.tyre_slip_levels(rival,true)
+		if maxf(slips.x,slips.y)<.06: continue
+		var wheels: Array=Model.contact_mix(rival).wheels
+		for i in 4:
+			var wheel: Dictionary=wheels[i]
+			var slip: float=slips.x if i<2 else slips.y
+			var contact: float=wheel.load*(wheel.road+wheel.kerb*.54)
+			if contact<=0.0: continue
+			var strength := smoothstep(.055,.91,slip)*minf(1.0,contact)/(1.0+pow(distance/10.0,2.0))
+			var priority := strength*(1.15 if rival==previous else 1.0)
+			if priority<=strongest: continue
+			best=rival
+			strongest=priority
+			best_slip=slip
+			front=i<2
+	var target := Vector4.ZERO
+	var location: Vector3=_rival_tyres[0].global_position
+	if best!=null:
+		if best==previous: strongest/=1.15
+		elif previous!=null and _rival_levels.length()>.015:
+			# Fade before moving the spatial sound to a different car.
+			best=null
+	if best!=null:
+		if best!=previous: _rival_source=weakref(best)
+		location=best.pos
+		var axle := Tyres.axle(best,front,best_slip,best.speed)
+		var spatial := Model.spatial(location-_listener_position,Vector3(best.vx,0,best.vz)-_listener_velocity,_listener_right,10.0)
+		var pitch: float=(axle.pitch+Tyres.character(best.spec.id,front))*spatial.z
+		_rival_rate=lerpf(_rival_rate,pitch,1.0-exp(-dt*14.0))
+		var cabin := lerpf(.42,.82,_open_window) if camera_mode=="cockpit" else 1.0
+		target=Tyres.weights(axle.wet,axle.along)*strongest*.18*cabin*Model.mix_level(settings,"roadVolume")
+	if target==Vector4.ZERO and _rival_levels==Vector4.ZERO: return
+	_rival_levels=_rival_levels.lerp(target,1.0-exp(-dt*(24.0 if best!=null else 14.0)))
+	if _rival_levels.length()<.001:
+		_stop_rival_tyres()
+		return
+	for i in _rival_tyres.size():
+		var layer := _rival_tyres[i]
+		layer.global_position=location
+		layer.pitch_scale=_rival_rate
+		layer.volume_db=linear_to_db(maxf(.0001,_rival_levels[i]))
+		if not layer.playing: layer.play(fmod(elapsed,layer.stream.get_length()))
 
 func _update_beds(car,_dt: float) -> void:
 	var speed := absf(float(Model.value(car,"speed",0.0)))
@@ -478,11 +518,17 @@ func _update_beds(car,_dt: float) -> void:
 	var temperatures: Array=Model.value(car,"wheel_tyre_temp",[])
 	var pressures: Array=Model.value(car,"wheel_tyre_pressure",[])
 	var wear: Array=Model.value(car,"wheel_tyre_wear",[])
-	var tyre_slip: float = maxf(slips.x, slips.y)*(contact.road + contact.kerb*.45)
-	if tyre_slip>.78 and _previous_tyre_slip<.32 and brake>.65 and _skid_cooldown<=0.0:
-		_play_event("skid", "roadVolume", (.16 if camera_mode=="cockpit" else .27)*tyre_slip)
-		_skid_cooldown=.7
-	_previous_tyre_slip=tyre_slip
+	var axles := [Tyres.axle(car,true,slips.x,speed),Tyres.axle(car,false,slips.y,speed)]
+	var tyre_volume := 1.0
+	var doppler := 1.0
+	if camera_mode=="cockpit":
+		tyre_volume=lerpf(.58,.87,_open_window)
+		_cabin_road.cutoff_hz=lerpf(2100.0,5550.0,_open_window)
+	elif camera_mode=="tv":
+		var car_velocity := Vector3(Model.value(car,"vx"),0,Model.value(car,"vz"))
+		var spatial := Model.spatial(Model.value(car,"pos",Vector3.ZERO)-_listener_position,car_velocity-_listener_velocity,_listener_right,13.0)
+		tyre_volume=.78*spatial.x
+		doppler=spatial.z
 	var compound: Dictionary=Vehicle.COMPOUNDS.get(setup.get("compound","sport"),Vehicle.COMPOUNDS.sport)
 	var surface_pan := 0.0
 	var car_position: Vector3=Model.value(car,"pos",Vector3.ZERO)
@@ -492,13 +538,18 @@ func _update_beds(car,_dt: float) -> void:
 		var deviation := minf(0.16,absf(temperatures[i]-compound.optimum)*0.0025) if temperatures.size()==4 else 0.0
 		var pressure_delta := float(pressures[i])-28.0 if pressures.size()==4 else 0.0
 		var worn := float(wear[i]) if wear.size()==4 else 0.0
-		var response: float=wheel.load*(1.0-deviation*0.7+worn*0.12)
-		var tone: float=float(Model.TYRE_TONE.get(spec.get("id","aurora"),0.0))+pressure_delta*0.004+worn*0.022+deviation*0.08+(0.025 if axle==0 else 0.0)
-		var tyre_sliding: float=slips.x if axle==0 else slips.y
-		var level: float=tyre_sliding*(wheel.road+wheel.kerb*.56)*response
-		road.tyre_slide[i]=smoothstep(.19,.85,tyre_sliding)
-		road.tyre_gains[i]=pow(maxf(0.0,level),0.7)*0.22*(0.64 if camera_mode=="cockpit" else 0.68 if camera_mode=="tv" else 1.0)
-		road.tyre_rates[i]=0.78+minf(speed/90.0,1.0)*0.14+tyre_sliding*0.24+tone
+		var shape: Dictionary=axles[axle]
+		var grip: float=clampf(wheel.load,0.0,1.65)
+		var tone := Tyres.character(spec.get("id","aurora"),axle==0)
+		tone+=pressure_delta*.004+worn*.022+deviation*.08
+		tone+=(.006 if i%2 else -.006)-.031*(grip-1.0)
+		var response: float=(1.0-deviation*.7+worn*.12)*sqrt(grip)
+		var pavement: float=wheel.road+wheel.kerb*.54
+		var effort: float=pow(shape.level,.75)*(.74+.32*shape.stress)
+		road.tyre_slide[i]=shape.wet
+		road.tyre_along[i]=shape.along
+		road.tyre_gains[i]=.202*effort*response*pavement*tyre_volume
+		road.tyre_rates[i]=clampf((shape.pitch+tone)*doppler,.64,1.42)
 		road.tyre_pan[i]=clampf((car_position+wheel.offset-_listener_position).normalized().dot(_listener_right)*.76,-.8,.8)
 		surface_pan+=road.tyre_pan[i]*(wheel.kerb+wheel.gravel+wheel.grass)*wheel.load*.25
 	road.rolling_pan=surface_pan
@@ -706,7 +757,7 @@ func update_bench(frame: Dictionary,spec: Dictionary = {}) -> void:
 	var speed := float(frame.get("speedKmh",frame.get("speed",0.0)))/3.6
 	var sample := {"spec":selected,"powertrain":powertrain,"rpm":normalized,"throttle":float(frame.get("throttle",frame.get("load",0.0))),"speed":speed,"driven_wheel_speed":speed,"gear":frame.get("gear",1),"audio_free_rev":bool(frame.get("freeRev",false))}
 	if profile.electric: sample.electric={"effort":frame.get("load",sample.throttle),"regenKw":frame.get("regenKw",0.0)}
-	for key in ["track","surface","off_track","contact","kap_f","kap_r","af_rel","ar_rel","slip","brake","handbrake","power_cut","shift_flash","thermal","setup","audio_room"]:
+	for key in ["track","surface","off_track","contact","kap_f","kap_r","af_rel","ar_rel","slip","drifting","brake","handbrake","power_cut","shift_flash","thermal","setup","audio_room"]:
 		if frame.has(key): sample[key]=frame[key]
 	update_vehicle(sample,[],float(frame.get("dt",1.0/60.0)))
 
@@ -745,7 +796,9 @@ func set_paused(value: bool) -> void:
 	for player in players: player.stream_paused=value or _focus_suspended or settings.master<=.00001
 	if _wind: _wind.stream_paused=value or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=value or _focus_suspended
-	if _rival_skid: _rival_skid.stream_paused=value or _focus_suspended
+	# 3D playback is scheduled for a physics tick. Cancel pending starts as
+	# well as live streams. The next update cues them at the current race time.
+	if value: _stop_rival_tyres()
 	if value and _impact_player: _impact_player.stop()
 	if value:
 		for player in event_players:
@@ -758,7 +811,7 @@ func _set_window_focus(focused: bool) -> void:
 	if _wind: _wind.stream_paused=paused or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=paused or _focus_suspended
 	if _impact_player: _impact_player.stream_paused=paused or _focus_suspended
-	if _rival_skid: _rival_skid.stream_paused=paused or _focus_suspended
+	if _focus_suspended: _stop_rival_tyres()
 	_listener_valid=false
 
 func stop_all() -> void:
@@ -766,8 +819,7 @@ func stop_all() -> void:
 	if _wind: _wind.stop()
 	if _venue_ambience: _venue_ambience.stop()
 	if _impact_player: _impact_player.stop()
-	if _rival_skid: _rival_skid.stop()
-	_rival_skid_level=0.0
+	_stop_rival_tyres()
 	active_rivals=0
 	for voice in voices: voice.quiet()
 	for player in players: player.stop()
@@ -775,9 +827,8 @@ func stop_all() -> void:
 	for player in event_players: player.stop()
 	for bed in beds:
 		bed.gains.fill(0.0)
-		bed.tyre_gains.fill(0.0)
+		bed.reset_tyres()
 		bed.levels.fill(0.0)
-		bed.tyre_smooth.fill(0.0)
 		bed.engagement=PackedFloat32Array()
 	_pending_shift=0
 	_previous_gear=0
@@ -911,7 +962,7 @@ func diagnostics(car = null) -> String:
 	var sample_state := "Многослойная запись" if voices[0].has_field_bank and not electric else "Запись электромеханики + синтез" if voices[0].has_field_bank else "Синтез"
 	var layers: String="%s · мотор %.2f · инвертор %.2f · рекуперация %.0f%%"%[sample_state,voices[0].parameters.exhaust_gain,voices[0].parameters.intake_gain,state.coast*100.0] if electric else "%s · впуск %.2f · выпуск %.2f · наддув %.2f"%[sample_state,voices[0].parameters.intake_gain,voices[0].parameters.exhaust_gain,voices[0].boost]
 	var gear := "R" if Model.value(car,"reverse",false) else "D" if electric else str(Model.value(car,"gear",1))
-	var event_label := str({"ignition":"Запуск","shift":"Смена передачи","reverse":"Задний ход","bov":"Сброс наддува","pop":"Выхлоп","lap":"Круг","go":"Старт","finish":"Финиш","countdown":"Стартовые огни","wall":"Ограждение","contact":"Касание машин","suspension":"Подвеска","handbrake":"Ручник","skid":"Срыв сцепления","error":"Предупреждение","click":"Нажатие","select":"Выбор"}.get(last_event.get_slice(":",0),"—"))
+	var event_label := str({"ignition":"Запуск","shift":"Смена передачи","reverse":"Задний ход","bov":"Сброс наддува","pop":"Выхлоп","lap":"Круг","go":"Старт","finish":"Финиш","countdown":"Стартовые огни","wall":"Ограждение","contact":"Касание машин","suspension":"Подвеска","handbrake":"Ручник","error":"Предупреждение","click":"Нажатие","select":"Выбор"}.get(last_event.get_slice(":",0),"—"))
 	if last_event=="shift:up": event_label="Переключение вверх"
 	if last_event=="shift:down": event_label="Переключение вниз"
 	if _pending_shift>0: event_label="Разрыв тяги при переключении"

@@ -79,6 +79,8 @@ try {
             'res://tests/vehicle_render_batch_test.gd',
             'res://tests/graphics_quality_test.gd',
             'res://tests/race_frame_budget_test.gd',
+            'res://tests/audio/test_native_audio.gd',
+            'res://tests/audio/test_engine_voice.gd',
             'res://tests/test_native_flows.gd',
             'res://tests/menu_workshop_flow_test.gd',
             'res://tests/league_screen_test.gd',

@@ -14,8 +14,9 @@ func _initialize() -> void:
 	var gearbox := Bed.new("gearbox",noise)
 	road.gains = PackedFloat32Array([.08,.04,.06,.02,.03,.01])
 	road.tyre_gains = PackedFloat32Array([.04,.025,.02,.015])
-	road.scrub = clip
-	road.slide = clip
+	road.tyre_samples.resize(clip.size())
+	for i in clip.size():
+		road.tyre_samples[i] = Vector4(clip[i],clip[i],clip[i],clip[i])
 	road.gravel = clip
 	road.gravel_gain = .065
 	road.rolling_pan = -.22

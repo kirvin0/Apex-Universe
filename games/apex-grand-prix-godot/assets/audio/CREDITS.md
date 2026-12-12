@@ -4,16 +4,25 @@ The six short engine loops in `engines/` are edited excerpts from the CC0 *Perfo
 
 Source recordings used (original pack filenames): `002`, `006`, `016`, `029`, `039`, and `042`. The game copies are downmixed to mono, filtered, downsampled to 32 kHz, trimmed, and crossfaded for looping.
 
-The tyre friction loops `tyres/scrub.wav` and `tyres/slide.wav` use spectral profiles from Dorian CLAIR's **Crissement de pneus #1** and **#4**, distributed by LaSonothèque under CC0:
+The tyre layers in `tyres/` use short waveform excerpts from Dorian CLAIR's **Crissement de pneus #1** and **#4**, distributed by LaSonothèque under CC0:
 
 - https://lasonotheque.org/crissement-de-pneus-1-s2368.html
 - https://lasonotheque.org/crissement-de-pneus-4-s2371.html
 
-The pages describe real car-tyre recordings, mono 48 kHz / 24-bit, and permit editing and redistribution in games including commercial projects. The native friction beds use the median spectrum of each credited recording. A fixed-seed phase reconstruction produces two seamless, three-second PCM16 textures at 22.05 kHz. Run `python tools/audio/prepare_tyre_textures.py` from the repository root to reproduce both from the existing CC0 source excerpts. Contact load and slip drive the transition independently for each wheel. The wind loop `environment/track-wind.ogg` uses Joseph Sardin’s **Vent fort #4** (LaSonothèque, CC0). The 19-second excerpt starts 6 seconds into the original. A high-pass at 67 Hz, low-pass at 5.2 kHz and 550 ms wrap crossfade prepare the stereo loop, encoded as Vorbis at 32 kHz. <https://lasonotheque.org/vent-fort-4-s0154.html>
+The edited mono 48 kHz PCM16 excerpts are retained in `tools/audio/tyre_sources/`. From the repository root, `python tools/audio/prepare_tyre_textures.py` reproducibly assembles overlapping grains, lower contact bands and filtered tread noise on a nine-second circular grid. All four outputs are mono PCM16 at 22.05 kHz. Keep Godot WAV compression disabled for these files.
 
-The Windows game uses the processed recordings below as its primary bank and a procedural motor when they are unavailable.
+- `scrub.wav` gives the onset of sliding.
+- `slide.wav` carries lateral drift.
+- `spin.wav` follows powered wheelspin.
+- `lock.wav` follows a locked wheel under braking.
 
-## Windows recording bank
+The mixer interpolates the four layers independently at each wheel. A shared, preloaded set also feeds the strongest nearby opponent. The sound test under Settings → Sound offers drift, wheelspin and lock presets without changing the saved setup.
+
+The wind loop `environment/track-wind.ogg` uses Joseph Sardin’s **Vent fort #4** (LaSonothèque, CC0). The 19-second excerpt starts 6 seconds into the original. A high-pass at 67 Hz, low-pass at 5.2 kHz and 550 ms wrap crossfade prepare the stereo loop, encoded as Vorbis at 32 kHz. <https://lasonotheque.org/vent-fort-4-s0154.html>
+
+The macOS and Windows builds use the processed recordings below as their primary bank and a procedural motor when they are unavailable.
+
+## Native recording bank
 
 [The recording manifest](recorded/bank.json) gives the source collection, recording, microphone where labelled, and original excerpt time. The new driving recordings come from Pole Position Production through the [Sonniss GameAudioGDC archive](https://sonniss.com/gameaudiogdc/). The [licence](https://sonniss.com/gdc-bundle-license/) permits editing and synchronizing these sounds in games. The source recordings are available from the publisher.
 
@@ -38,7 +47,7 @@ The banks use mono signed PCM16 at 22.05 kHz. From the repository root, run `pyt
 
 The shift-selector clips `selector-{road,dct,sequential,rally}-{up,down}.wav` use Ziph's interior gear-stick recordings from [Some sounds (CC0)](https://opengameart.org/content/some-sounds-0). Original WAV numbers are road 01/02, DCT 04/10, sequential 06/11 and rally 03/09. Each excerpt isolates and filters a single detent. The native mixer applies gearbox-specific gain and timing. Volt uses a single forward ratio.
 
-Nox Sound also supplies the ignition and horn, a gravel texture, the handbrake and the forest, mountain and harbor ambience. The start area uses reflections of the live vehicle buses near the stands. SoundBits and BlueZone supply metal layers for barrier and body panel impacts. Rasterloom supplies the short skid transient. The continuous tyre layers use the CC0 references above. See the manifest for the exact takes and ambience excerpt times.
+Nox Sound also supplies the ignition and horn, a gravel texture, the handbrake and the forest, mountain and harbor ambience. The start area uses reflections of the live vehicle buses near the stands. SoundBits and BlueZone supply metal layers for barrier and body panel impacts. The legacy short skid transient by Rasterloom remains in the sample bank. The new tyre mixer handles braking continuously. The continuous tyre layers use the CC0 references above. See the manifest for the exact takes and ambience excerpt times.
 
 ## Updating the native bank
 
