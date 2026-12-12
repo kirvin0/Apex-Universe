@@ -2,6 +2,7 @@ extends Node
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const GarageWorld = preload("res://scripts/presentation/garage_world.gd")
+const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
 const INK = Color("101c27")
 const SURFACE = Color("172836")
 const RAISED = Color("21384a")
@@ -1223,7 +1224,7 @@ func _set_quality(value: String) -> void:
 	show_screen("settings")
 func _set_fps(value: String) -> void:
 	settings.fps = int(value)
-	Engine.max_fps = int(value)
+	FrameBudget.apply_frame_limit(int(value))
 	_save_settings()
 	show_screen("settings")
 func _set_camera(value: String) -> void:
@@ -1264,7 +1265,6 @@ func apply_preferences() -> void:
 		race_view.apply_settings()
 
 func _apply_display_settings() -> void:
-	Engine.max_fps = int(settings.fps)
 	if DisplayServer.get_name()!="headless":
 		var current := DisplayServer.window_get_mode()
 		if settings.window_mode == "fullscreen":
@@ -1273,6 +1273,7 @@ func _apply_display_settings() -> void:
 		elif current in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.get("vsync",true) else DisplayServer.VSYNC_DISABLED)
+	FrameBudget.apply_frame_limit(int(settings.fps))
 
 func _sync_window_mode_selectors() -> void:
 	for surface in [body,race_view]:

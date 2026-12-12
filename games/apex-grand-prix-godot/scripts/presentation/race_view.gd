@@ -112,7 +112,8 @@ var park_start_lights: MultiMesh
 var tyre_marks: ParkTyreMarks
 var pulses: Dictionary = {}
 var touch_panel: Control
-var frame_budget = preload("res://scripts/presentation/race_frame_budget.gd").new()
+const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
+var frame_budget = FrameBudget.new()
 var performance_panel: PanelContainer
 var performance_label: Label
 var performance_frames: Array[float] = []
@@ -154,6 +155,32 @@ func _loading_step(caption: String, percent: float) -> void:
 	await RenderingServer.frame_post_draw
 
 
+func _load_grid(paths: Array[String]) -> Array[Resource]:
+	# Keep the PackedScenes alive until all cars have been instantiated.
+	var resources: Array[Resource] = []
+	var caption := "Загружаем трассу и автомобили"
+	if FrameBudget.uses_metal():
+		# Creating the track and multiple different car materials concurrently
+		# can stall Metal on a cold pipeline cache. Yield between complete scenes.
+		for i in paths.size():
+			await _loading_step(caption, 10.0 + 45.0 * i / paths.size())
+			if ResourceLoader.exists(paths[i]):
+				resources.append(load(paths[i]))
+		return resources
+	var pending: Array[String] = []
+	for path in paths:
+		if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
+			pending.append(path)
+	while not pending.is_empty():
+		for path in pending.duplicate():
+			var status := ResourceLoader.load_threaded_get_status(path)
+			if status == ResourceLoader.THREAD_LOAD_LOADED:
+				resources.append(ResourceLoader.load_threaded_get(path))
+			if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS: pending.erase(path)
+		await _loading_step(caption, 10.0 + 45.0 * (1.0 - float(pending.size()) / paths.size()))
+	return resources
+
+
 func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary) -> void:
 	app = owner_app
 	var present := bool(options.get("present_loading", false)) and DisplayServer.get_name() != "headless"
@@ -192,20 +219,11 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 		for vehicle in sim.cars:
 			var path := "res://assets/cars/%s-%s.glb" % [vehicle.spec.id, "player" if vehicle.is_player else "race"]
 			if not paths.has(path): paths.append(path)
-		var pending: Array[String] = []
-		for path in paths:
-			if ResourceLoader.load_threaded_request(path, "PackedScene") == OK:
-				pending.append(path)
-		while not pending.is_empty():
-			for path in pending.duplicate():
-				var status := ResourceLoader.load_threaded_get_status(path)
-				if status == ResourceLoader.THREAD_LOAD_LOADED:
-					resources.append(ResourceLoader.load_threaded_get(path))
-				if status != ResourceLoader.THREAD_LOAD_IN_PROGRESS: pending.erase(path)
-			await _loading_step("Загружаем трассу и автомобили", 10.0 + 45.0 * (1.0 - float(pending.size()) / paths.size()))
+		resources = await _load_grid(paths)
 		await _loading_step("Готовим трассу", 57)
 	await _build_world(track_data)
 	await _build_cars()
+	resources.clear()
 	if network_session:
 		network_session.roster_changed.connect(_roster_changed)
 	camera = Camera3D.new()
@@ -229,6 +247,7 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	apply_settings()
 	_audio()
 	if present:
+		if FrameBudget.uses_metal(): native_audio.prepare_ambience(sim.track.theme)
 		app.canvas.move_child(loading_card,-1)
 		loading_stage.text = "Готовим камеры и покрытие"
 		loading_bar.value = 97
@@ -243,7 +262,9 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 
 func _warm_race_views() -> void:
 	var start_mode := camera_mode
-	for lens: String in ["chase","cockpit"]:
+	var lenses := ["chase","cockpit"]
+	if FrameBudget.uses_metal(): lenses.append_array(["hood","tv"])
+	for lens: String in lenses:
 		camera_mode = lens
 		did_position_camera = false
 		_update_visuals(0.0)
@@ -252,6 +273,12 @@ func _warm_race_views() -> void:
 			await tyre_marks.warm_up(camera)
 		else:
 			await RenderingServer.frame_post_draw
+		# The cockpit updates at most one mirror per frame. Give each visible
+		# mirror a first render before the grid opens, without advancing physics.
+		if FrameBudget.uses_metal() and lens == "cockpit" and is_instance_valid(cockpit_presentation):
+			for i in range(1, cockpit_presentation.mirrors.size()):
+				_update_visuals(0.0)
+				await RenderingServer.frame_post_draw
 	camera_mode = start_mode
 	did_position_camera = false
 	_update_visuals(0.0)
@@ -425,7 +452,11 @@ func _build_world(track_data: Dictionary) -> void:
 					road_finish = PortVenue.HarborArt.road_finish(sim.track,str(app.settings.quality),ParkArt)
 				else:
 					road_finish = ParkArt._pavement(sim.track,str(app.settings.quality),is_apex_park)
-			road_finish.set_shader_parameter("surface_tint", Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE)
+			var tint := Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE
+			# Procedural asphalt luminance was authored in the GL display space.
+			# Metal shades in linear light. Leave stripes and normal maps intact.
+			if FrameBudget.uses_metal(): tint *= Color("667079")
+			road_finish.set_shader_parameter("surface_tint", tint)
 			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
 			_bind_road_edges(circuit)
 		var baked_marks := circuit.find_child("racing-line-rubber-deposits",true,false) as Node3D
@@ -557,7 +588,7 @@ func _apply_sierra_frame_budget(quality: String) -> void:
 	var scale := sierra_saved_scaling_scale
 	if quality == "medium": scale=minf(scale,.92)
 	elif quality == "low": scale=minf(scale,.82)
-	var adaptive_level: int = frame_budget.level if bool(app.settings.get("adaptive",true)) else 0
+	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
 	var adaptive_scale: float = [1.0,.92,.84,.76][clampi(adaptive_level,0,3)]
 	scale=maxf(.68,scale*adaptive_scale)
 	viewport.scaling_3d_mode=sierra_saved_scaling_mode if scale>=.999 else Viewport.SCALING_3D_MODE_BILINEAR
@@ -584,7 +615,7 @@ func _apply_port_frame_budget(quality: String) -> void:
 	var scale := port_saved_scaling_scale
 	if quality == "medium": scale=minf(scale,.92)
 	elif quality == "low": scale=minf(scale,.82)
-	var adaptive_level: int = frame_budget.level if bool(app.settings.get("adaptive",true)) else 0
+	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
 	var adaptive_scale: float = [1.0,.92,.84,.76][clampi(adaptive_level,0,3)]
 	scale=maxf(.68,scale*adaptive_scale)
 	viewport.scaling_3d_mode=port_saved_scaling_mode if scale>=.999 else Viewport.SCALING_3D_MODE_BILINEAR

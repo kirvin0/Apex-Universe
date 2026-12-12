@@ -1,9 +1,10 @@
 extends SceneTree
-## Render the production race view into a 1080p offscreen viewport. No profile IO.
-## godot --path games/apex-grand-prix-godot --script res://tests/vehicle_race_benchmark.gd -- --output=D:/report.json --seconds=12
+## Render the production race at 1080p or --display-size without reading player saves.
+## Use --mixed --msaa=2 --vsync --fps=60 --adaptive for a full grid with normal settings.
 const RaceView = preload("res://scripts/presentation/race_view.gd")
 const Driver = preload("res://scripts/driving/native_ai.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
+const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
 
 class BenchmarkApp extends Node:
 	var catalog: Dictionary
@@ -39,6 +40,9 @@ func run() -> void:
 	var track_id := "apex-park"
 	var car_id := "aurora"
 	var msaa_samples := 4
+	var mixed := OS.get_cmdline_user_args().has("--mixed")
+	var vsync := OS.get_cmdline_user_args().has("--vsync")
+	var fps_limit := 0
 	var baseline_cache := ""
 	var cache_records: Array=[]
 	var retained_overrides: Array=[]
@@ -49,6 +53,7 @@ func run() -> void:
 		if arg.begins_with("--track="): track_id=arg.trim_prefix("--track=")
 		if arg.begins_with("--car="): car_id=arg.trim_prefix("--car=")
 		if arg.begins_with("--msaa="): msaa_samples=int(arg.trim_prefix("--msaa="))
+		if arg.begins_with("--fps="): fps_limit=maxi(0,int(arg.trim_prefix("--fps=")))
 		if arg.begins_with("--baseline-cache="): baseline_cache=arg.trim_prefix("--baseline-cache=")
 	if msaa_samples not in [0,2,4,8]:
 		push_error("Benchmark MSAA must be 0, 2, 4 or 8 samples")
@@ -85,8 +90,8 @@ func run() -> void:
 				return
 			retained_overrides.append(packed)
 			cache_records.append({"id":record.id,"cache_sha256":record.cache_sha256,"source_sha256":record.source_sha256})
-	Engine.max_fps=0
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	FrameBudget.apply_frame_limit(fps_limit)
 	# A fully offscreen/minimized Windows window may suppress drawing while
 	# process_frame keeps ticking. A tiny unfocusable window keeps the real
 	# display driver active; the measured race stays in its1080p SubViewport.
@@ -99,12 +104,20 @@ func run() -> void:
 	var viewport := SubViewport.new()
 	viewport.name="ProductionRaceBenchmark"
 	viewport.size=Vector2i(1920,1080)
+	if OS.get_cmdline_user_args().has("--display-size"):
+		viewport.size = DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
+		viewport.size_2d_override = Vector2i(1920,1080)
+		viewport.size_2d_override_stretch = true
 	viewport.own_world_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 	viewport.msaa_3d=Viewport.MSAA_DISABLED if msaa_samples==0 else Viewport.MSAA_2X if msaa_samples==2 else Viewport.MSAA_8X if msaa_samples==8 else Viewport.MSAA_4X
 	root.add_child(viewport)
 	var app := BenchmarkApp.new()
 	app.settings.quality = quality
+	app.settings.vsync = vsync
+	app.settings.fps = fps_limit
+	app.settings.adaptive = OS.get_cmdline_user_args().has("--adaptive")
+	if mixed and AudioServer.get_driver_name()=="Dummy": app.settings.master = .75
 	app.catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var spec: Dictionary=app.car(car_id)
 	if spec.id != car_id or (car_id != "aurora" and not baseline_cache.is_empty()):
@@ -118,8 +131,8 @@ func run() -> void:
 		push_error("Unknown benchmark track: "+track_id)
 		quit(2)
 		return
-	# Use the selected model for the player and all seven rivals.
-	app.catalog.cars=[spec]
+	# The original single-model run is useful for comparing two mesh revisions.
+	if not mixed: app.catalog.cars=[spec]
 	app.career=load("res://scripts/domain/native_career.gd").new(app.catalog,app.catalog.default_profile.duplicate(true))
 	viewport.add_child(app)
 	app.canvas=Control.new()
@@ -128,7 +141,9 @@ func run() -> void:
 	app.add_child(app.canvas)
 	var view := RaceView.new()
 	viewport.add_child(view)
-	view.start(app,spec,track_data,{"opponents":7,"laps":100,"seed":1867,"difficulty":"normal","skip_countdown":true})
+	var load_start := Time.get_ticks_usec()
+	await view.start(app,spec,track_data,{"opponents":7,"laps":100,"seed":1867,"difficulty":"normal","skip_countdown":true,"present_loading":true})
+	var load_seconds := (Time.get_ticks_usec() - load_start) / 1000000.0
 	var track_instances := view.find_child("NativeTrackInstances",true,false)
 	var track_batches := track_instances.get_child_count() if track_instances else 0
 	var car_mesh_counts: Array=view.car_nodes.map(func(node):return node.find_children("*","MeshInstance3D",true,false).size())
@@ -167,16 +182,18 @@ func run() -> void:
 		if elapsed>warmup+duration*0.65 and elapsed<warmup+duration*0.8:
 			view.touch_input.throttle=0.0
 			view.touch_input.brake=0.8
-		var camera_mode: String=["chase","hood","cockpit","tv"][clampi(int(maxf(0.0,elapsed-warmup)/duration*4),0,3)]
-		if view.camera_mode!=camera_mode:
-			view.camera_mode=camera_mode
+		var camera_mode: String = view.camera_mode
+		var next_camera: String=["chase","hood","cockpit","tv"][clampi(int(maxf(0.0,elapsed-warmup)/duration*4),0,3)]
+		if camera_mode!=next_camera:
+			view.camera_mode=next_camera
 			view.did_position_camera=false
 		if elapsed>=warmup:
 			if sampled_draw_start<0: sampled_draw_start=Engine.get_frames_drawn()-1
 			if not cameras.has(camera_mode): cameras.append(camera_mode)
 			frames.append(dt*1000.0)
-			if not per_camera.has(camera_mode):per_camera[camera_mode]={"frames":0,"seconds":0.0}
+			if not per_camera.has(camera_mode):per_camera[camera_mode]={"frames":0,"seconds":0.0,"times":[]}
 			per_camera[camera_mode].frames+=1;per_camera[camera_mode].seconds+=dt
+			per_camera[camera_mode].times.append(dt*1000.0)
 			cpu_frames.append(float(Performance.get_monitor(Performance.TIME_PROCESS))*1000.0)
 			draws.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 			primitives.append(float(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
@@ -197,8 +214,8 @@ func run() -> void:
 	await RenderingServer.frame_post_draw
 	var capture := viewport.get_texture().get_image()
 	var color_range := Vector2(1.0,0.0)
-	for y in range(50,1030,60):
-		for x in range(50,1870,60):
+	for y in range(10,capture.get_height(),60):
+		for x in range(10,capture.get_width(),60):
 			var color := capture.get_pixel(x,y)
 			var luma := (color.r+color.g+color.b)/3.0
 			color_range.x=minf(color_range.x,luma)
@@ -207,7 +224,7 @@ func run() -> void:
 	var report := {"schema_version":1,"viewport":"offscreen SubViewport UPDATE_ALWAYS","resolution":[1920,1080],"vsync":false,"adaptive":false,"quality":quality,"shadows":view.sun_light.shadow_enabled,"msaa":"2x","renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_vendor":RenderingServer.get_video_adapter_vendor(),"cpu":OS.get_processor_name(),"godot":Engine.get_version_info().string,"track":track_id,"cars":view.sim.cars.size(),"asset_ids":["aurora-player","aurora-race"],"cameras":cameras,"warmup_seconds":warmup,"sample_seconds":duration,"samples":frames.size(),"frame_median_ms":percentile(frames,0.5),"frame_p95_ms":percentile(frames,0.95),"frame_p99_ms":percentile(frames,0.99),"cpu_median_ms":percentile(cpu_frames,0.5),"cpu_p95_ms":percentile(cpu_frames,0.95),"draw_calls_median":percentile(draws,0.5),"draw_calls_p95":percentile(draws,0.95),"primitives_median":percentile(primitives,0.5),"static_memory_peak_bytes":peak_memory,"video_memory_peak_bytes":peak_video_memory,"race_clock":view.sim.race_clock,"max_player_speed_kmh":max_speed,"max_player_steer_deg":rad_to_deg(max_steer),"max_player_brake":max_brake,"capture_luma_range":color_range.y-color_range.x,"rendered_image_nonblank":visual_ok,"save_profile_written":false}
 	report.rendered_frames_including_warmup=Engine.get_frames_drawn()-draw_start
 	report.rendered_frames_sampled=Engine.get_frames_drawn()-sampled_draw_start
-	report.render_sample_valid=report.rendered_frames_sampled>=frames.size()-1
+	report.render_sample_valid=report.rendered_frames_sampled>=frames.size()-1 and cameras.size()==4
 	report.sample_phase="RenderingServer.frame_post_draw"
 	report.window_mode=root.mode
 	report.track_prop_batches=track_batches
@@ -215,7 +232,28 @@ func run() -> void:
 	report.authored_geometry_cars=authored_cars
 	report.msaa=["disabled","2x","4x","8x"][viewport.msaa_3d]
 	report.msaa_matches_requested=report.msaa==("disabled" if msaa_samples==0 else "%dx"%msaa_samples)
-	report.average_fps=frames.size()/duration
+	# Use elapsed time including overruns. A slow last frame must not inflate FPS.
+	var measured_seconds := 0.0
+	for sample: Dictionary in per_camera.values():
+		measured_seconds += sample.seconds
+		sample.average_fps = sample.frames / sample.seconds
+		sample.frame_p99_ms = percentile(sample.times, .99)
+		sample.erase("times")
+	report.average_fps = frames.size()/maxf(measured_seconds,.000001)
+	report.measured_seconds = measured_seconds
+	report.load_seconds = load_seconds
+	report.resolution = [viewport.size.x, viewport.size.y]
+	report.internal_scale = viewport.scaling_3d_scale
+	report.adaptive = app.settings.adaptive
+	report.frame_budget_level = view.frame_budget.level
+	report.fps_limit = fps_limit
+	report.engine_cap = Engine.max_fps
+	report.vsync = DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED
+	report.architecture = Engine.get_architecture_name()
+	report.mixed = mixed
+	report.frame_max_ms = percentile(frames,1.0)
+	report.frames_over_33ms = frames.filter(func(ms):return ms>1000.0/30.0).size()
+	report.frames_over_50ms = frames.filter(func(ms):return ms>50.0).size()
 	report.max_native_body_pitch_deg=rad_to_deg(max_pitch)
 	report.max_native_body_roll_deg=rad_to_deg(max_roll)
 	report.max_applied_body_pitch_deg=rad_to_deg(max_applied_pitch)
@@ -224,7 +262,10 @@ func run() -> void:
 	report.max_visual_wheel_travel_m=max_travel
 	report.max_rigid_link_endpoint_residual_m=max_constraint_residual
 	report.unreachable_steering_frames=unreachable_steering_frames
-	report.asset_ids=[car_id+"-player",car_id+"-race"]
+	report.asset_ids=[]
+	for vehicle in view.sim.cars:
+		var asset_id := str(vehicle.spec.id)+("-player" if vehicle.is_player else "-race")
+		if not report.asset_ids.has(asset_id): report.asset_ids.append(asset_id)
 	report.suspension_model="Existing native axle forces and visual suspension rig"
 	report.asset_override_caches=cache_records
 	var rig_batches := 0
@@ -248,6 +289,7 @@ func run() -> void:
 	file.store_string(JSON.stringify(report,"  "))
 	file.close()
 	view.set_process(false)
+	view.native_audio.stop_all()
 	view.camera_mode = "tv"
 	var switch_camera := InputEventKey.new()
 	switch_camera.keycode = KEY_C
@@ -262,9 +304,10 @@ func run() -> void:
 			quit(2)
 			return
 		view.did_position_camera=false
-		view._update_visuals(0.0)
-		for frame in range(3): await process_frame
-		await RenderingServer.frame_post_draw
+		# The live cockpit renders one mirror each frame, even when the car is stationary.
+		for frame in 3:
+			view._update_visuals(0.0)
+			await RenderingServer.frame_post_draw
 		if camera_mode=="cockpit" and is_instance_valid(view.cockpit_presentation):
 			var player = view.sim.player
 			var snapshot := FileAccess.open(output.get_basename()+"-sensors.json",FileAccess.WRITE)

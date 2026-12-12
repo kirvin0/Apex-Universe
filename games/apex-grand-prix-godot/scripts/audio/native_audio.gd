@@ -538,13 +538,26 @@ func _update_beds(car,_dt: float) -> void:
 	if track==null: wind_mix=0.0
 	_ambient_mix=lerpf(_ambient_mix,wind_mix,.07)
 	if wind_mix>0.0 and not _wind.playing and Model.mix_level(settings,"ambientVolume")>.001:
-		if _wind.stream==null:
-			var clip := load("res://assets/audio/environment/track-wind.ogg") as AudioStreamOggVorbis
-			clip.loop=true
-			_wind.stream=clip
-		_wind.play()
+		if _wind.stream==null: _wind.stream=_ambience_loop("track-wind.ogg")
+		if _wind.stream: _wind.play()
 	_wind.volume_db=linear_to_db(maxf(.0001,_ambient_mix))
 	_update_venue_ambience(theme, stand_proximity, speed, _dt)
+
+func _ambience_loop(file: String) -> AudioStreamOggVorbis:
+	if file.is_empty(): return null
+	var clip := load("res://assets/audio/environment/"+file) as AudioStreamOggVorbis
+	if clip: clip.loop=true
+	return clip
+
+func _venue_loop(key: String) -> AudioStreamOggVorbis:
+	return _ambience_loop(Model.field_bank().get("ambience",{}).get(key,{}).get("file",""))
+
+# Resolve only this circuit's two streams while the loading card is visible.
+# Playback, volume and perspective are still controlled by the live mix.
+func prepare_ambience(theme: String) -> void:
+	_ambience_id = "forest" if theme=="park" else theme
+	_wind.stream = _ambience_loop("track-wind.ogg")
+	_venue_ambience.stream = _venue_loop(_ambience_id)
 
 func _update_venue_ambience(theme: String, stand_proximity: float, speed: float, dt: float) -> void:
 	var key := "forest" if theme=="park" else theme
@@ -563,13 +576,8 @@ func _update_venue_ambience(theme: String, stand_proximity: float, speed: float,
 func _mix_venue_layer(player: AudioStreamPlayer, key: String, target: float, dt: float) -> void:
 	var gain := lerpf(db_to_linear(player.volume_db),target,1.0-exp(-3.5*dt))
 	if target>.001 and not player.playing:
-		if not player.stream:
-			var file: String=Model.field_bank().get("ambience",{}).get(key,{}).get("file","")
-			if file.is_empty(): return
-			var clip := load("res://assets/audio/environment/"+file) as AudioStreamOggVorbis
-			if not clip: return
-			clip.loop=true
-			player.stream=clip
+		if not player.stream: player.stream=_venue_loop(key)
+		if not player.stream: return
 		player.play()
 	elif target<=.001 and gain<.001 and player.playing:
 		player.stop()

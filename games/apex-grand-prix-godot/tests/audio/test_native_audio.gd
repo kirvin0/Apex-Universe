@@ -36,6 +36,11 @@ func run() -> void:
 	var audio=Audio.new()
 	root.add_child(audio)
 	audio.configure(catalog.cars[0],{"master":0.7,"engine":0.8,"tyres":0.6,"ui":0.4,"audioQuality":"high"})
+	audio.prepare_ambience("park")
+	var forest_stream = audio._venue_ambience.stream
+	check(forest_stream is AudioStreamOggVorbis and forest_stream.loop and audio._wind.stream is AudioStreamOggVorbis and audio._wind.stream.loop,
+		"The circuit and wind loops are ready before the first race frame")
+	check(not audio._wind.playing and not audio._venue_ambience.playing,"Loading the grid does not start ambience")
 	check(audio.bus_names.size()==8,"Audio owns seven source buses and an independent master")
 	check(absf(audio.settings.master-0.7)<0.00001 and absf(audio.settings.engineVolume-0.8)<0.00001,"Native volume aliases map to source bus controls")
 	check(audio.profiles.size()==10,"Every car retains its own original acoustic profile")
@@ -81,6 +86,7 @@ func run() -> void:
 	check(is_equal_approx(float(audio.beds[0].tyre_rates[2]-rates[2]),0.02) and is_equal_approx(audio.beds[0].tyre_rates[3],rates[3]),"Gauge pressure changes the pitch of its own wheel")
 	check(audio.beds[1].gains[1]>0.0,"Heat requests a cooling fan layer")
 	check(audio._venue_ambience.playing and audio._ambience_id=="forest","Park ambience selects the natural trackside bed")
+	check(audio._venue_ambience.stream == forest_stream,"Race playback keeps the preloaded circuit loop")
 	check(audio.beds[0].scrub.size()==audio.beds[0].slide.size() and audio.beds[0].scrub.size()>0,"Tyre friction beds share the same circular grid")
 	check(not Model.field_bank().ambience.has("grandstand"),"Venue bank excludes the spoken crowd loop")
 	check(AudioServer.get_bus_send(audio.bus_indices.engineVolume)==audio._track_bus and AudioServer.get_bus_send(audio.bus_indices.uiVolume)==audio.bus_names.master,"Track reflections apply to the engine and spare the UI")

@@ -18,6 +18,18 @@ def git(path, *args):
 
 
 class PackageTest(unittest.TestCase):
+    def test_native_metal_is_scoped_to_macos(self):
+        project = configparser.ConfigParser(interpolation=None)
+        project.read_string("[header]\n" + (SOURCE / GAME / "project.godot").read_text())
+        graphics = project["rendering"]
+        self.assertEqual(graphics["renderer/rendering_method.macos"], '"mobile"')
+        self.assertEqual(graphics["rendering_device/driver.macos"], '"metal"')
+        self.assertEqual(graphics["renderer/rendering_method"], '"gl_compatibility"')
+        self.assertEqual(graphics["anti_aliasing/quality/msaa_3d"], "1")
+        self.assertEqual(graphics["lights_and_shadows/directional_shadow/size"], "2048")
+        self.assertEqual(graphics["reflections/reflection_atlas/reflection_count.macos"], "4")
+        self.assertEqual(project["physics"]["common/physics_ticks_per_second"], "60")
+
     def test_platforms_share_game_content_and_version(self):
         presets = configparser.ConfigParser(interpolation=None)
         presets.read(SOURCE / GAME / "export_presets.cfg")

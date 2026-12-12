@@ -15,6 +15,12 @@ func check(ok: bool,msg: String) -> void:
 func feed(budget, fps: float,seconds: float,enabled := true) -> void:
 	for i in roundi(fps*seconds): budget.tick(1.0/fps,enabled)
 func _run() -> void:
+	check(Budget.engine_cap(60,true,60.0,true)==0 and Budget.engine_cap(60,true,59.94,true)==0,
+		"Metal uses display pacing when VSync matches the requested cap")
+	check(Budget.engine_cap(60,true,120.0,true)==60 and Budget.engine_cap(30,true,60.0,true)==30,
+		"Higher refresh rates preserve the lower player-selected frame limit")
+	check(Budget.engine_cap(60,false,60.0,true)==60 and Budget.engine_cap(60,true,-1.0,true)==60
+		and Budget.engine_cap(60,true,60.0,false)==60,"No VSync, unknown refresh and other drivers retain the engine cap")
 	var budget:=Budget.new()
 	feed(budget,60,8)
 	check(budget.level==0 and budget.distance("high")==105.0,"Stable 60 FPS retains the full preset")
@@ -71,12 +77,20 @@ func _run() -> void:
 		"Port Aurora leaves stable high-quality rendering untouched")
 	harbor.level=1
 	render_view._apply_port_frame_budget("high")
-	check(is_equal_approx(viewport.scaling_3d_scale,.92),"Port Aurora first adaptive step lowers only 3D render scale gently")
+	var fixed_targets := Budget.uses_metal()
+	check(is_equal_approx(viewport.scaling_3d_scale,original_scale if fixed_targets else .92),
+		"Port Aurora preserves Metal targets and scales the Compatibility viewport under pressure")
 	harbor.level=2
 	render_view._apply_port_frame_budget("high")
-	check(is_equal_approx(viewport.scaling_3d_scale,.84) and viewport.msaa_3d==Viewport.MSAA_DISABLED,
-		"Port Aurora further reduces expensive 3D work only under sustained frame pressure")
+	var pressure_scale := original_scale if fixed_targets else .84
+	var pressure_msaa := original_msaa if fixed_targets else Viewport.MSAA_DISABLED
+	check(is_equal_approx(viewport.scaling_3d_scale,pressure_scale) and viewport.msaa_3d==pressure_msaa,
+		"Port Aurora retains MSAA and scale on Metal without changing the existing Compatibility policy")
 	render_view._restore_port_viewport()
+	render_view._apply_sierra_frame_budget("high")
+	check(is_equal_approx(viewport.scaling_3d_scale,pressure_scale) and viewport.msaa_3d==pressure_msaa,
+		"Sierra Alta uses the same render target policy as Port Aurora")
+	render_view._restore_sierra_viewport()
 	check(is_equal_approx(viewport.scaling_3d_scale,original_scale) and viewport.scaling_3d_mode==original_mode and viewport.msaa_3d==original_msaa,
 		"Port Aurora restores the user's viewport settings after leaving the race")
 	render_view.free()

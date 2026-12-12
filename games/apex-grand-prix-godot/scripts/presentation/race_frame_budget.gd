@@ -1,5 +1,5 @@
 extends RefCounted
-## Optional shadow-distance budget. It never changes simulation, visibility of
+## Frame pacing and optional shadow budget. They never change simulation, visibility of
 ## race information, mirrors, AA, or the user's saved graphic preset.
 const MIN_RAISE_SECONDS := 1.8
 const MIN_RECOVER_SECONDS := 5.0
@@ -13,6 +13,29 @@ var frame_ms := 16.666
 var level := 0
 var demand := 0
 var dwell := 0.0
+
+static func uses_metal() -> bool:
+	return OS.has_feature("macos") and DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_driver_name() == "metal"
+
+static func engine_cap(fps: int, vsync: bool, refresh_hz: float, metal: bool) -> int:
+	# Metal already paces presentation on a synchronized display. An extra
+	# sleep at the same rate alternates short and long frames around 16.67 ms.
+	if metal and vsync and fps > 0 and absf(refresh_hz - fps) < .5:
+		return 0
+	return fps
+
+static func apply_frame_limit(fps: int) -> void:
+	if not uses_metal():
+		Engine.max_fps = fps
+		return
+	var vsync := DisplayServer.window_get_vsync_mode() == DisplayServer.VSYNC_ENABLED
+	var refresh := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+	Engine.max_fps = engine_cap(fps, vsync, refresh, true)
+
+func viewport_level(adaptive: bool) -> int:
+	# Reallocating Metal render targets or changing MSAA mid-lap can trigger
+	# synchronous pipeline compilation. Adapt distant shadows and props only.
+	return level if adaptive and not uses_metal() else 0
 
 func reset() -> bool:
 	var changed := level != 0
