@@ -78,7 +78,10 @@ func run() -> void:
 	check(client_race.player.pos.distance_to(remote.pos)<9.0,"Client prediction reconciles to authoritative car")
 	check(host_link.rtt>=0.0 and client_link.rtt>=0.0,"Transport receives relay ping responses")
 	client.stop()
-	for i in range(30):
+	# The relay drains its writer and socket before announcing a departure.
+	# Wait on the real transport, independent of the platform's frame cadence.
+	start=Time.get_ticks_msec()
+	while not host.seats.is_empty() and Time.get_ticks_msec()-start<4000:
 		host.step(1.0/60.0,{})
 		await create_timer(0.005).timeout
 	check(host.seats.is_empty(),"Relay leave removes the native remote seat")

@@ -87,7 +87,10 @@ func check_cabin(model: Node3D,spec: Dictionary,label: String) -> void:
 	for entry in rig.mirrors:
 		check(rig._mirror_projection(entry),label+" mirror projects from real driver eye "+entry.role)
 		var face: MeshInstance3D=rig.roles[entry.role].face
-		var live:=face.material_override as StandardMaterial3D
+		# The renderer binds the live material only on a visible mirror's first refresh.
+		var live:=rig.roles[entry.role].get("live_mirror_material") as StandardMaterial3D
+		check(live!=null,label+" mirror material prepared for "+entry.role)
+		if live==null:continue
 		var arrays: Array=face.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 		var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
