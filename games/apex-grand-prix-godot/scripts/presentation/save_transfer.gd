@@ -39,9 +39,7 @@ static func build(app) -> void:
 
 static func _transfer_section(parent: Node,title: String,description: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("1a304544"),UI.LINE,5)
-	style.set_border_width_all(0)
-	style.border_width_top = 1
+	var style := UI.box(Color("1a304544"),UI.LINE,12)
 	style.content_margin_left = 23
 	style.content_margin_right = 23
 	style.content_margin_top = 19

@@ -3,6 +3,7 @@ shader_type spatial;
 uniform sampler2D concrete : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D reflected_car : filter_linear;
 uniform float reflection_strength = 0.0;
+uniform bool workbench = false;
 uniform float display_radius = 3.35;
 varying vec2 floor_point;
 
@@ -36,6 +37,12 @@ void fragment() {
 	EMISSION = (vec3(0.15,0.37,0.54) * windows * bars * 0.59
 		+ vec3(0.61,0.36,0.16) * lamp_streak * 0.12) * gloss * (1.0-joint*0.4)
 		+ vec3(1.0,0.74,0.43) * (lamp*1.55 + lamp_bleed*0.095 + outline*0.11);
+	if (workbench) {
+		float ticks = smoothstep(.91,.995,cos(angle*96.0)) * (1.-smoothstep(.043,.047,rail));
+		ALBEDO = vec3(.022, .033, .048) * (.85 + .15*noise);
+		EMISSION = vec3(.042, .076, .114) * (1.-smoothstep(.15, 2.45, radius / display_radius))
+			+ vec3(.29, .49, .62) * (.34*ticks+.15*outline+.13*lamp + .075*lamp_bleed);
+	}
 	if (reflection_strength > 0.0) {
 		float blur = 0.0038 + 0.0022 * noise;
 		vec2 uv = vec2(1.0-SCREEN_UV.x, SCREEN_UV.y);

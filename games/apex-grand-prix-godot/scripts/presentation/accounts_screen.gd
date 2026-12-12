@@ -81,9 +81,7 @@ static func build(app) -> void:
 
 static func _section(parent: Node,emphasis: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("1c303b") if emphasis else Color("14222d"),UI.GOLD if emphasis else UI.LINE,5)
-	style.set_border_width_all(0)
-	style.border_width_top = 1
+	var style := UI.box(Color("202e39") if emphasis else Color("191f29"),UI.GOLD if emphasis else UI.LINE,12)
 	style.content_margin_left = 23
 	style.content_margin_right = 23
 	style.content_margin_top = 16

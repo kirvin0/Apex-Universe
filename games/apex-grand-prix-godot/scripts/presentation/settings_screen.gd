@@ -10,45 +10,51 @@ const CATEGORIES = [
 ]
 
 static func build(app,parent: Control,category: String = "controls") -> void:
-	var heading := UI.label("Настройки",58)
-	UI.place(heading,parent,Rect2(64,112,900,80))
+	UI.place(UI.title("Настройки",57),parent,Rect2(52,119,851,80))
+	UI.glyph(parent,"check",Rect2(1429,151,23,23),UI.ACCENT)
 	var save_status := UI.label("Изменения сохраняются автоматически",18,UI.MUTED)
 	save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(save_status,parent,Rect2(1176,134,676,42))
-
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation",8)
-	UI.place(tabs,parent,Rect2(64,223,1792,64))
-	var summary := ""
-	for entry in CATEGORIES:
-		var active: bool = entry[1] == category
-		var choice := UI.button(entry[0],_change_category.bind(app,parent,entry[1]))
-		choice.name = "SettingsTab_"+entry[1]
-		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UI.place(save_status,parent,Rect2(1461,144,395,42))
+	var current: Array
+	for index in CATEGORIES.size():
+		var entry: Array=CATEGORIES[index]
+		var active: bool=category==entry[1]
+		if active: current=entry
+		var choice:=UI.button(entry[0],_change_category.bind(app,parent,entry[1]))
+		choice.name="SettingsTab_"+entry[1]
+		choice.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		UI.segment(choice,active)
+		for state in ["normal","hover","pressed","focus"]:
+			choice.get_theme_stylebox(state).content_margin_left=82
 		choice.add_theme_font_size_override("font_size",23)
-		var surface := UI.box(Color("283239") if active else Color("15212a"),Color("334049"),4,0)
-		surface.border_width_bottom = 3 if active else 1
-		surface.border_color = UI.GOLD if active else Color("43505a")
-		choice.add_theme_stylebox_override("normal",surface)
-		choice.add_theme_color_override("font_color",UI.GOLD if active else UI.MUTED)
-		tabs.add_child(choice)
-		if active:
-			summary = entry[2]
-	UI.place(UI.label(summary,28,UI.WHITE),parent,Rect2(64,312,1660,52))
-
+		UI.glyph(choice,entry[1],Rect2(27,30,30,30),UI.ACCENT if active else UI.MUTED)
+		UI.place(choice,parent,Rect2(56,240+index*105,404,90))
+	UI.rule(parent,Rect2(56,690,404,1))
+	var transfer := UI.button("Сохранение и перенос   ↗",app._save_transfer)
+	transfer.name = "SettingsSaveTransfer"
+	UI.place(transfer,parent,Rect2(56,721,404,63))
+	var guide := UI.button("Управление и клавиши",app._controls)
+	guide.name="SettingsBindings"
+	UI.place(guide,parent,Rect2(56,804,404,63))
+	UI.place(UI.label(current[0],36),parent,Rect2(513,235,1276,58))
+	UI.place(UI.label(current[2],21,UI.MUTED),parent,Rect2(515,296,1272,40))
 	var scroll := ScrollContainer.new()
 	scroll.name = "SettingsFields"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	UI.place(scroll,parent,Rect2(64,388,1792,558))
-	var fields := UI.row(scroll,26)
+	UI.place(scroll,parent,Rect2(512,363,1352,585))
+	var fields := UI.row(scroll,22)
 	fields.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_category_controls(app,fields,category)
-
-	UI.rule(parent,Rect2(64,974,1792,1))
-	var transfer := UI.button("Сохранение и перенос",app._save_transfer)
-	transfer.name = "SettingsSaveTransfer"
-	UI.place(transfer,parent,Rect2(1510,992,346,48))
+	UI.rule(parent,Rect2(56,978,1808,1))
+	var tips := {
+		"controls":"Во время гонки клавиша C переключает камеры. Параметры управления можно менять в паузе.",
+		"graphics":"F11 переключает полный экран. F9 показывает частоту и время кадра в заезде.",
+		"audio":"Проверка звучания позволяет послушать выбранную машину до старта.",
+		"hud":"Размер и состав приборов применятся к следующему заезду."
+	}
+	UI.place(UI.label("Esc   ·   Главная",18,UI.MUTED),parent,Rect2(58,1000,390,44))
+	UI.place(UI.label(tips[category],19,UI.MUTED),parent,Rect2(515,1000,1343,44))
 
 static func _change_category(app,parent: Control,category: String) -> void:
 	for child in parent.get_children():
@@ -76,9 +82,7 @@ static func build_controls(app,parent: Node,width: float = 820) -> void:
 
 static func _group(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("15212a"),Color("3b4a54"),6)
-	style.set_border_width_all(0)
-	style.border_width_top = 1
+	var style := UI.box(UI.PANEL,UI.LINE,14)
 	style.content_margin_left = 25
 	style.content_margin_right = 25
 	style.content_margin_top = 24
@@ -163,7 +167,10 @@ static func _select(app,parent: Node,title: String,key: String,values: Array) ->
 	var selector := OptionButton.new()
 	selector.name = "Setting_"+key
 	selector.accessibility_name = title
-	selector.custom_minimum_size = Vector2(320,47)
+	selector.custom_minimum_size = Vector2(290,50)
+	selector.fit_to_longest_item=false
+	selector.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	selector.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	for index in values.size():
 		selector.add_item(values[index][1])
 		selector.set_item_metadata(index,values[index][0])
@@ -181,7 +188,7 @@ static func _slider(app,parent: Node,title: String,key: String,minimum: float,ma
 	slider.max_value = maximum
 	slider.step = step
 	slider.value = float(app.settings.get(key,1.0))
-	slider.custom_minimum_size = Vector2(252,47)
+	slider.custom_minimum_size = Vector2(232,47)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(slider)
 	var value := UI.label("%d%%" % roundi(slider.value*100),20,UI.GOLD)
@@ -199,6 +206,22 @@ static func _toggle(app,parent: Node,title: String,key: String) -> void:
 	toggle.tooltip_text = title
 	toggle.accessibility_name = title
 	toggle.button_pressed = bool(app.settings.get(key,false))
-	toggle.custom_minimum_size.y = 47
-	toggle.toggled.connect(func(value: bool):app.set_setting(key,value))
+	toggle.custom_minimum_size = Vector2(135,48)
+	toggle.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	_switch_style(toggle,toggle.button_pressed)
+	toggle.toggled.connect(func(value: bool):
+		_switch_style(toggle,value)
+		app.set_setting(key,value)
+	)
 	row.add_child(toggle)
+
+
+static func _switch_style(toggle: CheckButton, enabled: bool) -> void:
+	toggle.text = "Вкл." if enabled else "Выкл."
+	toggle.add_theme_font_size_override("font_size",18)
+	for state in ["normal","pressed","hover","hover_pressed"]:
+		var panel := UI.box(Color("2a3829") if enabled else UI.TILE,UI.ACCENT if state.begins_with("hover") else UI.LINE,9)
+		panel.content_margin_left=12
+		panel.content_margin_right=12
+		toggle.add_theme_stylebox_override(state,panel)
+	toggle.add_theme_color_override("font_pressed_color",UI.ACCENT)

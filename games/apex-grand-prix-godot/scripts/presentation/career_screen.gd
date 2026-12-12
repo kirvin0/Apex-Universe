@@ -28,40 +28,33 @@ static func build(app, parent: Control) -> void:
 	var active_tab: Array = TABS[0]
 	for tab in TABS:
 		if app.career_tab == tab[0]: active_tab = tab
-	UI.place(UI.label("КАРЬЕРА",16,UI.GOLD),parent,Rect2(70,107,340,26))
-	UI.place(UI.label(active_tab[2],56),parent,Rect2(66,135,1180,72))
-	if app.career_tab != "season":
-		UI.place(UI.label(active_tab[3],19,UI.MUTED),parent,Rect2(70,209,1710,32))
-	if app.career_tab != "season":
-		var pilot := UI.label(LEAGUE_NAMES[app.profile.data.leagueProgress.unlockedLeague],22)
-		pilot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		UI.place(pilot,parent,Rect2(1250,143,597,36))
-	var nav_y := 213 if app.career_tab == "season" else 249
-	UI.rule(parent,Rect2(68,nav_y+53,1784,1))
+	UI.place(UI.label("КАРЬЕРА",17,UI.ACCENT),parent,Rect2(61,106,320,26))
+	UI.place(UI.title(active_tab[2],53),parent,Rect2(51,133,1170,71))
+	var league_id: String=app.profile.data.leagueProgress.unlockedLeague
+	var pilot := UI.label(LEAGUE_NAMES[league_id],22,UI.WHITE)
+	pilot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	UI.place(pilot,parent,Rect2(1176,144,619,39))
+	UI.glyph(parent,"career",Rect2(1817,145,35,35),LEAGUE_ACCENTS[league_id])
+	var nav_y := 222
 	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation",8)
-	UI.place(nav,parent,Rect2(68,nav_y,1400,54))
+	nav.add_theme_constant_override("separation",10)
+	UI.place(nav,parent,Rect2(56,nav_y,1808,60))
 	for tab in TABS:
 		var active: bool = app.career_tab == tab[0]
-		var item := UI.column(nav,0)
-		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var choice := UI.button(tab[1],_tab.bind(app,tab[0]))
 		choice.name = "CareerTab_"+tab[0]
-		choice.flat = true
-		choice.custom_minimum_size.y = 51
-		choice.add_theme_color_override("font_color",UI.GOLD if active else UI.MUTED)
-		item.add_child(choice)
-		if active:
-			var underline := ColorRect.new()
-			underline.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			underline.custom_minimum_size.y = 3
-			underline.color = UI.GOLD
-			item.add_child(underline)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice.tooltip_text = tab[3]
+		UI.segment(choice,active,true)
+		nav.add_child(choice)
+	if app.career_tab!="season":
+		UI.place(UI.label(active_tab[3],19,UI.MUTED),parent,Rect2(59,300,1779,35))
+		nav_y+=48
 	var scroll := ScrollContainer.new()
 	scroll.name = "CareerPages"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	UI.place(scroll,parent,Rect2(68,nav_y+78,1784,1034-nav_y-78))
+	UI.place(scroll,parent,Rect2(56,nav_y+85,1808,1034-nav_y-85))
 	var content := UI.column(scroll,22)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	match app.career_tab:
@@ -81,9 +74,7 @@ static func _tab(app,id: String) -> void:
 
 static func _card(parent: Node, emphasis: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("1c303b") if emphasis else Color("14222d"),UI.GOLD if emphasis else UI.LINE,4)
-	style.set_border_width_all(0)
-	style.border_width_top = 1
+	var style := UI.box(Color("1c2633") if emphasis else UI.PANEL,UI.LINE,13)
 	style.content_margin_left = 26
 	style.content_margin_right = 26
 	style.content_margin_top = 22
@@ -163,7 +154,7 @@ static func _season(app,parent: Node) -> void:
 	var progress: Dictionary = app.career.promotion_progress()
 	var choice: Dictionary = app.career.next_season_event(app.selected_car)
 	var feature := UI.row(parent,22)
-	var race := UI.column(feature,0)
+	var race := UI.column(feature,13)
 	race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	race.size_flags_stretch_ratio = 1.5
 	if choice.is_empty():
@@ -172,10 +163,17 @@ static func _season(app,parent: Node) -> void:
 		empty.add_child(UI.button("Выбрать заезд",_tab.bind(app,"events"),true))
 	else:
 		var event: Dictionary = choice.event
-		var stage := _photo(race,"res://assets/venues/%s.webp" % event.trackId,322)
-		var words := _caption(stage,208)
+		var stage := _photo(race,"res://assets/venues/%s.webp" % event.trackId,371)
+		var words := _caption(stage,252)
 		words.add_child(UI.label(str(app.track(event.trackId).name).to_upper(),18,UI.GOLD))
-		words.add_child(UI.label(event.title,43))
+		words.add_child(UI.title(event.title,44))
+		var map := UI.plate(stage,Rect2(0,0,202,148),Color("0a1019db"),UI.LINE,10)
+		map.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		map.offset_left=-222
+		map.offset_right=-20
+		map.offset_top=19
+		map.offset_bottom=167
+		app._track_outline(map,app.track(event.trackId),Rect2(22,21,158,105),UI.ACCENT,3.3,true)
 		var entry := _card(race,true)
 		entry.add_child(UI.label("ЦЕЛЬ ЗАЕЗДА",15,UI.GOLD))
 		entry.add_child(UI.label(choice.goal,32))
@@ -201,7 +199,12 @@ static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
 	var accent: Color = LEAGUE_ACCENTS[league_id]
 	var card := _league_panel(parent,accent)
 	card.get_parent().size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	card.add_child(UI.label("ТВОЯ ЛИГА",17,accent))
+	var row := UI.row(card,16)
+	var rank := UI.label("ЛИГА   "+str(LEAGUE_NUMBERS[LEAGUE_NAMES.keys().find(league_id)]),18,accent)
+	rank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	row.add_child(rank)
+	var detail := UI.label("ТВОЯ ЛИГА",17,UI.MUTED)
+	row.add_child(detail)
 	card.add_child(UI.label(LEAGUE_NAMES[league_id],32))
 	var trophy: Dictionary = app.career.champion_trophy()
 	if trophy.unlocked:
@@ -378,9 +381,7 @@ static func _league_tile(app,parent: Node,id: String,index: int,selected: bool,c
 
 static func _league_panel(parent: Node,accent: Color,ratio: float = 1.0) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("15232c"),Color(accent,0.66),4)
-	style.set_border_width_all(0)
-	style.border_width_top = 2
+	var style := UI.box(UI.PANEL.lerp(accent,.04),Color(accent,.30),13)
 	style.content_margin_left = 24
 	style.content_margin_right = 24
 	style.content_margin_top = 18

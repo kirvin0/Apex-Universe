@@ -324,6 +324,7 @@ func show_car(id: String) -> void:
 		return
 	current_id = id
 	assembly_section = ""
+	stage_floor.set_shader_parameter("workbench",false)
 	stage_floor.set_shader_parameter("display_radius",2.92)
 	var path := "res://assets/cars/%s-player.glb" % id
 	_replace_model(path if ResourceLoader.exists(path) else "res://assets/cars/%s.glb" % id)
@@ -338,6 +339,7 @@ func show_assembly(id: String, section: String) -> void:
 	workshop_light.visible = true
 	current_id = id
 	assembly_section = section
+	stage_floor.set_shader_parameter("workbench",true)
 	stage_floor.set_shader_parameter("display_radius",2.92 if section in ["vehicle","suspension","chassis"] else 1.35)
 	var path := "res://assets/assemblies/%s/%s.glb" % [id,section]
 	if not ResourceLoader.exists(path):
@@ -516,7 +518,7 @@ func orbit_camera(amount: Vector2) -> void:
 	_camera_pose()
 
 func zoom(amount: float) -> void:
-	distance = clampf(distance+amount,2.4,13)
+	distance = clampf(distance+amount,2.4 if assembly_section.is_empty() else 1.15,13)
 	_camera_pose()
 
 func _process(delta: float) -> void:

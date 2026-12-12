@@ -2,8 +2,8 @@ extends RefCounted
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const CareerScreen = preload("res://scripts/presentation/career_screen.gd")
-const PANEL := Color("172633")
-const EDGE := Color("344957")
+const PANEL := Color("171f2b")
+const EDGE := Color("39475a")
 const LEVELS := {"easy":"Новички","normal":"Средний","hard":"Быстрые","insane":"Эксперты"}
 
 static func build(app) -> void:
@@ -28,8 +28,8 @@ static func build(app) -> void:
 	var title: Label = app._menu_text(body,event.title,Rect2(82,487,969,83),56,UI.WHITE,700)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app._menu_text(body,"%s   ·   Соперники: %d (%s)" % [format,event.opponents,LEVELS.get(difficulty,"Средний")],Rect2(86,581,970,41),22,UI.WHITE,540)
-	UI.rule(body,Rect2(906,200,163,105),Color("0c1721da"))
-	app._track_outline(body,venue,Rect2(922,217,131,72),UI.WHITE,2.4,true)
+	UI.plate(body,Rect2(906,200,163,105),Color("0b1019df"))
+	app._track_outline(body,venue,Rect2(922,217,131,72),UI.ACCENT,2.4,true)
 
 	_panel(body,Rect2(56,664,1038,299))
 	app._menu_text(body,"МАШИНА",Rect2(83,688,576,31),17,UI.MUTED,660)
@@ -51,7 +51,7 @@ static func build(app) -> void:
 			button.toggle_mode = true
 			button.button_group = group
 			button.button_pressed = app.transmission == id
-			button.add_theme_stylebox_override("pressed",UI.box(Color("344c59"),UI.GOLD,5))
+			button.add_theme_stylebox_override("pressed",UI.box(Color("303f35"),UI.GOLD,5))
 			UI.place(button,body,Rect2(637+i*217,840,210,60))
 
 	_panel(body,Rect2(1115,180,747,783))
@@ -100,7 +100,7 @@ static func build(app) -> void:
 static func _panel(parent: Control, rect: Rect2) -> void:
 	var panel := Panel.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel",UI.box(PANEL,EDGE,8))
+	panel.add_theme_stylebox_override("panel",UI.box(PANEL,EDGE,14))
 	UI.place(panel,parent,rect)
 
 static func _wrap(app, caption: String, rect: Rect2, size: int, color: Color) -> void:

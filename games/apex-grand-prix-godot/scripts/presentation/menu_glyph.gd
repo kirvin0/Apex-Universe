@@ -1,0 +1,130 @@
+extends Control
+## Thin, scalable line icons in the same 24-unit space as the menu text.
+var symbol: String
+var ink: Color
+
+func _path(points: Array) -> void:
+	var line := PackedVector2Array()
+	for i in range(0,points.size(),2):
+		line.append(Vector2(points[i],points[i+1]))
+	draw_polyline(line,ink,1.8,true)
+
+func _ring(x: float, y: float, radius: float) -> void:
+	draw_arc(Vector2(x,y),radius,0,TAU,32,ink,1.8,true)
+
+func _draw() -> void:
+	draw_set_transform(Vector2.ZERO,0.0,size/24.0)
+	match symbol:
+		"home":
+			_path([2,10,12,2,22,10,22,21,15,21,15,14,9,14,9,21,2,21,2,10])
+		"garage":
+			_path([2,21,2,7,12,2,22,7,22,21])
+			_path([6,21,6,10,18,10,18,21])
+			for y in [14,18]: _path([6,y,18,y])
+		"workshop","controls":
+			for i in 3:
+				var x := 8 if i!=1 else 16
+				var y := 5+i*7
+				_path([2,y,x-2,y])
+				_ring(x,y,2.1)
+				_path([x+2,y,22,y])
+		"races":
+			_path([2,22,6,3,22,3,20,15,4,15])
+			for i in 3:
+				for j in 4:
+					if (i+j)%2==0:
+						var p := Vector2(6+4*j-i*.67,3+4*i)
+						draw_colored_polygon(PackedVector2Array([p,p+Vector2(4,0),p+Vector2(3.33,4),p+Vector2(-.67,4)]),ink)
+		"career":
+			_path([6,3,18,3,17,11,15,14,12,15,9,14,7,11,6,3])
+			_path([6,5,2,5,3,10,7,12])
+			_path([18,5,22,5,21,10,17,12])
+			_path([12,15,12,21])
+			_path([6,21,18,21])
+		"settings":
+			_ring(12,12,3.3)
+			var line := PackedVector2Array()
+			for i in 8:
+				for point in [Vector2(8,-2.5),Vector2(10.7,-1.7),Vector2(10.7,1.7),Vector2(8,2.5)]:
+					line.append(Vector2(12,12)+point.rotated(i*TAU/8))
+			line.append(line[0])
+			draw_polyline(line,ink,1.55,true)
+		"induction":
+			_ring(10,12,8)
+			_ring(10,12,3.5)
+			_path([9,4,22,4,22,10,18,10])
+		"internals":
+			_path([2,8,7,2,15,9,10,15,2,8])
+			_path([5,10,10,5])
+			_path([12,12,17,17])
+			_ring(19,19,3)
+		"cooling":
+			_ring(12,12,2.4)
+			for i in 4:
+				draw_arc(Vector2(12,12)+Vector2(4,0).rotated(i*PI*.5),5,i*PI*.5-PI*.5,i*PI*.5+PI*.5,12,ink,2,true)
+		"transmission":
+			_ring(8,16,5.5)
+			_ring(16,8,5.5)
+			_ring(8,16,1.5)
+			_ring(16,8,1.5)
+		"clutch","tyres":
+			_ring(12,12,10)
+			_ring(12,12,6)
+			for i in 6:
+				var p := Vector2(9,0).rotated(i*TAU/6)
+				draw_line(Vector2(12,12)+p,Vector2(12,12)+p*.65,ink,2,true)
+		"aero":
+			_path([2,13,9,6,22,6,20,10,2,13])
+			_path([11,12,9,19,16,19,17,11])
+		"engine":
+			_path([4,8,7,8,9,5,16,5,18,9,21,9,21,18,12,18,9,15,4,15,4,8])
+			_path([1,7,1,16])
+			_path([8,2,16,2])
+			_path([12,2,12,5])
+		"gearing":
+			for x in [4,12,20]:
+				_ring(x,5,2.15)
+				_path([x,7,x,12,x,17])
+				_ring(x,19,2.15)
+			_path([4,12,20,12])
+		"suspension":
+			_path([12,1,12,5,5,7,19,10,5,13,19,16,12,19,12,23])
+			_path([5,4,19,4])
+			_path([5,20,19,20])
+		"chassis":
+			for x in [5,19]:
+				for y in [6,18]: _path([x-2,y-3,x+2,y-3,x+2,y+3,x-2,y+3,x-2,y-3])
+			for y in [6,18]: _path([7,y,17,y])
+			_path([12,6,12,18])
+		"brakes":
+			_ring(12,12,9.5)
+			_ring(12,12,3.5)
+			draw_arc(Vector2(12,12),9.2,-1.32,.26,16,ink,4.6,true)
+			for i in 6: draw_circle(Vector2(12,12)+Vector2(6.7,0).rotated(i*.64+.56),1,ink)
+		"vehicle":
+			_path([2,16,2,11,5,10,9,6,16,6,20,11,22,12,22,16,19,16])
+			_path([8,16,14,16])
+			_path([5,10,19,10])
+			_ring(5.5,16,2.5)
+			_ring(16.7,16,2.5)
+		"graphics":
+			_path([2,3,22,3,22,17,2,17,2,3])
+			_path([12,17,12,21])
+			_path([7,21,17,21])
+		"audio":
+			_path([2,9,6,9,12,4,12,20,6,15,2,15,2,9])
+			for r in [5,9]: draw_arc(Vector2(12,12),r,-.95,.95,18,ink,1.8,true)
+		"hud":
+			draw_arc(Vector2(12,14),10,-PI,0,24,ink,2,true)
+			_ring(12,14,2)
+			_path([13,13,17,8])
+			_path([3,18,21,18])
+		"check": _path([3,12,9,18,21,5])
+		"arrow":
+			_path([2,12,21,12])
+			_path([13,4,21,12,13,20])
+		"friends":
+			_ring(9,8,4)
+			draw_arc(Vector2(9,21),7,-PI,0,24,ink,1.8,true)
+			draw_arc(Vector2(15,8),4,-1.45,1.38,14,ink,1.8,true)
+			draw_arc(Vector2(15,21),7,-1.3,0,14,ink,1.8,true)

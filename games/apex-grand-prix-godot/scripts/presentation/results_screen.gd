@@ -5,8 +5,8 @@ const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
 const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd")
 const TrackMap = preload("res://scripts/presentation/track_map.gd")
 const CareerScreen = preload("res://scripts/presentation/career_screen.gd")
-const ACCENT := RaceInstruments.ACCENT
-const SURFACE := Color("19232dda")
+const ACCENT := UI.ACCENT
+const SURFACE := Color("19212def")
 const COLUMN_WIDTHS := [78,469,212,201]
 const LEAGUE_RESULT_TEXT := {
 	"wrong-field":"Рейтинг не начислен: состав соперников не соответствует регламенту.",
@@ -22,7 +22,7 @@ static func build(view,rows: Array) -> void:
 		view.overlay.remove_child(child)
 		child.queue_free()
 	var background := ColorRect.new()
-	background.color = Color("0d141de9")
+	background.color = Color("0a0e17ed")
 	UI.place(background,view.overlay,Rect2(0,0,1920,1080))
 	if not view.session_kind.is_empty():
 		_practice(view,rows)
@@ -82,7 +82,7 @@ static func build(view,rows: Array) -> void:
 	var career_result: bool = not view.event.is_empty() and not spectator
 	UI.place(panel,view.overlay,Rect2(1174,345,674,542 if career_result else 0))
 	panel.name = "FinishProgress"
-	var card := UI.box(Color("192a36"),ACCENT,4)
+	var card := UI.box(Color("1b2634"),ACCENT,4)
 	card.set_border_width_all(0)
 	card.border_width_top = 2
 	card.content_margin_left = 30
@@ -271,7 +271,7 @@ static func _promotion_card(parent: VBoxContainer,app,promotion: Dictionary) -> 
 	var tint: Color = CareerScreen.LEAGUE_ACCENTS[to]
 	var hero := PanelContainer.new()
 	hero.name = "FinishLeaguePromotion"
-	var style := UI.box(Color("1d2b37").lerp(tint,0.11),tint,10)
+	var style := UI.box(Color("1b2533").lerp(tint,0.11),tint,10)
 	style.border_width_top = 3
 	style.content_margin_top = 14
 	style.content_margin_bottom = 15
@@ -338,9 +338,9 @@ static func _open_champion_trophy(view) -> void:
 
 static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:
 	var band := PanelContainer.new()
-	var background := Color("3b352a") if player else SURFACE if heading else Color.TRANSPARENT
+	var background := Color("2c3a28") if player else SURFACE if heading else Color.TRANSPARENT
 	var row_style := UI.box(background,ACCENT if player else Color.TRANSPARENT,4,0)
-	row_style.border_width_left = 3 if player else 0
+	row_style.set_border_width_all(1 if player else 0)
 	row_style.content_margin_left = 15
 	row_style.content_margin_right = 15
 	row_style.content_margin_top = 4
@@ -380,7 +380,7 @@ static func _title(view,eyebrow: String,heading: String) -> void:
 		UI.place(overlay,view.overlay,Rect2(0,0,1920,256))
 	UI.rule(view.overlay,Rect2(72,69,32,3),ACCENT)
 	UI.place(UI.label(eyebrow,17,ACCENT),view.overlay,Rect2(120,51,718,36))
-	var title := UI.label(heading,62)
+	var title := UI.title(heading,60)
 	UI.place(title,view.overlay,Rect2(68,88,803,86))
 	UI.place(UI.label(view.source_track.name+"   /   "+view.source_car.name,23),view.overlay,Rect2(72,184,788,40))
 	UI.rule(view.overlay,Rect2(0,255,1920,1))
@@ -388,7 +388,7 @@ static func _title(view,eyebrow: String,heading: String) -> void:
 static func _metrics(parent: Control,values: Array) -> void:
 	var surface := Panel.new()
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := UI.box(Color("0b1821d9"),UI.LINE,4)
+	var style := UI.box(Color("121923e3"),UI.LINE,4)
 	surface.add_theme_stylebox_override("panel",style)
 	UI.place(surface,parent,Rect2(1148,66,700,140))
 	var width := surface.size.x/values.size()
@@ -549,7 +549,7 @@ static func _qualifying_grid(parent: Control, grid: Array) -> void:
 		var band := PanelContainer.new()
 		if local: band.name = "QualifyingPlayerRow"
 		if local:
-			band.add_theme_stylebox_override("panel",UI.box(Color("3b352a"),ACCENT,4))
+			band.add_theme_stylebox_override("panel",UI.box(Color("2c3a28"),ACCENT,4))
 		else:
 			band.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 		list.add_child(band)
