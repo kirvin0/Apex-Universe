@@ -246,8 +246,8 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	_build_hud()
 	apply_settings()
 	_audio()
+	native_audio.prepare_ambience(sim.track.theme)
 	if present:
-		if FrameBudget.uses_metal(): native_audio.prepare_ambience(sim.track.theme)
 		app.canvas.move_child(loading_card,-1)
 		loading_stage.text = "Готовим камеры и покрытие"
 		loading_bar.value = 97

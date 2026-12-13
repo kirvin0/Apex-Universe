@@ -174,6 +174,7 @@ func run() -> void:
 	audio.update_bench({"rpm":3600.0,"throttle":0.7,"load":0.8,"speedKmh":75.0},catalog.cars[7])
 	check(audio.debug_render_finite(256),"Loaded bench can render the electric profile without race nodes")
 	_check_drift(catalog,audio)
+	_check_circuits(audio,catalog.cars[0])
 	audio.stop_all()
 	check(audio.active_rivals==0 and not audio.race_active,"Stop clears race and rival voices")
 	audio.queue_free()
@@ -208,7 +209,88 @@ func _check_tyre_presets(cars: Array) -> void:
 						check((road.tyre_gains[axle]>.01 and road.tyre_along[axle]>.9)==driven,spec.id+" spin preset follows "+drive)
 				3:
 					check(road.tyre_along[0]<-.9 and road.tyre_along[2]<-.9,spec.id+" braking preset locks both axles")
+	_check_run(bench,cars)
 	bench.confirmed.emit()
+
+func _check_run(bench,cars: Array) -> void:
+	var starts := {}
+	var inlets := {}
+	var run_button=bench.find_child("AudioRun",true,false)
+	for i in cars.size():
+		var car: Dictionary=cars[i]
+		bench.car_select.select(i)
+		bench.car_select.item_selected.emit(i)
+		bench.venue.select(1+i%4)
+		var manual := [bench.tyre_mode.selected,bench.gas.value,bench.rpm.value,bench.speed.value]
+		run_button.pressed.emit()
+		bench._process(1.0/60)
+		var voice=bench.audio.voices[0]
+		var start: AudioStreamWAV=bench.audio.event_cache["ignition:"+car.id]
+		check(bench.audio.last_event=="ignition:"+car.id and not starts.has(hash(start.data)),car.id+" has an independent startup cue")
+		starts[hash(start.data)]=true
+		check(voice.inlet.size()==52920 and not inlets.has(hash(voice.inlet)),car.id+" has an independent inlet or reduction layer")
+		inlets[hash(voice.inlet)]=true
+		check(bench.audio._venue.circuit==bench.VENUES[bench.venue.selected],car.id+" has the selected circuit")
+		bench.play.pressed.emit()
+		var elapsed: float=bench.demo_time
+		bench._process(.05)
+		check(bench.demo_time==elapsed,car.id+" audition pauses")
+		bench.play.pressed.emit()
+		var highest := 1
+		var braking := false
+		var lift := false
+		for n in 244:
+			bench._process(.05)
+			if not bench.demo: break
+			highest=maxi(bench.gear,highest)
+			braking=braking or bench.braking.value>40
+			lift=lift or voice.signal_state.coast>.4
+			if n%32==0: check(bench.audio.debug_render_finite(256),car.id+" finite audition block")
+		check(highest==1 if car.powertrain.electric else highest>=3,car.id+" uses the actual gearbox")
+		check(braking and lift,car.id+" audition includes overrun or regen")
+		check(not bench.demo and bench.paused and not bench.audio.race_active,car.id+" audition stops automatically")
+		check(manual==[bench.tyre_mode.selected,bench.gas.value,bench.rpm.value,bench.speed.value],car.id+" restores manual values")
+
+func _check_circuits(audio,spec: Dictionary) -> void:
+	audio.configure(spec,{"master":.6,"audioOutput":"speakers","camera":"chase"})
+	var venue=audio._venue
+	var frame := {"actualRpm":3650.0,"throttle":.81,"speedKmh":0,"audio_arc":80.0,
+		"track":{"theme":"park","length":2600.0},"dt":.05}
+	for n in 24: audio.update_bench(frame,spec)
+	var parked: float=audio._wind.volume_db
+	var stock: float=audio.voices[0]._airbox
+	frame.speedKmh=210
+	for n in 24: audio.update_bench(frame,spec)
+	check(audio._wind.volume_db>parked+12,"Wind follows car speed")
+	check(venue.group.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and venue.group.playing and venue.crowd>.8,"Stands speak only in the spectator zone")
+	frame.setup={"components":{"induction":2}}
+	stock=audio.voices[0]._airbox
+	audio.update_bench(frame,spec)
+	check(audio.voices[0]._airbox>stock*1.1,"Installed intake changes the loaded engine")
+	audio.set_paused(true)
+	check(venue.group.stream_paused,"Pausing suspends the stands")
+	audio.set_paused(false)
+	audio._set_window_focus(false)
+	check(venue.group.stream_paused,"Backgrounding suspends the stands")
+	audio._set_window_focus(true)
+	frame.audio_arc=923
+	for n in 34: audio.update_bench(frame,spec)
+	check(venue.crowd==0 and not venue.group.playing,"Crowd fades clear of the grandstands")
+	frame.audio_arc=8
+	frame.track.theme="drag"
+	audio.update_bench(frame,spec)
+	check(venue.group.stream.resource_path.ends_with("staging.wav") and venue.crowd==0,"Drag staging uses its own machinery")
+	frame.track.theme="mountain"
+	audio.update_bench(frame,spec)
+	var mountain: float=venue.taps.tap2_delay_ms
+	frame.track.theme="harbor"
+	audio.update_bench(frame,spec)
+	check(mountain>venue.taps.tap2_delay_ms and venue.group.stream==null,"Return time follows location without stray voices")
+	audio.apply_settings({"audioOutput":"mono"})
+	audio.update_bench(frame,spec)
+	check(venue.taps.tap1_pan==0 and venue.taps.tap2_pan==0,"Mono centers track reflections")
+	audio.stop_all()
+	check(not venue.group.playing and not audio._wind.playing and not audio._venue_ambience.playing,"Stop clears circuit audio")
 
 func _check_drift(catalog: Dictionary, audio) -> void:
 	var road = audio.beds[0]

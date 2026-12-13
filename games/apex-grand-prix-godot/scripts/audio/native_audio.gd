@@ -6,6 +6,8 @@ const Vehicle = preload("res://scripts/driving/native_vehicle.gd")
 const Voice = preload("res://scripts/audio/native_audio_voice.gd")
 const Tyres = preload("res://scripts/audio/tyre_sound.gd")
 const Bed = preload("res://scripts/audio/native_audio_bed.gd")
+const Sound = preload("res://scripts/audio/race_sound.gd")
+const Acoustics = preload("res://scripts/audio/track_acoustics.gd")
 const RATE := 22050.0
 const BLOCK := 256
 var profiles: Dictionary = {}
@@ -49,6 +51,9 @@ var _distances := PackedFloat32Array([INF,INF,INF,INF])
 var _cabin_reflections: AudioEffectDelay
 var _compressor: AudioEffectCompressor
 var _room: AudioEffectReverb
+var _venue: Acoustics
+var _width: AudioEffectStereoEnhance
+var _airflow := 0.0
 var _wind: AudioStreamPlayer
 var _track_bus: StringName
 var _venue_ambience: AudioStreamPlayer
@@ -84,7 +89,6 @@ var _race_state := ""
 var _ambient_mix := 0.0
 var _last_peak_db := -80.0
 var _dsp_samples := 0
-var _skip_baseline := -1
 var skipped_frames := 0
 
 func _ready() -> void:
@@ -103,6 +107,13 @@ func configure(car_spec: Dictionary,audio_settings: Dictionary = {}) -> void:
 	if not _initialized: _setup()
 	apply_settings(audio_settings)
 	voices[0].configure(str(car_spec.get("id","aurora")))
+	# Front engines reflect off the dash. Mid engines arrive through the
+	# rear bulkhead earlier, with a different shell resonance for each car.
+	var tone: Dictionary=voices[0].profile
+	_cabin_reflections.tap1_delay_ms=3.7+.002*tone.pipeHz+tone.motorZ*.98
+	_cabin_reflections.tap2_delay_ms=8.1+tone.transfer*2.7-tone.motorZ*.87
+	_cabin_reflections.tap1_level_db=-24.0+tone.transfer*8.0
+	_cabin_reflections.tap2_level_db=-26.0+tone.transfer*6.0
 	_previous_gear=0
 	_pending_shift=0
 	_shift_direction=0
@@ -131,7 +142,9 @@ func _setup() -> void:
 	profiles=data.profiles
 	# Decode every small shared bank during configuration. Voice switches later
 	# only select cached arrays; no disk access or waveform construction in play.
-	for id_value in profiles: Model.wave_bank(id_value)
+	for id_value in profiles:
+		Model.wave_bank(id_value)
+		Sound.intake(id_value)
 	for field in Model.field_bank().cars.values():
 		for bank in ["steady", "coast", "power"]:
 			for anchor in field.get(bank, []): Model.field_loop(anchor.file)
@@ -144,7 +157,9 @@ func _setup() -> void:
 		noise[i]=pink*2.8
 	_make_buses()
 	for i in range(5):
-		voices.append(Voice.new())
+		var voice := Voice.new()
+		voice.air_noise=noise
+		voices.append(voice)
 		_add_generator("engineVolume" if i==0 else "rivalVolume")
 	for kind in ["road","gearbox","ambient"]:
 		beds.append(Bed.new(kind,noise))
@@ -236,6 +251,12 @@ func _make_buses() -> void:
 	_room.predelay_msec=17.0
 	_room.predelay_feedback=.10
 	AudioServer.add_bus_effect(AudioServer.get_bus_index(_track_bus),_room)
+	_venue=Acoustics.new()
+	_venue.install(self,bus_names.ambientVolume,AudioServer.get_bus_index(_track_bus),_room)
+	_width=AudioEffectStereoEnhance.new()
+	_width.time_pullout_ms=0.0
+	_width.surround=0.0
+	AudioServer.add_bus_effect(bus_indices.master,_width)
 	var limiter := AudioEffectLimiter.new()
 	limiter.ceiling_db=-0.5
 	limiter.threshold_db=-1.0
@@ -261,7 +282,8 @@ func _start_players() -> void:
 			var playback: AudioStreamGeneratorPlayback=playbacks[i]
 			if playback!=null:
 				var lead_in := PackedVector2Array()
-				lead_in.resize(BLOCK*5)
+				# Prime at least one 2048-frame callback including resampling.
+				lead_in.resize(BLOCK*9)
 				playback.push_buffer(lead_in)
 		players[i].stream_paused=paused or _focus_suspended or float(settings.get("master",1.0))<=.00001
 
@@ -286,6 +308,8 @@ func apply_settings(raw: Dictionary) -> void:
 		AudioServer.set_bus_volume_db(index,linear_to_db(maxf(0.00001,level)))
 		AudioServer.set_bus_mute(index,level<=0.00001 or _bus_mutes.get(key,false))
 	AudioServer.set_bus_effect_enabled(bus_indices.engineVolume,0,camera_mode=="cockpit" and settings.audioOutput!="mono")
+	_width.pan_pullout=0.0 if settings.audioOutput=="mono" else 1.0
+	AudioServer.set_bus_effect_enabled(bus_indices.master,1,settings.audioOutput=="mono")
 	var night: bool=settings.audioRange=="night"
 	_compressor.threshold=-24.0 if night else -16.0 if settings.audioRange=="dynamic" else -10.0
 	_compressor.ratio=7.0 if night else 4.0 if settings.audioRange=="dynamic" else 2.5
@@ -310,7 +334,7 @@ func update_vehicle(player,others: Array,dt: float, frame: Dictionary = {}) -> v
 	if paused or _focus_suspended: return
 	if not race_active:
 		race_active=true
-		_skip_baseline=-1
+		skipped_frames=0
 		_dsp_samples=0
 		if is_inside_tree(): _start_players()
 	dt=minf(dt,0.10)
@@ -332,6 +356,7 @@ func update_vehicle(player,others: Array,dt: float, frame: Dictionary = {}) -> v
 		mode_tone.level*=space.x
 		mode_tone.dop=space.z
 		mode_tone.pan=space.y if settings.audioOutput!="mono" else 0.0
+		mode_tone.pass_gain=.32*smoothstep(8.0, 50.0,car_velocity.length())*(1.0-smoothstep(5.0,21.0,position.distance_to(_listener_position)))
 		mode_tone.rear=clampf(.5+(_listener_position-position).normalized().dot(-forward)*.5,0,1)
 	else:
 		mode_tone.pan=0.0
@@ -339,7 +364,7 @@ func update_vehicle(player,others: Array,dt: float, frame: Dictionary = {}) -> v
 	if cabin: voices[0].parameters.lp=lerpf(voices[0].profile.cabin,6100.0,maxf(.58 if voices[0].profile_id=="pinnacle" else 0.0,_open_window*.7))
 	_select_rivals(player,others,dt)
 	_update_rival_skid(dt)
-	_update_beds(player,dt)
+	_update_beds(player,dt,frame.get("state",""))
 	_transients(player,dt)
 	_scene_events(player,frame)
 
@@ -415,11 +440,18 @@ func _update_rival(voice,rival,origin: Vector3,dt: float) -> void:
 	var facing: Vector3=Model.value(rival,"forward",Vector3.BACK)
 	var pan := 0.0 if settings.audioOutput=="mono" else spatial.y*(1.0 if settings.audioOutput=="headphones" else .78)
 	var cabin := camera_mode=="cockpit"
+	# A close pass moves air on the same side as the motor. Adjacent cars
+	# moving at the same speed should not make a pass-by sound.
+	var relative := (velocity-_listener_velocity).length()
+	var pass_gain := .38*smoothstep(3.0,26.0,relative)*(1.0-smoothstep(3.0,13.0,distance))
+	var exposure := lerpf(.53,.91,_open_window) if cabin else 1.0
+	var density := 1.0/sqrt(1.0+.24*maxi(0,_nearest.size()-_nearest.count(null)-1))
 	voice.set_vehicle(rival,{"time":elapsed,"dop":spatial.z,
-		"lp":clampf((2950.0 if cabin else 7700.0)-distance*30.0-(450.0 if behind else 0.0),850.0,7600.0),
-		"level":.80*spatial.x*(.62 if cabin else 1.0)*(.85 if behind else 1.0),
+		"lp":clampf((lerpf(2250.0,5800.0,_open_window) if cabin else 7700.0)-distance*30.0-(450.0 if behind else 0.0),850.0,7600.0),
+		"level":.72*density*spatial.x*exposure*(.87 if behind else 1.0),
+		"pass_gain":pass_gain*exposure,"field_weight":1.0-smoothstep(20.0,34.0,distance),
 		"rear":clampf(.5+.5*offset.normalized().dot(facing),0,1),
-		"intake":distance<32.0,"recordings":distance<26.0,"pan":pan},dt)
+		"intake":distance<29.0,"recordings":distance<34.0,"pan":pan},dt)
 
 func _stop_rival_tyres() -> void:
 	for layer in _rival_tyres:
@@ -482,7 +514,7 @@ func _update_rival_skid(dt: float) -> void:
 		layer.volume_db=linear_to_db(maxf(.0001,_rival_levels[i]))
 		if not layer.playing: layer.play(fmod(elapsed,layer.stream.get_length()))
 
-func _update_beds(car,_dt: float) -> void:
+func _update_beds(car,_dt: float, race_state: String="") -> void:
 	var speed := absf(float(Model.value(car,"speed",0.0)))
 	var contact := Model.contact_mix(car)
 	_contact=contact
@@ -490,26 +522,35 @@ func _update_beds(car,_dt: float) -> void:
 	var profile: Dictionary=voices[0].profile
 	var cabin: float = 0.72+0.19*profile.transfer if camera_mode=="cockpit" else 1.0
 	var road=beds[0]
-	road.gains[0]=minf(0.045,pow(speed/44.0,1.5)*0.024)*contact.road*cabin
+	var loading := clampf(absf(float(Model.value(car,"last_lat_accel",0.0)))/12.0,0.0,1.0)
+	var tread: float=(.85+contact.rough*.32+loading*.19)*(.92+profile.transfer*.13)
+	road.gains[0]=minf(.126,pow(speed/44.0,1.21)*.077)*contact.road*cabin*tread
+	road.gains[5]=.029*smoothstep(4,48,speed)*contact.road*cabin*tread
+	road.frequencies[5]=820.0+speed*16.0
 	road.frequencies[0]=145.0+speed*3.0+clampf(absf(float(Model.value(car,"last_lat_accel",0.0)))/3.4,0.0,1.0)*28.0+contact.rough*160.0
 	road.gains[1]=contact.runoff*clampf(speed/32.0,0.0,1.0)*0.079*cabin
 	road.frequencies[1]=175.0+speed*10.0
 	road.gravel_gain=contact.runoff*smoothstep(4.0, 34.0, speed)*0.16*cabin
 	road.gravel_rate=lerpf(.75, 1.48, clampf(speed/45.0, 0.0, 1.0))
-	road.gains[2]=contact.kerb*clampf(speed/24.0,0.0,1.0)*(0.045+0.022*sin(float(Model.value(car,"surface",{}).get("s",0.0))*6.0))*cabin
+	road.gains[2]=contact.kerb*clampf(speed/24.0,0.0,1.0)*.144*cabin
+	road.kerb_hz=clampf(speed/.69,1.0,132.0)
 	road.frequencies[2]=105.0+speed*6.0
 	var thermal: Dictionary=Model.value(car,"thermal",{})
 	var brake := float(Model.value(car,"brake",0.0))
 	var modulation := float(Model.value(car,"brake_modulation",0.0))
 	var hot := smoothstep(80.0,450.0,float(thermal.get("brakes",25.0)))
-	var friction := 1.0-clampf(float(Model.value(car,"electric",{}).get("regenKw",0.0))/maxf(1.0,speed*brake*170.0),0.0,.85)
-	road.gains[3]=brake*friction*clampf(speed/13.0,0.0,1.0)*(0.004+hot*.004+modulation*.009)*cabin
-	road.gains[4]=contact.grass*clampf(speed/26.0,0.0,1.0)*.044*cabin
+	# Electrical braking power is in kW. Do not mix it with wheel force in N.
+	var mass := float(Model.value(car,"powertrain",{}).get("mass",1450.0))
+	var braking_kw := mass*speed*brake*9.81/1000.0
+	var friction := 1.0-clampf(float(Model.value(car,"electric",{}).get("regenKw",0.0))/maxf(1.0,braking_kw),0.0,.96)
+	road.gains[3]=brake*friction*clampf(speed/13.0,0.0,1.0)*(.021+hot*.016+modulation*.021)*cabin
+	road.gains[4]=contact.grass*clampf(speed/26.0,0.0,1.0)*.095*cabin
 	road.frequencies[4]=112.0+speed*4.0
 	var shock := float(Model.value(car,"thermal_input",{}).get("roadLoad",0.0))
 	if shock>0.48 and shock-_road_shock>.22 and speed>5.0 and _suspension_cooldown<=0:
 		_suspension_cooldown=.18
-		_play_event("suspension","gearboxVolume",clampf(shock*.55,.2,1.0))
+		var mount := float(Model.value(car,"setup",{}).get("components",{}).get("dampers",0))
+		_play_event("suspension","gearboxVolume",clampf(shock*.59,.2,1.0),.85+.08*mount+.13*profile.transfer)
 	_road_shock=shock
 	road.frequencies[3]=1100.0+speed*18.0
 	var slips := Model.tyre_slip_levels(car,true)
@@ -557,13 +598,16 @@ func _update_beds(car,_dt: float) -> void:
 	var gear := maxi(1,int(Model.value(car,"gear",1)))
 	var straight_cut: bool=profile.gearbox in ["sequential","rally"]
 	var moving := smoothstep(.8,14.0,speed)
-	var transmitted: float=state.effort*.012+state.coast*(.010 if straight_cut else .004)
+	var transmitted: float=state.effort*.027+state.coast*(.024 if straight_cut else .014)
+	if profile.electric: transmitted=state.effort*.013+state.coast*.018
 	gearbox.gains[0]=moving*(.0012+transmitted)*profile.whine*(1.18 if camera_mode=="cockpit" else .62)
 	# Differential follows the wheels. The selected gear pair follows the input shaft.
 	gearbox.frequencies[0]=clampf(state.meshHz,30.0,4300.0)
 	var pinion_teeth := 17+mini(gear,7)
 	gearbox.input_mesh_hz=clampf(state.rpm*pinion_teeth/60.0,40.0,4800.0)
 	gearbox.input_mesh_gain=0.0 if profile.electric else state.engagement*(.62 if straight_cut else .26)
+	gearbox.gains[2]=moving*(.01+.034*state.effort+.024*state.coast)*profile.transfer*(1.0 if camera_mode=="cockpit" else .62)
+	gearbox.frequencies[2]=155.0+state.rev*(495.0 if profile.electric else 255.0)
 	var coolant := maxf(float(thermal.get("coolant",25.0)),float(thermal.get("inverter",25.0)))
 	var fan := smoothstep(84.0,107.0,coolant)*float(setup.get("values",{}).get("fanDuty",70.0))*.01
 	gearbox.gains[1]=fan*.027/(1.0+speed*.08)
@@ -573,26 +617,41 @@ func _update_beds(car,_dt: float) -> void:
 	if camera_mode=="tv": air_speed=minf(air_speed,7.0)
 	var wind_power := pow(clampf(air_speed/76.0,0.0,1.05),1.9)
 	var gust := 0.84+0.12*sin(elapsed*0.31)+0.055*sin(elapsed*0.79+1.2)+0.025*sin(elapsed*1.63+0.4)
-	ambient.gains[0]=0.03*wind_power*gust*(0.96 if camera_mode=="cockpit" else 0.76)
+	ambient.gains[0]=.082*wind_power*gust*(lerpf(.52,1.11,_open_window) if camera_mode=="cockpit" else .86)
 	ambient.frequencies[0]=125.0+speed*3.7+24.0*gust
-	ambient.gains[1]=wind_power*0.009*(lerpf(.14,.63,_open_window) if camera_mode=="cockpit" else 0.71)*gust
+	ambient.gains[1]=wind_power*.037*(lerpf(.14,.9,_open_window) if camera_mode=="cockpit" else .81)*gust
+	ambient.gains[2]=ambient.gains[1]*.92
+	ambient.frequencies[2]=500.0+speed*11.0
+	ambient.rolling_pan=.58 if settings.audioOutput=="headphones" else .46
 	ambient.frequencies[1]=260.0+speed*13.0+38.0*gust
 	var track=Model.value(car,"track",null)
-	var arc := float(Model.value(car,"surface",{}).get("s",100000.0))
-	var near := minf(arc,maxf(0.0,float(Model.value(track,"length",1000000.0))-arc))
+	var arc := float(Model.value(car,"surface",{}).get("s",Model.value(car,"audio_arc",100000.0)))
+	var length := float(Model.value(track,"length",1000000.0))
 	var theme := str(Model.value(track,"theme",""))
-	var stand_proximity := 1.0-smoothstep(80.0,240.0,near) if theme in ["park","drag"] else 0.0
-	var reflection := .16*stand_proximity if theme in ["park","drag"] else .075 if theme=="harbor" else 0.0
-	if Model.value(car,"audio_room",false): reflection=.14
-	_room.wet=lerpf(_room.wet,reflection*(.24 if camera_mode=="cockpit" else 1.0),1.0-exp(-_dt*4.5))
-	var wind_mix := (0.12 if theme=="mountain" else 0.065) * (lerpf(.35,.9,_open_window) if camera_mode=="cockpit" else .8 if camera_mode=="hood" else 1.0)
-	if track==null: wind_mix=0.0
-	_ambient_mix=lerpf(_ambient_mix,wind_mix,.07)
-	if wind_mix>0.0 and not _wind.playing and Model.mix_level(settings,"ambientVolume")>.001:
+	if Model.value(car,"audio_room",false): theme="garage"
+	var surface: Dictionary=Model.value(car,"surface",{})
+	var bend := 0.0
+	if track!=null and surface.has("index"):
+		bend=1.0-smoothstep(48,283,float(track.radius[surface.index]))
+	var perspective := lerpf(.29,.83,_open_window) if camera_mode=="cockpit" else 1.0
+	var enabled := Model.mix_level(settings,"ambientVolume")>.001
+	var width := 0.0 if settings.audioOutput=="mono" else 1.0
+	_venue.update(theme,arc,length,speed,bend,race_state,width,perspective,enabled,_dt)
+	var wind_mix := 0.0
+	if track!=null and enabled:
+		var air := smoothstep(0,81,air_speed)
+		var base := .128 if theme=="mountain" else .039 if theme=="harbor" else .027
+		wind_mix=(base+air*.42)*gust*perspective
+		if camera_mode=="hood": wind_mix*=1.24
+		_airflow=lerpf(_airflow,air,1.0-exp(-_dt*3.2))
+		_wind.pitch_scale=.88+.35*_airflow
+	_ambient_mix=lerpf(_ambient_mix,wind_mix,1.0-exp(-_dt*4.2))
+	if wind_mix>.001 and not _wind.playing:
 		if _wind.stream==null: _wind.stream=_ambience_loop("track-wind.ogg")
 		if _wind.stream: _wind.play()
+	if wind_mix<=.001 and _ambient_mix<.001: _wind.stop()
 	_wind.volume_db=linear_to_db(maxf(.0001,_ambient_mix))
-	_update_venue_ambience(theme, stand_proximity, speed, _dt)
+	_update_venue_ambience(theme,_venue.crowd,speed,_dt)
 
 func _ambience_loop(file: String) -> AudioStreamOggVorbis:
 	if file.is_empty(): return null
@@ -603,9 +662,10 @@ func _ambience_loop(file: String) -> AudioStreamOggVorbis:
 func _venue_loop(key: String) -> AudioStreamOggVorbis:
 	return _ambience_loop(Model.field_bank().get("ambience",{}).get(key,{}).get("file",""))
 
-# Resolve only this circuit's two streams while the loading card is visible.
+# Resolve this circuit's streams while the loading card is visible.
 # Playback, volume and perspective are still controlled by the live mix.
 func prepare_ambience(theme: String) -> void:
+	_venue.prepare(theme)
 	_ambience_id = "forest" if theme=="park" else theme
 	_wind.stream = _ambience_loop("track-wind.ogg")
 	_venue_ambience.stream = _venue_loop(_ambience_id)
@@ -614,9 +674,9 @@ func _update_venue_ambience(theme: String, stand_proximity: float, speed: float,
 	var key := "forest" if theme=="park" else theme
 	var enabled := Model.mix_level(settings,"ambientVolume")>.001
 	var perspective := lerpf(.45,.88,_open_window) if camera_mode=="cockpit" else 1.0
-	var level := float({"mountain":.27,"harbor":.40,"forest":.32}.get(key,0.0))
+	var level := float({"mountain":.32,"harbor":.46,"forest":.16}.get(key,0.0))
 	if theme=="park": level*=1.0-.86*stand_proximity
-	var exposure := perspective / (1.0+speed*.005)
+	var exposure := perspective / (1.0+speed*(.016 if camera_mode!="tv" else .003))
 	if key != _ambience_id:
 		_venue_ambience.stop()
 		_venue_ambience.stream=null
@@ -638,11 +698,11 @@ func _transients(car, dt: float) -> void:
 	var gear := int(Model.value(car,"gear",1))
 	var throttle := float(Model.value(car,"throttle",0.0))
 	var profile: Dictionary=voices[0].profile
+	if _start_pending:
+		if absf(float(Model.value(car,"speed",0.0)))<1.0 and voices[0].signal_state.rev<.1:
+			_play_event("ignition:"+voices[0].profile_id,"engineVolume",.82)
+		_start_pending=false
 	if not profile.electric:
-		if _start_pending:
-			if absf(float(Model.value(car,"speed",0.0)))<1.0 and voices[0].signal_state.rev<.1:
-				_play_event("ignition:"+voices[0].profile_id,"engineVolume",.72)
-			_start_pending=false
 		_update_shift(car, gear, profile)
 		_throttle_release(throttle, voices[0].signal_state.rev, voices[0].boost, profile, dt)
 		if Model.value(car,"over_rev",false) and float(Model.value(car,"power_cut",1.0))<0.2 and _limiter_cooldown<=0.0 and Model.value(car,"shift_flash",0.0)<=0.0 and profile.crackle>=.36:
@@ -658,7 +718,7 @@ func _transients(car, dt: float) -> void:
 		_play_event("handbrake","gearboxVolume",.28)
 	_previous_handbrake=handbrake
 	var reverse := bool(Model.value(car,"reverse",false))
-	if reverse!=_previous_reverse: _play_event("reverse","gearboxVolume",.42)
+	if reverse!=_previous_reverse: _play_event("reverse","gearboxVolume",.45,1.11 if reverse else .91)
 	_previous_reverse=reverse
 	_previous_gear=gear
 	_previous_throttle=throttle
@@ -677,8 +737,8 @@ func _throttle_release(throttle: float, rev: float, boost: float, profile: Dicti
 	_lift_remaining=0.0
 	var id_value: String=voices[0].profile_id
 	if _lift_boost>.12 and _lift_rev>.34:
-		var pressure := smoothstep(.1,.85,_lift_boost)
-		_play_event("bov:"+id_value,"engineVolume",release*lerpf(.18,.92,pressure),lerpf(1.09,.90,pressure))
+		var pressure := smoothstep(.08,.81,_lift_boost)
+		_play_event("bov:"+id_value,"engineVolume",release*lerpf(.30,.87,pressure),lerpf(1.09,.90,pressure))
 	if _lift_rev>.55 and _pop_cooldown<=0.0 and profile.crackle>=.36:
 		_pop_cooldown=.2
 		_play_event("pop:"+id_value,"engineVolume",release*profile.crackle*smoothstep(.44,.9,_lift_rev),lerpf(.91,1.08,_lift_rev))
@@ -701,7 +761,7 @@ func _update_shift(car, gear: int, profile: Dictionary) -> void:
 		var effort := _shift_load*smoothstep(1.0, 23.0, speed)
 		var perspective := 1.0 if camera_mode=="cockpit" else .27 if camera_mode=="hood" else .43
 		if camera_mode=="tv": perspective *= voices[0].parameters.level
-		var gain := perspective*lerpf(.16, .57, effort)
+		var gain := perspective*lerpf(.40, .97, effort)
 		beds[1].play_engagement(shift_waves[key], gain)
 		last_event="shift:"+direction
 	_pending_shift=0
@@ -738,13 +798,15 @@ func _play_impact(kind: String, strength: float, contact_position: Vector3) -> v
 	if clip==null: return
 	last_event=kind
 	var distance := contact_position.distance_to(_listener_position)
-	var depth := 1.0 if camera_mode!="cockpit" else .62
+	var transfer: float=voices[0].profile.transfer if not voices[0].profile.is_empty() else .8
+	var depth := 1.0 if camera_mode!="cockpit" else .43+.32*transfer
 	var gain := clampf(strength*1.2,.07,1.0)*depth/(1.0+pow(distance/12.0,2.0))
 	_impact_player.stop()
 	_impact_player.global_position=contact_position
 	_impact_player.stream=clip
 	_impact_player.volume_db=linear_to_db(maxf(.0001,gain))
-	_impact_player.pitch_scale=lerpf(1.17,.91,clampf(strength,0.0,1.0))
+	var mass := float(configured_spec.get("powertrain",{}).get("mass",1400.0))
+	_impact_player.pitch_scale=lerpf(1.17,.91,clampf(strength,0.0,1.0))*clampf(pow(1400.0/mass,.22),.9,1.13)
 	_impact_player.play()
 
 func update_bench(frame: Dictionary,spec: Dictionary = {}) -> void:
@@ -757,18 +819,23 @@ func update_bench(frame: Dictionary,spec: Dictionary = {}) -> void:
 	var speed := float(frame.get("speedKmh",frame.get("speed",0.0)))/3.6
 	var sample := {"spec":selected,"powertrain":powertrain,"rpm":normalized,"throttle":float(frame.get("throttle",frame.get("load",0.0))),"speed":speed,"driven_wheel_speed":speed,"gear":frame.get("gear",1),"audio_free_rev":bool(frame.get("freeRev",false))}
 	if profile.electric: sample.electric={"effort":frame.get("load",sample.throttle),"regenKw":frame.get("regenKw",0.0)}
-	for key in ["track","surface","off_track","contact","kap_f","kap_r","af_rel","ar_rel","slip","drifting","brake","handbrake","power_cut","shift_flash","thermal","setup","audio_room"]:
+	for key in ["track","surface","off_track","contact","kap_f","kap_r","af_rel","ar_rel","slip","drifting","brake","handbrake","power_cut","shift_flash","thermal","setup","audio_room","audio_arc"]:
 		if frame.has(key): sample[key]=frame[key]
 	update_vehicle(sample,[],float(frame.get("dt",1.0/60.0)))
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
 	if not _initialized or paused or _focus_suspended or not race_active or settings.master<=.00001: return
 	var started := Time.get_ticks_usec()
 	# When a frame runs late, feed the emptiest queues first. A whole engine's
 	# catch-up batch must not delay the first playable block of the other buses.
+	# A device callback can free 2048 frames on all eight streams at once.
+	# Share the refill across display frames while there is buffered sound.
+	# If the queue is nearly empty, immediately restore a full callback.
+	var budget := clampi(ceili(dt*RATE/BLOCK)+1,3,16)
 	var deepest := 0
 	for i in range(playbacks.size()):
-		_blocks_due[i]=mini(16,playbacks[i].get_frames_available()/BLOCK) if playbacks[i]!=null else 0
+		var missing: int=playbacks[i].get_frames_available()/BLOCK if playbacks[i]!=null else 0
+		_blocks_due[i]=mini(missing,maxi(budget,missing-5))
 		deepest=maxi(deepest,_blocks_due[i])
 	for remaining in range(deepest,0,-1):
 		for i in range(playbacks.size()):
@@ -779,8 +846,7 @@ func _process(_dt: float) -> void:
 		var total_skips := 0
 		for playback in playbacks:
 			if playback!=null: total_skips+=playback.get_skips()
-		if _skip_baseline<0: _skip_baseline=total_skips
-		skipped_frames=maxi(0,total_skips-_skip_baseline)
+		skipped_frames=total_skips
 		_last_peak_db=AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index(bus_names.master),0)
 	render_ms=lerpf(render_ms,(Time.get_ticks_usec()-started)/1000.0,0.07)
 	if settings.audioQuality=="auto" and render_ms>1.2 and max_rivals>2:
@@ -794,6 +860,7 @@ func set_paused(value: bool) -> void:
 	# Pausing the stream preserves its phase and queued samples, as suspending the
 	# original AudioContext does. It also avoids allocating replacement playbacks.
 	for player in players: player.stream_paused=value or _focus_suspended or settings.master<=.00001
+	if _venue: _venue.suspend(value or _focus_suspended)
 	if _wind: _wind.stream_paused=value or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=value or _focus_suspended
 	# 3D playback is scheduled for a physics tick. Cancel pending starts as
@@ -808,6 +875,7 @@ func _set_window_focus(focused: bool) -> void:
 	_focus_suspended=not focused
 	for player in players: player.stream_paused=paused or _focus_suspended or float(settings.get("master",1.0))<=.00001
 	for player in event_players: player.stream_paused=_focus_suspended
+	if _venue: _venue.suspend(paused or _focus_suspended)
 	if _wind: _wind.stream_paused=paused or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=paused or _focus_suspended
 	if _impact_player: _impact_player.stream_paused=paused or _focus_suspended
@@ -816,6 +884,9 @@ func _set_window_focus(focused: bool) -> void:
 
 func stop_all() -> void:
 	race_active=false
+	if _venue: _venue.stop()
+	_airflow=0.0
+	_ambient_mix=0.0
 	if _wind: _wind.stop()
 	if _venue_ambience: _venue_ambience.stop()
 	if _impact_player: _impact_player.stop()
@@ -848,6 +919,9 @@ func _prepare_profile_events(profile: Dictionary) -> void:
 	for kind in ["bov","pop","ignition"]:
 		var key: String = kind+":"+id_value
 		if event_cache.has(key): continue
+		if kind=="ignition" and Sound.VOICING.has(id_value):
+			event_cache[key]=Sound.clip(id_value+"-start")
+			continue
 		var file: String = Model.field_bank().cars.get(id_value, {}).get(kind, "")
 		var recorded := Model.field_stream(file)
 		if recorded!=null:
@@ -864,14 +938,23 @@ func _engagement_wave(profile: Dictionary, downshift: bool) -> PackedFloat32Arra
 	var take := Model.field_loop("selector-%s-%s"%[profile.gearbox,direction])
 	var recording: PackedFloat32Array=take.get("samples",PackedFloat32Array())
 	var samples := PackedFloat32Array()
-	samples.resize(recording.size())
+	# A brief driveline reaction follows the selector. Its resonance and time
+	# to settle depend on the linkage, direction and engine mounting.
+	var duration: float=character.tail*(1.14 if downshift else 1.0)
+	var knock_hz: float=(58.0+profile.bump*.24)*(1.12 if downshift else .95)
+	samples.resize(maxi(recording.size(),ceili(RATE*duration*2.7)))
 	# Soften the selector in a dual-clutch car. A sequential linkage transmits more contact noise.
 	var level: float=(character.body+character.mesh)*lerpf(.72,1.05,profile.transfer)
 	var high_cut := 1.0-exp(-TAU*(profile.shiftHz+profile.pipeHz)*1.45/RATE)
 	var filtered := 0.0
-	for i in range(recording.size()):
-		filtered+=(recording[i]-filtered)*high_cut
-		samples[i]=filtered*level
+	for i in range(samples.size()):
+		var t := float(i)/RATE
+		var d := maxf(0.0,t-.005)
+		var pulse := (1.0-exp(-940*d))*exp(-d*2.36/duration)
+		var shell := sin(TAU*knock_hz*d*(1.0-.12*d/duration))+.26*sin(TAU*knock_hz*d*2.84)
+		var dry := recording[i] if i<recording.size() else 0.0
+		filtered+=(dry-filtered)*high_cut
+		samples[i]=filtered*level*1.72+shell*pulse*level*1.33
 	return samples
 
 func _play_event(key: String,bus_key: String,gain: float=1.0,pitch: float=1.0) -> void:
@@ -880,7 +963,11 @@ func _play_event(key: String,bus_key: String,gain: float=1.0,pitch: float=1.0) -
 	last_event=key
 	var selected: AudioStreamPlayer=event_players[0]
 	for player in event_players:
-		if not player.playing: selected=player; break
+		if not player.playing:
+			selected=player
+			break
+		# When the pool is full, give the next cue to the oldest sound.
+		if player.get_playback_position()>selected.get_playback_position(): selected=player
 	selected.stop()
 	selected.bus=bus_names[bus_key]
 	selected.stream=event_cache[key]
@@ -894,11 +981,12 @@ func _play_event(key: String,bus_key: String,gain: float=1.0,pitch: float=1.0) -
 	selected.play()
 
 func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
-	var preset: Array={"click":[0.016,2350.0,0.035,0.0],"select":[0.022,1500.0,0.03,0.0],"back":[0.04,150.0,0.025,0.024],"error":[0.08,88.0,0.04,0.05],
-		"countdown":[0.16,828.0,0.055,0.015],"go":[0.3,1040.0,0.085,0.02],"lap":[0.24,620.0,0.036,0.02],"finish":[0.64,420.0,0.055,0.025],
-		"respawn":[0.3,440.0,0.075,0.06],"horn":[0.42,405.0,0.043,0.0],"wall":[0.35,96.0,0.3,0.3],"contact":[0.22,390.0,0.12,0.25],
+	var preset: Array={"click":[.033,1120.0,.052,.025],"select":[.069,740.0,.057,.018],"back":[.054,370.0,.052,.024],"error":[.145,185.0,.071,.016],
+		"countdown":[.15,740.0,.133,.008],"go":[.32,1108.73,.14,.012],"lap":[.29,554.36,.1,.011],"finish":[.72,369.99,.105,.009],
+		"hold":[.077,294.0,.058,.021],"release":[.064,440.0,.064,.017],
+		"respawn":[.25,369.99,.084,.018],"horn":[0.42,405.0,0.043,0.0],"wall":[0.35,96.0,0.3,0.3],"contact":[0.22,390.0,0.12,0.25],
 		"suspension":[.12,74.0,.12,.16],"reverse":[.065,310.0,.065,.08],
-		"bov":[0.27,float(profile.get("bovHz",3600.0)),0.0,0.095],"pop":[0.07,float(profile.get("pipeHz",720.0)),0.07,0.18]}.get(kind,[0.03,620.0,0.03,0.02])
+		"bov":[0.27,float(profile.get("bovHz",3600.0)),0.0,0.095],"pop":[.17,float(profile.get("pipeHz",720.0)),.19,.25]}.get(kind,[0.03,620.0,0.03,0.02])
 	var vent := kind=="bov"
 	var afterfire := kind=="pop"
 	var duration := float(preset[0])
@@ -907,25 +995,42 @@ func _make_event(kind: String,profile: Dictionary) -> AudioStreamWAV:
 	var air_low := 0.0
 	var air_high := 0.0
 	var offset := int(profile.get("pipeHz",0))*13
+	var cue := kind in ["countdown","go","lap","finish","select","respawn","error","back","click","hold","release"]
+	var second := .75 if kind in ["error","back"] else 1.5
+	var flutter := 18.0+float(profile.get("turbo",0))*17.0
 	var pcm := PackedByteArray()
 	pcm.resize(frames*2)
 	for i in range(frames):
 		var t := i/RATE
 		var u := float(i)/maxi(1,frames-1)
-		var envelope := minf(1.0,t/0.008)*pow(1.0-u,2.0)
-		var tone: float = sin(TAU*preset[1]*t*(1.0-.38*u if kind in ["wall","suspension","contact"] else 1.0)+(u*u*30.0 if kind in ["lap","finish","respawn"] else 0.0))*preset[2]
+		var envelope := minf(1.0,t/(.0017 if cue or afterfire else .006))*pow(1.0-u,2.0)
+		var tone: float = sin(TAU*preset[1]*t*(1.0-.38*u if kind in ["wall","suspension","contact"] else 1.0))*preset[2]
 		if kind=="horn": tone+=sin(TAU*480.0*t)*0.043+sin(TAU*810.0*t)*0.009
 		var texture: float = noise[(i*7+offset)%noise.size()]
-		if vent:
+		if cue:
+			# Shared F-sharp motif: a mechanical tick, the pad and a short
+			# perfect fifth. A new lap and the finish resolve differently.
+			texture*=exp(-t*210.0)
+			tone*=.86+.14*cos(TAU*preset[1]*t)
+			if kind not in ["countdown","click","hold"]:
+				var d := maxf(0.0,t-duration*.23)
+				tone+=preset[2]*sin(TAU*preset[1]*second*d)*minf(1,d*370)*.84
+			if kind=="finish":
+				tone+=preset[2]*sin(TAU*preset[1]*2.0*maxf(0,t-.27))*.96
+		elif vent:
 			# The pressure drop opens a noisy band which darkens as the valve closes.
 			var center := float(profile.bovHz)*lerpf(1.0,.48,u)
 			air_low+=(texture-air_low)*(1.0-exp(-TAU*center*.38/RATE))
 			air_high+=(texture-air_high)*(1.0-exp(-TAU*center*1.7/RATE))
-			texture=(air_high-air_low)*3.2
+			var ripple: float= sin(TAU*flutter*t*(1.0-.34*u))*.28*profile.turbo
+			texture=(air_high-air_low)*(3.7+ripple*4.4)
 		elif afterfire:
 			# A brief broadband pulse excites the exhaust, then the resonance dies away.
-			tone=sin(TAU*profile.pipeHz*.20*t)*.095*exp(-t*95.0)
-			texture*=exp(-t*140.0)*2.1
+			var echo := maxf(0,t-.044-.027*profile.spoolOut)
+			var secondary: float= (1.0-exp(-1200*echo))*exp(-100*echo)*profile.crackle
+			var body: float=profile.pipeHz*.18
+			tone=.24*sin(TAU*body*t)*exp(-t*51.0)+.16*secondary*sin(TAU*body*echo*.86)
+			texture*=(exp(-t*128.0)+secondary)*2.4
 		var sample := clampf((tone+texture*preset[3])*envelope,-0.95,0.95)
 		pcm.encode_s16(i*2,int(sample*32767.0))
 	var stream := AudioStreamWAV.new()

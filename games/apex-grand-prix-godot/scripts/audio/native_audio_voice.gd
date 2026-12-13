@@ -2,6 +2,7 @@ class_name NativeAudioVoice
 extends RefCounted
 
 const Model = preload("res://scripts/audio/native_audio_model.gd")
+const Sound = preload("res://scripts/audio/race_sound.gd")
 const RATE := 22050.0
 const BLOCK := 256
 # One 11.6 ms block of a 21 ms gain envelope and a 14 ms pitch envelope.
@@ -35,6 +36,22 @@ var intake_filtered := 0.0
 var sum_low := 0.0
 var hp_low := 0.0
 var boost := 0.0
+var colour := Vector4.ZERO
+var inlet := PackedFloat32Array()
+var inlet_cursor := 0.0
+var inlet_level := 0.0
+var _bass := 0.0
+var _body := 0.0
+var _spool_hz := 0.0
+var _pedal := 0.0
+var _tip_in := 0.0
+var _airbox := 0.0
+var _rpm_ratio := 1.0
+var _field_weight := 1.0
+var air_noise := PackedFloat32Array()
+var pass_gain := 0.0
+var _air_noise_idx := 0
+var _rush := 0.0
 var smooth_level := 0.0
 var active := false
 var applied := {}
@@ -61,6 +78,17 @@ func configure(id_value: String) -> void:
 	needs_start_phase = true
 	var data := Model.load_library()
 	profile=data.profiles.get(id_value,data.profiles.aurora)
+	colour=Sound.VOICING.get(id_value,Sound.VOICING.aurora)
+	inlet=Sound.intake(id_value) if Sound.VOICING.has(id_value) else PackedFloat32Array()
+	inlet_level=0.0
+	_bass=0.0
+	_body=0.0
+	_spool_hz=profile.whistleHz
+	_pedal=0.0
+	_tip_in=0.0
+	_airbox=0.0
+	_rpm_ratio=1.0
+	smooth_level=0.0
 	var waves := Model.wave_bank(id_value)
 	exhaust_wave=waves[0]
 	intake_wave=waves[1]
@@ -105,11 +133,31 @@ func set_vehicle(car,options: Dictionary,dt: float) -> void:
 		phase_exhaust = cycle_offset*exhaust_wave.size()
 		phase_intake = cycle_offset*intake_wave.size()
 		phase_turbo = cycle_offset*TAU
+		inlet_cursor = cycle_offset*inlet.size()
+		_air_noise_idx=int(cycle_offset*air_noise.size())
 		for anchor in anchors:
 			anchor.cursor = anchor.start + cycle_offset*(anchor.samples.size()-anchor.start)
 		needs_start_phase = false
 	parameters=Model.voice_parameters(car,profile,options)
 	signal_state=parameters.state
+	# The inlet opens immediately on a fast pedal application. The exhaust and
+	# compressor follow the torque and boost, including a real shift interruption.
+	var pedal: float=signal_state.throttle
+	_tip_in=minf(1.0,_tip_in*exp(-dt*7.8)+maxf(0,pedal-_pedal))
+	_pedal=pedal
+	var rear: float=options.get("rear",.6)
+	var near_motor: float=rear if profile.motorZ<0 else 1.0-rear
+	var drive: float=.64*signal_state.effort+.36*signal_state.load
+	var flow: float=.18+.67*drive+.35*_tip_in+.16*signal_state.coast
+	if profile.electric:
+		flow=.18+.49*drive+.95*signal_state.coast
+	else:
+		var parts: Dictionary=Model.value(car,"setup",{}).get("components",{})
+		flow*=1.0+.135*clampf(float(parts.get("induction",0)),0,2)*drive
+	_airbox=colour.z*flow*(.76+near_motor*.58) if options.get("intake",true) else 0.0
+	_rpm_ratio=float(options.get("dop",1.0))
+	_field_weight=options.get("field_weight",1.0)
+	pass_gain=options.get("pass_gain",0.0)
 	var target: float=signal_state.boost
 	var spool: float=profile.spoolIn if target>boost else profile.spoolOut
 	boost=lerpf(boost,target,1.0-exp(-minf(0.12,maxf(0.0,dt))/maxf(0.01,spool)))
@@ -175,6 +223,9 @@ func _select_anchors(doppler: float) -> void:
 				strength += fill
 	wanted_field_mix = minf(.96, sqrt(strength)*1.3) if has_field_bank else 0.0
 	if profile.electric: wanted_field_mix *= .78 if anchors.size() > 1 else .63
+	if _field_weight<1.0:
+		for anchor in anchors: anchor.target*=_field_weight
+		wanted_field_mix*=_field_weight
 
 func _select_bank(bank: String, rpm: float, gain: float) -> float:
 	if gain <= .0001 or not banks.has(bank): return 0.0
@@ -289,7 +340,7 @@ func render_block() -> PackedVector2Array:
 	applied.intake_hz = lerpf(applied.intake_hz, parameters.intake_hz, PITCH_FOLLOW)
 	var exhaust_delta: float = (applied.exhaust_hz/RATE*exhaust_wave.size()-exhaust_step)/BLOCK
 	var intake_delta: float = (applied.intake_hz/RATE*intake_wave.size()-intake_step)/BLOCK
-	for key in ["exhaust_lp","intake_lp","exhaust_gain","intake_gain","lp","pan"]:
+	for key in ["exhaust_lp","intake_lp","exhaust_gain","intake_gain","lp"]:
 		applied[key]=lerpf(applied[key],parameters[key],.31)
 	var a_ex := 1.0-exp(-TAU*minf(9000.0,applied.exhaust_lp)/RATE)
 	var a_in := 1.0-exp(-TAU*minf(9000.0,applied.intake_lp)/RATE)
@@ -318,16 +369,45 @@ func render_block() -> PackedVector2Array:
 	var low := sum_low
 	var high_pass := hp_low
 	var level := smooth_level
-	var turbo_frequency: float=profile.whistleHz+boost*profile.whistleSweep+signal_state.rev*profile.whistleSweep*0.16
-	var turbo_step := TAU*turbo_frequency/RATE
-	var turbo_level: float=boost*profile.whistleGain*0.46
+	var turbo_frequency: float=(profile.whistleHz+boost*profile.whistleSweep+signal_state.rev*profile.whistleSweep*.16)*_rpm_ratio
+	var turbo_delta := (turbo_frequency-_spool_hz)*.27/BLOCK
+	var turbo_level: float=boost*profile.whistleGain*(.46+.33*signal_state.load)
 	var turbo_phase := phase_turbo
 	var has_anchors := not anchors.is_empty()
 	if has_anchors: _mix_recorded_block(block_start_rpm)
 	var target_mix := wanted_field_mix if use_anchors and active else 0.0
 	var recorded_blend := field_mix
 	var blend_delta := (target_mix-field_mix)*GAIN_FOLLOW/BLOCK
-	var recorded_gain := 1.46
+	var recorded_gain := 1.46*colour.w
+	var bass := _bass
+	var body := _body
+	var low_shelf := colour.x
+	var presence := colour.y
+	var air_size := inlet.size()
+	var air_phase := inlet_cursor
+	# The induction loop contains 72 complete cycles at 3600 RPM. Keep it
+	# locked to the same smoothed crank ramp even as a gear engages.
+	var air_step := block_start_rpm/3600.0
+	var air_delta: float = (applied.exhaust_hz*120.0/3600.0-air_step)/BLOCK
+	var electric: bool=profile.electric
+	if electric:
+		air_step=maxf(.15,signal_state.rpm*_rpm_ratio/3600.0)
+		air_delta=0.0
+	var air := inlet_level
+	var air_change := ((_airbox if active and use_anchors else 0.0)-air)*.49/BLOCK
+	var mix_air := air_size>0 and (air>.0001 or air_change>0)
+	if electric:
+		# Several EV takes concentrate almost all their energy in a single
+		# winding order. Keep that line behind the air and reduction gear.
+		recorded_gain*=.41-.19*smoothstep(.35,.91,signal_state.rev)
+	var rush := _rush
+	var rush_delta := ((pass_gain if active else 0.0)-rush)*.31/BLOCK
+	var whoosh := not air_noise.is_empty() and (rush>.0001 or rush_delta>0.0)
+	var air_idx := _air_noise_idx
+	var angle := clampf(parameters.pan,-1.0,1.0)
+	applied.pan=lerpf(pan,angle,.48)
+	var left_step := (sqrt((1.0-applied.pan)*.5)-left)/BLOCK
+	var right_step := (sqrt((1.0+applied.pan)*.5)-right)/BLOCK
 	for i in range(BLOCK):
 		var eidx := int(phase_e)
 		var iidx := int(phase_i)
@@ -344,16 +424,47 @@ func render_block() -> PackedVector2Array:
 		var raw := filtered_e*exhaust_gain+filtered_i*intake_gain
 		if has_anchors:
 			recorded_blend += blend_delta
-			raw = raw*(1.0-recorded_blend*.93) + field_samples[i]*recorded_gain
+			# Shelves at 240 and 1650 Hz trim the actual microphone, leaving
+			# remote fallback voices and their engine orders intact.
+			var mic := field_samples[i]
+			bass += (mic-bass)*.0661
+			body += (mic-body)*.375
+			var voiced := mic+bass*low_shelf+(mic-body)*presence
+			if electric: raw *= .23
+			raw = raw*(1.0-recorded_blend*.93) + voiced*recorded_gain
+		if mix_air:
+			air += air_change
+			var ai := int(air_phase)
+			raw += lerpf(inlet[ai],inlet[ai+1 if ai+1<air_size else 0],air_phase-ai)*air
+			air_step += air_delta
+			air_phase += air_step
+			if air_phase>=air_size: air_phase-=air_size
 		if turbo_level>0.000001:
 			raw+=sin(turbo_phase)*turbo_level
-			turbo_phase+=turbo_step
+			_spool_hz+=turbo_delta
+			turbo_phase+=TAU*_spool_hz/RATE
 			if turbo_phase>=TAU: turbo_phase-=TAU
+		if whoosh:
+			raw+=air_noise[air_idx]*rush
+			rush+=rush_delta
+			air_idx=(air_idx+1)%air_noise.size()
 		low+=(raw-low)*a_sum
 		high_pass+=(low-high_pass)*a_hp
 		level+=(target_level-level)*level_smoothing
-		var mixed := clampf((low-high_pass)*level,-0.95,0.95)
+		var mixed := (low-high_pass)*level
+		# Soft knee before the fleet sum leaves headroom for shift and tyre peaks.
+		if absf(mixed)>.65:
+			var over := absf(mixed)-.65
+			mixed=signf(mixed)*(.65+.29*over/(.29+over))
 		output[i]=Vector2(mixed*left,mixed*right)
+		left+=left_step
+		right+=right_step
+	_rush=rush if whoosh else 0.0
+	_air_noise_idx=air_idx
+	_bass=bass
+	_body=body
+	inlet_cursor=air_phase
+	inlet_level=air if mix_air else 0.0
 	phase_exhaust=phase_e
 	phase_intake=phase_i
 	exhaust_filtered=filtered_e

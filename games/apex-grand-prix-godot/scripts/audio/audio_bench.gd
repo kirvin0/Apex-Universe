@@ -4,6 +4,9 @@ extends AcceptDialog
 const Audio = preload("res://scripts/audio/native_audio.gd")
 const Model = preload("res://scripts/audio/native_audio_model.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
+const Vehicle = preload("res://scripts/driving/native_vehicle.gd")
+const VENUES := ["","park","mountain","harbor","drag"]
+const DEMO_LENGTH := 12.0
 
 var audio
 var catalog: Array
@@ -12,6 +15,13 @@ var car_select: OptionButton
 var surface_select: OptionButton
 var camera_select: OptionButton
 var tyre_mode: OptionButton
+var venue: OptionButton
+var play: Button
+var run_button: Button
+var demo: Vehicle
+var demo_time := 0.0
+var demo_distance := 0.0
+var _manual: Array=[]
 var rpm: HSlider
 var gas: HSlider
 var speed: HSlider
@@ -43,6 +53,9 @@ func open(cars: Array, settings: Dictionary) -> void:
 	car_select=_options(column,"Машина",cars.map(func(car): return car.name))
 	for i in cars.size():
 		if cars[i].id==settings.get("car","aurora"): car_select.select(i)
+	venue=_options(column,"Окружение",["Без трассы","APEX Park","Sierra Alta","Port Aurora","APEX Drag Strip"])
+	venue.name="AudioVenue"
+	venue.select(1)
 	surface_select=_options(column,"Покрытие",["Асфальт","Гравий"])
 	camera_select=_options(column,"Слушатель",["Снаружи","В салоне","С капота","В гараже"])
 	tyre_mode=_options(column,"Сценарий шин",["Свободная настройка","Боковой занос","Пробуксовка","Блокировка колёс"])
@@ -70,6 +83,10 @@ func open(cars: Array, settings: Dictionary) -> void:
 	car_select.item_selected.connect(func(_index: int):
 		gear=1
 		shift_remaining=0.0
+		if demo:
+			_start_demo()
+		elif tyre_mode.selected>0:
+			_tyre_scenario(tyre_mode.selected)
 		_refresh_gears()
 	)
 	_refresh_gears()
@@ -78,17 +95,25 @@ func open(cars: Array, settings: Dictionary) -> void:
 		buses.append(Model.load_library().buses.get(key,key))
 	var solo := _options(column,"Прослушивание",buses)
 	solo.item_selected.connect(func(index: int): audio.set_bus_solo("" if index==0 else Model.BUS_KEYS[index-1]))
-	var play := Button.new()
+	var actions := HBoxContainer.new()
+	column.add_child(actions)
+	play=Button.new()
 	play.name="AudioPlay"
 	play.text="Включить звук"
-	play.custom_minimum_size.y=44
-	column.add_child(play)
-	play.pressed.connect(func():
-		paused=not paused
-		audio.set_paused(paused)
-		_refresh_gears()
-		play.text="Включить звук" if paused else "Пауза"
+	play.pressed.connect(func(): _play(paused))
+	run_button=Button.new()
+	run_button.name="AudioRun"
+	run_button.text="Разгон и торможение"
+	run_button.tooltip_text="12 секунд · запуск, разгон, сброс газа и торможение"
+	run_button.pressed.connect(func():
+		if demo: _end_demo()
+		else: _start_demo()
 	)
+	for button in [play,run_button]:
+		button.custom_minimum_size.y=44
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		actions.add_child(button)
+	UI.segment(run_button,true,true)
 	telemetry=UI.label("",14,UI.MUTED)
 	column.add_child(telemetry)
 	audio=Audio.new()
@@ -96,6 +121,67 @@ func open(cars: Array, settings: Dictionary) -> void:
 	audio.set_paused(true)
 	audio.configure(catalog[car_select.selected],copy_settings)
 	popup_centered(Vector2i(640,620))
+
+func _play(enabled: bool) -> void:
+	paused=not enabled
+	audio.set_paused(paused)
+	_refresh_gears()
+	play.text="Включить звук" if paused else "Пауза"
+
+func _start_demo() -> void:
+	if not demo:
+		_manual=[gear,rpm.value,gas.value,speed.value,slip.value,braking.value,tyre_mode.selected]
+		tyre_mode.select(0)
+		tyre_mode.disabled=true
+		for slider in [rpm,gas,speed,slip,braking]: slider.editable=false
+	var car: Dictionary=catalog[car_select.selected]
+	demo=Vehicle.new(car)
+	demo_time=0.0
+	demo_distance=0.0
+	shift_remaining=0.0
+	gear=1
+	audio.stop_all()
+	audio.configure(car,{})
+	run_button.text="Остановить"
+	_play(true)
+
+func _end_demo() -> void:
+	demo=null
+	audio.stop_all()
+	var motor: Dictionary=catalog[car_select.selected].powertrain
+	gear=mini(_manual[0],int(motor.gears))
+	var sliders := [rpm,gas,speed,slip,braking]
+	for i in sliders.size():
+		sliders[i].value=_manual[i+1]
+		sliders[i].editable=true
+	tyre_mode.select(_manual[6])
+	tyre_mode.disabled=false
+	_manual.clear()
+	shift_remaining=0.0
+	run_button.text="Разгон и торможение"
+	telemetry.text=""
+	_play(false)
+
+func _advance_demo(dt: float) -> void:
+	# Use the actual automatic gearbox at a repeatable road speed. Neither
+	# the live vehicle nor the player's transmission settings are modified.
+	demo_time+=dt
+	var t := demo_time
+	var v := minf(1.0,maxf(0,(t-.92)/6.7))
+	var coast := smoothstep(7.46,8.52,t)
+	var stopping := smoothstep(8.35,11.74,t)
+	var velocity := (46.0*(1.34*v-.34*v*v)-3.4*coast)*(1.0-stopping)
+	demo_distance+=velocity*dt
+	demo.throttle=.96*smoothstep(.86,1.21,t)*(1.0-smoothstep(7.25,7.36,t))
+	demo.step_gearbox(dt,velocity,velocity)
+	gear=demo.gear
+	speed.value=velocity*3.6
+	gas.value=demo.throttle*100.0
+	braking.value=71*smoothstep(8.3,8.82,t)*(1.0-smoothstep(11.25,11.77,t))
+	slip.value=0.0
+	rpm.value=lerpf(demo.powertrain.idle,demo.powertrain.redline,demo.rpm)
+	run_button.text="Стоп  ·  %d с"%ceili(DEMO_LENGTH-t)
+	_refresh_gears()
 
 func _tyre_scenario(index: int) -> void:
 	# Leave the chosen car, surface, camera, solo bus and playback state alone.
@@ -115,8 +201,8 @@ func _tyre_scenario(index: int) -> void:
 func _refresh_gears() -> void:
 	var motor: Dictionary=catalog[car_select.selected].powertrain
 	gear_display.text="КПП · D" if motor.electric else "КПП · %d" % gear
-	shift_down.disabled=paused or motor.electric or gear<=1 or shift_remaining>0.0
-	shift_up.disabled=paused or motor.electric or gear>=motor.gears or shift_remaining>0.0
+	shift_down.disabled=demo!=null or paused or motor.electric or gear<=1 or shift_remaining>0.0
+	shift_up.disabled=demo!=null or paused or motor.electric or gear>=motor.gears or shift_remaining>0.0
 
 func _shift(direction: int) -> void:
 	var motor: Dictionary=catalog[car_select.selected].powertrain
@@ -157,7 +243,12 @@ func _slider(parent: Node,label: String,maximum: float,initial: float,unit: Stri
 	return change
 
 func _process(dt: float) -> void:
-	if paused or not is_instance_valid(audio): return
+	if paused or not is_instance_valid(audio) or audio._focus_suspended: return
+	if demo:
+		if demo_time>=DEMO_LENGTH:
+			_end_demo()
+			return
+		_advance_demo(minf(dt,.1))
 	var car: Dictionary=catalog[car_select.selected]
 	var motor: Dictionary=car.powertrain
 	if shift_remaining>0.0:
@@ -171,7 +262,14 @@ func _process(dt: float) -> void:
 		"brake":braking.value*.01,
 		"gear":gear,"shift_flash":shift_remaining,"power_cut":.18 if shift_remaining>0.0 else 1.0,
 		"audio_room":camera_select.selected==3,"dt":dt,"powertrain":motor}
-	if tyre_mode.selected==1:
+	if venue.selected!=0 and not frame.audio_room:
+		frame.track={"theme":VENUES[venue.selected],"length":3000.0}
+		frame.audio_arc=demo_distance if demo else 0.0
+	if demo:
+		frame.shift_flash=demo.shift_flash
+		frame.power_cut=demo.power_cut
+		if motor.electric: frame.regenKw=braking.value*smoothstep(1,22,speed.value)
+	elif tyre_mode.selected==1:
 		frame.kap_r=slip.value*.002*gas.value*.01-braking.value*.004
 	elif tyre_mode.selected==2:
 		var drive: String=motor.get("drive","RWD")

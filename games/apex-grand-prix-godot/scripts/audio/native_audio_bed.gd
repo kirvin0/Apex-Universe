@@ -21,6 +21,8 @@ var _tyre_steps := PackedFloat32Array([1,1,1,1])
 var _tyre_pans := PackedFloat32Array([0,0,0,0])
 var _tyre_levels := PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 var rolling_pan := 0.0
+var kerb_hz := 0.0
+var _kerb_phase := 0.0
 var gravel := PackedFloat32Array()
 var gravel_gain := 0.0
 var gravel_rate := 1.0
@@ -75,6 +77,7 @@ func render_block() -> PackedVector2Array:
 	mix_right.fill(0.0)
 	for band in active_bands:
 		var pan := rolling_pan if road and not mono and band in [1,2,4] else 0.0
+		if kind=="ambient" and not mono and band in [1,2]: pan=rolling_pan*(-1 if band==1 else 1)
 		_mix_band(band, pan, gearbox and band == 0)
 	for wheel in active_wheels:
 		_mix_tyre(wheel)
@@ -105,6 +108,8 @@ func _mix_band(band: int, pan: float, gear_mesh: bool) -> void:
 	var value := filtered[band]
 	var phase := phases[band]
 	var gear_increment := TAU*frequencies[0]/RATE
+	var ridges := kind=="road" and band==2
+	var kerb_step := TAU*kerb_hz/RATE
 	var noise_size := noise.size()
 	var left_gain := 1.0-pan
 	var right_gain := 1.0+pan
@@ -120,6 +125,13 @@ func _mix_band(band: int, pan: float, gear_mesh: bool) -> void:
 			var offset := int(phase)
 			sample=noise[offset]
 			phase=(offset+1)%noise_size
+		if ridges:
+			# The tyre crosses transverse ribs at road speed. Advance at PCM
+			# rate so this rumble does not alias against the display refresh.
+			_kerb_phase+=kerb_step
+			if _kerb_phase>=TAU: _kerb_phase-=TAU
+			var edge := pow(maxf(0.0,cos(_kerb_phase)),4.0)
+			sample=sample*(.55+1.6*edge)+(edge-.1875)*.81
 		value+=(sample-value)*coefficient
 		levels[band]+=(target-levels[band])*.002
 		var scaled := value*levels[band]
@@ -135,6 +147,7 @@ func reset_tyres() -> void:
 	_tyre_levels.fill(Vector4.ZERO)
 	_tyre_pans.fill(0.0)
 	_tyre_steps.fill(1.0)
+	_kerb_phase=0.0
 	gravel_level = 0.0
 	gravel_gain = 0.0
 	for i in 4:

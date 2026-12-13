@@ -83,7 +83,13 @@ func _initialize() -> void:
 		for circuit in catalog.tracks:
 			var scene_path := "res://assets/tracks/%s.glb" % circuit.id
 			check(load(scene_path) is PackedScene, "Pack opens circuit geometry "+scene_path)
+		for zone in ["stands","staging"]:
+			var bed := load("res://assets/audio/race/%s.wav"%zone) as AudioStreamWAV
+			check(bed!=null and bed.stereo and bed.loop_mode==AudioStreamWAV.LOOP_FORWARD,"Pack includes stereo ambience "+zone)
 		for car in catalog.cars:
+			for layer in ["intake","start"]:
+				var clip := load("res://assets/audio/race/%s-%s.wav"%[car.id,layer]) as AudioStreamWAV
+				check(clip!=null and not clip.stereo and clip.format==AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate==22050 and clip.data.size()>0,"Pack includes "+car.id+" "+layer)
 			for suffix in ["","-player","-race"]:
 				var path = "res://assets/cars/%s%s.glb" % [car.id,suffix]
 				check(ResourceLoader.exists(path),"Pack includes car model "+path)
@@ -113,7 +119,7 @@ func _initialize() -> void:
 			check(bool(validation.geometry.authored),"Pack retains the new shared vehicle construction contract"+suffix)
 			check(validation.errors.is_empty(),"Pack retains Aurora dimensions and wheel pivots"+suffix)
 			model.free()
-	for path in ["res://scripts/audio/audio_bench.gd","res://scripts/audio/tyre_sound.gd","res://scripts/app.gd","res://scripts/domain/native_profile.gd","res://scripts/domain/native_career.gd","res://scripts/domain/native_rewards.gd","res://scripts/presentation/save_transfer.gd","res://scripts/presentation/workshop_screen.gd","res://scripts/presentation/race_view.gd","res://scripts/network/native_net_race.gd"]:
+	for path in ["res://scripts/audio/race_sound.gd","res://scripts/audio/track_acoustics.gd","res://scripts/audio/audio_bench.gd","res://scripts/audio/tyre_sound.gd","res://scripts/app.gd","res://scripts/domain/native_profile.gd","res://scripts/domain/native_career.gd","res://scripts/domain/native_rewards.gd","res://scripts/presentation/save_transfer.gd","res://scripts/presentation/workshop_screen.gd","res://scripts/presentation/race_view.gd","res://scripts/network/native_net_race.gd"]:
 		var script = load(path)
 		check(script != null and script.can_instantiate(),"Pack includes loadable runtime script "+path)
 	print("PACKAGE: %d checks, %d failures" % [checks,failures.size()])
