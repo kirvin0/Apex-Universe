@@ -21,6 +21,8 @@ func _initialize() -> void:
 	check(not FileAccess.file_exists("res://data/source-fixtures.json"),"Source fixtures stay outside the release")
 	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
+	for finish in ["vehicle_lacquer","cockpit_window","rear_view","exterior_mirror","port_aurora_skyline"]:
+		check(load("res://scripts/presentation/%s.gdshader"%finish) is Shader,"Pack loads shader "+finish)
 	for layer in ["scrub","slide","spin","lock"]:
 		var clip := load("res://assets/audio/tyres/%s.wav"%layer) as AudioStreamWAV
 		check(clip!=null and not clip.stereo and clip.format==AudioStreamWAV.FORMAT_16_BITS and clip.mix_rate==22050 and clip.data.size()==9*22050*2,"Pack includes the native tyre layer "+layer)
@@ -83,6 +85,8 @@ func _initialize() -> void:
 		for circuit in catalog.tracks:
 			var scene_path := "res://assets/tracks/%s.glb" % circuit.id
 			check(load(scene_path) is PackedScene, "Pack opens circuit geometry "+scene_path)
+			var capture := load("res://assets/reflections/%s-sectors.jpg" % circuit.id) as Texture2D
+			check(capture!=null and capture.get_size()==Vector2(4096,2048),"Pack includes sixteen reflection panoramas for "+str(circuit.id))
 		for zone in ["stands","staging"]:
 			var bed := load("res://assets/audio/race/%s.wav"%zone) as AudioStreamWAV
 			check(bed!=null and bed.stereo and bed.loop_mode==AudioStreamWAV.LOOP_FORWARD,"Pack includes stereo ambience "+zone)

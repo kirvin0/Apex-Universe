@@ -91,6 +91,7 @@ static func attach(circuit: Node3D, track, quality: String) -> void:
 static func _dress_airfield(circuit: Node3D, track, quality: String) -> void:
 	var land := ShaderMaterial.new()
 	land.shader = AIRFIELD_GROUND
+	land.set_shader_parameter("gravel", preload("res://assets/tracks/sierra-alta-stone-grain.png"))
 	land.set_shader_parameter("fine_gravel", quality in ["high", "cinematic"])
 	var staging: Dictionary = track.at(track.drag_start_s)
 	land.set_shader_parameter("strip_origin", Vector2(staging.x, staging.z))
@@ -107,6 +108,7 @@ static func _dress_airfield(circuit: Node3D, track, quality: String) -> void:
 	finish.vertex_color_is_srgb = true
 	finish.roughness = .86
 	finish.metallic_specular = .19
+	_staging_apron(circuit,track,finish)
 	var garage := SurfaceTool.new()
 	garage.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Pit-side workshop at the start; all detail is outside the actual apron.
@@ -175,6 +177,68 @@ static func _dress_airfield(circuit: Node3D, track, quality: String) -> void:
 	for z in [-6.3,-1.4,3.8]:
 		_box(recovery, Vector3(4.60,2.14,z), Vector3(.2,2.91,.12), INK)
 	_add_scenery(decor, recovery, finish, "RecoveryBay", _roadside(track, track.drag_start_s + 471.0, -28.0, true), 300.0)
+
+
+
+# The visible runway starts only eight metres behind the grid. Extend the
+# scenery upstream of station zero, beyond the playable drag strip. Use the
+# start tangent, not track.at(negative_s), which follows the hidden return leg.
+static func _staging_apron(circuit: Node3D, track, finish: Material) -> void:
+	var yard := SurfaceTool.new()
+	yard.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tarmac := Color("3c4246")
+	var ochre := Color("e6ad58")
+	_box(yard, Vector3(0,-.17,-74), Vector3(124,.32,148), tarmac)
+	_box(yard, Vector3(0,-.06,-45), Vector3(13,.11,90), Color("252c31"))
+	for side in [-1,1]:
+		_box(yard, Vector3(side*6.28,.002,-42), Vector3(.16,.008,83.8), WHITE)
+		_box(yard, Vector3(side*8.15,.42,-19), Vector3(.56,.85,38), CONCRETE)
+		_box(yard, Vector3(side*8.15,.78,-19), Vector3(.59,.16,38), CYAN)
+		for row in 5:
+			var z := -5.0 - row*8.0
+			_box(yard, Vector3(side*2.7,.002,z), Vector3(2.4,.01,.16), ochre)
+			_box(yard, Vector3(side*10,3.8,z), Vector3(.17,7.6,.17), STEEL)
+			_box(yard, Vector3(side*9.5,7.61,z), Vector3(1.6,.16,.46), SILVER)
+		_box(yard, Vector3(side*20,3.0,-43), Vector3(15,6.1,56), STEEL)
+		_box(yard, Vector3(side*20,6.2,-43), Vector3(16,.40,57), INK)
+		# Strip windows, maintenance doors and an overhanging fascia on the
+		# end walls visible when looking rearwards from the line.
+		_box(yard, Vector3(side*20,4.35,-14.92), Vector3(14.98,1.52,.23), INK)
+		_box(yard, Vector3(side*20,3.35,-14.9), Vector3(15,.21,.32), CYAN)
+		_box(yard, Vector3(side*20,5.25,-14.35), Vector3(15.6,.19,1.47), STEEL)
+		for column in range(-4,5):
+			_box(yard, Vector3(side*20 + column*1.6,4.33,-14.75), Vector3(1.43,1.12,.13), Color("537997"))
+		for door in [-4,0,4]:
+			_box(yard, Vector3(side*20 + door,1.45,-14.87), Vector3(3.43,2.94,.34), INK)
+			_box(yard, Vector3(side*20 + door,1.36,-14.64), Vector3(3.04,2.74,.19), SILVER)
+		for bay in 6:
+			var z := -19.0 - 9.0 * bay
+			_box(yard, Vector3(side*12.44,2.4,z), Vector3(.23,4.7,7.8), INK)
+			_box(yard, Vector3(side*12.29,1.9,z), Vector3(.2,3.8,7.1), SILVER)
+	for stripe in 13:
+		_box(yard, Vector3(0,.001,-2.0-6.0*stripe), Vector3(.13,.01,2.7), WHITE)
+	# Scrutineering bays and the glazed timing room face the start.
+	_box(yard, Vector3(0,3,-86), Vector3(90,6.1,10), STEEL)
+	_box(yard, Vector3(0,6.2,-86), Vector3(92,.42,12), INK)
+	for bay in range(-5,6):
+		var x := bay * 7.8
+		_box(yard, Vector3(x,2.4,-80.95), Vector3(7.2,4.8,.22), INK)
+		var raised := bay % 3 == 0
+		var bottom := 2.8 if raised else .0
+		_box(yard, Vector3(x,(bottom+4.4)*.5,-80.80), Vector3(6.7,4.4-bottom,.14), STEEL)
+		_box(yard, Vector3(x,3.33,-80.68), Vector3(6.7,.58,.15), CYAN if raised else INK)
+		for column in range(-2,3):
+			_box(yard, Vector3(x+column*1.27,3.33,-80.55), Vector3(.98,.38,.16), WHITE if raised else Color("678495"))
+		if not raised:
+			for seam in range(1,6):
+				_box(yard, Vector3(x,seam*.49,-80.66), Vector3(6.71,.045,.15), INK)
+		_box(yard, Vector3(x+3.45,1.04,-80.59), Vector3(.32,2.08,.54), ochre)
+		_box(yard, Vector3(x,4.98,-80.74), Vector3(7.2,.27,.25), ochre if bay%3 else CYAN)
+	_box(yard, Vector3(1,8.15,-85), Vector3(18,3.6,8), Color("263c51"))
+	_box(yard, Vector3(1,9.98,-85), Vector3(19,.35,9), WHITE)
+	for column in 10:
+		_box(yard, Vector3(-8+2*column,8.15,-80.91), Vector3(.14,3.6,.16), SILVER)
+	_add_scenery(circuit,yard,finish,"DragStagingApron",_roadside(track,0,0),280.0)
 
 
 static func _roadside(track, station: float, offset: float, upstream := false) -> Transform3D:

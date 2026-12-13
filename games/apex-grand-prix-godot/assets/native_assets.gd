@@ -209,10 +209,27 @@ static func coalesce_track_batches(batches: Array, cell_size: float, shadow_cell
 		result.append(group)
 	return result
 
-static func car_paint(source: StandardMaterial3D, color: Color, venue: Texture2D, studio: bool, detailed: bool) -> ShaderMaterial:
+# Metallic base, clear coat roughness, shoulder curvature and belt height.
+# Race and garage use the same calibration for every body and paint colour.
+const PAINT_PROFILES := {
+	"aurora": Vector4(.48, .194, .20, .84),
+	"veloce": Vector4(.54, .176, .24, .73),
+	"nord": Vector4(.59, .208, .15, .81),
+	"tempest": Vector4(.49, .163, .25, .66),
+	"pinnacle": Vector4(.61, .167, .22, .61),
+	"kerbside": Vector4(.35, .252, .14, .86),
+	"cinder": Vector4(.57, .225, .18, .83),
+	"volt": Vector4(.51, .188, .23, .86),
+	"stratos": Vector4(.41, .218, .24, .63),
+	"apex-gt": Vector4(.56, .175, .21, .66),
+}
+
+static func car_paint(source: StandardMaterial3D, color: Color, venue: Texture2D, studio: bool, detailed: bool, car_id: String = "") -> ShaderMaterial:
 	var finish := ShaderMaterial.new()
 	finish.shader = preload("res://scripts/presentation/vehicle_lacquer.gdshader")
 	finish.resource_name = "exterior_paint"
+	if PAINT_PROFILES.has(car_id):
+		finish.set_shader_parameter("finish_profile", PAINT_PROFILES[car_id])
 	finish.set_shader_parameter("paint_color", color)
 	finish.set_shader_parameter("venue_reflection", venue)
 	finish.set_shader_parameter("studio", studio)
@@ -221,6 +238,30 @@ static func car_paint(source: StandardMaterial3D, color: Color, venue: Texture2D
 		finish.set_shader_parameter("base_map", source.albedo_texture)
 		finish.set_shader_parameter("has_base_map", true)
 	return finish
+
+static func finish_wheels(root: Node3D) -> void:
+	# Several imports share anonymous glTF materials between rims and trim.
+	# Scope the override to the spinning wheel and keep tread maps and LODs.
+	var finishes := {}
+	for spin in root.find_children("wheel_spin_*","Node3D",true,false):
+		for part: MeshInstance3D in spin.find_children("*","MeshInstance3D",true,false):
+			if not part.mesh: continue
+			for i in part.mesh.get_surface_count():
+				var source := part.get_active_material(i) as StandardMaterial3D
+				if not source or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+				if not finishes.has(source):
+					var rubber := source.metallic < .1 and source.roughness > .80 and source.albedo_color.v < .4
+					var machined := source.metallic >= .45 and source.roughness <= .55
+					if not rubber and not machined: continue
+					var finish := source.duplicate() as StandardMaterial3D
+					if rubber:
+						finish.roughness = .73
+						finish.metallic_specular = .26
+					else:
+						finish.roughness = maxf(.20, source.roughness * .77)
+						finish.metallic = minf(.95, source.metallic + .13)
+					finishes[source] = finish
+				part.set_surface_override_material(i, finishes[source])
 
 static func contact_material() -> ShaderMaterial:
 	var material := ShaderMaterial.new()

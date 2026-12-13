@@ -99,10 +99,13 @@ func run() -> void:
 		var arrays: Array=face.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX];var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 		var mapping_error:=0.0
-		var live:=rig.roles[entry.role].live_mirror_material as StandardMaterial3D
+		var live:=rig.roles[entry.role].live_mirror_material as ShaderMaterial
+		check(live.get_shader_parameter("rear_view")==entry.viewport.get_texture(),"Mirror samples its own live camera")
+		var scale: Vector2=live.get_shader_parameter("uv_scale")
+		var offset: Vector2=live.get_shader_parameter("uv_offset")
 		for index in points.size():
 			var projected: Vector2=entry.camera.unproject_position(face.global_transform*points[index])/Vector2(entry.viewport.size)
-			var mapped:=uv[index]*Vector2(live.uv1_scale.x,live.uv1_scale.y)+Vector2(live.uv1_offset.x,live.uv1_offset.y)
+			var mapped:=uv[index]*scale+offset
 			mapping_error=maxf(mapping_error,projected.distance_to(mapped))
 		check(mapping_error<.006,"Actual imported mirror UVs preserve horizontal orientation and upright projection: "+entry.role)
 		print("MIRROR_SOURCE_OPTICS ",entry.role," horizon=",horizon," uv_error=",mapping_error)

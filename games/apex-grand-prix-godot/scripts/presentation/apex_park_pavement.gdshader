@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 #include "res://scripts/presentation/road_edge_paint.gdshaderinc"
+#include "res://scripts/presentation/road_finish.gdshaderinc"
 
 uniform sampler2D aggregate_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D park_atlas : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -91,6 +92,11 @@ void fragment() {
 			NORMAL_MAP = texture(normal_map, aggregate_uv).rgb;
 			NORMAL_MAP_DEPTH = .31;
 		}
+	}
+	if (use_bump) {
+		float grazing = 1.0 - abs(dot(VIEW, NORMAL));
+		road_finish(path, half_width, distance_to_line, datum.g, grazing, !dry_park_finish,
+			ALBEDO, ROUGHNESS, SPECULAR);
 	}
 	if (paint_edges) {
 		vec4 paint = road_edge(UV * 6.0, half_width);

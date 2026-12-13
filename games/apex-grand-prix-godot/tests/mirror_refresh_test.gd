@@ -58,9 +58,14 @@ func run() -> void:
 	counts=advance(rig,120,1.0/60.0)
 	print("MIRROR_REFRESH_COUNTS high=",counts)
 	check(counts.all(func(count):return count>=38 and count<=41),"High quality refreshes every visible mirror at 20Hz")
-	check(rig.mirrors[0].viewport.size.x==512 and rig.mirrors[1].viewport.size.x==384,"High quality increases the actual center and side render detail")
+	check(rig.mirrors[0].viewport.size.x==768 and rig.mirrors[1].viewport.size.x==512,"High quality increases the actual center and side render detail")
 	check(rig.mirrors.all(func(entry):return entry.viewport.msaa_3d==Viewport.MSAA_2X),"Mirror render targets use edge antialiasing")
 	check(rig.get_child_count()==owned_children,"Changing quality reuses the existing cameras and viewports")
+	check(rig.mirrors.all(func(entry):return entry.camera.far>=200.0),"High quality keeps distant rear traffic in view")
+	rig.roles.mirror_right.node.position.x=10.0
+	counts=advance(rig,120,1.0/60.0)
+	check(counts[0]>=59 and counts[0]<=61 and counts[1]>=59 and counts[1]<=61 and counts[2]==0,"Two visible mirrors share the frame budget at 30 Hz each")
+	rig.roles.mirror_right.node.position.x=.4
 	advance(rig,90,1.0/20.0)
 	counts=advance(rig,40,1.0/20.0)
 	print("MIRROR_REFRESH_COUNTS sustained_slow=",counts)

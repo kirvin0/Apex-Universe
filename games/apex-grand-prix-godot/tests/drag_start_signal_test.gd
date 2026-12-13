@@ -188,6 +188,15 @@ func _check_airfield(view: Node) -> void:
 				clear = false
 				break
 		check(clear and prop.mesh.get_surface_count() == 1, "%s stays beyond both aprons in a single draw" % prop.name)
+	var apron := view.find_child("DragStagingApron", true, false) as MeshInstance3D
+	check(apron!=null and apron.mesh.get_surface_count()==1 and apron.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"Rear staging yard shares one shadowless draw")
+	if apron:
+		var frame_zero: Dictionary = track.at(0)
+		var behind := true
+		for vertex in apron.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var relative: Vector3 = apron.transform * vertex - Vector3(frame_zero.x,frame_zero.y,frame_zero.z)
+			if relative.dot(Vector3(frame_zero.tx,0,frame_zero.tz)) > .001: behind=false
+		check(behind and apron.get_child_count()==0,"Staging yard stays behind the first playable road sample and has no collision children")
 	var signs := scenery.get_node("RunoutBoards") as MeshInstance3D
 	var finish: Dictionary = track.at(track.drag_start_s + 402.336)
 	var delta := signs.position - Vector3(finish.x, finish.y, finish.z)

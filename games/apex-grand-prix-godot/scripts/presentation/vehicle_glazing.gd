@@ -32,11 +32,31 @@ static func finish(kind: String, studio: bool) -> ShaderMaterial:
 	material.set_shader_parameter("tint_strength",opacity)
 	return material
 
-static func apply(root: Node3D, studio: bool = false, venue: Texture2D = null) -> Array[ShaderMaterial]:
+static func mirror_finish(venue: Texture2D, studio: bool) -> ShaderMaterial:
+	var mirror := ShaderMaterial.new()
+	mirror.shader = preload("res://scripts/presentation/exterior_mirror.gdshader")
+	mirror.set_shader_parameter("studio",studio)
+	mirror.set_shader_parameter("venue_reflection",venue)
+	return mirror
+
+static func _mirror_surface(mesh: MeshInstance3D) -> bool:
+	if not mesh.get_meta("native_display_surface",false): return false
+	var role := str(mesh.get_meta("native_cockpit_role",""))
+	if role.is_empty() and mesh.get_parent():
+		role = str(mesh.get_parent().get_meta("native_cockpit_role",""))
+	return role in ["mirror_left","mirror_right","mirror_center"]
+
+static func apply(root: Node3D, studio: bool = false, venue: Texture2D = null, mirror: ShaderMaterial = null) -> Array[ShaderMaterial]:
 	var finishes := {}
 	var materials: Array[ShaderMaterial]=[]
 	for node: MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
 		if node.mesh==null: continue
+		# The cockpit swaps only material_override while a live camera is
+		# active. Surface overrides remain in place between camera changes.
+		if mirror and node.mesh.get_surface_count()==1 and _mirror_surface(node):
+			node.set_surface_override_material(0,mirror)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
 		var liners := 0
 		var panes := 0
 		for surface in node.mesh.get_surface_count():

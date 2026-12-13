@@ -231,25 +231,29 @@ func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool,flip_vertical
 	if not is_instance_valid(face):return
 	entry.original_material=face.material_override
 	entry.original_layers=face.layers
+	if flip:
+		var mirror:=ShaderMaterial.new()
+		mirror.shader=preload("res://scripts/presentation/rear_view.gdshader")
+		mirror.set_shader_parameter("rear_view",texture)
+		mirror.set_shader_parameter("uv_scale",Vector2(-1,-1 if flip_vertical else 1))
+		mirror.set_shader_parameter("uv_offset",Vector2(1,1 if flip_vertical else 0))
+		face.layers=MIRROR_LAYER
+		entry.live_mirror_material=mirror
+		return
 	var material:=StandardMaterial3D.new()
 	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_texture=texture
 	material.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	if flip:
-		material.uv1_scale=Vector3(-1,1,1)
-		material.uv1_offset=Vector3(1,0,0)
-		face.layers=MIRROR_LAYER
-		entry.live_mirror_material=material
 	if flip_vertical:
 		material.uv1_scale.y=-1
 		material.uv1_offset.y=1
-	if not flip:face.material_override=material
+	face.material_override=material
 
 func configure_quality(level: String) -> void:
 	var selected: String=level if level in ["low","medium","high","cinematic"] else "medium"
 	if selected==mirror_quality:return
 	mirror_quality=selected
-	mirror_refresh_hz=20.0 if selected in ["high","cinematic"] else (12.0 if selected=="low" else 15.0)
+	mirror_refresh_hz=30.0 if selected in ["high","cinematic"] else (12.0 if selected=="low" else 15.0)
 	for entry in mirrors:
 		_configure_mirror_target(entry)
 		entry.clock=0.0;entry.visible=false
@@ -257,8 +261,12 @@ func configure_quality(level: String) -> void:
 func _configure_mirror_target(entry: Dictionary) -> void:
 	var center: bool=entry.role=="mirror_center"
 	var width: int=384 if center else 256
-	if mirror_quality in ["high","cinematic"]:width=512 if center else 384
+	if mirror_quality=="cinematic":width=960 if center else 640
+	elif mirror_quality=="high":width=768 if center else 512
 	elif mirror_quality=="low":width=256 if center else 192
+	# Keep distant geometry cheap in the much smaller secondary view.
+	entry.far_plane=260.0 if mirror_quality=="cinematic" else (210.0 if mirror_quality=="high" else 110.0)
+	entry.viewport.mesh_lod_threshold=2.0 if mirror_quality=="cinematic" else 3.0
 	entry.target_size=Vector2i(width,maxi(8,roundi(width*entry.size.y/maxf(.001,entry.size.x))))
 	# Resizing invalidates the texture. A live glass keeps its previous image
 	# until the renderer can draw the replacement at the new preset.
@@ -270,6 +278,7 @@ func _mirror_interval() -> float:
 	var hz: float=mirror_refresh_hz
 	if mirror_frame_time>.045:hz=minf(hz,12.0)
 	elif mirror_frame_time>.035:hz=minf(hz,18.0 if mirror_quality in ["high","cinematic"] else 12.0)
+	elif mirror_frame_time>.0185:hz=minf(hz,20.0)
 	return 1.0/hz
 
 func _mirror_in_frustum(face: MeshInstance3D,planes: Array) -> bool:
@@ -453,7 +462,7 @@ func _mirror_projection(entry: Dictionary) -> bool:
 	var near_plane: float=distance+.002
 	var offset:=Vector2((center-reflected).dot(right),(center-reflected).dot(up))*near_plane/distance
 	camera.keep_aspect=Camera3D.KEEP_HEIGHT
-	camera.set_frustum(entry.size.y*near_plane/distance,offset,near_plane,110)
+	camera.set_frustum(entry.size.y*near_plane/distance,offset,near_plane,entry.far_plane)
 	return true
 
 func _update_lights() -> void:

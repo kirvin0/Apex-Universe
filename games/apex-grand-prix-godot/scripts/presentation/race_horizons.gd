@@ -48,7 +48,7 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 		alpine.shader = SIERRA_RIDGE
 		alpine.set_shader_parameter("alpine_grain", SIERRA_GRAIN)
 		alpine.set_shader_parameter("vertex_paint", true)
-		alpine.set_shader_parameter("snowline", 168.0)
+		alpine.set_shader_parameter("snowline", 126.0)
 		finish = alpine
 	else:
 		var vertex_paint := StandardMaterial3D.new()
@@ -60,6 +60,10 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 	for item: MeshInstance3D in panorama.find_children("*", "MeshInstance3D", true, false):
 		item.material_override = finish
 		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if track_id == "port-aurora" and item.name == "AcrossEstuaryTown":
+			var windows := ShaderMaterial.new()
+			windows.shader = preload("res://scripts/presentation/port_aurora_skyline.gdshader")
+			item.material_override = windows
 	if track_id == "apex-park":
 		var park_terrain := circuit.find_child("APEXParkTerrain", true, false)
 		var lower_bands := panorama.find_child("NearLandscape", true, false) as MeshInstance3D

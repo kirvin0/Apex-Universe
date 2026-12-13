@@ -28,13 +28,13 @@ void fragment() {
 	float fresnel = edge * edge * edge * edge * edge;
 	// Let the environment and local probes supply the reflected image.
 	NORMAL = normal;
-	ALBEDO = glass_tint * .28;
+	ALBEDO = glass_tint * .12;
 	ROUGHNESS = studio ? .065 : .085;
-	METALLIC = cabin_view ? .18 : .68;
+	METALLIC = cabin_view ? .18 : .52;
 	SPECULAR = .58;
 	vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-view, normal));
 	if (!cabin_view) {
-		EMISSION = reflected_venue(ray, glass_world, 0.8) * (.63 + .27 * edge);
+		EMISSION = reflected_venue(ray, glass_world, .46) * (.69 + .38 * edge);
 	}
-	ALPHA = cabin_view ? .014 + .055 * fresnel : tint_strength + .11 + .47 * edge * edge;
+	ALPHA = cabin_view ? .014 + .055 * fresnel : tint_strength + .17 + .53 * edge * edge;
 }

@@ -423,7 +423,8 @@ func _replace_model(path: String) -> void:
 			animated_nodes.append(node)
 
 	if assembly_section in ["","vehicle"]:
-		car_glass = Glazing.apply(current_model, true, STUDIO_CAPTURE)
+		preload("res://assets/native_assets.gd").finish_wheels(current_model)
+		car_glass = Glazing.apply(current_model, true, STUDIO_CAPTURE, Glazing.mirror_finish(STUDIO_CAPTURE, true))
 		_bind_paint()
 
 func set_stage_active(active: bool) -> void:
@@ -455,7 +456,7 @@ func _bind_paint() -> void:
 			var original := node.mesh.surface_get_material(index) as StandardMaterial3D
 			if original and original.resource_name=="exterior_paint":
 				if not materials.has(original):
-					var copy := preload("res://assets/native_assets.gd").car_paint(original, original.albedo_color, STUDIO_CAPTURE, true, showroom_quality in ["high","cinematic"])
+					var copy := preload("res://assets/native_assets.gd").car_paint(original, original.albedo_color, STUDIO_CAPTURE, true, showroom_quality in ["high","cinematic"], current_id)
 					showroom_paints.append(copy)
 					materials[original] = copy
 				node.set_surface_override_material(index,materials[original])

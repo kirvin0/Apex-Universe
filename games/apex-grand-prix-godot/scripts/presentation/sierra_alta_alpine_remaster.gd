@@ -99,6 +99,7 @@ static func _meshes(package: String) -> Dictionary:
 	var materials := {}
 	var foliage := ShaderMaterial.new()
 	foliage.shader=FOLIAGE_SHADER
+	foliage.set_shader_parameter("needles",preload("res://assets/tracks/apex-park-turf-detail.png"))
 	for node: MeshInstance3D in holder.find_children("*","MeshInstance3D",true,false):
 		var mesh := node.mesh as ArrayMesh
 		if not mesh or mesh.get_surface_count()!=1: continue

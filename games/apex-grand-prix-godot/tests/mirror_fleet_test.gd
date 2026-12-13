@@ -2,6 +2,7 @@ extends SceneTree
 ## Glass apertures, eye positions and optics from all ten retained player cars.
 const Rig=preload("res://scripts/presentation/cockpit_presentation.gd")
 const Assets=preload("res://assets/native_assets.gd")
+const Glazing=preload("res://scripts/presentation/vehicle_glazing.gd")
 const SAMPLE={"rpm":900,"gear":1,"speed_kmh":30,"forward_speed":8,"over_rev":false,"powertrain":{"idle":900,"redline":7200}}
 var checks:=0
 var failures:=0
@@ -26,10 +27,14 @@ func run() -> void:
 	var camera:=Camera3D.new()
 	root.add_child(camera)
 	camera.current=true
+	var venue:=load("res://assets/reflections/apex-park-sectors.jpg") as Texture2D
 	for spec: Dictionary in catalog.cars:
+		check(Assets.PAINT_PROFILES.has(spec.id),spec.id+" has an assigned paint calibration")
+		var mirror:=Glazing.mirror_finish(venue,false)
 		var model: Node3D=load("res://assets/cars/%s-player.glb"%spec.id).instantiate()
 		root.add_child(model)
 		Assets.apply_source_visibility(model)
+		Glazing.apply(model,false,venue,mirror)
 		var rig:=Rig.new()
 		root.add_child(rig)
 		rig.main_camera=camera
@@ -52,7 +57,8 @@ func run() -> void:
 					model.transform=Transform3D(Basis.from_euler(Vector3(.05,1.3,-.08)*step),Vector3(-81,6,137)*step)
 					aim(camera,model,seat,face)
 					rig.tick(SAMPLE,.05,false)
-					check(face.material_override==surface.original_material,label+" exterior glass uses its authored finish")
+					check(face.material_override==surface.original_material,label+" restores the prior material override")
+					check(face.get_active_material(0)==mirror,label+" reflects the venue outside the cockpit")
 					var requests: int=entry.render_requests
 					for i in 4:
 						var previous:=rig.mirror_render_requests

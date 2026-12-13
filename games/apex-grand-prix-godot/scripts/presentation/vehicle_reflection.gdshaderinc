@@ -5,9 +5,12 @@ uniform bool studio = false;
 // Negative selects a single panorama (garage or a circuit without sector captures).
 uniform float sector_position = -1.0;
 
+// Native captures run left to right, then top to bottom. Sample inside
+// each mip's own half-texel border so neighbouring cells never bleed.
+const float GRID = 4.0;
 vec2 sector_uv(float index, vec2 uv, float lod) {
-	vec2 guard = exp2(lod + 0.5) / vec2(textureSize(venue_reflection, 0));
-	return (vec2(mod(index, 2.0), floor(index * .5)) + clamp(uv, guard, 1.0 - guard)) * .5;
+	vec2 guard = .5 * GRID * exp2(ceil(lod)) / vec2(textureSize(venue_reflection, 0));
+	return (vec2(mod(index, GRID), floor(index / GRID)) + clamp(uv, guard, 1.0 - guard)) / GRID;
 }
 
 vec3 reflected_venue(vec3 ray, vec3 position_world, float lod) {
@@ -24,7 +27,7 @@ vec3 reflected_venue(vec3 ray, vec3 position_world, float lod) {
 	vec2 dy = dFdy(uv);
 	dx.x -= round(dx.x);
 	dy.x -= round(dy.x);
-	vec2 extent_px = vec2(textureSize(venue_reflection, 0)) * (sector_position >= 0.0 ? 0.5 : 1.0);
+	vec2 extent_px = vec2(textureSize(venue_reflection, 0)) * (sector_position >= 0.0 ? 1.0 / GRID : 1.0);
 	dx *= extent_px;
 	dy *= extent_px;
 	float footprint_lod = 0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy))));
@@ -32,7 +35,7 @@ vec3 reflected_venue(vec3 ray, vec3 position_world, float lod) {
 	if (sector_position >= 0.0) {
 		float index = floor(sector_position);
 		vec3 a = textureLod(venue_reflection, sector_uv(index, uv, lod), lod).rgb;
-		vec3 b = textureLod(venue_reflection, sector_uv(mod(index + 1.0, 4.0), uv, lod), lod).rgb;
+		vec3 b = textureLod(venue_reflection, sector_uv(mod(index + 1.0, GRID * GRID), uv, lod), lod).rgb;
 		return mix(a, b, smoothstep(0.0, 1.0, fract(sector_position)));
 	}
 	vec3 sample_color = textureLod(venue_reflection, uv, lod).rgb;

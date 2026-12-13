@@ -12,6 +12,8 @@ static func tree() -> ShaderMaterial:
 	if _tree == null:
 		_tree = ShaderMaterial.new()
 		_tree.shader = WIND
+		_tree.set_shader_parameter("canopy",true)
+		_tree.set_shader_parameter("leaf_map",preload("res://assets/tracks/apex-park-turf-detail.png"))
 		_tree.resource_name = "Park wind / grounded tree crowns"
 	return _tree
 

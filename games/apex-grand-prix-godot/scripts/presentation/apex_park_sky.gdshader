@@ -35,7 +35,9 @@ void sky() {
 			float air = 1.0 - smoothstep(.01,.32,max(elevation,0.0));
 			float luma = dot(sky_color, vec3(.2126,.7152,.0722));
 			sky_color = mix(sky_color, vec3(luma*.97,luma*1.05,luma*1.14),air*.34);
-			sky_color *= mix(vec3(.93,1.014,1.10),vec3(.99,1.015,1.03),air);
+			// Retain the brightness of cloud tops above a deeper blue sky.
+			float cloud = smoothstep(.43, .95, luma);
+			sky_color *= mix(mix(vec3(.46,.69,.97),vec3(.77,.92,1.04),air),vec3(1.07,1.04,1.01),cloud);
 		}
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 		// HDR textures are linear; the GL sky pass expects display-space color.
@@ -45,11 +47,11 @@ void sky() {
 			step(vec3(0.0031308), display_sky));
 #endif
 	} else {
-		sky_color = mix(horizon, zenith, pow(clamp(elevation * 1.65, 0.0, 1.0), 0.56));
+		sky_color = mix(horizon, zenith, pow(clamp(elevation * 2.2, 0.0, 1.0), 0.48));
 		sky_color = mix(sky_color, lower, smoothstep(0.006, 0.23, -elevation));
 		float solar_alignment = max(0.0, dot(EYEDIR, sun_direction));
-		sky_color = mix(sky_color, vec3(1.0, 0.83, 0.63), pow(solar_alignment, 11.0) * 0.13);
-		sky_color += vec3(1.0, 0.84, 0.65) * (pow(solar_alignment, 350.0) * 0.075 + smoothstep(0.99988, 0.99996, solar_alignment) * 0.65);
+		sky_color = mix(sky_color, vec3(1.0, 0.83, 0.63), pow(solar_alignment, 14.0) * 0.34);
+		sky_color += vec3(1.0, 0.84, 0.65) * (pow(solar_alignment, 230.0) * 0.38 + smoothstep(0.99988, 0.99996, solar_alignment) * 0.65);
 		if (draw_clouds && elevation > 0.005) {
 			// Across the panorama seam the UV jumps by one whole repeat. Use
 			// the wrapped gradients to avoid choosing a blurred mip on that ray.
@@ -60,9 +62,13 @@ void sky() {
 			dy.x -= round(dy.x);
 			vec2 cloud = textureGrad(cloud_map, cloud_uv, dx, dy).rg;
 			float lightness = smoothstep(0.19, 0.91, cloud.g + solar_alignment * 0.08);
-			vec3 cumulus = mix(cloud_shadow, cloud_light, lightness);
+			// Use a second octave only on cloud-bearing rays. The folded
+			// gradient keeps wisps stable at the equirectangular seam.
+			vec2 veil = textureGrad(cloud_map, cloud_uv * 3.0 + .317, dx * 3.0, dy * 3.0).rg;
+			float body = clamp(cloud.r + .60 * cloud.r * (veil.r - .27), 0.0, 1.0);
+			vec3 cumulus = mix(cloud_shadow, cloud_light, clamp(lightness + .43 * (veil.g - .5), 0.0, 1.0));
 			cumulus = mix(cumulus, horizon, (1.0 - smoothstep(0.019, 0.16, elevation)) * 0.25);
-			sky_color = mix(sky_color, cumulus, cloud.r * cloud_cover);
+			sky_color = mix(sky_color, cumulus, body * cloud_cover);
 		}
 	}
 	// The lighting cubemap contains local scenery below the cloud deck.

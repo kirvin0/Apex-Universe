@@ -143,6 +143,11 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var far := authored_containers.get(distant_container_names[i]) as Mesh
 		distant_containers.append(far if far else fallback)
 	var detailed := quality in ["high", "cinematic"]
+	var skyline := ShaderMaterial.new()
+	skyline.shader = preload("res://scripts/presentation/port_aurora_skyline.gdshader")
+	for batch in circuit.find_children("*","MultiMeshInstance3D",true,false):
+		if str(batch.get_meta("source_name","")).begins_with("port-industrial-skyline"):
+			batch.material_override = skyline
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
 	var runoff_surfaces := _dress_runoff(circuit, detailed)

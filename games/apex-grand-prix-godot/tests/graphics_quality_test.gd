@@ -28,6 +28,16 @@ func run() -> void:
 		view.sim = {"track": NativeTrack.new(raw)}
 		view.app = {"settings": {"quality": "low"}}
 		view._build_world({"id": id})
+		checks += 1
+		var wrapping: bool = view._reflection_step(view.reflection_origin) == 0
+		if id == "drag-strip":
+			wrapping = wrapping and view._reflection_step(0.0)==0 and view._reflection_step(525.0)==15*64
+		else:
+			wrapping = (wrapping and view._reflection_step(view.reflection_origin+view.sim.track.length)==0
+				and view._reflection_step(view.reflection_origin+view.sim.track.length*.5)==8*64 and view._reflection_step(view.reflection_origin-3.0)==16*64-1)
+		if not wrapping or view.road_finish.get_shader_parameter("road_grain") == null:
+			failures += 1
+			push_error("Venue reflections must follow the actual lap or straight and road texture on " + id)
 		if id == "sierra-alta":
 			checks += 1
 			var alpine_sky := view.race_sky.sky_material as ShaderMaterial
@@ -99,6 +109,8 @@ func run() -> void:
 							and backdrop.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 							and (is_sierra and backdrop.material_override is ShaderMaterial
 								and backdrop.material_override.shader == preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
+								or (id == "port-aurora" and backdrop.name == "AcrossEstuaryTown" and backdrop.material_override is ShaderMaterial
+									and backdrop.material_override.shader == preload("res://scripts/presentation/port_aurora_skyline.gdshader"))
 								or backdrop.material_override is StandardMaterial3D and backdrop.material_override.vertex_color_use_as_albedo
 								or (id == "apex-park" and backdrop.name == "NearLandscape" and backdrop.material_override is ShaderMaterial))
 							and backdrop.mesh.get_surface_count() == 1
@@ -110,7 +122,7 @@ func run() -> void:
 					and (view.road_finish.shader == preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader") if id=="sierra-alta" else (view.road_finish.shader == preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader") if id=="port-aurora" else view.road_finish.get_shader_parameter("dry_park_finish") == (id == "apex-park")))
 					and view.road_finish.get_shader_parameter("matte_track_finish") == (id in ["port-aurora", "sierra-alta"])
 					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
-					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(2048, 1024)
+					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(4096, 2048)
 					and correct_sky
 					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and (is_drag or is_sierra or id == "port-aurora"))
 					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))

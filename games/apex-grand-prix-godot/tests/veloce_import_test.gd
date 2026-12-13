@@ -88,16 +88,19 @@ func check_cabin(model: Node3D,spec: Dictionary,label: String) -> void:
 		check(rig._mirror_projection(entry),label+" mirror projects from real driver eye "+entry.role)
 		var face: MeshInstance3D=rig.roles[entry.role].face
 		# The renderer binds the live material only on a visible mirror's first refresh.
-		var live:=rig.roles[entry.role].get("live_mirror_material") as StandardMaterial3D
+		var live:=rig.roles[entry.role].get("live_mirror_material") as ShaderMaterial
 		check(live!=null,label+" mirror material prepared for "+entry.role)
 		if live==null:continue
 		var arrays: Array=face.mesh.surface_get_arrays(0)
 		var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 		var uv: PackedVector2Array=arrays[Mesh.ARRAY_TEX_UV]
 		var max_error:=0.0
+		check(live.get_shader_parameter("rear_view")==entry.viewport.get_texture(),"Mirror samples its own live camera")
+		var scale: Vector2=live.get_shader_parameter("uv_scale")
+		var offset: Vector2=live.get_shader_parameter("uv_offset")
 		for i in points.size():
 			var projected: Vector2=entry.camera.unproject_position(face.global_transform*points[i])/Vector2(entry.viewport.size)
-			var mapped:=uv[i]*Vector2(live.uv1_scale.x,live.uv1_scale.y)+Vector2(live.uv1_offset.x,live.uv1_offset.y)
+			var mapped:=uv[i]*scale+offset
 			max_error=maxf(max_error,projected.distance_to(mapped))
 		check(max_error<.006,label+" physically projected scene stays upright and correctly handed on "+entry.role)
 	var vehicle:={"speed_kmh":72.0,"rpm":.4,"gear":3,"forward_speed":20.0,"throttle":1.0,"brake":.65,"shift_flash":.1,"thermal":{"coolant":94.0,"oil":102.0},"powertrain":{"idle":720.0,"redline":6900.0}}

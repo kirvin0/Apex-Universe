@@ -104,7 +104,12 @@ var road_edge_overlay: ShaderMaterial
 var road_finish: ShaderMaterial
 var venue_reflection: Texture2D
 var sector_atlas: Texture2D
+const REFLECTION_GRID := 4
+const REFLECTION_CELLS := REFLECTION_GRID * REFLECTION_GRID
+const REFLECTION_STEPS := 64
+const STRIP_CELL_LENGTH := 34.0 # The rendered straight ends before the synthetic return leg.
 var reflection_origin := 0.0
+var reflection_spacing := 1.0
 var car_paints: Array[ShaderMaterial] = []
 var grid_probe: ReflectionProbe
 const TRACK_REFLECTION_LAYER := 1 << 18
@@ -303,6 +308,12 @@ func _new_recorder() -> void:
 	})
 	telemetry.begin_recording(sim.player)
 
+func _reflection_step(station: float) -> int:
+	var step := roundi((station - reflection_origin) * REFLECTION_STEPS / reflection_spacing)
+	if sim.track.mode == "drag":
+		return clampi(step, 0, (REFLECTION_CELLS - 1) * REFLECTION_STEPS)
+	return posmod(step, REFLECTION_CELLS * REFLECTION_STEPS)
+
 func _build_world(track_data: Dictionary) -> void:
 	var is_apex_park := str(track_data.get("id", "")) == "apex-park"
 	var is_port_aurora := str(track_data.get("id", "")) == "port-aurora"
@@ -320,38 +331,41 @@ func _build_world(track_data: Dictionary) -> void:
 	var sectors_path := "res://assets/reflections/%s-sectors.jpg" % track_data.id
 	if ResourceLoader.exists(sectors_path):
 		sector_atlas = load(sectors_path)
-	reflection_origin = sim.track.drag_start_s if track_data.get("mode") == "drag" else 0.0
+	# Sample the open lane beyond the lights, never the underside of
+	# the start arch or the chequered line directly below the camera.
+	reflection_origin = sim.track.drag_start_s + 6.0 if sim.track.mode == "drag" else 12.0
+	reflection_spacing = STRIP_CELL_LENGTH if sim.track.mode == "drag" else sim.track.length / REFLECTION_CELLS
 	if is_apex_park:
-		atmosphere.set_shader_parameter("zenith", Color("286ab0"))
+		atmosphere.set_shader_parameter("zenith", Color("1a5094"))
 		atmosphere.set_shader_parameter("horizon", Color("b4d3e6"))
 		atmosphere.set_shader_parameter("cloud_light", Color("fff5df"))
 		atmosphere.set_shader_parameter("cloud_shadow", Color("879fbf"))
 		atmosphere.set_shader_parameter("cloud_cover", .92)
 	elif track_data.id == "sierra-alta":
 		atmosphere.set_shader_parameter("cloud_map",SIERRA_CLOUDS)
-		atmosphere.set_shader_parameter("zenith",Color("3c79b6"))
-		atmosphere.set_shader_parameter("horizon",Color("b8d3e2"))
+		atmosphere.set_shader_parameter("zenith",Color("175797"))
+		atmosphere.set_shader_parameter("horizon",Color("afcee6"))
 		atmosphere.set_shader_parameter("lower",Color("91adbd"))
 		atmosphere.set_shader_parameter("cloud_light",Color("fbf8ef"))
-		atmosphere.set_shader_parameter("cloud_shadow",Color("839bae"))
+		atmosphere.set_shader_parameter("cloud_shadow",Color("647e9c"))
 		atmosphere.set_shader_parameter("cloud_cover",.66)
 		atmosphere.set_shader_parameter("cloud_scale",Vector2.ONE)
 		atmosphere.set_shader_parameter("cloud_offset",Vector2.ZERO)
 	elif is_port_aurora:
-		atmosphere.set_shader_parameter("zenith", Color("367fab"))
-		atmosphere.set_shader_parameter("horizon", Color("b9d1d1"))
+		atmosphere.set_shader_parameter("zenith", Color("145578"))
+		atmosphere.set_shader_parameter("horizon", Color("f7c796"))
 		atmosphere.set_shader_parameter("lower", Color("87a5aa"))
-		atmosphere.set_shader_parameter("cloud_light", Color("fff2dc"))
-		atmosphere.set_shader_parameter("cloud_shadow", Color("8799a0"))
-		atmosphere.set_shader_parameter("cloud_cover", .59)
+		atmosphere.set_shader_parameter("cloud_light", Color("ffdbab"))
+		atmosphere.set_shader_parameter("cloud_shadow", Color("81788b"))
+		atmosphere.set_shader_parameter("cloud_cover", .75)
 		atmosphere.set_shader_parameter("cloud_scale", Vector2(.88, .92))
 	elif is_drag_strip:
-		atmosphere.set_shader_parameter("zenith", Color("538bb2"))
-		atmosphere.set_shader_parameter("horizon", Color("ced0bd"))
+		atmosphere.set_shader_parameter("zenith", Color("225590"))
+		atmosphere.set_shader_parameter("horizon", Color("ffd4a2"))
 		atmosphere.set_shader_parameter("lower", Color("a6a394"))
-		atmosphere.set_shader_parameter("cloud_light", Color("ece4cb"))
+		atmosphere.set_shader_parameter("cloud_light", Color("ffe0b9"))
 		atmosphere.set_shader_parameter("cloud_shadow", Color("9ab0bb"))
-		atmosphere.set_shader_parameter("cloud_cover", .41)
+		atmosphere.set_shader_parameter("cloud_cover", .58)
 	ScenicHorizon.apply_sky(atmosphere, track_data.id)
 	race_sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	race_sky.sky_material = atmosphere
@@ -362,12 +376,12 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		config.ambient_light_color = Color("c8d7e8")
 		config.ambient_light_sky_contribution = 0.0
-		config.ambient_light_energy = .49
+		config.ambient_light_energy = .36
 		config.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	if track_data.id == "sierra-alta":
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		config.ambient_light_color = Color("c4d5e0")
-		config.ambient_light_energy = .43
+		config.ambient_light_color = Color("b0c9e8")
+		config.ambient_light_energy = .38
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	config.tonemap_exposure = .90 if is_apex_park else .93
@@ -381,30 +395,42 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		config.ambient_light_color = Color("bdcfd1")
 		config.ambient_light_sky_contribution = 0.0
-		config.ambient_light_energy = .43
-		config.fog_light_color = Color("a2bdc0")
-		config.fog_density = .00017
+		config.ambient_light_energy = .38
+		config.fog_light_color = Color("d9b393")
+		config.fog_density = .00024
+	elif is_drag_strip:
+		config.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		config.ambient_light_sky_contribution = 0.0
+		config.ambient_light_color = Color("acbdda")
+		config.ambient_light_energy = .45
+		config.fog_light_color = Color("f5c99d")
+		config.fog_density = .00032
 	environment.environment = config
 	add_child(environment)
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
 	sun.rotation_degrees = Vector3(-33,-32,0) if not is_apex_park else ParkArt.SUN_ROTATION
 	sun.light_color = Color("fff0d9") if not is_apex_park else Color("ffedcf")
-	sun.light_energy = 1.14 if is_apex_park else 1.34
+	sun.light_energy = 1.46 if is_apex_park else 1.34
 	if is_apex_park:
-		sun.light_specular = .56
+		sun.light_specular = .68
 		sun.shadow_blur = 1.3
 		atmosphere.set_shader_parameter("park_day_grade",true)
 	if is_port_aurora:
-		sun.rotation_degrees = Vector3(-22, -54, 0)
-		sun.light_color = Color("ffe6cb")
-		sun.light_energy = 1.16
-		sun.light_specular = .34
+		sun.rotation_degrees = Vector3(-16, -54, 0)
+		sun.light_color = Color("ffcf98")
+		sun.light_energy = 1.67
+		sun.light_specular = .54
 	elif track_data.id == "sierra-alta":
 		sun.rotation_degrees = Vector3(-33, 56, 0)
 		sun.light_color = Color("fff0dc")
-		sun.light_energy = 1.08
-		sun.light_specular = .30
+		sun.light_energy = 1.40
+		sun.light_specular = .46
+	elif is_drag_strip:
+		sun.rotation_degrees = Vector3(-10, 70, 0)
+		sun.light_energy = 1.58
+		sun.light_color = Color("ffce93")
+		sun.light_specular = .56
 	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
@@ -455,7 +481,8 @@ func _build_world(track_data: Dictionary) -> void:
 			var tint := Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE
 			# Procedural asphalt luminance was authored in the GL display space.
 			# Metal shades in linear light. Leave stripes and normal maps intact.
-			if FrameBudget.uses_metal(): tint *= Color("667079")
+			if RenderingServer.get_current_rendering_method() != "gl_compatibility": tint *= Color("899299")
+			road_finish.set_shader_parameter("road_grain", ParkArt.PARK_AGGREGATE)
 			road_finish.set_shader_parameter("surface_tint", tint)
 			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
 			_bind_road_edges(circuit)
@@ -536,10 +563,8 @@ func _apply_race_quality() -> void:
 	race_sky.radiance_size = Sky.RADIANCE_SIZE_256 if quality == "cinematic" else (Sky.RADIANCE_SIZE_128 if detailed else Sky.RADIANCE_SIZE_64)
 	var atmosphere := race_sky.sky_material as ShaderMaterial
 	atmosphere.set_shader_parameter("draw_clouds", quality != "low" and atmosphere.get_shader_parameter("use_baked") != true)
-	if is_sierra:
-		frame_budget.configure_thresholds([0.0170,0.0195,0.0240],[0.0167,0.0182,0.0215])
-	elif is_port:
-		# Port's dense industrial skyline needs to trim 3D work as soon as
+	if is_sierra or is_port or sim.track.id == "apex-park":
+		# On dense circuits, trim distant shadows as soon as
 		# sustained frame time crosses the 60 FPS budget.
 		frame_budget.configure_thresholds([0.0170,0.0195,0.0240],[0.0167,0.0182,0.0215])
 	else:
@@ -651,7 +676,6 @@ func _build_cars() -> void:
 	player_glazing.clear()
 	glazing_in_cabin=false
 	visual_roster_signature = _roster_signature()
-	var contact_finish := Assets.contact_material()
 	for index in sim.cars.size():
 		if is_instance_valid(loading_card):
 			await _loading_step("Машины на стартовой решётке   %d / %d" % [index+1,sim.cars.size()], 65.0+25.0*index/sim.cars.size())
@@ -666,7 +690,9 @@ func _build_cars() -> void:
 		add_child(root)
 		var visual := (load(path) as PackedScene).instantiate() as Node3D
 		root.add_child(visual)
+		var contact_finish: ShaderMaterial
 		if not vehicle.ghost:
+			contact_finish = Assets.contact_material()
 			var footprint := MeshInstance3D.new()
 			var plane := PlaneMesh.new()
 			plane.size = Vector2(float(vehicle.spec.body.W) * 1.14, float(vehicle.spec.body.L) * 1.06)
@@ -677,7 +703,8 @@ func _build_cars() -> void:
 			root.add_child(footprint)
 		Assets.apply_source_visibility(visual)
 		var reflection_texture := sector_atlas if sector_atlas else venue_reflection
-		var glass := Glazing.apply(visual, false, reflection_texture)
+		var mirrors := Glazing.mirror_finish(reflection_texture, false)
+		var glass := Glazing.apply(visual, false, reflection_texture, mirrors)
 		if vehicle.is_player:
 			player_glazing=glass
 			var cabin=CockpitPresentation.new()
@@ -685,24 +712,46 @@ func _build_cars() -> void:
 			cabin.configure_quality(app.settings.get("quality","medium"))
 			if cabin.setup(visual,vehicle.spec):
 				cockpit_presentation=cabin
+				# Moving panes have their own clipping uniforms and must also
+				# receive the current sector after the side glass is lowered.
+				for window in cabin.window_surfaces:
+					glass.append(window.material)
 				cabin.main_camera=camera
 			else:
 				remove_child(cabin)
 				cabin.free()
 		var paints := {}
+		var tail_lights := {}
 		for mesh: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
 			for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
 				var original := mesh.get_active_material(surface) as StandardMaterial3D
-				if original and original.resource_name == "exterior_paint":
+				if original and original.resource_name in ["lamp_tailEmitter","Ruby LED guide"]:
+					if not tail_lights.has(original):
+						var tail := original.duplicate() as StandardMaterial3D
+						tail.emission_enabled = true
+						tail.emission = Color("ff1e0e")
+						tail.emission_energy_multiplier = .42
+						tail_lights[original] = tail
+					mesh.set_surface_override_material(surface,tail_lights[original])
+				elif original and original.resource_name == "exterior_paint":
 					if not paints.has(original):
 						var color: Color = app.paint_color(id) if vehicle.is_player else original.albedo_color
-						var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"])
+						var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"], id)
 						car_paints.append(finish)
 						paints[original] = finish
 					mesh.set_surface_override_material(surface, paints[original])
 		var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
+		Assets.finish_wheels(visual)
+		if contact_finish:
+			var geometry: Dictionary = binding.geometry
+			contact_finish.set_shader_parameter("axles",Vector4(geometry.track * .5,
+				geometry.get("rear_track",geometry.track) * .5,geometry.axles_z[0],geometry.axles_z[1]))
+		binding.shell_paints = paints.values()
+		binding.tail_lights = tail_lights.values()
+		binding.braking = false
 		if sector_atlas:
 			var finishes := glass.duplicate()
+			finishes.append(mirrors)
 			finishes.append_array(paints.values())
 			binding.reflection_finishes = finishes
 			binding.reflection_step = -1
@@ -1022,6 +1071,20 @@ func _queue_gamepad_shift(button: InputEventJoypadButton, gamepad: int) -> bool:
 		return false
 	return true
 
+func _update_car_finishes(wheels: Dictionary, vehicle) -> void:
+	if not wheels.has("shell_paints"):
+		return
+	var body: Transform3D = wheels.model.global_transform
+	var up := body.basis.y.normalized()
+	var plane := Vector4(up.x,up.y,up.z,-up.dot(body.origin))
+	for paint: ShaderMaterial in wheels.shell_paints:
+		paint.set_shader_parameter("ground_plane",plane)
+	var braking: bool = vehicle.brake_pressure > .06
+	if braking != wheels.braking:
+		wheels.braking = braking
+		for tail: StandardMaterial3D in wheels.tail_lights:
+			tail.emission_energy_multiplier = 4.2 if braking else .42
+
 func _update_visuals(delta: float) -> void:
 	var cabin_view := camera_mode=="cockpit" or camera_mode=="hood"
 	if glazing_in_cabin!=cabin_view:
@@ -1034,11 +1097,11 @@ func _update_visuals(delta: float) -> void:
 		var wheels: Dictionary = wheel_nodes[index]
 		if wheels.has("reflection_finishes"):
 			# Update only after meaningful travel; the last sector blends back into the grid.
-			var step := posmod(roundi((float(vehicle.surface.s) - reflection_origin) * 512.0 / sim.track.length), 512)
+			var step := _reflection_step(vehicle.surface.s)
 			if step != wheels.reflection_step:
 				wheels.reflection_step = step
 				for finish: ShaderMaterial in wheels.reflection_finishes:
-					finish.set_shader_parameter("sector_position", step / 128.0)
+					finish.set_shader_parameter("sector_position", float(step) / REFLECTION_STEPS)
 		VehicleGeometry.ground_carrier(node,wheels,vehicle,sim.track)
 		if index==player_index and wheels.get("placement_changed",false):
 			camera_motion=CameraMotion.new()
@@ -1048,6 +1111,7 @@ func _update_visuals(delta: float) -> void:
 		var far_rival: bool = index != player_index and vehicle.pos.distance_squared_to(sim.player.pos) > 24.0 * 24.0
 		var solve_links: bool = not far_rival or (Engine.get_process_frames() + index) % 3 == 0 or delta == 0.0 or bool(wheels.get("placement_changed", false))
 		VehicleGeometry.apply(wheels,vehicle,0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta,sim.track,solve_links)
+		_update_car_finishes(wheels, vehicle)
 		if solve_links:
 			VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
 		if lay_rubber:
