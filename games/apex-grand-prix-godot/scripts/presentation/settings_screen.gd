@@ -104,9 +104,11 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 			var touch := _group(column,"Сенсорный экран")
 			_toggle(app,touch,"Показывать сенсорное управление","touch")
 			_select(app,touch,"Сенсорный руль","touch_style",[["buttons","Кнопки"],["wheel","Руль"]])
+			var links := UI.row(driving,16)
+			links.add_child(UI.button("Клавиши салона  →",app._cabin_keys))
 			var help := UI.button("Справочник управления  →",app._controls)
 			help.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			driving.add_child(help)
+			links.add_child(help)
 		"graphics":
 			var display := _group(column,"Экран")
 			_select(app,display,"Режим экрана (F11)","window_mode",[["window","В окне"],["fullscreen","Полный экран"]])

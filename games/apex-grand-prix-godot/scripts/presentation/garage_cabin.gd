@@ -1,0 +1,156 @@
+extends Node
+## One live rig on the existing showroom model. Exiting returns the glass,
+## animated pivots, lights and mirror surfaces to the cached car.
+const Rig = preload("res://scripts/presentation/cockpit_presentation.gd")
+const Hint = preload("res://scripts/presentation/cabin_hint.gd")
+const UI = preload("res://scripts/presentation/ui.gd")
+const VIEWS = ["За рулём","Вся панель","Консоль","Сиденья"]
+var app
+var camera: Camera3D
+var rig: Rig
+var camera_mask: int
+var old_near: float
+var studio: Environment
+var original_environment: Environment
+var driver: Transform3D
+var hint: Hint
+var options: Array[Button]=[]
+var pose: Transform3D
+var look:=Vector2.ZERO
+var car: Dictionary
+var parked: Dictionary
+var key_light: OmniLight3D
+var fill_light: OmniLight3D
+
+func setup(owner_app,spec: Dictionary) -> void:
+	app=owner_app
+	car=spec
+	var world=app.world
+	camera=world.camera
+	driver=camera.transform
+	camera_mask=camera.cull_mask
+	old_near=camera.near
+	original_environment=camera.environment
+	studio=world.garage_environment.duplicate()
+	studio.background_color=Color("c7cfdf")
+	studio.background_energy_multiplier=.75
+	camera.near=.06
+	camera.cull_mask|=Rig.MIRROR_LAYER
+	rig=Rig.new()
+	world.add_child(rig)
+	rig.climate.settings=app.settings
+	rig.configure_quality(str(app.settings.quality))
+	rig.setup(world.current_model,spec)
+	rig.main_camera=camera
+	parked={"gear":0,"over_rev":false,"handbrake":true,"rpm":0.0,"speed_kmh":0.0,
+		"powertrain":spec.get("powertrain",{}).duplicate()}
+	parked.powertrain.idle=0
+	# A broad daylight fill through the open driver's side of the showroom.
+	# No extra shadow maps or additional lights in the race renderer.
+	key_light=_light(Vector3(.54,spec.cockpit.eye.y+.10,-.27),Color("ffede0"),.41)
+	fill_light=_light(Vector3(-.45,spec.cockpit.eye.y-.02,-.31),Color("d4e5ff"),.23)
+	hint=Hint.new()
+	app.body.add_child(hint)
+	for i in VIEWS.size():
+		var button: Button=app._menu_button(VIEWS[i],view.bind(i))
+		button.name="CabinView%d"%i
+		UI.place(button,app.body,Rect2(842+i*181,110,170,53))
+		options.append(button)
+	var keys: Button=app._menu_button("Клавиши салона",app._cabin_keys)
+	keys.name="CabinKeys"
+	UI.place(keys,app.body,Rect2(1570,110,294,53))
+	var guide: Label=app._menu_text(app.body,"Зажмите ПКМ для обзора     ·     ЛКМ для нажатия     ·     Колесо для регулировки",Rect2(480,1014,960,39),18,Color("d4dce4"))
+	guide.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	guide.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	guide.add_theme_stylebox_override("normal",UI.box(Color("101720c9"),Color("354154"),9))
+	guide.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var fade:=guide.create_tween()
+	fade.tween_interval(5)
+	fade.tween_property(guide,"modulate:a",0,.45)
+	view(0)
+
+func _light(p: Vector3,tint: Color,power: float) -> OmniLight3D:
+	var light:=OmniLight3D.new()
+	light.position=p
+	light.light_color=tint
+	light.omni_range=1.55
+	light.omni_attenuation=.7
+	light.light_energy=power
+	light.layers=2
+	light.light_cull_mask=2
+	light.shadow_enabled=false
+	rig.add_child(light)
+	return light
+
+func view(which: int) -> void:
+	var eye:=driver.origin
+	var center:=Vector3.ZERO
+	for key in ["fan_dial","distribution_dial","temperature_dial","hazard_switch"]:
+		if rig.roles.has(key): center+=rig.roles[key].node.global_position
+	center*=.25
+	camera.cull_mask=(camera_mask if which==0 else 2)|Rig.MIRROR_LAYER
+	camera.environment=original_environment if which==0 else studio
+	camera.near=(.112 if car.id=="stratos" else .06) if which==0 else .024
+	match which:
+		0:
+			camera.transform=driver
+			camera.fov=70
+		1:
+			camera.fov=61 if car.id=="aurora" else 63
+			var offset:=.078 if car.id=="tempest" else 0.0
+			var setback:=.361 if car.id=="aurora" else (.099 if car.id in ["apex-gt","kerbside"] else .185)
+			camera.look_at_from_position(Vector3(offset,eye.y-.066,eye.z-setback),Vector3(0,eye.y-.405,.51))
+		2:
+			camera.fov=43
+			camera.look_at_from_position(center+Vector3(.046,.10,-.372),center+Vector3.UP*.011)
+		3:
+			camera.fov=75
+			camera.look_at_from_position(Vector3(0,eye.y,.222),Vector3(0,eye.y-.31,eye.z-.38))
+	pose=camera.transform
+	look=Vector2.ZERO
+	for i in options.size():
+		var button:=options[i]
+		button.add_theme_stylebox_override("normal",UI.box(app.SURFACE,app.SEAM,10))
+		button.add_theme_color_override("font_color",app.PAPER)
+		if i==which: app._active_button(button)
+	hint.hide()
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(rig):return
+	var paused:=is_instance_valid(app.popup)
+	if paused: hint.hide()
+	rig.tick(parked,delta,true,paused)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_instance_valid(rig) or is_instance_valid(app.popup): return
+	if event is InputEventMouseMotion:
+		if event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+			look.x-=event.relative.x*.0035
+			look.y=clampf(look.y-event.relative.y*.0035,-1.23,1.14)
+			camera.transform=pose
+			camera.rotate_object_local(Vector3.UP,look.x)
+			camera.rotate_object_local(Vector3.RIGHT,look.y)
+			hint.hide()
+			get_viewport().set_input_as_handled()
+		else:
+			hint.point(rig,camera,event.position,app.settings)
+		return
+	var operated:=false
+	if event is InputEventMouseButton and event.pressed:
+		operated=rig.mouse_action(camera,event)
+	elif event is InputEventKey:
+		operated=Rig.Keys.dispatch(rig,app.settings,event)
+	if operated:
+		hint.hide()
+		app._menu_sound("click")
+		app.notify(rig.status_text)
+		get_viewport().set_input_as_handled()
+
+func _exit_tree() -> void:
+	if is_instance_valid(camera):
+		camera.cull_mask=camera_mask
+		camera.near=old_near
+		camera.environment=original_environment
+	if is_instance_valid(rig):
+		rig.shutdown()
+		rig.queue_free()

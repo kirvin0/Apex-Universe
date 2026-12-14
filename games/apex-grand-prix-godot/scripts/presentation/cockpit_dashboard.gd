@@ -104,15 +104,20 @@ func _draw_touring() -> void:
 	draw_rect(Rect2(0,0,512,256),Color("090d12"))
 	var start := PI*.99
 	var sweep := PI*1.02
+	draw_arc(centre,146,start,start+sweep*.74,66,Color("d8b456"),2.2,true)
+	draw_arc(centre,146,start+sweep*.74,start+sweep,24,Color("e2543b"),2.2,true)
 	for i in 36:
 		var f := (i+.5)/36.0
 		var angle := start+sweep*f
 		var col := hot if f>=.925 else amber
-		if f>fraction: col = Color("792a27") if f>=.925 else Color("313b46")
+		if f>fraction: col = Color("9c3224") if f>=.925 else Color("453b28")
 		var dir := Vector2.from_angle(angle)
 		draw_line(centre+dir*121,centre+dir*139,col,8.0,true)
 		if i%3==0:
 			draw_line(centre+dir*112,centre+dir*117,dim,2.0,true)
+	for i in range(floori(limit/1000)+1):
+		var ray:=Vector2.from_angle(start+sweep*i*1000.0/limit)
+		text(str(i),centre+ray*100+Vector2(0,4),13,dim)
 	text(str(readings.gear),Vector2(256,146),94,hot if fraction>=.968 else ink)
 	text(str(readings.speed),Vector2(66,114),47,ink)
 	text("КМ/Ч",Vector2(66,139),15,dim)

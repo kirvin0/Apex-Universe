@@ -98,6 +98,25 @@ func run() -> void:
 	click.position=view.camera.unproject_position(rig.roles.hazard_switch.node.global_position)
 	view._unhandled_input(click)
 	check(rig.switches.hazards,"A real projected click on the exported hazard rocker operates that control")
+	app.settings.cabin_keys=rig.Keys.defaults()
+	app.settings.cabin_keys.hazard_switch=KEY_M
+	var shortcut:=InputEventKey.new()
+	shortcut.pressed=true
+	shortcut.keycode=KEY_J
+	shortcut.physical_keycode=KEY_J
+	view._unhandled_key_input(shortcut)
+	check(rig.switches.hazards,"Default key is disabled after rebinding")
+	shortcut.keycode=KEY_Q
+	shortcut.physical_keycode=KEY_M
+	view._unhandled_key_input(shortcut)
+	check(not rig.switches.hazards,"Driver uses remapped physical key during a race")
+	view.pause_panel=Control.new()
+	view._unhandled_key_input(shortcut)
+	check(not rig.switches.hazards,"Pause suppresses the cabin binding")
+	view.pause_panel.free()
+	view.pause_panel=null
+	view._unhandled_key_input(shortcut)
+	check(rig.switches.hazards,"Binding works again after resume")
 	view._update_visuals(0.0)
 	if DisplayServer.get_name()!="headless":
 		# Straight throttle on the curved circuit can put the car into the pit

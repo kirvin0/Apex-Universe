@@ -26,6 +26,7 @@ var camera_motion=CameraMotion.new()
 var player_glazing: Array[ShaderMaterial]=[]
 var glazing_in_cabin := false
 var cockpit_presentation
+var cabin_hint: Label
 var cockpit_look := Vector2.ZERO
 var cockpit_looking := false
 var app
@@ -662,6 +663,7 @@ func _exit_tree() -> void:
 
 func _build_cars() -> void:
 	if is_instance_valid(cockpit_presentation):
+		if is_instance_valid(cabin_hint): cabin_hint.queue_free()
 		cockpit_presentation.shutdown()
 		remove_child(cockpit_presentation)
 		cockpit_presentation.queue_free()
@@ -712,6 +714,7 @@ func _build_cars() -> void:
 			cabin.configure_quality(app.settings.get("quality","medium"))
 			if cabin.setup(visual,vehicle.spec):
 				cockpit_presentation=cabin
+				cabin.climate.settings=app.settings
 				# Moving panes have their own clipping uniforms and must also
 				# receive the current sector after the side glass is lowered.
 				for window in cabin.window_surfaces:
@@ -1135,6 +1138,8 @@ func _update_visuals(delta: float) -> void:
 	# Outside the car the lens can start farther forward, giving distant
 	# track markings and guard rails more depth precision in Compatibility.
 	var near_plane := .06 if cabin_view else .32
+	# Keep the driver's headrest out of the side view in the short roadster.
+	if camera_mode=="cockpit" and source_car.get("id","")=="stratos": near_plane=.112
 	if not is_equal_approx(camera.near, near_plane): camera.near = near_plane
 	camera.position = camera_position
 	camera.fov=frame.fov
@@ -1273,11 +1278,17 @@ func _input(event_input: InputEvent) -> void:
 	elif event_input is InputEventMouseMotion and not (event_input.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 		cockpit_looking=false
 
+func _cabin_feedback() -> void:
+	if is_instance_valid(cabin_hint): cabin_hint.hide()
+	if is_instance_valid(native_audio): native_audio.ui_event("click")
+	app.notify(cockpit_presentation.status_text)
+	get_viewport().set_input_as_handled()
+
 func _unhandled_input(event_input: InputEvent) -> void:
 	if event_input is InputEventJoypadButton and _queue_gamepad_shift(event_input,_primary_gamepad()):
 		get_viewport().set_input_as_handled()
 		return
-	if camera_mode!="cockpit" or not is_instance_valid(cockpit_presentation) or is_instance_valid(pause_panel):return
+	if camera_mode!="cockpit" or not is_instance_valid(cockpit_presentation) or is_instance_valid(pause_panel) or results_shown or (is_instance_valid(app) and is_instance_valid(app.get("popup"))):return
 	if event_input is InputEventMouseButton and event_input.button_index==MOUSE_BUTTON_RIGHT:
 		cockpit_looking=event_input.pressed
 		get_viewport().set_input_as_handled()
@@ -1287,11 +1298,13 @@ func _unhandled_input(event_input: InputEvent) -> void:
 		cockpit_look.y=clampf(cockpit_look.y-event_input.relative.y*.003,-.95,.6)
 		get_viewport().set_input_as_handled()
 		return
-	if event_input is InputEventMouseButton and event_input.pressed and event_input.button_index==MOUSE_BUTTON_LEFT:
-		if cockpit_presentation.interact(camera,event_input.position):
-			if is_instance_valid(native_audio): native_audio.ui_event("click")
-			app.notify(cockpit_presentation.status_text)
-			get_viewport().set_input_as_handled()
+	if event_input is InputEventMouseMotion and is_instance_valid(app.canvas):
+		if not is_instance_valid(cabin_hint):
+			cabin_hint=preload("res://scripts/presentation/cabin_hint.gd").new()
+			app.canvas.add_child(cabin_hint)
+		cabin_hint.point(cockpit_presentation,camera,event_input.position,app.settings)
+	if event_input is InputEventMouseButton and event_input.pressed:
+		if cockpit_presentation.mouse_action(camera,event_input): _cabin_feedback()
 
 func _toggle_performance_panel() -> void:
 	if is_instance_valid(performance_panel):
@@ -1330,6 +1343,7 @@ func _update_performance_panel(delta: float) -> void:
 	performance_label.text=label+"   (F9)"
 
 func _unhandled_key_input(event_input: InputEvent) -> void:
+	if not event_input is InputEventKey or (is_instance_valid(app) and is_instance_valid(app.get("popup"))):return
 	if event_input is InputEventKey and event_input.pressed and not event_input.echo and event_input.physical_keycode==KEY_F9 and not results_shown:
 		_toggle_performance_panel()
 		get_viewport().set_input_as_handled()
@@ -1340,7 +1354,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 		return
 	if not event_input.is_pressed() or event_input.is_echo():
 		return
-	match event_input.keycode:
+	match CockpitPresentation.Keys.physical(event_input):
 		KEY_ESCAPE:
 			if is_instance_valid(pause_panel): _resume()
 			else: _pause()
@@ -1358,10 +1372,9 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.shift_up = true
 		KEY_CTRL:
 			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.shift_down = true
-		KEY_H,KEY_V,KEY_L,KEY_J:
-			if is_instance_valid(cockpit_presentation) and not is_instance_valid(pause_panel):
-				var role: String={KEY_H:"lights_switch",KEY_V:"wipers_switch",KEY_L:"lamp_switch",KEY_J:"hazard_switch"}[event_input.keycode]
-				if cockpit_presentation.activate(role):app.notify(cockpit_presentation.status_text)
+		_:
+			if not results_shown and not is_instance_valid(pause_panel) and is_instance_valid(cockpit_presentation):
+				if CockpitPresentation.Keys.dispatch(cockpit_presentation,app.settings,event_input): _cabin_feedback()
 
 func _pause() -> void:
 	if results_shown or is_instance_valid(pause_panel) or is_instance_valid(loading_card):

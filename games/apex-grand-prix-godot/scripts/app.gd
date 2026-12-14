@@ -91,6 +91,8 @@ var difficulty := "normal"
 var transmission := "auto"
 var active_event: Dictionary = {}
 var race_options_open := false
+const CabinKeyEditor = preload("res://scripts/presentation/cabin_key_editor.gd")
+var cabin_keys_editor: CabinKeyEditor
 var settings: Dictionary = {}
 var toast: Label
 var toast_tween: Tween
@@ -119,6 +121,7 @@ var online_session
 var settings_save_timer: Timer
 var garage_owned_only := false
 var garage_from_races := false
+var garage_cabin: Node
 var garage_angle := "body"
 var garage_angles: Dictionary = {}
 
@@ -659,7 +662,10 @@ func _garage() -> void:
 		var back := _menu_button("‹   К коллекции",_set_garage_angle.bind("body"))
 		back.name = "CockpitReturn"
 		UI.place(back,body,Rect2(55,110,220,53))
-		_menu_text(body,spec.name+"   /   Салон",Rect2(298,114,680,48),23,PAPER,650).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_menu_text(body,spec.name+"   /   Салон",Rect2(298,114,530,48),23,PAPER,650).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		garage_cabin = preload("res://scripts/presentation/garage_cabin.gd").new()
+		body.add_child(garage_cabin)
+		garage_cabin.setup(self,spec)
 		back.grab_focus()
 		return
 	_menu_text(body,"ГАРАЖ",Rect2(56,112,290,32),18,UI.GOLD,620)
@@ -1469,9 +1475,15 @@ func _close_dialog() -> void:
 		dialog_opener.grab_focus()
 	dialog_opener = null
 
+func _cabin_keys() -> void:
+	cabin_keys_editor = CabinKeyEditor.new()
+	cabin_keys_editor.build(self)
+	dialog("Клавиши салона",cabin_keys_editor)
+
 func _controls() -> void:
 	var content := VBoxContainer.new()
 	content.custom_minimum_size.x = 953
+	content.add_child(_menu_button("Клавиши салона   →",_cabin_keys))
 	content.add_theme_constant_override("separation",4)
 	var sections := [
 		["За рулём", [["Газ","W / ↑","RT / R2"],["Тормоз и задний ход","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручной тормоз","Пробел","X / □"],["Передача выше / ниже","Shift / Ctrl","RB / LB · R1 / L1"]]],
@@ -1496,6 +1508,9 @@ func _controls() -> void:
 	dialog("Управление",content)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and is_instance_valid(popup) and is_instance_valid(cabin_keys_editor) and cabin_keys_editor.accept(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
 		set_setting("window_mode","window" if settings.window_mode == "fullscreen" else "fullscreen")
 		get_viewport().set_input_as_handled()

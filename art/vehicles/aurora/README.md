@@ -8,15 +8,16 @@ Each corner retains its original moving pivots. The pressed links, ball joint co
 
 | Export | Triangles |
 | --- | ---: |
-| Editable source after evaluation | 389,948 |
-| Player | 295,684 |
-| Opponent | 157,589 |
+| Editable source after evaluation | 394,748 |
+| Player | 300,484 |
+| Opponent | 159,845 |
 
-For ordinary rebuilds, use the checked-in master and the build command below. The one-time authoring script assumes the factory geometry and materials from commit `7510bc4`. To reconstruct this design from that earlier source, use a fresh path for each output.
+For ordinary rebuilds, use the checked-in master and the build command below. The first authoring pass assumes the factory geometry and materials from commit `7510bc4`. To reconstruct this design from that earlier source, use a fresh path for each output.
 
 ```sh
 git show 7510bc4:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-original.blend
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_touring.py -- --master /tmp/aurora-original.blend --output /tmp/aurora-touring.blend
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_reference.py -- --master /tmp/aurora-touring.blend --output /tmp/aurora-cabin.blend
 ```
 
 Run `node --test tools/godot-assets/test/aurora-touring.test.mjs` after rebuilding to verify attachment roles, rotor alignment, pad contact, subframes and the three component levels in the shipped GLBs.
@@ -37,9 +38,9 @@ Original blue/white three-door Aurora identity, rebuilt as a detailed native gam
 
 `Aurora-S1.blend` is the editable artist master: named parts, curves and modifier stacks remain intact. `parameters.json` and `tools/godot-assets/vehicle_geometry.py` define the shared body surfaces, apertures, axles and mounting points. `export/aurora.glb` retains the complete evaluated model. Player and opponent exports batch parts by material and retain their moving anchors. `export/assemblies/` contains six detached systems at factory/tier 1/tier 2 levels.
 
-The cabin follows the approved blue/white reference: sculpted upholstered dashboard, four vents, three climate dials, three toggles and hazard rocker, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These are visual game assemblies rather than manufacturing drawings. Existing driving/economy formulas are unchanged.
+The cabin takes its layout from the blue/white design sheet B. It includes a sculpted upholstered dashboard, four vents, three climate dials with separate spindles and stationary scales, four lever switches, a round hazard button, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These are visual game assemblies rather than manufacturing drawings. Existing driving/economy formulas are unchanged.
 
-In the native cockpit: hold right mouse to look around, release to return to the road, and left-click a fitted switch/dial. H controls headlights, V cycles wipers, L switches the roof lamp and J toggles hazards. C changes camera. Climate dials and ventilation louvers animate, but there is no separate cabin HVAC simulation. Mirrors use small staggered world viewports only in the active player cockpit. They stop on pause, results and other camera views.
+Hold right mouse to look around in the race. Release to return to the road. Left-click a switch or turn the mouse wheel over a dial. The shared bindings are documented in the native game README. The cabin temperature model responds to the fan speed, the selected temperature and open windows. Engine cooling is independent. Mirrors use small staggered world viewports only in the active player cockpit. They stop on pause, results and other camera views.
 
 `vehicle_cabin.py` supplies shared cabin/tunnel hardpoints. `aurora_cabin.py` authors editable trim and controls; `aurora_cabin_exterior.py` binds fitted windows, mirrors and wipers. The full generator uses these same modules. A cabin-only change can first be generated into a fresh candidate directory with `aurora_cabin.py --master <source.blend> --output <candidate-directory>` through Blender's background Python runner. Review that candidate before explicit SHA-guarded promotion. The stock transmission case and bellhousing fit inside the shared tapered structural/trim tunnel.
 

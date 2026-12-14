@@ -3,7 +3,16 @@ extends Node3D
 const Dashboard=preload("res://scripts/presentation/cockpit_dashboard.gd")
 const Telemetry=preload("res://scripts/presentation/cockpit_telemetry.gd")
 const Glazing=preload("res://scripts/presentation/vehicle_glazing.gd")
+const Equipment=preload("res://scripts/presentation/cabin_equipment.gd")
+const Climate=preload("res://scripts/presentation/cabin_climate.gd")
+const Keys=preload("res://scripts/presentation/cabin_bindings.gd")
 const MIRROR_LAYER=16
+var equipment:=Equipment.new()
+var horn: AudioStreamPlayer
+var climate:=Climate.new()
+var button_time:=0.0
+var wiper_phase:=0.0
+var controls: Array=[]
 const OWNER_LAYER=1 << 19
 var model: Node3D
 var roles := {}
@@ -28,7 +37,7 @@ var auxiliary_clock := .04
 var window_cabin_view := false
 var next_mirror := 0
 var main_camera: Camera3D
-var switches := {"lights":false,"wipers":0,"lamp":false,"hazards":false,"window_left":0.0,"window_right":0.0,"fan":0,"temperature":1,"distribution":1}
+var switches := {"lights":false,"wipers":0,"lamp":false,"hazards":false,"dim":false,"window_left":0.0,"window_right":0.0,"fan":0,"temperature":1,"distribution":1}
 var lamp_materials: Array=[]
 var headlight_materials: Array=[]
 var hazard_materials: Array=[]
@@ -72,6 +81,31 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			roles.cluster_screen={"node":face,"base":face.transform,"value":0.0,"face":face}
 			wide_instruments=true
 	if not roles.has("cluster_screen"):return false
+	if spec.get("id","")=="aurora":
+		preload("res://scripts/presentation/cabin_finish.gd").apply(model,modified_surfaces)
+	equipment.install(model,spec,roles)
+	for role in ["wiper_left","wiper_right"]:
+		if not roles.has(role): continue
+		var pivot: Node3D=roles[role].node
+		var axis=data(pivot,"cockpit_axis")
+		if axis is Array and axis.size()==3:
+			roles[role].sweep=Vector3(axis[0],axis[1],axis[2]).normalized()
+		else:
+			# Some player meshes put the arm to the left of the pivot, some
+			# to the right. Orient the spindle so each tip travels up the glass.
+			var tip:=Vector3.ZERO
+			for mesh: MeshInstance3D in pivot.find_children("*","MeshInstance3D",true,false):
+				var point:=pivot.to_local(mesh.to_global(mesh.get_aabb().get_center()))
+				if absf(point.x)>absf(tip.x):tip=point
+			var angle:=.58 if spec.get("id","")=="volt" else .48
+			roles[role].sweep=Vector3(0,cos(angle),sin(angle))*(-1 if tip.x<0 else 1)
+	for role in Keys.CONTROLS:
+		if not roles.has(role): continue
+		var extent=data(roles[role].node,"interaction_size")
+		if extent is Array and extent.size()==3:
+			var size:=Vector3(extent[0],extent[1],extent[2])
+			controls.append([role,roles[role].node,AABB(-size*.5,size)])
+	controls.append_array(equipment.wheel_targets)
 	body_length=float(spec.get("body",{}).get("L",4.115))
 	dashboard_view=SubViewport.new()
 	dashboard_view.name="CockpitInstruments"
@@ -122,6 +156,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	for side in [-1,1]:
 		var light:=SpotLight3D.new()
 		light.name="CockpitHeadlight"
+		light.layers=3
 		light.spot_range=42
 		light.spot_angle=36
 		light.light_energy=3.0
@@ -132,6 +167,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		headlights.append(light)
 	if roles.has("cabin_lamp"):
 		cabin_light=OmniLight3D.new()
+		cabin_light.layers=3
 		cabin_light.omni_range=2.0
 		cabin_light.light_color=Color("ffe6bd")
 		cabin_light.light_energy=.55
@@ -144,7 +180,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			var material=mesh.get_active_material(surface)
 			if not material is StandardMaterial3D:continue
 			var target: Array=[]
-			if material.resource_name=="Warm white LED":target=headlight_materials
+			if material.resource_name in ["Warm white LED","rally-switchable-light"] or equipment.headlamp_meshes.has(mesh):target=headlight_materials
 			elif material.resource_name=="Amber indicator":target=hazard_materials
 			else:continue
 			var duplicate: StandardMaterial3D=material.duplicate()
@@ -374,18 +410,36 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		for entry in window_surfaces:
 			entry.material.set_shader_parameter("cabin_view",cockpit_visible)
 	_update_windows()
+	var thermal_input=vehicle.get("thermal_input")
+	if thermal_input is Dictionary:climate.ambient=float(thermal_input.get("ambient",21))
+	climate.tick(self,switches,dt,cockpit_visible and not paused)
+	if switches.wipers:
+		wiper_phase=fmod(wiper_phase+dt*(4.5 if switches.wipers==1 else 7.0),TAU)
+	else:
+		wiper_phase=0.0
 	for role in ["wiper_left","wiper_right"]:
 		if not roles.has(role):continue
-		var axis: Array=data(roles[role].node,"cockpit_axis",[0,.709,.705])
-		var angle: float=(.5-.5*cos(elapsed*(4.5 if switches.wipers==1 else 7.0)))*1.04 if switches.wipers else 0.0
-		_pose(role,Vector3(axis[0],axis[1],axis[2]).normalized(),angle,dt)
-	for pair in [["lights_switch",switches.lights],["wipers_switch",switches.wipers!=0],["lamp_switch",switches.lamp]]:
-		_pose(pair[0],Vector3.RIGHT,-.35 if pair[1] else .18,dt)
-	if roles.has("hazard_switch"):
-		_pose("hazard_switch",Vector3.RIGHT,-.18 if switches.hazards else 0.0,dt)
-	_pose("fan_dial",Vector3.BACK,float(switches.fan)*.64,dt)
-	_pose("temperature_dial",Vector3.BACK,(float(switches.temperature)-1)*.8,dt)
-	_pose("distribution_dial",Vector3.BACK,(float(switches.distribution)-1)*.8,dt)
+		_pose(role,roles[role].sweep,(.5-.5*cos(wiper_phase))*1.04,dt)
+	for key in ["lights","wipers","lamp","dim"]:
+		var angle: float=-.50 if switches[key] else .50
+		if key=="wipers" and switches.wipers==1: angle=0
+		if roles.has(key+"_lever"):
+			_pose(key+"_lever",Vector3.RIGHT,angle,dt)
+		else:
+			_pose(key+"_switch",Vector3.RIGHT,angle*.53,dt)
+	button_time=maxf(0,button_time-dt)
+	if roles.has("hazard_cap"):
+		var cap: Dictionary=roles.hazard_cap
+		cap.node.position=cap.base.origin+Vector3.BACK*(.007 if button_time>0 else 0.0)
+	else:
+		_pose("hazard_switch",Vector3.RIGHT,-.21 if switches.hazards else 0.0,dt)
+	for side in ["left","right"]:
+		_pose("window_switch_"+side,Vector3.RIGHT,.22*switches["window_"+side],dt)
+	for key in ["fan","temperature","distribution"]:
+		var pivot: String=key+"_spindle" if roles.has(key+"_spindle") else key+"_dial"
+		var fraction: float=float(switches[key])/(3.0 if key=="fan" else 2.0)
+		_pose(pivot,Vector3.BACK,(fraction-.5)*(1.5*PI if pivot.ends_with("spindle") else 3.36),dt)
+	equipment.update(switches,switches.hazards and fmod(elapsed,1.0)<.5)
 	for role in roles:
 		if role.begins_with("vent_"):_pose(role,Vector3.RIGHT,(float(switches.distribution)-1)*.28,dt)
 	_update_lights()
@@ -482,38 +536,89 @@ func _update_lights() -> void:
 		material.emission_enabled=true
 		material.emission_energy_multiplier=2.8 if switches.hazards and fmod(elapsed,1.0)<.5 else .02
 
-func activate(role: String) -> bool:
-	if not roles.has(role) and role!="lights_switch":return false
+func activate(role: String,step: int=0) -> bool:
+	if disposed or (not roles.has(role) and role!="lights_switch"):return false
+	if step and not role.ends_with("_dial"): return false
+	if role.ends_with("_dial"):
+		var key:=role.trim_suffix("_dial")
+		if key not in ["fan","temperature","distribution"]: return false
+		var limit:=3 if key=="fan" else 2
+		switches[key]=clampi(switches[key]+step,0,limit) if step else (int(switches[key])+1)%(limit+1)
 	match role:
-		"lights_switch":switches.lights=not switches.lights;status_text="Фары включены" if switches.lights else "Фары выключены"
-		"wipers_switch":switches.wipers=(int(switches.wipers)+1)%3;status_text=["Дворники выключены","Дворники: обычная скорость","Дворники: быстро"][switches.wipers]
-		"lamp_switch":switches.lamp=not switches.lamp;status_text="Свет в салоне включён" if switches.lamp else "Свет в салоне выключен"
-		"hazard_switch":switches.hazards=not switches.hazards;status_text="Аварийка включена" if switches.hazards else "Аварийка выключена"
+		"horn_switch":
+			if not is_instance_valid(horn):
+				horn=AudioStreamPlayer.new()
+				horn.stream=Climate.horn_sample()
+				add_child(horn)
+			var gain:=float(climate.settings.get("master",.75))*float(climate.settings.get("ambient",.5))
+			horn.volume_db=linear_to_db(maxf(.00001,gain))
+			horn.pitch_scale=clampf(4.15/body_length,.85,1.08)
+			horn.play()
+			status_text="Звуковой сигнал"
+		"lights_switch":
+			switches.lights=not switches.lights
+			status_text="Фары включены" if switches.lights else "Фары выключены"
+		"wipers_switch":
+			switches.wipers=(int(switches.wipers)+1)%3
+			status_text=["Дворники выключены","Обычная скорость дворников","Быстрые дворники"][switches.wipers]
+		"lamp_switch":
+			switches.lamp=not switches.lamp
+			status_text="Свет в салоне включён" if switches.lamp else "Свет в салоне выключен"
+		"dim_switch":
+			switches.dim=not switches.dim
+			var tint:=Color(.43,.48,.54) if switches.dim else Color.WHITE
+			dashboard.modulate=tint
+			if is_instance_valid(auxiliary_dashboard): auxiliary_dashboard.modulate=tint
+			instrument_clock=1.0
+			auxiliary_clock=1.0
+			status_text="Ночная подсветка приборов" if switches.dim else "Дневная подсветка приборов"
+		"hazard_switch":
+			switches.hazards=not switches.hazards
+			button_time=.13
+			status_text="Аварийка включена" if switches.hazards else "Аварийка выключена"
 		"window_switch_left","window_switch_right":
 			var target: String="window_left" if role.ends_with("left") else "window_right"
-			switches[target]=1.0-float(switches[target]);status_text="Стекло опускается" if switches[target] else "Стекло поднимается"
-		"fan_dial":switches.fan=(int(switches.fan)+1)%4;status_text="Вентилятор салона: %d / 3"%switches.fan
-		"temperature_dial":switches.temperature=(int(switches.temperature)+1)%3;status_text=["Прохладный воздух","Нейтральный воздух","Тёплый воздух"][switches.temperature]
-		"distribution_dial":switches.distribution=(int(switches.distribution)+1)%3;status_text=["Воздух к ногам","Воздух к лицу","Воздух к стеклу"][switches.distribution]
+			switches[target]=1.0-float(switches[target])
+			status_text=Keys.CONTROLS[role][0]+(" опускается" if switches[target] else " поднимается")
+		"fan_dial":status_text="Вентилятор   %d / 3"%switches.fan if switches.fan else "Вентилятор выключен"
+		"temperature_dial":
+			status_text="Выбрано %d °C   ·   в салоне %.1f °C"%[Climate.TARGET[switches.temperature],climate.temperature]
+			if not switches.fan: status_text+="   ·   Включите обдув"
+		"distribution_dial":status_text=["Воздух к ногам","Воздух к лицу","Воздух к стеклу"][switches.distribution]
 		_:return false
 	return true
 
-func interact(camera: Camera3D,position: Vector2) -> bool:
+func pick(camera: Camera3D,position: Vector2) -> String:
 	var origin:=camera.project_ray_origin(position)
 	var direction:=camera.project_ray_normal(position)
 	var closest:=INF
 	var selected: String=""
-	for role in roles:
-		var node: Node3D=roles[role].node
-		var extent=data(node,"interaction_size")
-		if not extent is Array or extent.size()!=3:continue
-		var size:=Vector3(extent[0],extent[1],extent[2])
+	for control in controls:
+		var node: Node3D=control[1]
 		var inverse:=node.global_transform.affine_inverse()
-		var hit=AABB(-size*.5,size).intersects_ray(inverse*origin,inverse.basis*direction)
+		var hit=control[2].intersects_ray(inverse*origin,inverse.basis*direction)
 		if hit is Vector3:
 			var distance: float=origin.distance_to(node.global_transform*hit)
-			if distance<closest:closest=distance;selected=role
-	return activate(selected) if not selected.is_empty() else false
+			if distance<closest:closest=distance;selected=control[0]
+	return selected
+
+func interact(camera: Camera3D,position: Vector2,step:=0) -> bool:
+	var role:=pick(camera,position)
+	return activate(role,step) if not role.is_empty() else false
+
+func mouse_action(camera: Camera3D,event: InputEventMouseButton) -> bool:
+	match event.button_index:
+		MOUSE_BUTTON_LEFT: return interact(camera,event.position)
+		MOUSE_BUTTON_WHEEL_UP: return interact(camera,event.position,1)
+		MOUSE_BUTTON_WHEEL_DOWN: return interact(camera,event.position,-1)
+	return false
+
+func hint(camera: Camera3D,position: Vector2,settings: Dictionary) -> String:
+	var role:=pick(camera,position)
+	var text:=Keys.hint(role,settings)
+	if role=="temperature_dial": text+="   ·   %.1f °C"%climate.temperature
+	if role=="fan_dial": text+="   ·   %d / 3"%switches.fan
+	return text
 
 func shutdown() -> void:
 	if disposed:return
@@ -528,6 +633,10 @@ func shutdown() -> void:
 			entry.face.layers=entry.original_layers
 	for entry in modified_surfaces:
 		if is_instance_valid(entry.mesh):entry.mesh.set_surface_override_material(entry.surface,entry.original)
+	if is_instance_valid(climate.blower): climate.blower.stop()
+	if is_instance_valid(horn): horn.stop()
+	equipment.release()
+	controls.clear()
 	for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	for child in get_children():child.queue_free()
 	viewports.clear();mirrors.clear();headlights.clear();roles.clear();modified_surfaces.clear()
