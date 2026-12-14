@@ -204,7 +204,34 @@ def axle_structure(parent, geometry, metal, car, tier):
             front = point(corner["arm_front_mount"])
             rear = point(corner["arm_rear_mount"])
             outboard = 1 if side == "l" else -1
+            if car == "aurora":
+                # Close the pressed frame under the inner arm bushes. The
+                # brace foot previously ended between the two crossmembers.
+                middle = rear.lerp(front, .5)
+                housing(f"S1-{tag}-side-rail", group_root, metal["black"],
+                        middle + Vector((0, 0, -.031)), (.073, (rear-front).length+.045, .045))
+                foot = rear.lerp(front, .40)
+                housing(f"S1-{tag}-brace-foot", group_root, metal["cast"],
+                        foot + Vector((0, 0, -.005)), (.081, .085, .045))
+                for sign in (-1, 1):
+                    head = foot + Vector((outboard*.029, sign*.03, .014))
+                    shaft(f"S1-{tag}-foot-bolt", group_root, metal["steel"], head,
+                          head + Vector((0, 0, .012)), .008, sides=6)
+                if axle == "f":
+                    # Bridge the rack housing and the roll-bar mounts to the cradle.
+                    inner = point((outboard*.194, .35, 1.15))
+                    shaft(f"S1-{tag}-rack-support", group_root, metal["cast"],
+                          rear, inner, .022, sides=12)
+                    shaft(f"S1-{tag}-rack-band", group_root, metal["steel"],
+                          inner-Vector((.012,0,0)), inner+Vector((.012,0,0)), .035)
+                    link = point((outboard*.44,.214,1.5))
+                    shaft(f"S1-{tag}-anti-roll-outrigger", group_root, metal["black"],
+                          front + Vector((0, 0, -.025)), link, .023, sides=12)
             for pivot, end in ((front, "front"), (rear, "rear")):
+                # Touring supplies actual sleeves, bushings and bolts on
+                # the individual moving arms in its master.
+                if car == "aurora" and parent.get("design_version") == "S1 Touring 01":
+                    continue
                 offset = Vector((0, .025, 0))
                 shaft(f"{tag}-{end}-bonded-bush", group_root, metal["rubber"],
                       pivot - offset, pivot + offset, .026)
@@ -248,13 +275,18 @@ def wheel_parts(geometry, metal, car, tier):
                     reparent(obj, carrier)
             selected.update(branch(carrier))
             caliper = next(obj for obj in steer.children_recursive if obj.name.startswith("Four piston fixed caliper"))
-            caliper["explosion"] = [side*.08, .08, .10]
+            for obj in steer.children_recursive:
+                if obj.name.startswith(("Four piston fixed caliper", "Opposed piston casing",
+                                        "Piston retainer", "Caliper bridge", "Bleeder screw",
+                                        "Caliper name", "Inboard caliper", "Crossover tube")):
+                    obj["explosion"] = [side*.08, .08, .10]
+                    obj["sensor"] = "brakes"
             pad_center = caliper.matrix_world.translation.copy()
             pad_center.x = track.x
-            for index, width in enumerate((-.028, .028)):
+            for index, width in enumerate((-.015, .015)):
                 pad_at = pad_center + lateral*width
                 pad = housing(f"S1-{tag}-pad-{index}", steer, metal["black"],
-                              pad_at, (.008,.033,.061), .003, native_motion="brake_pad",
+                              pad_at, (.008,.045,.112), .002, native_motion="brake_pad",
                               side=side*(1 if index == 0 else -1), stroke=.002)
                 selected.add(pad)
         else:
@@ -510,8 +542,8 @@ def select_tree(root, container, selected):
     return selected
 
 
-def export(car, section, tier, output):
-    master = REPO / "art" / "vehicles" / car / (MASTERS[car] + ".blend")
+def export(car, section, tier, output, *, staged_master=None):
+    master = staged_master or REPO / "art" / "vehicles" / car / (MASTERS[car] + ".blend")
     bpy.ops.wm.open_mainfile(filepath=str(master))
     root = bpy.data.objects["Aurora_S1" if car == "aurora" else "car-veloce"]
     geometry = snapshot_properties(root["vehicle_geometry"])
@@ -536,7 +568,7 @@ def export(car, section, tier, output):
         obj.hide_set(False)
         obj.select_set(True)
     filename = section + (f"-tier{tier}" if tier else "") + ".glb"
-    target = output / car / filename
+    target = (output if staged_master else output / car) / filename
     target.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str(target), use_selection=True, export_format="GLB",
                              export_yup=True, export_apply=True, export_extras=True,

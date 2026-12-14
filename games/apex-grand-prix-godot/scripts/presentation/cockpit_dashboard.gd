@@ -5,10 +5,12 @@ var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":NAN,"oi
 var car_title:="APEX"
 var compact:=false
 var nord_cluster := false
+var touring_cluster := false
 
 func configure(spec: Dictionary,wide: bool=false) -> void:
 	car_title=str(spec.get("name","APEX")).to_upper()
 	compact=wide
+	touring_cluster = spec.get("id","") == "aurora"
 	nord_cluster = spec.get("id", "") == "nord"
 
 static func number(vehicle,key: String,fallback: float=0.0) -> float:
@@ -49,6 +51,9 @@ func text(value: String,position: Vector2,size: int,color: Color,centered: bool=
 	draw_string(font,position,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
 
 func _draw() -> void:
+	if touring_cluster and not compact:
+		_draw_touring()
+		return
 	if compact:
 		if nord_cluster:
 			_draw_nord()
@@ -85,6 +90,40 @@ func _draw() -> void:
 		if is_finite(sensor[2]):draw_rect(Rect2(sensor[0],148,104*clampf((sensor[2]-10)/140.0,.04,1),6),color)
 	if readings.lights:text("СВЕТ",Vector2(60,216),11,Color("9fcaad"))
 	if readings.hazard:text("△",Vector2(439,216),18,Color("e47450"))
+
+# The top of the steering rim masks the lower centre of the physical S1
+# display. Keep the primary digits high and use the wings for temperature.
+func _draw_touring() -> void:
+	var ink := Color("fbf6e8")
+	var dim := Color("a8b7c8")
+	var amber := Color("ffcb41")
+	var hot := Color("ff4934")
+	var centre := Vector2(256,165)
+	var limit: float = maxf(1,readings.redline)
+	var fraction := clampf(float(readings.rpm)/limit,0,1.05)
+	draw_rect(Rect2(0,0,512,256),Color("090d12"))
+	var start := PI*.99
+	var sweep := PI*1.02
+	for i in 36:
+		var f := (i+.5)/36.0
+		var angle := start+sweep*f
+		var col := hot if f>=.925 else amber
+		if f>fraction: col = Color("792a27") if f>=.925 else Color("313b46")
+		var dir := Vector2.from_angle(angle)
+		draw_line(centre+dir*121,centre+dir*139,col,8.0,true)
+		if i%3==0:
+			draw_line(centre+dir*112,centre+dir*117,dim,2.0,true)
+	text(str(readings.gear),Vector2(256,146),94,hot if fraction>=.968 else ink)
+	text(str(readings.speed),Vector2(66,114),47,ink)
+	text("КМ/Ч",Vector2(66,139),15,dim)
+	text(str(readings.rpm),Vector2(446,114),35,hot if fraction>=.925 else ink)
+	text("ОБ/МИН",Vector2(446,139),14,dim)
+	text("S1",Vector2(66,44),20,amber)
+	if readings.hazard: text("△",Vector2(440,48),27,hot)
+	if readings.lights: text("СВЕТ",Vector2(256,198),16,Color("98e7b5"))
+	for gauge in [[70,"ОЖ",readings.coolant,118.0],[442,"МАСЛО",readings.oil,142.0]]:
+		text(gauge[1],Vector2(gauge[0],188),14,dim)
+		text(temperature(gauge[2]),Vector2(gauge[0],220),23,hot if gauge[2]>=gauge[3] else ink)
 
 func _draw_compact() -> void:
 	draw_rect(Rect2(0,0,512,128),Color("080b0e"))

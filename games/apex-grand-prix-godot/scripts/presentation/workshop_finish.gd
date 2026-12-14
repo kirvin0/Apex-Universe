@@ -7,6 +7,10 @@ const RUBBER = Color("111419")
 
 static func apply(model: Node3D, section: String, paint: Color) -> void:
 	if section=="vehicle": return
+	# Touring has machined rotors and damper collars in the moving assembly.
+	# Avoid laying a second, static pattern over the real bores and threads.
+	var machined := model.find_child("Opposed piston casing *", true, false) != null
+	var threaded := model.find_child("Threaded shock sleeve *", true, false) != null
 	var finishes := {}
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if not mesh.mesh: continue
@@ -28,9 +32,9 @@ static func apply(model: Node3D, section: String, paint: Color) -> void:
 			mesh.set_surface_override_material(index,finishes[key])
 		if tag.contains("cam-cover") or tag in ["power-electronics","intake-plenum","plenum","six-speed-transmission-casing","12-volt-battery"]:
 			_case_hardware(mesh,tag)
-		elif tag.contains("brake-disc") or tag in ["clutch-pressure-plate","clutch-disc"]:
+		elif (tag.contains("brake-disc") and not machined) or tag in ["clutch-pressure-plate","clutch-disc"]:
 			_disc_faces(mesh)
-		elif tag.contains("damper-body") or tag.begins_with("damper-tube"):
+		elif not threaded and (tag.contains("damper-body") or tag.begins_with("damper-tube")):
 			_strut_collars(mesh,paint)
 
 static func _repeat(parent: MeshInstance3D, shape: PrimitiveMesh, color: Color, points: PackedVector3Array, basis: Basis = Basis.IDENTITY) -> void:

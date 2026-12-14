@@ -1,5 +1,32 @@
 # Aurora S1 — Blender master
 
+## S1 Touring 01
+
+The editable master now includes the twin-stripe body, shaped arches and sills, projector and rear light housings, split spokes, grooved tyres, harnesses, door trim, switchgear and powertrain fittings. The race dashboard uses the car's live telemetry. The wheelbase, steering range, suspension travel and driving balance are unchanged.
+
+Each corner retains its original moving pivots. The pressed links, ball joint covers, bushings, bearing flanges, bump stops and threaded sleeves are separate parts. The front carries steering gaiters, tie-rod adjusters and drop-link fittings. The rear has guided links, separate spring saddles, a De Dion beam, telescoping halfshafts and CV boots. Rotors and their bells spin with the wheel. Both halves of the caliper stay on the steered upright. In the workshop the pads travel 2 mm to the friction faces. The detached builds also include the subframes, rack supports and reservoir upgrades.
+
+| Export | Triangles |
+| --- | ---: |
+| Editable source after evaluation | 389,948 |
+| Player | 295,684 |
+| Opponent | 157,589 |
+
+For ordinary rebuilds, use the checked-in master and the build command below. The one-time authoring script assumes the factory geometry and materials from commit `7510bc4`. To reconstruct this design from that earlier source, use a fresh path for each output.
+
+```sh
+git show 7510bc4:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-original.blend
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_touring.py -- --master /tmp/aurora-original.blend --output /tmp/aurora-touring.blend
+```
+
+Run `node --test tools/godot-assets/test/aurora-touring.test.mjs` after rebuilding to verify attachment roles, rotor alignment, pad contact, subframes and the three component levels in the shipped GLBs.
+
+![Front suspension](previews/strut.png)
+![Rear axle](previews/axle.png)
+![Brake assembly](previews/brakes.png)
+
+## Construction and controls
+
 The current enclosure correction, mirror optics and live instruments across the
 native fleet are recorded in [the enclosure results](../../../docs/aurora-cabin-enclosure-results.md).
 `aurora_enclosure.py` builds the shared floor/wheelhouse/headlining/return geometry;
@@ -33,4 +60,4 @@ The earlier full model had 628,150 triangles and 528 zero-area triangles. The pr
 
 ![Exterior](previews/front.png)
 ![Cockpit](previews/cockpit.png)
-![Engine and front suspension](previews/engine.png)
+![Engine](previews/engine.png)

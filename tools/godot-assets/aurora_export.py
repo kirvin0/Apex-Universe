@@ -150,9 +150,15 @@ if a.cars_only:
 # The detached models reuse the exact parts fitted to the car, recentered for
 # the existing workbench camera. No enlarged block stand-ins.
 sections={'engine':['Engine'],'gearing':['Gearbox','Driveline'],'suspension':['Suspension'],'chassis':['Chassis','Suspension','Driveline'],'brakes':['Brakes'],'vehicle':['Shell','Cockpit','Glass','Engine','Gearbox','Driveline','Chassis','Suspension','Brakes']}
+# Keep the workshop's exposed brake pads, subframes, stock tier anchors and
+# cutaways in a full Aurora build as well as a detached workshop export.
+import workshop_assemblies
 for section,names in sections.items():
  if a.sections!='all' and section not in a.sections.split(','):continue
  for tier in range(3):
+  if section in workshop_assemblies.SECTIONS['aurora']:
+   workshop_assemblies.export('aurora',section,tier,out/'assemblies',staged_master=Path(a.master))
+   continue
   root=load();selected=set()
   for name in names:selected.update(allof(bpy.data.objects[name]))
   if section in ['brakes','chassis','vehicle']:

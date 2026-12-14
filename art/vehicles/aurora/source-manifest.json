@@ -1,1 +1,21 @@
-{"candidate_sha256":"0fcc17b512733514a1c7485736ea60c05b37d7e427409aaf2f9de560f9cc422f","generator_params_sha256":null,"history_path":"D:\\APEX-Art\\Aurora-dynamics\\20261117\\production\\source-history\\Aurora-S1.83348e0388b29b3efa72bc8b8445463c2d960f9c6ffbc74a1fdfc3a458078fcb.blend","master":"C:\\Users\\dalog\\AppData\\Local\\Programs\\APEX Universe\\art\\vehicles\\aurora\\Aurora-S1.blend","master_sha256":"0fcc17b512733514a1c7485736ea60c05b37d7e427409aaf2f9de560f9cc422f","metadata":{"blender":"D:\\APEX-Tools\\Blender\\5.3.0\\blender-5.3.0-windows-x64\\blender.exe","candidate_input":"D:\\APEX-Art\\Aurora-dynamics\\20261117\\candidate2\\Aurora-S1.blend","candidate_input_sha256":"0fcc17b512733514a1c7485736ea60c05b37d7e427409aaf2f9de560f9cc422f","qa_report":"D:\\APEX-Art\\Aurora-dynamics\\20261117\\production\\run-2026-11-17T08-04-57-906Z-1230227f\\build-report.json","source_kind":"reviewed_candidate"},"ok":true,"previous_master_sha256":"83348e0388b29b3efa72bc8b8445463c2d960f9c6ffbc74a1fdfc3a458078fcb","promoted_utc":"2026-11-17T08:15:46.202468+00:00","schema_version":1}
+{
+  "candidate_sha256": "ffce995e372e99722e8943b707d9545e5d0f6c3eaace251e78c189cbbf2e3d30",
+  "generator_params_sha256": null,
+  "history_path": null,
+  "master": "art/vehicles/aurora/Aurora-S1.blend",
+  "master_sha256": "ffce995e372e99722e8943b707d9545e5d0f6c3eaace251e78c189cbbf2e3d30",
+  "metadata": {
+    "authoring_script": "tools/godot-assets/aurora_touring.py",
+    "blender": "5.3.0",
+    "candidate_input": "Aurora-S1.blend",
+    "candidate_input_sha256": "ffce995e372e99722e8943b707d9545e5d0f6c3eaace251e78c189cbbf2e3d30",
+    "design_version": "S1 Touring 01",
+    "source_before_sha256": "0fcc17b512733514a1c7485736ea60c05b37d7e427409aaf2f9de560f9cc422f",
+    "source_kind": "reviewed_candidate",
+    "source_revision": "7510bc4bb7b314f0783b85208313c692afe63ad1"
+  },
+  "ok": true,
+  "previous_master_sha256": "28a83f83b6e4ef76b9bd064c6c0ebf61b6a469370334d2b0cbe9d9d0f747a008",
+  "promoted_utc": "2026-12-14T19:29:49.956040+00:00",
+  "schema_version": 1
+}

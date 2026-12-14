@@ -3,19 +3,19 @@
   "revision": 3,
   "car": "aurora",
   "scope": "evaluated exported geometry; raw authoring counts are separate",
-  "source_sha256": "0fcc17b512733514a1c7485736ea60c05b37d7e427409aaf2f9de560f9cc422f",
-  "objects": 1526,
-  "vertices": 331677,
-  "triangles": 383316,
+  "source_sha256": "ffce995e372e99722e8943b707d9545e5d0f6c3eaace251e78c189cbbf2e3d30",
+  "objects": 2250,
+  "vertices": 373423,
+  "triangles": 389948,
   "raw_geometry": {
-    "objects": 1526,
-    "vertices": 97565,
-    "faces": 89103,
-    "triangles": 186568,
+    "objects": 2250,
+    "vertices": 134357,
+    "faces": 117701,
+    "triangles": 251588,
     "degenerate_triangles": 0,
     "tiny_triangles": 0,
     "duplicate_faces": 0,
-    "boundary_edges": 6800,
+    "boundary_edges": 10134,
     "nonmanifold_edges": 0,
     "nonmanifold_vertices": 0,
     "inconsistent_winding_edges": 0,
@@ -23,14 +23,14 @@
     "flipped_normal_triangles": 0
   },
   "evaluated_geometry": {
-    "objects": 1526,
-    "vertices": 208419,
-    "faces": 195367,
-    "triangles": 383316,
+    "objects": 2250,
+    "vertices": 204651,
+    "faces": 190595,
+    "triangles": 389948,
     "degenerate_triangles": 0,
     "tiny_triangles": 0,
     "duplicate_faces": 0,
-    "boundary_edges": 2726,
+    "boundary_edges": 6300,
     "nonmanifold_edges": 0,
     "nonmanifold_vertices": 0,
     "inconsistent_winding_edges": 0,
@@ -39,12 +39,12 @@
   },
   "variants": {
     "full": {
-      "meshes": 1526,
-      "instances": 1526,
-      "unique_meshes": 1526,
-      "surfaces": 1526,
-      "triangles": 383316,
-      "vertices": 331677,
+      "meshes": 2250,
+      "instances": 2250,
+      "unique_meshes": 2250,
+      "surfaces": 2250,
+      "triangles": 389948,
+      "vertices": 373423,
       "vehicle_geometry": {
         "schema_version": 1,
         "length": 4.115,
@@ -299,32 +299,32 @@
         }
       },
       "geometry_contract_count": 1,
-      "materials": 29,
+      "materials": 31,
       "textures": 10,
       "images": 7,
-      "bytes": 13102984,
-      "file_sha256": "22d523f40b7ac5ad8de6267eb4fd7f4bd84d069b916f6cb3aa16b4d6d83a2086",
-      "geometry_sha256": "526525c665c83ab6c1d40679f27b8c80f69b1eb6b7813e6507ebf59356621172",
+      "bytes": 13690044,
+      "file_sha256": "a651eceba80ef2845d5fd0e05637070b8fa4c20bca9db52f17241d4b59bb0266",
+      "geometry_sha256": "4d936ea0f8bbed019769b1c068afde7c13131860e83826c7521a1d4d39977047",
       "bounds": {
         "min": [
           -1.112115411318721,
-          -0.0028999745845794678,
-          -2.194499969482422
+          -0.00039586424827575684,
+          -2.1600000858306885
         ],
         "max": [
           1.0989666455990903,
-          1.5149999856948853,
-          2.194499969482422
+          1.5199999809265137,
+          2.1600000858306885
         ]
       }
     },
     "player": {
-      "meshes": 200,
-      "instances": 200,
-      "unique_meshes": 200,
-      "surfaces": 200,
-      "triangles": 292780,
-      "vertices": 225567,
+      "meshes": 343,
+      "instances": 343,
+      "unique_meshes": 343,
+      "surfaces": 343,
+      "triangles": 295684,
+      "vertices": 261277,
       "vehicle_geometry": {
         "schema_version": 1,
         "length": 4.115,
@@ -579,32 +579,32 @@
         }
       },
       "geometry_contract_count": 1,
-      "materials": 28,
+      "materials": 30,
       "textures": 10,
       "images": 7,
-      "bytes": 12521044,
-      "file_sha256": "678b92fccbada2041b5973e859144e4e01826cb8270733769a7d7b9ace5167c7",
-      "geometry_sha256": "a4f92f7a7d1145ecf088272949154d4998092573a045dec3fed541c378cd3c1e",
+      "bytes": 11767748,
+      "file_sha256": "692158d7e82a476ee581ee06a5bc859bf7696d7a4a75c2f412b58b34c37b9fa7",
+      "geometry_sha256": "53e08323a6dd3b5096261656a385ddaaa78e27941d77a5e4c239d4499d801e2d",
       "bounds": {
         "min": [
-          -1.1121153074339247,
-          -0.0028999745845794678,
-          -2.194499969482422
+          -1.112115413693432,
+          -0.00039586424827575684,
+          -2.1600000858306885
         ],
         "max": [
           1.0989666014129331,
-          1.5149999856948853,
-          2.194499969482422
+          1.5199999809265137,
+          2.1600000858306885
         ]
       }
     },
     "race": {
-      "meshes": 113,
-      "instances": 113,
-      "unique_meshes": 113,
-      "surfaces": 113,
-      "triangles": 171966,
-      "vertices": 133622,
+      "meshes": 239,
+      "instances": 239,
+      "unique_meshes": 239,
+      "surfaces": 239,
+      "triangles": 157589,
+      "vertices": 147860,
       "vehicle_geometry": {
         "schema_version": 1,
         "length": 4.115,
@@ -859,22 +859,22 @@
         }
       },
       "geometry_contract_count": 1,
-      "materials": 17,
+      "materials": 20,
       "textures": 2,
       "images": 2,
-      "bytes": 7641388,
-      "file_sha256": "1f09c7e26bc77017e5a7082d0b25520c8e6baeffc44059f854d9a3891aebfc52",
-      "geometry_sha256": "57faf982fd2bf6f908044655f88f2d4c638acb0549752e9f7b1c85657057cd8c",
+      "bytes": 6011012,
+      "file_sha256": "60673027b9d91e9e4d825624af0e3fff7667fa56a813f558f83de2a40817642c",
+      "geometry_sha256": "606aef0adcd368c90faf2ef721d80f042fb6f0f082280ab894c2972645432623",
       "bounds": {
         "min": [
-          -1.1121153074339247,
-          -0.002748936414718628,
-          -2.194499969482422
+          -1.112115413693432,
+          -0.0017192065715789795,
+          -2.1600000858306885
         ],
         "max": [
           1.0989666014129331,
-          1.5149999856948853,
-          2.194499969482422
+          1.5199999809265137,
+          2.1600000858306885
         ]
       }
     }
