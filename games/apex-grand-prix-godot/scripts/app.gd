@@ -1545,7 +1545,10 @@ func _input(event: InputEvent) -> void:
 		elif screen == "garage" and garage_from_races:
 			_return_to_race_setup()
 		elif screen == "workshop":
-			_leave_workshop()
+			if is_instance_valid(workshop) and workshop.inspection.visible:
+				workshop._toggle_inspection()
+			else:
+				_leave_workshop()
 		elif screen == "briefing":
 			_leave_briefing()
 		else:

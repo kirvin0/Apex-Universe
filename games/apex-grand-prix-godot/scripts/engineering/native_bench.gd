@@ -27,6 +27,13 @@ var thermal: Dictionary = {}
 var samples: Array = []
 var control_changes: Array = []
 var contact := Vector2.ONE
+# Only the S1 fixture has a calibrated four-post profile. Each set of four
+# values is ordered FL, FR, RL, RR. Positions are relative to static sag.
+var sprung := Vector4.ZERO
+var unsprung := Vector4.ZERO
+var sprung_speed := Vector4.ZERO
+var unsprung_speed := Vector4.ZERO
+var travel := Vector4.ZERO
 
 func _init(car: Dictionary, configuration: Dictionary = {}, options: Dictionary = {}) -> void:
 	setup = (car.setup if configuration.is_empty() else configuration).duplicate(true)
@@ -50,6 +57,11 @@ func reset() -> Dictionary:
 	control_changes.clear()
 	thermal = Thermal.create(ambient)
 	contact = Vector2.ONE
+	sprung = Vector4.ZERO
+	unsprung = Vector4.ZERO
+	sprung_speed = Vector4.ZERO
+	unsprung_speed = Vector4.ZERO
+	travel = Vector4.ZERO
 	samples.clear()
 	record_sample(0)
 	return frame()
@@ -59,6 +71,9 @@ func frame() -> Dictionary:
 	var point := sample_model(model,mode,elapsed,ambient,thermal.powerFactor)
 	output.merge(point,true)
 	output.merge(program_metrics(point),true)
+	output.fanDuty = float(setup.values.get("fanDuty",70.0))
+	if mode == "suspension" and spec.id == "aurora":
+		output.wheel_travel = {"fl":travel.x,"fr":travel.y,"rl":travel.z,"rr":travel.w}
 	return output
 
 func power_peaks() -> Dictionary:
@@ -108,10 +123,52 @@ func step(dt: float) -> Dictionary:
 	while ticks < target:
 		var point = sample_model(model,mode,(ticks + 0.5)*TICK,ambient)
 		Thermal.step(thermal,spec,model.effects,point.input,TICK)
-		if mode == "suspension": step_suspension_contact(point.roadLoad)
+		if mode == "suspension":
+			step_suspension_contact(point.roadLoad)
+			if spec.id == "aurora": _step_posts(point.speedKmh / 3.6)
 		ticks += 1
 		if ticks % 60 == 0: record_sample(ticks*TICK)
 	return frame()
+
+# A pair of different roller profiles. The rear tyres meet the same feature
+# one wheelbase later. Smooth the start of the programme from static sag.
+static func _post_height(seconds: float, right: bool) -> float:
+	if seconds <= 0.0: return 0.0
+	var a := TAU * seconds
+	var main := 0.032 * sin(a * 1.6 + (1.3 if right else 0.0))
+	var ripple := 0.009 * sin(a * (3.4 if right else 2.7))
+	var kerb := 0.021 * pow(maxf(0.0,cos(a * 0.71 - (2.1 if right else 1.2))), 8.0)
+	return (main + ripple + kerb) * smoothstep(0.0,0.12,seconds)
+
+func _step_posts(speed: float) -> void:
+	# Two masses per corner, tyre stiffness in N/m, damper coefficients in
+	# N·s/m. The test is integrated at 240 Hz independently of rendering.
+	const H := TICK / 4.0
+	var delay := float(spec.phys.wb) / maxf(0.1,speed)
+	var support := float(model.effects.damperSupport) * float(thermal.damperFactor)
+	var values: Dictionary = setup.values
+	for substep in 4:
+		var t := ticks * TICK + (substep + 1) * H
+		var previous := unsprung - sprung
+		for i in 4:
+			var axle: String = "F" if i < 2 else "R"
+			var road := _post_height(t if i < 2 else t - delay, i % 2 == 1)
+			var wheel_mass := 38.0 if i < 2 else 41.0
+			var body_mass := maxf(100.0,float(model.mass) * (0.27 if i < 2 else 0.23) - wheel_mass)
+			var rate := float(values["spring" + axle]) * 1000.0
+			var compression := unsprung_speed[i] - sprung_speed[i]
+			var damping := float(values[("bump" if compression >= 0 else "rebound") + axle]) * 570.0 * support
+			var anti_roll := float(values["arb" + axle]) * 360.0 * (previous[i] - previous[i ^ 1])
+			var jounce := clampf(float(values["ride" + axle]) * 0.00065,0.035,0.065)
+			var stop := previous[i] - clampf(previous[i], -0.055, jounce)
+			var force := rate * previous[i] + damping * compression + anti_roll + 425000.0 * stop
+			var tyre_rate := 195000.0 * float(values["pressure" + axle]) / 28.0
+			var tyre_force := maxf(-(body_mass + wheel_mass) * GRAVITY, tyre_rate * (road - unsprung[i]))
+			unsprung_speed[i] += (tyre_force - force) * H / wheel_mass
+			sprung_speed[i] += force * H / body_mass
+			unsprung[i] += unsprung_speed[i] * H
+			sprung[i] += sprung_speed[i] * H
+			travel[i] = clampf(unsprung[i] - sprung[i], -0.055, jounce)
 
 func step_suspension_contact(road_load: float) -> void:
 	# Recover the rig's vertical excitation from the game's thermal road-load mapping

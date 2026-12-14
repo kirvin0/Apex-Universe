@@ -3,7 +3,14 @@ extends RefCounted
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 var root: Node3D
 var spec: Dictionary
+# All entries remain available to workshop isolation. During animation update
+# only the moving pivots, covers and temperature-sensitive materials.
 var entries: Array = []
+var animated: Array = []
+var belt_drives: Array = []
+var core_only := false
+var _last_core_only := false
+var turbo_phase := 0.0
 var phase := 0.0
 var wheel_phase := 0.0
 var road_phase := 0.0
@@ -67,15 +74,27 @@ func configure(model: Node3D, car: Dictionary = {}) -> void:
 	root = model
 	spec = car
 	entries.clear()
+	animated.clear()
+	belt_drives.clear()
+	core_only = false
+	_last_core_only = false
+	fan_phase = 0.0
+	turbo_phase = 0.0
 	phase = 0.0
 	wheel_phase = 0.0
 	road_phase = 0.0
 	native_binding.clear()
 	source_gear_ratios.clear()
+	var engine := model.find_child("Engine",true,false)
 	for node in [root] + root.find_children("*", "Node3D", true, false):
 		var data: Dictionary = node.get_meta("extras", {}).duplicate(true)
 		for key in data:
 			node.set_meta(key, data[key])
+		if car.get("id") == "aurora" and (node.name.begins_with("Gearbox casing bolt") or node.name.begins_with("Inspection cap fastener")):
+			data.cutawayOpacity = .18
+		if car.get("id") == "aurora" and node is MeshInstance3D and node.get_parent() == engine:
+			if node.name in ["Timing serpentine belt","Accessory serpentine belt"]:
+				_bind_belt(node, .011 if node.name.begins_with("Timing") else .065)
 		var materials: Array = []
 		if node is MeshInstance3D and data.has("sensor"):
 			for surface in node.mesh.get_surface_count():
@@ -84,14 +103,20 @@ func configure(model: Node3D, car: Dictionary = {}) -> void:
 					var own = material.duplicate()
 					node.set_surface_override_material(surface, own)
 					materials.append([own, own.albedo_color])
-		entries.append({"node":node,"base":node.transform,"data":data,"materials":materials})
+		var entry := {"node":node,"base":node.transform,"data":data,"materials":materials}
+		entry.accessory = engine != null and node.get_parent() == engine and not data.get("s1_core",false)
+		entries.append(entry)
+		if data.has("motion") or data.has("sensor") or data.has("explosion") or data.has("revealAt") or data.has("cutawayOpacity"):
+			animated.append(entry)
+		elif data.has("source_visible"):
+			node.visible = bool(data.source_visible)
 	var binding := VehicleGeometry.bind(model,car)
 	if binding.geometry.authored: native_binding=binding
 	var gears: Array=entries.filter(func(entry):return entry.data.has("tooth_count") and int(entry.data.get("gear_shaft_index",0))==1)
 	gears.sort_custom(func(a,b):return VehicleGeometry._relative(a.node,model).origin.z<VehicleGeometry._relative(b.node,model).origin.z)
 	for gear in gears: source_gear_ratios.append(float(gear.data.get("ratio",1.0)))
 
-func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, exploded: bool = false, heat: bool = false, reduced_motion: bool = false, working_view: bool = false) -> void:
+func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, exploded: bool = false, heat: bool = false, reduced_motion: bool = false, working_view: bool = false, auto_cutaway: bool = true) -> void:
 	if not is_instance_valid(root):
 		return
 	var rpm := clampf(float(telemetry.get("rpm", 0)), 0, 24000)
@@ -102,11 +127,20 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 	var load_value := clampf(float(telemetry.get("roadLoad", 0)), 0, 2)
 	if running and not reduced_motion:
 		var step := clampf(delta, 0, 0.05)
-		phase = fmod(phase + step * clampf(rpm / 950, 0, 9), TAU * 2)
+		# Inspection speed. A wrap on the input shaft would make every
+		# non-integer gear and accessory ratio jump on the same frame.
+		var crank_step := step * clampf(rpm / 950, 0, 9)
+		phase += crank_step
+		turbo_phase = fmod(turbo_phase + crank_step * (1.4 + throttle), TAU)
 		wheel_phase = fmod(wheel_phase + step * clampf(speed / 18, 0, 9), TAU)
 		road_phase = float(telemetry.get("suspensionPhase", road_phase + step * (2 + speed / 40)))
-		fan_phase = fmod(fan_phase + step * (2 + clampf((float(telemetry.get("coolant", 25)) - 70) / 10, 0, 5)), TAU)
-	for entry in entries:
+		var coolant := float(telemetry.get("thermal",telemetry).get("coolant",25.0))
+		var duty := clampf(float(telemetry.get("fanDuty",70.0)) / 70.0,0.0,1.5)
+		fan_phase = fmod(fan_phase + step * duty * (2 + clampf((coolant - 70) / 10, 0, 5)), TAU)
+	var expose := working_view or (auto_cutaway and running) or core_only
+	var refresh := not running or _last_core_only != core_only
+	_last_core_only = core_only
+	for entry in (entries if refresh else animated):
 		var node: Node3D = entry.node
 		if not is_instance_valid(node):
 			continue
@@ -115,10 +149,12 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 		if exploded and data.get("explosion") is Array:
 			node.position += _vector(data.explosion)
 		var reveal = data.get("revealAt")
-		node.visible = bool(data.get("source_visible", true)) if reveal == null else running or working_view or exploded
+		node.visible = bool(data.get("source_visible", true)) if reveal == null else expose or exploded
 		# Compatibility ignores instance transparency. Hide the authored covers
 		# for the cutaway and keep them visible as separate parts in exploded view.
-		if node is GeometryInstance3D and data.has("cutawayOpacity") and (running or working_view) and not exploded:
+		if node is GeometryInstance3D and data.has("cutawayOpacity") and expose and not exploded:
+			node.visible = false
+		if (core_only and entry.accessory) or (data.get("s1_section",false) and (not expose or exploded)):
 			node.visible = false
 		var role := str(data.get("motion", ""))
 		var p := phase + float(data.get("phase", 0))
@@ -126,10 +162,23 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 		if data.get("axis_vector") is Array:
 			var authored_axis := _vector(data.axis_vector)
 			if authored_axis.length_squared()>0.00000001: axis=authored_axis.normalized()
+		if data.has("crank_radius") and data.has("rod_length"):
+			_slider_crank(node, entry.base, data, phase - float(data.phase))
+			continue
+		if data.has("cam_event"):
+			# Signed angle between the nose of this lobe and the follower.
+			var angle := wrapf(phase * 0.5 - float(data.cam_event), -PI, PI)
+			var weight := maxf(0.0, cos(angle * 1.5))
+			var lift := float(data.max_lift) * weight * weight
+			if role == "returnSpring":
+				node.scale.y *= 1.0 - lift / float(data.free_height)
+			else:
+				node.position.y -= lift
+			continue
 		match role:
 			"shaft": _spin(node, entry.base, axis, p * float(data.get("ratio", 1)))
 			"fan": _spin(node, entry.base, Vector3.BACK, fan_phase)
-			"turbo": _spin(node, entry.base, Vector3.BACK, p * (1.4 + throttle))
+			"turbo": _spin(node, entry.base, Vector3.BACK, turbo_phase)
 			"piston":
 				var lateral := sin(p) * 0.055
 				node.position.y += cos(p) * 0.055 + sqrt(0.23 * 0.23 - lateral * lateral) - 0.23
@@ -192,11 +241,80 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			var amount := clampf((float(temperatures.get(sensor, 25)) - warm) / maxf(1, hot - warm), 0, 1) if heat else 0.0
 			for pair in entry.materials:
 				pair[0].albedo_color = pair[1].lerp(Color(1, 0.12, 0.025), amount * 0.87)
+	for belt in belt_drives:
+		if belt.node.is_visible_in_tree() and belt.phase != phase:
+			_drive_belt(belt,phase)
 	if not native_binding.is_empty():
 		VehicleGeometry.fixture_pose(native_binding,telemetry,delta,road_phase,running,reduced_motion)
-		for entry in entries:
+		for entry in animated:
 			if entry.data.get("motion","")=="dynoRoller":
 				_spin(entry.node,entry.base,Vector3.RIGHT,-float(native_binding.corners.fl.phase)*float(native_binding.geometry.wheel_radius)/maxf(0.01,float(entry.data.get("rollerRadius",0.135))))
+
+# Sample the actual outer edge in belt-local space once. The two S1
+# drives use convex wraps with no idler inside a span. Painted index
+# lines on the rubber then follow crank travel with no per-link nodes.
+func _bind_belt(mesh: MeshInstance3D, radius: float) -> void:
+	var marks := mesh.get_node_or_null("BeltIndices") as MultiMeshInstance3D
+	if not marks:
+		marks = MultiMeshInstance3D.new()
+		marks.name = "BeltIndices"
+		marks.layers = mesh.layers
+		marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.add_child(marks)
+	var points := PackedVector2Array()
+	for vertex in mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		points.append(Vector2(vertex.x,vertex.y))
+	var path := Curve2D.new()
+	path.bake_interval = .001
+	var hull := Geometry2D.convex_hull(points)
+	if hull.size() < 4: return
+	if Geometry2D.is_polygon_clockwise(hull): hull.reverse()
+	for point in hull: path.add_point(point)
+	var ink := StandardMaterial3D.new()
+	ink.vertex_color_use_as_albedo = true
+	ink.roughness = .74
+	var stripe := BoxMesh.new()
+	stripe.size = Vector3(.0026,.0047,mesh.get_aabb().size.z+.0005)
+	stripe.material = ink
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = true
+	batch.mesh = stripe
+	batch.instance_count = 16
+	for i in batch.instance_count:
+		batch.set_instance_color(i,Color("d6b35d") if i % 4 == 0 else Color("555962"))
+	marks.multimesh = batch
+	belt_drives.append({"node":marks,"path":path,"radius":radius,"phase":-1.0})
+
+static func _drive_belt(belt: Dictionary, angle: float) -> void:
+	var path: Curve2D = belt.path
+	var batch: MultiMesh = belt.node.multimesh
+	belt.phase = angle
+	for i in batch.instance_count:
+		var distance := angle * float(belt.radius) + path.get_baked_length() * i / batch.instance_count
+		batch.set_instance_transform(i,_belt_mark(path,distance))
+
+static func _belt_mark(path: Curve2D, distance: float) -> Transform3D:
+	var length := path.get_baked_length()
+	var a := path.sample_baked(fposmod(distance - .001,length))
+	var b := path.sample_baked(fposmod(distance + .001,length))
+	var tangent := (b - a).normalized()
+	var xy := (a + b) * .5 + Vector2(-tangent.y,tangent.x) * .002
+	return Transform3D(Basis(Vector3.BACK,tangent.angle()),Vector3(xy.x,xy.y,0))
+
+# Solve wrist-pin height from the fixed length of the conrod. Its forged
+# eyes sit at ±length/2 on the local Y axis. The crank rotates about +Z.
+static func _slider_crank(node: Node3D, base: Transform3D, data: Dictionary, angle: float) -> void:
+	var radius := float(data.crank_radius)
+	var length_m := float(data.rod_length)
+	var x := -radius * sin(angle)
+	var y := radius * cos(angle)
+	var rise := y + sqrt(maxf(0.0, length_m * length_m - x * x)) - length_m
+	if data.motion == "connectingRod":
+		node.position += Vector3(x, y + rise, 0) * 0.5
+		_spin(node, base, Vector3.BACK, asin(x / length_m))
+	else:
+		node.position.y += rise
 
 static func _vector(value: Array) -> Vector3:
 	return Vector3(value[0], value[1], value[2]) if value.size() >= 3 else Vector3.ZERO

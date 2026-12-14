@@ -10,6 +10,29 @@ const Geometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const Chart = preload("res://scripts/presentation/workshop_chart.gd")
 const FONT = preload("res://assets/fonts/GolosText.ttf")
 const SECTIONS = [["engine","Двигатель"],["gearing","Трансмиссия"],["suspension","Подвеска"],["chassis","Шасси"],["brakes","Тормоза"],["vehicle","Машина"]]
+# These inspection presets use S1 local metres relative to the named
+# assembly. The first eight menu slots retain their fleet-wide meanings.
+const COCKPIT_VIEW := 7
+const FIRST_DETAIL := 8
+const DETAIL_VIEWS := {
+	"engine":[
+		["Поршни и коленвал","Engine",Vector3(0,.595,1.15),Vector3(1,.24,-.31),1.34,true],
+		["Клапаны и распредвалы","Engine",Vector3(0,.751,1.225),Vector3(1,.44,.28),.48,true],
+		["Привод ГРМ","Engine",Vector3(0,.629,1.47),Vector3(.255,.17,1),1.17,true],
+		["Турбина","Engine",Vector3(-.36,.58,1.039),Vector3(.22,.15,-1),.52,false]],
+	"suspension":[
+		["Передняя стойка","Suspension",Vector3(.62,.54,1.25),Vector3(.84,.46,1),2.07,false],
+		["Задняя подвеска","Suspension",Vector3(.51,.52,-1.25),Vector3(.95,.5,-1),2.07,false]],
+	"chassis":[
+		["Полуоси и ШРУСы","Driveline",Vector3(.29,.384,-1.23),Vector3(.11,.88,1),1.43,false],
+		["Дифференциал","Driveline",Vector3(0,.35,-1.25),Vector3(-.39,.94,1),.87,false]],
+	"gearing":[
+		["Шестерни","Gearbox",Vector3(.05,.44,.265),Vector3(-.78,.78,-.34),1.28,false],
+		["Сцепление","Gearbox",Vector3(0,.44,.648),Vector3(-.3,.32,1),1.08,false]],
+	"brakes":[
+		["Передний суппорт","wheel_fl",Vector3(.036,.024,-.143),Vector3(.92,.54,-.48),.58,false],
+		["Диск и ступица","wheel_fl",Vector3(.034,0,0),Vector3(.96,.43,.23),1.09,false]]
+}
 const GLASS_LINE = Color("374355")
 const INK = Color("0b1017")
 const PANEL = Color("141b25f7")
@@ -72,6 +95,12 @@ var summary_deltas: Array[Label] = []
 var section_glyphs: Dictionary = {}
 var pane_caption: Label
 var expand_charts: Button
+var expand_model: Button
+var inspection: Control
+var inspection_status: Label
+var inspection_play: Button
+var inspection_readings: Label
+var hidden_for_inspection: Array[Control] = []
 var done_button: Button
 var app
 var spec: Dictionary
@@ -258,7 +287,7 @@ func _build_summary() -> void:
 
 func _build_model_controls() -> void:
 	section_title = _label("",29,UI.WHITE,620)
-	UI.place(section_title,self,Rect2(573,290,518,48))
+	UI.place(section_title,self,Rect2(573,290,318,48))
 	var views := [["front","Спереди"],["rear","Сзади"],["side","Сбоку"],["top","Сверху"],["axle_f","Передняя ось"],["axle_r","Задняя ось"],["cockpit","Салон"]]
 	camera_menu = OptionButton.new()
 	camera_menu.accessibility_name = "Ракурс 3D-модели"
@@ -269,6 +298,10 @@ func _build_model_controls() -> void:
 		if index == 0:
 			_show_model()
 			return
+		if index >= FIRST_DETAIL:
+			_focus_detail(index)
+			return
+		_leave_detail()
 		var angle: String = views[index-1][0]
 		if angle in ["axle_f","axle_r"]:
 			_focus_axle(angle == "axle_f")
@@ -278,7 +311,34 @@ func _build_model_controls() -> void:
 		if angle != "cockpit":
 			_frame_model(app.world.current_model)
 	)
-	UI.place(camera_menu,self,Rect2(1106,287,247,51))
+	UI.place(camera_menu,self,Rect2(1091,287,274,51))
+	expand_model = _action_button("На весь экран",_toggle_inspection)
+	expand_model.name = "ExpandBenchModel"
+	expand_model.tooltip_text = "Осмотреть узел крупно во время испытания"
+	UI.place(expand_model,self,Rect2(893,287,184,51))
+	inspection = _layer()
+	inspection.hide()
+	move_child(inspection,0)
+	var header := Panel.new()
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_theme_stylebox_override("panel",UI.box(Color("101923df"),Color.TRANSPARENT,14))
+	UI.place(header,inspection,Rect2(42,24,1836,80))
+	var bar := Panel.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("panel",UI.box(PANEL,GLASS_LINE,14))
+	UI.place(bar,inspection,Rect2(42,960,1836,84))
+	inspection_play = _action_button("Запустить тест",_toggle_bench,true)
+	UI.place(inspection_play,inspection,Rect2(1632,976,226,52))
+	inspection_status = _label("",19,ACCENT,600)
+	inspection_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.place(inspection_status,inspection,Rect2(974,979,289,45))
+	var guide := _label("Перетащите для поворота   ·   Колесо мыши для масштаба",18,UI.MUTED)
+	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UI.place(guide,inspection,Rect2(633,43,654,41))
+	inspection_readings = _label("",18,UI.WHITE,550)
+	inspection_readings.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inspection_readings.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	UI.place(inspection_readings,inspection,Rect2(1267,963,348,78))
 	var captions := ["Механизм","Разборка","Нагрев"]
 	var actions := [_toggle_working_view,_toggle_explosion,_toggle_heat]
 	var tips := ["Показать, как устроен узел","Раздвинуть детали для осмотра","Подсветить нагретые детали"]
@@ -414,6 +474,48 @@ func _mark_panel_tab(button: Button, active: bool) -> void:
 		icon.ink=ACCENT if active else UI.MUTED
 		icon.queue_redraw()
 
+# Keep the live assembly, camera selector and the test clock. The only
+# change is the inspection viewport and the surrounding controls.
+func _toggle_inspection() -> void:
+	if tab != "bench": return
+	var surface := app.body.get_node("ShowroomInput") as Control
+	var backdrop := app.canvas.get_node("MenuBackdrop") as Control
+	if not inspection.visible:
+		_flush_pending()
+		for child in get_children() + [app.top,backdrop]:
+			if child is Control and child.visible and child not in [expand_model,section_title,camera_menu] and not (child is Button and child in display_buttons):
+				hidden_for_inspection.append(child)
+				child.hide()
+		inspection.show()
+		expand_model.text = "Свернуть    Esc"
+		expand_model.position = Vector2(1674,38)
+		section_title.position = Vector2(61,38)
+		section_title.size.x = 552
+		_assembly_title(section)
+		camera_menu.position = Vector2(62,976)
+		camera_menu.size.x = 344
+		for i in display_buttons.size():
+			display_buttons[i].position = Vector2(425+i*176,976)
+			display_buttons[i].size.y = 52
+		surface.position = Vector2(0,90)
+		surface.size = Vector2(1920,864)
+		_update_readings(bench.frame())
+		inspection_play.grab_focus()
+	else:
+		inspection.hide()
+		for child in hidden_for_inspection: child.show()
+		hidden_for_inspection.clear()
+		section_title.position = Vector2(573,290)
+		section_title.size.x = 318
+		_assembly_title(section)
+		expand_model.text = "На весь экран"
+		expand_model.position = Vector2(893,287)
+		camera_menu.position = Vector2(1091,287)
+		camera_menu.size.x = 274
+		_arrange_stage()
+		expand_model.grab_focus()
+	_refit_model()
+
 func _arrange_stage() -> void:
 	var charts_open := tab=="bench"
 	var browsing := tab=="parts"
@@ -423,6 +525,7 @@ func _arrange_stage() -> void:
 	parts.visible=browsing
 	UI.segment(done_button,not (browsing or charts_open),true)
 	expand_charts.visible=charts_open
+	expand_model.visible=charts_open
 	for chart in charts: chart.visible=charts_open
 	for i in display_buttons.size():
 		display_buttons[i].position=Vector2(572+i*171,647 if charts_open else 865)
@@ -435,7 +538,7 @@ func _arrange_stage() -> void:
 
 func _assembly_title(id: String) -> void:
 	for item in SECTIONS:
-		if item[0]==id: section_title.text=item[1]
+		if item[0]==id: section_title.text=(str(spec.name)+"    /    " if inspection.visible else "")+str(item[1])
 
 func _select_section(id: String) -> void:
 	_flush_pending()
@@ -463,7 +566,12 @@ func _show_model(part_section: String = "", components: Dictionary = {}) -> void
 	camera_menu.select(0)
 	for index in [5,6]:
 		camera_menu.set_item_disabled(index,model_section not in ["suspension","chassis","brakes"])
-	camera_menu.set_item_disabled(camera_menu.item_count-1,model_section != "vehicle")
+	camera_menu.set_item_disabled(COCKPIT_VIEW,model_section != "vehicle")
+	while camera_menu.item_count > FIRST_DETAIL:
+		camera_menu.remove_item(camera_menu.item_count-1)
+	if app.selected_car == "aurora" and tab != "parts":
+		for view in DETAIL_VIEWS.get(model_section,[]):
+			camera_menu.add_item(view[0])
 	_assembly_title(model_section)
 	pose_dirty = true
 	app.world.working = false
@@ -485,13 +593,48 @@ func _show_model(part_section: String = "", components: Dictionary = {}) -> void
 		if part_section.is_empty(): _frame_model(model)
 
 func _model_center() -> Vector2:
+	if inspection.visible: return Vector2(960,522)
 	return Vector2(966,489) if tab=="bench" else MODEL_CENTER
+
+func _leave_detail() -> void:
+	var world = app.world
+	if not world.detail_orbit: return
+	world.detail_orbit = false
+	world.height = 1.65
+	world.distance = 2.8
+	world.orbit = 0.0
+	world.orbit_offset = Vector2.ZERO
+	motion.core_only = false
+	pose_dirty = true
+
+func _focus_detail(index: int) -> void:
+	var world = app.world
+	var views: Array = DETAIL_VIEWS.get(world.assembly_section,[])
+	if index < FIRST_DETAIL or index-FIRST_DETAIL >= views.size(): return
+	var preset: Array = views[index-FIRST_DETAIL]
+	var mount := world.current_model.find_child(preset[1],true,false) as Node3D
+	if not mount: return
+	motion.core_only = bool(preset[5])
+	if motion.core_only or world.assembly_section in ["engine","gearing"]:
+		working_view = true
+		display_buttons[0].set_pressed_no_signal(true)
+		if exploded: _toggle_explosion()
+	pose_dirty = true
+	world.detail_orbit = true
+	world.camera_target = world.to_local(mount.to_global(preset[2]))
+	var direction: Vector3 = preset[3]
+	world.orbit = atan2(direction.x,direction.z) - atan2(.69,-.73)
+	world.distance = float(preset[4]) * (.75 if inspection.visible else 1.97 if tab=="bench" else 1.24)
+	world.height = world.distance * direction.y / Vector2(direction.x,direction.z).length()
+	world.orbit_offset = Vector2.ZERO
+	world._camera_pose()
+	_center_model_on_screen(world.to_global(world.camera_target),_model_center())
 
 func _focus_axle(front: bool) -> void:
 	var world = app.world
 	var axle_z := float(spec.phys.get("wb",2.5)) * (0.5 if front else -0.5)
 	world.camera_target = Vector3(0,0.48,axle_z)
-	world.distance = 5.15
+	world.distance = 3.05 if inspection.visible else 5.15
 	world.height = 1.75
 	world.orbit = 0.41 + (PI if front else 0.0)
 	world.orbit_offset = Vector2.ZERO
@@ -501,7 +644,10 @@ func _focus_axle(front: bool) -> void:
 func _refit_model() -> void:
 	if not is_instance_valid(camera_menu) or not is_instance_valid(app.world.current_model):
 		return
-	if camera_menu.selected == camera_menu.item_count-1:
+	if camera_menu.selected == COCKPIT_VIEW:
+		return
+	if camera_menu.selected >= FIRST_DETAIL:
+		_focus_detail(camera_menu.selected)
 		return
 	if camera_menu.selected in [5,6]:
 		_focus_axle(camera_menu.selected == 5)
@@ -517,7 +663,7 @@ func _frame_model(model: Node3D) -> void:
 	var bounds := _projected_model_bounds(model,camera)
 	if not bounds.has_area():
 		return
-	var target: Vector2 = (Vector2(768,267) if tab=="bench" else MODEL_SIZE) * app.canvas.scale
+	var target: Vector2 = (Vector2(1690,760) if inspection.visible else Vector2(768,267) if tab=="bench" else MODEL_SIZE) * app.canvas.scale
 	for attempt in 3:
 		var ratio := maxf(bounds.size.x / target.x,bounds.size.y / target.y)
 		if absf(ratio-1.0)<.025: break
@@ -556,6 +702,7 @@ func _projected_model_bounds(model: Node3D, camera: Camera3D) -> Rect2:
 
 func _select_tab(id: String) -> void:
 	if tab==id: return
+	if inspection.visible: _toggle_inspection()
 	_flush_pending()
 	if running: _toggle_bench()
 	var preview := tab=="parts"
@@ -1069,9 +1216,9 @@ func _reset_bench() -> void:
 	var was_running := running
 	pose_dirty = true
 	running = false
-	working_view = false
+	working_view = motion.core_only
 	bench = Bench.new(spec,setup,{"mode":bench_mode,"ambient":ambient})
-	display_buttons[0].set_pressed_no_signal(false)
+	display_buttons[0].set_pressed_no_signal(working_view)
 	play_button.text = "Запустить тест"
 	_configure_charts()
 	_update_readings(bench.frame())
@@ -1082,6 +1229,10 @@ func _reset_bench() -> void:
 
 func _configure_charts() -> void:
 	bench_view = BENCH_VIEWS[bench_mode].duplicate(true)
+	if spec.id == "aurora" and bench_mode == "suspension":
+		bench_view.hint = "Ход каждого колеса в миллиметрах. Плюс означает сжатие, минус — отбой."
+		bench_view.readings = [["fl","Спереди слева","мм",1000.0],["fr","Спереди справа","мм",1000.0],
+			["rl","Сзади слева","мм",1000.0],["rr","Сзади справа","мм",1000.0]]
 	if spec.id == "volt":
 		if bench_mode == "endurance":
 			bench_view.plots[0] = ["Нагрев электропривода","°C",["motor","Мотор"],["inverter","Инвертор"]]
@@ -1153,6 +1304,7 @@ func _toggle_bench() -> void:
 	play_button.text = "Пауза" if running else "Продолжить"
 	if is_instance_valid(expanded_play):
 		expanded_play.text = play_button.text
+	if inspection.visible: _update_readings(bench.frame())
 	_render_panel()
 
 func _toggle_explosion() -> void:
@@ -1164,6 +1316,9 @@ func _toggle_explosion() -> void:
 func _toggle_working_view() -> void:
 	pose_dirty = true
 	working_view = not working_view
+	if motion.core_only and not working_view:
+		camera_menu.select(0)
+		_show_model()
 	display_buttons[0].set_pressed_no_signal(working_view)
 
 func _toggle_heat() -> void:
@@ -1189,7 +1344,7 @@ func _process(delta: float) -> void:
 		play_button.text = "Повторить"
 		_render_panel()
 	app.world.working = false
-	motion.apply(delta,frame,running,exploded,heat,bool(app.settings.get("reduced_motion",false)),working_view)
+	motion.apply(delta,frame,running,exploded,heat,bool(app.settings.get("reduced_motion",false)),working_view,false)
 	instrument_elapsed += delta
 	if running and not pose_dirty and instrument_elapsed < 0.10:
 		return
@@ -1218,12 +1373,15 @@ func _update_readings(frame: Dictionary) -> void:
 	for index in reading_values.size():
 		var entry: Array = bench_view.readings[index]
 		var key: String = entry[0]
-		var raw = frame.get(key,frame.thermal.get(key))
+		var raw = frame.get("wheel_travel",{}).get(key) if entry[2] == "мм" else frame.get(key,frame.thermal.get(key))
 		var reading := reading_values[index]
 		var valid := (raw is float or raw is int) and is_finite(raw)
 		if valid:
 			var value: float = raw * (entry[3] if entry.size() > 3 else 1.0)
 			var format := "%.1f" if entry[2] in ["°C","л.с.","%"] else "%.0f"
+			if entry[2] == "мм":
+				format = "+%.1f" if value >= .05 else "%.1f"
+				if absf(value) < .05: value = 0.0
 			reading.text = (format % value) + (" " + entry[2] if not entry[2].is_empty() else "")
 		else:
 			reading.text = "—"
@@ -1234,6 +1392,15 @@ func _update_readings(frame: Dictionary) -> void:
 			elif raw >= heating.get("warm",{}).get(key,INF):
 				temperature_color = ACCENT
 		reading.add_theme_color_override("font_color",temperature_color)
+	if inspection.visible:
+		inspection_status.text = status.text
+		inspection_play.text = play_button.text
+		if frame.has("wheel_travel"):
+			inspection_readings.text = "Перед   %s   /   %s\nЗад   %s   /   %s" % [reading_values[0].text,reading_values[1].text,reading_values[2].text,reading_values[3].text]
+		elif bench_mode == "pull":
+			inspection_readings.text = "%.0f об/мин     ·     %.1f л.с." % [frame.rpm,frame.powerHp]
+		else:
+			inspection_readings.text = "%s   %s\n%s   %s" % [reading_titles[0].text,reading_values[0].text,reading_titles[1].text,reading_values[1].text]
 
 func _exit_tree() -> void:
 	if app and is_instance_valid(app.world): app.world.working=false

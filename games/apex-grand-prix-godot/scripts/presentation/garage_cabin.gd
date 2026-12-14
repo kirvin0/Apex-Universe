@@ -88,8 +88,10 @@ func view(which: int) -> void:
 	for key in ["fan_dial","distribution_dial","temperature_dial","hazard_switch"]:
 		if rig.roles.has(key): center+=rig.roles[key].node.global_position
 	center*=.25
-	camera.cull_mask=(camera_mask if which==0 else 2)|Rig.MIRROR_LAYER
-	camera.environment=original_environment if which==0 else studio
+	# Keep the panorama through the S1 glazing on the dashboard and seat views.
+	var showroom: bool = which==0 or car.id=="aurora"
+	camera.cull_mask=(camera_mask if showroom else 2)|Rig.MIRROR_LAYER
+	camera.environment=original_environment if showroom else studio
 	camera.near=(.112 if car.id=="stratos" else .06) if which==0 else .024
 	match which:
 		0:

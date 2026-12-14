@@ -8,9 +8,22 @@ Each corner retains its original moving pivots. The pressed links, ball joint co
 
 | Export | Triangles |
 | --- | ---: |
-| Editable source after evaluation | 394,748 |
-| Player | 300,484 |
-| Opponent | 159,845 |
+| Editable source after evaluation | 393,896 |
+| Player | 293,178 |
+| Opponent | 165,089 |
+
+## Inspecting the S1
+
+Choose **Тюнинг → Стенд → Двигатель**. In the camera menu choose **Поршни и коленвал** or **Клапаны и распредвалы**, then **Запустить тест**. **На весь экран** expands the live assembly. Drag to orbit, scroll to zoom and use **Esc** to restore the instruments. The test clock continues across view changes. The other presets show the timing belt, compressor, front and rear suspension, driveshafts, differential, gear train, clutch and front brakes.
+
+The 84 mm stroke uses an offset crank and four fixed 164 mm rods. Two cams run at half crank speed with 16 sprung valves and a 1-3-4-2 firing order. The timing and accessory belt indices follow their pitch radii. The view slows rotation for inspection while the numerical test instruments retain the simulated speeds. The cooling fan follows temperature and fan duty.
+
+During **Подвеска → Проверка на неровностях**, the rig integrates sprung and unsprung mass at each corner at 240 Hz. The left and right rollers use separate profiles. The rear input follows the front one wheelbase later. Tyre pressure, spring rates, bump and rebound damping, anti-roll bars and travel limits affect the four millimetre readings. These rig loads apply to the stationary test only. The on-track car continues to use the driving model and the articulated chassis follows its road and body pose.
+
+![S1 crankshaft and valve train](previews/crank.png)
+![Test stand](previews/inspection.png)
+
+## Rebuilding the model
 
 For ordinary rebuilds, use the checked-in master and the build command below. The first authoring pass assumes the factory geometry and materials from commit `7510bc4`. To reconstruct this design from that earlier source, use a fresh path for each output.
 
@@ -18,7 +31,10 @@ For ordinary rebuilds, use the checked-in master and the build command below. Th
 git show 7510bc4:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-original.blend
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_touring.py -- --master /tmp/aurora-original.blend --output /tmp/aurora-touring.blend
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_reference.py -- --master /tmp/aurora-touring.blend --output /tmp/aurora-cabin.blend
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_studio.py -- --master /tmp/aurora-cabin.blend --output /tmp/aurora-studio.blend
 ```
+
+For the last step alone, obtain the input from `git show 09d1839:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-cabin.blend`. The studio pass expects this pre-machining source and refuses an already machined master. After importing game assets, run `godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_mechanism_test.gd`. This sweeps two crank revolutions on all three tiers, checks journal closure, valve lift, timing and driven components, and exercises the four-post rig. Run with the graphical renderer to verify the instanced belt marks as well.
 
 Run `node --test tools/godot-assets/test/aurora-touring.test.mjs` after rebuilding to verify attachment roles, rotor alignment, pad contact, subframes and the three component levels in the shipped GLBs.
 
@@ -38,13 +54,13 @@ Original blue/white three-door Aurora identity, rebuilt as a detailed native gam
 
 `Aurora-S1.blend` is the editable artist master: named parts, curves and modifier stacks remain intact. `parameters.json` and `tools/godot-assets/vehicle_geometry.py` define the shared body surfaces, apertures, axles and mounting points. `export/aurora.glb` retains the complete evaluated model. Player and opponent exports batch parts by material and retain their moving anchors. `export/assemblies/` contains six detached systems at factory/tier 1/tier 2 levels.
 
-The cabin takes its layout from the blue/white design sheet B. It includes a sculpted upholstered dashboard, four vents, three climate dials with separate spindles and stationary scales, four lever switches, a round hazard button, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These are visual game assemblies rather than manufacturing drawings. Existing driving/economy formulas are unchanged.
+The cabin takes its layout from the blue/white design sheet B. It includes a sculpted upholstered dashboard, four vents, three climate dials with separate spindles and stationary scales, four lever switches, a round hazard button, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These assemblies target interactive inspection in the game. Existing driving/economy formulas are unchanged.
 
 Hold right mouse to look around in the race. Release to return to the road. Left-click a switch or turn the mouse wheel over a dial. The shared bindings are documented in the native game README. The cabin temperature model responds to the fan speed, the selected temperature and open windows. Engine cooling is independent. Mirrors use small staggered world viewports only in the active player cockpit. They stop on pause, results and other camera views.
 
 `vehicle_cabin.py` supplies shared cabin/tunnel hardpoints. `aurora_cabin.py` authors editable trim and controls; `aurora_cabin_exterior.py` binds fitted windows, mirrors and wipers. The full generator uses these same modules. A cabin-only change can first be generated into a fresh candidate directory with `aurora_cabin.py --master <source.blend> --output <candidate-directory>` through Blender's background Python runner. Review that candidate before explicit SHA-guarded promotion. The stock transmission case and bellhousing fit inside the shared tapered structural/trim tunnel.
 
-Moving anchors include `wheel_fl/fr/rl/rr`, `wheel_spin_fl/fr/rl/rr`, `cockpit_steering` and the shared suspension/driveline joints. Godot solves rack, rigid links, telescoping dampers and shafts against the exported construction contract. It uses the existing driving simulation's body pose and road heights; the visual pose respects the authored travel limits. This is a constrained presentation rig, not an independent four-corner force solver. Workshop exports additionally retain motion/heat/cutaway metadata.
+Moving anchors include `wheel_fl/fr/rl/rr`, `wheel_spin_fl/fr/rl/rr`, `cockpit_steering` and the shared suspension/driveline joints. Godot solves rack, rigid links, telescoping dampers and shafts against the exported construction contract. It uses the existing driving simulation's body pose and road heights; the visual pose respects the authored travel limits. The on-track suspension is a constrained presentation rig. Workshop exports additionally retain motion/heat/cutaway metadata.
 
 Rebuild with the tested Blender 5.3.0 and Godot 4.7.2:
 

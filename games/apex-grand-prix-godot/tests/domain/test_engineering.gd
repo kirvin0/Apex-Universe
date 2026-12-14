@@ -143,6 +143,17 @@ func _initialize() -> void:
 			for point in sampled + [frame]:
 				point.erase("contactF")
 				point.erase("contactR")
+		# Compare the added live instrument channels separately from the
+		# archived drivetrain and thermal snapshots.
+		same(frame.get("fanDuty"), fixture.setup.values.get("fanDuty",70.0),"Fan follows the active setup")
+		frame.erase("fanDuty")
+		if fixture.mode == "suspension" and fixture.id == "aurora":
+			var posts: Dictionary = frame.get("wheel_travel",{})
+			check(posts.size()==4,"Four suspension channels in the S1 fixture")
+			for corner in ["fl","fr","rl","rr"]:
+				var travel := float(posts.get(corner,INF))
+				check(is_finite(travel) and travel>=-.055001 and travel<=.065001,"Bounded S1 post travel "+corner)
+			frame.erase("wheel_travel")
 		same(frame,fixture.frame,"rig "+fixture.id+"/"+fixture.mode)
 		same(rig.power_peaks(),fixture.peaks,"rig peaks")
 		same(sampled,fixture.samples,"rig sampled history")

@@ -15,6 +15,7 @@ var distance := 7.0
 var height := 1.7
 var camera_target := CAR_FOCUS
 var orbit_offset := Vector2.ZERO
+var detail_orbit := false
 var showroom := true
 var car_manifest: Dictionary = {}
 var assembly_section := ""
@@ -318,6 +319,7 @@ func _build_contact_shadow() -> void:
 	garage_root.add_child(shadow)
 
 func show_car(id: String) -> void:
+	detail_orbit = false
 	camera_target = CAR_FOCUS
 	workshop_light.visible = false
 	if current_id == id and assembly_section.is_empty():
@@ -335,6 +337,7 @@ func show_car(id: String) -> void:
 	_camera_pose()
 
 func show_assembly(id: String, section: String) -> void:
+	detail_orbit = false
 	camera_target = Vector3(0,0.5,0)
 	workshop_light.visible = true
 	current_id = id
@@ -474,7 +477,12 @@ func _camera_pose() -> void:
 		Glazing.set_cabin(car_glass,false)
 	var direction := Vector3(0.86,height / distance,-0.51) if assembly_section.is_empty() else Vector3(0.69,height / distance,-0.73)
 	var requested_position := direction.normalized().rotated(Vector3.UP,orbit) * distance
-	var arm := requested_position - camera_target
+	# The brake hub sits below the minimum camera height. Keep the arm
+	# above that plane even at maximum close-up and downward drag.
+	if detail_orbit:
+		requested_position.y = maxf(requested_position.y, ORBIT_MIN.y - camera_target.y + 0.02)
+	# Assembly macros rotate around a service point instead of the floor.
+	var arm := requested_position if detail_orbit else requested_position - camera_target
 	var camera_basis := Basis.looking_at(-arm)
 	var offset := camera_basis * Vector3(orbit_offset.x,orbit_offset.y,0)
 	var eye_start := camera_target + offset
@@ -515,11 +523,20 @@ func view(mode: String) -> void:
 
 func orbit_camera(amount: Vector2) -> void:
 	orbit -= amount.x * 0.006
-	height = clampf(height+amount.y*0.012,0.5,6.5)
+	if detail_orbit:
+		height = clampf(height + amount.y * distance * 0.006, -distance, distance * 3.0)
+	else:
+		height = clampf(height+amount.y*0.012,0.5,6.5)
 	_camera_pose()
 
 func zoom(amount: float) -> void:
-	distance = clampf(distance+amount,2.4 if assembly_section.is_empty() else 1.15,13)
+	if detail_orbit:
+		var previous := distance
+		distance = clampf(distance * exp(amount * 0.48), 0.29, 13)
+		height *= distance / previous
+		orbit_offset *= distance / previous
+	else:
+		distance = clampf(distance+amount,2.4 if assembly_section.is_empty() else 1.15,13)
 	_camera_pose()
 
 func _process(delta: float) -> void:

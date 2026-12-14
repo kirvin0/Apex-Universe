@@ -288,7 +288,18 @@ def wheel_parts(geometry, metal, car, tier):
                 pad = housing(f"S1-{tag}-pad-{index}", steer, metal["black"],
                               pad_at, (.008,.045,.112), .002, native_motion="brake_pad",
                               side=side*(1 if index == 0 else -1), stroke=.002)
-                selected.add(pad)
+                # Pad, shim and both pistons form one sliding assembly on
+                # each cheek. The red pressure body stays on the upright.
+                outward = lateral * (-1 if index == 0 else 1)
+                housing(f"S1-{tag}-pad-shim-{index}", pad, metal["steel"],
+                        pad_at + outward * .005, (.002, .047, .116), .0006)
+                for end in (-1, 1):
+                    seat = pad_at + Vector((0, 0, end * .041))
+                    shaft(f"S1-{tag}-hydraulic-piston-{index}", pad, metal["steel"],
+                          seat + outward * .006, seat + outward * .025, .017, sides=16)
+                    shaft(f"S1-{tag}-piston-seal-{index}", pad, metal["rubber"],
+                          seat + outward * .008, seat + outward * .011, .018, sides=16)
+                selected.update(branch(pad))
         else:
             # The master contains the casting and rotor as separate wheel meshes.
             for obj in steer.children_recursive:

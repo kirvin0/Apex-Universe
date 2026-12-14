@@ -104,6 +104,11 @@ func test_car(spec: Dictionary) -> void:
 	var model: Node3D=app.world.current_model
 	var id: String=spec.id
 	var open: bool=id=="stratos"
+	if id=="aurora":
+		for interior in [1,2,3]:
+			panel.view(interior)
+			check(camera.cull_mask & 1 and camera.environment == panel.original_environment,"S1 inspection windows retain showroom")
+		panel.view(0)
 	check(not rig.headlight_materials.is_empty() and not rig.hazard_materials.is_empty(),id+" exterior light meshes")
 	check(rig.window_surfaces.size()==(0 if open else 2),id+" actual door glass")
 	for role in Keys.CONTROLS:

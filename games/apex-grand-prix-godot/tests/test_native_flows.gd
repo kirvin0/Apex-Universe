@@ -68,6 +68,43 @@ func check_workshop(app: Node) -> void:
 		workshop.section_buttons[section].pressed.emit()
 		var definition: Array = expected[section]
 		check(workshop.bench.mode == definition[0] and app.world.assembly_section == section,"Workshop opens the matching assembly and mode: " + section)
+		var detail_count := 4 if section == "engine" else 0 if section == "vehicle" else 2
+		check(workshop.camera_menu.item_count == 8 + detail_count,"S1 camera presets match the selected assembly")
+		if section == "engine":
+			workshop.tab_buttons.bench.pressed.emit()
+			workshop.camera_menu.select(8)
+			workshop.camera_menu.item_selected.emit(8)
+			var motor = app.world.current_model
+			var old_distance: float = app.world.distance
+			workshop.expand_model.pressed.emit()
+			check(workshop.inspection.visible and not app.top.visible and app.world.distance < old_distance,"Enlarged bench with active internal view")
+			workshop.inspection_play.pressed.emit()
+			workshop._process(.25)
+			check(workshop.running and workshop.inspection_play.text == "Пауза" and workshop.motion.phase > 0,"Controls and motor remain live in inspection")
+			var escape := InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			escape.pressed = true
+			app._input(escape)
+			check(not workshop.inspection.visible and app.top.visible and workshop.running and motor == app.world.current_model and is_equal_approx(app.world.distance,old_distance),"Esc restores bench layout without reloading the motor or resetting the test")
+			workshop.play_button.pressed.emit()
+			workshop._reset_bench()
+		for index in range(8,8+detail_count):
+			workshop.camera_menu.select(index)
+			workshop.camera_menu.item_selected.emit(index)
+			workshop._process(0.0)
+			check(app.world.detail_orbit and app.world.camera_target.is_finite(),"Service point resolves in the imported assembly")
+			if section == "engine":
+				var core := index < 11
+				var radiator = app.world.current_model.find_child("Water radiator core",true,false)
+				check(workshop.motion.core_only == core and radiator.is_visible_in_tree() != core,"Engine cut clears accessories and restores them on turbo view")
+			app.world.zoom(-8.0)
+			app.world.orbit_camera(Vector2(75,-420))
+			check(app.world.camera.fov > 0.0 and app.world.camera.transform.is_finite(),"Service orbit is valid at minimum zoom")
+		if detail_count > 0:
+			workshop.camera_menu.select(1)
+			workshop.camera_menu.item_selected.emit(1)
+			workshop._process(0.0)
+			check(not app.world.detail_orbit and not workshop.motion.core_only,"Return from inspection to general camera")
 		workshop.play_button.pressed.emit()
 		workshop._process(6.0)
 		workshop.play_button.pressed.emit()

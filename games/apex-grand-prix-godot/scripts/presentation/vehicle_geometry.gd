@@ -485,7 +485,9 @@ static func fixture_pose(state: Dictionary, telemetry: Dictionary, delta: float,
 		var offset := PI if tag in ["fr","rl"] else 0.0
 		var travel := sin(road_phase+offset)*0.0325*load_value
 		var measured=telemetry.get("wheel_travel",{})
-		if measured is Dictionary and measured.has(tag): travel=float(measured[tag])
+		if measured is Dictionary and measured.has(tag):
+			# Keep the live readings available even when bench animation is disabled.
+			travel = 0.0 if reduced_motion else float(measured[tag])
 		corner.travel=clampf(travel,-float(geometry.suspension_rebound),float(geometry.suspension_jounce))
 		if is_instance_valid(corner.pivot):
 			corner.pivot.transform=corner.base
@@ -682,7 +684,7 @@ static func _apply_links(state: Dictionary) -> void:
 				var rest_wheel: Vector3=data.wheel_mount
 				var motion_ratio: float=float(data.get("wheel_motion_ratio",1.0))
 				var wheel: Vector3=wheel_frame*rest_wheel if bool(data.get("steer_follows",false)) else rest_wheel+(current.origin-corner.model_base.origin)*motion_ratio
-				if not data.has("wheel_motion_ratio") and tag.begins_with("f") and role in ["spring","spring_seat_lower","spring_seat_upper"]:
+				if not data.has("wheel_motion_ratio") and (tag.begins_with("f") or data.get("strut_gaiter",false)) and role in ["spring","spring_seat_lower","spring_seat_upper"]:
 					var hardpoints: Dictionary=state.geometry.get("corners",{}).get(tag,{})
 					if hardpoints.has("strut_top") and hardpoints.has("strut_bottom"):
 						var strut_top := _vector(hardpoints.strut_top)
@@ -699,6 +701,10 @@ static func _apply_links(state: Dictionary) -> void:
 				var direction := axis/length_value
 				var rest_direction: Vector3=entry.rest_direction
 				var rotation := Basis(Quaternion(rest_direction,direction))
+				# Both telescoping sections share the driven wheel angle around
+				# the current CV axis. Mirror the axis on the opposite side.
+				if role in ["plunge_shaft_inner","plunge_shaft_outer"]:
+					rotation = Basis(direction, signf(rest_direction.x) * float(corner.phase)) * rotation
 				desired.basis=rotation*base.basis
 				match role:
 					"damper_body", "spring_seat_lower", "plunge_shaft_outer":

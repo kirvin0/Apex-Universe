@@ -1,21 +1,21 @@
 {
-  "candidate_sha256": "568f4e00d3ef2e445361f271be7c3aabbb5e6baead878dbee7f796de5cfe60c1",
+  "candidate_sha256": "0ea0c0ac2479a8534386b589cac1b962755284b0abb67db523fad8dce6b963b9",
   "generator_params_sha256": null,
   "history_path": null,
   "master": "art/vehicles/aurora/Aurora-S1.blend",
-  "master_sha256": "568f4e00d3ef2e445361f271be7c3aabbb5e6baead878dbee7f796de5cfe60c1",
+  "master_sha256": "0ea0c0ac2479a8534386b589cac1b962755284b0abb67db523fad8dce6b963b9",
   "metadata": {
-    "authoring_script": "tools/godot-assets/aurora_reference.py",
+    "authoring_script": "tools/godot-assets/aurora_studio.py",
     "blender": "5.3.0",
     "candidate_input": "Aurora-S1.blend",
-    "candidate_input_sha256": "568f4e00d3ef2e445361f271be7c3aabbb5e6baead878dbee7f796de5cfe60c1",
+    "candidate_input_sha256": "0ea0c0ac2479a8534386b589cac1b962755284b0abb67db523fad8dce6b963b9",
     "design_version": "S1 Touring 01",
-    "source_before_sha256": "ffce995e372e99722e8943b707d9545e5d0f6c3eaace251e78c189cbbf2e3d30",
+    "source_before_sha256": "568f4e00d3ef2e445361f271be7c3aabbb5e6baead878dbee7f796de5cfe60c1",
     "source_kind": "reviewed_candidate",
-    "source_revision": "6205a0926ed97a6a7f20386e6a2d8cf686e67ec4"
+    "source_revision": "09d183910fb99b5f0a52b7415d061670951041ad"
   },
   "ok": true,
-  "previous_master_sha256": "ffce995e372e99722e8943b707d9545e5d0f6c3eaace251e78c189cbbf2e3d30",
-  "promoted_utc": "2026-12-14T20:04:44.514418+00:00",
+  "previous_master_sha256": "568f4e00d3ef2e445361f271be7c3aabbb5e6baead878dbee7f796de5cfe60c1",
+  "promoted_utc": "2026-12-14T22:15:35.979731+00:00",
   "schema_version": 1
 }

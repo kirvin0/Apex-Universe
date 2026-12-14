@@ -109,12 +109,19 @@ def batch(root,ai=False):
  buckets={};part_id=0;policies={}
  omitted=[o for o in root.children_recursive if o.type=='MESH' and hidden(o)]
  for o in reversed(omitted):bpy.data.objects.remove(o,do_unlink=True)
+ # A removable cover or shaft may itself be a mesh with hardware attached.
+ # Resolve the original hierarchy before pruning the parent or joining its
+ # material bucket. Otherwise the hardware loses both its anchor and its pose.
+ discard=[]
  for o in sorted(list(root.children_recursive),key=lambda o:o.name):
   if o.type!='MESH':continue
   anchor=o.parent
   while anchor and anchor.name not in protected:anchor=anchor.parent
   if ai and anchor and anchor.name in ['Cockpit','Engine','Gearbox','Driveline','Chassis','Suspension'] and not dynamic(o):
-   bpy.data.objects.remove(o,do_unlink=True);continue
+   discard.append(o);continue
+  if anchor is None:raise ValueError('Missing batch anchor for '+o.name)
+  if o.parent!=anchor and o.parent.type=='MESH':
+   world=o.matrix_world.copy();o.parent=anchor;o.matrix_world=world
   body=o.get('qa_role') in ['body_panel','structural_sheet','recessed_jamb']
   ratio=1 if body or dynamic(o) else .65 if ai else .65 if anchor and anchor.name in ['Engine','Gearbox','Driveline'] else 1
   reduce_part(o,ratio)
@@ -125,6 +132,7 @@ def batch(root,ai=False):
   policies[str(part_id)]={'name':o.name,**{key:snapshot_properties(o[key]) for key in o.keys() if key.startswith('qa_')}}
   o['qa_part_id']=part_id;part_id+=1
   buckets.setdefault((anchor,tuple(m.name if m else '' for m in o.data.materials)),[]).append(o)
+ if discard:bpy.data.batch_remove(ids=discard)
  for (anchor,mats),objects in buckets.items():
   bpy.ops.object.select_all(action='DESELECT')
   for o in objects:o.select_set(True)
