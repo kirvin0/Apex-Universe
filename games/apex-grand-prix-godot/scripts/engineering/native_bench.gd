@@ -3,6 +3,11 @@ extends RefCounted
 
 const Tuning = preload("res://scripts/domain/native_tuning.gd")
 const Thermal = preload("res://scripts/driving/native_thermal.gd")
+const Roller = preload("res://scripts/engineering/manual_roller.gd")
+const MANUAL_PROGRAMS := ["pull","gearing","brakes","vehicle"]
+var manual := false
+var rig: Roller
+var sample_number := 0
 const MODES = [
 	{"id":"pull","name":"Проверка мощности","duration":18,"section":"engine"},
 	{"id":"endurance","name":"Проверка охлаждения","duration":180,"section":"engine"},
@@ -42,6 +47,7 @@ func _init(car: Dictionary, configuration: Dictionary = {}, options: Dictionary 
 	mode = str(options.get("mode","pull"))
 	var definition = mode_definition(mode)
 	mode = definition.id
+	manual = options.get("manual",false) and mode in MANUAL_PROGRAMS
 	duration = definition.duration
 	ambient = clampf(Tuning.number(options.get("ambient"),25),15,40)
 	reset()
@@ -52,6 +58,8 @@ static func mode_definition(id: String) -> Dictionary:
 	return MODES[0]
 
 func reset() -> Dictionary:
+	if manual: rig = Roller.new(mode,model,spec)
+	sample_number = 0
 	elapsed = 0
 	ticks = 0
 	control_changes.clear()
@@ -66,9 +74,19 @@ func reset() -> Dictionary:
 	record_sample(0)
 	return frame()
 
+func set_pedals(gas: float, brake: float) -> void:
+	if manual:
+		rig.pedals = Vector2(clampf(Tuning.number(gas),0,1),clampf(Tuning.number(brake),0,1))
+
+func shift(direction: int) -> bool:
+	return manual and rig.shift(direction,model)
+
+func _point(time: float) -> Dictionary:
+	return rig.point(model,thermal,ambient) if manual else sample_model(model,mode,time,ambient,thermal.powerFactor)
+
 func frame() -> Dictionary:
-	var output = {"elapsed":elapsed,"duration":duration,"finished":elapsed >= duration,"liveAdjusted":not control_changes.is_empty(),"thermal":thermal.duplicate(true)}
-	var point := sample_model(model,mode,elapsed,ambient,thermal.powerFactor)
+	var output = {"elapsed":elapsed,"duration":duration,"finished":not manual and elapsed >= duration,"liveAdjusted":not control_changes.is_empty(),"thermal":thermal.duplicate(true)}
+	var point := _point(elapsed)
 	output.merge(point,true)
 	output.merge(program_metrics(point),true)
 	output.fanDuty = float(setup.values.get("fanDuty",70.0))
@@ -84,12 +102,19 @@ func power_peaks() -> Dictionary:
 	peaks.wheelPowerHp = peaks.wheelPowerKw / Tuning.KW_PER_METRIC_HP
 	return peaks
 
+func live_limits(key: String) -> Dictionary:
+	if manual and mode in ["brakes","vehicle","gearing"] and key in ["brakeBias","brakeForce"]:
+		for parameter in spec.schema:
+			if parameter.key==key: return parameter
+	return LIVE_VALUES.get(key,{})
+
 func set_live_values(values: Dictionary, options: Dictionary = {}) -> bool:
 	var changes = {}
 	for key in values:
-		if not LIVE_VALUES.has(key): return false
+		var limits := live_limits(key)
+		if limits.is_empty(): return false
 		var value = values[key]
-		if not (value is int or value is float) or not is_finite(value) or value < LIVE_VALUES[key].min or value > LIVE_VALUES[key].max: return false
+		if not (value is int or value is float) or not is_finite(value) or value < limits.min or value > limits.max: return false
 		if setup.values[key] != value: changes[key] = value
 	if changes.is_empty(): return true
 	var next = setup.duplicate(true)
@@ -105,29 +130,40 @@ func set_live_values(values: Dictionary, options: Dictionary = {}) -> bool:
 	return true
 
 func record_sample(time: float) -> void:
-	var point = sample_model(model,mode,time,ambient,thermal.powerFactor)
+	var point = _point(time)
 	var sample = {"t":time}
 	sample.merge(thermal,true)
 	for key in ["rpm","gear","powerKw","powerHp","wheelPowerKw","wheelPowerHp","torqueNm","suspensionPhase","shifting"]: sample[key] = point[key]
+	if manual: sample.regenKw = point.regenKw
 	sample.merge(point.input,true)
 	if point.has("stage"): sample.stage = point.stage
 	sample.merge(program_metrics(point),true)
 	samples.append(sample)
-	if samples.size() > 360: samples.pop_front()
+	sample_number += 1
+	if samples.size() > (201 if manual else 360): samples.pop_front()
 
 func step(dt: float) -> Dictionary:
-	if not is_finite(dt) or dt <= 0 or elapsed >= duration: return frame()
-	elapsed = minf(duration,elapsed + dt)
-	if duration - elapsed < 0.00000001: elapsed = duration
+	if not is_finite(dt) or dt <= 0 or (not manual and elapsed >= duration): return frame()
+	elapsed = elapsed+dt if manual else minf(duration,elapsed + dt)
+	if not manual and duration - elapsed < 0.00000001: elapsed = duration
 	var target = floori((elapsed + 0.00000001) / TICK)
 	while ticks < target:
-		var point = sample_model(model,mode,(ticks + 0.5)*TICK,ambient)
+		if manual: rig.advance(TICK,model,spec,setup.values,thermal)
+		var point = rig.point(model,thermal,ambient) if manual else sample_model(model,mode,(ticks + 0.5)*TICK,ambient)
+		if manual and point.brake>0.0:
+			# Effective pressure determines heat. Pedal travel remains independent
+			# for the calipers, on-screen pedals and sound.
+			point.input.brake *= setup.values.brakeForce*.01*thermal.brakeFactor
 		Thermal.step(thermal,spec,model.effects,point.input,TICK)
+		if manual and mode=="pull":
+			# Stand-alone motor has no clutch or gearbox attached.
+			thermal.gearbox=ambient
+			thermal.clutch=ambient
 		if mode == "suspension":
 			step_suspension_contact(point.roadLoad)
 			if spec.id == "aurora": _step_posts(point.speedKmh / 3.6)
 		ticks += 1
-		if ticks % 60 == 0: record_sample(ticks*TICK)
+		if ticks % (6 if manual else 60) == 0: record_sample(ticks*TICK)
 	return frame()
 
 # A pair of different roller profiles. The rear tyres meet the same feature
@@ -194,9 +230,10 @@ func program_metrics(point: Dictionary) -> Dictionary:
 			# Axle demand from the driving model on clean pavement before tyre limits.
 			# Roller speed follows its own programmed profile.
 			var demand: float = point.brake * spec.phys.brake * values.get("brakeForce",100.0) / 100.0 * thermal.brakeFactor
+			if manual and point.speedKmh<=0.0: demand=0.0
 			var force: float = model.mass * demand
 			var front: float = force * values.get("brakeBias",60.0) / 100.0
-			return {"brakeDemandMS2":demand,"brakeForceN":force,"brakeForceFrontN":front,"brakeForceRearN":force-front}
+			return {"brakeDemandMS2":demand,"brakeForceN":force,"brakeForceFrontN":front,"brakeForceRearN":force-front,"brakeBias":values.get("brakeBias",60.0)}
 		"chassis":
 			# Driving-model aero load at a fixed setup wing angle and the prescribed air speed.
 			var air_speed: float = point.speedKmh / 3.6

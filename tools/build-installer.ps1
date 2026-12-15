@@ -2,7 +2,7 @@
 param(
     [string]$GameDirectory,
     [string]$OutputDirectory,
-    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version = '1.5.1',
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version = '1.5.2',
     [string]$Compiler
 )
 

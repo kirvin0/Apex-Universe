@@ -12,6 +12,7 @@ var core_only := false
 var _last_core_only := false
 var turbo_phase := 0.0
 var phase := 0.0
+var output_phase := 0.0
 var wheel_phase := 0.0
 var road_phase := 0.0
 var fan_phase := 0.0
@@ -81,6 +82,7 @@ func configure(model: Node3D, car: Dictionary = {}) -> void:
 	fan_phase = 0.0
 	turbo_phase = 0.0
 	phase = 0.0
+	output_phase = 0.0
 	wheel_phase = 0.0
 	road_phase = 0.0
 	native_binding.clear()
@@ -95,6 +97,11 @@ func configure(model: Node3D, car: Dictionary = {}) -> void:
 		if car.get("id") == "aurora" and node is MeshInstance3D and node.get_parent() == engine:
 			if node.name in ["Timing serpentine belt","Accessory serpentine belt"]:
 				_bind_belt(node, .011 if node.name.begins_with("Timing") else .065)
+		# The three transmission exports identify gear pairs in different ways.
+		# Keep this mapping local to the preview, never edit shared mesh materials.
+		if node.name.begins_with("DCT-ratio-"):
+			data.gear = int(String(node.name).get_slice("-",2))
+		if data.has("tooth_count") or data.has("gear"): data.sensor = "gearbox"
 		var materials: Array = []
 		if node is MeshInstance3D and data.has("sensor"):
 			for surface in node.mesh.get_surface_count():
@@ -112,9 +119,12 @@ func configure(model: Node3D, car: Dictionary = {}) -> void:
 			node.visible = bool(data.source_visible)
 	var binding := VehicleGeometry.bind(model,car)
 	if binding.geometry.authored: native_binding=binding
-	var gears: Array=entries.filter(func(entry):return entry.data.has("tooth_count") and int(entry.data.get("gear_shaft_index",0))==1)
-	gears.sort_custom(func(a,b):return VehicleGeometry._relative(a.node,model).origin.z<VehicleGeometry._relative(b.node,model).origin.z)
-	for gear in gears: source_gear_ratios.append(float(gear.data.get("ratio",1.0)))
+	for shaft in 2:
+		var gears: Array=entries.filter(func(entry):return entry.data.has("tooth_count") and int(entry.data.get("gear_shaft_index",-1))==shaft)
+		gears.sort_custom(func(a,b):return VehicleGeometry._relative(a.node,model).origin.z<VehicleGeometry._relative(b.node,model).origin.z)
+		for i in gears.size():
+			gears[i].data.gear = i+1
+			if shaft==1: source_gear_ratios.append(float(gears[i].data.get("ratio",1.0)))
 
 func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, exploded: bool = false, heat: bool = false, reduced_motion: bool = false, working_view: bool = false, auto_cutaway: bool = true) -> void:
 	if not is_instance_valid(root):
@@ -124,6 +134,9 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 	var brake := clampf(float(telemetry.get("brake", 0)), 0, 1)
 	var speed := absf(float(telemetry.get("speedKmh", 0)))
 	var gear := int(telemetry.get("gear", 1))
+	var manual := bool(telemetry.get("manual",false))
+	var engaged := gear if manual and not telemetry.get("shifting",false) else 0
+	var selector := float(telemetry.get("selectorGear",gear))
 	var load_value := clampf(float(telemetry.get("roadLoad", 0)), 0, 2)
 	if running and not reduced_motion:
 		var step := clampf(delta, 0, 0.05)
@@ -131,6 +144,7 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 		# non-integer gear and accessory ratio jump on the same frame.
 		var crank_step := step * clampf(rpm / 950, 0, 9)
 		phase += crank_step
+		output_phase += step * float(telemetry.get("outputRpm",0.0)) / 950.0
 		turbo_phase = fmod(turbo_phase + crank_step * (1.4 + throttle), TAU)
 		wheel_phase = fmod(wheel_phase + step * clampf(speed / 18, 0, 9), TAU)
 		road_phase = float(telemetry.get("suspensionPhase", road_phase + step * (2 + speed / 40)))
@@ -194,13 +208,14 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 				elif data.has("gear_shaft_index"):
 					var ratios: Array=data.get("stock_gear_ratios",source_gear_ratios)
 					var ratio := -float(ratios[clampi(gear-1,0,ratios.size()-1)]) if int(data.gear_shaft_index)==1 and not ratios.is_empty() else 1.0
-					_spin(node,entry.base,axis,phase*ratio)
+					_spin(node,entry.base,axis,-output_phase if manual and int(data.gear_shaft_index)==1 else phase*ratio)
 				else:
-					_spin(node, entry.base, Vector3.BACK, -phase if float(data.get("direction", 1)) < 0 else phase * (0.38 + gear * 0.085))
+					var output := output_phase if manual else phase * (0.38 + gear * 0.085)
+					_spin(node, entry.base, Vector3.BACK, -phase if float(data.get("direction", 1)) < 0 else output)
 			"clutch": _spin(node, entry.base, axis, phase if bool(data.get("coupled_to_input",false)) else -phase)
-			"differential": _spin(node, entry.base, Vector3.RIGHT, phase * 0.35)
-			"engagement": node.position.z += (gear - 3.5) * 0.17
-			"selector": _spin(node, entry.base, Vector3.BACK, (gear - 1) * 0.45)
+			"differential": _spin(node, entry.base, Vector3.RIGHT, wheel_phase if manual else phase * 0.35)
+			"engagement": node.position.z += (selector - (float(telemetry.get("gearCount",6))+1)*.5) * 0.17
+			"selector": _spin(node, entry.base, Vector3.BACK, (selector - 1) * 0.45)
 			"suspension":
 				var travel := sin(road_phase + float(data.get("phase", 0))) * 0.065 * load_value
 				node.position.y += travel
@@ -239,8 +254,16 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			var warm := float(thresholds.get("warm", {}).get(sensor, 10000))
 			var hot := float(thresholds.get("hot", {}).get(sensor, 10001))
 			var amount := clampf((float(temperatures.get(sensor, 25)) - warm) / maxf(1, hot - warm), 0, 1) if heat else 0.0
+			var selected := engaged>0 and int(data.get("gear",0))==engaged
+			var warming := 0.0
+			if manual and heat and warm<10000:
+				var air := float(telemetry.get("ambient",25))
+				warming = .48*smoothstep(air,warm,float(temperatures.get(sensor,air)))
 			for pair in entry.materials:
-				pair[0].albedo_color = pair[1].lerp(Color(1, 0.12, 0.025), amount * 0.87)
+				var color: Color = pair[1]
+				if warming>0: color=color.lerp(Color("ff9030"),warming)
+				if selected: color=color.lerp(Color("beff44"),.88)
+				pair[0].albedo_color = color.lerp(Color(1, 0.12, 0.025), amount * 0.87)
 	for belt in belt_drives:
 		if belt.node.is_visible_in_tree() and belt.phase != phase:
 			_drive_belt(belt,phase)

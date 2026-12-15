@@ -12,6 +12,8 @@ const AXIS_FONT_SIZE = 12
 const LEGEND_FONT_SIZE = 13
 
 var follow_samples := false
+var rolling := false
+var _time_start := 0.0
 
 var _title := ""
 var _unit := ""
@@ -88,7 +90,11 @@ func set_samples(samples: Array) -> void:
 	if needs_sort:
 		_readings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.t < b.t)
 	_time_end = maxf(_duration,latest)
-	if follow_samples:
+	_time_start = 0.0
+	if rolling:
+		_time_start = maxf(0.0,latest-_duration)
+		_time_end = maxf(latest,minf(5.0,_duration))
+	elif follow_samples:
 		var window := maxf(15.0,ceilf(latest / 15.0) * 15.0)
 		_time_end = clampf(window,latest,_time_end)
 
@@ -100,6 +106,8 @@ func set_samples(samples: Array) -> void:
 		_value_axis.x = maxf(0.0,_value_axis.x)
 	if _unit == "%" and maximum <= 100.0:
 		_value_axis.y = minf(100.0,_value_axis.y)
+	if minimum!=INF and _series.size()==1 and _series[0].step:
+		_value_axis = Vector3(1,maxf(2,ceilf(maximum)),1)
 	queue_redraw()
 
 
@@ -188,11 +196,11 @@ func _draw_grid(font: Font, area: Rect2) -> void:
 			draw_string(font, Vector2(4, y + 4), text, HORIZONTAL_ALIGNMENT_RIGHT, area.position.x - 12.0, AXIS_FONT_SIZE, MUTED)
 
 	var columns := clampi(roundi(area.size.x / 90.0), 2, 8)
-	var seconds := _time_end / columns
+	var seconds := (_time_end-_time_start) / columns
 	for index in (columns + 1):
 		var x := area.position.x + area.size.x * index / columns
 		draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), HAIRLINE if index == 0 else GRID)
-		var text := "%s с" % _axis_number(seconds * index, seconds)
+		var text := "%s с" % _axis_number(_time_start+seconds*index, .1 if rolling else seconds)
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, AXIS_FONT_SIZE).x
 		var left := clampf(x - width * 0.5, 8.0, size.x - width - 8.0)
 		draw_string(font, Vector2(left, area.end.y + 18), text, HORIZONTAL_ALIGNMENT_LEFT, -1, AXIS_FONT_SIZE, MUTED)
@@ -209,10 +217,13 @@ func _draw_segment(area: Rect2, segment: PackedVector2Array, color: Color, step:
 			points.append(Vector2(position.x, points[-1].y))
 		points.append(position)
 	draw_polyline(points, color, 1.9, true)
+	if rolling:
+		draw_circle(points[-1],5.5,Color(color,.20),true,-1,true)
+		draw_circle(points[-1],2.7,color,true,-1,true)
 
 
 func _screen_point(area: Rect2, reading: Vector2) -> Vector2:
-	var x := area.position.x + area.size.x * reading.x / _time_end
+	var x := area.position.x + area.size.x * inverse_lerp(_time_start,_time_end,reading.x)
 	var y := area.end.y - area.size.y * inverse_lerp(_value_axis.x, _value_axis.y, reading.y)
 	return Vector2(x, y)
 
@@ -243,9 +254,9 @@ func _nearest_reading(time: float) -> Dictionary:
 
 
 func _draw_hover(font: Font, area: Rect2) -> void:
-	var time := (_pointer.x - area.position.x) / area.size.x * _time_end
+	var time := lerpf(_time_start,_time_end,(_pointer.x-area.position.x)/area.size.x)
 	var reading := _nearest_reading(time)
-	var x := area.position.x + area.size.x * float(reading.t) / _time_end
+	var x := area.position.x + area.size.x * inverse_lerp(_time_start,_time_end,float(reading.t))
 	draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), MUTED)
 	var rows := ["%s с" % _number(reading.t, 2)]
 	var colors := [MUTED]
