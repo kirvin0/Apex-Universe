@@ -27,6 +27,7 @@ var environment_node: WorldEnvironment
 var garage_environment: Environment
 var animated_nodes: Array = []
 var key_light: SpotLight3D
+var rim_light: SpotLight3D
 var workshop_light: OmniLight3D
 var contact_shadow: MeshInstance3D
 var stage_floor: ShaderMaterial
@@ -147,6 +148,7 @@ func _build_garage() -> void:
 	garage_root.add_child(key)
 	key.look_at(Vector3(0,0.6,0))
 	var rim := SpotLight3D.new()
+	rim_light = rim
 	rim.position = Vector3(-3.7,3.5,-3.1)
 	rim.light_color = Color("b8dbf7")
 	rim.light_energy = 2.65
@@ -371,6 +373,11 @@ func _fit_dyno_vehicle(model: Node3D) -> void:
 	mount.add_child(car)
 
 func _replace_model(path: String) -> void:
+	# Leave the broad strips in the lacquer. A hard pin light clipped
+	# both S1 stripes to white at the bonnet and hatch inspection angles.
+	var touring := current_id == "aurora" and assembly_section.is_empty()
+	key_light.light_specular = .11 if touring else .82
+	rim_light.light_specular = .065 if touring else .75
 	reflection_geometry_dirty = true
 	if is_instance_valid(current_model):
 		vehicle_root.remove_child(current_model)
@@ -419,6 +426,12 @@ func _replace_model(path: String) -> void:
 						material.grow=true
 						material.grow_amount=0.0008
 						node.set_surface_override_material(surface,material)
+					if touring and material is StandardMaterial3D and material.resource_name == "S1 brake filament":
+						material = material.duplicate()
+						material.albedo_color = Color("ff7558")
+						material.emission = Color("ff6443")
+						material.emission_energy_multiplier = .82
+						node.set_surface_override_material(surface, material)
 					if material is BaseMaterial3D and material.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED and material.shading_mode!=BaseMaterial3D.SHADING_MODE_UNSHADED:opaque=true
 				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if opaque else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var key := str(node.name).to_lower()
@@ -426,7 +439,7 @@ func _replace_model(path: String) -> void:
 			animated_nodes.append(node)
 
 	if assembly_section in ["","vehicle"]:
-		preload("res://assets/native_assets.gd").finish_wheels(current_model)
+		preload("res://assets/native_assets.gd").finish_wheels(current_model, current_id)
 		car_glass = Glazing.apply(current_model, true, STUDIO_CAPTURE, Glazing.mirror_finish(STUDIO_CAPTURE, true))
 		_bind_paint()
 

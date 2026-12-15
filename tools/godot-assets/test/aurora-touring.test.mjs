@@ -35,13 +35,77 @@ function model(file) {
     }
     return box;
   }
-  return { parts, extents, one: name => parts(name,1)[0] };
+  // Iterate the actual indexed triangles so the hub, which is intentionally
+  // recessed, does not get confused with the swept area over the pistons.
+  function triangles(n, inspect) {
+    const binary = 28 + bytes.readUInt32LE(12);
+    function accessor(id, type, packed) {
+      const a = gltf.accessors[id], view = gltf.bufferViews[a.bufferView];
+      assert.equal(a.componentType, type);
+      return {offset:binary + (view.byteOffset || 0) + (a.byteOffset || 0),
+        stride:view.byteStride || packed, count:a.count};
+    }
+    for (const primitive of gltf.meshes[n.mesh].primitives) {
+      const pos = accessor(primitive.attributes.POSITION,5126,12);
+      const idx = accessor(primitive.indices,5123,2);
+      function point(i) {
+        const offset = pos.offset + pos.stride * bytes.readUInt16LE(idx.offset + idx.stride * i);
+        return new Vector3(bytes.readFloatLE(offset), bytes.readFloatLE(offset+4),
+          bytes.readFloatLE(offset+8)).applyMatrix4(n.world);
+      }
+      for (let i=0; i<idx.count; i+=3) inspect([point(i),point(i+1),point(i+2)]);
+    }
+  }
+  return { parts, extents, triangles, one: name => parts(name,1)[0] };
 }
 
 function mountedOn(n, anchor) {
   for (let p = n.parent; p; p = p.parent) if (p === anchor) return true;
   return false;
 }
+
+test('S1 / 01 / the forks clear the stationary brake for a full turn', () => {
+  const { one, parts, extents, triangles } = model('cars/aurora.glb');
+  for (const tag of tags) {
+    const spin = one('wheel_spin_'+tag);
+    const hub = new Vector3().setFromMatrixPosition(spin.world);
+    const side = Math.sign(hub.x);
+    const caliper = new Box3();
+    for (const fixed of [one('Four piston fixed caliper '+tag), ...parts('Caliper bridge '+tag,2),
+      ...parts('Opposed piston casing '+tag,4)]) {
+      assert.ok(!mountedOn(fixed,spin));
+      caliper.union(extents(fixed));
+    }
+    const nearest = caliper.clampPoint(hub,new Vector3()).sub(hub);
+    const minRadius = Math.hypot(nearest.y, nearest.z);
+    const outer = side * (side > 0 ? caliper.max.x : caliper.min.x);
+    let margin = Infinity;
+    for (const spoke of parts('Forged split spoke '+tag,20)) {
+      assert.ok(mountedOn(spoke,spin));
+      triangles(spoke, face => {
+        // Rotation preserves both radius and axle position. The whole face
+        // is either inside the inner radius or must clear the outer plane.
+        if (face.every(v => Math.hypot(v.y-hub.y,v.z-hub.z) < minRadius)) return;
+        for (const v of face) margin = Math.min(margin, side*v.x - outer);
+      });
+    }
+    assert.ok(Number.isFinite(margin) && margin >= .0019, tag+' axial margin '+margin);
+  }
+});
+
+test('S1 / 01 / both light banks, harness hardware and separate instrument pivots', () => {
+  const { one, parts } = model('cars/aurora.glb');
+  parts('Pressed optical flutes',6);
+  parts('Projector optical lens',6);
+  parts('Stop filament',4);
+  parts('Harness adjuster',4);
+  parts('Webbing roller',8);
+  assert.equal(new Set(parts('Drilled pedal pad',3).map(p=>p.parent)).size,3);
+  assert.equal(one('S1 shift boot').extras.native_cockpit_role,'shift_boot');
+  for (const [label,role] of [['OIL','oil'],['H2O','water'],['BRK','brake']]) {
+    assert.equal(one('S1 '+label+' pointer').extras.native_cockpit_role,role+'_needle');
+  }
+});
 
 test('S1 detail follows the manufactured links and both ends of each rear shaft', () => {
   const { one, parts } = model('cars/aurora.glb');

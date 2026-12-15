@@ -1,6 +1,6 @@
 # Aurora S1 — Blender master
 
-## S1 Touring 01
+## S1 Series 01
 
 The editable master now includes the twin-stripe body, shaped arches and sills, projector and rear light housings, split spokes, grooved tyres, harnesses, door trim, switchgear and powertrain fittings. The race dashboard uses the car's live telemetry. The wheelbase, steering range, suspension travel and driving balance are unchanged.
 
@@ -8,11 +8,15 @@ Each corner retains its original moving pivots. The pressed links, ball joint co
 
 | Export | Triangles |
 | --- | ---: |
-| Editable source after evaluation | 393,896 |
-| Player | 293,178 |
-| Opponent | 165,089 |
+| Editable source after evaluation | 398,924 |
+| Player | 298,206 |
+| Opponent | 167,049 |
 
 ## Inspecting the S1
+
+In **Гараж → Салон**, switch between **За рулём**, **Вся панель**, **Консоль** and **Сиденья**. Sheet 01/A is the reference for the ten pairs of forked spokes per rim, six fluted reflectors, double brake light guides and rolled exhaust outlets. Sheet 01/B sets the interior layout. Four small race controls remain on the steering wheel. The garage mirrors sample the paddock panorama and rear wall. Live race mirrors keep their own cameras.
+
+The three red needles track oil, coolant and brakes from left to right. Tick 21 starts the red zone at each component's own heat threshold. The concentric controls adjust brake balance, fan duty and traction control independently of needle position. Look down with **G** in the default race layout. Hover over each control for its function and sensor reading. The six-speed selector follows the clutch timeline through neutral. The gaiter and stitching follow the shaft while the bottom rim remains on the tunnel.
 
 Choose **Тюнинг → Стенд → Двигатель**. In the camera menu choose **Поршни и коленвал** or **Клапаны и распредвалы**, then **Запустить тест**. **На весь экран** expands the live assembly. Drag to orbit, scroll to zoom and use **Esc** to restore the instruments. The test clock continues across view changes. The other presets show the timing belt, compressor, front and rear suspension, driveshafts, differential, gear train, clutch and front brakes.
 
@@ -32,9 +36,18 @@ git show 7510bc4:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-original.blen
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_touring.py -- --master /tmp/aurora-original.blend --output /tmp/aurora-touring.blend
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_reference.py -- --master /tmp/aurora-touring.blend --output /tmp/aurora-cabin.blend
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_studio.py -- --master /tmp/aurora-cabin.blend --output /tmp/aurora-studio.blend
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_series_01.py -- --master /tmp/aurora-studio.blend --output /tmp/aurora-series-01.blend
 ```
 
-For the last step alone, obtain the input from `git show 09d1839:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-cabin.blend`. The studio pass expects this pre-machining source and refuses an already machined master. After importing game assets, run `godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_mechanism_test.gd`. This sweeps two crank revolutions on all three tiers, checks journal closure, valve lift, timing and driven components, and exercises the four-post rig. Run with the graphical renderer to verify the instanced belt marks as well.
+For the Series 01 pass alone, use the studio master from commit `1a07850`. For the earlier studio pass, obtain the input from `git show 09d1839:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-cabin.blend`. The studio pass expects this pre-machining source and refuses an already machined master. After importing game assets, run `godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_mechanism_test.gd`. This sweeps two crank revolutions on all three tiers, checks journal closure, valve lift, timing and driven components, and exercises the four-post rig. Run with the graphical renderer to verify the instanced belt marks as well.
+
+For an interior geometry change, bake the visibility volume from the exported player asset before Godot import. The offline tool uses NumPy and SciPy. Commit the updated volume alongside the GLB and keep its linear, lossless import settings.
+
+```sh
+python tools/godot-assets/aurora_cavity.py games/apex-grand-prix-godot/assets/cars/aurora-player.glb games/apex-grand-prix-godot/assets/cars/aurora-cavity.png
+godot --headless --path games/apex-grand-prix-godot --import
+godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_linkage_test.gd
+```
 
 Run `node --test tools/godot-assets/test/aurora-touring.test.mjs` after rebuilding to verify attachment roles, rotor alignment, pad contact, subframes and the three component levels in the shipped GLBs.
 
@@ -54,9 +67,9 @@ Original blue/white three-door Aurora identity, rebuilt as a detailed native gam
 
 `Aurora-S1.blend` is the editable artist master: named parts, curves and modifier stacks remain intact. `parameters.json` and `tools/godot-assets/vehicle_geometry.py` define the shared body surfaces, apertures, axles and mounting points. `export/aurora.glb` retains the complete evaluated model. Player and opponent exports batch parts by material and retain their moving anchors. `export/assemblies/` contains six detached systems at factory/tier 1/tier 2 levels.
 
-The cabin takes its layout from the blue/white design sheet B. It includes a sculpted upholstered dashboard, four vents, three climate dials with separate spindles and stationary scales, four lever switches, a round hazard button, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These assemblies target interactive inspection in the game. Existing driving/economy formulas are unchanged.
+The cabin takes its layout from the blue/white design sheet B. It includes a sculpted upholstered dashboard, four vents, three temperature gauges with independently adjustable outer rings, four lever switches, a round hazard button, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These assemblies target interactive inspection in the game. Existing driving/economy formulas are unchanged.
 
-Hold right mouse to look around in the race. Release to return to the road. Left-click a switch or turn the mouse wheel over a dial. The shared bindings are documented in the native game README. The cabin temperature model responds to the fan speed, the selected temperature and open windows. Engine cooling is independent. Mirrors use small staggered world viewports only in the active player cockpit. They stop on pause, results and other camera views.
+Hold right mouse to look around in the race. Release to return to the road. Left-click a switch or turn the mouse wheel over a dial. The shared bindings are documented in the native game README. Fan duty acts on the engine cooling model. Mirrors use small staggered world viewports only in the active player cockpit. They stop on pause, results and other camera views.
 
 `vehicle_cabin.py` supplies shared cabin/tunnel hardpoints. `aurora_cabin.py` authors editable trim and controls; `aurora_cabin_exterior.py` binds fitted windows, mirrors and wipers. The full generator uses these same modules. A cabin-only change can first be generated into a fresh candidate directory with `aurora_cabin.py --master <source.blend> --output <candidate-directory>` through Blender's background Python runner. Review that candidate before explicit SHA-guarded promotion. The stock transmission case and bellhousing fit inside the shared tapered structural/trim tunnel.
 
@@ -74,6 +87,8 @@ An ordinary build exports the existing master and never regenerates or saves ove
 Verification covers raw/evaluated/exported geometry, actual panel gaps and seals, wheel pivots, sampled tyre clearance against the imported static body/interior/chassis, rigid-link closure and workshop animation. GLB metadata preserves semantic part ownership after material batching. Complex self-intersection checks have bounded coverage, and cross-part contacts need their own constructive rule; zero reported blockers is not an exhaustive collision proof. Preview images are actual Blender/Godot output.
 
 The earlier full model had 628,150 triangles and 528 zero-area triangles. The preceding body/mechanics release is documented in [its dated results report](../../../docs/aurora-production-results.md). The later working-cabin and steering changes are documented in [the cabin results](../../../docs/aurora-cockpit-results.md). A showroom FPS value is not a race-performance measurement.
+
+### Earlier build previews
 
 ![Exterior](previews/front.png)
 ![Cockpit](previews/cockpit.png)

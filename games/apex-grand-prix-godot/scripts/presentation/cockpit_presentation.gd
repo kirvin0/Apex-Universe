@@ -7,6 +7,8 @@ const Equipment=preload("res://scripts/presentation/cabin_equipment.gd")
 const Horn=preload("res://scripts/presentation/cabin_horn.gd")
 const DriverPanel=preload("res://scripts/driving/driver_panel.gd")
 const Keys=preload("res://scripts/presentation/cabin_bindings.gd")
+const Linkage = preload("res://scripts/presentation/aurora_linkage.gd")
+var linkage: Linkage
 const MIRROR_LAYER=16
 var equipment:=Equipment.new()
 var horn: AudioStreamPlayer
@@ -88,6 +90,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	if not roles.has("cluster_screen"):return false
 	if spec.get("id","")=="aurora":
 		preload("res://scripts/presentation/cabin_finish.gd").apply(model,modified_surfaces)
+		if roles.has("shift_boot") and roles.has("shifter"):
+			linkage = Linkage.new()
+			linkage.bind(roles.shift_boot.node, roles.shifter.node)
 	panel=DriverPanel.new(spec)
 	# Lean past the tall selector when looking down in the Tempest.
 	if spec.get("id","")=="tempest":glance_offset=Vector3(-.052,.075,.025)
@@ -148,6 +153,18 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		if not roles.has(role):continue
 		var face: MeshInstance3D=roles[role].face
 		if face==null or face.mesh==null:continue
+		if preview and linkage:
+			# The parked S1 reflects the same room as its paint and glazing.
+			# Avoid three empty rear renders of the open side of the studio.
+			var reflection := ShaderMaterial.new()
+			reflection.shader = preload("res://scripts/presentation/showroom_return.gdshader")
+			reflection.set_shader_parameter("venue_reflection", preload("res://assets/reflections/paddock.jpg"))
+			reflection.set_shader_parameter("studio", true)
+			reflection.set_shader_parameter("convex", role != "mirror_center")
+			roles[role].original_material = face.material_override
+			roles[role].original_layers = face.layers
+			face.material_override = reflection
+			continue
 		var viewport:=SubViewport.new()
 		viewport.name="Cockpit"+role
 		var bounds:=face.mesh.get_aabb().size
@@ -406,7 +423,13 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		for paddle in ["paddle_up","paddle_down"]:
 			_pose(paddle,Vector3.RIGHT,-.18 if paddle==active_paddle and paddle_pulse>0.0 else 0.0,dt)
 		paddle_pulse=maxf(0.0,paddle_pulse-dt)
-	if roles.has("shifter"):
+	if linkage:
+		linkage.update(roles.shifter, vehicle, gear, reverse, dt)
+		var state = vehicle.get("thermal")
+		if dt > 0.0 and state is Dictionary: linkage.readings = state
+		for role in Linkage.SENSORS:
+			_pose(role, Vector3.BACK, Linkage.pointer(Linkage.SENSORS[role], state), dt)
+	elif roles.has("shifter"):
 		var entry: Dictionary=roles.shifter
 		var lateral:= -.040 if reverse else (.020 if gear in [1,2] else -.020 if gear in [5,6] else 0.0)
 		var longitudinal:= -.025 if reverse or gear in [2,4,6] else .025 if gear>0 else 0.0
@@ -645,6 +668,8 @@ func hint(camera: Camera3D,position: Vector2,settings: Dictionary) -> String:
 	var role:=pick(camera,position)
 	if role in DriverPanel.DIALS or role in DriverPanel.BUTTONS:
 		var title:=Keys.hint(role,settings,panel.caption(role))
+		if linkage and role in Linkage.DIAL_READINGS:
+			title += "\n" + linkage.legend(role)
 		if panel.locked: return title+"\nФиксированные настройки сетевой гонки"
 		return title+"\n"+panel.reading(role)+"   ·   "+panel.help(role)
 	return Keys.hint(role,settings)
@@ -652,6 +677,7 @@ func hint(camera: Camera3D,position: Vector2,settings: Dictionary) -> String:
 func shutdown() -> void:
 	if disposed:return
 	disposed=true
+	linkage=null
 	for geometry in owner_layers:
 		if is_instance_valid(geometry):geometry.layers=owner_layers[geometry]
 	owner_layers.clear()

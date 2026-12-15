@@ -212,7 +212,7 @@ static func coalesce_track_batches(batches: Array, cell_size: float, shadow_cell
 # Metallic base, clear coat roughness, shoulder curvature and belt height.
 # Race and garage use the same calibration for every body and paint colour.
 const PAINT_PROFILES := {
-	"aurora": Vector4(.48, .194, .20, .84),
+	"aurora": Vector4(.53, .252, .175, .84),
 	"veloce": Vector4(.54, .176, .24, .73),
 	"nord": Vector4(.59, .208, .15, .81),
 	"tempest": Vector4(.49, .163, .25, .66),
@@ -239,7 +239,24 @@ static func car_paint(source: StandardMaterial3D, color: Color, venue: Texture2D
 		finish.set_shader_parameter("has_base_map", true)
 	return finish
 
-static func finish_wheels(root: Node3D) -> void:
+static func finish_wheels(root: Node3D, car_id: String = "") -> void:
+	var compound: ShaderMaterial
+	if car_id == "aurora":
+		compound = ShaderMaterial.new()
+		compound.resource_name = "Tyre rubber"
+		compound.shader = preload("res://scripts/presentation/aurora_tyre.gdshader")
+		# In the car the coil is behind the liner. Keep the exposed
+		# workshop spring and the red brake caliper on their own materials.
+		for strut in root.find_children("*coil spring*motion", "Node3D", true, false):
+			for mesh: MeshInstance3D in strut.find_children("*", "MeshInstance3D", true, false):
+				if not mesh.mesh: continue
+				for surface in mesh.mesh.get_surface_count():
+					var source := mesh.get_active_material(surface) as StandardMaterial3D
+					if not source or source.resource_name != "Caliper ceramic red": continue
+					var shaded := source.duplicate() as StandardMaterial3D
+					shaded.albedo_color = Color("372124")
+					shaded.roughness = .62
+					mesh.set_surface_override_material(surface, shaded)
 	# Several imports share anonymous glTF materials between rims and trim.
 	# Scope the override to the spinning wheel and keep tread maps and LODs.
 	var finishes := {}
@@ -249,6 +266,9 @@ static func finish_wheels(root: Node3D) -> void:
 			for i in part.mesh.get_surface_count():
 				var source := part.get_active_material(i) as StandardMaterial3D
 				if not source or source.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: continue
+				if compound and source.resource_name == "Tyre rubber":
+					part.set_surface_override_material(i, compound)
+					continue
 				if not finishes.has(source):
 					var rubber := source.metallic < .1 and source.roughness > .80 and source.albedo_color.v < .4
 					var machined := source.metallic >= .45 and source.roughness <= .55
@@ -260,6 +280,10 @@ static func finish_wheels(root: Node3D) -> void:
 					else:
 						finish.roughness = maxf(.20, source.roughness * .77)
 						finish.metallic = minf(.95, source.metallic + .13)
+						if source.resource_name == "S1 forged satin silver":
+							finish.albedo_color = Color("c2c3c6")
+							finish.metallic = .85
+							finish.roughness = .27
 					finishes[source] = finish
 				part.set_surface_override_material(i, finishes[source])
 

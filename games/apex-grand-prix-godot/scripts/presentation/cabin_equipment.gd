@@ -187,7 +187,7 @@ func _nord_rockers() -> void:
 # Thumb pods sit on the moving spokes. Longitudinal offsets account for the
 # deeper paddles / hubs on wheels which were exported without thumb keys.
 const PODS := {
-	"aurora": Vector3(.093,.021,-.031),
+	"aurora": Vector3(.112,.034,-.012),
 	"veloce": Vector3(.091,-.003,-.042),
 	"pinnacle": Vector3(.088,.003,-.037),
 	"apex-gt": Vector3(.090,-.004,-.039),
@@ -227,25 +227,30 @@ func _wheel(model: Node3D, id: String) -> void:
 	pods.name="WheelPods"
 	steering.add_child(pods)
 	var mount: Vector3=PODS.get(id,Vector3(.095,-.008,-.014))
+	var compact := id == "aurora"
 	for side in [1,-1]:
 		var center:=Vector3(mount.x*side,mount.y,mount.z)
-		_box(pods,center+Vector3.BACK*absf(mount.z)*.48,Vector3(.062,.029,absf(mount.z)+.004),palette.grip)
+		if compact:
+			_box(pods, center+Vector3(0,-.005,.007), Vector3(.055,.023,.013), palette.grip)
+		else:
+			_box(pods,center+Vector3.BACK*absf(mount.z)*.48,Vector3(.062,.029,absf(mount.z)+.004),palette.grip)
 		for index in 2:
 			var i:=index+(0 if side==1 else 2)
 			var key: String=DriverPanel.BUTTONS[i]
-			var p:=center+Vector3(.015*side*(1-index*2),0,-.005)
+			var p:=center+Vector3((.012 if compact else .015)*side*(1-index*2),0,-.005)
 			var button:=Node3D.new()
 			button.name=key
 			button.position=p
-			button.set_meta("interaction_size",[.029,.032,.016])
+			var size := Vector3(.0235,.026,.016) if compact else Vector3(.029,.032,.016)
+			button.set_meta("interaction_size",[size.x,size.y,size.z])
 			pods.add_child(button)
 			roles[key]={"node":button,"base":button.transform,"face":null,"value":0.0}
-			wheel_targets.append([key,button,AABB(Vector3(-.0145,-.016,-.008),Vector3(.029,.032,.016))])
+			wheel_targets.append([key,button,AABB(-size*.5,size)])
 			var bezel:=_paint(key,["65d7ff","c4f965","ffac45","cbd7ea"][i],.23,.32,true)
 			bezel.emission_energy_multiplier=.45
-			_round(pods,p+Vector3.BACK*.002,.014,.006,bezel)
-			_round(button,Vector3.FORWARD*.002,.012,.008,palette.grip)
-			faces[key]=_legend(button,Vector3.FORWARD*.0067,["ABS","MAP","PIT","RST"][i],.0092)
+			_round(pods,p+Vector3.BACK*.002,.011 if compact else .014,.006,bezel)
+			_round(button,Vector3.FORWARD*.002,.0096 if compact else .012,.008,palette.grip)
+			faces[key]=_legend(button,Vector3.FORWARD*.0067,["ABS","MAP","PIT","RST"][i],.0078 if compact else .0092)
 			pressed[key]=0.0
 
 func _tempest_carrier(model: Node3D) -> void:
@@ -262,6 +267,15 @@ func _tempest_carrier(model: Node3D) -> void:
 
 func _instruments(model: Node3D,id: String) -> void:
 	if not roles.has(DriverPanel.BIAS):return
+	if id == "aurora" and roles.has("oil_needle"):
+		# The gauges have live needles. Label the adjacent stationary plate
+		# and leave the independently rotating outer rings unobstructed.
+		for role in DriverPanel.DIALS:
+			var p := model.to_local(roles[role].node.global_position)
+			var label := _legend(frame, p+Vector3(0,.044,.005), "", .0085)
+			label.modulate = Color("c2d4e4")
+			dial_faces[role] = label
+		return
 	if id=="volt":
 		# Two imported rectangular caps are pushbuttons, not rotating dials.
 		# Use them as repeaters and seat the encoders on the lower carrier.

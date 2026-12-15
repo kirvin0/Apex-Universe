@@ -98,6 +98,7 @@ try {
             'res://tests/driver_controls_test.gd',
             'res://tests/cockpit_presentation_test.gd',
             'res://tests/cockpit_import_test.gd',
+            'res://tests/aurora_linkage_test.gd',
             'res://tests/veloce_import_test.gd',
             'res://tests/control_clearance_test.gd',
             'res://tests/chassis_motion_test.gd',

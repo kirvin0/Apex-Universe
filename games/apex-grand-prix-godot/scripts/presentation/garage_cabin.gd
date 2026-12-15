@@ -40,8 +40,8 @@ func setup(owner_app,spec: Dictionary) -> void:
 	world.add_child(rig)
 	rig.audio_settings=app.settings
 	rig.configure_quality(str(app.settings.quality))
-	rig.setup(world.current_model,spec)
 	rig.preview=true
+	rig.setup(world.current_model,spec)
 	if rig.panel and spec.id in app.profile.data.ownedCars:
 		rig.panel.configure(spec,app.career.active_setup(spec.id))
 	rig.main_camera=camera
@@ -52,6 +52,11 @@ func setup(owner_app,spec: Dictionary) -> void:
 	# No extra shadow maps or additional lights in the race renderer.
 	key_light=_light(Vector3(.54,spec.cockpit.eye.y+.10,-.27),Color("ffede0"),.41)
 	fill_light=_light(Vector3(-.45,spec.cockpit.eye.y-.02,-.31),Color("d4e5ff"),.23)
+	if spec.id == "aurora":
+		key_light.light_specular = .38
+		fill_light.light_specular = .23
+		key_light.light_energy = .32
+		fill_light.light_energy = .18
 	hint=Hint.new()
 	app.body.add_child(hint)
 	for i in VIEWS.size():
@@ -101,23 +106,31 @@ func view(which: int) -> void:
 			camera.transform=driver
 			camera.fov=70
 		1:
-			camera.fov=61 if car.id=="aurora" else 63
+			camera.fov=58 if car.id=="aurora" else 63
 			var offset:=.078 if car.id=="tempest" else 0.0
-			var setback:=.361 if car.id=="aurora" else (.099 if car.id in ["apex-gt","kerbside"] else .185)
-			camera.look_at_from_position(Vector3(offset,eye.y-.066,eye.z-setback),Vector3(0,eye.y-.405,.51))
+			var setback:=.099 if car.id in ["apex-gt","kerbside"] else .185
+			if car.id == "aurora":
+				camera.look_at_from_position(Vector3(0,1.074,-.744), Vector3(0,.844,.45))
+			else:
+				camera.look_at_from_position(Vector3(offset,eye.y-.066,eye.z-setback),Vector3(0,eye.y-.405,.51))
 		2:
 			camera.fov=43
 			# Stay ahead of the shifter and above the tall centre tunnels.
 			var offset: Vector3={
+				"aurora":Vector3(.052,.126,-.535),
 				"nord":Vector3(.051,.132,-.232),
 				"tempest":Vector3(.016,.120,-.183),
 				"pinnacle":Vector3(.027,.109,-.241),
 			}.get(car.id,Vector3(.046,.10,-.372))
 			if car.id=="nord":center.x=0.0
-			camera.look_at_from_position(center+offset,center+Vector3.UP*.011)
+			camera.look_at_from_position(center+offset,center+Vector3.DOWN*.060 if car.id=="aurora" else center+Vector3.UP*.011)
 		3:
 			camera.fov=75
-			camera.look_at_from_position(Vector3(0,eye.y,.222),Vector3(0,eye.y-.31,eye.z-.38))
+			if car.id == "aurora":
+				camera.fov=64
+				camera.look_at_from_position(Vector3(.003,.979,.23),Vector3(0,.804,-.67))
+			else:
+				camera.look_at_from_position(Vector3(0,eye.y,.222),Vector3(0,eye.y-.31,eye.z-.38))
 	pose=camera.transform
 	look=Vector2.ZERO
 	for i in options.size():

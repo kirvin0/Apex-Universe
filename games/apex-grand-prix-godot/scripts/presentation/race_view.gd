@@ -751,11 +751,14 @@ func _build_cars() -> void:
 		for mesh: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
 			for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
 				var original := mesh.get_active_material(surface) as StandardMaterial3D
-				if original and original.resource_name in ["lamp_tailEmitter","Ruby LED guide"]:
+				if original and original.resource_name in ["lamp_tailEmitter","Ruby LED guide","S1 brake filament"]:
 					if not tail_lights.has(original):
 						var tail := original.duplicate() as StandardMaterial3D
 						tail.emission_enabled = true
 						tail.emission = Color("ff1e0e")
+						if original.resource_name == "S1 brake filament":
+							tail.albedo_color = Color("ff7558")
+							tail.emission = Color("ff6443")
 						tail.emission_energy_multiplier = .42
 						tail_lights[original] = tail
 					mesh.set_surface_override_material(surface,tail_lights[original])
@@ -767,7 +770,7 @@ func _build_cars() -> void:
 						paints[original] = finish
 					mesh.set_surface_override_material(surface, paints[original])
 		var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
-		Assets.finish_wheels(visual)
+		Assets.finish_wheels(visual, id)
 		if contact_finish:
 			var geometry: Dictionary = binding.geometry
 			contact_finish.set_shader_parameter("axles",Vector4(geometry.track * .5,
