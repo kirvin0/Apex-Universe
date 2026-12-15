@@ -52,6 +52,11 @@ var gear := 1
 var gear_sel := 1
 var manual := false
 var shift_flash := 0.0
+const Wear = preload("res://scripts/engineering/part_wear.gd")
+var service: Wear
+var gear_time := 0.0
+var shift_from_rpm := 0.0
+var refused_shift := 0.0
 var power_cut := 1.0
 var rev_frac := 0.0
 var over_rev := false
@@ -194,6 +199,7 @@ func _fallback_powertrain() -> Dictionary:
 func configure_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
 	setup=new_setup.duplicate(true)
 	powertrain=new_powertrain.duplicate(true)
+	if service: service.bind(powertrain,setup.values)
 	gear_sel=clampi(gear_sel,1,int(powertrain.gears))
 	gear=gear_sel
 	_refresh_tyre_pressure()
@@ -264,6 +270,7 @@ func place_at(x: float,z: float,heading: float) -> void:
 	gear_sel=1
 	gear=1
 	shift_flash=0.0
+	refused_shift=0.0
 	surface=track.project(x,z)
 	pos.y=surface.y
 	last_road_y=surface.y
@@ -290,7 +297,54 @@ static func wheel_force(m: Dictionary,speed_value: float,gear_value: int) -> flo
 	var curve := minf(1.0,0.42/maxf(0.1,ratio)) if m.electric else 0.62+0.38*sin(PI*clampf((ratio-0.08)/1.23,0.0,1.0))
 	return m.peakTorque*curve*m.ecu*m.ratios[gear_value-1]*m.final*m.efficiency/m.radius
 
+func begin_service(bank: Dictionary) -> void:
+	if network_stock or not is_player or not Wear.supports(spec.id): return
+	service = Wear.new(spec.id,setup,bank)
+	service.bind(powertrain,setup.values)
+	service.wheel_loads = wheel_load_ratio
+	for i in 4: wheel_tyre_wear[i] = service.loss["tyre"+Wear.CORNERS[i]]
+	refresh_tyre_averages()
+
+func _request_gear(next: int) -> bool:
+	var m := powertrain
+	if shift_flash>0 or next<1 or next>m.gears: return false
+	if next<gear and rpm_at(m,driven_wheel_speed,next)>m.redline:
+		refused_shift = 1.2
+		return false
+	refused_shift = 0
+	shift_from_rpm = maxf(m.idle,rpm_at(m,driven_wheel_speed,gear))
+	gear_sel = next
+	gear_time = service.shift_seconds
+	shift_flash = gear_time
+	return true
+
+func _couple(dt: float, velocity: float) -> void:
+	var m := powertrain
+	refused_shift = maxf(0,refused_shift-dt)
+	if not manual and shift_flash<=0:
+		var current := rpm_at(m,velocity,gear)
+		if current>m.shiftRpm and gear<m.gears:
+			_request_gear(gear+1)
+		elif gear>1 and current<m.shiftRpm*.48 and rpm_at(m,velocity,gear-1)<m.shiftRpm*.92:
+			_request_gear(gear-1)
+	shift_flash = maxf(0,shift_flash-dt)
+	var progress := 1-shift_flash/maxf(.001,gear_time)
+	var target := maxf(m.idle,rpm_at(m,velocity,gear_sel))
+	# Release, synchronise, lock the dog, then take up drive.
+	if progress>=.72: gear=gear_sel
+	var shaft := lerpf(shift_from_rpm,target,smoothstep(.12,.79,progress))
+	shaft = maxf(shaft,.30*m.redline*drive_pedal*maxf(0,1-velocity/8))
+	shaft += minf(maxf(0,m.redline-shaft),shaft*service.slip)
+	rev_frac = shaft/m.redline
+	over_rev = rev_frac>1
+	lugging = rev_frac<.25
+	power_cut = 0 if over_rev and rev_frac>1.015 else 1-smoothstep(0,.12,progress)+smoothstep(.72,1,progress)
+	rpm = lerpf(rpm,clampf(inverse_lerp(m.idle,m.redline,shaft),0,1.05),1-exp(-22*dt))
+
 func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
+	if service:
+		_couple(dt,speed_value)
+		return
 	var m := powertrain
 	if not manual and not m.electric and shift_flash<=0.0:
 		var rev := rpm_at(m,speed_value,gear_sel)
@@ -314,12 +368,14 @@ func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
 
 func shift_up() -> bool:
 	if not manual or gear_sel>=powertrain.gears: return false
+	if service: return _request_gear(gear+1)
 	gear_sel+=1
 	shift_flash=float(powertrain.effects.get("shiftTime",0.12))
 	return true
 
 func shift_down() -> bool:
 	if not manual or gear_sel<=1: return false
+	if service: return _request_gear(gear-1)
 	gear_sel-=1
 	shift_flash=float(powertrain.effects.get("shiftTime",0.12))
 	return true
@@ -399,7 +455,13 @@ func step(dt: float,input: Dictionary) -> void:
 	thermal_input={"rpmFraction":rev_frac,"throttle":throttle,"speedKmh":speed_abs*3.6,"brake":brake,
 		"slip":maxf(absf(kap_f),absf(kap_r)),"roadLoad":minf(2.0,0.04+road_rate*0.02+absf(last_lat_accel)*0.035),"ambient":25.0}
 	if not network_stock:
+		if service:
+			thermal_input.slip += service.slip
+			thermal_input.brake = brake_pressure*v.brakeForce*.01
 		Thermal.step(thermal,spec,m.effects,thermal_input,dt)
+		if service:
+			thermal_input.brake = brake_pressure
+			service.step(dt,thermal,m.effects,thermal_input,gear,off_track)
 		drive_a*=thermal.powerFactor
 		brake_a*=thermal.brakeFactor
 		axle_limit*=thermal.powerFactor
@@ -409,7 +471,9 @@ func step(dt: float,input: Dictionary) -> void:
 	var damper_support: float=1.0 if network_stock else float(m.effects.get("damperSupport",1.0))*thermal.damperFactor
 	for i in range(2):
 		var suffix := "F" if i==0 else "R"
-		var target := clampf(1.0-road_rate*0.006*(v["bump"+suffix]/4.0)*(v["spring"+suffix]/70.0)*(100.0/v["ride"+suffix])/damper_support,0.65,1.0)
+		var support := damper_support
+		if service: support *= service.front_support if i==0 else service.rear_support
+		var target := clampf(1.0-road_rate*0.006*(v["bump"+suffix]/4.0)*(v["spring"+suffix]/70.0)*(100.0/v["ride"+suffix])/support,0.65,1.0)
 		contact[i]=lerpf(contact[i],target,1.0-exp(-dt*(12.0/(v["rebound"+suffix]/6.0))))
 		if not network_stock:
 			axle_grips[i]=_update_axle_tyres(i,dt,speed_abs,vf,aero*(1.0+(wing_angle-10.0)*0.035),compound)
@@ -422,11 +486,13 @@ func step(dt: float,input: Dictionary) -> void:
 		axle_grips[i]=compound.grip*(1.0-minf(0.16,pow((pressure-28.0)/20.0,2.0)))*heat_grip*(1.0-tyre_wear[i]*0.24)*contact[i]*(1.0-lateral_load)*(1.0-camber*0.006+minf(1.0,absf(last_lat_accel))*camber*0.014)
 	if not network_stock:
 		refresh_tyre_averages()
+	var bias: float = v.brakeBias*.01
+	if service: bias = bias*service.front_brake/lerpf(service.rear_brake,service.front_brake,bias)
 	var t := {"mu":mu,"aero":aero*(1.0+(wing_angle-10.0)*0.035),"kf":16.0,"kr":lerpf(20.0,15.5,phys.drift),"sf":1.4,"sr":1.32,"kapP":0.12,
 		"relaxF":0.75*(1.0+v.toeF)*28.0/(v.pressureF if network_stock else 0.5*(wheel_tyre_pressure[0]+wheel_tyre_pressure[1])),
 		"relaxR":0.95*(1.0+v.toeR)*28.0/(v.pressureR if network_stock else 0.5*(wheel_tyre_pressure[2]+wheel_tyre_pressure[3])),
 		"yawDamp":0.35+lerpf(v.coastLock,v.powerLock,throttle)*0.006+maxf(0.0,v.toeR)*0.6,
-		"frontSplit":driven_front,"brakeBias":v.brakeBias/100.0,"aeroFront":float(v.get("aeroBalance",45.0))/100.0,"tc":v.tc,
+		"frontSplit":driven_front,"brakeBias":bias,"aeroFront":float(v.get("aeroBalance",45.0))/100.0,"tc":v.tc,
 		"muF":axle_grips[0],"muR":axle_grips[1],"drive":drive_a,"regen":regen_a,"axleLimit":axle_limit,"brake":brake_a,"coast":coast_a,
 		"lock":drift_state*clampf((speed_abs-2.5)/6.0,0.0,1.0),"reverse":reverse}
 	tyre_context=t
@@ -541,14 +607,17 @@ func _update_wheel_tyre(wheel: int, dt: float, speed_abs: float, pressure_set: f
 	var hot := maxf(0.0,surface_c-float(compound.optimum)-float(compound.window))
 	var cold := maxf(0.0,float(compound.optimum)-float(compound.window)-surface_c)
 	var abrasion := speed_abs*(0.012+toe*0.25)*load_ratio*flex+slip_watts*0.00018
+	if service: abrasion *= 1+.65*service.damper_loss[wheel]*load_ratio
 	var wear := minf(1.0,wheel_tyre_wear[wheel]+dt*float(compound.wear)*abrasion*(1.0+minf(3.0,hot*0.035)))
 	wheel_tyre_temp[wheel]=surface_c
 	wheel_tyre_core[wheel]=core_c
 	wheel_tyre_pressure[wheel]=pressure
 	wheel_tyre_wear[wheel]=wear
+	if service: service.loss["tyre"+Wear.CORNERS[wheel]]=wear
 	var heat_factor := maxf(0.52,1.0-hot*0.0058-cold*0.0040)
 	var pressure_factor := 1.0-minf(0.22,pow((pressure-28.0)/21.0,2.0))
 	var load_factor := clampf(pow(maxf(0.08,load_ratio),-0.09),0.81,1.15)
+	if service: load_factor *= 1-.11*service.damper_loss[wheel]*clampf(load_ratio-.55,0,1)
 	return float(compound.grip)*heat_factor*pressure_factor*load_factor*(1.0-0.36*wear)
 
 func _resolve_wall(dt: float) -> void:

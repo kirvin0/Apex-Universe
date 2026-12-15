@@ -16,6 +16,9 @@ static func js_round(value: float) -> int:
 static func factory_setup(car: Dictionary) -> Dictionary:
 	return car.get("setup", {}).duplicate(true)
 
+static func max_ecu(id: String) -> float:
+	return 1.12 if id=="aurora" else 1.0
+
 static func validate_setup(car: Dictionary, raw, owned: Dictionary = {}) -> Dictionary:
 	var output = factory_setup(car)
 	var errors: Array = []
@@ -28,8 +31,9 @@ static func validate_setup(car: Dictionary, raw, owned: Dictionary = {}) -> Dict
 		var key = parameter.key
 		var value = values.get(key, parameter.value) if not valid or key in ["coolingDuct", "fanDuty"] else values.get(key)
 		var numeric = (value is int or value is float) and is_finite(float(value))
-		output.values[key] = clampf(float(value), parameter.min, parameter.max) if numeric else parameter.value
-		if valid and (not numeric or value < parameter.min or value > parameter.max):
+		var limit: float = max_ecu(car.id) if key=="ecu" else parameter.max
+		output.values[key] = clampf(float(value), parameter.min, limit) if numeric else parameter.value
+		if valid and (not numeric or value < parameter.min or value > limit):
 			errors.append("Недопустимо: " + parameter.label)
 	var h = hardware(car)
 	for index in range(2, int(h.gears) + 1):

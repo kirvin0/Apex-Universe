@@ -12,6 +12,7 @@ var target_gear := 1
 var shift_left := 0.0
 var shift_duration := 0.0
 var shift_start := 0.0
+var shift_from := 1
 var locked_time := 0.0
 var pedals := Vector2.ZERO
 var gas := 0.0
@@ -37,14 +38,17 @@ func shift(direction: int, motor: Dictionary) -> bool:
 		return false
 	locked_time = 0
 	shift_start = rpm
+	shift_from = gear
 	shift_duration = motor.effects.shiftTime
 	shift_left = shift_duration
 	target_gear = next
 	return true
 
 func _torque(motor: Dictionary, heat: Dictionary) -> float:
-	if mode=="brakes" or shift_left>0: return 0.0
+	if mode=="brakes": return 0.0
+	if shift_left>0 and (not heat.has("clutchSlip") or gear!=target_gear): return 0.0
 	var demand := gas
+	if shift_left>0: demand *= smoothstep(.72,1,1-shift_left/shift_duration)
 	if not electric.is_empty():
 		demand = electric.get("pedal",0.0)*electric.get("limit",1.0)
 	# Match the resisting load near the limiter instead of alternating between
@@ -95,9 +99,13 @@ func advance(dt: float, motor: Dictionary, spec: Dictionary, values: Dictionary,
 	if shift_left>0:
 		shift_left = maxf(0,shift_left-dt)
 		rpm = lerpf(shift_start,coupled,smoothstep(0,1,1-shift_left/shift_duration))
+		if heat.has("clutchSlip"):
+			var progress := 1-shift_left/shift_duration
+			rpm = lerpf(shift_start,coupled,smoothstep(.12,.79,progress))
+			if progress>=.72: gear=target_gear
 		if shift_left==0: gear=target_gear
 	else:
-		rpm = coupled
+		rpm = minf(motor.redline,coupled*(1+float(heat.get("clutchSlip",0))))
 	limiter = rpm>=motor.redline*.9999 and gas>.8
 	if not electric.is_empty():
 		electric.driveKw = 0.0
@@ -120,9 +128,10 @@ func point(motor: Dictionary, heat: Dictionary, ambient: float) -> Dictionary:
 		slip = 1.0 if shift_left>0 else maxf(0,1.0-Tuning.rpm_at(motor,speed,gear)/motor.idle)
 	var input := {"rpmFraction":rpm/motor.redline,"throttle":gas if mode!="brakes" else 0.0,
 		"speedKmh":speed*3.6,"brake":brake if mode!="pull" else 0.0,"slip":slip,"roadLoad":0.0,"ambient":ambient}
-	var selector := lerpf(gear,target_gear,smoothstep(0,1,1-shift_left/maxf(.001,shift_duration)))
+	var progress := 1-shift_left/maxf(.001,shift_duration)
+	var selector := lerpf(shift_from,target_gear,smoothstep(.12,.79,progress))
 	var output := {"manual":true,"input":input,"rpm":rpm,"gear":gear,"targetGear":target_gear,
-		"gearCount":motor.gears,"selectorGear":selector,"outputRpm":speed*motor.final*60.0/(TAU*motor.radius) if gear>0 else 0.0,
+		"shiftFrom":shift_from,"shiftProgress":progress,"gearCount":motor.gears,"selectorGear":selector,"outputRpm":speed*motor.final*60.0/(TAU*motor.radius) if gear>0 else 0.0,
 		"shiftLeft":shift_left,"shifting":shift_left>0,"locked":locked_time>0,"stage":stage,
 		"pedalGas":gas,"pedalBrake":brake,"powerKw":power,"powerHp":power/Tuning.KW_PER_METRIC_HP,
 		"wheelPowerKw":wheel_power,"wheelPowerHp":wheel_power/Tuning.KW_PER_METRIC_HP,

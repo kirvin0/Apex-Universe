@@ -384,6 +384,56 @@ static func _title(view,eyebrow: String,heading: String) -> void:
 	UI.place(title,view.overlay,Rect2(68,88,803,86))
 	UI.place(UI.label(view.source_track.name+"   /   "+view.source_car.name,23),view.overlay,Rect2(72,184,788,40))
 	UI.rule(view.overlay,Rect2(0,255,1920,1))
+	var service = view.sim.player.service
+	if service and service.delta(service.hardest)>=.00005:
+		var key: String = service.hardest
+		var text := "%s   −%.2f %%   ›" % [service.items[key][0],service.delta(key)*100]
+		var report := UI.button(text,_service_report.bind(view.app,service))
+		report.name = "ServiceReport"
+		report.add_theme_font_size_override("font_size",18)
+		report.tooltip_text = "Износ за заезд"
+		UI.place(report,view.overlay,Rect2(670,179,428,51))
+
+static func _service_report(app, service) -> void:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",10)
+	column.add_child(UI.label("Антифриз до %.0f °C     •     Потери тяги до %.1f %%" % [service.peak_heat,service.peak_penalty*100],19,UI.MUTED))
+	var head := UI.row(column,8)
+	var name_label := UI.label("Деталь",17,ACCENT)
+	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	head.add_child(name_label)
+	head.add_child(UI.label("Расход",17,ACCENT))
+	var remaining_label := UI.label("Осталось",17,ACCENT)
+	remaining_label.custom_minimum_size.x = 100
+	remaining_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(remaining_label)
+	var end := Control.new()
+	end.custom_minimum_size.x=11
+	head.add_child(end)
+	var list := ScrollContainer.new()
+	list.custom_minimum_size = Vector2(560,335)
+	column.add_child(list)
+	var inset := MarginContainer.new()
+	inset.add_theme_constant_override("margin_right",14)
+	inset.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	list.add_child(inset)
+	var rows := UI.column(inset,10)
+	var keys: Array = service.items.keys()
+	keys.sort_custom(func(a,b): return service.delta(a)>service.delta(b))
+	for key in keys:
+		if service.delta(key)<=0 and service.loss[key]<.7: continue
+		var row := UI.row(rows,8)
+		var title := UI.label(service.items[key][0],18)
+		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		row.add_child(title)
+		var used: float = service.delta(key)*100
+		row.add_child(UI.label("—" if used==0 else "< 0,01 %" if used<.005 else "−%.2f %%"%used,18,UI.MUTED))
+		var remaining := UI.label("%.1f %%"%(100-100*service.loss[key]),18,Color("ff9766") if service.loss[key]>.7 else UI.WHITE)
+		remaining.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		remaining.custom_minimum_size.x = 100
+		row.add_child(remaining)
+	column.add_child(UI.label("Заменить детали можно в разделе «Тюнинг → Сервис».",18))
+	app.dialog("Состояние после заезда",column)
 
 static func _metrics(parent: Control,values: Array) -> void:
 	var surface := Panel.new()

@@ -550,7 +550,7 @@ func run() -> void:
 							var expected_phase: float=animation.phase
 							if int(entry.data.get("gear_shaft_index",-1))==1:
 								countershafts+=1
-								expected_phase*=-float(spec.hardware.ratios[clampi(int(frame.gear)-1,0,spec.hardware.ratios.size()-1)])
+								expected_phase=-animation.phase/float(spec.hardware.ratios[clampi(int(frame.gear)-1,0,spec.hardware.ratios.size()-1)])
 							check((entry.node.basis*entry.base.basis.inverse()).is_equal_approx(Basis(Quaternion(Vector3.BACK,expected_phase))),"Imported input-dependent shaft/clutch follows its direct or selected-ratio phase: "+str(entry.node.name))
 						if entry.data.has("tooth_count"):
 							tooth_gears+=1
@@ -566,14 +566,16 @@ func run() -> void:
 						var pair: Dictionary=tooth_pairs[stations[index]]
 						check(pair.has(0) and pair.has(1),"Each actual gear station contains input and counter pinions")
 						if not pair.has(0) or not pair.has(1): continue
-						check(absf(float(pair[0].teeth)/float(pair[1].teeth)-float(spec.hardware.ratios[index]))<0.0000001,"Actual modeled tooth ratio equals the factory native transmission ratio")
+						check(absf(float(pair[1].teeth)/float(pair[0].teeth)-float(spec.hardware.ratios[index]))<0.0000001,"Actual modeled tooth ratio equals the factory native transmission ratio")
 						check(absf(float(pair[0].angle)*int(pair[0].teeth)+float(pair[1].angle)*int(pair[1].teeth))<0.001,"Actual imported mating gear phases remain tooth coupled")
+					var old_angle: float=animation.output_phase
+					var old_input: float=animation.phase
 					frame=source_bench.step(3.4)
 					animation.apply(0.05,frame,true,false,false,false,true)
 					for entry in animation.entries:
 						if entry.data.get("motion","")=="gearshaft" and int(entry.data.get("gear_shaft_index",-1))==1 and not entry.data.has("tooth_count"):
 							var angle: float=(entry.node.basis*entry.base.basis.inverse()).get_euler().z
-							check(absf(angle+float(animation.phase)*float(spec.hardware.ratios[int(frame.gear)-1]))<0.00001,"Actual countershaft locks to the selected factory-ratio pinion on the live bench frame")
+							check(absf(angle+old_angle+(float(animation.phase)-old_input)/float(spec.hardware.ratios[int(frame.gear)-1]))<0.00001,"Actual countershaft locks to the selected factory-ratio pinion on the live bench frame")
 				print("WORKSHOP_ASSEMBLY ",assembly_id," ",JSON.stringify({"motion_anchors":animation.native_binding.links.size(),"root":str(contract_root.name),"recenter":str(base.origin),"max_rigid_endpoint_residual_m":animation.native_binding.max_constraint_residual}))
 				assembly.free()
 		var old_model: Node3D=(load("res://assets/cars/nord-race.glb") as PackedScene).instantiate()

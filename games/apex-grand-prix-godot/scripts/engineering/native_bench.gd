@@ -7,6 +7,10 @@ const Roller = preload("res://scripts/engineering/manual_roller.gd")
 const MANUAL_PROGRAMS := ["pull","gearing","brakes","vehicle"]
 var manual := false
 var rig: Roller
+const Wear = preload("res://scripts/engineering/part_wear.gd")
+var service: Wear
+var garage_bank: Dictionary
+var preview_service := false
 var sample_number := 0
 const MODES = [
 	{"id":"pull","name":"Проверка мощности","duration":18,"section":"engine"},
@@ -48,6 +52,8 @@ func _init(car: Dictionary, configuration: Dictionary = {}, options: Dictionary 
 	var definition = mode_definition(mode)
 	mode = definition.id
 	manual = options.get("manual",false) and mode in MANUAL_PROGRAMS
+	preview_service = options.has("service") and Wear.supports(spec.id)
+	garage_bank = options.get("service",{})
 	duration = definition.duration
 	ambient = clampf(Tuning.number(options.get("ambient"),25),15,40)
 	reset()
@@ -58,12 +64,20 @@ static func mode_definition(id: String) -> Dictionary:
 	return MODES[0]
 
 func reset() -> Dictionary:
+	if preview_service:
+		model = Tuning.drivetrain(spec,setup)
+		service = Wear.new(spec.id,setup,garage_bank)
+		service.bind(model,setup.values)
 	if manual: rig = Roller.new(mode,model,spec)
 	sample_number = 0
 	elapsed = 0
 	ticks = 0
 	control_changes.clear()
 	thermal = Thermal.create(ambient)
+	if service:
+		thermal.powerFactor=service.power
+		thermal.clutchSlip=0.0
+		thermal.engineLoss=1-service.power
 	contact = Vector2.ONE
 	sprung = Vector4.ZERO
 	unsprung = Vector4.ZERO
@@ -106,6 +120,7 @@ func live_limits(key: String) -> Dictionary:
 	if manual and mode in ["brakes","vehicle","gearing"] and key in ["brakeBias","brakeForce"]:
 		for parameter in spec.schema:
 			if parameter.key==key: return parameter
+	if key=="ecu" and preview_service: return {"min":.75,"max":Tuning.max_ecu(spec.id),"step":.01}
 	return LIVE_VALUES.get(key,{})
 
 func set_live_values(values: Dictionary, options: Dictionary = {}) -> bool:
@@ -123,6 +138,7 @@ func set_live_values(values: Dictionary, options: Dictionary = {}) -> bool:
 	if callback is Callable and callback.is_valid() and callback.call(next.duplicate(true)) == false: return false
 	setup = next
 	model = Tuning.drivetrain(spec,setup)
+	if service: service.bind(model,setup.values)
 	control_changes.append({"t":elapsed,"values":changes})
 	if control_changes.size() > 100: control_changes.pop_front()
 	record_sample(elapsed)
@@ -154,7 +170,15 @@ func step(dt: float) -> Dictionary:
 			# Effective pressure determines heat. Pedal travel remains independent
 			# for the calipers, on-screen pedals and sound.
 			point.input.brake *= setup.values.brakeForce*.01*thermal.brakeFactor
+		var pedal: float = point.brake
+		if service: point.input.slip += service.slip
 		Thermal.step(thermal,spec,model.effects,point.input,TICK)
+		if service:
+			point.input.brake = pedal
+			service.step(TICK,thermal,model.effects,point.input,point.gear,0,mode)
+			thermal["clutchSlip"] = service.slip
+			thermal["engineLoss"] = 1-service.power
+			thermal["brakeLoss"] = 1-lerpf(service.rear_brake,service.front_brake,setup.values.brakeBias*.01)
 		if manual and mode=="pull":
 			# Stand-alone motor has no clutch or gearbox attached.
 			thermal.gearbox=ambient

@@ -18,6 +18,9 @@ var road_phase := 0.0
 var fan_phase := 0.0
 var native_binding: Dictionary = {}
 var source_gear_ratios: Array = []
+const Gearset = preload("res://scripts/presentation/aurora_gearset.gd")
+var fitted := false
+var clutch_phase := 0.0
 
 static func install_components(model: Node3D, car_id: String, section: String, components: Dictionary) -> void:
 	if section=="vehicle": return
@@ -71,7 +74,7 @@ static func _inside_component(node: Node, variant: Node, category: String) -> bo
 		parent = parent.get_parent()
 	return false
 
-func configure(model: Node3D, car: Dictionary = {}) -> void:
+func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = {}) -> void:
 	root = model
 	spec = car
 	entries.clear()
@@ -87,6 +90,10 @@ func configure(model: Node3D, car: Dictionary = {}) -> void:
 	road_phase = 0.0
 	native_binding.clear()
 	source_gear_ratios.clear()
+	fitted = false
+	clutch_phase = 0.0
+	if car.get("id")=="aurora" and car.get("hardware",{}).get("ratios",[]).size()==6:
+		fitted = Gearset.new().fit(model,{"stock":car.hardware.ratios,"values":configuration.get("values",{})})
 	var engine := model.find_child("Engine",true,false)
 	for node in [root] + root.find_children("*", "Node3D", true, false):
 		var data: Dictionary = node.get_meta("extras", {}).duplicate(true)
@@ -135,7 +142,7 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 	var speed := absf(float(telemetry.get("speedKmh", 0)))
 	var gear := int(telemetry.get("gear", 1))
 	var manual := bool(telemetry.get("manual",false))
-	var engaged := gear if manual and not telemetry.get("shifting",false) else 0
+	var engaged := gear if (manual or (fitted and running)) and not telemetry.get("shifting",false) else 0
 	var selector := float(telemetry.get("selectorGear",gear))
 	var load_value := clampf(float(telemetry.get("roadLoad", 0)), 0, 2)
 	if running and not reduced_motion:
@@ -143,8 +150,18 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 		# Inspection speed. A wrap on the input shaft would make every
 		# non-integer gear and accessory ratio jump on the same frame.
 		var crank_step := step * clampf(rpm / 950, 0, 9)
-		phase += crank_step
-		output_phase += step * float(telemetry.get("outputRpm",0.0)) / 950.0
+		clutch_phase += crank_step
+		# A stationary or slipping clutch does not force the engaged pair to
+		# rotate with the flywheel. The output follows the measured rollers.
+		if fitted and manual and not telemetry.get("shifting",false) and telemetry.has("outputRpm"):
+			var reduction: float = source_gear_ratios[clampi(gear-1,0,source_gear_ratios.size()-1)]
+			phase += step*float(telemetry.outputRpm)/950.0/reduction
+		else:
+			phase += crank_step
+		if fitted and not manual:
+			output_phase += crank_step * float(source_gear_ratios[clampi(gear-1,0,source_gear_ratios.size()-1)])
+		else:
+			output_phase += step * float(telemetry.get("outputRpm",0.0)) / 950.0
 		turbo_phase = fmod(turbo_phase + crank_step * (1.4 + throttle), TAU)
 		wheel_phase = fmod(wheel_phase + step * clampf(speed / 18, 0, 9), TAU)
 		road_phase = float(telemetry.get("suspensionPhase", road_phase + step * (2 + speed / 40)))
@@ -202,17 +219,24 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 				_spin(node, entry.base, Vector3.BACK, asin(lateral / 0.23))
 			"valve": node.position.y -= maxf(0, sin(p * 0.5)) * 0.035
 			"throttle": _spin(node, entry.base, Vector3.UP, throttle * PI * 0.47)
+			"sleeve","fork":
+				node.position.z += Gearset.stroke(data.pair,telemetry)
+				if role=="sleeve": _spin(node,entry.base,Vector3.BACK,-output_phase)
 			"gearshaft":
 				if data.has("tooth_count"):
 					_spin(node,entry.base,axis,phase*float(data.get("direction",1.0))*float(data.get("ratio",1.0)))
 				elif data.has("gear_shaft_index"):
 					var ratios: Array=data.get("stock_gear_ratios",source_gear_ratios)
 					var ratio := -float(ratios[clampi(gear-1,0,ratios.size()-1)]) if int(data.gear_shaft_index)==1 and not ratios.is_empty() else 1.0
-					_spin(node,entry.base,axis,-output_phase if manual and int(data.gear_shaft_index)==1 else phase*ratio)
+					_spin(node,entry.base,axis,-output_phase if (manual or fitted) and int(data.gear_shaft_index)==1 else phase*ratio)
 				else:
 					var output := output_phase if manual else phase * (0.38 + gear * 0.085)
 					_spin(node, entry.base, Vector3.BACK, -phase if float(data.get("direction", 1)) < 0 else output)
-			"clutch": _spin(node, entry.base, axis, phase if bool(data.get("coupled_to_input",false)) else -phase)
+			"clutch":
+				var clutch_angle := clutch_phase if fitted else phase
+				_spin(node,entry.base,axis,clutch_angle if bool(data.get("coupled_to_input",false)) else -phase)
+				if fitted and telemetry.get("shifting",false):
+					node.position.z += .004*sin(PI*float(telemetry.get("shiftProgress",.5)))
 			"differential": _spin(node, entry.base, Vector3.RIGHT, wheel_phase if manual else phase * 0.35)
 			"engagement": node.position.z += (selector - (float(telemetry.get("gearCount",6))+1)*.5) * 0.17
 			"selector": _spin(node, entry.base, Vector3.BACK, (selector - 1) * 0.45)

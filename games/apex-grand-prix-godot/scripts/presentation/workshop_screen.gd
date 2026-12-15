@@ -89,6 +89,11 @@ const BENCH_VIEWS = {
 }
 const SIMPLE = ["ecu","tc","coolingDuct","fanDuty","finalDrive","shiftRpm","powerLock","coastLock","rideF","rideR","springF","springR","camberF","camberR","pressureF","pressureR","wing","brakeBias","brakeForce"]
 var manual := false
+const ServicePanel = preload("res://scripts/presentation/workshop_service.gd")
+const Wear = preload("res://scripts/engineering/part_wear.gd")
+var service_panel: ServicePanel
+var wear_preview: Label
+var tune_hint: Label
 var manual_panel: ManualInstruments
 var manual_back: Panel
 var manual_button: Button
@@ -187,6 +192,9 @@ func build(owner_app) -> void:
 	_build_model_controls()
 	_build_bench_panel()
 	_build_summary()
+	if Wear.supports(spec.id):
+		service_panel = ServicePanel.new()
+		service_panel.build(self)
 	add_child(parts)
 	parts.build(self)
 	_build_footer()
@@ -242,6 +250,7 @@ func _build_navigation() -> void:
 	car_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	UI.place(car_title,self,Rect2(51,124,430,60))
 	var tabs := [["settings","Регулировки",189],["parts","Детали",148],["bench","Стенд",146],["saved","Наборы",148],["inspection","Допуск",146],["history","История",156]]
+	if Wear.supports(spec.id): tabs.append(["service","Сервис",144])
 	var x := 474
 	for entry in tabs:
 		var action := _action_button(entry[1],_select_tab.bind(entry[0]))
@@ -279,12 +288,18 @@ func _build_settings_panel() -> void:
 	UI.place(pane_caption,settings_layer,Rect2(78,297,423,43))
 	pane = Control.new()
 	UI.place(pane,settings_layer,Rect2(78,355,442,558))
+	wear_preview = _label("",16,BLUE,550)
+	wear_preview.name = "WearPrediction"
+	wear_preview.visible = false
+	wear_preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	UI.place(wear_preview,settings_layer,Rect2(78,861,433,59))
 
 func _build_summary() -> void:
 	summary_layer=_layer()
 	UI.plate(summary_layer,Rect2(1384,277,482,661),PANEL,GLASS_LINE)
 	UI.place(_label("После настройки",28,UI.WHITE,690),summary_layer,Rect2(1413,297,395,44))
-	UI.place(_label("Разница с заводской версией",17,UI.MUTED),summary_layer,Rect2(1414,339,421,32))
+	tune_hint = _label("Разница с заводской версией",17,UI.MUTED)
+	UI.place(tune_hint,summary_layer,Rect2(1414,339,421,32))
 	for i in 3:
 		var y := 386+i*88
 		UI.rule(summary_layer,Rect2(1414,y,420,1),GLASS_LINE)
@@ -608,7 +623,11 @@ func _arrange_stage() -> void:
 	var browsing := tab=="parts"
 	bench_layer.visible=charts_open
 	manual_panel.visible=charts_open and manual
-	summary_layer.visible=not charts_open and not browsing
+	summary_layer.visible=not charts_open and not browsing and tab!="service"
+	if service_panel:
+		service_panel.visible=tab=="service"
+		wear_preview.visible=charts_open
+		pane.size.y=500 if charts_open else 558
 	settings_layer.visible=not browsing
 	parts.visible=browsing
 	UI.segment(done_button,not (browsing or charts_open or DEFAULT_MODE[section] in Bench.MANUAL_PROGRAMS),true)
@@ -621,7 +640,7 @@ func _arrange_stage() -> void:
 	var input: Control=app.body.get_node("ShowroomInput")
 	input.position=Vector2(546,340)
 	input.size=Vector2(828,300 if charts_open else 508)
-	pane_caption.text={"saved":"Мои наборы","history":"История практики","inspection":"Техосмотр"}.get(tab,"Настройки узла")
+	pane_caption.text={"service":"Ресурс деталей","saved":"Мои наборы","history":"История практики","inspection":"Техосмотр"}.get(tab,"Настройки узла")
 	for key in tab_buttons: _mark_panel_tab(tab_buttons[key],key==tab)
 
 func _assembly_title(id: String) -> void:
@@ -677,7 +696,7 @@ func _show_model(part_section: String = "", components: Dictionary = {}) -> void
 		if model_section != "vehicle" and bounds.has_volume():
 			app.world.contact_shadow.visible = true
 			app.world.contact_shadow.scale = Vector3(bounds.size.x * 0.55,1,bounds.size.z * 0.28)
-		motion.configure(model,spec)
+		motion.configure(model,spec,setup)
 		if manual and model_section=="gearing" and tab!="parts": _orient_gearbox()
 		# The parts view frames the visible geometry after applying its selection.
 		if part_section.is_empty(): _frame_model(model)
@@ -843,6 +862,7 @@ func _render_panel() -> void:
 	var column := UI.column(panel_scroll,10 if tab in ["settings","bench"] else 14)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	match tab:
+		"service": service_panel.populate(column)
 		"saved": _saved(column)
 		"inspection": _inspection(column)
 		"history": _history(column)
@@ -886,6 +906,11 @@ func _parameters(column: VBoxContainer) -> void:
 		if not show or not expert and parameter.key not in SIMPLE:
 			continue
 		var caption: String = parameter.label
+		if parameter.key=="ecu" and service_panel:
+			parameter=parameter.duplicate()
+			parameter.max=Tuning.max_ecu(spec.id)
+			caption="Мощность мотора"
+			parameter.help="100 % — штатная мощность. До 112 % можно ускориться на короткой дистанции. Прикрытые воздуховоды снижают сопротивление, но мотор быстрее перегревается. Проверь охлаждение на стенде."
 		if parameter.key == "shiftRpm":
 			caption = "Обороты переключения"
 		if section == "suspension":
@@ -955,21 +980,22 @@ func _parameter_row(column: VBoxContainer, parameter: Dictionary, caption: Strin
 	slider.accessibility_name = str(parameter.label)
 	block.add_child(slider)
 	var value_field := SpinBox.new()
-	value_field.min_value = slider.min_value
-	value_field.max_value = slider.max_value
-	value_field.step = slider.step
-	value_field.value = slider.value
+	var scale_factor := 100.0 if parameter.key=="ecu" and service_panel!=null else 1.0
+	value_field.min_value = slider.min_value*scale_factor
+	value_field.max_value = roundf(slider.max_value*scale_factor) if scale_factor>1 else slider.max_value
+	value_field.step = slider.step*scale_factor
+	value_field.value = slider.value*scale_factor
 	value_field.editable = slider.editable
-	value_field.suffix = parameter.unit
+	value_field.suffix = "%" if scale_factor>1 else parameter.unit
 	value_field.accessibility_name = str(parameter.label) + " · точное значение"
 	value_field.custom_minimum_size.x = 168 if parameter.unit.length() > 4 else 124
 	value_field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	value_field.get_line_edit().add_theme_font_size_override("font_size",17)
 	slider.value_changed.connect(func(value):
-		value_field.set_value_no_signal(value)
+		value_field.set_value_no_signal(value*scale_factor)
 		_queue_value(parameter.key,value)
 	)
-	value_field.value_changed.connect(func(value): slider.value = value)
+	value_field.value_changed.connect(func(value): slider.value = value/scale_factor)
 	slider.drag_ended.connect(func(_changed): _flush_pending())
 	row.add_child(value_field)
 
@@ -979,7 +1005,7 @@ func _parameter_help(parameter: Dictionary) -> void:
 	_paragraph(content,str(parameter.help),UI.WHITE)
 	if parameter.key in ["pressureF","pressureR"]:
 		_paragraph(content,"Это давление на старте при 65 °C. В заезде оно растёт по мере прогрева шины изнутри. Показания каждого колеса доступны в практике.")
-	_paragraph(content,"Заводское значение  "+_value(parameter.value,parameter.unit))
+	_paragraph(content,"Заводское значение  100 %" if parameter.key=="ecu" and service_panel else "Заводское значение  "+_value(parameter.value,parameter.unit))
 	var reset := UI.button("Вернуть заводское значение",func():
 		_queue_value(parameter.key,parameter.value)
 		_flush_pending()
@@ -1038,7 +1064,13 @@ func _accept_committed(previous: Dictionary, remember: bool) -> void:
 	if is_instance_valid(app.wallet): app.wallet.text=UI.money(app.profile.data.credits)
 	_update_forecast()
 	if not running: _reset_bench()
-	if tab!="parts" and previous.components!=setup.components: _show_model()
+	var ratios_changed := false
+	if service_panel and section=="gearing":
+		for n in range(1,7):
+			var key := "gear%d"%n
+			if previous.values[key]!=setup.values[key]: ratios_changed = true
+	if tab!="parts" and (previous.components!=setup.components or ratios_changed): _show_model()
+
 
 func _locked() -> bool:
 	var weekend = app.get("weekend")
@@ -1296,6 +1328,11 @@ func _tyre_history(column: VBoxContainer, samples: Array) -> void:
 		_paragraph(column,"¹ В этой записи давление рассчитывалось по средней температуре оси.")
 
 func _update_forecast() -> void:
+	if service_panel:
+		var boost: float = setup.values.ecu-1
+		var hot: bool = setup.values.coolingDuct<55 or setup.values.fanDuty<55
+		tune_hint.text = "Форсировка +%.0f %%   ·   "%(boost*100)+("Риск перегрева" if hot else "Выше износ") if boost>.001 else "Слабое охлаждение   ·   Риск перегрева" if hot else "Выше 100 % мотор изнашивается быстрее"
+		tune_hint.add_theme_color_override("font_color",ServicePanel.WARN if hot or boost>.001 else UI.MUTED)
 	var forecast:=Tuning.forecast(Tuning.tuned_car(spec,setup.installed),setup)
 	var keys := ["powerKw","mass","topKmh"]
 	var units := ["л.с.","кг","км/ч"]
@@ -1326,7 +1363,7 @@ func _reset_bench() -> void:
 	pose_dirty = true
 	running = false
 	working_view = motion.core_only
-	bench = Bench.new(spec,setup,{"mode":bench_mode,"ambient":ambient,"manual":manual})
+	bench = Bench.new(spec,setup,{"mode":bench_mode,"ambient":ambient,"manual":manual,"service":app.profile.data.get("service",{})})
 	_layout_bench()
 	display_buttons[0].set_pressed_no_signal(working_view)
 	play_button.text = "Запустить" if manual else "Запустить тест"
@@ -1544,6 +1581,10 @@ func _process(delta: float) -> void:
 		play_button.text = "Повторить"
 		_render_panel()
 	app.world.working = false
+	if tab=="service" and section=="gearing" and service_panel.active.begins_with("gear") and service_panel.active!="gearOil":
+		frame.gear = int(service_panel.active.trim_prefix("gear"))
+		frame.manual = true
+		frame.shifting = false
 	motion.apply(delta,frame,running,exploded,heat,bool(app.settings.get("reduced_motion",false)),working_view,false)
 	instrument_elapsed += delta
 	if running and not pose_dirty and instrument_elapsed < (0.033 if manual else 0.10):
@@ -1560,6 +1601,12 @@ func _process(delta: float) -> void:
 	pose_dirty = false
 
 func _update_readings(frame: Dictionary) -> void:
+	if bench.service:
+		var item: String = bench.service.hardest
+		var spent: float = bench.service.delta(item)*100
+		wear_preview.text = "Прогноз износа   ·   Ресурс не тратится\n"
+		wear_preview.text += "%s   −%.2f %%"%[bench.service.items[item][0],spent] if spent>.005 else "Дай нагрузку, чтобы увидеть расход"
+		wear_preview.add_theme_color_override("font_color",ServicePanel.WARN if spent>5 else BLUE)
 	var stage: String = BENCH_STATUS.get(frame.get("stage",""),"Под нагрузкой")
 	var caption := stage if running else "Завершён" if frame.finished else "Пауза" if frame.elapsed > 0 else "Готов"
 	status.text = "%s · %.0f / %.0f с" % [caption,frame.elapsed,frame.duration]

@@ -86,6 +86,8 @@ try {
             'res://tests/manual_roller_test.gd',
             'res://tests/manual_assembly_test.gd',
             'res://tests/manual_workshop_flow_test.gd',
+            'res://tests/part_wear_test.gd',
+            'res://tests/part_service_flow_test.gd',
             'res://tests/league_screen_test.gd',
             'res://tests/drag_start_signal_test.gd',
             'res://tests/test_integration_regressions.gd',
@@ -118,7 +120,7 @@ try {
         foreach ($check in $checks) {
             if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $check.Substring(6)) -PathType Leaf)) { throw "Required native check is missing: $check" }
             $testName = [IO.Path]::GetFileNameWithoutExtension($check)
-            if ($testName -in @('league_screen_test','race_briefing_flow_test','garage_career_gate_flow_test','menu_workshop_flow_test','manual_workshop_flow_test')) {
+            if ($testName -in @('league_screen_test','race_briefing_flow_test','garage_career_gate_flow_test','menu_workshop_flow_test','manual_workshop_flow_test','part_service_flow_test')) {
                 $savedAppData = $env:APPDATA
                 $savedIsolation = $env:APEX_ISOLATED_ROOT
                 $testData = Join-Path $logRoot ($testName + '-' + [guid]::NewGuid().ToString('N'))

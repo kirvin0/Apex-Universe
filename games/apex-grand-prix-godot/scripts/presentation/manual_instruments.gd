@@ -130,7 +130,7 @@ func _draw() -> void:
 	var dx := heavy.get_string_size(display,HORIZONTAL_ALIGNMENT_LEFT,-1,51).x
 	_text(Vector2(dx+10,71),105,"км/ч" if discs else "об/мин",17,MUTED)
 	var secondary := "Усилие" if discs else "Мощность" if engine else "Редуктор" if motor.electric else "Передача"
-	var reading := "%.1f кН" % (state.brakeForceN/1000) if discs else "%d л.с." % roundi(state.powerHp) if engine else "1 / 1" if motor.electric else "%d → %d" % [state.gear,state.targetGear] if state.shifting else "%d / %d" % [state.gear,motor.gears]
+	var reading := "%.1f кН" % (state.brakeForceN/1000) if discs else "%d л.с." % roundi(state.powerHp) if engine else "1 / 1" if motor.electric else "%d → %d" % [state.gear,state.targetGear] if state.shifting and state.gear!=state.targetGear else "%d / %d" % [state.gear,motor.gears]
 	_text(Vector2(255,21),169,secondary,16,MUTED,true)
 	_text(Vector2(231,69),193,reading,33,AMBER if state.shifting else LIME,true,true)
 	for j in 40:
@@ -177,7 +177,10 @@ func _draw() -> void:
 		tip="Сначала снизь скорость"
 		shade=AMBER
 	elif factor<.995:
-		tip="Перегрев  ·  %s −%.0f %%" % ["усилие" if discs else "мощность",100*(1-factor)]
+		var loss: float = state.thermal.get("brakeLoss" if discs else "engineLoss",0)
+		var cause := "Износ" if loss>.005 else "Перегрев"
+		if loss>.005 and 1-factor>loss+.005: cause = "Износ и нагрев"
+		tip="%s  ·  %s −%.0f %%" % [cause,"усилие" if discs else "мощность",100*(1-factor)]
 		shade=RED
 	elif active:
 		for key in (["brakes"] if discs else ["motor","inverter","gearbox"] if motor.electric else ["coolant","oil","gearbox","clutch"]):

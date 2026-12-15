@@ -155,7 +155,13 @@ static func _tread_lod_indices(points: PackedVector3Array, frame: Transform3D, r
 		var direction := Vector2.from_angle(sector * TAU / SEGMENTS)
 		for j in profile.size():
 			var target := Vector3(profile[j].x * half_width, direction.x * profile[j].y * radius, direction.y * profile[j].y * radius)
+			# Keep the two tread rings on the rolling radius. On the decimated
+			# S1 race tyre the closest point laterally can sit below the tread.
 			var error := vertex.distance_squared_to(target)
+			if profile[j].y==1.0:
+				error -= .90 * (vertex.x-target.x) * (vertex.x-target.x)
+				var radial_error := radius-Vector2(vertex.y,vertex.z).length()
+				error += 8.0*radial_error*radial_error
 			var slot: int = sector * profile.size() + j
 			if error < errors[slot]:
 				errors[slot] = error

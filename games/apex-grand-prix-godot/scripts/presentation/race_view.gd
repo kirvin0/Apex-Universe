@@ -299,7 +299,18 @@ static func opponent_roster(owner_app,race_event: Dictionary) -> Array:
 		return owner_app.catalog.cars
 	return owner_app.catalog.cars.filter(func(spec):return owner_app.tuning.classification(spec,owner_app.tuning.factory_setup(spec)).classId in race_event.allowedClasses)
 
+var service_owner
+
+func _save_service() -> bool:
+	if service_owner==null or network_session or sim==null or sim.player==null or not sim.player.service: return true
+	if sim.player.service.save_run(service_owner): return true
+	app.notify("Не удалось сохранить износ. Проверь место на диске.")
+	return false
+
 func _new_recorder() -> void:
+	if not network_session and app.get("profile")!=null:
+		service_owner = app.profile
+		sim.player.begin_service(service_owner.data.get("service",{}))
 	telemetry_clock = 0.0
 	var setup: Dictionary = app.career.active_setup(source_car.id)
 	telemetry = Telemetry.new(source_car.id,source_track.id,setup,{
@@ -658,6 +669,7 @@ func _restore_port_viewport() -> void:
 	port_viewport_captured=false
 
 func _exit_tree() -> void:
+	if is_instance_valid(app): _save_service()
 	_restore_sierra_viewport()
 	_restore_port_viewport()
 
@@ -1243,6 +1255,9 @@ func _update_hud() -> void:
 		_update_order()
 	_update_start_signal()
 	center_label.text = "ВНЕ ТРАССЫ" if not start_panel.visible and player.off_track and app.settings.get("notices",true) else ""
+	if player.service and center_label.text.is_empty() and not start_panel.visible and app.settings.get("notices",true):
+		if player.refused_shift>0: center_label.text = "СНАЧАЛА СНИЗЬ СКОРОСТЬ"
+		elif player.thermal.coolant>=118 or player.thermal.oil>=142: center_label.text = "ПЕРЕГРЕВ  ·  СБАВЬ ГАЗ"
 	if sensor_panel.visible:
 		if session_kind == "practice" and app.workshop_section == "chassis":
 			var samples: Array = telemetry.record.samples
@@ -1536,6 +1551,7 @@ func _restart() -> void:
 		else:
 			app.notify("Новый старт даёт ведущий комнаты")
 		return
+	if not _save_service(): return
 	_resume()
 	sim.restart()
 	_reset_visual_motion()
@@ -1550,7 +1566,7 @@ func _restart() -> void:
 func _confirm_leave() -> void:
 	if not is_instance_valid(pause_panel):
 		_pause()
-	var text := UI.label("Текущий заезд не будет засчитан.",26,UI.MUTED)
+	var text := UI.label("Результат не засчитается. Износ деталей сохранится." if sim.player.service else "Текущий заезд не будет засчитан.",22,UI.MUTED)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation",24)
 	content.add_child(text)
@@ -1563,6 +1579,7 @@ func _finished(rows: Array) -> void:
 	if results_shown:
 		return
 	results_shown = true
+	_save_service()
 	_update_start_signal()
 	set_process(network_session!=null)
 	if native_audio:
@@ -1590,6 +1607,7 @@ func _return_online_lobby() -> void:
 	app.call_deferred("_online")
 
 func leave(destination: String) -> void:
+	if not _save_service(): return
 	set_process(false)
 	if network_session:
 		if network_session.role=="host":
