@@ -129,6 +129,8 @@ func run() -> void:
 				if is_sierra and quality == "low":
 					valid = (valid and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR
 						and is_equal_approx(root.scaling_3d_scale,.82) and root.msaa_3d == Viewport.MSAA_DISABLED)
+			if quality == "cinematic":
+				valid = valid and view.sun_light.directional_shadow_split_1 < view.sun_light.directional_shadow_split_2 and view.sun_light.directional_shadow_split_2 < view.sun_light.directional_shadow_split_3
 			if quality == "low" and id in ["apex-park","port-aurora"]:
 				var dry := view.road_low_finish as StandardMaterial3D
 				var gltf := view.road_source as StandardMaterial3D

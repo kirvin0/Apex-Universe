@@ -11,10 +11,10 @@ const SENSORS := {
 	"brake_needle": "brakes"
 }
 
-const DIAL_READINGS := {
-	"fan_dial": ["oil", "масла"],
-	"distribution_dial": ["coolant", "охлаждающей жидкости"],
-	"temperature_dial": ["brakes", "тормозов"]
+const GAUGES := {
+	"oil_gauge": ["oil", "Температура масла"],
+	"water_gauge": ["coolant", "Температура охлаждающей жидкости"],
+	"brake_gauge": ["brakes", "Температура тормозов"]
 }
 var readings: Dictionary = {}
 var folds: Array[Dictionary] = []
@@ -77,9 +77,9 @@ func update(entry: Dictionary, vehicle, gear: int, reverse: bool, dt: float) -> 
 		fold.material.set_shader_parameter("boot_offset", fold.inverse * neck)
 
 func legend(role: String) -> String:
-	var info: Array = DIAL_READINGS[role]
+	var info: Array = GAUGES[role]
 	var value := Dashboard.number(readings, info[0], NAN)
-	return "Стрелка показывает температуру " + str(info[1]) + ("   ·   " + Dashboard.temperature(value) if is_finite(value) else "")
+	return str(info[1]) + ("   ·   " + Dashboard.temperature(value) if is_finite(value) else "")
 
 static func pointer(sensor: String, state) -> float:
 	var degrees := Dashboard.number(state, sensor) if state is Dictionary else 0.0

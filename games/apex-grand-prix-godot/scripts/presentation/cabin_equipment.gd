@@ -3,6 +3,7 @@ extends RefCounted
 ## The source pivots take precedence. Showroom and driving use the same hardware.
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const DriverPanel = preload("res://scripts/driving/driver_panel.gd")
+const AURORA_LABELS := {DriverPanel.BIAS:"БАЛАНС", DriverPanel.SPECIAL:"ВЕНТИЛЯТОР", DriverPanel.TC:"ТЯГА"}
 const DIALS = ["fan_dial","distribution_dial","temperature_dial"]
 const SWITCHES = ["lights_switch","wipers_switch","lamp_switch","dim_switch","hazard_switch"]
 # Centre of instrument carrier, width, row nearest the windscreen, switch order.
@@ -267,14 +268,15 @@ func _tempest_carrier(model: Node3D) -> void:
 
 func _instruments(model: Node3D,id: String) -> void:
 	if not roles.has(DriverPanel.BIAS):return
-	if id == "aurora" and roles.has("oil_needle"):
-		# The gauges have live needles. Label the adjacent stationary plate
-		# and leave the independently rotating outer rings unobstructed.
+	if id == "aurora" and roles.has("oil_gauge"):
+		# The lower shelf is tilted. Engravings sit on its stationary
+		# backplate below the selector, clear of the moving pointer.
 		for role in DriverPanel.DIALS:
-			var p := model.to_local(roles[role].node.global_position)
-			var label := _legend(frame, p+Vector3(0,.044,.005), "", .0085)
-			label.modulate = Color("c2d4e4")
+			var anchor: Node3D = roles[role].node
+			var label := _legend(anchor, Vector3(0,-.049,.016), "", .0105)
+			label.modulate = Color("e5eef5")
 			dial_faces[role] = label
+			attached.append(label)
 		return
 	if id=="volt":
 		# Two imported rectangular caps are pushbuttons, not rotating dials.
@@ -330,6 +332,12 @@ func update_panel(panel: DriverPanel, dt: float) -> void:
 	if last_revision==panel.revision:return
 	last_revision=panel.revision
 	for role in dial_faces:
+		if roles.has("oil_gauge"):
+			var value: float = panel.values.tc * 100.0
+			if role == DriverPanel.BIAS: value = panel.values.brakeBias
+			elif role == DriverPanel.SPECIAL: value = panel.values.fanDuty
+			dial_faces[role].text = "%s  %d%%" % [AURORA_LABELS[role],roundi(value)]
+			continue
 		var code: String="BB" if role==DriverPanel.BIAS else ("TC" if role==DriverPanel.TC else panel.profile[5])
 		dial_faces[role].text=code
 	for role in faces:

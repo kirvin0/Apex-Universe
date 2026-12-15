@@ -21,6 +21,9 @@ func _run() -> void:
 		"Higher refresh rates preserve the lower player-selected frame limit")
 	check(Budget.engine_cap(60,false,60.0,true)==60 and Budget.engine_cap(60,true,-1.0,true)==60
 		and Budget.engine_cap(60,true,60.0,false)==60,"No VSync, unknown refresh and other drivers retain the engine cap")
+	check(Budget.auto_pacing(60,75.0) and Budget.auto_pacing(60,144.0),"Fractional refresh ratios use the capped clock in Auto")
+	check(not Budget.auto_pacing(60,59.94) and not Budget.auto_pacing(60,120.0) and not Budget.auto_pacing(30,60.0),"Matching presentation intervals retain sync")
+	check(not Budget.auto_pacing(0,75.0) and not Budget.auto_pacing(60,-1.0),"Uncapped or unknown refresh leaves sync alone")
 	var budget:=Budget.new()
 	feed(budget,60,8)
 	check(budget.level==0 and budget.distance("high")==105.0,"Stable 60 FPS retains the full preset")

@@ -20,6 +20,7 @@ var pit_badge: Label
 var button_time:=0.0
 var wiper_phase:=0.0
 var controls: Array=[]
+var gauge_hits: Array = []
 const OWNER_LAYER=1 << 19
 var model: Node3D
 var roles := {}
@@ -95,7 +96,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			linkage.bind(roles.shift_boot.node, roles.shifter.node)
 	panel=DriverPanel.new(spec)
 	# Lean past the tall selector when looking down in the Tempest.
+	glance_offset = Vector3.ZERO
 	if spec.get("id","")=="tempest":glance_offset=Vector3(-.052,.075,.025)
+	elif roles.has("oil_gauge"): glance_offset = Vector3(-.062,.018,.052)
 	equipment.install(model,spec,roles)
 	for role in ["wiper_left","wiper_right"]:
 		if not roles.has(role): continue
@@ -118,6 +121,14 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		if extent is Array and extent.size()==3:
 			var size:=Vector3(extent[0],extent[1],extent[2])
 			controls.append([role,roles[role].node,AABB(-size*.5,size)])
+	# Dial targets belong to the separate lower carrier. The fixed gauges
+	# have their own hover volumes and never dispatch a driver action.
+	if linkage:
+		for role in Linkage.GAUGES:
+			if not roles.has(role): continue
+			var node: Node3D = roles[role].node
+			var size := Vector3(.076,.076,.026)
+			gauge_hits.append([role,node,AABB(-size*.5,size)])
 	controls.append_array(equipment.wheel_targets)
 	controls.append_array(equipment.extra_targets)
 	body_length=float(spec.get("body",{}).get("L",4.115))
@@ -633,18 +644,26 @@ func focus_controls(camera: Camera3D, up: Vector3, weight: float) -> void:
 	var console:=Vector3.ZERO
 	for role in DriverPanel.DIALS:console+=roles[role].node.global_position
 	var hub: Vector3=roles.horn_switch.node.global_position
-	var center:=hub.lerp(console/3,.43)
+	var separate := not gauge_hits.is_empty()
+	var center:=hub.lerp(console/3,.56 if separate else .43)
+	# Keep the instrument cluster below the position/lap card when looking
+	# down at the lower S1 shelf.
+	if separate: center += model.global_basis.y * .165
 	camera.global_position+=model.global_basis*glance_offset*weight
 	var target:=Basis.looking_at(center-camera.global_position,up)
 	camera.global_basis=camera.global_basis.orthonormalized().slerp(target,weight)
-	camera.fov=lerpf(camera.fov,58.0,weight)
+	camera.fov=lerpf(camera.fov,49.0 if separate else 58.0,weight)
+
 
 func pick(camera: Camera3D,position: Vector2) -> String:
+	return _hit(controls,camera,position)
+
+func _hit(targets: Array,camera: Camera3D,position: Vector2) -> String:
 	var origin:=camera.project_ray_origin(position)
 	var direction:=camera.project_ray_normal(position)
 	var closest:=INF
 	var selected: String=""
-	for control in controls:
+	for control in targets:
 		var node: Node3D=control[1]
 		var inverse:=node.global_transform.affine_inverse()
 		var hit=control[2].intersects_ray(inverse*origin,inverse.basis*direction)
@@ -666,10 +685,11 @@ func mouse_action(camera: Camera3D,event: InputEventMouseButton) -> bool:
 
 func hint(camera: Camera3D,position: Vector2,settings: Dictionary) -> String:
 	var role:=pick(camera,position)
+	if role.is_empty() and not gauge_hits.is_empty():
+		var gauge := _hit(gauge_hits,camera,position)
+		if not gauge.is_empty(): return linkage.legend(gauge)
 	if role in DriverPanel.DIALS or role in DriverPanel.BUTTONS:
 		var title:=Keys.hint(role,settings,panel.caption(role))
-		if linkage and role in Linkage.DIAL_READINGS:
-			title += "\n" + linkage.legend(role)
 		if panel.locked: return title+"\nФиксированные настройки сетевой гонки"
 		return title+"\n"+panel.reading(role)+"   ·   "+panel.help(role)
 	return Keys.hint(role,settings)
@@ -691,6 +711,7 @@ func shutdown() -> void:
 	if is_instance_valid(horn): horn.stop()
 	equipment.release()
 	controls.clear()
+	gauge_hits.clear()
 	for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	for child in get_children():child.queue_free()
 	viewports.clear();mirrors.clear();headlights.clear();roles.clear();modified_surfaces.clear()

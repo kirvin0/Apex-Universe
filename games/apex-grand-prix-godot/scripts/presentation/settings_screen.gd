@@ -1,5 +1,6 @@
 extends RefCounted
 
+const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
 
 const CATEGORIES = [
@@ -112,7 +113,10 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 		"graphics":
 			var display := _group(column,"Экран")
 			_select(app,display,"Режим экрана (F11)","window_mode",[["window","В окне"],["fullscreen","Полный экран"]])
-			_toggle(app,display,"Вертикальная синхронизация","vsync")
+			if FrameBudget.supports_race_pacing():
+				_select(app,display,"Вертикальная синхронизация","sync_mode",[["auto","Авто в гонке"],["on","Всегда включена"],["off","Выключена"]])
+			else:
+				_toggle(app,display,"Вертикальная синхронизация","vsync")
 			var performance := _group(column,"Производительность")
 			_select(app,performance,"Качество графики","quality",[["low","Низкое"],["medium","Среднее"],["high","Высокое"],["cinematic","Кинематографическое"]])
 			_select(app,performance,"Частота кадров","fps",[[30,"30 FPS"],[60,"60 FPS"],[0,"По частоте монитора"]])

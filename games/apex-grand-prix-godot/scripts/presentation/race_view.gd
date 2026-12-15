@@ -268,22 +268,70 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	sim.race_finished.connect(_finished)
 	set_process(true)
 
+func _warm_track_views() -> void:
+	# Two directions near the grid plus distant track sectors exercise
+	# materials outside the initial frustum. Only the camera moves. Wait for
+	# an actual draw per view while the loading card covers the viewport.
+	var length_m: float = sim.track.length
+	var start: float = sim.player.surface.s
+	var saved := camera.global_transform
+	var saved_fov := camera.fov
+	camera.fov = 92
+	var stations := [start + 18.0, start + 75.0, start + 165.0]
+	if sim.track.id != "drag-strip":
+		for index in range(1,6): stations.append(start + length_m * index / 6.0)
+	for i in stations.size():
+		var p: Dictionary = sim.track.at(stations[i])
+		var pos := Vector3(p.x,p.y + 3.2,p.z)
+		var heading := Vector3(p.tx,0,p.tz) * (-1.0 if i == 0 else 1.0)
+		camera.look_at_from_position(pos, pos + heading)
+		loading_bar.value = 97.0 + 1.5 * (i+1) / stations.size()
+		await RenderingServer.frame_post_draw
+	camera.global_transform = saved
+	camera.fov = saved_fov
+
+func _warm_probe_materials() -> void:
+	var original: Array[Transform3D] = []
+	for node: Node3D in car_nodes: original.append(node.global_transform)
+	var forward: Vector3 = original[player_index].basis.z.normalized()
+	var across: Vector3 = original[player_index].basis.x.normalized()
+	for lens in ["chase","cockpit"]:
+		camera_mode = lens
+		did_position_camera = false
+		_update_visuals(0.0)
+		var saved := camera.global_transform
+		for outside in [false,true]:
+			var center := grid_probe.global_position + Vector3.UP * (grid_probe.size.y if outside else 0.0)
+			var origin := center - forward * 16.0
+			for i in car_nodes.size():
+				var slot := posmod(i-player_index,car_nodes.size())
+				car_nodes[i].global_position = origin + across * (slot%3 - 1) * 3.5 + forward * (slot/3 * 6.0)
+			camera.global_position = saved.origin + car_nodes[player_index].global_position - original[player_index].origin
+			await RenderingServer.frame_post_draw
+		camera.global_transform = saved
+		for i in car_nodes.size(): car_nodes[i].global_transform = original[i]
+
 func _warm_race_views() -> void:
 	var start_mode := camera_mode
-	var lenses := ["chase","cockpit"]
-	if FrameBudget.uses_metal(): lenses.append_array(["hood","tv"])
+	var lenses := ["chase","hood","tv","cockpit"]
 	for lens: String in lenses:
 		camera_mode = lens
 		did_position_camera = false
 		_update_visuals(0.0)
 		_update_camera_hud()
+		if lens == "chase" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			await _warm_track_views()
 		if lens == "chase" and tyre_marks:
 			await tyre_marks.warm_up(camera)
 		else:
 			await RenderingServer.frame_post_draw
+		# Visit both sides of the reflection boundary before the final
+		# cockpit pass, so live mirrors always open on the real grid.
+		if lens == "hood" and grid_probe and grid_probe.visible and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+			await _warm_probe_materials()
 		# The cockpit updates at most one mirror per frame. Give each visible
 		# mirror a first render before the grid opens, without advancing physics.
-		if FrameBudget.uses_metal() and lens == "cockpit" and is_instance_valid(cockpit_presentation):
+		if lens == "cockpit" and is_instance_valid(cockpit_presentation):
 			for i in range(1, cockpit_presentation.mirrors.size()):
 				_update_visuals(0.0)
 				await RenderingServer.frame_post_draw
@@ -600,7 +648,6 @@ func _apply_race_quality() -> void:
 	else:
 		_restore_sierra_viewport()
 		_restore_port_viewport()
-	sun_light.directional_shadow_split_1 = .28
 	sun_light.directional_shadow_blend_splits = true
 	if road_finish:
 		road_finish.set_shader_parameter("use_bump", detailed)
@@ -619,6 +666,11 @@ func _apply_shadow_budget(quality: String) -> void:
 	sun_light.shadow_enabled=quality!="low"
 	sun_light.directional_shadow_max_distance=frame_budget.distance(quality)
 	sun_light.directional_shadow_mode=frame_budget.shadow_mode(quality)
+	# In four-split mode the old .28 first boundary went beyond the
+	# second cascade. Keep split planes ordered even across tier changes.
+	sun_light.directional_shadow_split_1 = .06 if sun_light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS else .28
+	sun_light.directional_shadow_split_2 = .18
+	sun_light.directional_shadow_split_3 = .44
 
 func _apply_sierra_frame_budget(quality: String) -> void:
 	if is_instance_valid(sierra_venue): SierraVenue.apply_frame_budget(sierra_venue,quality,frame_budget.level if bool(app.settings.get("adaptive",true)) else 0)
@@ -676,6 +728,7 @@ func _restore_port_viewport() -> void:
 	port_viewport_captured=false
 
 func _exit_tree() -> void:
+	frame_budget.restore_pacing()
 	if is_instance_valid(app): _save_service()
 	_restore_sierra_viewport()
 	_restore_port_viewport()
@@ -787,6 +840,7 @@ func _build_cars() -> void:
 		binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 		if vehicle.is_player and is_instance_valid(cockpit_presentation):
 			cockpit_presentation.isolate_player_from_mirrors()
+		VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id == "aurora" and is_instance_valid(cockpit_presentation))
 		wheel_nodes.append(binding)
 		car_nodes.append(root)
 
@@ -1030,6 +1084,7 @@ func _process(delta: float) -> void:
 	var is_sierra: bool = sim.track.id == "sierra-alta"
 	var is_port: bool = sim.track.id == "port-aurora"
 	var adaptive: bool = bool(app.settings.get("adaptive",true)) and (quality!="low" or is_sierra or is_port)
+	if sim.state == "racing": frame_budget.observe_swap(delta)
 	if frame_budget.tick(delta,adaptive):
 		_apply_shadow_budget(quality)
 		if is_sierra: _apply_sierra_frame_budget(quality)
@@ -1119,6 +1174,8 @@ func _update_visuals(delta: float) -> void:
 	if glazing_in_cabin!=cabin_view:
 		glazing_in_cabin=cabin_view
 		Glazing.set_cabin(player_glazing,cabin_view)
+	if player_index < wheel_nodes.size():
+		VehicleRenderBatch.set_cockpit(wheel_nodes[player_index],camera_mode == "cockpit")
 	var lay_rubber: bool = tyre_marks != null and delta > 0.0 and sim.state == "racing" and not is_instance_valid(pause_panel)
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]
@@ -1510,6 +1567,7 @@ func _settings() -> void:
 func apply_settings() -> void:
 	if not app:
 		return
+	frame_budget.configure_pacing(app.settings)
 	if is_instance_valid(cockpit_presentation):cockpit_presentation.configure_quality(app.settings.get("quality","medium"))
 	if sun_light:
 		_apply_race_quality()

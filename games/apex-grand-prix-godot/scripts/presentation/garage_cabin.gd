@@ -117,13 +117,16 @@ func view(which: int) -> void:
 			camera.fov=43
 			# Stay ahead of the shifter and above the tall centre tunnels.
 			var offset: Vector3={
-				"aurora":Vector3(.052,.126,-.535),
 				"nord":Vector3(.051,.132,-.232),
 				"tempest":Vector3(.016,.120,-.183),
 				"pinnacle":Vector3(.027,.109,-.241),
 			}.get(car.id,Vector3(.046,.10,-.372))
 			if car.id=="nord":center.x=0.0
-			camera.look_at_from_position(center+offset,center+Vector3.DOWN*.060 if car.id=="aurora" else center+Vector3.UP*.011)
+			if car.id == "aurora":
+				camera.fov=46
+				camera.look_at_from_position(Vector3(.064,.983,-.046), Vector3(0,.698,.375))
+			else:
+				camera.look_at_from_position(center+offset,center+Vector3.UP*.011)
 		3:
 			camera.fov=75
 			if car.id == "aurora":

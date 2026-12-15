@@ -28,7 +28,7 @@ func run() -> void:
 	root.add_child(rig)
 	check(spec.id == "aurora" and rig.setup(model, spec), "Aurora binds to the driving adapter")
 	check(rig.linkage != null and rig.linkage.folds.size() >= 2, "Shaft, leather boot and stitch geometry are coupled")
-	for role in ["shift_boot", "shifter", "oil_needle", "water_needle", "brake_needle"]:
+	for role in ["oil_gauge", "water_gauge", "brake_gauge", "shift_boot", "shifter", "oil_needle", "water_needle", "brake_needle"]:
 		check(rig.roles.has(role), "Model retains " + role)
 	if failures:
 		quit(1)
@@ -53,13 +53,35 @@ func run() -> void:
 		check(before == rig.roles[key].node.transform, sensor + " stays still on pause")
 		for f in 24: rig.tick(state, .05, false)
 		check(is_equal_approx(rig.roles[key].value, -.75 * PI), sensor + " cold end stop")
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.fov = 46
+	camera.look_at_from_position(model.to_global(Vector3(.064,.983,-.046)), model.to_global(Vector3(0,.698,.375)))
+	check(rig.gauge_hits.size() == 3, "All three thermometers have read-only targets")
+	for pair in [["oil_gauge","fan_dial","БАЛАНС"],["water_gauge","distribution_dial","ВЕНТИЛЯТОР"],["brake_gauge","temperature_dial","ТЯГА"]]:
+		var gauge: Node3D = rig.roles[pair[0]].node
+		var knob: Node3D = rig.roles[pair[1]].node
+		check(gauge.global_position.y - knob.global_position.y > .12, "Gauge clears selector " + pair[0])
+		var pos := camera.unproject_position(gauge.global_position)
+		var message := rig.hint(camera,pos,{})
+		check(message.begins_with(Linkage.GAUGES[pair[0]][1]) and message.contains("°"), "Live thermal readout " + pair[0])
+		check(rig.pick(camera,pos).is_empty(), "Temperature cannot be adjusted " + pair[0])
+		var revision: int = rig.panel.revision
+		for step in [-1,0,1]:
+			check(not rig.interact(camera,pos,step), "Click and wheel ignore " + pair[0])
+		check(rig.panel.revision == revision, "Hovering over the instrument leaves setup intact")
+		pos = camera.unproject_position(knob.global_position)
+		check(rig.pick(camera,pos) == pair[1] and not rig.hint(camera,pos,{}).contains("Температура"), "Dedicated knob " + pair[1])
+		var legend: Label3D = rig.equipment.dial_faces[pair[1]]
+		check(legend.get_parent() == knob and legend.text.begins_with(pair[2]) and legend.text.ends_with("%"), "Stationary scale " + pair[2])
+	camera.queue_free()
 	var scale := rig.roles.oil_needle.node as Node3D
 	var pointer := scale.transform
 	var ring: Transform3D = rig.roles.fan_spindle.node.transform
 	rig.activate("fan_dial", 1)
 	for f in 12: rig.tick(state, .05, false)
 	check(pointer.is_equal_approx(scale.transform), "Brake balance knob is independent of the oil needle")
-	check(not ring.is_equal_approx(rig.roles.fan_spindle.node.transform), "Outer ring follows its adjustment")
+	check(not ring.is_equal_approx(rig.roles.fan_spindle.node.transform), "Lower selector follows its adjustment")
 	state.gear_sel = 3
 	for step in range(1, 26):
 		state.shift_flash = (.25 - step * .01)

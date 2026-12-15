@@ -8,15 +8,15 @@ Each corner retains its original moving pivots. The pressed links, ball joint co
 
 | Export | Triangles |
 | --- | ---: |
-| Editable source after evaluation | 398,924 |
-| Player | 298,206 |
+| Editable source after evaluation | 399,568 |
+| Player | 298,850 |
 | Opponent | 167,049 |
 
 ## Inspecting the S1
 
 In **Гараж → Салон**, switch between **За рулём**, **Вся панель**, **Консоль** and **Сиденья**. Sheet 01/A is the reference for the ten pairs of forked spokes per rim, six fluted reflectors, double brake light guides and rolled exhaust outlets. Sheet 01/B sets the interior layout. Four small race controls remain on the steering wheel. The garage mirrors sample the paddock panorama and rear wall. Live race mirrors keep their own cameras.
 
-The three red needles track oil, coolant and brakes from left to right. Tick 21 starts the red zone at each component's own heat threshold. The concentric controls adjust brake balance, fan duty and traction control independently of needle position. Look down with **G** in the default race layout. Hover over each control for its function and sensor reading. The six-speed selector follows the clutch timeline through neutral. The gaiter and stitching follow the shaft while the bottom rim remains on the tunnel.
+The three red needles track oil, coolant and brakes from left to right. Tick 21 starts the red zone at each component's own heat threshold. The three instruments are read-only. Hover over the glass for the live temperature. Below the switch bank a separate inclined carrier holds brake balance, fan duty and traction control selectors. The white marks turn with the shafts. The scales and labels stay fixed to the plate. Hold **G** in the default race layout to view them, then use a click or the mouse wheel on the lower knobs. The six-speed selector follows the clutch timeline through neutral. The gaiter and stitching follow the shaft while the bottom rim remains on the tunnel.
 
 Choose **Тюнинг → Стенд → Двигатель**. In the camera menu choose **Поршни и коленвал** or **Клапаны и распредвалы**, then **Запустить тест**. **На весь экран** expands the live assembly. Drag to orbit, scroll to zoom and use **Esc** to restore the instruments. The test clock continues across view changes. The other presets show the timing belt, compressor, front and rear suspension, driveshafts, differential, gear train, clutch and front brakes.
 
@@ -37,9 +37,10 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/go
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_reference.py -- --master /tmp/aurora-touring.blend --output /tmp/aurora-cabin.blend
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_studio.py -- --master /tmp/aurora-cabin.blend --output /tmp/aurora-studio.blend
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_series_01.py -- --master /tmp/aurora-studio.blend --output /tmp/aurora-series-01.blend
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_race_console.py -- --master /tmp/aurora-series-01.blend --output /tmp/aurora-controls.blend
 ```
 
-For the Series 01 pass alone, use the studio master from commit `1a07850`. For the earlier studio pass, obtain the input from `git show 09d1839:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-cabin.blend`. The studio pass expects this pre-machining source and refuses an already machined master. After importing game assets, run `godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_mechanism_test.gd`. This sweeps two crank revolutions on all three tiers, checks journal closure, valve lift, timing and driven components, and exercises the four-post rig. Run with the graphical renderer to verify the instanced belt marks as well.
+For the separate control panel pass alone, use the Series 01 master from commit `20fce82`. For the Series 01 pass alone, use the studio master from commit `1a07850`. For the earlier studio pass, obtain the input from `git show 09d1839:art/vehicles/aurora/Aurora-S1.blend > /tmp/aurora-cabin.blend`. The studio pass expects this pre-machining source and refuses an already machined master. After importing game assets, run `godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_mechanism_test.gd`. This sweeps two crank revolutions on all three tiers, checks journal closure, valve lift, timing and driven components, and exercises the four-post rig. Run with the graphical renderer to verify the instanced belt marks as well.
 
 For an interior geometry change, bake the visibility volume from the exported player asset before Godot import. The offline tool uses NumPy and SciPy. Commit the updated volume alongside the GLB and keep its linear, lossless import settings.
 

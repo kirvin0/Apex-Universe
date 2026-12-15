@@ -104,6 +104,19 @@ func run() -> void:
 			var error := posed_vertex_error(actual)
 			maximum_error=maxf(maximum_error,error)
 			check(actual.active and error<0.00001,"Actual skinned mechanism vertices match their original posed meshes: "+suffix)
+		Batch.prepare_race(binding,suffix=="-player")
+		var tyre_count: int = binding.tyre_shadows.size()
+		check(actual.mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"Suspension does not repeat in shadow passes")
+		var shell := binding.shell as Node3D
+		Batch.set_cockpit(binding,true)
+		if suffix == "-player":
+			check(tyre_count>=4 and binding.enclosed_parts.size()>=4,"Closed cabin has tyre shadows and protected hardware")
+			check(binding.enclosed_parts.all(func(x):return not x.visible) and shell.visible,"Cabin keeps the body and hides enclosed hardware")
+			check(binding.tyre_shadows.all(func(x):return x.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY),"Tyres still cast shadows from inside")
+		else:
+			check(tyre_count==0 and binding.enclosed_parts.is_empty() and actual.mesh.is_visible_in_tree(),"Opponents stay visible to racing and mirror cameras")
+		Batch.set_cockpit(binding,false)
+		check(binding.enclosed_parts.all(func(x):return x.visible) and binding.tyre_shadows.all(func(x):return x.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON),"External cameras restore full wheel geometry")
 		print("ACTUAL_RIG_RENDER_BATCH ",suffix," sources=",actual.sources.size()," surfaces=",actual.mesh.mesh.get_surface_count()," bones=",actual.skeleton.get_bone_count())
 		Batch.restore(actual)
 		imported.free()

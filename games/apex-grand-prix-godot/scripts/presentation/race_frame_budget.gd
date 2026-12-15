@@ -32,6 +32,61 @@ static func apply_frame_limit(fps: int) -> void:
 	var refresh := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
 	Engine.max_fps = engine_cap(fps, vsync, refresh, true)
 
+# On Windows Compatibility a blocking swap can cost another refresh on
+# every late frame. A 60 Hz engine cap on a 75 Hz display also has no
+# evenly spaced retraces. In Auto use the selected game clock during that
+# race, and restore normal presentation when returning to the paddock.
+static func supports_race_pacing() -> bool:
+	return OS.has_feature("windows") and DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+static func auto_pacing(fps: int, refresh: float) -> bool:
+	if fps <= 0 or not is_finite(refresh) or refresh <= fps + .5: return false
+	return absf(refresh - roundf(refresh / fps) * fps) > .5
+
+var saved_sync := -1
+var watch_swap := false
+var late_time := 0.0
+var measured_time := 0.0
+var late_limit := 0.0
+
+func configure_pacing(settings: Dictionary) -> void:
+	if not supports_race_pacing(): return
+	watch_swap = false
+	measured_time = 0.0
+	late_time = 0.0
+	var enabled := bool(settings.get("vsync",true))
+	var fps := int(settings.get("fps",60))
+	var refresh := DisplayServer.screen_get_refresh_rate(DisplayServer.window_get_current_screen())
+	var automatic: bool = enabled and settings.get("sync_mode","auto") == "auto" and fps > 0 and refresh > 0.0
+	var normal := DisplayServer.VSYNC_ENABLED if enabled else DisplayServer.VSYNC_DISABLED
+	var release := automatic and auto_pacing(fps,refresh)
+	saved_sync = normal
+	if automatic and not release:
+		late_limit = 1.30 / minf(float(fps),refresh)
+		watch_swap = true
+	var requested := DisplayServer.VSYNC_DISABLED if release else normal
+	if DisplayServer.window_get_vsync_mode() != requested:
+		DisplayServer.window_set_vsync_mode(requested)
+
+func observe_swap(delta: float) -> void:
+	if not watch_swap or delta <= 0.0 or delta > .15: return
+	measured_time += delta
+	if delta > late_limit: late_time += delta
+	if measured_time < 2.5: return
+	# At most one transition per stint, never oscillate at a threshold.
+	if late_time > .7 * measured_time:
+		watch_swap = false
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	measured_time = 0.0
+	late_time = 0.0
+
+func restore_pacing() -> void:
+	watch_swap = false
+	if saved_sync < 0: return
+	if DisplayServer.window_get_vsync_mode() != saved_sync:
+		DisplayServer.window_set_vsync_mode(saved_sync as DisplayServer.VSyncMode)
+	saved_sync = -1
+
 func viewport_level(adaptive: bool) -> int:
 	# Reallocating Metal render targets or changing MSAA mid-lap can trigger
 	# synchronous pipeline compilation. Adapt distant shadows and props only.

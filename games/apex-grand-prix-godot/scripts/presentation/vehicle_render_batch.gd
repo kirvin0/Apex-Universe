@@ -9,6 +9,57 @@ static func _rigid(basis: Basis) -> bool:
 static func _bucket(material: Material) -> Dictionary:
 	return {"material":material,"vertices":[],"normals":[],"tangents":[],"uv":[],"uv2":[],"colors":[],"bones":[],"weights":[],"indices":[]}
 
+# Only race instances use this policy. The car body, tyre casings,
+# wings, mirrors and the large cabin pieces still cast full shadows.
+# Sub-centimetre fittings inside opaque housings must not be re-drawn
+# in every sun cascade and every mirror. Materials and meshes are shared
+# with the garage, so keep changes local to GeometryInstance3D.
+static func prepare_race(state: Dictionary, closed_cockpit: bool) -> void:
+	var model: Node3D = state.model
+	var culled: Array[Node3D] = []
+	var casings: Array[GeometryInstance3D] = []
+	for group in ["Engine","Gearbox","Driveline","Suspension","RigidMechanismSkeleton","Cockpit"]:
+		var branch := model.get_node_or_null(group) as Node3D
+		if not branch: continue
+		var cabin: bool = group == "Cockpit"
+		for part: MeshInstance3D in branch.find_children("*","MeshInstance3D",true,false):
+			if not part.mesh: continue
+			if cabin and (Geometry._relative(part,model)*part.mesh.get_aabb()).size.length() > .38: continue
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if closed_cockpit and not cabin and branch.visible:
+			culled.append(branch)
+	var radius := float(state.geometry.wheel_radius)
+	for corner in state.corners.values():
+		var wheel: Node3D = corner.pivot
+		if not wheel: continue
+		var parts := wheel.find_children("*","MeshInstance3D",true,false)
+		var blockers: Array[GeometryInstance3D] = []
+		for part: MeshInstance3D in parts:
+			if not part.mesh or not part.is_visible_in_tree() or not part.layers: continue
+			if part.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON: continue
+			var box: AABB = Geometry._relative(part,wheel) * part.mesh.get_aabb()
+			if box.size.x >= .4*radius and minf(box.size.y,box.size.z) >= 1.94*radius:
+				blockers.append(part)
+		# Keep the original shadow path for an unfamiliar wheel assembly.
+		if blockers.is_empty(): continue
+		for part: MeshInstance3D in parts:
+			if not part.mesh or not part.is_visible_in_tree() or not part.layers: continue
+			if part in blockers:
+				if closed_cockpit: casings.append(part)
+			else:
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				if closed_cockpit: culled.append(part)
+	state.enclosed_parts = culled
+	state.tyre_shadows = casings
+	state.in_cabin = false
+
+static func set_cockpit(state: Dictionary, inside: bool) -> void:
+	if state.get("in_cabin",inside) == inside: return
+	state.in_cabin = inside
+	for part: Node3D in state.enclosed_parts: part.visible = not inside
+	for part: GeometryInstance3D in state.tyre_shadows:
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if inside else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
 static func create(state: Dictionary) -> Dictionary:
 	if not state.geometry.authored: return {}
 	var model: Node3D=state.model

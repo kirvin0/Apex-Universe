@@ -23,7 +23,12 @@ func point(rig,camera: Camera3D,pixel: Vector2,settings: Dictionary) -> void:
 	timeout=1.6
 	reset_size()
 	var p: Vector2=get_parent().get_global_transform_with_canvas().affine_inverse()*pixel
-	position=(p+Vector2(22,25)).clamp(Vector2(15,15),Vector2(1905,1065)-size)
+	# Keep the entire instrument stack visible while reading a gauge or
+	# turning a selector. Leave room for the garage navigation and guide.
+	if not rig.gauge_hits.is_empty():
+		position = Vector2((1920.0-size.x)*.5, 967.0-size.y)
+	else:
+		position=(p+Vector2(22,25)).clamp(Vector2(15,15),Vector2(1905,1065)-size)
 
 func _process(delta: float) -> void:
 	if not visible:return

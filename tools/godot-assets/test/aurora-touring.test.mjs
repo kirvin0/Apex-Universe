@@ -107,6 +107,26 @@ test('S1 / 01 / both light banks, harness hardware and separate instrument pivot
   }
 });
 
+test('S1 thermometers are fixed, selectors and scales share their own carrier', () => {
+  const { one, parts } = model('cars/aurora.glb');
+  const plate = one('S1 race console');
+  for (const [sensor,rotor] of [['oil','fan'],['water','distribution'],['brake','temperature']]) {
+    const gauge = one('S1 fixed '+sensor+' gauge');
+    const dial = one('S1 selector '+rotor);
+    const spindle = one('S1 selector rotor '+rotor);
+    assert.equal(gauge.extras.native_cockpit_role, sensor+'_gauge');
+    assert.equal(dial.extras.native_cockpit_role, rotor+'_dial');
+    assert.equal(spindle.extras.native_cockpit_role, rotor+'_spindle');
+    assert.ok(!mountedOn(gauge,plate) && !mountedOn(dial,gauge));
+    assert.ok(mountedOn(dial,plate) && mountedOn(spindle,dial));
+    assert.ok(gauge.world.elements[13]-dial.world.elements[13] > .12);
+    assert.equal(parts('Selector white pointer',3).filter(n => mountedOn(n,spindle)).length,1);
+    assert.equal(parts('Selector scale',27).filter(n => mountedOn(n,dial) && !mountedOn(n,spindle)).length,9);
+  }
+  parts('Fluted dial edge',0);
+  parts('Adjuster enamel inlay',0);
+});
+
 test('S1 detail follows the manufactured links and both ends of each rear shaft', () => {
   const { one, parts } = model('cars/aurora.glb');
   assert.equal(one('Aurora_S1').extras.design_version, 'S1 Touring 01');

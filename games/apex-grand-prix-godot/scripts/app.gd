@@ -175,6 +175,7 @@ func _load_player() -> bool:
 		var stored = JSON.parse_string(FileAccess.get_file_as_string(settings_path))
 		if stored is Dictionary:
 			settings.merge(stored,true)
+	if not settings.get("vsync",true): settings.sync_mode = "off"
 	if settings.window_mode not in ["window","fullscreen"]:
 		settings.window_mode = "window"
 	selected_car = str(settings.car)
@@ -1350,6 +1351,10 @@ func set_setting(key: String,value) -> void:
 		_flush_settings()
 		return
 	settings[key] = value
+	if key == "sync_mode":
+		settings.vsync = value != "off"
+	elif key == "vsync":
+		settings.sync_mode = "on" if value else "off"
 	if key=="transmission":
 		transmission = str(value)
 	apply_preferences()
