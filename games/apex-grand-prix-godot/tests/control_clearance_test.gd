@@ -69,9 +69,10 @@ func run() -> void:
 		if not rig.roles.has(role):continue
 		var node: Node3D=rig.roles[role].node
 		camera.look_at(node.global_position);camera.force_update_transform()
-		var before=rig.switches[pair[1]]
+		var before=rig.panel.fraction(role) if role in rig.panel.DIALS else rig.switches[pair[1]]
 		check(rig.interact(camera,camera.unproject_position(node.global_position)),"Projected driver click reaches "+role)
-		check(rig.switches[pair[1]]!=before,"Projected click changes the correct function "+role)
+		var after=rig.panel.fraction(role) if role in rig.panel.DIALS else rig.switches[pair[1]]
+		check(after!=before,"Projected click changes the correct function "+role)
 		var visible_pixels:=-1
 		if rendered:
 			var originals:={}

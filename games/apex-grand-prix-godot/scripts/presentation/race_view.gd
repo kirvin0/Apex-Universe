@@ -29,6 +29,8 @@ var cockpit_presentation
 var cabin_hint: Label
 var cockpit_look := Vector2.ZERO
 var cockpit_looking := false
+var glance_key := 0
+var glance_weight := 0.0
 var app
 var sim
 var car_nodes: Array = []
@@ -308,6 +310,11 @@ func _save_service() -> bool:
 	return false
 
 func _new_recorder() -> void:
+	if not network_session and sim.player and sim.player.is_player:
+		var panel = sim.player.enable_driver_panel()
+		if panel and is_instance_valid(cockpit_presentation):
+			cockpit_presentation.panel = panel
+			cockpit_presentation.equipment.last_revision = -1
 	if not network_session and app.get("profile")!=null:
 		service_owner = app.profile
 		sim.player.begin_service(service_owner.data.get("service",{}))
@@ -726,7 +733,11 @@ func _build_cars() -> void:
 			cabin.configure_quality(app.settings.get("quality","medium"))
 			if cabin.setup(visual,vehicle.spec):
 				cockpit_presentation=cabin
-				cabin.climate.settings=app.settings
+				cabin.audio_settings=app.settings
+				if network_session or not vehicle.driver_panel:
+					cabin.panel.locked=true
+				else:
+					cabin.panel=vehicle.driver_panel
 				# Moving panes have their own clipping uniforms and must also
 				# receive the current sector after the side glass is lowered.
 				for window in cabin.window_surfaces:
@@ -1162,7 +1173,13 @@ func _update_visuals(delta: float) -> void:
 			if cockpit_look.length()<.00001:cockpit_look=Vector2.ZERO
 		camera.rotate_object_local(Vector3.UP,cockpit_look.x)
 		camera.rotate_object_local(Vector3.RIGHT,cockpit_look.y)
+		if (glance_key or glance_weight>0) and is_instance_valid(cockpit_presentation):
+			glance_weight=lerpf(glance_weight,1.0 if glance_key else 0.0,1.0-exp(-15*visual_delta))
+			if glance_weight<.001:glance_weight=0
+			cockpit_presentation.focus_controls(camera,frame.up,glance_weight)
 	else:
+		glance_key=0
+		glance_weight=0
 		cockpit_look=Vector2.ZERO
 		cockpit_looking=false
 	for figure in wheel_nodes[player_index].driver:
@@ -1286,7 +1303,14 @@ func _update_order() -> void:
 		order_positions[index].visible = present
 		order_names[index].visible = present
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		glance_key=0
+		cockpit_looking=false
+
 func _input(event_input: InputEvent) -> void:
+	if event_input is InputEventKey and not event_input.pressed and CockpitPresentation.Keys.physical(event_input)==glance_key:
+		glance_key=0
 	# A GUI button may consume the release before _unhandled_input sees it.
 	if event_input is InputEventMouseButton and event_input.button_index==MOUSE_BUTTON_RIGHT and not event_input.pressed:
 		cockpit_looking=false
@@ -1389,7 +1413,11 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.shift_down = true
 		_:
 			if not results_shown and not is_instance_valid(pause_panel) and is_instance_valid(cockpit_presentation):
-				if CockpitPresentation.Keys.dispatch(cockpit_presentation,app.settings,event_input): _cabin_feedback()
+				var code := CockpitPresentation.Keys.physical(event_input)
+				if code and camera_mode=="cockpit" and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed) and code==CockpitPresentation.Keys.bindings(app.settings).panel_view:
+					glance_key=code
+					get_viewport().set_input_as_handled()
+				elif CockpitPresentation.Keys.dispatch(cockpit_presentation,app.settings,event_input): _cabin_feedback()
 
 func _pause() -> void:
 	if results_shown or is_instance_valid(pause_panel) or is_instance_valid(loading_card):
@@ -1399,6 +1427,7 @@ func _pause() -> void:
 	else:
 		sim.pause()
 	pause_panel = Control.new()
+	glance_key=0
 	cockpit_looking = false
 	overlay.add_child(pause_panel)
 	var dim := ColorRect.new()
@@ -1442,6 +1471,9 @@ func _pause() -> void:
 	UI.place(_angled_label(source_track.name,27,UI.WHITE,630),panel,Rect2(621,480,575,51))
 	UI.place(UI.label(source_car.name,19,UI.MUTED),panel,Rect2(621,540,575,40))
 	var hint := "C — камера   ·   R — вернуть машину" if camera_mode != "cockpit" else "ПКМ — осмотреть салон   ·   ЛКМ — переключатель"
+	var look_key: int=CockpitPresentation.Keys.bindings(app.settings).panel_view
+	if camera_mode=="cockpit" and look_key:
+		hint=CockpitPresentation.Keys.legend(look_key)+" — взгляд на панель   ·   ПКМ — обзор   ·   ЛКМ — нажать"
 	UI.place(UI.label(hint,16,UI.MUTED),panel,Rect2(55,565,483,48))
 	if not network_session:
 		if native_audio:

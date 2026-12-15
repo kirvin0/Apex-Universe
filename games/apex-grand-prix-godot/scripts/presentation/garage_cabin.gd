@@ -38,11 +38,14 @@ func setup(owner_app,spec: Dictionary) -> void:
 	camera.cull_mask|=Rig.MIRROR_LAYER
 	rig=Rig.new()
 	world.add_child(rig)
-	rig.climate.settings=app.settings
+	rig.audio_settings=app.settings
 	rig.configure_quality(str(app.settings.quality))
 	rig.setup(world.current_model,spec)
+	rig.preview=true
+	if rig.panel and spec.id in app.profile.data.ownedCars:
+		rig.panel.configure(spec,app.career.active_setup(spec.id))
 	rig.main_camera=camera
-	parked={"gear":0,"over_rev":false,"handbrake":true,"rpm":0.0,"speed_kmh":0.0,
+	parked={"driver_panel":rig.panel,"gear":0,"over_rev":false,"handbrake":true,"rpm":0.0,"speed_kmh":0.0,
 		"powertrain":spec.get("powertrain",{}).duplicate()}
 	parked.powertrain.idle=0
 	# A broad daylight fill through the open driver's side of the showroom.
@@ -104,7 +107,14 @@ func view(which: int) -> void:
 			camera.look_at_from_position(Vector3(offset,eye.y-.066,eye.z-setback),Vector3(0,eye.y-.405,.51))
 		2:
 			camera.fov=43
-			camera.look_at_from_position(center+Vector3(.046,.10,-.372),center+Vector3.UP*.011)
+			# Stay ahead of the shifter and above the tall centre tunnels.
+			var offset: Vector3={
+				"nord":Vector3(.051,.132,-.232),
+				"tempest":Vector3(.016,.120,-.183),
+				"pinnacle":Vector3(.027,.109,-.241),
+			}.get(car.id,Vector3(.046,.10,-.372))
+			if car.id=="nord":center.x=0.0
+			camera.look_at_from_position(center+offset,center+Vector3.UP*.011)
 		3:
 			camera.fov=75
 			camera.look_at_from_position(Vector3(0,eye.y,.222),Vector3(0,eye.y-.31,eye.z-.38))

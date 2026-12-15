@@ -118,7 +118,9 @@ func check_cabin(model: Node3D,spec: Dictionary,label: String) -> void:
 	for role in ["fan_dial","temperature_dial","distribution_dial","lights_switch","wipers_switch","hazard_switch"]:
 		check(rig.activate(role),label+" actual control activates "+role)
 	for frame in 6:rig.tick(vehicle,.1,true)
-	for role in ["fan_dial","temperature_dial","distribution_dial","vent_center_left","vent_center_right","hazard_switch","wiper_left","wiper_right"]:
+	for vent in ["vent_center_left","vent_center_right"]:
+		check(not posed(rig,vent),label+" race controls leave the vents fixed")
+	for role in ["fan_dial","temperature_dial","distribution_dial","hazard_switch","wiper_left","wiper_right"]:
 		check(posed(rig,role),label+" visibly moves "+role)
 	check(not rig.hazard_materials.is_empty() and not rig.headlight_materials.is_empty(),label+" exterior lamps bind to the same cockpit controls")
 	check(rig.switches.hazards and rig.headlights[0].visible,label+" lighting controls reach driving presentation")

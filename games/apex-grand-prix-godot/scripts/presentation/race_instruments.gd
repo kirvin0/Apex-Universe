@@ -15,6 +15,7 @@ const TICKS := 37
 static var italic_fonts: Dictionary = {}
 var tick_polygons: Array[PackedVector2Array] = []
 var speed := 0
+var pit_limit := false
 var gear := "N"
 var engine_rpm := 0
 var redline := 8000.0
@@ -68,8 +69,11 @@ func show_readings(vehicle) -> void:
 	var new_rpm := roundi(lerpf(idle,new_redline,clampf(vehicle.rpm,0,1.05)))
 	var new_drive := str(powertrain.drive)
 	var new_transmission := "EV" if powertrain.electric else "MT" if vehicle.manual else "AT"
-	if new_speed == speed and new_gear == gear and new_rpm == engine_rpm and new_redline == redline and new_drive == drive and new_transmission == transmission:
+	var panel=vehicle.get("driver_panel")
+	var limited: bool=panel!=null and panel.limited
+	if limited==pit_limit and new_speed == speed and new_gear == gear and new_rpm == engine_rpm and new_redline == redline and new_drive == drive and new_transmission == transmission:
 		return
+	pit_limit=limited
 	speed = new_speed
 	gear = new_gear
 	engine_rpm = new_rpm
@@ -118,6 +122,7 @@ func _draw_readings() -> void:
 	draw_string(italic(520),Vector2(146,185),transmission,HORIZONTAL_ALIGNMENT_CENTER,54,20,units)
 	draw_line(Vector2(206,151),Vector2(192,194),Color("d8c7aa63"),1,true)
 	draw_string(italic(640),Vector2(219,189),"%03d" % speed,HORIZONTAL_ALIGNMENT_RIGHT,150,64,UI.WHITE)
+	if pit_limit: draw_string(italic(700),Vector2(384,160),"PIT 60",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("ffb64a"))
 	draw_string(italic(520),Vector2(384,185),"КМ/Ч",HORIZONTAL_ALIGNMENT_LEFT,-1,18,units)
 	draw_line(Vector2(476,135),Vector2(455,194),Color("f6d7adbc"),1.4,true)
 	draw_string(italic(640),Vector2(477,191),gear,HORIZONTAL_ALIGNMENT_CENTER,99,76,ACCENT)

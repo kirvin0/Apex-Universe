@@ -2,6 +2,7 @@ extends RefCounted
 ## Model-space hardpoints, in metres. Only installed on the player's full cabin.
 ## The source pivots take precedence. Showroom and driving use the same hardware.
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
+const DriverPanel = preload("res://scripts/driving/driver_panel.gd")
 const DIALS = ["fan_dial","distribution_dial","temperature_dial"]
 const SWITCHES = ["lights_switch","wipers_switch","lamp_switch","dim_switch","hazard_switch"]
 # Centre of instrument carrier, width, row nearest the windscreen, switch order.
@@ -15,7 +16,7 @@ const CARRIERS = {
 const EXTRAS = {
 	"veloce": {"lamp_switch":Vector3(.108,.683,.428),"dim_switch":Vector3(-.108,.683,.428)},
 	"nord": {},
-	"tempest": {"wipers_switch":Vector3(.037,.640,.398),"dim_switch":Vector3(.074,.640,.398)},
+	"tempest": {"wipers_switch":Vector3(.037,.654,.343),"dim_switch":Vector3(.074,.654,.343)},
 	"pinnacle": {"dim_switch":Vector3(.020,.607,.265)},
 	"volt": {"dim_switch":Vector3(-.004,1.031,.252)},
 }
@@ -41,7 +42,6 @@ var hidden := []
 var palette := {}
 var layers := 1
 var lamp: StandardMaterial3D
-var airflow: StandardMaterial3D
 var indicators := {}
 var wheel_targets := []
 var headlamp_meshes := []
@@ -184,7 +184,37 @@ func _nord_rockers() -> void:
 		_box(pivot,Vector3(0,.006,-.012),Vector3(.016,.004,.002),palette.ink)
 		_led(role,pos+Vector3.UP*.026)
 
-func _wheel(model: Node3D) -> void:
+# Thumb pods sit on the moving spokes. Longitudinal offsets account for the
+# deeper paddles / hubs on wheels which were exported without thumb keys.
+const PODS := {
+	"aurora": Vector3(.093,.021,-.031),
+	"veloce": Vector3(.091,-.003,-.042),
+	"pinnacle": Vector3(.088,.003,-.037),
+	"apex-gt": Vector3(.090,-.004,-.039),
+}
+var attached := []
+var pods: Node3D
+var faces := {}
+var pressed := {}
+var dial_faces := {}
+var last_revision := -1
+var extra_targets := []
+var factory_mounts := {}
+
+func _legend(parent: Node3D, p: Vector3, text: String, height: float) -> Label3D:
+	var label := Label3D.new()
+	label.position=p
+	label.rotation.y=PI
+	label.text=text
+	label.layers=layers
+	label.font_size=48
+	label.outline_size=0
+	label.pixel_size=height/48
+	label.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(label)
+	return label
+
+func _wheel(model: Node3D, id: String) -> void:
 	var steering:=model.find_child("cockpit_steering",true,false) as Node3D
 	if not steering:return
 	var pad:=Node3D.new()
@@ -193,18 +223,109 @@ func _wheel(model: Node3D) -> void:
 	pad.set_meta("interaction_size",[.075,.075,.034])
 	steering.add_child(pad)
 	roles.horn_switch={"node":pad,"base":pad.transform,"face":null,"value":0.0}
-	# On the six four-button wheels the thumb keys move with the spokes.
-	# Determine the actual offsets in the steering frame, not screen space.
-	for mesh: MeshInstance3D in steering.find_children("*","MeshInstance3D",true,false):
-		var parts=mesh.get_meta("source_parts",mesh.get_meta("extras",{}).get("source_parts",[]))
-		if parts.size()!=4 or not parts.has("wheel-control-button"): continue
-		var transform:=steering.global_transform.affine_inverse()*mesh.global_transform
-		var bounds: AABB=transform*mesh.get_aabb()
-		for i in 4:
-			var p:=bounds.get_center()
-			p.x=[.096,.076,-.076,-.096][i]
-			var size:=Vector3(.019,.023,.019)
-			wheel_targets.append([SWITCHES[[0,1,2,4][i]],steering,AABB(p-size*.5,size)])
+	pods=Node3D.new()
+	pods.name="WheelPods"
+	steering.add_child(pods)
+	var mount: Vector3=PODS.get(id,Vector3(.095,-.008,-.014))
+	for side in [1,-1]:
+		var center:=Vector3(mount.x*side,mount.y,mount.z)
+		_box(pods,center+Vector3.BACK*absf(mount.z)*.48,Vector3(.062,.029,absf(mount.z)+.004),palette.grip)
+		for index in 2:
+			var i:=index+(0 if side==1 else 2)
+			var key: String=DriverPanel.BUTTONS[i]
+			var p:=center+Vector3(.015*side*(1-index*2),0,-.005)
+			var button:=Node3D.new()
+			button.name=key
+			button.position=p
+			button.set_meta("interaction_size",[.029,.032,.016])
+			pods.add_child(button)
+			roles[key]={"node":button,"base":button.transform,"face":null,"value":0.0}
+			wheel_targets.append([key,button,AABB(Vector3(-.0145,-.016,-.008),Vector3(.029,.032,.016))])
+			var bezel:=_paint(key,["65d7ff","c4f965","ffac45","cbd7ea"][i],.23,.32,true)
+			bezel.emission_energy_multiplier=.45
+			_round(pods,p+Vector3.BACK*.002,.014,.006,bezel)
+			_round(button,Vector3.FORWARD*.002,.012,.008,palette.grip)
+			faces[key]=_legend(button,Vector3.FORWARD*.0067,["ABS","MAP","PIT","RST"][i],.0092)
+			pressed[key]=0.0
+
+func _tempest_carrier(model: Node3D) -> void:
+	# The original fascia cuts into the sloped carbon transmission tunnel.
+	# Bring both rows forward as a unit, including the actual interaction pivots.
+	_box(frame,Vector3(0,.633,.381),Vector3(.213,.087,.067),palette.graphite)
+	_box(frame,Vector3(0,.633,.348),Vector3(.209,.084,.004),palette.grip)
+	for role in DIALS+["hazard_switch","lamp_switch","lights_switch"]:
+		if not roles.has(role):continue
+		var node: Node3D=roles[role].node
+		factory_mounts[node]=node.transform
+		node.global_position+=model.global_basis*Vector3(0,.014,-.055)
+		roles[role].base=node.transform
+
+func _instruments(model: Node3D,id: String) -> void:
+	if not roles.has(DriverPanel.BIAS):return
+	if id=="volt":
+		# Two imported rectangular caps are pushbuttons, not rotating dials.
+		# Use them as repeaters and seat the encoders on the lower carrier.
+		for i in 2:
+			var original: Node3D=roles[[DriverPanel.SPECIAL,DriverPanel.BIAS][i]].node
+			extra_targets.append([DriverPanel.BUTTONS[i],original,AABB(Vector3(-.021,-.012,-.014),Vector3(.042,.024,.028))])
+			attached.append(_box(original,Vector3.FORWARD*.0123,Vector3(.032,.015,.0016),palette.grip))
+			attached.append(_legend(original,Vector3.FORWARD*.0136,["ABS","MAP"][i],.012))
+		_dial(DriverPanel.BIAS,Vector3(-.051,.908,.280),.019)
+		_dial(DriverPanel.SPECIAL,Vector3(-.144,.908,.277),.020)
+	for i in 3:
+		var role: String=DriverPanel.DIALS[i]
+		if not roles.has(role):continue
+		var node: Node3D=roles[role].node
+		var extent=node.get_meta("interaction_size",node.get_meta("extras",{}).get("interaction_size",[.05]))
+		var radius := float(extent[0])*.378
+		var p := model.to_local(node.global_position)
+		# Measure the real front cap once, including any nested needle.
+		var front:=p.z
+		for child: MeshInstance3D in node.find_children("*","MeshInstance3D",true,false):
+			if child.mesh:
+				var bounds: AABB=model.global_transform.affine_inverse()*child.global_transform*child.get_aabb()
+				front=minf(front,bounds.position.z)
+		p.z=front-.0013
+		var spindle: Node3D=roles.get(role.replace("_dial","_spindle"),roles[role]).node
+		var mask:=_round(node,node.to_local(model.to_global(p)),radius,.003,palette.grip)
+		mask.name="EncoderFace"
+		attached.append(mask)
+		# The ring and nameplate stay legible while the index rotates.
+		var color:=_paint(role,["60d5ff","c4f965","ffb650"][i],.18,.34,true)
+		color.emission_energy_multiplier=.68
+		attached.append(_box(spindle,spindle.to_local(model.to_global(p))+Vector3(0,radius*.84,-.002),Vector3(radius*.15,radius*.25,.0015),color))
+		var label:=_legend(frame,p+Vector3.FORWARD*.0025,"",radius*(.405 if id in ["stratos","pinnacle"] and role==DriverPanel.SPECIAL else .54))
+		label.modulate=color.albedo_color.lightened(.22)
+		dial_faces[role]=label
+
+func press(role: String) -> void:
+	if role in pressed: pressed[role]=.14
+
+func update_panel(panel: DriverPanel, dt: float) -> void:
+	if not is_instance_valid(pods):return
+	for role in pressed:
+		if pressed[role]<=0: continue
+		pressed[role]=maxf(0,pressed[role]-dt)
+		var offset:=Vector3.BACK*.003*minf(1,pressed[role]/.07)
+		roles[role].node.position=roles[role].base.origin+offset
+		for entry in extra_targets:
+			if entry[0]==role:
+				var repeat_key: Node3D=entry[1]
+				if not repeat_key.has_meta("neutral"):repeat_key.set_meta("neutral",repeat_key.position)
+				repeat_key.position=repeat_key.get_meta("neutral")+offset
+	if last_revision==panel.revision:return
+	last_revision=panel.revision
+	for role in dial_faces:
+		var code: String="BB" if role==DriverPanel.BIAS else ("TC" if role==DriverPanel.TC else panel.profile[5])
+		dial_faces[role].text=code
+	for role in faces:
+		var lit: bool=(role==DriverPanel.ABS and panel.abs_mode>0) or (role==DriverPanel.PIT and panel.limited) or (role==DriverPanel.MAP and panel.map_mode>0)
+		var tint: Color=palette[role].albedo_color
+		if role==DriverPanel.ABS and panel.abs_mode==2:tint=Color("ff5137")
+		if role==DriverPanel.MAP and panel.map_mode==2:tint=Color("62bdff")
+		palette[role].emission=tint
+		palette[role].emission_energy_multiplier=1.1 if lit else .18
+		faces[role].modulate=tint if lit else Color("e4edf1")
 
 func _window_controls(pos: Vector3,paired: bool) -> void:
 	for s in [-1,1]:
@@ -266,8 +387,9 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	_paint("ink","fff4d9",.08,.40,true).emission_energy_multiplier=.4
 	_paint("red","cb2714",.22,.19)
 	_paint("Amber indicator","ff8a13",.08,.25,true)
-	_wheel(model)
+	_wheel(model,id)
 	if id=="nord": _nord_rockers()
+	if id=="tempest": _tempest_carrier(model)
 	if id in CARRIERS: _panel(id)
 	if id in EXTRAS:
 		for role in EXTRAS[id]:
@@ -284,13 +406,7 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 		_box(socket,Vector3.UP*.009,Vector3(.093,.016,.044),palette.grip)
 		lamp=_paint("lamp","ffe4bd",.05,.34,true)
 		_box(socket,Vector3.ZERO,Vector3(.079,.007,.034),lamp)
-	# A narrow status light immediately below the temperature control.
-	if roles.has("temperature_dial"):
-		var dial: Node3D=roles.temperature_dial.node
-		var p:=model.to_local(dial.global_position)
-		var w: float=dial.get_meta("interaction_size",dial.get_meta("extras",{}).get("interaction_size",[.05]))[0]
-		airflow=_paint("airflow","b0d1ea",.24,.3,true)
-		_box(frame,p+Vector3(0,-w*.53,-.006),Vector3(w*.42,.002,.003),airflow)
+	_instruments(model,id)
 	if id=="aurora" and roles.has("dim_switch"):
 		for role in SWITCHES:
 			if role=="hazard_switch": continue
@@ -298,20 +414,30 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 
 func update(state: Dictionary,blink: bool) -> void:
 	if not is_instance_valid(frame): return
-	var indication:=int(blink) | (int(state.lights)<<1) | (int(state.lamp)<<2) | (int(state.dim)<<3) | (int(state.wipers)<<4) | (int(state.fan)<<6) | (int(state.temperature)<<8)
+	var indication:=int(blink) | (int(state.lights)<<1) | (int(state.lamp)<<2) | (int(state.dim)<<3) | (int(state.wipers)<<4)
 	if indication==last_indication:return
 	last_indication=indication
 	if lamp: lamp.emission_energy_multiplier=2.3 if state.lamp else .04
-	if airflow:
-		airflow.emission=[Color("409aff"),Color("eae7d6"),Color("ff682e")][state.temperature]
-		airflow.emission_energy_multiplier=.15+.75*state.fan
 	for role in indicators:
 		var active: bool=blink if role=="hazard_switch" else bool(state[role.trim_suffix("_switch")])
 		indicators[role].emission_energy_multiplier=2.6 if active else .01
 		indicators[role].albedo_color=indicators[role].emission if active else Color("4a4b4d")
 
 func release() -> void:
+	for node in factory_mounts:
+		if is_instance_valid(node):node.transform=factory_mounts[node]
+	factory_mounts.clear()
 	if roles.has("horn_switch") and is_instance_valid(roles.horn_switch.node): roles.horn_switch.node.free()
+	if is_instance_valid(pods): pods.free()
+	for entry in extra_targets:
+		if entry[1].has_meta("neutral"): entry[1].position=entry[1].get_meta("neutral")
+	extra_targets.clear()
+	for node in attached:
+		if is_instance_valid(node): node.free()
+	attached.clear()
+	faces.clear()
+	dial_faces.clear()
+	pressed.clear()
 	headlamp_meshes.clear()
 	wheel_targets.clear()
 	for node in hidden:

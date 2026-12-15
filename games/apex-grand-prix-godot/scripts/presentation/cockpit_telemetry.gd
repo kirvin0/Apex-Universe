@@ -44,6 +44,8 @@ func configure(id: String,size: Vector2i) -> void:car_id=id;screen_size=Vector2(
 func set_readings(vehicle) -> void:
 	var thermal=vehicle.get("thermal");var electric=vehicle.get("electric");var setup=vehicle.get("setup")
 	var values: Dictionary=setup.get("values",{})if setup is Dictionary else {}
+	var panel=vehicle.get("driver_panel")
+	if panel and not panel.locked:values=panel.values
 	readings={"gas":clampf(Dashboard.number(vehicle,"throttle"),0,1)*100,"brake":clampf(Dashboard.number(vehicle,"brake"),0,1)*100,
 		"gear":"R"if Dashboard.number(vehicle,"forward_speed")<-.3 else "N"if Dashboard.number(vehicle,"gear")<=0 else str(int(Dashboard.number(vehicle,"gear"))),
 		"brakes":Dashboard.number(thermal,"brakes",NAN)if thermal is Dictionary else NAN,

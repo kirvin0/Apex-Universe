@@ -4,12 +4,17 @@ const Dashboard=preload("res://scripts/presentation/cockpit_dashboard.gd")
 const Telemetry=preload("res://scripts/presentation/cockpit_telemetry.gd")
 const Glazing=preload("res://scripts/presentation/vehicle_glazing.gd")
 const Equipment=preload("res://scripts/presentation/cabin_equipment.gd")
-const Climate=preload("res://scripts/presentation/cabin_climate.gd")
+const Horn=preload("res://scripts/presentation/cabin_horn.gd")
+const DriverPanel=preload("res://scripts/driving/driver_panel.gd")
 const Keys=preload("res://scripts/presentation/cabin_bindings.gd")
 const MIRROR_LAYER=16
 var equipment:=Equipment.new()
 var horn: AudioStreamPlayer
-var climate:=Climate.new()
+var audio_settings := {}
+var panel: DriverPanel
+var preview := false
+var glance_offset := Vector3.ZERO
+var pit_badge: Label
 var button_time:=0.0
 var wiper_phase:=0.0
 var controls: Array=[]
@@ -37,7 +42,7 @@ var auxiliary_clock := .04
 var window_cabin_view := false
 var next_mirror := 0
 var main_camera: Camera3D
-var switches := {"lights":false,"wipers":0,"lamp":false,"hazards":false,"dim":false,"window_left":0.0,"window_right":0.0,"fan":0,"temperature":1,"distribution":1}
+var switches := {"lights":false,"wipers":0,"lamp":false,"hazards":false,"dim":false,"window_left":0.0,"window_right":0.0}
 var lamp_materials: Array=[]
 var headlight_materials: Array=[]
 var hazard_materials: Array=[]
@@ -83,6 +88,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	if not roles.has("cluster_screen"):return false
 	if spec.get("id","")=="aurora":
 		preload("res://scripts/presentation/cabin_finish.gd").apply(model,modified_surfaces)
+	panel=DriverPanel.new(spec)
+	# Lean past the tall selector when looking down in the Tempest.
+	if spec.get("id","")=="tempest":glance_offset=Vector3(-.052,.075,.025)
 	equipment.install(model,spec,roles)
 	for role in ["wiper_left","wiper_right"]:
 		if not roles.has(role): continue
@@ -100,12 +108,13 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			var angle:=.58 if spec.get("id","")=="volt" else .48
 			roles[role].sweep=Vector3(0,cos(angle),sin(angle))*(-1 if tip.x<0 else 1)
 	for role in Keys.CONTROLS:
-		if not roles.has(role): continue
+		if not roles.has(role) or (role in DriverPanel.BUTTONS and equipment.pods): continue
 		var extent=data(roles[role].node,"interaction_size")
 		if extent is Array and extent.size()==3:
 			var size:=Vector3(extent[0],extent[1],extent[2])
 			controls.append([role,roles[role].node,AABB(-size*.5,size)])
 	controls.append_array(equipment.wheel_targets)
+	controls.append_array(equipment.extra_targets)
 	body_length=float(spec.get("body",{}).get("L",4.115))
 	dashboard_view=SubViewport.new()
 	dashboard_view.name="CockpitInstruments"
@@ -122,6 +131,17 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		_: dashboard=Dashboard.new()
 	dashboard.configure(spec,wide_instruments)
 	dashboard_view.add_child(dashboard)
+	pit_badge=Label.new()
+	pit_badge.text=" PIT 60 "
+	pit_badge.add_theme_font_size_override("font_size",22)
+	pit_badge.add_theme_color_override("font_color",Color("171b20"))
+	var plaque:=StyleBoxFlat.new()
+	plaque.bg_color=Color("ffb64a")
+	plaque.set_corner_radius_all(4)
+	pit_badge.add_theme_stylebox_override("normal",plaque)
+	pit_badge.position=Vector2(7,4)
+	pit_badge.hide()
+	dashboard_view.add_child(pit_badge)
 	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false,wide_instruments or bool(data(roles.cluster_screen.node,"flip_vertical",false)))
 	_bind_auxiliary(spec)
 	for role in ["mirror_center","mirror_left","mirror_right"]:
@@ -410,9 +430,6 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		for entry in window_surfaces:
 			entry.material.set_shader_parameter("cabin_view",cockpit_visible)
 	_update_windows()
-	var thermal_input=vehicle.get("thermal_input")
-	if thermal_input is Dictionary:climate.ambient=float(thermal_input.get("ambient",21))
-	climate.tick(self,switches,dt,cockpit_visible and not paused)
 	if switches.wipers:
 		wiper_phase=fmod(wiper_phase+dt*(4.5 if switches.wipers==1 else 7.0),TAU)
 	else:
@@ -435,13 +452,12 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		_pose("hazard_switch",Vector3.RIGHT,-.21 if switches.hazards else 0.0,dt)
 	for side in ["left","right"]:
 		_pose("window_switch_"+side,Vector3.RIGHT,.22*switches["window_"+side],dt)
-	for key in ["fan","temperature","distribution"]:
-		var pivot: String=key+"_spindle" if roles.has(key+"_spindle") else key+"_dial"
-		var fraction: float=float(switches[key])/(3.0 if key=="fan" else 2.0)
-		_pose(pivot,Vector3.BACK,(fraction-.5)*(1.5*PI if pivot.ends_with("spindle") else 3.36),dt)
+	for role in DriverPanel.DIALS:
+		var spindle: String=role.replace("_dial","_spindle")
+		var pivot: String=spindle if roles.has(spindle) else role
+		_pose(pivot,Vector3.BACK,(panel.fraction(role)-.5)*(1.5*PI if pivot==spindle else 3.36),dt)
+	equipment.update_panel(panel,dt)
 	equipment.update(switches,switches.hazards and fmod(elapsed,1.0)<.5)
-	for role in roles:
-		if role.begins_with("vent_"):_pose(role,Vector3.RIGHT,(float(switches.distribution)-1)*.28,dt)
 	_update_lights()
 	if not cockpit_visible or paused:
 		if not cockpit_visible and cockpit_mirrors_active:
@@ -459,6 +475,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	auxiliary_clock+=dt
 	if instrument_clock>=.08:
 		instrument_clock=0
+		pit_badge.visible=panel.limited
 		dashboard.set_readings(vehicle,switches.lights,switches.hazards and fmod(elapsed,1.0)<.5)
 		dashboard_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 		if is_instance_valid(auxiliary_view): auxiliary_dashboard.set_readings(vehicle)
@@ -539,18 +556,23 @@ func _update_lights() -> void:
 func activate(role: String,step: int=0) -> bool:
 	if disposed or (not roles.has(role) and role!="lights_switch"):return false
 	if step and not role.ends_with("_dial"): return false
-	if role.ends_with("_dial"):
-		var key:=role.trim_suffix("_dial")
-		if key not in ["fan","temperature","distribution"]: return false
-		var limit:=3 if key=="fan" else 2
-		switches[key]=clampi(switches[key]+step,0,limit) if step else (int(switches[key])+1)%(limit+1)
+	if role in DriverPanel.DIALS or role in DriverPanel.BUTTONS:
+		if panel.locked:
+			status_text="В сетевом заезде регулировки зафиксированы"
+			return true
+		if not panel.adjust(role,step):return false
+		equipment.press(role)
+		status_text=panel.caption(role)+"   ·   "+panel.reading(role)
+		if role==DriverPanel.RESET:status_text="Возвращены настройки со старта"
+		if preview:status_text="В гараже   ·   "+status_text+"   ·   Только для проверки"
+		return true
 	match role:
 		"horn_switch":
 			if not is_instance_valid(horn):
 				horn=AudioStreamPlayer.new()
-				horn.stream=Climate.horn_sample()
+				horn.stream=Horn.horn_sample()
 				add_child(horn)
-			var gain:=float(climate.settings.get("master",.75))*float(climate.settings.get("ambient",.5))
+			var gain:=float(audio_settings.get("master",.75))*float(audio_settings.get("ambient",.5))
 			horn.volume_db=linear_to_db(maxf(.00001,gain))
 			horn.pitch_scale=clampf(4.15/body_length,.85,1.08)
 			horn.play()
@@ -580,13 +602,19 @@ func activate(role: String,step: int=0) -> bool:
 			var target: String="window_left" if role.ends_with("left") else "window_right"
 			switches[target]=1.0-float(switches[target])
 			status_text=Keys.CONTROLS[role][0]+(" опускается" if switches[target] else " поднимается")
-		"fan_dial":status_text="Вентилятор   %d / 3"%switches.fan if switches.fan else "Вентилятор выключен"
-		"temperature_dial":
-			status_text="Выбрано %d °C   ·   в салоне %.1f °C"%[Climate.TARGET[switches.temperature],climate.temperature]
-			if not switches.fan: status_text+="   ·   Включите обдув"
-		"distribution_dial":status_text=["Воздух к ногам","Воздух к лицу","Воздух к стеклу"][switches.distribution]
 		_:return false
 	return true
+
+func focus_controls(camera: Camera3D, up: Vector3, weight: float) -> void:
+	if not roles.has("horn_switch") or not roles.has(DriverPanel.BIAS):return
+	var console:=Vector3.ZERO
+	for role in DriverPanel.DIALS:console+=roles[role].node.global_position
+	var hub: Vector3=roles.horn_switch.node.global_position
+	var center:=hub.lerp(console/3,.43)
+	camera.global_position+=model.global_basis*glance_offset*weight
+	var target:=Basis.looking_at(center-camera.global_position,up)
+	camera.global_basis=camera.global_basis.orthonormalized().slerp(target,weight)
+	camera.fov=lerpf(camera.fov,58.0,weight)
 
 func pick(camera: Camera3D,position: Vector2) -> String:
 	var origin:=camera.project_ray_origin(position)
@@ -615,10 +643,11 @@ func mouse_action(camera: Camera3D,event: InputEventMouseButton) -> bool:
 
 func hint(camera: Camera3D,position: Vector2,settings: Dictionary) -> String:
 	var role:=pick(camera,position)
-	var text:=Keys.hint(role,settings)
-	if role=="temperature_dial": text+="   ·   %.1f °C"%climate.temperature
-	if role=="fan_dial": text+="   ·   %d / 3"%switches.fan
-	return text
+	if role in DriverPanel.DIALS or role in DriverPanel.BUTTONS:
+		var title:=Keys.hint(role,settings,panel.caption(role))
+		if panel.locked: return title+"\nФиксированные настройки сетевой гонки"
+		return title+"\n"+panel.reading(role)+"   ·   "+panel.help(role)
+	return Keys.hint(role,settings)
 
 func shutdown() -> void:
 	if disposed:return
@@ -633,7 +662,6 @@ func shutdown() -> void:
 			entry.face.layers=entry.original_layers
 	for entry in modified_surfaces:
 		if is_instance_valid(entry.mesh):entry.mesh.set_surface_override_material(entry.surface,entry.original)
-	if is_instance_valid(climate.blower): climate.blower.stop()
 	if is_instance_valid(horn): horn.stop()
 	equipment.release()
 	controls.clear()

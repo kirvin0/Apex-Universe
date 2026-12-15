@@ -2,6 +2,8 @@ class_name NativeVehicle
 extends RefCounted
 
 const Thermal = preload("res://scripts/driving/native_thermal.gd")
+const DriverPanel = preload("res://scripts/driving/driver_panel.gd")
+var driver_panel: DriverPanel
 const G := 9.81
 const CG_H := 0.45
 const GRID_TYRE_C := 65.0
@@ -199,7 +201,8 @@ func _fallback_powertrain() -> Dictionary:
 func configure_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
 	setup=new_setup.duplicate(true)
 	powertrain=new_powertrain.duplicate(true)
-	if service: service.bind(powertrain,setup.values)
+	if driver_panel: driver_panel.configure(spec,setup,network_stock)
+	if service: service.bind(powertrain,driver_panel.values if driver_panel else setup.values)
 	gear_sel=clampi(gear_sel,1,int(powertrain.gears))
 	gear=gear_sel
 	_refresh_tyre_pressure()
@@ -297,10 +300,17 @@ static func wheel_force(m: Dictionary,speed_value: float,gear_value: int) -> flo
 	var curve := minf(1.0,0.42/maxf(0.1,ratio)) if m.electric else 0.62+0.38*sin(PI*clampf((ratio-0.08)/1.23,0.0,1.0))
 	return m.peakTorque*curve*m.ecu*m.ratios[gear_value-1]*m.final*m.efficiency/m.radius
 
+func enable_driver_panel() -> DriverPanel:
+	if network_stock or not is_player: return null
+	if not driver_panel:
+		driver_panel = DriverPanel.new(spec,setup)
+		if service: service.values = driver_panel.values
+	return driver_panel
+
 func begin_service(bank: Dictionary) -> void:
 	if network_stock or not is_player or not Wear.supports(spec.id): return
 	service = Wear.new(spec.id,setup,bank)
-	service.bind(powertrain,setup.values)
+	service.bind(powertrain,driver_panel.values if driver_panel else setup.values)
 	service.wheel_loads = wheel_load_ratio
 	for i in 4: wheel_tyre_wear[i] = service.loss["tyre"+Wear.CORNERS[i]]
 	refresh_tyre_averages()
@@ -341,6 +351,10 @@ func _couple(dt: float, velocity: float) -> void:
 	power_cut = 0 if over_rev and rev_frac>1.015 else 1-smoothstep(0,.12,progress)+smoothstep(.72,1,progress)
 	rpm = lerpf(rpm,clampf(inverse_lerp(m.idle,m.redline,shaft),0,1.05),1-exp(-22*dt))
 
+func _shift_duration() -> float:
+	var duration := float(powertrain.effects.get("shiftTime",0.12))
+	return duration*driver_panel.shift_scale if driver_panel and not network_stock else duration
+
 func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
 	if service:
 		_couple(dt,speed_value)
@@ -350,10 +364,10 @@ func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
 		var rev := rpm_at(m,speed_value,gear_sel)
 		if rev>m.shiftRpm and gear_sel<m.gears:
 			gear_sel+=1
-			shift_flash=float(m.effects.get("shiftTime",0.12))
+			shift_flash=_shift_duration()
 		elif gear_sel>1 and rev<m.shiftRpm*0.48 and rpm_at(m,speed_value,gear_sel-1)<m.shiftRpm*0.92:
 			gear_sel-=1
-			shift_flash=float(m.effects.get("shiftTime",0.12))
+			shift_flash=_shift_duration()
 	gear=clampi(gear_sel,1,int(m.gears))
 	gear_sel=gear
 	var coupled := rpm_at(m,speed_value,gear)
@@ -370,14 +384,14 @@ func shift_up() -> bool:
 	if not manual or gear_sel>=powertrain.gears: return false
 	if service: return _request_gear(gear+1)
 	gear_sel+=1
-	shift_flash=float(powertrain.effects.get("shiftTime",0.12))
+	shift_flash=_shift_duration()
 	return true
 
 func shift_down() -> bool:
 	if not manual or gear_sel<=1: return false
 	if service: return _request_gear(gear-1)
 	gear_sel-=1
-	shift_flash=float(powertrain.effects.get("shiftTime",0.12))
+	shift_flash=_shift_duration()
 	return true
 
 static func _control(input: Dictionary,key: String,minimum: float = 0.0,maximum: float = 1.0) -> float:
@@ -402,7 +416,9 @@ func step(dt: float,input: Dictionary) -> void:
 	var mu: float=phys.grip*2.3/G*surface_grip
 	var aero: float=phys.down*vf*vf
 	drift_state=lerpf(drift_state,1.0 if handbrake else 0.0,1.0-exp(-(14.0 if handbrake else 10.0)*dt))
-	var v: Dictionary=setup.values
+	var panel := driver_panel if not network_stock else null
+	var v: Dictionary=panel.values if panel else setup.values
+	var demand_pedal := panel.demand(throttle,vf) if panel else throttle
 	var m := powertrain
 	var driven_front: float=1.0 if m.drive=="FWD" else 0.0 if m.drive=="RWD" else v.frontSplit/100.0
 	driven_wheel_speed=speed_abs*(1.0+maxf(0.0,kap_f*driven_front+kap_r*(1.0-driven_front)))
@@ -412,7 +428,12 @@ func step(dt: float,input: Dictionary) -> void:
 		var front_rolling := front_speed + kap_f*maxf(1.4,absf(front_speed))
 		var rear_rolling := vf + kap_r*maxf(1.4,absf(vf))
 		driven_wheel_speed = lerpf(absf(rear_rolling), absf(front_rolling), driven_front)
-		drive_pedal = lerpf(drive_pedal, throttle, 1.0-exp(-dt*(30.0 if m.electric else 16.0)))
+		var pedal_rate := 30.0 if m.electric else 16.0
+		if panel and panel.response!=1:
+			pedal_rate *= panel.response
+			demand_pedal = pow(demand_pedal,1.0/panel.response)
+		drive_pedal = lerpf(drive_pedal, demand_pedal, 1.0-exp(-dt*pedal_rate))
+		if panel and panel.limited: drive_pedal=minf(drive_pedal,demand_pedal)
 		brake_pressure = lerpf(brake_pressure, brake, 1.0-exp(-dt*(23.0 if brake>brake_pressure else 38.0)))
 	else:
 		drive_pedal = throttle
@@ -446,18 +467,22 @@ func step(dt: float,input: Dictionary) -> void:
 			var coupled := smoothstep(float(m.idle), float(m.idle)*1.6, rpm_at(m,driven_wheel_speed,gear))
 			var overrun_torque: float = m.peakTorque * (0.055+0.115*minf(1.2,rev_frac))
 			engine_drag = overrun_torque*m.ratios[gear-1]*m.final*m.efficiency/(m.radius*m.mass)*coupled*(1.0-drive_pedal)*signf(vf)
+			if panel: engine_drag*=panel.engine_brake
 			if shift_flash>0.0: engine_drag=0.0
 	var compound: Dictionary=COMPOUNDS.get(setup.get("compound","sport"),COMPOUNDS.sport)
 	var vertical_speed: float=(surface.y-last_road_y)/maxf(0.001,dt)
 	var road_rate := absf(vertical_speed-road_velocity)/maxf(0.001,dt)
 	road_velocity=vertical_speed
 	last_road_y=surface.y
-	thermal_input={"rpmFraction":rev_frac,"throttle":throttle,"speedKmh":speed_abs*3.6,"brake":brake,
+	thermal_input={"rpmFraction":rev_frac,"throttle":demand_pedal,"speedKmh":speed_abs*3.6,"brake":brake,
 		"slip":maxf(absf(kap_f),absf(kap_r)),"roadLoad":minf(2.0,0.04+road_rate*0.02+absf(last_lat_accel)*0.035),"ambient":25.0}
 	if not network_stock:
 		if service:
 			thermal_input.slip += service.slip
 			thermal_input.brake = brake_pressure*v.brakeForce*.01
+		if panel and panel.fan_ratio!=1:
+			thermal_input.fanRatio=panel.fan_ratio
+			drive_a*=1.0-(v.fanDuty-panel.base.fanDuty)*.00008
 		Thermal.step(thermal,spec,m.effects,thermal_input,dt)
 		if service:
 			thermal_input.brake = brake_pressure
@@ -487,6 +512,7 @@ func step(dt: float,input: Dictionary) -> void:
 	if not network_stock:
 		refresh_tyre_averages()
 	var bias: float = v.brakeBias*.01
+	if panel: bias += panel.migration*brake_pressure
 	if service: bias = bias*service.front_brake/lerpf(service.rear_brake,service.front_brake,bias)
 	var t := {"mu":mu,"aero":aero*(1.0+(wing_angle-10.0)*0.035),"kf":16.0,"kr":lerpf(20.0,15.5,phys.drift),"sf":1.4,"sr":1.32,"kapP":0.12,
 		"relaxF":0.75*(1.0+v.toeF)*28.0/(v.pressureF if network_stock else 0.5*(wheel_tyre_pressure[0]+wheel_tyre_pressure[1])),
@@ -498,6 +524,7 @@ func step(dt: float,input: Dictionary) -> void:
 	tyre_context=t
 	if not network_stock:
 		t.engineDrag = engine_drag
+		t.absMode = panel.abs_mode if panel else 0
 		var slope_normal := sqrt(1.0+g_pitch*g_pitch+g_roll*g_roll)
 		t.slopeLong = G*g_pitch/slope_normal
 		t.slopeLat = G*g_roll/slope_normal
@@ -702,7 +729,7 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	var slide := clampf((absf(ar_rel)-0.1)/0.2,0.0,1.0)
 	var traction: float=(1.0-slide)*(0.0 if t.lock>0.0 else 1.0)*t.tc/0.8
 	var spin_cut := lerpf(0.95,2.9,traction)*minf(1.0,t.tc/0.15)
-	var v: Dictionary=setup.values
+	var v: Dictionary=driver_panel.values if driver_panel and not network_stock else setup.values
 	var lateral_transfer := clampf(absf(last_lat_accel)*(CG_H+(v.rideF+v.rideR-200.0)/2000.0)/maxf(0.7,float(spec.body.get("track",1.6))),0.0,0.45)
 	var diff_transfer: float=1.0-lateral_transfer*(1.0-v.powerLock/100.0)
 	var x_f: float=t.drive*t.frontSplit*diff_transfer*clampf(1.05-maxf(0.0,kap_f)*spin_cut,0.12,1.0)
@@ -729,6 +756,14 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 			var rear_room := sqrt(maxf(0.0,peak_r*peak_r-rear_force.y*rear_force.y))
 			hold_f = minf(hold_f,maxf(0.0,0.98*front_room+sgn*x_f)/maxf(0.001,brk*t.brakeBias))
 			hold_r = minf(hold_r,maxf(0.0,0.98*rear_room+sgn*x_r)/maxf(0.001,brk*(1.0-t.brakeBias)))
+			# Sport accepts more longitudinal slip before bleeding pressure.
+			# Switching ABS off leaves tyre force and wheel inertia in charge.
+			if t.absMode==1:
+				hold_f = lerpf(hold_f,1.0,.38)
+				hold_r = lerpf(hold_r,1.0,.38)
+			elif t.absMode==2:
+				hold_f = 1.0
+				hold_r = 1.0
 		brake_modulation = 1.0 - (hold_f * t.brakeBias + hold_r * (1.0 - t.brakeBias))
 		if not electric.is_empty(): regen_share=minf(t.regen/brk,1.0)*(-bb)*(t.brakeBias*hold_f+(1.0-t.brakeBias)*hold_r)
 		x_f+=sgn*bb*t.brakeBias*hold_f

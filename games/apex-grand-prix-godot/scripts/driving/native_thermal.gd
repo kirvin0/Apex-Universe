@@ -40,7 +40,7 @@ static func step(state: Dictionary,spec: Dictionary,effects: Dictionary,input: D
 	var heat_factor := float(spec.get("engineering",{}).get("thermal",{}).get("heatFactor",HEAT_FACTORS.get(spec.get("id","aurora"),1.02)))
 	var requested_work := throttle*(0.3+0.7*rpm)*float(effects.get("heat",1.0))*heat_factor
 	var air := minf(2.5,speed/120.0)
-	var flow := (0.18+0.65*air)*float(effects.get("cooling",1.0))+0.3*float(effects.get("fanCooling",1.0))
+	var flow := (0.18+0.65*air)*float(effects.get("cooling",1.0))+0.3*float(effects.get("fanCooling",1.0))*float(input.get("fanRatio",1.0))
 	var steps := int(ceil(elapsed/0.1))
 	var h := elapsed/steps
 	_factors(state,electric)

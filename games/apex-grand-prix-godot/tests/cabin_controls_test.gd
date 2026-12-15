@@ -69,6 +69,8 @@ func test_editor() -> void:
 	check(Keys.bindings(stored)["fan_dial-"]==0,"Explicitly cleared key survives JSON")
 	check(Keys.bindings({"cabin_keys":{"lights_switch":"bad"}})==Keys.defaults(),"Corrupt setting uses defaults")
 	check(Keys.bindings({"cabin_keys":{"lights_switch":KEY_A}})==Keys.defaults(),"Invalid gameplay key rejected at load")
+	var migrated=Keys.bindings({"cabin_keys":{"lights_switch":KEY_7}})
+	check(migrated.lights_switch==KEY_7 and migrated.abs_switch==0 and migrated.pit_switch==KEY_9,"Older assignment survives new default buttons")
 	app._close_dialog()
 	send(KEY_H)
 	check(not app.garage_cabin.rig.switches.lights,"Unbound old key does nothing")
@@ -131,6 +133,7 @@ func test_car(spec: Dictionary) -> void:
 		pixel=camera.unproject_position(node.global_position)
 		if root.get_visible_rect().has_point(pixel):
 			check(rig.pick(camera,pixel)==role,id+" overview picks "+role)
+	check(rig.equipment.wheel_targets.size()==4,id+" wheel pod buttons")
 	for target in rig.equipment.wheel_targets:
 		var wheel: Node3D=target[1]
 		var base:=wheel.transform
@@ -156,19 +159,22 @@ func test_car(spec: Dictionary) -> void:
 	check(Keys.dispatch(rig,{},button) and rig.switches.lights,id+" physical key with different layout")
 	button.echo=true
 	check(not Keys.dispatch(rig,{},button) and rig.switches.lights,id+" key repeat ignored")
-	for code in [KEY_L,KEY_V,KEY_J,KEY_B,KEY_2,KEY_4,KEY_6,KEY_K]:
+	var start=rig.panel.values.duplicate()
+	for code in [KEY_L,KEY_V,KEY_J,KEY_B,KEY_2,KEY_4,KEY_6,KEY_K,KEY_7,KEY_8,KEY_9]:
 		check(Keys.dispatch(rig,{},key(code)),id+" key dispatch "+Keys.legend(code))
 	if not open:Keys.dispatch(rig,{},key(KEY_U))
 	for i in 6:rig.tick(panel.parked,.08,true)
 	check(rig.switches.wipers==1 and absf(rig.roles.wiper_left.value)>.05,id+" moving wiper")
 	for blade in tips:
 		var tip: Vector3=rig.roles[blade].node.to_global(tips[blade][0])
-		var start: Vector3=tips[blade][1]
-		check(tip.y>start.y+.07 and tip.z<start.z-.06,id+" "+blade+" sweeps up the glass")
+		var base_tip: Vector3=tips[blade][1]
+		check(tip.y>base_tip.y+.07 and tip.z<base_tip.z-.06,id+" "+blade+" sweeps up the glass")
 	check(rig.headlights[0].visible and rig.cabin_light.visible,id+" actual lights")
 	check(rig.dashboard.modulate.r<.6 and rig.switches.hazards,id+" dimming and hazards")
-	check(rig.switches.fan==1 and rig.switches.temperature==2 and rig.switches.distribution==2,id+" dial direction")
-	check(rig.climate.temperature>21 and is_instance_valid(rig.climate.blower),id+" working ventilation")
+	check(rig.panel.values.brakeBias>start.brakeBias and rig.panel.values.tc>start.tc,id+" physical dials set balance and TC")
+	check(rig.panel.abs_mode==1 and rig.panel.map_mode==1 and rig.panel.limited,id+" wheel buttons adjust three systems")
+	check(rig.panel.values[rig.panel.profile[0]]>=start[rig.panel.profile[0]],id+" model-specific increase")
+	check(rig.panel.adjust("base_switch") and rig.panel.values==start and not rig.panel.limited,id+" reset preview")
 	check(is_instance_valid(rig.horn) and rig.horn.stream.get_length()>.3,id+" horn sample")
 	if not open:
 		check(rig.roles.window_left.value>.75 and rig.roles.window_right.value==0,id+" independent window travel")
@@ -178,16 +184,18 @@ func test_car(spec: Dictionary) -> void:
 	event.position=camera.unproject_position(rig.roles.fan_dial.node.global_position)
 	event.button_index=MOUSE_BUTTON_WHEEL_DOWN
 	event.pressed=true
-	check(rig.mouse_action(camera,event) and rig.switches.fan==0,id+" wheel lowers fan")
-	check(rig.mouse_action(camera,event) and rig.switches.fan==0,id+" dial stops at zero")
+	check(rig.mouse_action(camera,event) and rig.panel.values.brakeBias==start.brakeBias-1,id+" wheel reduces front brake force")
+	for step in 30:rig.mouse_action(camera,event)
+	check(rig.panel.fraction("fan_dial")==0,id+" dial stops at homologated minimum")
 	event.button_index=MOUSE_BUTTON_LEFT
-	check(rig.mouse_action(camera,event) and rig.switches.fan==1,id+" click advances fan")
+	check(rig.mouse_action(camera,event) and rig.panel.fraction("fan_dial")>0,id+" click advances brake balance")
 	if id=="aurora":
-		check(absf(rig.roles.temperature_spindle.value)>2 and is_zero_approx(rig.roles.temperature_dial.value),"Only needle moves, fixed scale")
+		check(absf(rig.roles.temperature_spindle.value)>1 and is_zero_approx(rig.roles.temperature_dial.value),"Only needle moves, fixed scale")
 		check(absf(rig.roles.lights_lever.value)>.3,"Fixed nut and moving toggle")
 		check(rig.roles.hazard_cap.node.transform==rig.roles.hazard_cap.base,"Momentary cap returns after press")
+	var angle=rig.roles.temperature_dial.value
 	rig.tick(panel.parked,.04,true,true)
-	check(not rig.climate.blower.playing,"No blower while paused")
+	check(rig.roles.temperature_dial.value==angle,"No dial animation while paused")
 	app._set_garage_angle("body")
 	check(not model.find_child("CabinEquipment",true,false) and not model.find_child("HornContact",true,false),id+" clean showroom model")
 	check(camera.cull_mask==3 and is_equal_approx(camera.near,.07),id+" garage lens restored")

@@ -117,6 +117,32 @@ func run() -> void:
 	view.pause_panel=null
 	view._unhandled_key_input(shortcut)
 	check(rig.switches.hazards,"Binding works again after resume")
+	var panel=view.sim.player.driver_panel
+	check(panel!=null and rig.panel==panel,"The rendered cockpit controls this race vehicle")
+	shortcut.physical_keycode=KEY_G
+	view._unhandled_key_input(shortcut)
+	for i in 30:view._update_visuals(1.0/60)
+	check(view.glance_weight>.95,"Hold to see the wheel and console")
+	var press_key:=InputEventMouseButton.new()
+	press_key.pressed=true
+	press_key.button_index=MOUSE_BUTTON_LEFT
+	press_key.position=view.camera.unproject_position(rig.roles.pit_switch.node.global_position)
+	view._unhandled_input(press_key)
+	check(panel.limited,"Projected PIT button on wheel engages live torque limiter")
+	shortcut.pressed=false
+	view._input(shortcut)
+	for i in 50:view._update_visuals(1.0/60)
+	check(view.glance_weight==0 and rig.pit_badge.visible,"Release restores sightline, limiter visible on cluster")
+	shortcut.pressed=true
+	app.settings.cabin_keys["fan_dial+"]=KEY_X
+	var bias:float=panel.values.brakeBias
+	shortcut.physical_keycode=KEY_X
+	view._unhandled_key_input(shortcut)
+	view.sim.player.step(.016,{"brake":.5})
+	check(is_equal_approx(view.sim.player.tyre_context.brakeBias,(bias+1)*.01),"Remapped dial changes actual axle forces")
+	shortcut.physical_keycode=KEY_0
+	view._unhandled_key_input(shortcut)
+	check(not panel.limited and panel.values==panel.base,"Wheel reset restores original setup")
 	view._update_visuals(0.0)
 	if DisplayServer.get_name()!="headless":
 		# Straight throttle on the curved circuit can put the car into the pit
