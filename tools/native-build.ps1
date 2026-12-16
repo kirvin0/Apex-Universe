@@ -121,6 +121,7 @@ try {
             'res://tests/port_aurora_braking_boards_test.gd',
             'res://tests/sierra_alta_braking_boards_test.gd',
             'res://tests/apex_park_tyre_marks_test.gd',
+            'res://tests/wheel_spray_test.gd',
             'res://tests/cabin_visibility_test.gd',
             'res://tests/mirror_projection_test.gd',
             'res://tests/instrument_contract_test.gd',

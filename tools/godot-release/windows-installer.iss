@@ -1,6 +1,6 @@
 ﻿; Build with tools/build-installer.ps1 after exporting the native game.
 #ifndef GameVersion
-  #define GameVersion "1.5.13"
+  #define GameVersion "1.5.14"
 #endif
 #ifndef GameDir
   #define GameDir "..\..\games\apex-grand-prix-godot\build"

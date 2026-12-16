@@ -233,6 +233,23 @@ static func _tint(base: Color, tint: Color) -> Color:
 	return Color(base.r*tint.r, base.g*tint.g, base.b*tint.b, base.a)
 
 
+static func _trap_width(station: float, start: int, finish: int) -> float:
+	return 2.59 * maxf(0.0, sin(PI * (station-start) / float(finish-start))) ** .72
+
+
+# The wheel effects use the same tapered outline and side as the visible trap.
+static func on_gravel(station: float, lateral: float) -> bool:
+	if absf(lateral) < 9.57 or absf(lateral) > 12.16: return false
+	for zone in RUNOFFS:
+		var start: int = zone[0]
+		var finish: int = zone[1]-posmod(zone[1]-start, 2)
+		if station < start or station > finish or lateral * zone[2] <= 0.0: continue
+		var s := start + floori((station-start)*.5)*2
+		var width := lerpf(_trap_width(s, start, finish), _trap_width(mini(s+2, finish), start, finish), (station-s)*.5)
+		return absf(lateral) >= 12.16-width
+	return false
+
+
 static func _build_track_dressing(parent: Node3D, track) -> void:
 	var gravel := SurfaceTool.new()
 	gravel.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -244,8 +261,8 @@ static func _build_track_dressing(parent: Node3D, track) -> void:
 		var finish: int = zone[1]-posmod(zone[1]-start, 2)
 		var side: int = zone[2]
 		for s in range(start, finish, 2):
-			var w0 := 2.59 * sin(PI * float(s-start) / float(finish-start)) ** .72
-			var w1 := 2.59 * sin(PI * float(s+2-start) / float(finish-start)) ** .72
+			var w0 := _trap_width(s, start, finish)
+			var w1 := _trap_width(s+2, start, finish)
 			_quad(gravel, track, s, s+2, side*12.16, side*(12.16-w0), side*12.16, side*(12.16-w1), Color.WHITE, Color.WHITE, false)
 			if s >= start + 6 and s + 2 <= finish - 6:
 				# Painted apron starts outside the visual kerb, on the same

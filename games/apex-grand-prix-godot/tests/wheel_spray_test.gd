@@ -1,0 +1,247 @@
+extends SceneTree
+
+const Spray = preload("res://scripts/presentation/wheel_spray.gd")
+const Road = preload("res://scripts/presentation/rendered_road.gd")
+const Geometry = preload("res://scripts/presentation/vehicle_geometry.gd")
+const DT := 1./60.
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	call_deferred("run")
+
+
+func check(ok: bool, message: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(message)
+
+
+func _venue(id: String) -> NativeTrack:
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/%s.json" % id))
+	var track := NativeTrack.new(raw)
+	Road.configure(track,raw)
+	return track
+
+
+func _place(car: NativeVehicle, station: float, across: float, speed: float) -> void:
+	var pose: Dictionary = car.track.at(station)
+	car.place_at(pose.x+pose.rx*across,pose.z+pose.rz*across,NativeTrack.tangent_to_yaw(pose.tx,pose.tz))
+	car.vx = pose.tx*speed
+	car.vz = pose.tz*speed
+
+
+func _drive(fx: Spray, car: NativeVehicle, carrier: Node3D, wheels: Dictionary, controls: Dictionary, ticks: int) -> void:
+	for frame in ticks:
+		car.step(DT,controls)
+		Geometry.ground_carrier(carrier,wheels,car,car.track)
+		Geometry.apply(wheels,car,DT,car.track)
+		fx.advance(DT)
+		fx.sample_car(car,wheels,car,DT)
+
+
+func _fleet(spec: Dictionary, track: NativeTrack) -> void:
+	var fx := Spray.new(track)
+	root.add_child(fx)
+	var car := NativeVehicle.new(spec,track)
+	var carrier := Node3D.new()
+	root.add_child(carrier)
+	var model := (load("res://assets/cars/%s-player.glb" % spec.id) as PackedScene).instantiate() as Node3D
+	carrier.add_child(model)
+	var wheels := Geometry.bind(model,spec)
+	_place(car,77.,0.,32.)
+	_drive(fx,car,carrier,wheels,{},18)
+	check(not fx.batches[0].visible and not fx.batches[1].visible, spec.id+" clean rolling")
+	_drive(fx,car,carrier,wheels,{"brake":1.},8)
+	check(not fx.batches[0].visible,spec.id+" normal braking")
+	_drive(fx,car,carrier,wheels,{"handbrake":true},23)
+	check(fx.batches[0].visible and not fx.batches[1].visible,spec.id+" real rear lock")
+	var patches: Array = fx.sources[car.get_instance_id()].patches
+	check(patches[0].intensity == 0. and patches[1].intensity == 0. and patches[2].intensity > .25 and patches[3].intensity > .25,spec.id+" rear axle only")
+	fx.reset_session()
+	_place(car,77.,track.half_width+track.kerb_width+.06,26.)
+	_drive(fx,car,carrier,wheels,{},18)
+	check(fx.batches[1].visible,spec.id+" real verge fragments")
+	if fx.sources.has(car.get_instance_id()):
+		patches = fx.sources[car.get_instance_id()].patches
+		for i in 4:
+			var at: Vector3 = wheels.corners[Spray.TAGS[i]].pivot.global_position
+			var road := Road.sample(track,at.x,at.z,car.surface.index)
+			check((patches[i].intensity > 0.) == (road.surface_kind == &"apron"),spec.id+" split surface "+str(i))
+	carrier.free()
+	fx.free()
+
+
+func _patches(fx: Spray, car: NativeVehicle, wheels: Dictionary, duration: float, fps: int = 60) -> void:
+	for frame in roundi(duration*fps):
+		fx.advance(1./fps)
+		fx.sample_car(car,wheels,car,1./fps)
+
+
+func _support(wheels: Dictionary, car: NativeVehicle, offset := 0.) -> void:
+	for i in 4:
+		var wheel: Node3D = wheels.corners[Spray.TAGS[i]].pivot
+		var point := car.pos + car.right*(-.82 if i%2 == 0 else .82) + car.forward*(1.3 if i<2 else -1.3)
+		var road := Road.sample(car.track,point.x,point.z,car.surface.index)
+		wheel.global_position = Vector3(point.x,road.y+.34+offset,point.z)
+
+
+func _lifecycle(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
+	_place(car,120.,0.,32.)
+	_support(wheels,car)
+	car.kap_f = -.47
+	car.wheel_load_ratio.assign([.25,1.35,1.,1.])
+	_patches(fx,car,wheels,.3)
+	var patches: Array = fx.sources[car.get_instance_id()].patches
+	check(patches[0].intensity < patches[1].intensity and patches[1].intensity > .4,"braking load transfer")
+	check(patches[2].intensity == 0. and patches[3].intensity == 0.,"rolling rear stays clear")
+	car.wheel_load_ratio.fill(1.)
+	car.wheel_tyre_temp[0] = 45.
+	car.wheel_tyre_temp[1] = 138.
+	_patches(fx,car,wheels,.1)
+	check(patches[0].intensity < patches[1].intensity,"hotter rubber at identical load")
+	var clock := fx.clock
+	var cursor := fx.batches[0].cursor
+	fx.advance(0.)
+	fx.sample_car(car,wheels,car,0.)
+	check(clock == fx.clock and cursor == fx.batches[0].cursor,"paused race freezes particle ages and births")
+	car.contact[0] = 0.
+	_patches(fx,car,wheels,.2)
+	check(cursor == fx.batches[0].cursor,"unloaded tyres leave no smoke")
+	car.contact[0] = 1.
+	_support(wheels,car,.22)
+	_patches(fx,car,wheels,.2)
+	check(cursor == fx.batches[0].cursor,"airborne hub leaves no smoke")
+	_support(wheels,car)
+	fx.advance(2.)
+	check(not fx.batches[0].visible,"plume fades away without new deposits")
+	wheels.placement_changed = true
+	_patches(fx,car,wheels,.15)
+	check(fx.sources.is_empty() and not fx.batches[0].visible,"reset cannot draw a connecting trail")
+	wheels.placement_changed = false
+	car.ghost = true
+	_patches(fx,car,wheels,.35)
+	check(not fx.batches[0].visible,"ghosts never emit")
+	car.ghost = false
+	_place(car,120.,0.,0.)
+	car.kap_r = -.72
+	_patches(fx,car,wheels,.25)
+	check(not fx.batches[0].visible,"braking at rest cannot create smoke")
+	car.kap_r = .91
+	car.throttle = 1.
+	_patches(fx,car,wheels,.25)
+	check(fx.batches[0].visible,"driven tyre can spin at rest")
+	fx.reset_session()
+	check(fx.sources.is_empty() and fx.batches.all(func(b): return not b.visible and b.multimesh.visible_instance_count == 0),"restart clears all sources and slots")
+
+
+func _crowd(fx: Spray, player: NativeVehicle, wheels: Dictionary) -> void:
+	fx.reset_session()
+	_place(player,80.,0.,34.)
+	_support(wheels,player)
+	var group: Array[NativeVehicle] = []
+	for i in 7:
+		var rival := NativeVehicle.new(player.spec,player.track)
+		_place(rival,80.,0.,34.)
+		rival.kap_r = -.43
+		group.append(rival)
+	for i in 60:
+		fx.advance(DT)
+		for rival in group: fx.sample_car(rival,wheels,player,DT)
+	check(fx.batches[2].allowance < .6, "crowded lock-up shares rival budget")
+	check(fx.batches[2].multimesh.visible_instance_count < Spray.CAP[fx.tier],"dense traffic preserves fading tails")
+	check(fx.batches[0].allowance == 1. and not fx.batches[0].visible,"rivals cannot consume player reserve")
+	player.kap_r = -.43
+	_patches(fx,player,wheels,.3)
+	check(fx.batches[0].visible and fx.batches[2].visible,"player and rival trails coexist")
+	for frame in 130: fx.advance(DT)
+	check(fx.batches.all(func(b):return not b.visible and b.allowance == 1.), "idle batches recover and stop drawing")
+	fx.reset_session()
+
+
+func _surface_tests(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
+	var road: NativeTrack = car.track
+	var start := 451. if road.id == "apex-park" else 80.
+	var offset := 10.74 if road.id == "apex-park" else road.half_width+road.kerb_width+1.6
+	_place(car,start,offset,31.)
+	_support(wheels,car)
+	_patches(fx,car,wheels,.3)
+	check(fx.batches[0].visible,road.id+" shoulder haze at speed without slip")
+	check(fx.batches[1].visible == (road.id != "port-aurora"),road.id+" no gravel on a concrete apron")
+	if road.id == "apex-park":
+		check(fx._ground({"surface_kind":&"apron","lateral":10.9,"s":451.}) == Spray.Ground.GRAVEL, "inside tapered gravel trap")
+		check(fx._ground({"surface_kind":&"apron","lateral":-10.9,"s":451.}) == Spray.Ground.TURF, "grass opposite trap")
+		check(fx._ground({"surface_kind":&"kerb","lateral":8.,"s":451.}) == Spray.Ground.KERB, "kerb wins over verge")
+		var slot := fx.batches[0].cursor
+		_place(car,start,0.,30.)
+		_support(wheels,car)
+		_patches(fx,car,wheels,.15)
+		check(fx.batches[0].cursor != slot, "brief dirt release on re-entry")
+		_patches(fx,car,wheels,2.4)
+		check(not fx.batches[0].visible and fx.sources.is_empty(), "clean tyres after re-entry")
+	fx.reset_session()
+	_place(car,77.,0.,34.)
+	_support(wheels,car)
+	car.ar_rel = .37
+	_patches(fx,car,wheels,.35,30)
+	var at_30 := fx.batches[0].cursor
+	fx.reset_session()
+	_patches(fx,car,wheels,.35,120)
+	check(at_30 > 0 and absi(at_30-fx.batches[0].cursor) <= 3,road.id+" slip sample rate independent of fps")
+	fx.reset_session()
+	var other := NativeVehicle.new(car.spec,road)
+	other.pos = car.pos
+	for frame in 22:
+		fx.advance(DT)
+		fx.sample_car(car,wheels,other,DT)
+	check(fx.batches[2].visible and not fx.batches[0].visible,road.id+" rival has separate slots")
+	other.pos += Vector3(180,0,0)
+	var last := fx.batches[2].cursor
+	fx.sample_car(car,wheels,other,.1)
+	check(fx.batches[2].cursor == last and fx.sources.is_empty(),"distant car culled")
+	_place(car,77.,road.apron-.75,28.)
+	_support(wheels,car)
+	car.wall_contact = car.pos
+	car.wall_impact = .8
+	fx.reset_session()
+	fx.sample_car(car,wheels,car,.001)
+	var burst := fx.batches[1].cursor
+	fx.sample_car(car,wheels,car,.001)
+	check(burst > 4 and fx.batches[1].cursor == burst,"one burst for one impact")
+	for quality: String in ["low","medium","high","cinematic"]:
+		fx.configure(quality)
+		fx.reset_session()
+		_patches(fx,car,wheels,2.7)
+		var count := fx.batches[0].multimesh.visible_instance_count
+		check(count>0 and count<=Spray.CAP[fx.tier] and fx.get_child_count()==4,"bounded batches "+quality)
+		var rate := fx.density
+		fx.advance(DT,3)
+		check(fx.density < rate,"frame pressure scales down "+quality)
+	fx.reset_session()
+
+
+func run() -> void:
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var park := _venue("apex-park")
+	for spec: Dictionary in catalog.cars:
+		_fleet(spec,park)
+	var wheels := {"corners":{}, "geometry":{"wheel_radius":.34}}
+	for tag in Spray.TAGS:
+		var wheel := Node3D.new()
+		root.add_child(wheel)
+		wheels.corners[tag] = {"pivot":wheel, "road_cache":{}}
+	for id: String in ["apex-park","port-aurora","sierra-alta","drag-strip"]:
+		var track := park if id == "apex-park" else _venue(id)
+		var car := NativeVehicle.new(catalog.cars[0],track)
+		var fx := Spray.new(track)
+		root.add_child(fx)
+		if track == park:
+			_lifecycle(fx,car,wheels)
+			_crowd(fx,car,wheels)
+		_surface_tests(fx,car,wheels)
+		fx.free()
+	for tag in Spray.TAGS: wheels.corners[tag].pivot.free()
+	print("Wheel spray: ",checks," checks, ",failures," failures, ",catalog.cars.size()," vehicles")
+	quit(1 if failures>0 else 0)

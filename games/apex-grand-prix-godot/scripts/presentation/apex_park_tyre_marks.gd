@@ -29,6 +29,8 @@ func _init(road: NativeTrack) -> void:
 	track = road
 	name = "LiveTyreMarks"
 	material.shader = INK
+	# Rubber sits on the asphalt, behind all transparent airborne debris.
+	material.render_priority = -4
 
 
 # Draw the actual ribbon layout once under the loading screen. Compatibility

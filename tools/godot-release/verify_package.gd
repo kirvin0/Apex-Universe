@@ -31,7 +31,7 @@ func _initialize() -> void:
 		check(daylight != null and min(daylight.get_width(),daylight.get_height()) >= 2048, "Pack loads "+id+" cabin daylight")
 	for texture in ["daylight","fibres"]:
 		check(load("res://assets/interiors/aurora-%s.png" % texture) is Texture2D, "Pack loads Aurora " + texture)
-	for finish in ["aurora_trim","aurora_crystal","aurora_focus","veloce_grille","vehicle_lacquer","cockpit_window","rear_view","exterior_mirror","port_aurora_skyline"]:
+	for finish in ["aurora_trim","aurora_crystal","aurora_focus","veloce_grille","vehicle_lacquer","cockpit_window","rear_view","exterior_mirror","port_aurora_skyline","tyre_plume","tyre_plume_light","tyre_fragments"]:
 		check(load("res://scripts/presentation/%s.gdshader"%finish) is Shader,"Pack loads shader "+finish)
 	for layer in ["scrub","slide","spin","lock"]:
 		var clip := load("res://assets/audio/tyres/%s.wav"%layer) as AudioStreamWAV

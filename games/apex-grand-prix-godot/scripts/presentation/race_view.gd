@@ -9,6 +9,7 @@ const SierraVenue = preload("res://scripts/presentation/sierra_alta_venue.gd")
 const PortVenue = preload("res://scripts/presentation/port_aurora_venue.gd")
 const DragVenue = preload("res://scripts/presentation/drag_strip_venue.gd")
 const SIERRA_CLOUDS = preload("res://assets/tracks/sierra-alta-cloud-mask.png")
+const WheelSpray = preload("res://scripts/presentation/wheel_spray.gd")
 const ParkTyreMarks = preload("res://scripts/presentation/apex_park_tyre_marks.gd")
 const VehicleGeometry = preload("res://scripts/presentation/vehicle_geometry.gd")
 const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_batch.gd")
@@ -118,6 +119,7 @@ var grid_probe: ReflectionProbe
 const TRACK_REFLECTION_LAYER := 1 << 18
 var park_start_lights: MultiMesh
 var tyre_marks: ParkTyreMarks
+var spray: WheelSpray
 var pulses: Dictionary = {}
 var touch_panel: Control
 const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
@@ -322,7 +324,9 @@ func _warm_race_views() -> void:
 		if lens == "chase" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
 			await _warm_track_views()
 		if lens == "chase" and tyre_marks:
+			if spray: spray.prime(camera)
 			await tyre_marks.warm_up(camera)
+			if spray: spray.reset_session()
 		else:
 			await RenderingServer.frame_post_draw
 		# Visit both sides of the reflection boundary before the final
@@ -574,6 +578,8 @@ func _build_world(track_data: Dictionary) -> void:
 		grid_probe.intensity = .72
 		grid_probe.visible = app.settings.quality == "cinematic"
 		add_child(grid_probe)
+	spray = WheelSpray.new(sim.track, sun)
+	add_child(spray)
 	_apply_race_quality()
 
 func _bind_road_edges(circuit: Node3D) -> void:
@@ -664,6 +670,8 @@ func _apply_race_quality() -> void:
 		grid_probe.visible = quality == "cinematic"
 	if tyre_marks:
 		tyre_marks.configure(quality)
+	if spray:
+		spray.configure(quality)
 
 func _apply_shadow_budget(quality: String) -> void:
 	if not is_instance_valid(sun_light): return
@@ -1188,7 +1196,10 @@ func _update_visuals(delta: float) -> void:
 		Glazing.set_cabin(player_glazing,cabin_view)
 	if player_index < wheel_nodes.size():
 		VehicleRenderBatch.set_cockpit(wheel_nodes[player_index],camera_mode == "cockpit")
-	var lay_rubber: bool = tyre_marks != null and delta > 0.0 and sim.state == "racing" and not is_instance_valid(pause_panel)
+	var moving: bool = delta > 0.0 and sim.state != "paused" and not is_instance_valid(pause_panel)
+	var laying: bool = moving and sim.state == "racing"
+	if spray and moving:
+		spray.advance(delta, frame_budget.level)
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]
 		var node: Node3D = car_nodes[index]
@@ -1212,9 +1223,10 @@ func _update_visuals(delta: float) -> void:
 		_update_car_finishes(wheels, vehicle)
 		if solve_links:
 			VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
-		if lay_rubber:
-			tyre_marks.deposit(vehicle, wheels, sim.player.pos, delta)
-	if lay_rubber:
+		if laying:
+			if tyre_marks: tyre_marks.deposit(vehicle, wheels, sim.player.pos, delta)
+			if spray: spray.sample_car(vehicle, wheels, sim.player, delta)
+	if laying and tyre_marks:
 		tyre_marks.update_meshes(delta)
 	var player = sim.player
 	var transform: Transform3D = car_nodes[player_index].global_transform
@@ -1662,6 +1674,8 @@ func _reset_visual_motion() -> void:
 	for wheels:Dictionary in wheel_nodes:VehicleGeometry.reset_visual_pose(wheels)
 	if tyre_marks:
 		tyre_marks.reset_session()
+	if spray:
+		spray.reset_session()
 
 func _restart(replenished := false) -> void:
 	if network_session:
