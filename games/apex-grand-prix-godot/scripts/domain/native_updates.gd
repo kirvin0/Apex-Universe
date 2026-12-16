@@ -1,12 +1,15 @@
 extends Node
-## A launcher session is scoped to one running executable. Only the local
-## launcher may fetch main, build the game or switch the installed package.
+## A session belongs to one running game. The Mac launcher, the developer
+## launcher and the worker bundled in Windows all use the same menu protocol.
 signal changed
 
 const RELEASES := "https://github.com/kirvin0/Apex-Universe/releases"
 const LATEST := "https://api.github.com/repos/kirvin0/Apex-Universe/releases/latest"
 const BUSY := ["checking","downloading","building"]
-const STATES := ["current","available","ready","failed","offline","blocked","busy"]
+const STATES := ["current","available","ready","failed","offline","blocked","busy",
+	"pending","limited","invalid","readonly","activation_failed"]
+const WORKER := "res://windows-main/worker.bin"
+const REVISION := "res://windows-main/revision.txt"
 const PREFIX := "--apex-session="
 var version := str(ProjectSettings.get_setting("application/config/version",""))
 var running := ""
@@ -14,6 +17,10 @@ var target := ""
 var state := "idle"
 var directory := ""
 var checked_at := 0
+var windows_main := false
+var percent := 0
+var download_bytes := 0
+var _worker_pid := -1
 var _last_report := ""
 var _deadline := 0
 var _elapsed := 0.0
@@ -31,7 +38,52 @@ func _ready() -> void:
 			# release-*/APEX Grand Prix.app/Contents/MacOS → build store.
 			for i in 4: base = base.get_base_dir()
 		attach(base.path_join(key))
+		if not directory.is_empty(): return
+	if OS.get_name() == "Windows" and not OS.has_feature("editor"):
+		windows_main = true
+		_start_windows()
+
+# Only use the copy embedded by the Windows exporter. Verify the local cache
+# on every launch. The helper resolves the game path from its parent process.
+func _worker_path(base: String) -> String:
+	if not FileAccess.file_exists(WORKER): return ""
+	var digest := FileAccess.get_sha256(WORKER)
+	if digest.length()!=64: return ""
+	var dest := base.path_join("ApexUpdate-"+digest+".exe")
+	if FileAccess.file_exists(dest) and FileAccess.get_sha256(dest)==digest: return dest
+	var stage := dest+".tmp-"+str(OS.get_process_id())
+	var file := FileAccess.open(stage,FileAccess.WRITE)
+	if not file: return ""
+	file.store_buffer(FileAccess.get_file_as_bytes(WORKER))
+	file.close()
+	if FileAccess.get_sha256(stage)!=digest or DirAccess.rename_absolute(stage,dest)!=OK:
+		DirAccess.remove_absolute(stage)
+	if FileAccess.file_exists(dest) and FileAccess.get_sha256(dest)==digest: return dest
+	return ""
+
+func _start_windows() -> void:
+	_worker_pid = -1
+	directory = ""
+	_last_report = ""
+	var revision := FileAccess.get_file_as_string(REVISION).strip_edges()
+	if revision.length()!=40 or not revision.is_valid_hex_number(false):
+		_finish("invalid")
 		return
+	running = revision.left(8)
+	var base := OS.get_cache_dir().path_join("APEX Grand Prix/windows-main")
+	var key := "apex-session-"+Crypto.new().generate_random_bytes(16).hex_encode()
+	if DirAccess.make_dir_recursive_absolute(base.path_join(key))!=OK:
+		_finish("readonly")
+		return
+	var worker := _worker_path(base)
+	if not worker.is_empty():
+		_worker_pid = OS.create_process(worker,[key,revision],false)
+	if _worker_pid<=0:
+		DirAccess.remove_absolute(base.path_join(key))
+		_finish("failed")
+		return
+	directory = base.path_join(key)
+	_begin("checking")
 
 func attach(folder: String) -> void:
 	if not FileAccess.file_exists(folder.path_join("state.json")): return
@@ -50,6 +102,9 @@ func _process(delta: float) -> void:
 	if _elapsed < .45: return
 	_elapsed = 0
 	_read_status()
+	if windows_main and state in BUSY and not OS.is_process_running(_worker_pid):
+		_finish("failed")
+		return
 	if state in BUSY and Time.get_ticks_msec() > _deadline:
 		_finish("failed")
 		# A slow fetch can complete after the retry button appears.
@@ -67,6 +122,8 @@ func _read_status() -> void:
 	var phase := str(report.get("state",""))
 	if phase not in BUSY and phase not in STATES: return
 	_last_report = data
+	percent = clampi(int(report.get("percent",0)),0,100)
+	download_bytes = maxi(0,int(report.get("bytes",0)))
 	running = str(report.get("running","")).left(8)
 	var next := str(report.get("version","")).left(20)
 	target = next if not next.is_empty() and next != version else str(report.get("revision","")).left(8)
@@ -94,6 +151,9 @@ func _send(filename: String, text: String) -> bool:
 
 func request() -> void:
 	if state in BUSY or state == "ready": return
+	if windows_main and (_worker_pid<=0 or not OS.is_process_running(_worker_pid)):
+		_start_windows()
+		return
 	if directory.is_empty():
 		if state == "release":
 			if OS.shell_open(RELEASES) != OK: _finish("failed")
@@ -108,6 +168,7 @@ func request() -> void:
 		_finish("failed")
 
 func restart_after_exit() -> bool:
+	if windows_main and (_worker_pid<=0 or not OS.is_process_running(_worker_pid)): return false
 	return state == "ready" and _send("restart","restart")
 
 func _check_release() -> void:
@@ -152,9 +213,9 @@ func caption() -> String:
 		"release": return "Открыть релизы"
 		"ready": return "Перезапустить"
 		"checking": return "Проверяем…"
-		"downloading": return "Загружаем…"
+		"downloading": return "Загрузка   %d %%" % percent if download_bytes>0 else "Загружаем…"
 		"building": return "Собираем…"
-		"blocked","failed","offline","busy": return "Повторить"
+		"blocked","failed","offline","busy","limited","invalid","readonly","activation_failed": return "Повторить"
 		_: return "Проверить обновления"
 
 func description() -> String:
@@ -162,7 +223,14 @@ func description() -> String:
 		"checking": return "Проверяем обновления на GitHub"
 		"downloading": return "Загружаем файлы в фоне. Можно играть"
 		"building": return "Готовим сборку %s. Можно играть" % target
-		"available": return "Доступна версия %s" % target
+		"available":
+			var size := "   ·   %.0f МБ" % (download_bytes/1000000.0) if download_bytes>0 else ""
+			return "Доступна версия %s" % target + size
+		"pending": return "Windows-сборка для %s ещё не опубликована" % target
+		"limited": return "GitHub ограничил частоту проверок. Повторите позже"
+		"invalid": return "Файл не прошёл проверку. Обновление отменено"
+		"readonly": return "Нет доступа к папке. Перенесите игру в папку пользователя"
+		"activation_failed": return "Не удалось заменить EXE. Запущена предыдущая версия"
 		"ready": return "Версия %s готова к запуску" % target
 		"release": return "Доступен новый релиз %s" % target
 		"blocked": return "Обновление остановлено. Проверьте правки и ветку main"

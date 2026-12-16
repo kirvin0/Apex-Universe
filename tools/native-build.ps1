@@ -171,6 +171,9 @@ try {
         } else { Write-Warning 'Live relay check was explicitly skipped.' }
     } else { Write-Warning 'Native regression checks were explicitly skipped.' }
     if ($ChecksOnly) { Write-Host "Native checks passed. Logs: $logRoot"; return }
+    if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Building a Windows EXE requires Go 1.22+ on PATH. Players only need APEXGrandPrix.exe.' }
+    $revision = git -C $repoRoot rev-parse HEAD
+    if ($LASTEXITCODE -ne 0 -or $revision -notmatch '^[0-9a-f]{40}$') { throw 'Cannot determine the Windows source revision.' }
     Invoke-Godot 'export-release' @('--headless','--path',('"'+$projectRoot+'"'),'--export-release','"Windows Desktop"',('"'+$releasePath+'"')) 600
     if (-not (Test-Path -LiteralPath $releasePath -PathType Leaf)) { throw 'Godot did not produce the Windows executable.' }
     $release = Get-Item -LiteralPath $releasePath
@@ -180,9 +183,10 @@ try {
         if ($stream.ReadByte() -ne 77 -or $stream.ReadByte() -ne 90) { throw 'Export is not a Windows PE executable.' }
     } finally { $stream.Dispose() }
     $packageCheck = Join-Path $PSScriptRoot 'godot-release\verify_package.gd'
-    Invoke-Godot 'verify-packaged-assets' @('--headless','--main-pack',('"'+$releasePath+'"'),'--script',('"'+$packageCheck+'"')) 120
+    Invoke-Godot 'verify-packaged-assets' @('--headless','--main-pack',('"'+$releasePath+'"'),'--script',('"'+$packageCheck+'"'),'--',('--windows-main='+$revision)) 120
     $engineLicense = Join-Path (Split-Path -Parent $GodotPath) 'LICENSE.txt'
-    if (Test-Path -LiteralPath $engineLicense) { Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $buildRoot 'Godot-LICENSE.txt') -Force }
+    if (-not (Test-Path -LiteralPath $engineLicense)) { $engineLicense = Join-Path $PSScriptRoot 'godot-release\Godot-LICENSE.txt' }
+    Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $buildRoot 'Godot-LICENSE.txt') -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\fonts\OFL.txt') -Destination (Join-Path $buildRoot 'Inter-OFL.txt') -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'assets\fonts\GolosText-OFL.txt') -Destination $buildRoot -Force
     # Use the runtime directly: inherited PSModulePath can prevent the Windows

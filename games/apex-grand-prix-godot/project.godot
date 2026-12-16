@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="APEX Grand Prix"
-config/version="1.5.16"
+config/version="1.5.17"
 config/icon="res://assets/brand/icon.png"
 boot_splash/bg_color=Color(0.0824, 0.102, 0.1294, 1)
 boot_splash/image="res://assets/brand/boot-wordmark.png"
@@ -16,6 +16,9 @@ window/size/viewport_height=1080
 window/size/window_width_override=1440
 window/size/window_height_override=810
 window/stretch/mode="canvas_items"
+
+[editor_plugins]
+enabled=PackedStringArray("res://addons/windows_main/plugin.cfg")
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

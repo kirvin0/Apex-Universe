@@ -141,12 +141,12 @@ func _save() -> void:
 
 func _refresh() -> void:
 	var updates = app.updates
-	var source: String = "Релизы GitHub" if updates.directory.is_empty() else "main  ·  "+str(updates.running)
+	var source: String = "Релизы GitHub" if updates.directory.is_empty() and not updates.windows_main else "main  ·  "+str(updates.running)
 	version_line.text = "Версия %s     /     %s" % [updates.version,source]
 	status_line.text = updates.description()
 	var color := PALE
 	if updates.state in ["ready","available","current","release"]: color = UI.ACCENT
-	if updates.state in ["failed","offline","blocked","busy"]: color = Color("ffbe77")
+	if updates.state in ["failed","offline","blocked","busy","invalid","limited","readonly","activation_failed"]: color = Color("ffbe77")
 	status_line.add_theme_color_override("font_color",color)
 	update_action.text = updates.caption()
 	update_action.disabled = updates.state in updates.BUSY

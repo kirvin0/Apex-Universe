@@ -164,7 +164,7 @@ func _ready() -> void:
 		screen = "garage"
 	elif "--menu" in OS.get_cmdline_user_args() or (get_tree().current_scene == self and "--home" not in OS.get_cmdline_user_args()):
 		screen = "start"
-		if updates.directory.is_empty() and OS.has_feature("template"):
+		if updates.state=="idle" and OS.has_feature("template"):
 			updates.request()
 	show_screen(screen)
 

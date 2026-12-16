@@ -10,6 +10,13 @@ func check(okay: bool, message: String) -> void:
 		push_error(message)
 
 func _initialize() -> void:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--windows-main="): continue
+		var revision := arg.trim_prefix("--windows-main=")
+		var source := FileAccess.get_file_as_string("res://windows-main/revision.txt")
+		check(source==revision and source.length()==40,"The Windows build identifies the exact source commit")
+		var worker := FileAccess.open("res://windows-main/worker.bin",FileAccess.READ)
+		check(worker!=null and worker.get_length()>100000 and worker.get_16()==0x5a4d,"The EXE includes its native update worker")
 	for path in ["res://scripts/domain/native_accounts.gd","res://scripts/presentation/accounts_screen.gd","res://scripts/domain/native_updates.gd","res://scripts/presentation/start_menu.gd"]:
 		var account_script = load(path)
 		check(account_script != null and account_script.can_instantiate(), "Pack includes native menu and profiles: "+path)

@@ -1,0 +1,53 @@
+name: Windows main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: apex-windows-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.repository == 'kirvin0/Apex-Universe' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Test the Windows updater and native file replacement
+        working-directory: tools/windows-update
+        run: |
+          go version
+          go test -v ./...
+          if ($LASTEXITCODE) { throw "Updater tests failed" }
+          go vet ./...
+
+      - name: Prepare verified Godot 4.7.2 and Windows templates
+        run: ./tools/godot-release/ci-godot-windows.ps1
+
+      - name: Export the EXE and verify its embedded package
+        run: ./tools/native-build.ps1 -SkipChecks
+
+      - name: Launch APEXGrandPrix.exe and check the embedded updater
+        run: ./tools/godot-release/test-windows-main.ps1
+
+      - name: Build the user-level installer
+        run: ./tools/build-installer.ps1
+
+      - name: Publish verified files for the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/godot-release/publish-windows-main.ps1

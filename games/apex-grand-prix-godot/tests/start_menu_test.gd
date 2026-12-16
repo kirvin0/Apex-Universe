@@ -124,7 +124,13 @@ func _test_updates() -> void:
 	for step in ["downloading","building"]:
 		_report(box,step)
 		check(button.disabled and updates.state == step,"Do not accept a second request during " + step)
-	for step in ["offline","failed","blocked","busy"]:
+	_report(box,"downloading",63,1050000000)
+	check(button.disabled and button.text.contains("63 %"),"Windows download percentage comes from received bytes")
+	_report(box,"available",0,1050000000)
+	check(menu.get_node("VersionStatus").text.contains("1050 МБ"),"The size is visible before accepting a large update")
+	_report(box,"pending")
+	check(not button.disabled and updates.description().contains("ещё не опубликована"),"An unpublished build is not reported as up to date")
+	for step in ["offline","failed","blocked","busy","invalid","limited","readonly","activation_failed"]:
 		_report(box,step)
 		check(not button.disabled and button.text == "Повторить" and not updates.restart_after_exit(),"No restart on " + step)
 		button.pressed.emit()
@@ -138,8 +144,8 @@ func _test_updates() -> void:
 	check(not FileAccess.file_exists(restart),"Cancellation leaves the game running")
 	check(updates.restart_after_exit() and FileAccess.get_file_as_string(restart) == "restart","Restart survives an immediate exit")
 
-func _report(box: String, state: String) -> void:
+func _report(box: String, state: String, percent := 0, bytes := 0) -> void:
 	var file := FileAccess.open(box.path_join("state.json"),FileAccess.WRITE)
-	file.store_string(JSON.stringify({"state":state,"version":"3.4.5","revision":"abababab","running":"02020202"}))
+	file.store_string(JSON.stringify({"state":state,"version":"3.4.5","revision":"abababab","running":"02020202","percent":percent,"bytes":bytes}))
 	file.close()
 	app.updates._read_status()
