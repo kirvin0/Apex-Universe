@@ -1,79 +1,120 @@
-// The batch records birth time, lifetime and plume scale on the diagonal.
-// Positions are world-space contacts, independent of the current wheel pose.
-uniform float sim_clock = 1.0;
+// A particle is an advected ellipsoid. Render its projected silhouette and
+// integrate the chord seen by this eye, including reflections in the mirrors.
+uniform float sim_clock = 1.;
 uniform vec3 sun_vector = vec3(.6,.7,.35);
 uniform vec3 sun_tint : source_color = vec3(1.);
-uniform sampler2D eddies : filter_linear_mipmap, repeat_enable;
+uniform sampler3D eddies : filter_linear, repeat_enable;
 #ifdef SOFT_DEPTH
 uniform sampler2D scene_z : hint_depth_texture, filter_nearest, repeat_disable;
 #endif
-varying vec4 cloud;
-varying vec4 roll;
-varying vec3 scatter;
-varying float soft_range;
-varying float above_road;
+
+varying vec3 cap;
+varying flat vec3 eye;
+varying flat vec4 tint;
+varying flat vec4 flow;
+varying flat vec4 sun;
+varying flat vec4 turn;
 
 void vertex() {
-	float t = max(0., sim_clock - MODEL_MATRIX[0].x);
-	float life = max(.01, MODEL_MATRIX[1].y);
-	float a = min(1.,t/life);
-	float seed = INSTANCE_CUSTOM.w;
-	vec3 v = INSTANCE_CUSTOM.xyz;
+	float t = max(0.,sim_clock-MODEL_MATRIX[0].x);
+	float a = min(1.,t/max(.01,MODEL_MATRIX[1].y));
+	float size = MODEL_MATRIX[2].z;
+	vec3 velocity = INSTANCE_CUSTOM.xyz;
+	float seed = fract(INSTANCE_CUSTOM.w);
+	float dust = step(2.,INSTANCE_CUSTOM.w);
+	float skim = mod(floor(INSTANCE_CUSTOM.w),2.);
 	vec3 center = MODEL_MATRIX[3].xyz;
-	// Wake carries the hot gas forward first, then the lighter plume rises
-	// and a shared crosswind takes over. Phase follows the race, including pause.
-	float wake = (1.-exp(-3.75*t))*.267;
-	center.xz += v.xz*wake + vec2(.52,-.30)*(t-wake);
-	float height = .065 + v.y*(t*.52 + .72*wake);
+	float drift = (1.-exp(-3.9*t))*.2564;
+	vec2 path = normalize(velocity.xz+vec2(.0001,0.));
+	mat3 frame = mat3(vec3(path.y,0.,-path.x), vec3(0.,1.,0.), vec3(path.x,0.,path.y));
+	float wave = dot(center.xz,vec2(.62,.27))+seed*1.6;
+	float billow = sin(wave+t*4.4);
+	center.xz += velocity.xz*drift + (vec2(.57,-.29) + frame[0].xz*.78*billow)*(t-drift);
+	float rise = t*(.55-.33*dust) + drift*(.69+.38*dust);
+	float height = .064 + velocity.y*rise*(1.+.21*billow);
 	center.y += height;
-	float width = MODEL_MATRIX[2].z*(.40 + 1.12*(1.-exp(-4.3*t)) + 1.08*a);
-	float spin = seed*6.28318 + t*(seed-.5)*1.92;
-	float cs = cos(spin);
-	float sn = sin(spin);
-	roll = vec4(cs, sn, seed, a);
-	vec3 eye = (VIEW_MATRIX*vec4(center, 1.)).xyz;
-	vec3 sun = mat3(VIEW_MATRIX)*sun_vector;
-	float back = pow(max(0.,dot(sun,normalize(eye))),4.);
-	scatter = vec3(sun.xy,back);
-	vec2 bill = VERTEX.xy * vec2(width*1.14,width*.86);
-	vec2 motion = (mat3(VIEW_MATRIX)*v).xy;
-	bill += motion*dot(bill,motion)*(.046*exp(-6.*t)/(1.+length(motion)));
-	// Fade close to the camera instead of filling the driver's view with a quad.
-	float clear = smoothstep(.60,1.42+width*.24,-eye.z);
-	soft_range = clamp(width*.26,.08,.56);
-	above_road = height + (mat3(INV_VIEW_MATRIX)*vec3(bill,0.)).y;
-	cloud.rgb = COLOR.rgb * mix(vec3(1.),sun_tint,.46);
-	cloud.a = COLOR.a * clear * smoothstep(0.,.04,t+.014) * (1.-smoothstep(.06,1.,a));
-	VERTEX = eye + vec3(bill*step(.0001,cloud.a),0.);
+	float grow = 1.-exp(-4.1*t);
+	float w = size*(.181+.55*grow+.49*a);
+	vec3 radius = vec3(w*(1.+.13*billow), w*(.76-.12*dust-.27*skim), w+.07*length(velocity.xz)*exp(-3.*t));
+	vec3 origin = INV_VIEW_MATRIX[3].xyz-center;
+	eye = (transpose(frame)*origin)/radius;
+	float range = max(1.001,length(eye));
+	vec3 view = eye/range;
+	vec3 across = normalize(cross(abs(view.y)<.98 ? vec3(0.,1.,0.) : vec3(0.,0.,1.),view));
+	vec3 screen = across*VERTEX.x+cross(view,across)*VERTEX.y;
+	// In unit sphere space, the tangent cone meets the front plane at
+	// sqrt((D-1)/(D+1)). No corners of the proxy contribute opacity.
+#ifdef SOFT_DEPTH
+	cap = view + screen*sqrt((range-1.)/(range+1.));
+#else
+	cap = view/range + screen*sqrt(1.-1./(range*range));
+#endif
+	float fade = smoothstep(1.04,1.76,range)*smoothstep(.58,1.46,length(origin));
+	float life = smoothstep(0.,.047,t+.013)*(1.-smoothstep(.09,1.,a));
+	tint = vec4(COLOR.rgb*mix(vec3(1.),sun_tint,.29),COLOR.a*fade*life);
+	float rot = (seed-.5)*5.7+t*(seed-.5)*2.5;
+	turn = vec4(cos(rot),sin(rot),height/radius.y,1.-smoothstep(19.,69.,length(origin)));
+	flow = vec4(seed,a,dust,skim);
+	sun.xyz = normalize((transpose(frame)*sun_vector)/radius);
+	sun.w = pow(max(0.,dot(-normalize(origin),sun_vector)),4.);
+	VERTEX = (VIEW_MATRIX*vec4(center+frame*(radius*cap)*step(.0001,tint.a),1.)).xyz;
 }
 
 void fragment() {
-	vec2 p = UV*2.-1.;
-	float r2 = dot(p,p);
-	if (r2>1.) discard;
-	float age = roll.w;
-	vec2 q = mat2(roll.xy,vec2(-roll.y,roll.x))*p;
-	vec2 offset = roll.z*vec2(4.713,2.117);
-	vec2 uv = q*.26 + offset + vec2(age*.093,-age*.12);
-	float large = texture(eddies,uv).r;
-	float fine = texture(eddies,q*.63 - offset + vec2(-age*.18,large*.22)).r;
-	float field = (large-.5)*1.65 + (fine-.5)*.81;
+	vec3 ray = cap-eye;
+	vec3 dir = normalize(ray);
+	float along = dot(cap,dir);
+	vec3 closest = cap-dir*along;
+	float h2 = 1.-dot(closest,closest);
+	if (h2<=0.) discard;
+	float h = sqrt(h2);
+	float end = h;
 #ifdef SOFT_DEPTH
-	float whorl = texture(eddies,q*1.76 + offset + vec2(fine,-large)*.22).r;
-	field += (whorl-.5)*.32;
-#endif
-	// Break up both the envelope and the core. Gradual extinction keeps
-	// neighbouring puffs connected without a line of identical discs.
-	float body = (1.-smoothstep(.02,1.,r2)) * smoothstep(-.25,.78,.70 - r2*.61 + field*.82);
-	float alpha = cloud.a * body;
-#ifdef SOFT_DEPTH
+	// Clip the integrated length against the actual road, tyre or bodywork.
 	float z = mix(CLIP_SPACE_FAR,1.,textureLod(scene_z,SCREEN_UV,0.).x);
-	vec4 at = INV_PROJECTION_MATRIX * vec4(SCREEN_UV*2.-1., z, 1.);
-	alpha *= smoothstep(0.,soft_range,VERTEX.z - at.z/max(.000001,at.w));
-#else
-	alpha *= smoothstep(-.012,.12,above_road);
+	vec4 at = INV_PROJECTION_MATRIX*vec4(0.,0.,z,1.);
+	float opaque = -at.z/max(.000001,at.w);
+	end = min(h,along+length(ray)*(opaque/max(.001,-VERTEX.z)-1.));
+	if (end<=-h) discard;
 #endif
-	float rim = .17*dot(vec2(p.x,-p.y),scatter.xy) + .09*field;
-	ALBEDO = cloud.rgb * (.95 + rim + .28*scatter.z - .09*body);
-	ALPHA = alpha;
+	float depth = .5*(end+h);
+	vec3 p = closest+dir*(end-depth);
+	float seed = flow.x;
+	float age = flow.y;
+	float dust = flow.z;
+	mat2 roll = mat2(turn.xy,vec2(-turn.y,turn.x));
+	vec3 q = p;
+	q.xy = roll*q.xy;
+	// Shear the wake as it rises. The two sides of each lobe roll past
+	// each other instead of spinning around a single rigid centre.
+	q.x += q.y*q.y*(seed-.5)*1.6;
+	q.y -= q.x*(.32*q.z+.17*age);
+	q.z += q.y*(.44+.56*flow.w);
+	vec3 offset = vec3(4.83,1.76,7.17)*seed + vec3(.076,-.155,.10)*age;
+	vec3 uv = q*vec3(.238,.222,.29)+offset;
+	float large = textureLod(eddies,uv,0.).r-.51;
+	float fine = textureLod(eddies,q*.63-offset+vec3(large*.31,age*.18,large*.12),0.).r-.51;
+	float field = large*1.62+fine*.86*turn.w;
+	float shade = .0;
+#ifdef SOFT_DEPTH
+	vec3 light = sun.xyz;
+	light.xy = roll*light.xy;
+	float facing = textureLod(eddies,uv + light*.066,0.).r-.51;
+	// A second, wind-advected field is shared between neighbouring volumes.
+	// Its coordinates are in track space, continuous even where trails cross.
+	vec3 world = INV_VIEW_MATRIX[3].xyz + mat3(INV_VIEW_MATRIX)*VERTEX*(1.+(end-depth-along)/length(ray));
+	world -= vec3(.55,.53,-.30)*sim_clock;
+	float curl = textureLod(eddies,world*vec3(.118,.17,.118),0.).r-.51;
+	field += facing*.22 + curl*.94;
+	shade = (large-facing)*.55 + curl*.16;
+#endif
+	// Erode the fringe before the hull. The core stays optically continuous
+	// when a wheel lays a long stream at motorway speeds.
+	float core = smoothstep(.15,1.14,h2+field*1.4);
+	float body = depth*smoothstep(0.,.34,h2)*(.054+core*.946);
+	float clearance = smoothstep(-.02,.19,p.y+turn.z);
+	float rim = .17*dot(p,sun.xyz)+.115*p.y+.17*sun.w;
+	float scattering = .96+rim+shade-.107*body;
+	ALBEDO = tint.rgb*scattering*mix(vec3(1.),vec3(1.035,.989,.94),dust*max(0.,-p.y));
+	ALPHA = tint.a*body*clearance;
 }

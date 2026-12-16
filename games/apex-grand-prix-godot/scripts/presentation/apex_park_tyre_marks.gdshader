@@ -21,14 +21,20 @@ void vertex() {
 }
 void fragment() {
 	float patch = noise_2d(vec2(UV.x * 4.1, UV.y * 1.7));
-	float streak = noise_2d(vec2(UV.x * 15.0, UV.y * 0.9));
+	// Stretched deposits follow the tyre, while the little gaps stay put
+	// on the asphalt. Suppress sub-pixel streaks in mirrors and at range.
+	float across = UV.x + (patch - .5) * .046;
+	float footprint = fwidth(UV.x);
+	float streak = mix(noise_2d(vec2(across * 15., UV.y * .9)), .5, smoothstep(.024, .093, footprint));
+	float trails = mix(noise_2d(vec2(across * 39., UV.y * 1.5)), .5, smoothstep(.008, .034, footprint));
 	float grain = noise_2d(road_position * 46.0);
 	float resolved = 1.0 - smoothstep(0.35, 1.5, max(fwidth(road_position.x), fwidth(road_position.y)) * 46.0);
 	grain = mix(0.5, grain, resolved);
-	float edge = min(UV.x, 1.0 - UV.x) + 0.10 * (patch - 0.5);
-	float shoulder = smoothstep(0.012, 0.19, edge);
-	float coverage = smoothstep(0.14, 0.76, 0.48 * streak + 0.30 * patch + 0.22 * grain + COLOR.a * 0.25);
-	ALBEDO = vec3(0.022, 0.023, 0.024);
-	ROUGHNESS = 0.96;
+	float edge = min(UV.x, 1. - UV.x);
+	float shoulder = smoothstep(.0, .13, edge) * smoothstep(.0, .17, edge + .15 * (patch - .5) + .064 * (grain - .5));
+	float pressure = .41 * streak + .28 * trails + .15 * patch + .16 * grain;
+	float coverage = smoothstep(.22, .78, pressure + COLOR.a * .27);
+	ALBEDO = vec3(.022, .023, .024);
+	ROUGHNESS = mix(.96, .72, coverage * COLOR.a);
 	ALPHA = COLOR.a * shoulder * coverage;
 }

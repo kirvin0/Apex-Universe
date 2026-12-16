@@ -10,7 +10,7 @@ const CHIPS = preload("res://scripts/presentation/tyre_fragments.gdshader")
 const TAGS := ["fl", "fr", "rl", "rr"]
 enum Ground { TARMAC, KERB, TURF, GRAVEL, DIRT, CONCRETE }
 # Colours in display space, converted for renderers with linear shading.
-const HAZE := [Color("cdd3da"), Color("cdd3da"), Color("b4a07b"), Color("c7af91"), Color("cfa775"), Color("aba7a0")]
+const HAZE := [Color("c9d2dd"), Color("c9d2dd"), Color("b5a47f"), Color("d5bd98"), Color("ce9b66"), Color("afa9a4")]
 const STONES := [Color("484848"), Color("4a4741"), Color("758346"), Color("938371"), Color("836344"), Color("726d65")]
 # A normal eight-car grid spans 105 m. Keep cars we are following at
 # full density, then thin distant wakes smoothly towards the horizon.
@@ -20,7 +20,7 @@ const HORIZON := Vector2(1.22, .7)
 const DENSITY := [.42, .65, .86, 1.]
 const CAP := [72, 112, 160, 208]
 const REACTION := [1., .86, .7, .52]
-static var turbulence: ImageTexture
+static var turbulence: ImageTexture3D
 
 class Batch extends MultiMeshInstance3D:
 	var cursor := 0
@@ -28,14 +28,14 @@ class Batch extends MultiMeshInstance3D:
 	var requested_rate := 0.
 	var allowance := 1.
 
-	func _init(title: String, finish: ShaderMaterial, capacity: int) -> void:
+	func _init(title: String, finish: ShaderMaterial, capacity: int, shape: Mesh) -> void:
 		name = title
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		multimesh = MultiMesh.new()
 		multimesh.transform_format = MultiMesh.TRANSFORM_3D
 		multimesh.use_custom_data = true
 		multimesh.use_colors = true
-		multimesh.mesh = QuadMesh.new()
+		multimesh.mesh = shape
 		material_override = finish
 		multimesh.instance_count = capacity
 		clear()
@@ -62,7 +62,7 @@ class Batch extends MultiMeshInstance3D:
 
 	func emit(at: Vector3, velocity: Vector3, birth: float, life: float, width: float, tint: Color, extra: float) -> void:
 		# Use the full precision transform diagonal even on Compatibility.
-		# Shader vertices replace the billboard basis for each eye or mirror.
+		# Each view reconstructs its own volume or fragment from the same stamp.
 		var stamp := Basis.from_scale(Vector3(birth, life, width))
 		multimesh.set_instance_transform(cursor, Transform3D(stamp, at))
 		multimesh.set_instance_color(cursor, tint)
@@ -111,6 +111,41 @@ var reach := 60.
 var linear := false
 
 
+# Circumscribed octagon covers the silhouette of a unit sphere. The fragment
+# shader integrates the actual ray chord rather than texturing this hull.
+static func _cloud_hull() -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var triangles := PackedInt32Array()
+	for i in 8:
+		var theta := (i+.5)*TAU/8.
+		vertices.append(Vector3(cos(theta),sin(theta),0.) / cos(PI/8.))
+		if i>=2: triangles.append_array(PackedInt32Array([0,i-1,i]))
+	var surfaces := []
+	surfaces.resize(Mesh.ARRAY_MAX)
+	surfaces[Mesh.ARRAY_VERTEX] = vertices
+	surfaces[Mesh.ARRAY_INDEX] = triangles
+	var hull := ArrayMesh.new()
+	hull.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,surfaces)
+	return hull
+
+
+# A closed, faceted chip. The same eight triangles fold into a blade or
+# project the hot trail through UVs, keeping a single draw for all fragments.
+static func _chip_hull() -> ArrayMesh:
+	var surfaces := []
+	surfaces.resize(Mesh.ARRAY_MAX)
+	surfaces[Mesh.ARRAY_VERTEX] = PackedVector3Array([
+		Vector3(-.54,-.22,.04),Vector3(-.31,.45,-.08),Vector3(.51,.28,0.),
+		Vector3(.36,-.46,.06),Vector3(.1,-.03,.39),Vector3(-.06,.14,-.34)])
+	surfaces[Mesh.ARRAY_TEX_UV] = PackedVector2Array([
+		Vector2(0,0),Vector2(0,1),Vector2(1,1),Vector2(1,0),Vector2(.5,.5),Vector2(.5,.5)])
+	surfaces[Mesh.ARRAY_INDEX] = PackedInt32Array([
+		0,1,4,1,2,4,2,3,4,3,0,4,1,0,5,2,1,5,3,2,5,0,3,5])
+	var hull := ArrayMesh.new()
+	hull.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,surfaces)
+	return hull
+
+
 func _init(venue: NativeTrack, sun: DirectionalLight3D = null) -> void:
 	name = "WheelSpray"
 	track = venue
@@ -118,25 +153,34 @@ func _init(venue: NativeTrack, sun: DirectionalLight3D = null) -> void:
 	if not turbulence and DisplayServer.get_name() != "headless":
 		var noise := FastNoiseLite.new()
 		noise.seed = 7543
-		noise.frequency = .028
-		noise.fractal_octaves = 5
-		var field := noise.get_seamless_image(256,256,false,false,.2)
-		field.generate_mipmaps()
-		turbulence = ImageTexture.create_from_image(field)
+		# One tile for all venues and all cars. Created during grid loading.
+		const SIDE := 64
+		noise.frequency = 5.1/SIDE
+		noise.fractal_octaves = 4
+		var volume := noise.get_seamless_image_3d(SIDE,SIDE,SIDE,false,false,.2)
+		turbulence = ImageTexture3D.new()
+		turbulence.create(Image.FORMAT_L8,SIDE,SIDE,SIDE,false,volume)
 	debris.shader = CHIPS
 	clouds.shader = CLOUD
+	# Ground decals and the contact shadow belong below the wake.
+	clouds.render_priority = 1
+	debris.render_priority = 2
 	clouds.set_shader_parameter("eddies", turbulence)
 	if sun:
+		debris.set_shader_parameter("sun_vector", sun.basis.z.normalized())
 		clouds.set_shader_parameter("sun_vector", sun.basis.z.normalized())
 		clouds.set_shader_parameter("sun_tint", sun.light_color)
 	# Keep player slots separate so a crowded start cannot evict local plumes.
-	# Every shader-displaced quad stays inside the circuit plus its wake margin.
+	# Every shader-displaced vertex stays inside the circuit plus its wake margin.
 	var bounds := AABB()
 	for i in track.n:
 		bounds = bounds.expand(Vector3(track.px[i],track.py[i],track.pz[i]))
 	bounds = bounds.grow(track.apron+40.)
+	var cloud_hull := _cloud_hull()
+	var chip_hull := _chip_hull()
 	for title: String in ["PlayerMist","PlayerChips","RivalMist","RivalChips"]:
-		var batch := Batch.new(title, clouds if title.ends_with("Mist") else debris, CAP.back())
+		var mist := title.ends_with("Mist")
+		var batch := Batch.new(title, clouds if mist else debris, CAP.back(), cloud_hull if mist else chip_hull)
 		batch.custom_aabb = bounds
 		batches.append(batch)
 		add_child(batch)
@@ -349,19 +393,25 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 		var back := minf(dt,(index+p.vapor)/rate)
 		var start := at.lerp(p.previous,back/dt)
 		# A broad suspended wake interleaved with shorter, denser ground wisps.
-		var low := rng.randf() < .32*scale
+		var low := rng.randf() < (.24 if rubber else .39)*scale
 		var strength_scale := lerpf(.76,1.28,strength)
 		var size := rng.randf_range(.97,1.46)*strength_scale*lerpf(1.34,1.,mist_scale)*(.73 if low else 1.)
-		var life := rng.randf_range(.98,1.64) if rubber else rng.randf_range(.72,1.28)
+		var life := rng.randf_range(1.05,1.63) if rubber else rng.randf_range(.86,1.48)
 		var drift := velocity*rng.randf_range(.11,.29) + outward*rng.randf_range(-.62,2.38)
 		drift.y = rng.randf_range(.78,1.86)*strength_scale
 		if low:
 			drift.y *= .43
 			life *= .57
-		if not rubber: drift -= axis*rng.randf_range(1.2,3.8)
-		if grass: life *= .81
-		mist.a = (.115+strength*.36)*(.68 if grass else 1.)
-		batches[base].emit(start,drift,clock-back,life,size,mist,rng.randf())
+		if not rubber:
+			drift -= axis*rng.randf_range(1.2,3.8)
+			drift += outward*lerpf(.5,1.7,strength)
+			if not low: drift.y *= 1.26
+		if grass: life *= .79
+		if kind == Ground.CONCRETE: life *= .71
+		mist.a = (.115+strength*.345)*(.64 if grass else 1.)
+		# Pack the layer in the integer part and keep the seed clear of half-float boundaries.
+		var layer := (0 if rubber else 2) + int(low)
+		batches[base].emit(start,drift,clock-back,life,size,mist,layer+rng.randf_range(.01,.99))
 	if not rubber and kind != Ground.CONCRETE:
 		var chip_rate := (12.+minf(speed,55.)*1.32)*strength*scale
 		state.demand.y += chip_rate
@@ -374,15 +424,29 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 		for index in num:
 			var back := minf(dt,(index+p.fragments)/grit)
 			var start := at.lerp(p.previous,back/dt)
-			var fling := outward*rng.randf_range(-2.2,3.6)-axis*rng.randf_range(.45,4.4)
+			var fling := outward*rng.randf_range(-1.65,4.3)-axis*rng.randf_range(.45,4.4)
 			fling.y = rng.randf_range(1.1,3.5)*(.5+.65*strength)
 			var height_rate := grade*(fling.x*track.tx[j]+fling.z*track.tz[j])
-			var bit: Color = STONES[kind]*rng.randf_range(.52,1.24)
+			var blade := grass and rng.randf()<.74
+			var pebble := kind == Ground.GRAVEL
+			var bit: Color = STONES[kind] if blade or pebble else STONES[Ground.DIRT]
+			bit *= rng.randf_range(.62,1.35)
 			if linear: bit = bit.srgb_to_linear()
-			bit.a = .15 if grass and rng.randf()<.68 else .53
-			var width := rng.randf_range(.018,.049)
-			batches[base+1].emit(start,fling,clock-back,.85,width,bit,height_rate)
+			# Alpha tags the shape without an extra property or draw call.
+			bit.a = .15 if blade else .66 if pebble else .41
+			var width := lerpf(.014,.059 if pebble else .042,pow(rng.randf(),1.33))
+			batches[base+1].emit(start,fling,clock-back,.9 if pebble else .74,width,bit,height_rate)
 	p.previous = at
+
+
+func _impact_origin(car: NativeVehicle, inward: Vector3) -> Vector3:
+	var contact := car.wall_contact
+	# The force model clamps the centre, so a wide shell can report a
+	# contact behind the barrier. Release sparks just inside its face.
+	var lateral := absf(car.surface.lateral) - inward.dot(contact-car.pos)
+	contact += inward*maxf(0.,lateral-track.apron+.075)
+	contact.y = car.surface.y
+	return contact
 
 
 func _scrape(car: NativeVehicle, batch: Batch, lod: float) -> void:
@@ -390,9 +454,11 @@ func _scrape(car: NativeVehicle, batch: Batch, lod: float) -> void:
 	var inward := -signf(car.surface.lateral)*Vector3(track.rx[j],0.,track.rz[j])
 	var tangent := Vector3(track.tx[j],0.,track.tz[j])
 	var along := tangent.dot(Vector3(car.vx,0.,car.vz))
-	var contact := car.wall_contact
-	contact.y = car.surface.y
-	for i in roundi((6.+car.wall_impact*21.)*density*lod):
-		var spray := inward*rng.randf_range(.45,3.6) + tangent*along*rng.randf_range(.16,.68)
-		spray.y = rng.randf_range(-.5,2.4)
-		batch.emit(contact,spray,clock,rng.randf_range(.17,.43),rng.randf_range(.009,.021),Color(1.,.51,.1,1.),0.)
+	var contact := _impact_origin(car,inward)
+	var grade := (track.py[(j+1)%track.n]-track.py[posmod(j-1,track.n)])/(2.*track.ds)
+	var energy := car.wall_impact
+	for i in roundi((7.+energy*28.)*density*lod):
+		var origin := contact - tangent*signf(along)*rng.randf_range(0.,.61)
+		var spray := inward*rng.randf_range(.5,4.25) + tangent*along*rng.randf_range(-.12,.56)
+		spray.y = rng.randf_range(-1.05,3.65)*(.51+energy)
+		batch.emit(origin,spray,clock,rng.randf_range(.24,.56),rng.randf_range(.013,.027),Color(1.,.51,.1,1.),grade*tangent.dot(spray))

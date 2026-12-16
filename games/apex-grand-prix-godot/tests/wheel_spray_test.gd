@@ -275,11 +275,22 @@ func _surface_tests(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
 	check(fx.batches[2].cursor == last and fx.sources.is_empty(),"distant car culled")
 	_place(car,77.,road.apron-.75,28.)
 	_support(wheels,car)
-	car.wall_contact = car.pos
+	var outward := Vector3(road.rx[car.surface.index],0.,road.rz[car.surface.index])
+	car.wall_contact = car.pos+outward*1.05
 	car.wall_impact = .8
 	fx.reset_session()
 	fx.sample_car(car,wheels,car,.001)
 	var burst := fx.batches[1].cursor
+	var origin := fx._impact_origin(car,-outward)
+	var across := absf(car.surface.lateral)+outward.dot(origin-car.pos)
+	check(across>road.apron-.10 and across<road.apron,"wide car contact clipped to the inside of the barrier")
+	# The headless renderer has no MultiMesh transform readback.
+	if DisplayServer.get_name() != "headless":
+		var outermost := -INF
+		for bit in burst:
+			var at := fx.batches[1].multimesh.get_instance_transform(bit).origin
+			outermost = maxf(outermost,outward.dot(at-car.pos))
+		check(outermost>.60 and outermost<.75,"sparks start on the track side of the barrier")
 	fx.sample_car(car,wheels,car,.001)
 	check(burst > 4 and fx.batches[1].cursor == burst,"one burst for one impact")
 	for quality: String in ["low","medium","high","cinematic"]:
@@ -292,6 +303,59 @@ func _surface_tests(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
 		fx.advance(DT,3)
 		check(fx.density < rate,"frame pressure scales down "+quality)
 	fx.reset_session()
+
+
+func _shapes(fx: Spray) -> void:
+	var cloud := fx.batches[0].multimesh.mesh
+	var chip := fx.batches[1].multimesh.mesh
+	check(cloud==fx.batches[2].multimesh.mesh and chip==fx.batches[3].multimesh.mesh,"all vehicles use the same two shapes")
+	var outline: PackedVector3Array = cloud.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var clearance := INF
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i+1)%outline.size()]
+		clearance = minf(clearance,a.cross(b).length()/a.distance_to(b))
+	check(outline.size()==8 and is_equal_approx(clearance,1.),"hull encloses the circular silhouette without clipping")
+	check(chip.get_aabb().size.z>.6 and chip.surface_get_array_index_len(0)==24,"faceted debris has depth")
+
+
+# Exercise both shader variants with the actual renderer. A single isolated
+# volume must light the centre but never its rectangular bounding corners.
+func _pixels(track: NativeTrack) -> void:
+	var view := SubViewport.new()
+	view.size = Vector2i(320,240)
+	view.own_world_3d = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	var camera := Camera3D.new()
+	camera.position.z = 4.
+	camera.fov = 52.
+	camera.environment = Environment.new()
+	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment.background_color = Color.BLACK
+	view.add_child(camera)
+	var fx := Spray.new(track)
+	view.add_child(fx)
+	for quality: String in ["low","cinematic"]:
+		fx.configure(quality)
+		fx.reset_session()
+		fx.batches[0].emit(Vector3.ZERO,Vector3.ZERO,.65,1.,1.,Color.WHITE,.5)
+		for frame in 2: await RenderingServer.frame_post_draw
+		var image := view.get_texture().get_image()
+		var lit := 0
+		var probe := Vector2i.ZERO
+		var outside := 0
+		for row in range(0,240,2):
+			for col in range(0,320,2):
+				if image.get_pixel(col,row).r < .019: continue
+				lit += 1
+				probe = Vector2i(col,row)
+				if Vector2((col-165.)/54.,(row-116.)/38.).length_squared()>1.: outside += 1
+		check(lit>120 and outside==0,quality+" rounded plume in a rendered frame")
+		fx.advance(2.)
+		for frame in 2: await RenderingServer.frame_post_draw
+		check(view.get_texture().get_image().get_pixelv(probe).r<.019,quality+" no residue after expiry")
+	view.free()
 
 
 func run() -> void:
@@ -310,11 +374,13 @@ func run() -> void:
 		var fx := Spray.new(track)
 		root.add_child(fx)
 		if track == park:
+			_shapes(fx)
 			_lifecycle(fx,car,wheels)
 			_parity(fx,car,wheels)
 			_crowd(fx,car,wheels)
 		_surface_tests(fx,car,wheels)
 		fx.free()
 	for tag in Spray.TAGS: wheels.corners[tag].pivot.free()
+	if DisplayServer.get_name() != "headless": await _pixels(park)
 	print("Wheel spray: ",checks," checks, ",failures," failures, ",catalog.cars.size()," vehicles")
 	quit(1 if failures>0 else 0)
