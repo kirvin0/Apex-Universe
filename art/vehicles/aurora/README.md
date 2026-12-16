@@ -27,6 +27,30 @@ During **Подвеска → Проверка на неровностях**, th
 ![S1 crankshaft and valve train](previews/crank.png)
 ![Test stand](previews/inspection.png)
 
+## Close interior in the driver car
+
+The player uses a separate close interior on the existing Aurora S1 rig. The driver view and the four garage views bind the same surfaces to the original pivots. On a camera change, the car shows either the original batches or the close detail. The other cars and the AI fleet keep their existing meshes. Leave the original helper nodes in the master. The runtime needs them for controls, the screen, moving needles and mirrors.
+
+The near asset contains one mesh per moving assembly, a separate stitched skin for the flexible shift boot and a single fixed cabin batch. The three curved gauge covers and the instrument screen share one extra transparent surface. In the garage, High and Cinematic soften the distant paddock on the three inspection views. This pass is absent from the driving camera.
+
+### Rebuild the close interior
+
+Run from the repository root with Blender 5.3 and Godot 4.7.2. The bake uses a separate Python environment with NumPy 2.2.6, SciPy 1.18.0, Pillow 11.2.1, xatlas 0.0.11 and embreex 4.4.0.post1. These packages are only needed to author new geometry or textures. Choose a fresh scratch directory outside the game.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/godot-assets/aurora_trim.py -- --output ../s1-work --editable
+python tools/godot-assets/aurora_trim_bake.py ../s1-work/trim.npz games/apex-grand-prix-godot/assets/interiors --resolution 1664 --rays 88
+godot --headless --path games/apex-grand-prix-godot --import
+godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_trim_test.gd
+godot --headless --path games/apex-grand-prix-godot --script res://tests/cabin_visibility_test.gd -- --trim
+godot --headless --path games/apex-grand-prix-godot --script res://tests/aurora_linkage_test.gd
+godot --headless --path games/apex-grand-prix-godot --script res://tests/cabin_controls_test.gd
+```
+
+The first command reads the checked-in master, builds the physical trim and saves a separate editable Blender document. The second command produces the GLB and two linear-data textures. UV1 carries the grain at physical scale. UV2 addresses the large lightmap islands. Small parts store lighting at vertices. The alpha byte of the vertex colour identifies the material in `aurora_trim.gdshader`. Preserve the import settings for these files to keep material IDs, tangents and unmodified texture channels intact.
+
+Contact shadows and the two directional daylight responses are baked in the rest pose. Direct light and the view-dependent window highlights update in the game. Review the final materials inside Godot. The Blender document contains the geometry and material assignments for editing.
+
 ## Rebuilding the model
 
 For ordinary rebuilds, use the checked-in master and the build command below. The first authoring pass assumes the factory geometry and materials from commit `7510bc4`. To reconstruct this design from that earlier source, use a fresh path for each output.
@@ -68,7 +92,7 @@ Original blue/white three-door Aurora identity, rebuilt as a detailed native gam
 
 `Aurora-S1.blend` is the editable artist master: named parts, curves and modifier stacks remain intact. `parameters.json` and `tools/godot-assets/vehicle_geometry.py` define the shared body surfaces, apertures, axles and mounting points. `export/aurora.glb` retains the complete evaluated model. Player and opponent exports batch parts by material and retain their moving anchors. `export/assemblies/` contains six detached systems at factory/tier 1/tier 2 levels.
 
-The cabin takes its layout from the blue/white design sheet B. It includes a sculpted upholstered dashboard, four vents, three temperature gauges with independently adjustable outer rings, four lever switches, a round hazard button, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These assemblies target interactive inspection in the game. Existing driving/economy formulas are unchanged.
+The cabin takes its layout from the blue/white design sheet B. It includes a sculpted upholstered dashboard, four vents, three temperature gauges above a separate row of rotary controls, four lever switches, a round hazard button, finished door cards, bucket seats with orange harnesses, mats, roof lamp and three mirrors. The digital cluster reads real race speed, engine RPM, gear, coolant and oil temperature. Pedals, gear lever and handbrake follow vehicle state; windows, wipers and lighting have their own retained controls. Mechanical views include the longitudinal turbo I4, clutch/geartrain, propshaft, differential/halfshafts, MacPherson front suspension, guided rear carrier, springs/dampers and fixed calipers with separately rotating brake discs. These assemblies target interactive inspection in the game. Existing driving/economy formulas are unchanged.
 
 Hold right mouse to look around in the race. Release to return to the road. Left-click a switch or turn the mouse wheel over a dial. The shared bindings are documented in the native game README. Fan duty acts on the engine cooling model. Mirrors use small staggered world viewports only in the active player cockpit. They stop on pause, results and other camera views.
 

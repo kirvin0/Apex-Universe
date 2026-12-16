@@ -101,11 +101,16 @@ func _draw_touring() -> void:
 	var centre := Vector2(256,165)
 	var limit: float = maxf(1,readings.redline)
 	var fraction := clampf(float(readings.rpm)/limit,0,1.05)
-	draw_rect(Rect2(0,0,512,256),Color("090d12"))
+	draw_rect(Rect2(0,0,512,256),Color("070b10"))
+	# Fixed reference ticks follow the same rpm scale as the moving bar.
+	draw_rect(Rect2(12,164,92,68),Color("0f1921"))
+	draw_rect(Rect2(408,164,92,68),Color("0f1921"))
+	draw_line(Vector2(19,163),Vector2(98,163),Color("476275"),1.5)
+	draw_line(Vector2(414,163),Vector2(493,163),Color("476275"),1.5)
 	var start := PI*.99
 	var sweep := PI*1.02
-	draw_arc(centre,146,start,start+sweep*.74,66,Color("d8b456"),2.2,true)
-	draw_arc(centre,146,start+sweep*.74,start+sweep,24,Color("e2543b"),2.2,true)
+	draw_arc(centre,146,start,start+sweep*.925,66,Color("d8b456"),2.2,true)
+	draw_arc(centre,146,start+sweep*.925,start+sweep,24,Color("e2543b"),2.2,true)
 	for i in 36:
 		var f := (i+.5)/36.0
 		var angle := start+sweep*f
@@ -113,12 +118,13 @@ func _draw_touring() -> void:
 		if f>fraction: col = Color("9c3224") if f>=.925 else Color("453b28")
 		var dir := Vector2.from_angle(angle)
 		draw_line(centre+dir*121,centre+dir*139,col,8.0,true)
-		if i%3==0:
-			draw_line(centre+dir*112,centre+dir*117,dim,2.0,true)
-	for i in range(floori(limit/1000)+1):
-		var ray:=Vector2.from_angle(start+sweep*i*1000.0/limit)
-		text(str(i),centre+ray*100+Vector2(0,4),13,dim)
-	text(str(readings.gear),Vector2(256,146),94,hot if fraction>=.968 else ink)
+	for i in range(floori(limit/500)+1):
+		var ray := Vector2.from_angle(start+sweep*i*500.0/limit)
+		var major := i%2 == 0
+		draw_line(centre+ray*(108 if major else 113),centre+ray*118,ink if major else dim,2.0,true)
+		if major:
+			text(str(i>>1),centre+ray*97+Vector2(0,6),17,ink)
+	text(str(readings.gear),Vector2(256,157),88,hot if fraction>=.968 else ink)
 	text(str(readings.speed),Vector2(66,114),47,ink)
 	text("КМ/Ч",Vector2(66,139),15,dim)
 	text(str(readings.rpm),Vector2(446,114),35,hot if fraction>=.925 else ink)
@@ -126,9 +132,9 @@ func _draw_touring() -> void:
 	text("S1",Vector2(66,44),20,amber)
 	if readings.hazard: text("△",Vector2(440,48),27,hot)
 	if readings.lights: text("СВЕТ",Vector2(256,198),16,Color("98e7b5"))
-	for gauge in [[70,"ОЖ",readings.coolant,118.0],[442,"МАСЛО",readings.oil,142.0]]:
-		text(gauge[1],Vector2(gauge[0],188),14,dim)
-		text(temperature(gauge[2]),Vector2(gauge[0],220),23,hot if gauge[2]>=gauge[3] else ink)
+	for gauge in [[58,"ОЖ",readings.coolant,118.0],[454,"МАСЛО",readings.oil,142.0]]:
+		text(gauge[1],Vector2(gauge[0],186),16,dim)
+		text(temperature(gauge[2]),Vector2(gauge[0],218),24,hot if gauge[2]>=gauge[3] else ink)
 
 func _draw_compact() -> void:
 	draw_rect(Rect2(0,0,512,128),Color("080b0e"))

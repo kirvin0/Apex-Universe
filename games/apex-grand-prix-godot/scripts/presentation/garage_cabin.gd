@@ -19,6 +19,7 @@ var pose: Transform3D
 var look:=Vector2.ZERO
 var car: Dictionary
 var parked: Dictionary
+var focus: MeshInstance3D
 var key_light: OmniLight3D
 var fill_light: OmniLight3D
 
@@ -53,10 +54,27 @@ func setup(owner_app,spec: Dictionary) -> void:
 	key_light=_light(Vector3(.54,spec.cockpit.eye.y+.10,-.27),Color("ffede0"),.41)
 	fill_light=_light(Vector3(-.45,spec.cockpit.eye.y-.02,-.31),Color("d4e5ff"),.23)
 	if spec.id == "aurora":
-		key_light.light_specular = .38
-		fill_light.light_specular = .23
-		key_light.light_energy = .32
-		fill_light.light_energy = .18
+		if app.settings.quality in ["high","cinematic"] and DisplayServer.get_name() != "headless":
+			# One garage-only optical pass. Keep the real paddock outside and
+			# the entire instrument panel in focus, including during free look.
+			focus = MeshInstance3D.new()
+			var quad := QuadMesh.new()
+			quad.size = Vector2(2,2)
+			focus.mesh = quad
+			focus.layers = 2
+			focus.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			focus.extra_cull_margin = 8.0
+			var optics := ShaderMaterial.new()
+			optics.shader = preload("res://scripts/presentation/aurora_focus.gdshader")
+			optics.render_priority = -100
+			focus.material_override = optics
+			rig.add_child(focus)
+		key_light.position = Vector3(.80,1.29,-.18)
+		fill_light.position = Vector3(-.72,1.19,-.45)
+		key_light.light_specular = .22
+		fill_light.light_specular = .18
+		key_light.light_energy = .57
+		fill_light.light_energy = .38
 	hint=Hint.new()
 	app.body.add_child(hint)
 	for i in VIEWS.size():
@@ -100,17 +118,24 @@ func view(which: int) -> void:
 	var showroom: bool = which==0 or car.id=="aurora"
 	camera.cull_mask=(camera_mask if showroom else 2)|Rig.MIRROR_LAYER
 	camera.environment=original_environment if showroom else studio
+	if focus:
+		focus.visible = which != 0
+		focus.material_override.set_shader_parameter("focus_end",1.94 if which==1 else 1.34)
 	camera.near=(.112 if car.id=="stratos" else .06) if which==0 else .024
 	match which:
 		0:
 			camera.transform=driver
 			camera.fov=70
+			if car.id == "aurora":
+				camera.rotate_object_local(Vector3.RIGHT, .068)
+				camera.fov=76
 		1:
-			camera.fov=58 if car.id=="aurora" else 63
+			camera.fov=63
 			var offset:=.078 if car.id=="tempest" else 0.0
 			var setback:=.099 if car.id in ["apex-gt","kerbside"] else .185
 			if car.id == "aurora":
-				camera.look_at_from_position(Vector3(0,1.074,-.744), Vector3(0,.844,.45))
+				camera.look_at_from_position(Vector3(.154,1.24,-.754), Vector3(.042,.881,.45))
+				camera.fov=61
 			else:
 				camera.look_at_from_position(Vector3(offset,eye.y-.066,eye.z-setback),Vector3(0,eye.y-.405,.51))
 		2:
@@ -130,8 +155,8 @@ func view(which: int) -> void:
 		3:
 			camera.fov=75
 			if car.id == "aurora":
-				camera.fov=64
-				camera.look_at_from_position(Vector3(.003,.979,.23),Vector3(0,.804,-.67))
+				camera.fov=71
+				camera.look_at_from_position(Vector3(-.065,1.026,.218),Vector3(.022,.805,-.67))
 			else:
 				camera.look_at_from_position(Vector3(0,eye.y,.222),Vector3(0,eye.y-.31,eye.z-.38))
 	pose=camera.transform
@@ -179,6 +204,7 @@ func _exit_tree() -> void:
 		camera.cull_mask=camera_mask
 		camera.near=old_near
 		camera.environment=original_environment
+	if is_instance_valid(focus): focus.hide()
 	if is_instance_valid(rig):
 		rig.shutdown()
 		rig.queue_free()

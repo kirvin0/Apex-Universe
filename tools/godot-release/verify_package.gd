@@ -21,7 +21,10 @@ func _initialize() -> void:
 	check(not FileAccess.file_exists("res://data/source-fixtures.json"),"Source fixtures stay outside the release")
 	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
-	for finish in ["vehicle_lacquer","cockpit_window","rear_view","exterior_mirror","port_aurora_skyline"]:
+	check(load("res://assets/interiors/aurora-trim.glb") is PackedScene, "Pack loads Aurora close interior")
+	for texture in ["daylight","fibres"]:
+		check(load("res://assets/interiors/aurora-%s.png" % texture) is Texture2D, "Pack loads Aurora " + texture)
+	for finish in ["aurora_trim","aurora_crystal","aurora_focus","vehicle_lacquer","cockpit_window","rear_view","exterior_mirror","port_aurora_skyline"]:
 		check(load("res://scripts/presentation/%s.gdshader"%finish) is Shader,"Pack loads shader "+finish)
 	for layer in ["scrub","slide","spin","lock"]:
 		var clip := load("res://assets/audio/tyres/%s.wav"%layer) as AudioStreamWAV

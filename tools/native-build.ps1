@@ -32,7 +32,10 @@ function Invoke-Godot {
     $stdout = Join-Path $logRoot ($prefix+'.stdout.log')
     $stderr = Join-Path $logRoot ($prefix+'.stderr.log')
     Write-Host "Running $Name..."
-    $process = Start-Process -FilePath $GodotPath -ArgumentList $Arguments -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    # In pack mode Godot can still resolve loose files from the launch directory.
+    # Run the package audit from its output folder even if invoked from the source project.
+    $workingDirectory = if ($Name -eq 'verify-packaged-assets') { $logRoot } else { (Get-Location).Path }
+    $process = Start-Process -FilePath $GodotPath -ArgumentList $Arguments -WindowStyle Hidden -WorkingDirectory $workingDirectory -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     # Cache the native handle before exit; Windows PowerShell otherwise loses ExitCode.
     $nativeProcessHandle = $process.Handle
     if (-not $process.WaitForExit($TimeoutSeconds*1000)) {
@@ -99,6 +102,7 @@ try {
             'res://tests/cockpit_presentation_test.gd',
             'res://tests/cockpit_import_test.gd',
             'res://tests/aurora_linkage_test.gd',
+            'res://tests/aurora_trim_test.gd',
             'res://tests/veloce_import_test.gd',
             'res://tests/control_clearance_test.gd',
             'res://tests/chassis_motion_test.gd',

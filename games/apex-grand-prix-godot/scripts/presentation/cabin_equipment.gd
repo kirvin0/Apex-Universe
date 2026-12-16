@@ -4,6 +4,7 @@ extends RefCounted
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const DriverPanel = preload("res://scripts/driving/driver_panel.gd")
 const AURORA_LABELS := {DriverPanel.BIAS:"БАЛАНС", DriverPanel.SPECIAL:"ВЕНТИЛЯТОР", DriverPanel.TC:"ТЯГА"}
+const WHEEL_LEDS = ["65d7ff","c4f965","ffac45","cbd7ea"]
 const DIALS = ["fan_dial","distribution_dial","temperature_dial"]
 const SWITCHES = ["lights_switch","wipers_switch","lamp_switch","dim_switch","hazard_switch"]
 # Centre of instrument carrier, width, row nearest the windscreen, switch order.
@@ -247,7 +248,7 @@ func _wheel(model: Node3D, id: String) -> void:
 			pods.add_child(button)
 			roles[key]={"node":button,"base":button.transform,"face":null,"value":0.0}
 			wheel_targets.append([key,button,AABB(-size*.5,size)])
-			var bezel:=_paint(key,["65d7ff","c4f965","ffac45","cbd7ea"][i],.23,.32,true)
+			var bezel:=_paint(key,WHEEL_LEDS[i],.23,.32,true)
 			bezel.emission_energy_multiplier=.45
 			_round(pods,p+Vector3.BACK*.002,.011 if compact else .014,.006,bezel)
 			_round(button,Vector3.FORWARD*.002,.0096 if compact else .012,.008,palette.grip)
@@ -343,10 +344,16 @@ func update_panel(panel: DriverPanel, dt: float) -> void:
 	for role in faces:
 		var lit: bool=(role==DriverPanel.ABS and panel.abs_mode>0) or (role==DriverPanel.PIT and panel.limited) or (role==DriverPanel.MAP and panel.map_mode>0)
 		var tint: Color=palette[role].albedo_color
+		if roles.has("oil_gauge"):
+			tint = Color(WHEEL_LEDS[DriverPanel.BUTTONS.find(role)])
 		if role==DriverPanel.ABS and panel.abs_mode==2:tint=Color("ff5137")
 		if role==DriverPanel.MAP and panel.map_mode==2:tint=Color("62bdff")
 		palette[role].emission=tint
-		palette[role].emission_energy_multiplier=1.1 if lit else .18
+		if roles.has("oil_gauge"):
+			palette[role].albedo_color = Color("414349")
+			palette[role].emission_energy_multiplier = .87 if lit else .025
+		else:
+			palette[role].emission_energy_multiplier=1.1 if lit else .18
 		faces[role].modulate=tint if lit else Color("e4edf1")
 
 func _window_controls(pos: Vector3,paired: bool) -> void:

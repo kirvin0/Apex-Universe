@@ -1,0 +1,144 @@
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+
+// Linear authored data. R is short range visibility. G/B are independent
+// cosine-weighted daylight responses biased toward the left and right windows.
+uniform sampler2D baked_light : filter_linear_mipmap, repeat_disable;
+uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 boot_axis = vec4(0.0);
+uniform vec3 boot_offset = vec3(0.0);
+uniform bool studio = false;
+uniform bool fine = true;
+uniform int hardware = 0;
+uniform mat4 rest_to_car;
+varying flat float finish;
+varying vec3 baked;
+varying vec3 position_in_car;
+varying vec3 car_normal;
+varying vec3 car_view;
+varying vec3 pigment;
+varying vec4 surface;
+
+void vertex() {
+	int id = hardware > 0 ? hardware : int(round(COLOR.a*255.0));
+	finish = float(id);
+	baked = hardware > 0 ? vec3(.91,.34,.24) : COLOR.rgb;
+	position_in_car = (rest_to_car * vec4(VERTEX,1.)).xyz;
+	car_normal = mat3(rest_to_car) * NORMAL;
+	car_view = mat3(rest_to_car) * (transpose(mat3(MODELVIEW_MATRIX)) * -(MODELVIEW_MATRIX * vec4(VERTEX,1.)).xyz);
+	VERTEX += boot_offset * smoothstep(0.0, 1.0, dot(vec4(VERTEX, 1.), boot_axis));
+	// sRGB pigment, metal fraction / roughness / grain amplitude / cloth sheen.
+	vec3 tint = vec3(.178,.174,.18);
+	surface = vec4(.0,.56,.47,.12);
+	switch (id) {
+		case 2: tint=vec3(.195,.19,.196); surface=vec4(.0,.88,.53,.74); break;
+		case 3: tint=vec3(.99,.401,.071); surface=vec4(.0,.62,.56,.43); break;
+		case 4: tint=vec3(.099,.106,.12); surface=vec4(.035,.43,.20,.02); break;
+		case 5: tint=vec3(.286,.534,.72); surface=vec4(.34,.31,.11,.015); break;
+		case 6: tint=vec3(.936,.926,.893); surface=vec4(.17,.37,.09,.0); break;
+		case 7: tint=vec3(.68,.675,.67); surface=vec4(.68,.34,.08,.0); break;
+		case 8: tint=vec3(.78,.765,.75); surface=vec4(.87,.175,.038,.0); break;
+		case 9: tint=vec3(.06,.063,.071); surface=vec4(.0,.8,.42,.02); break;
+		case 10: tint=vec3(.248,.25,.27); surface=vec4(.55,.38,.16,.0); break;
+		case 11: tint=vec3(.859,.106,.06); surface=vec4(.11,.24,.048,.0); break;
+		case 12: tint=vec3(.29,.585,.818); surface=vec4(.0,.76,.14,.38); break;
+		case 13: tint=vec3(.71,.7,.664); surface=vec4(.0,.75,.19,.48); break;
+		case 14: tint=vec3(.141,.136,.14); surface=vec4(.0,.54,.56,.25); break;
+		case 15: tint=vec3(.16,.16,.178); surface=vec4(.14,.46,.32,.01); break;
+		case 16: tint=vec3(.61,.20,.04); surface=vec4(.0,.71,.3,.22); break;
+		case 17: tint=vec3(.117,.112,.127); surface=vec4(.0,.95,.77,.24); break;
+		case 18: tint=vec3(.914,.326,.029); surface=vec4(.0,.67,.53,.47); break;
+		case 19: tint=vec3(.017,.018,.024); surface=vec4(.0,.5,.0,.0); break;
+		case 20: tint=vec3(.986,.97,.94); surface=vec4(.06,.47,.08,.0); break;
+	}
+	pigment = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
+}
+
+// Broad angular reflections of the glazing and the bright upper roof trim.
+// Use car-space directions, so specular bands follow the eye on inspection.
+vec3 glazing(vec3 p, vec3 r, float rough) {
+	float spread = .061 + rough*.33;
+	vec3 q = p + r * (.9 - p.x*sign(r.x))/max(.001,abs(r.x));
+	float side = 1.0-smoothstep(.195-spread,.195+spread,abs(q.y-1.144));
+	side *= 1.0-smoothstep(.837-spread,.837+spread,abs(q.z+.29));
+	float divider = 1.0-smoothstep(.018,.019+spread,abs(q.z+.675));
+	float lip = 1.0-smoothstep(.0,.024+spread,abs(q.y-1.30));
+	side *= 1.0-.76*divider;
+	q = p + r*(.781-p.z)/max(.001,r.z);
+	float windshield = (1.0-smoothstep(.205-spread,.205+spread,abs(q.y-1.158))) *
+		(1.0-smoothstep(.705-spread,.705+spread,abs(q.x)))*step(.0,r.z);
+	float roof = smoothstep(.5,.91,r.y);
+	float ground = max(.0, -r.y);
+	vec3 sky = vec3(.81,.914,1.)*side*1.04 + vec3(1.,.945,.84)*windshield*.77;
+	// The cabin also returns some light through the hatch, especially on
+	// polished metal. Keep the brightest band on the rolled edges.
+	float hatch = smoothstep(.44,.96,-r.z)*(1.-smoothstep(.06,.32+rough,abs(r.y-.24)));
+	vec3 bounce = vec3(.101,.106,.12) + .32*roof + .061*ground + vec3(.52,.56,.63)*hatch;
+	return sky + bounce + vec3(1.,.94,.83)*lip*side*(1.0-rough);
+}
+
+void fragment() {
+	vec3 light = baked;
+	if (UV2.x > .00001 && hardware==0) {
+		light = texture(baked_light, UV2).rgb;
+	}
+	float occlusion = clamp(light.x,0.,1.);
+	float radiance = dot(light.yz, studio ? vec2(.87,.55) : vec2(.73,.55));
+	float visibility = .19 + .81*occlusion;
+	vec3 incoming = vec3(1.04,.995,.95)*light.g + vec3(.78,.92,1.14)*light.b;
+	float rim = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
+	int id = int(finish+.5);
+	bool strap = id==3 || id==18;
+	bool metal = surface.x>.52;
+	float rough = surface.y;
+	vec2 uv = UV;
+	if (hardware>0) uv=vec2(position_in_car.x + position_in_car.z,position_in_car.y)*7.94;
+	if (metal) uv *= vec2(.27,2.1);
+	vec4 pattern = texture(detail,uv)*2.-1.;
+	float nap = pattern.a;
+	float thread = pattern.b;
+	float grain = dot(pattern.rg,vec2(.71,.47));
+	float tone = grain*.29 + nap*.19;
+	if (metal) tone = .044*grain+.111*nap;
+	if (id==2 || id==17) tone = .214*thread + .47*nap;
+	if (strap) tone = .23*thread+.27*nap;
+	if (id==5 || id==6 || id==20) tone *= .39;
+	vec3 base = pigment*(1.0+tone);
+	if (strap && studio) base *= vec3(.91,.855,.83);
+	vec2 bump = pattern.rg;
+	if (id==2 || id==17 || strap) bump = pattern.ba;
+	if (metal) bump = vec2(grain*.21,nap);
+	vec3 n = normalize(car_normal);
+	vec3 v = normalize(car_view);
+	vec3 reflected = reflect(-v,n);
+	if (metal) reflected.y += (grain*.013+nap*.008);
+	vec3 reflectance = glazing(position_in_car,reflected,rough);
+	if (fine) {
+		NORMAL_MAP = vec3(.5+.5*bump,1.);
+		NORMAL_MAP_DEPTH = surface.z;
+	}
+	ROUGHNESS = clamp(rough-.093*grain-.047*nap,.14,.97);
+	METALLIC = surface.x;
+	SPECULAR = mix(.29,.46,surface.x)*visibility;
+	ALBEDO = base*visibility*(.48+.45*radiance);
+	float edge = .20+.80*rim;
+	vec3 diffuse = base*(vec3(.094)+incoming*.26);
+	vec3 soft = vec3(.34,.38,.45)*surface.w*(rim+.22)*(.48+nap*.37);
+	vec3 glints = reflectance * (surface.x*.47 + edge*(1.-rough)*.36);
+	vec3 bounce = ((1.-surface.x)*diffuse + soft + glints)*visibility;
+	if (studio) {
+		// In the garage, broad softboxes reach the sides of the tunnel
+		// and the front of the metal pedal pads via the open windows.
+		float fill = max(dot(n,vec3(.39,.73,-.56)),0.);
+		float rake = pow(max(dot(n,vec3(-.84,.46,-.28)),0.),3.);
+		bounce += visibility * (base * (.14 + .26*fill + .23*rake)
+			+ vec3(.048,.056,.069) * (rake+rim) * (1.-rough*.5));
+	}
+	if (id==5 || id==6) {
+		CLEARCOAT = .31;
+		CLEARCOAT_ROUGHNESS = .25;
+	}
+	if (studio && metal) bounce *= .88;
+	if (id==20) bounce += vec3(.16);
+	EMISSION = OUTPUT_IS_SRGB ? bounce : bounce*bounce;
+}

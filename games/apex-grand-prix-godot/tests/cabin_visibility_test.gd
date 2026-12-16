@@ -37,10 +37,21 @@ func run() -> void:
 		if document.append_from_file(assets+"/aurora-player.glb",state)!=OK:quit(2);return
 		model=document.generate_scene(state)
 	world.add_child(model);Assets.apply_source_visibility(model)
+	var rig
+	if "--trim" in OS.get_cmdline_user_args():
+		rig=preload("res://scripts/presentation/cockpit_presentation.gd").new()
+		world.add_child(rig)
+		rig.preview=true
+		var spec: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json")).cars[0]
+		if not rig.setup(model,spec) or not rig.trim or not rig.trim.bound:
+			push_error("Close cockpit surfaces did not bind")
+			quit(1)
+			return
 	colliders=Node3D.new();world.add_child(colliders)
 	var meshes:=0
 	for source: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if source.mesh==null or not source.is_visible_in_tree():continue
+		if source.name=="S1Crystals": continue
 		var triangles:=PackedVector3Array()
 		for surface in source.mesh.get_surface_count():
 			var material=source.get_active_material(surface)
@@ -85,7 +96,11 @@ func run() -> void:
 			camera.position=shots[name][0];camera.look_at(shots[name][1])
 			for frame in 3:await RenderingServer.frame_post_draw
 			root.get_texture().get_image().save_png(output+"/"+name+".png")
-		var rig=preload("res://scripts/presentation/cockpit_presentation.gd").new();world.add_child(rig);rig.setup(model,{});rig.main_camera=camera
+		if not rig:
+			rig=preload("res://scripts/presentation/cockpit_presentation.gd").new()
+			world.add_child(rig)
+			rig.setup(model,{})
+		rig.main_camera=camera
 		camera.position=Vector3(.35,1.15,-.32);camera.look_at(Vector3(.84,.90,.05))
 		var vehicle:={"rpm":0.0,"gear":1,"speed_kmh":0.0,"forward_speed":0.0,"powertrain":{"idle":900.0,"redline":7200.0}}
 		var closed_image: Image

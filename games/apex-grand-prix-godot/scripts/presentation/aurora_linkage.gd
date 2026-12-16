@@ -28,7 +28,7 @@ func bind(boot: Node3D, lever: Node3D) -> void:
 	# onto the lever rest axis once. The trim ring itself stays on the tunnel.
 	var rest := lever.global_transform.affine_inverse()
 	for mesh: MeshInstance3D in boot.find_children("*", "MeshInstance3D", true, false):
-		if not mesh.mesh: continue
+		if not mesh.mesh or not mesh.visible: continue
 		var m := rest * mesh.global_transform
 		var axis := Vector4(m.basis.x.y, m.basis.y.y, m.basis.z.y, m.origin.y) / NECK.y
 		for surface in mesh.mesh.get_surface_count():

@@ -9,6 +9,8 @@ const DriverPanel=preload("res://scripts/driving/driver_panel.gd")
 const Keys=preload("res://scripts/presentation/cabin_bindings.gd")
 const Linkage = preload("res://scripts/presentation/aurora_linkage.gd")
 var linkage: Linkage
+const Trim = preload("res://scripts/presentation/aurora_trim.gd")
+var trim: Trim
 const MIRROR_LAYER=16
 var equipment:=Equipment.new()
 var horn: AudioStreamPlayer
@@ -90,7 +92,10 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			wide_instruments=true
 	if not roles.has("cluster_screen"):return false
 	if spec.get("id","")=="aurora":
-		preload("res://scripts/presentation/cabin_finish.gd").apply(model,modified_surfaces)
+		trim = Trim.new()
+		trim.install(model,roles,preview,mirror_quality,modified_surfaces)
+		if not trim.bound:
+			preload("res://scripts/presentation/cabin_finish.gd").apply(model,modified_surfaces)
 		if roles.has("shift_boot") and roles.has("shifter"):
 			linkage = Linkage.new()
 			linkage.bind(roles.shift_boot.node, roles.shifter.node)
@@ -172,6 +177,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			reflection.set_shader_parameter("venue_reflection", preload("res://assets/reflections/paddock.jpg"))
 			reflection.set_shader_parameter("studio", true)
 			reflection.set_shader_parameter("convex", role != "mirror_center")
+			reflection.set_shader_parameter("close_view", trim and trim.bound)
 			roles[role].original_material = face.material_override
 			roles[role].original_layers = face.layers
 			face.material_override = reflection
@@ -337,6 +343,7 @@ func configure_quality(level: String) -> void:
 	var selected: String=level if level in ["low","medium","high","cinematic"] else "medium"
 	if selected==mirror_quality:return
 	mirror_quality=selected
+	if trim and trim.bound: trim.material.set_shader_parameter("fine",selected in ["high","cinematic"])
 	mirror_refresh_hz=30.0 if selected in ["high","cinematic"] else (12.0 if selected=="low" else 15.0)
 	for entry in mirrors:
 		_configure_mirror_target(entry)
@@ -459,6 +466,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		entry.value=lerpf(float(entry.value),float(switches[role]),1-exp(-5*dt))
 		entry.node.transform=entry.base
 		entry.node.position.y-=float(entry.value)*float(data(entry.node,"cockpit_travel",.48))
+	if trim: trim.show_inside(cockpit_visible)
 	if window_cabin_view!=cockpit_visible:
 		window_cabin_view=cockpit_visible
 		for entry in window_surfaces:
@@ -708,6 +716,9 @@ func shutdown() -> void:
 			entry.face.layers=entry.original_layers
 	for entry in modified_surfaces:
 		if is_instance_valid(entry.mesh):entry.mesh.set_surface_override_material(entry.surface,entry.original)
+	if trim:
+		trim.release()
+		trim=null
 	if is_instance_valid(horn): horn.stop()
 	equipment.release()
 	controls.clear()
