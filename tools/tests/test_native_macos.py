@@ -137,15 +137,34 @@ class UpdateTest(unittest.TestCase):
         result = json.loads((session.directory / "state.json").read_text())
         self.assertEqual(result["state"], "available")
         self.assertEqual(result["version"], "1.5.14")
+        self.assertEqual(result["files"], 1)
         self.assertEqual(result["running"], old[:8])
         self.assertEqual(git(self.reader, "rev-parse", "HEAD"), old)
         self.assertEqual(self.mac.CURRENT.resolve(), self.first)
         session.refresh(install=True)
         self.assertEqual(session.state, "ready")
+        self.assertEqual(json.loads((session.directory / "state.json").read_text())["files"], 1)
         self.assertNotEqual(self.mac.CURRENT.resolve(), session.running)
         self.assertTrue(session.running.exists())
         self.mac.GameSession(session.directory).refresh()
         self.assertEqual(json.loads((session.directory / "state.json").read_text())["state"], "current")
+
+    def test_only_main_and_pinned_fast_forward(self):
+        self.publish(self.track, "second")
+        git(self.writer, "push", "-q", "origin", "HEAD:refs/heads/unused", "HEAD:refs/tags/unused")
+        checked = self.mac.synced_revision(check_only=True)
+        self.assertFalse(git(self.reader, "tag", "--list", "unused"))
+        self.assertFalse(git(self.reader, "branch", "-r", "--list", "origin/unused"))
+        self.assertEqual(self.mac.changed_files(checked), 1)
+        self.publish(self.track, "third")
+        updated = self.mac.synced_revision(check_only=True)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.mac.synced_revision(checked=checked)
+        self.assertEqual((self.reader / self.track).read_text(), "first")
+        # Simulate losing the connection after fetching all necessary objects.
+        git(self.reader, "remote", "set-url", "origin", str(self.reader / "missing.git"))
+        self.assertEqual(self.mac.synced_revision(checked=updated), updated)
+        self.assertEqual((self.reader / self.track).read_text(), "third")
 
     def test_launcher_accepts_only_the_exact_unstaged_deletions_also_removed_upstream(self):
         # Regression: the two cabin_climate files were already absent on this Mac.

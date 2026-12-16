@@ -5,7 +5,7 @@ signal changed
 
 const RELEASES := "https://github.com/kirvin0/Apex-Universe/releases"
 const LATEST := "https://api.github.com/repos/kirvin0/Apex-Universe/releases/latest"
-const BUSY := ["checking","downloading","building"]
+const BUSY := ["checking","scanning","downloading","building","verifying"]
 const STATES := ["current","available","ready","failed","offline","blocked","busy",
 	"pending","limited","invalid","readonly","activation_failed"]
 const WORKER := "res://windows-main/worker.bin"
@@ -20,6 +20,8 @@ var checked_at := 0
 var windows_main := false
 var percent := 0
 var download_bytes := 0
+var full_bytes := 0
+var changed_files := 0
 var _worker_pid := -1
 var _last_report := ""
 var _deadline := 0
@@ -124,6 +126,8 @@ func _read_status() -> void:
 	_last_report = data
 	percent = clampi(int(report.get("percent",0)),0,100)
 	download_bytes = maxi(0,int(report.get("bytes",0)))
+	full_bytes = maxi(0,int(report.get("full_bytes",0)))
+	changed_files = maxi(0,int(report.get("files",0)))
 	running = str(report.get("running","")).left(8)
 	var next := str(report.get("version","")).left(20)
 	target = next if not next.is_empty() and next != version else str(report.get("revision","")).left(8)
@@ -212,26 +216,44 @@ func caption() -> String:
 		"available": return "Обновить"
 		"release": return "Открыть релизы"
 		"ready": return "Перезапустить"
-		"checking": return "Проверяем…"
+		"checking","verifying": return "Проверяем…"
+		"scanning": return "Сравниваем…"
 		"downloading": return "Загрузка   %d %%" % percent if download_bytes>0 else "Загружаем…"
 		"building": return "Собираем…"
 		"blocked","failed","offline","busy","limited","invalid","readonly","activation_failed": return "Повторить"
 		_: return "Проверить обновления"
 
+func _download_size() -> String:
+	if download_bytes < 1000000: return "%d КБ" % ceili(download_bytes/1000.0)
+	if download_bytes < 100000000: return ("%.1f МБ" % (download_bytes/1000000.0)).replace(".",",")
+	return "%.0f МБ" % (download_bytes/1000000.0)
+
 func description() -> String:
 	match state:
 		"checking": return "Проверяем обновления на GitHub"
-		"downloading": return "Загружаем файлы в фоне. Можно играть"
-		"building": return "Готовим сборку %s. Можно играть" % target
+		"scanning": return "Сравниваем файлы с версией %s" % target
+		"verifying": return "Проверяем целостность новой версии"
+		"downloading":
+			if download_bytes > 0: return "Загружаем %s в фоне. Можно играть" % _download_size()
+			if changed_files > 0: return "Получаем изменения   ·   Файлов — %d" % changed_files
+			return "Загружаем файлы в фоне. Можно играть"
+		"building":
+			if changed_files > 0: return "Собираем %s на Mac   ·   Изменено файлов — %d" % [target,changed_files]
+			return "Готовим сборку %s. Можно играть" % target
 		"available":
-			var size := "   ·   %.0f МБ" % (download_bytes/1000000.0) if download_bytes>0 else ""
-			return "Доступна версия %s" % target + size
+			if full_bytes > 0 and download_bytes == 0: return "Версия %s   ·   Файлы уже на диске" % target
+			if full_bytes > 0 and download_bytes == full_bytes: return "Версия %s   ·   Полная загрузка %s" % [target,_download_size()]
+			if download_bytes > 0: return "Версия %s   ·   Скачать %s" % [target,_download_size()]
+			if changed_files > 0: return "Версия %s   ·   Изменено файлов — %d" % [target,changed_files]
+			return "Доступна версия %s" % target
 		"pending": return "Windows-сборка для %s ещё не опубликована" % target
 		"limited": return "GitHub ограничил частоту проверок. Повторите позже"
 		"invalid": return "Файл не прошёл проверку. Обновление отменено"
 		"readonly": return "Нет доступа к папке. Перенесите игру в папку пользователя"
 		"activation_failed": return "Не удалось заменить EXE. Запущена предыдущая версия"
-		"ready": return "Версия %s готова к запуску" % target
+		"ready":
+			if changed_files > 0: return "Версия %s готова   ·   Изменено файлов — %d" % [target,changed_files]
+			return "Версия %s готова к запуску" % target
 		"release": return "Доступен новый релиз %s" % target
 		"blocked": return "Обновление остановлено. Проверьте правки и ветку main"
 		"failed": return "Не удалось обновить игру. Установленная версия доступна"

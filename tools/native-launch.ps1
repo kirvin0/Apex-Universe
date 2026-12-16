@@ -76,7 +76,7 @@ function Test-CurrentBuild([string]$Exe, [string]$Version, [string]$Revision) {
     if ($built -notmatch '^[0-9a-f]{40,64}$') { return $false }
     # Include the update scripts so that fixes reach managed installations.
     $ErrorActionPreference = 'Continue'
-    & git -C $repo diff --quiet $built $Revision -- games/apex-grand-prix-godot tools/native-build.ps1 tools/native-launch.ps1 tools/git-sync.sh tools/godot-release/verify_package.gd ':(exclude)games/apex-grand-prix-godot/README.md'
+    & git -C $repo diff --no-renames --quiet $built $Revision -- games/apex-grand-prix-godot tools/native-build.ps1 tools/native-launch.ps1 tools/git-sync.sh tools/godot-release/verify_package.gd ':(exclude)games/apex-grand-prix-godot/README.md'
     return $LASTEXITCODE -eq 0
 }
 
@@ -107,7 +107,8 @@ function Prepare-Update([switch]$CheckOnly) {
         return
     }
     Write-UpdateStatus 'downloading' $revision $version
-    Read-Git @('-c', 'alias.apex-update=!sh tools/git-sync.sh --receive-only', 'apex-update') | Out-Host
+    if ($revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid main revision.' }
+    Read-Git @('-c', ('alias.apex-update=!sh tools/git-sync.sh --apply-checked ' + $revision), 'apex-update') | Out-Host
     $revision = Read-Git @('rev-parse', 'HEAD')
     if ($revision -ne (Read-Git @('rev-parse', 'origin/main'))) {
         throw 'There are unpublished local commits. Run git sync to publish them.'

@@ -86,7 +86,23 @@ func launch(game string) error {
 	return nil
 }
 
-func main() {
+func updateFeed() feed {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 25 * time.Second
+	return feed{client: &http.Client{Transport: transport, CheckRedirect: allowedRedirect}}
+}
+
+func lockGame(game string) syscall.Handle {
+	name, _ := syscall.UTF16PtrFromString(fmt.Sprintf("Local\\APEXMain-%x", sha256.Sum256([]byte(strings.ToLower(game)))))
+	lock, _, why := mutex.Call(0, 0, uintptr(unsafe.Pointer(name)))
+	if lock != 0 && why == syscall.ERROR_ALREADY_EXISTS {
+		syscall.CloseHandle(syscall.Handle(lock))
+		return 0
+	}
+	return syscall.Handle(lock)
+}
+
+func runWorker() {
 	if len(os.Args) != 3 || !sessionID.MatchString(os.Args[1]) || !revisionID.MatchString(os.Args[2]) {
 		return
 	}
@@ -94,10 +110,8 @@ func main() {
 	if err != nil {
 		return
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ResponseHeaderTimeout = 25 * time.Second
 	s := &session{folder: filepath.Join(filepath.Dir(exe), os.Args[1]), current: os.Args[2],
-		feed: feed{client: &http.Client{Transport: transport, CheckRedirect: allowedRedirect}}}
+		feed: updateFeed()}
 	h, game := parent()
 	if h == 0 {
 		s.publish("failed", 0)
@@ -110,15 +124,12 @@ func main() {
 		s.publish("failed", 0)
 		return
 	}
-	name, _ := syscall.UTF16PtrFromString(fmt.Sprintf("Local\\APEXMain-%x", sha256.Sum256([]byte(strings.ToLower(game)))))
-	lock, _, why := mutex.Call(0, 0, uintptr(unsafe.Pointer(name)))
-	if lock != 0 {
-		defer syscall.CloseHandle(syscall.Handle(lock))
-	}
-	if lock == 0 || why == syscall.ERROR_ALREADY_EXISTS {
+	lock := lockGame(game)
+	if lock == 0 {
 		s.publish("busy", 0)
 		return
 	}
+	defer syscall.CloseHandle(lock)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	exited := make(chan bool, 1)

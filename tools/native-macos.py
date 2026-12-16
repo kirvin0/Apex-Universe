@@ -32,11 +32,13 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True, timeout=60).strip()
 
 
-def synced_revision(check_only=False):
+def synced_revision(check_only=False, checked=None):
     if git("branch", "--show-current") != "main" or git("rev-parse", "--abbrev-ref", "@{u}") != "origin/main":
         raise RuntimeError("Обновление доступно на main с источником origin/main.")
-    flag = "--check-only" if check_only else "--receive-only"
-    subprocess.run(["sh", "tools/git-sync.sh", flag], cwd=ROOT, check=True,
+    flags = ["--check-only" if check_only else "--receive-only"]
+    if checked:
+        flags = ["--apply-checked", checked]
+    subprocess.run(["sh", "tools/git-sync.sh", *flags], cwd=ROOT, check=True,
                    env=dict(os.environ, GIT_HTTP_LOW_SPEED_LIMIT="256", GIT_HTTP_LOW_SPEED_TIME="45"))
     if check_only:
         return git("rev-parse", "origin/main")
@@ -92,20 +94,26 @@ def installed():
             and (contents / "Resources/APEX Grand Prix.pck").is_file())
 
 
-def is_current(revision):
+def changed_files(revision):
+    """Count paths from tree metadata only, without materializing old assets."""
     marker = CURRENT / "revision.txt"
     if not installed() or not marker.is_file():
-        return False
+        return None
     old = marker.read_text().strip()
     if old == revision:
-        return True
+        return 0
     if not re.fullmatch(r"[a-f0-9]{40,64}", old):
-        return False
-    # Ignore changes to the manager, web version and documentation.
-    return subprocess.run(["git", "diff", "--quiet", old, revision, "--",
-                           "games/apex-grand-prix-godot", "tools/native-macos.py", "tools/git-sync.sh",
-                           "tools/godot-release/verify_package.gd",
-                           ":(exclude)games/apex-grand-prix-godot/README.md"], cwd=ROOT).returncode == 0
+        return None
+    result = subprocess.run(["git", "diff", "--no-renames", "--name-only", "-z", old, revision, "--",
+                             "games/apex-grand-prix-godot", "tools/native-macos.py", "tools/git-sync.sh",
+                             "tools/godot-release/verify_package.gd",
+                             ":(exclude)games/apex-grand-prix-godot/README.md"],
+                            cwd=ROOT, stdout=subprocess.PIPE)
+    return result.stdout.count(b"\0") if result.returncode == 0 else None
+
+
+def is_current(revision):
+    return changed_files(revision) == 0
 
 
 def update(local=False, revision=None):
@@ -151,9 +159,11 @@ class GameSession:
         self.revision = marker.read_text().strip() if marker.is_file() else ""
         self.state = ""
 
-    def publish(self, state, revision="", version=""):
+    def publish(self, state, revision="", version="", files=None):
         payload = {"state": state, "running": self.revision[:8], "revision": revision[:8],
                    "version": version, "timestamp": int(time.time())}
+        if files is not None:
+            payload["files"] = files
         stage = self.directory / "state.tmp"
         stage.write_text(json.dumps(payload), encoding="utf-8")
         os.replace(stage, self.directory / "state.json")
@@ -164,23 +174,24 @@ class GameSession:
             self.publish("checking")
         try:
             revision = synced_revision(check_only=True)
-            if is_current(revision):
+            files = changed_files(revision)
+            if files == 0:
                 self.publish("current", revision)
                 return
             if not install:
-                self.publish("available", revision, version_at(revision))
+                self.publish("available", revision, version_at(revision), files)
                 return
-            self.publish("downloading", revision)
-            # Check again under the normal receive-only protections. Main
-            # may have advanced while the player was deciding.
-            revision = synced_revision()
+            self.publish("downloading", revision, files=files)
+            # Apply only the commit fetched in this check, still enforcing
+            # a clean tree and fast-forward ancestry before touching the clone.
+            revision = synced_revision(checked=revision)
             if is_current(revision):
                 self.publish("current", revision)
                 return
             version = version_at(revision)
-            self.publish("building", revision, version)
+            self.publish("building", revision, version, files)
             update(revision=revision)
-            self.publish("ready", revision, version)
+            self.publish("ready", revision, version, files)
         except ERRORS as error:
             print(f"Обновление отложено. {error}", file=sys.stderr, flush=True)
             code = getattr(error, "returncode", None)

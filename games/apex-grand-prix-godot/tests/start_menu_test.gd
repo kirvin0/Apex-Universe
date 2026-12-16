@@ -121,13 +121,23 @@ func _test_updates() -> void:
 	updates._deadline = -1
 	updates._process(.5)
 	check(updates.state == "failed" and updates.is_processing(),"A delayed response can still arrive after timeout")
-	for step in ["downloading","building"]:
+	for step in ["scanning","downloading","building","verifying"]:
 		_report(box,step)
 		check(button.disabled and updates.state == step,"Do not accept a second request during " + step)
 	_report(box,"downloading",63,1050000000)
 	check(button.disabled and button.text.contains("63 %"),"Windows download percentage comes from received bytes")
 	_report(box,"available",0,1050000000)
 	check(menu.get_node("VersionStatus").text.contains("1050 МБ"),"The size is visible before accepting a large update")
+	_report(box,"available",0,1050000000,1050000000)
+	check(updates.description().contains("Полная загрузка"),"Warn explicitly if nothing can be reused")
+	_report(box,"available",0,23400000,1050000000)
+	check(updates.description().contains("23,4 МБ"),"Display only the download size")
+	_report(box,"available",0,35200,1050000000)
+	check(updates.description().contains("36 КБ"),"Small patches never round down to zero")
+	_report(box,"available",0,0,1050000000)
+	check(updates.description().contains("на диске"),"Fully reusable files need no download")
+	_report(box,"available",0,0,0,3)
+	check(updates.description().contains("файлов — 3"),"Mac displays the changed game paths")
 	_report(box,"pending")
 	check(not button.disabled and updates.description().contains("ещё не опубликована"),"An unpublished build is not reported as up to date")
 	for step in ["offline","failed","blocked","busy","invalid","limited","readonly","activation_failed"]:
@@ -144,8 +154,8 @@ func _test_updates() -> void:
 	check(not FileAccess.file_exists(restart),"Cancellation leaves the game running")
 	check(updates.restart_after_exit() and FileAccess.get_file_as_string(restart) == "restart","Restart survives an immediate exit")
 
-func _report(box: String, state: String, percent := 0, bytes := 0) -> void:
+func _report(box: String, state: String, percent := 0, bytes := 0, full_bytes := 0, files := 0) -> void:
 	var file := FileAccess.open(box.path_join("state.json"),FileAccess.WRITE)
-	file.store_string(JSON.stringify({"state":state,"version":"3.4.5","revision":"abababab","running":"02020202","percent":percent,"bytes":bytes}))
+	file.store_string(JSON.stringify({"state":state,"version":"3.4.5","revision":"abababab","running":"02020202","percent":percent,"bytes":bytes,"full_bytes":full_bytes,"files":files}))
 	file.close()
 	app.updates._read_status()

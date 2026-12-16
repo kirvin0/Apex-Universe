@@ -15,14 +15,19 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delta"
 )
 
 const (
 	repo      = "kirvin0/Apex-Universe"
 	api       = "https://api.github.com/repos/" + repo
 	assetName = "APEXGrandPrix.exe"
-	assetURL  = "https://github.com/" + repo + "/releases/download/windows-main/" + assetName
-	maxSize   = 2 << 30
+	indexName = "APEXGrandPrix.blocks"
+	patchName = "APEXGrandPrix.delta"
+	channel   = "https://github.com/" + repo + "/releases/download/windows-main/"
+	assetURL  = channel + assetName
+	indexURL  = channel + indexName
 )
 
 var (
@@ -37,7 +42,9 @@ var (
 
 type build struct {
 	Revision, Version, Digest string
-	Size                      int64
+	Size, IndexSize           int64
+	IndexDigest, PatchDigest  string
+	PatchSize                 int64
 }
 
 func allowedRedirect(req *http.Request, via []*http.Request) error {
@@ -51,7 +58,7 @@ func allowedRedirect(req *http.Request, via []*http.Request) error {
 
 type feed struct{ client *http.Client }
 
-func (f feed) get(ctx context.Context, url string) (*http.Response, error) {
+func (f feed) get(ctx context.Context, url, interval string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -59,15 +66,22 @@ func (f feed) get(ctx context.Context, url string) (*http.Response, error) {
 	req.Header.Set("User-Agent", "APEX-Grand-Prix-Windows")
 	req.Header.Set("Cache-Control", "no-cache")
 	req.Header.Set("Accept-Encoding", "identity")
+	status := http.StatusOK
+	if interval != "" {
+		req.Header.Set("Range", interval)
+		status = http.StatusPartialContent
+	}
 	response, err := f.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", errNetwork, err)
+		return nil, errNetwork
 	}
-	if response.StatusCode == http.StatusOK {
+	if response.StatusCode == status {
 		return response, nil
 	}
 	response.Body.Close()
 	switch response.StatusCode {
+	case http.StatusOK, http.StatusPartialContent, http.StatusRequestedRangeNotSatisfiable:
+		return nil, errIntegrity
 	case http.StatusNotFound:
 		return nil, errPending
 	case http.StatusForbidden, http.StatusTooManyRequests:
@@ -80,7 +94,7 @@ func (f feed) get(ctx context.Context, url string) (*http.Response, error) {
 func (f feed) metadata(ctx context.Context, endpoint string, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	r, err := f.get(ctx, api+endpoint)
+	r, err := f.get(ctx, api+endpoint, "")
 	if err != nil {
 		return err
 	}
@@ -120,80 +134,76 @@ func (f feed) check(ctx context.Context, current string) (build, error) {
 		return b, errIntegrity
 	}
 	for _, a := range release.Assets {
-		if a.Name != assetName || a.State != "uploaded" {
+		if (a.Name != assetName && a.Name != indexName && a.Name != patchName) || a.State != "uploaded" {
 			continue
 		}
 		parts := label.FindStringSubmatch(a.Label)
 		if parts == nil {
 			return b, errIntegrity
 		}
+		if parts[1] != head && a.Name == patchName {
+			continue
+		}
 		if parts[1] != head {
 			return b, errPending
 		}
 		hash, ok := strings.CutPrefix(a.Digest, "sha256:")
-		if !ok || !digestID.MatchString(hash) || a.Size < 1_000_000 || a.Size > maxSize {
+		if !ok || !digestID.MatchString(hash) || (b.Version != "" && b.Version != parts[2]) {
 			return b, errIntegrity
 		}
-		b.Version, b.Size, b.Digest = parts[2], a.Size, hash
-		return b, nil
+		b.Version = parts[2]
+		if a.Name == patchName {
+			if a.Size <= 0 || a.Size > delta.MaxSize || b.PatchSize != 0 {
+				return b, errIntegrity
+			}
+			b.PatchSize, b.PatchDigest = a.Size, hash
+		} else if a.Name == assetName {
+			if a.Size < 1_000_000 || a.Size > delta.MaxSize || b.Size != 0 {
+				return b, errIntegrity
+			}
+			b.Size, b.Digest = a.Size, hash
+		} else {
+			if a.Size < 1 || a.Size > int64(delta.MaxIndex) || b.IndexSize != 0 {
+				return b, errIntegrity
+			}
+			b.IndexSize, b.IndexDigest = a.Size, hash
+		}
 	}
-	return b, errPending
+	if b.Size == 0 || b.IndexSize == 0 {
+		return b, errPending
+	}
+	return b, nil
 }
 
-// Stage on the volume of the running EXE. Hash the stream while writing
-// and reject partial responses, oversized responses and HTML error pages.
-func (f feed) download(ctx context.Context, b build, file *os.File, progress func(int)) error {
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Minute)
+func (f feed) plan(ctx context.Context, b build, game string) (*delta.Plan, error) {
+	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	r, err := f.get(ctx, assetURL)
+	r, err := f.get(ctx, indexURL, "")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer r.Body.Close()
-	if r.ContentLength >= 0 && r.ContentLength != b.Size {
-		return errIntegrity
+	data, err := io.ReadAll(io.LimitReader(r.Body, b.IndexSize+1))
+	r.Body.Close()
+	if err != nil {
+		return nil, errNetwork
 	}
-	hash := sha256.New()
-	output := io.MultiWriter(file, hash)
-	var header [2]byte
-	if _, err = io.ReadFull(r.Body, header[:]); err != nil || string(header[:]) != "MZ" {
-		return errIntegrity
+	if int64(len(data)) != b.IndexSize || fmt.Sprintf("%x", sha256.Sum256(data)) != b.IndexDigest {
+		return nil, errIntegrity
 	}
-	if _, err = output.Write(header[:]); err != nil {
-		return err
+	target, err := delta.Decode(data)
+	if err != nil || target.Size != b.Size || fmt.Sprintf("%x", target.Digest) != b.Digest {
+		return nil, errIntegrity
 	}
-	buf := make([]byte, 256*1024)
-	count, percent := int64(2), 0
-	idle := time.AfterFunc(55*time.Second, cancel)
-	defer idle.Stop()
-	for {
-		n, readErr := r.Body.Read(buf)
-		if n > 0 {
-			idle.Reset(55 * time.Second)
-			count += int64(n)
-			if count > b.Size {
-				return errIntegrity
-			}
-			if _, err = output.Write(buf[:n]); err != nil {
-				return err
-			}
-			next := int(count * 100 / b.Size)
-			if next > percent && next < 100 {
-				progress(next)
-				percent = next
-			}
-		}
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			return errNetwork
-		}
+	file, err := os.Open(game)
+	if err != nil {
+		return nil, err
 	}
-	if count != b.Size || hex.EncodeToString(hash.Sum(nil)) != b.Digest {
-		return errIntegrity
+	defer file.Close()
+	local, err := delta.Scan(file)
+	if err != nil {
+		return nil, err
 	}
-	return file.Sync()
+	return target.Compare(local), ctx.Err()
 }
 
 func verify(path string, b build) error {
@@ -202,6 +212,10 @@ func verify(path string, b build) error {
 		return err
 	}
 	defer file.Close()
+	var header [2]byte
+	if _, err := file.ReadAt(header[:], 0); err != nil || string(header[:]) != "MZ" {
+		return errIntegrity
+	}
 	hash := sha256.New()
 	n, err := io.Copy(hash, io.LimitReader(file, b.Size+1))
 	if err != nil || n != b.Size || hex.EncodeToString(hash.Sum(nil)) != b.Digest {

@@ -8,12 +8,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delta"
 )
 
 const (
@@ -27,12 +31,19 @@ type fixture struct {
 	binary            []byte
 	downloads, status int
 	offline           bool
+	mu                sync.Mutex
+	index, patch      []byte
+	patchRequests     int
+	behavior          string
+	received          int64
+	indexRequests     int
 }
 
 func setup(t *testing.T) (*session, *fixture) {
 	t.Helper()
 	body := append([]byte("MZ"), bytes.Repeat([]byte("APEX"), 300000)...)
-	f := &fixture{newID, "main " + newID + " 1.5.16", fmt.Sprintf("sha256:%x", sha256.Sum256(body)), body, 0, 200, false}
+	f := &fixture{head: newID, label: "main " + newID + " 1.5.16", status: 200}
+	f.setBuild(t, body)
 	root := t.TempDir()
 	s := &session{current: oldID, game: filepath.Join(root, "APEXGrandPrix.exe"), folder: filepath.Join(root, "session"),
 		feed: feed{client: &http.Client{Transport: f}}}
@@ -45,23 +56,73 @@ func setup(t *testing.T) (*session, *fixture) {
 	return s, f
 }
 
+func (f *fixture) setBuild(t *testing.T, body []byte) {
+	t.Helper()
+	idx, err := delta.Scan(bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.index = idx.Encode()
+	f.binary = body
+	f.hash = fmt.Sprintf("sha256:%x", idx.Digest)
+}
+
 func (f *fixture) RoundTrip(r *http.Request) (*http.Response, error) {
 	if f.offline {
 		return nil, errors.New("offline")
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	var data []byte
+	headers := http.Header{}
+	status := f.status
 	switch r.URL.String() {
 	case api + "/git/ref/heads/main":
 		data = []byte(fmt.Sprintf(`{"object":{"sha":%q}}`, f.head))
 	case api + "/releases/tags/windows-main":
-		data = []byte(fmt.Sprintf(`{"prerelease":true,"assets":[{"state":"uploaded","label":%q,"name":"APEXGrandPrix.exe","digest":%q,"size":%d}]}`, f.label, f.hash, len(f.binary)))
+		data = []byte(fmt.Sprintf(`{"prerelease":true,"assets":[{"state":"uploaded","label":%q,"name":"APEXGrandPrix.exe","digest":%q,"size":%d},{"state":"uploaded","label":%q,"name":"APEXGrandPrix.blocks","digest":"sha256:%x","size":%d}]}`, f.label, f.hash, len(f.binary), f.label, sha256.Sum256(f.index), len(f.index)))
+		if len(f.patch) > 0 {
+			meta := fmt.Sprintf(`,{"state":"uploaded","label":%q,"name":"APEXGrandPrix.delta","digest":"sha256:%x","size":%d}]}`, f.label, sha256.Sum256(f.patch), len(f.patch))
+			data = append(data[:len(data)-2], meta...)
+		}
+	case channel + patchName:
+		f.patchRequests++
+		data = bytes.Clone(f.patch)
+		if f.behavior == "corrupt patch" {
+			data[len(data)-1]++
+		}
+	case indexURL:
+		f.indexRequests++
+		data = bytes.Clone(f.index)
+		if f.behavior == "bad index" {
+			data[8]++
+		}
 	case assetURL:
 		f.downloads++
-		data = f.binary
+		if f.behavior == "transient" && f.downloads == 2 {
+			return nil, errors.New("connection interrupted")
+		}
+		var start, end int
+		if n, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || n != 2 || start < 0 || end < start || end >= len(f.binary) {
+			return nil, errors.New("invalid range")
+		}
+		status = 206
+		headers.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(f.binary)))
+		data = f.binary[start : end+1]
+		switch f.behavior {
+		case "wrong range":
+			headers.Set("Content-Range", "bytes 0-1/2")
+		case "ignored range":
+			status = 200
+			data = f.binary
+		case "truncated":
+			data = data[:len(data)-1]
+		}
+		f.received += int64(len(data))
 	default:
 		return nil, errors.New("unapproved endpoint")
 	}
-	return &http.Response{StatusCode: f.status, Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(data)), ContentLength: int64(len(data))}, nil
+	return &http.Response{Request: r, StatusCode: status, Header: headers, Body: io.NopCloser(bytes.NewReader(data)), ContentLength: int64(len(data))}, nil
 }
 
 func expect(t *testing.T, s *session, state string) {
@@ -113,7 +174,7 @@ func TestRejectBrokenUpdate(t *testing.T) {
 				f.binary = f.binary[:500]
 			case "not PE":
 				f.binary[0] = 'X'
-				f.hash = fmt.Sprintf("sha256:%x", sha256.Sum256(f.binary))
+				f.setBuild(t, f.binary)
 			case "offline":
 				f.offline = true
 				want = "offline"
@@ -239,5 +300,122 @@ func TestRestrictRedirects(t *testing.T) {
 		if (allowedRedirect(req, nil) == nil) != strings.HasPrefix(url, "https://release-assets.") {
 			t.Error(url)
 		}
+	}
+}
+func TestOnlyMissingBytes(t *testing.T) {
+	for _, behavior := range []string{"success", "transient", "wrong range", "ignored range", "truncated", "bad index", "modified local", "no changes", "cancel"} {
+		t.Run(behavior, func(t *testing.T) {
+			s, f := setup(t)
+			f.behavior = behavior
+			local := make([]byte, 7<<20)
+			rand.New(rand.NewSource(14)).Read(local)
+			copy(local, "MZ")
+			if err := os.WriteFile(s.game, local, 0600); err != nil {
+				t.Fatal(err)
+			}
+			target := bytes.Clone(local)
+			if behavior != "no changes" {
+				for i := 500000; i < len(target); i += 1200000 {
+					target[i] ^= 7
+				}
+				target = append(append(target[:80000:80000], []byte("new scene")...), target[80000:]...)
+			}
+			f.setBuild(t, target)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			s.refresh(ctx, false)
+			if behavior == "bad index" {
+				if s.state != "invalid" || f.downloads != 0 {
+					t.Fatal(s.state)
+				}
+				return
+			}
+			data, _ := os.ReadFile(filepath.Join(s.folder, "state.json"))
+			var r report
+			if json.Unmarshal(data, &r) != nil || r.State != "available" || r.FullBytes != int64(len(target)) || r.Bytes > 1<<20 || f.downloads != 0 {
+				t.Fatal(string(data))
+			}
+			if behavior == "modified local" {
+				os.WriteFile(s.game, []byte("edited"), 0600)
+			}
+			if behavior == "cancel" {
+				cancel()
+			}
+			s.refresh(ctx, true)
+			if f.indexRequests != 1 {
+				t.Fatal("repeated index request")
+			}
+			if behavior == "success" || behavior == "no changes" || behavior == "transient" {
+				if s.state != "ready" || f.received != r.Bytes || (behavior == "no changes" && r.Bytes != 0) || (behavior == "success" && f.downloads < 2) {
+					t.Fatal(s.state, r.Bytes, f.received)
+				}
+				assembled, err := os.ReadFile(s.candidate)
+				if err != nil || !bytes.Equal(assembled, target) {
+					t.Fatal("wrong result", err)
+				}
+			} else if s.candidate != "" || s.state == "ready" {
+				t.Fatal("invalid candidate accepted")
+			}
+			if files, _ := filepath.Glob(filepath.Join(filepath.Dir(s.game), ".apex-update*")); s.candidate == "" && len(files) > 0 {
+				t.Fatal("partial file left")
+			}
+		})
+	}
+}
+func TestPatchFromPreviousBuild(t *testing.T) {
+	for _, behavior := range []string{"packed", "corrupt patch", "skipped build", "oversized patch"} {
+		t.Run(behavior, func(t *testing.T) {
+			s, f := setup(t)
+			f.behavior = behavior
+			src := bytes.Clone(f.binary)
+			clear(f.binary[256000:356000])
+			clear(f.binary[600000:900000])
+			f.setBuild(t, f.binary)
+			if err := os.WriteFile(s.game, src, 0600); err != nil {
+				t.Fatal(err)
+			}
+			old, _ := delta.Scan(bytes.NewReader(src))
+			idx, _ := delta.Decode(f.index)
+			idx.Base = old.Digest
+			if behavior == "skipped build" {
+				idx.Base[0]++
+			}
+			f.index = idx.Encode()
+			var packed bytes.Buffer
+			if err := idx.Compare(old).Pack(bytes.NewReader(f.binary), &packed); err != nil {
+				t.Fatal(err)
+			}
+			f.patch = packed.Bytes()
+			if behavior == "oversized patch" {
+				f.patch = append(f.patch, packed.Bytes()...)
+			}
+			ctx := context.Background()
+			s.refresh(ctx, false)
+			if s.state != "available" || f.patchRequests != 0 || f.downloads != 0 {
+				t.Fatal(s.state)
+			}
+			if behavior != "skipped build" && s.downloadSize() != int64(len(f.patch)) {
+				t.Fatal("wrong download size")
+			}
+			s.refresh(ctx, true)
+			if behavior == "skipped build" {
+				if f.patchRequests != 0 || f.downloads == 0 {
+					t.Fatal("expected only ranges")
+				}
+			} else if f.patchRequests != 1 || f.downloads != 0 {
+				t.Fatal("unexpected requests")
+			}
+			if behavior == "corrupt patch" || behavior == "oversized patch" {
+				if s.state != "invalid" || s.candidate != "" {
+					t.Fatal(s.state)
+				}
+			} else if s.state != "ready" {
+				t.Fatal(s.state)
+			}
+			data, _ := os.ReadFile(s.game)
+			if !bytes.Equal(data, src) {
+				t.Fatal("modified running game")
+			}
+		})
 	}
 }

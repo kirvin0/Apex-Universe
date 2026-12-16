@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delta"
 )
 
 type report struct {
@@ -18,18 +20,24 @@ type report struct {
 	Timestamp int64  `json:"timestamp"`
 	Percent   int    `json:"percent"`
 	Bytes     int64  `json:"bytes"`
+	FullBytes int64  `json:"full_bytes"`
 }
 
 type session struct {
 	feed                  feed
 	folder, game, current string
 	offered               build
+	plan                  *delta.Plan
 	candidate             string
 	state                 string
+	notify                func(report)
 }
 
 func (s *session) publish(phase string, percent int) error {
-	msg := report{phase, s.current[:8], s.offered.Revision, s.offered.Version, time.Now().Unix(), percent, s.offered.Size}
+	msg := report{State: phase, Running: s.current[:8], Revision: s.offered.Revision, Version: s.offered.Version, Timestamp: time.Now().Unix(), Percent: percent, FullBytes: s.offered.Size}
+	if s.plan != nil {
+		msg.Bytes = s.downloadSize()
+	}
 	data, err := json.Marshal(msg)
 	if err != nil {
 		return err
@@ -43,6 +51,9 @@ func (s *session) publish(phase string, percent int) error {
 		err = os.Rename(tmp, filepath.Join(s.folder, "state.json"))
 		if err == nil {
 			s.state = phase
+			if s.notify != nil {
+				s.notify(msg)
+			}
 			return nil
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -78,8 +89,8 @@ func (s *session) stage(ctx context.Context) error {
 			os.Remove(path)
 		}
 	}()
-	s.publish("downloading", 0)
-	err = s.feed.download(ctx, s.offered, file, func(p int) { s.publish("downloading", p) })
+	s.publish("building", 0)
+	err = s.assemble(ctx, file)
 	closeErr := file.Close()
 	if err != nil {
 		return err
@@ -90,6 +101,10 @@ func (s *session) stage(ctx context.Context) error {
 	if err = ctx.Err(); err != nil {
 		return err
 	}
+	s.publish("verifying", 100)
+	if err = verify(path, s.offered); err != nil {
+		return err
+	}
 	s.candidate = path
 	return nil
 }
@@ -97,6 +112,9 @@ func (s *session) stage(ctx context.Context) error {
 func (s *session) refresh(ctx context.Context, install bool) {
 	previous := s.offered
 	next, err := s.feed.check(ctx, s.current)
+	if previous != next || err != nil {
+		s.plan = nil
+	}
 	s.offered = next
 	if err != nil {
 		s.publish(failure(err), 0)
@@ -105,6 +123,16 @@ func (s *session) refresh(ctx context.Context, install bool) {
 	if next.Revision == s.current {
 		s.publish("current", 0)
 		return
+	}
+	if s.plan == nil {
+		s.publish("scanning", 0)
+		s.plan, err = s.feed.plan(ctx, next, s.game)
+		if err != nil {
+			s.plan = nil
+			s.publish(failure(err), 0)
+			return
+		}
+		install = false
 	}
 	// If main changed between the check and the click, request a new
 	// confirmation for the new bytes instead of silently changing builds.

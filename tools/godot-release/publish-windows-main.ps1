@@ -1,5 +1,5 @@
 # A single prerelease keeps the public download links stable and leaves
-# the normal "latest" releases alone. Upload both files before switching.
+# the normal "latest" releases alone. Verify all assets before switching.
 $ErrorActionPreference = 'Stop'
 $repo = 'kirvin0/Apex-Universe'
 $tag = 'windows-main'
@@ -39,7 +39,47 @@ if (-not $existing) {
 $release = Read-Release
 if (-not $release.prerelease -or $release.draft) { throw 'Unexpected Windows channel configuration.' }
 
-$files = @('games/apex-grand-prix-godot/build/APEXGrandPrix.exe','build/installer/APEX-Grand-Prix-Windows-x64-Setup.exe')
+# Only the immediately preceding build needs a compressed patch. Older
+# versions can fetch missing ranges directly using the same target index.
+$game = (Get-Item 'games/apex-grand-prix-godot/build/APEXGrandPrix.exe').FullName
+$index = [IO.Path]::ChangeExtension($game, 'blocks')
+$patch = [IO.Path]::ChangeExtension($game, 'delta')
+$migration = Join-Path (Split-Path $game) 'APEX-Update.exe'
+$prior = $release.assets | Where-Object name -eq 'APEXGrandPrix.blocks'
+if (-not $prior) {
+    # Bootstrap the channel once from the pre-index EXE on the CI runner.
+    $prior = $release.assets | Where-Object name -eq 'APEXGrandPrix.exe'
+}
+$indexArgs = @($game, $index)
+$files = @()
+if ($prior -and $prior.label -ne $label) {
+    $previous = Join-Path ([IO.Path]::GetTempPath()) ("apex-" + [guid]::NewGuid())
+    try {
+        Invoke-GitHub release download $tag --repo $repo --pattern $prior.name --dir $previous | Out-Null
+        $base = Join-Path $previous $prior.name
+        if (('sha256:' + (Get-FileHash -Algorithm SHA256 -LiteralPath $base).Hash) -ne $prior.digest) {
+            throw 'Previous asset checksum mismatch.'
+        }
+        if ($prior.name -eq 'APEXGrandPrix.exe') {
+            go -C tools/windows-update run ./cmd/apex-index $base "$base.blocks"
+            if ($LASTEXITCODE) { throw 'Could not index the previous release.' }
+            $base = "$base.blocks"
+        }
+        $indexArgs += @($base, $patch)
+        $files += $patch
+    } catch {
+        Write-Warning 'Previous index unavailable. This build will use verified byte ranges.'
+    }
+}
+try {
+    go -C tools/windows-update run ./cmd/apex-index @indexArgs
+    if ($LASTEXITCODE) { throw 'Could not create the update index.' }
+} finally {
+    if ($previous -and (Test-Path -LiteralPath $previous)) { Remove-Item -LiteralPath $previous -Recurse -Force }
+}
+go -C tools/windows-update build -tags migration -trimpath -buildvcs=false -ldflags '-s -w' -o $migration .
+if ($LASTEXITCODE) { throw 'Could not build the one-time Windows updater.' }
+$files += @($index, $game, 'build/installer/APEX-Grand-Prix-Windows-x64-Setup.exe', $migration)
 $staged = @()
 $number = "$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)"
 foreach ($path in $files) {
