@@ -1,7 +1,9 @@
 [CmdletBinding(DefaultParameterSetName = 'Play')]
 param(
     [Parameter(ParameterSetName = 'Update')][switch]$UpdateOnly,
-    [Parameter(ParameterSetName = 'Background')][switch]$BackgroundUpdate
+    [Parameter(ParameterSetName = 'Background')][switch]$BackgroundUpdate,
+    [Parameter(ParameterSetName = 'Background')][int]$GameProcess,
+    [Parameter(ParameterSetName = 'Background')][ValidatePattern('^apex-session-[0-9a-f]{32}$')][string]$SessionKey
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,13 +19,40 @@ $updateLockPath = Join-Path $install 'update.lock'
 $launchLockPath = Join-Path $install 'launch.lock'
 [IO.Directory]::CreateDirectory($install) | Out-Null
 
+$session = if ($SessionKey) { Join-Path $install $SessionKey }
+$state = ''
+$failure = 'failed'
+$env:GIT_HTTP_LOW_SPEED_LIMIT = '256'
+$env:GIT_HTTP_LOW_SPEED_TIME = '45'
+
+function Write-UpdateStatus([string]$Phase, [string]$Revision = '', [string]$Version = '') {
+    if (-not $session) { return }
+    $script:state = $Phase
+    $running = if ([IO.File]::Exists($versionFile)) { [IO.File]::ReadAllText($versionFile).Trim() } else { '' }
+    $json = @{ state = $Phase; running = $running.Substring(0, [Math]::Min(8, $running.Length))
+        revision = $Revision.Substring(0, [Math]::Min(8, $Revision.Length))
+        version = $Version; timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() } | ConvertTo-Json -Compress
+    $target = Join-Path $session 'state.json'
+    $stage = Join-Path $session 'state.tmp'
+    [IO.File]::WriteAllText($stage, $json)
+    if ([IO.File]::Exists($target)) {
+        for ($i=0; $i -lt 6; $i++) {
+            try { [IO.File]::Replace($stage, $target, [NullString]::Value); return }
+            catch [IO.IOException] { if ($i -eq 5) { throw }; Start-Sleep -Milliseconds 40 }
+        }
+    } else { [IO.File]::Move($stage, $target) }
+}
+
 function Read-Git {
     param([string[]]$Arguments)
     # Git writes ordinary fetch progress to stderr. With a log redirected,
     # Windows PowerShell must use Git's exit code to decide whether it failed.
     $ErrorActionPreference = 'Continue'
     $result = & git -C $repo @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "Git failed ($($Arguments -join ' '))." }
+    if ($LASTEXITCODE -ne 0) {
+        if ($LASTEXITCODE -eq 3) { $script:failure = 'offline' }
+        throw "Git failed ($($Arguments -join ' '))."
+    }
     return $result
 }
 
@@ -45,33 +74,47 @@ function Test-CurrentBuild([string]$Exe, [string]$Version, [string]$Revision) {
     $built = [IO.File]::ReadAllText($Version).Trim()
     if ($built -eq $Revision) { return $true }
     if ($built -notmatch '^[0-9a-f]{40,64}$') { return $false }
-    # Manager, launcher and documentation changes do not alter the package.
+    # Include the update scripts so that fixes reach managed installations.
     $ErrorActionPreference = 'Continue'
-    & git -C $repo diff --quiet $built $Revision -- games/apex-grand-prix-godot tools/native-build.ps1 tools/godot-release/verify_package.gd ':(exclude)games/apex-grand-prix-godot/README.md'
+    & git -C $repo diff --quiet $built $Revision -- games/apex-grand-prix-godot tools/native-build.ps1 tools/native-launch.ps1 tools/git-sync.sh tools/godot-release/verify_package.gd ':(exclude)games/apex-grand-prix-godot/README.md'
     return $LASTEXITCODE -eq 0
 }
 
 # The caller owns the update lock throughout synchronization and export.
-function Prepare-Update {
-    if ((Read-Git @('branch', '--show-current')) -ne 'main') {
+function Prepare-Update([switch]$CheckOnly) {
+    $script:failure = 'blocked'
+    Write-UpdateStatus 'checking'
+    if ((Read-Git @('branch', '--show-current')) -ne 'main' -or
+        (Read-Git @('rev-parse', '--abbrev-ref', '@{u}')) -ne 'origin/main') {
         throw 'Switch to main to update the installed game.'
     }
-    # Use the same clean-tree and fast-forward checks as the web launchers.
-    $sync = Read-Git @('-c', 'alias.apex-update=!sh tools/git-sync.sh --receive-only', 'apex-update')
-    Write-Host ($sync -join [Environment]::NewLine)
-
+    Read-Git @('-c', 'alias.apex-update=!sh tools/git-sync.sh --check-only', 'apex-update') | Out-Host
+    $revision = Read-Git @('rev-parse', 'origin/main')
+    if (Test-CurrentBuild $game $versionFile $revision) {
+        Write-UpdateStatus 'current' $revision
+        Write-Host 'The installed Windows build already has the current game files.'
+        return
+    }
+    $version = ''
+    $config = Read-Git @('show', ($revision + ':games/apex-grand-prix-godot/project.godot'))
+    if (($config -join [Environment]::NewLine) -match '(?m)^config/version="([0-9.]+)"') { $version = $Matches[1] }
+    if (Test-CurrentBuild $candidate $pendingVersion $revision) {
+        Write-UpdateStatus 'ready' $revision $version
+        return
+    }
+    if ($CheckOnly) {
+        Write-UpdateStatus 'available' $revision $version
+        return
+    }
+    Write-UpdateStatus 'downloading' $revision $version
+    Read-Git @('-c', 'alias.apex-update=!sh tools/git-sync.sh --receive-only', 'apex-update') | Out-Host
     $revision = Read-Git @('rev-parse', 'HEAD')
     if ($revision -ne (Read-Git @('rev-parse', 'origin/main'))) {
         throw 'There are unpublished local commits. Run git sync to publish them.'
     }
-    if (Test-CurrentBuild $game $versionFile $revision) {
-        Write-Host 'The installed Windows build already has the current game files.'
-        return
-    }
-    if (Test-CurrentBuild $candidate $pendingVersion $revision) {
-        Write-Host 'The current Windows build is ready for the next launch.'
-        return
-    }
+    $script:failure = 'failed'
+    if ([IO.File]::ReadAllText((Join-Path $project 'project.godot')) -match '(?m)^config/version="([0-9.]+)"') { $version = $Matches[1] }
+    Write-UpdateStatus 'building' $revision $version
 
     # An interrupted export must never leave a ready marker for a partial EXE.
     [IO.Directory]::CreateDirectory($staging) | Out-Null
@@ -85,6 +128,7 @@ function Prepare-Update {
         throw 'The checkout changed during the build. Start the launcher again to update.'
     }
     [IO.File]::WriteAllText($pendingVersion, $revision)
+    Write-UpdateStatus 'ready' $revision $version
     Write-Host "APEX Grand Prix update prepared ($($revision.Substring(0, 7)))."
 }
 
@@ -104,6 +148,43 @@ function Install-PreparedBuild {
     [IO.File]::WriteAllText($versionFile, $revision)
     [IO.File]::Delete($pendingVersion)
     Write-Host "Installed APEX Grand Prix $($revision.Substring(0, 7))."
+}
+
+# The worker's lifetime is tied to the launched game. It holds the update
+# lock only during a check or a build. The running EXE is never replaced.
+function Invoke-SessionUpdate([bool]$CheckOnly) {
+    $updateLock = Open-LockIfFree $updateLockPath
+    if (-not $updateLock) { Write-UpdateStatus 'busy'; return }
+    try { Prepare-Update -CheckOnly:$CheckOnly }
+    catch { Write-Warning $_.Exception.Message; Write-UpdateStatus $script:failure }
+    finally { $updateLock.Dispose() }
+}
+
+if ($BackgroundUpdate -and $session -and $GameProcess) {
+    $process = Get-Process -Id $GameProcess -ErrorAction SilentlyContinue
+    if (-not $process -or $process.Path -ne $game) { return }
+    $request = Join-Path $session 'request.txt'
+    $restart = Join-Path $session 'restart'
+    [IO.Directory]::CreateDirectory($staging) | Out-Null
+    $log = Join-Path $staging 'launcher-update.log'
+    Invoke-SessionUpdate $false *> $log
+    while (-not $process.WaitForExit(350)) {
+        if ([IO.File]::Exists($request)) {
+            $action = [IO.File]::ReadAllText($request).Trim()
+            if ($state -ne 'ready' -and $action -in @('check','install')) {
+                Write-UpdateStatus 'checking'
+                [IO.File]::Delete($request)
+                Invoke-SessionUpdate ($action -eq 'check') *>> $log
+            } else { [IO.File]::Delete($request) }
+        }
+    }
+    $relaunch = $state -eq 'ready' -and [IO.File]::Exists($restart)
+    foreach ($name in @('state.json','state.tmp','request.txt','restart')) {
+        [IO.File]::Delete((Join-Path $session $name))
+    }
+    if (-not [IO.Directory]::GetFileSystemEntries($session).Length) { [IO.Directory]::Delete($session) }
+    if ($relaunch) { & $PSCommandPath }
+    return
 }
 
 if ($BackgroundUpdate -or $UpdateOnly) {
@@ -163,12 +244,17 @@ try {
     if (-not [IO.File]::Exists($game)) {
         throw 'An APEX Grand Prix update is already being prepared. Open the launcher again when it finishes.'
     }
-    Start-Process -FilePath $game -WorkingDirectory $install
+    $sessionKey = 'apex-session-' + [Guid]::NewGuid().ToString('N')
+    $session = Join-Path $install $sessionKey
+    [IO.Directory]::CreateDirectory($session) | Out-Null
+    Write-UpdateStatus 'checking'
+    $process = Start-Process -FilePath $game -WorkingDirectory $install -ArgumentList @('--', "--apex-session=$sessionKey") -PassThru
     try {
         $worker = Join-Path $PSHOME 'powershell.exe'
-        $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-BackgroundUpdate')
+        $arguments = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ('"' + $PSCommandPath + '"'), '-BackgroundUpdate', '-GameProcess', $process.Id, '-SessionKey', $sessionKey)
         Start-Process -FilePath $worker -ArgumentList $arguments -WorkingDirectory $repo -WindowStyle Hidden
     } catch {
+        Write-UpdateStatus 'failed'
         Write-Warning "Could not start the background update. $($_.Exception.Message)"
     }
 } finally {

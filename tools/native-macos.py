@@ -2,6 +2,7 @@
 import argparse
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -11,6 +12,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "games/apex-grand-prix-godot"
@@ -29,10 +32,14 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True, timeout=60).strip()
 
 
-def synced_revision():
+def synced_revision(check_only=False):
     if git("branch", "--show-current") != "main" or git("rev-parse", "--abbrev-ref", "@{u}") != "origin/main":
         raise RuntimeError("Обновление доступно на main с источником origin/main.")
-    subprocess.run(["sh", "tools/git-sync.sh", "--receive-only"], cwd=ROOT, check=True)
+    flag = "--check-only" if check_only else "--receive-only"
+    subprocess.run(["sh", "tools/git-sync.sh", flag], cwd=ROOT, check=True,
+                   env=dict(os.environ, GIT_HTTP_LOW_SPEED_LIMIT="256", GIT_HTTP_LOW_SPEED_TIME="45"))
+    if check_only:
+        return git("rev-parse", "origin/main")
     revision = git("rev-parse", "HEAD")
     if revision != git("rev-parse", "origin/main"):
         raise RuntimeError("Есть локальные коммиты. Выполните git sync.")
@@ -96,13 +103,13 @@ def is_current(revision):
         return False
     # Ignore changes to the manager, web version and documentation.
     return subprocess.run(["git", "diff", "--quiet", old, revision, "--",
-                           "games/apex-grand-prix-godot", "tools/native-macos.py",
+                           "games/apex-grand-prix-godot", "tools/native-macos.py", "tools/git-sync.sh",
                            "tools/godot-release/verify_package.gd",
                            ":(exclude)games/apex-grand-prix-godot/README.md"], cwd=ROOT).returncode == 0
 
 
-def update(local=False):
-    revision = "local" if local else synced_revision()
+def update(local=False, revision=None):
+    revision = "local" if local else (revision or synced_revision())
     if not local and is_current(revision):
         print(f"APEX Grand Prix соответствует main {revision[:8]}.")
         return
@@ -122,6 +129,94 @@ def update(local=False):
             shutil.rmtree(folder, ignore_errors=True)
         raise
     print(f"Готово ({revision[:8]}) — {CURRENT / GAME}")
+
+
+def version_at(revision):
+    if not re.fullmatch(r"[a-f0-9]{40,64}", revision):
+        return ""
+    try:
+        config = git("show", revision + ":games/apex-grand-prix-godot/project.godot")
+    except subprocess.CalledProcessError:
+        return ""
+    match = re.search(r'^config/version="([0-9.]+)"', config, re.M)
+    return match[1] if match else ""
+
+
+class GameSession:
+    """Only the launcher owns Git, export and activation. The game sends fixed verbs."""
+    def __init__(self, directory):
+        self.directory = directory
+        self.running = CURRENT.resolve()
+        marker = self.running / "revision.txt"
+        self.revision = marker.read_text().strip() if marker.is_file() else ""
+        self.state = ""
+
+    def publish(self, state, revision="", version=""):
+        payload = {"state": state, "running": self.revision[:8], "revision": revision[:8],
+                   "version": version, "timestamp": int(time.time())}
+        stage = self.directory / "state.tmp"
+        stage.write_text(json.dumps(payload), encoding="utf-8")
+        os.replace(stage, self.directory / "state.json")
+        self.state = state
+
+    def refresh(self, install=False):
+        if self.state != "checking":
+            self.publish("checking")
+        try:
+            revision = synced_revision(check_only=True)
+            if is_current(revision):
+                self.publish("current", revision)
+                return
+            if not install:
+                self.publish("available", revision, version_at(revision))
+                return
+            self.publish("downloading", revision)
+            # Check again under the normal receive-only protections. Main
+            # may have advanced while the player was deciding.
+            revision = synced_revision()
+            if is_current(revision):
+                self.publish("current", revision)
+                return
+            version = version_at(revision)
+            self.publish("building", revision, version)
+            update(revision=revision)
+            self.publish("ready", revision, version)
+        except ERRORS as error:
+            print(f"Обновление отложено. {error}", file=sys.stderr, flush=True)
+            code = getattr(error, "returncode", None)
+            if self.state == "building":
+                self.publish("failed")
+            elif code == 3 or isinstance(error, subprocess.TimeoutExpired):
+                self.publish("offline")
+            elif code == 2 or isinstance(error, RuntimeError):
+                self.publish("blocked")
+            else:
+                self.publish("failed")
+
+    def play(self):
+        self.publish("checking")
+        command = ["/usr/bin/open", "-n", "-W", self.running / GAME, "--args", "--",
+                   "--apex-session=" + self.directory.name]
+        request = self.directory / "request.txt"
+        with subprocess.Popen(command) as game:
+            self.refresh(install=True)
+            while game.poll() is None:
+                if request.is_file():
+                    action = request.read_text(encoding="utf-8").strip()
+                    # Replace the preceding result before acknowledging the request.
+                    if action in ("check", "install") and self.state != "ready":
+                        self.publish("checking")
+                        request.unlink()
+                        self.refresh(install=action == "install")
+                    else:
+                        request.unlink()
+                time.sleep(.35)
+            if game.returncode != 0:
+                raise RuntimeError("macOS не удалось открыть игру.")
+        # A separate marker survives the race between quit and the next
+        # poll. A check or a normal exit never requests a restart.
+        return (self.state == "ready" and (self.directory / "restart").is_file()
+                and installed() and CURRENT.resolve() != self.running)
 
 
 def remove_old_builds():
@@ -187,16 +282,16 @@ def main():
             install_shortcut(args.shortcut)
             return
         # The launch lock stays held until the game exits, including double clicks.
-        active = CURRENT.resolve()
-        with subprocess.Popen(["/usr/bin/open", "-W", active / GAME]) as game:
-            if not first:
-                try:
-                    update()
-                except ERRORS as error:
-                    print(f"Обновление отложено. {error}", file=sys.stderr)
-            if game.wait() != 0:
-                raise RuntimeError("macOS не удалось открыть игру.")
-        remove_old_builds()
+        while True:
+            directory = STORE / ("apex-session-" + uuid.uuid4().hex)
+            directory.mkdir(mode=0o700)
+            try:
+                restart = GameSession(directory).play()
+            finally:
+                shutil.rmtree(directory, ignore_errors=True)
+            remove_old_builds()
+            if not restart:
+                break
 
 
 if __name__ == "__main__":

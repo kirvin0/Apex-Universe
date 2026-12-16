@@ -1,10 +1,12 @@
 #!/bin/sh
 set -eu
 receive_only=false
+check_only=false
 case "${1:-}" in
     '') ;;
     --receive-only) receive_only=true ;;
-    *) echo 'Usage: git sync [--receive-only]' >&2; exit 2 ;;
+    --check-only) receive_only=true; check_only=true ;;
+    *) echo 'Usage: git sync [--receive-only|--check-only]' >&2; exit 2 ;;
 esac
 export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never APEX_GIT_SYNC_ACTIVE=1
 cd "$(git rev-parse --show-toplevel)"
@@ -15,11 +17,18 @@ for state in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply i
     fi
 done
 branch=$(git symbolic-ref --quiet --short HEAD) || { echo 'APEX: select a branch before syncing.' >&2; exit 2; }
-if [ -n "$(git status --porcelain --untracked-files=normal)" ]; then
+refuse_changes() {
     echo 'APEX: uncommitted work retained. Commit your changes, then run git sync.' >&2
     exit 2
+}
+dirty=$(git status --porcelain --untracked-files=normal)
+if [ -n "$dirty" ]; then
+    # Only the launcher can accept an unstaged deletion that is also
+    # present in the incoming fast-forward. Never revert or stage files.
+    "$receive_only" || refuse_changes
+    if printf '%s\n' "$dirty" | grep -qv '^ D '; then refuse_changes; fi
 fi
-git -c credential.interactive=never fetch --prune origin
+git -c credential.interactive=never fetch --prune origin || exit 3
 upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null) || {
     if "$receive_only"; then
         echo 'APEX: no upstream for this branch; using the local version.'
@@ -28,8 +37,20 @@ upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/
     git -c credential.interactive=never push --set-upstream origin "$branch"
     exit $?
 }
+if [ -n "$dirty" ]; then
+    git merge-base --is-ancestor HEAD "$upstream" || refuse_changes
+    removed=$(git diff --no-renames --name-only --diff-filter=D HEAD "$upstream" --)
+    printf '%s\n' "$dirty" | while IFS= read -r line; do
+        printf '%s\n' "$removed" | grep -Fqx -e "${line# D }" || refuse_changes
+    done
+fi
+if "$check_only"; then
+    git merge-base --is-ancestor HEAD "$upstream" || exit 2
+    exit 0
+fi
 if git merge-base --is-ancestor HEAD "$upstream"; then
     git merge --ff-only "$upstream"
+    if "$receive_only" && [ -n "$(git status --porcelain --untracked-files=normal)" ]; then refuse_changes; fi
 elif ! git merge-base --is-ancestor "$upstream" HEAD; then
     if "$receive_only"; then
         echo 'APEX: both developers have new commits. Run git sync to combine them before editing.' >&2

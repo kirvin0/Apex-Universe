@@ -1,12 +1,13 @@
 """Use two real Git clones, a disposable remote and small stand-ins for exported bundles."""
 import configparser
 import importlib.util
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 SOURCE = Path(__file__).resolve().parents[2]
 GAME = Path("games/apex-grand-prix-godot")
@@ -122,6 +123,91 @@ class UpdateTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "изменились"):
             self.mac.update()
         self.assertEqual(self.mac.CURRENT.resolve(), self.first)
+
+    def session(self):
+        folder = self.mac.STORE / ("apex-session-" + "a" * 32)
+        folder.mkdir()
+        return self.mac.GameSession(folder)
+
+    def test_check_only_reports_incoming_version_without_switching_branch_or_game(self):
+        session = self.session()
+        self.publish(GAME / "project.godot", 'config/version="1.5.14"')
+        old = git(self.reader, "rev-parse", "HEAD")
+        session.refresh()
+        result = json.loads((session.directory / "state.json").read_text())
+        self.assertEqual(result["state"], "available")
+        self.assertEqual(result["version"], "1.5.14")
+        self.assertEqual(result["running"], old[:8])
+        self.assertEqual(git(self.reader, "rev-parse", "HEAD"), old)
+        self.assertEqual(self.mac.CURRENT.resolve(), self.first)
+        session.refresh(install=True)
+        self.assertEqual(session.state, "ready")
+        self.assertNotEqual(self.mac.CURRENT.resolve(), session.running)
+        self.assertTrue(session.running.exists())
+        self.mac.GameSession(session.directory).refresh()
+        self.assertEqual(json.loads((session.directory / "state.json").read_text())["state"], "current")
+
+    def test_launcher_accepts_only_the_exact_unstaged_deletions_also_removed_upstream(self):
+        # Regression: the two cabin_climate files were already absent on this Mac.
+        paths = [GAME / "cabin_climate.gd", GAME / "cabin_climate.gd.uid"]
+        for path in paths:
+            self.publish(path, path.name)
+        self.mac.update()
+        session = self.session()
+        for path in paths:
+            (self.reader / path).unlink()
+        git(self.writer, "rm", str(paths[0]))
+        self.publish(self.track, "second")
+        session.refresh(install=True)
+        self.assertEqual(session.state, "blocked")
+        self.assertEqual((self.reader / self.track).read_text(), "first")
+        git(self.writer, "rm", str(paths[1]))
+        self.publish(self.track, "third")
+        git(self.reader, "add", str(paths[0]))
+        session.refresh(install=True)
+        self.assertEqual(session.state, "blocked")
+        git(self.reader, "restore", "--staged", str(paths[0]))
+        session.refresh()
+        self.assertEqual(session.state, "available")
+        session.refresh(install=True)
+        self.assertEqual(session.state, "ready")
+        self.assertEqual((self.reader / self.track).read_text(), "third")
+        self.assertEqual(git(self.reader, "status", "--porcelain"), "")
+
+    def test_session_reports_offline_dirty_and_failed_build_distinctly(self):
+        session = self.session()
+        self.publish(self.track, "second")
+        url = git(self.reader, "remote", "get-url", "origin")
+        git(self.reader, "remote", "set-url", "origin", str(self.reader / "missing.git"))
+        session.refresh()
+        self.assertEqual(session.state, "offline")
+        git(self.reader, "remote", "set-url", "origin", url)
+        local = self.reader / "untouched.txt"
+        local.write_text("pending")
+        session.refresh(install=True)
+        self.assertEqual(session.state, "blocked")
+        self.assertEqual(local.read_text(), "pending")
+        local.unlink()
+        self.mac.export_game.side_effect = RuntimeError("test failure")
+        session.refresh(install=True)
+        self.assertEqual(session.state, "failed")
+        self.assertEqual(self.mac.CURRENT.resolve(), self.first)
+
+    def test_relaunch_requires_explicit_request_and_another_ready_bundle(self):
+        session = self.session()
+        self.publish(self.track, "second")
+        session.refresh(install=True)
+        # Replace only the launch and wait, not Git or filesystem operations.
+        with patch.object(session, "refresh"), patch.object(self.mac.subprocess, "Popen") as start:
+            process = start.return_value.__enter__.return_value
+            process.poll.return_value = process.returncode = 0
+            session.refresh.side_effect = lambda install: session.publish("ready")
+            self.assertFalse(session.play())
+            self.assertEqual(start.call_args[0][0][-1], "--apex-session=" + session.directory.name)
+            (session.directory / "restart").write_text("restart")
+            self.assertTrue(session.play())
+            session.refresh.side_effect = lambda install: session.publish("failed")
+            self.assertFalse(session.play())
 
     def test_offline_keeps_current_bundle(self):
         git(self.reader, "remote", "set-url", "origin", str(self.reader / "missing.git"))

@@ -18,6 +18,14 @@ void fragment() {
 		float sides = smoothstep(.145,.271,abs(UV.x-.50));
 		float top = 1.0 - smoothstep(.23,.41,UV.y);
 		alpha = mix(.04,.985,max(sides,max(top,smoothstep(.57,.84,UV.y))));
+	} else if (stage == 3) {
+		float left = 1.0 - smoothstep(.24,.63,UV.x);
+		float top = 1.0 - smoothstep(.02,.35,UV.y);
+		float floor = smoothstep(.61,.97,UV.y);
+		float vignette = smoothstep(.41,.84,length(UV - vec2(.67,.45)));
+		ink += vec3(.018,.037,.056) * (1. - UV.y) * left;
+		alpha = max(.975 * left, max(.91 * top,.96 * floor));
+		alpha = mix(alpha,.985,vignette*.39);
 	} else {
 		float field = 1.0 - smoothstep(.06,.78,distance(UV*vec2(.88,1.),vec2(.66,.03)));
 		ink += vec3(.07,.094,.133)*field;

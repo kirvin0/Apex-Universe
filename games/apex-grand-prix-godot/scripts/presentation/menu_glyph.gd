@@ -15,6 +15,23 @@ func _ring(x: float, y: float, radius: float) -> void:
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0.0,size/24.0)
 	match symbol:
+		"menu":
+			for y in [5,12,19]: _path([2,y,22,y])
+		"save":
+			_path([3,3,16,3,21,8,21,21,3,21,3,3])
+			_path([7,3,7,9,16,9,16,3])
+			_path([7,21,7,14,17,14,17,21])
+		"power":
+			draw_arc(Vector2(12,13),9,-.96,PI+.96,30,ink,1.9,true)
+			_path([12,1,12,12])
+		"refresh":
+			draw_arc(Vector2(12,12),8.4,-2.7,-.28,20,ink,1.9,true)
+			draw_arc(Vector2(12,12),8.4,.44,PI-.28,20,ink,1.9,true)
+			_path([15,10,21,10,21,4])
+			_path([9,14,3,14,3,20])
+		"plus":
+			_path([3,12,21,12])
+			_path([12,3,12,21])
 		"home":
 			_path([2,10,12,2,22,10,22,21,15,21,15,14,9,14,9,21,2,21,2,10])
 		"garage":

@@ -54,7 +54,7 @@ static func build(app,parent: Control,category: String = "controls") -> void:
 		"audio":"Проверка звучания позволяет послушать выбранную машину до старта.",
 		"hud":"Размер и состав приборов применятся к следующему заезду."
 	}
-	UI.place(UI.label("Esc   ·   Главная",18,UI.MUTED),parent,Rect2(58,1000,390,44))
+	UI.place(UI.label("Esc   ·   Меню" if app.settings_from_start else "Esc   ·   Главная",18,UI.MUTED),parent,Rect2(58,1000,390,44))
 	UI.place(UI.label(tips[category],19,UI.MUTED),parent,Rect2(515,1000,1343,44))
 
 static func _change_category(app,parent: Control,category: String) -> void:

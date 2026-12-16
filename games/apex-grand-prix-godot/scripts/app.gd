@@ -83,6 +83,9 @@ var body: Control
 var top: Control
 var wallet: Label
 var screen := "home"
+var updates := preload("res://scripts/domain/native_updates.gd").new()
+var settings_from_start := false
+var save_readable := true
 var selected_car := "aurora"
 var viewed_index := 0
 var track_id := "apex-park"
@@ -155,8 +158,14 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	get_window().focus_exited.connect(func(): orbit_button = MOUSE_BUTTON_NONE)
 	_layout()
+	add_child(updates)
+	updates.changed.connect(_update_notice)
 	if "--garage" in OS.get_cmdline_user_args():
 		screen = "garage"
+	elif "--menu" in OS.get_cmdline_user_args() or (get_tree().current_scene == self and "--home" not in OS.get_cmdline_user_args()):
+		screen = "start"
+		if updates.directory.is_empty() and OS.has_feature("template"):
+			updates.request()
 	show_screen(screen)
 
 	if account_error or not accounts.readable:
@@ -166,7 +175,9 @@ func _load_player() -> bool:
 	var directory: String = accounts.directory_for(accounts.state.active)
 	var profile_candidate = load("res://scripts/domain/native_profile.gd").new(catalog)
 	profile_candidate.path = directory.path_join("profile.json")
-	if not profile_candidate.load_from(profile_candidate.path) and not accounts.state.active.is_empty(): return false
+	var loaded: bool = profile_candidate.load_from(profile_candidate.path)
+	if not loaded and not accounts.state.active.is_empty(): return false
+	save_readable = loaded or not (FileAccess.file_exists(profile_candidate.path) or FileAccess.file_exists(profile_candidate.path+".bak"))
 	profile = profile_candidate
 	settings_path = directory.path_join("settings.json")
 	practice_history_path = directory.path_join("practice-history.json")
@@ -193,13 +204,36 @@ func _load_player() -> bool:
 	difficulty = str(settings.get("difficulty","normal"))
 	return true
 
+func _update_notice() -> void:
+	if screen == "home" and is_instance_valid(body):
+		var link := body.get_node_or_null("HomeMenu") as Button
+		if link: link.text = "Обновление готово" if updates.state == "ready" else "Меню    Esc"
+	if screen in ["race","start"] or is_instance_valid(popup): return
+	if updates.state == "ready": notify("Обновление готово. Откройте меню APEX для перезапуска.")
+	if updates.state in ["failed","blocked"]: notify(updates.description())
+
+func _save_player() -> bool:
+	if not save_readable or not accounts.readable:
+		notify("Не удалось прочитать старое сохранение. Файлы оставлены без изменений.")
+		return false
+	var result := preload("res://scripts/presentation/save_transfer.gd").transact_files([
+		{"path":profile.path,"payload":JSON.stringify(profile.data)},
+		{"path":settings_path,"payload":JSON.stringify(settings)}])
+	if not result.ok:
+		notify("Не удалось сохранить профиль. Проверьте доступ и свободное место.")
+		return false
+	settings_save_timer.stop()
+	return true
+
 func _accounts() -> void:
 	preload("res://scripts/presentation/accounts_screen.gd").build(self)
 
-func _before_player_change() -> void:
-	if settings_save_timer.time_left > 0:
+func _before_player_change() -> bool:
+	# A damaged guest slot must not prevent switching to a healthy pilot.
+	if not save_readable:
 		settings_save_timer.stop()
-		_flush_settings()
+		return true
+	return _save_player()
 
 func _after_player_change() -> void:
 	if online_session: online_session.leave()
@@ -215,7 +249,7 @@ func _after_player_change() -> void:
 	garage_angle = "body"
 	_apply_display_settings()
 	world.apply_quality(str(settings.quality))
-	show_screen("home")
+	show_screen("start" if screen=="start" else "home")
 
 func _layout() -> void:
 	if not is_instance_valid(canvas):
@@ -300,9 +334,10 @@ func show_screen(next: String) -> void:
 		garage_entry_car = ""
 	if next not in ["garage","workshop"]:
 		garage_from_races = false
+	if screen != next: settings_from_start = screen=="start" and next=="settings"
 	screen = next
 	clear_controls()
-	var showroom_visible := screen in ["home","garage","workshop"]
+	var showroom_visible := screen in ["start","home","garage","workshop"]
 	world.set_stage_active(showroom_visible)
 	world.orbit_offset = Vector2.ZERO
 	if showroom_visible:
@@ -310,7 +345,9 @@ func show_screen(next: String) -> void:
 		var model_changed: bool = world.current_id != display_car or not world.assembly_section.is_empty()
 		world.show_car(display_car)
 		_apply_paint(display_car)
-		if screen == "home":
+		if screen == "start":
+			preload("res://scripts/presentation/start_menu.gd").frame_car(world,display_car)
+		elif screen == "home":
 			_frame_home_camera(display_car)
 		elif screen == "garage":
 			_frame_garage_camera()
@@ -318,13 +355,17 @@ func show_screen(next: String) -> void:
 				_set_garage_angle(garage_angle)
 	world.camera.current = true
 	_build_background_shade()
-	_build_header()
+	if screen != "start": _build_header()
 	body = Control.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(body)
 	if showroom_visible:
 		_build_showroom_input()
 	match screen:
+		"start":
+			var start := preload("res://scripts/presentation/start_menu.gd").new()
+			body.add_child(start)
+			start.build(self)
 		"garage": _garage()
 		"races": _races()
 		"career": _career()
@@ -342,7 +383,7 @@ func _build_background_shade() -> void:
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://scripts/presentation/menu_backdrop.gdshader")
-	var stages := ["home","garage","workshop"]
+	var stages := ["home","garage","workshop","start"]
 	shade.name = "MenuBackdrop"
 	material.set_shader_parameter("stage",stages.find(screen))
 	shade.visible = not (screen == "garage" and garage_angle == "cockpit")
@@ -406,7 +447,16 @@ func _build_header() -> void:
 	canvas.add_child(top)
 	UI.rule(top,Rect2(0,0,1920,84),Color("0b0f16fa"))
 	UI.rule(top,Rect2(0,83,1920,1),Color("323b49"))
-	var logo := _picture(top,"res://assets/brand/logo.png",Rect2(50,22,171,39))
+	var menu := UI.button("",show_screen.bind("start"))
+	menu.name = "Menu_start"
+	menu.accessibility_name = "Общее меню"
+	menu.tooltip_text = "Меню, профили, обновления и выход"
+	menu.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+	menu.add_theme_stylebox_override("hover",UI.box(RAISED,RAISED,8))
+	menu.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,UI.ACCENT,8,2))
+	UI.place(menu,top,Rect2(22,12,215,60))
+	UI.glyph(menu,"menu",Rect2(9,17,26,26),MIST)
+	var logo := _picture(menu,"res://assets/brand/logo.png",Rect2(48,11,155,37))
 	var atlas := AtlasTexture.new()
 	atlas.atlas = logo.texture
 	atlas.region = Rect2(48,190,2080,436)
@@ -502,6 +552,10 @@ func _current_forecast(spec: Dictionary) -> Dictionary:
 	return tuning.forecast(tuning.tuned_car(spec,setup.installed),setup)
 
 func _home() -> void:
+	var menu := _menu_button("Обновление готово" if updates.state=="ready" else "Меню    Esc",show_screen.bind("start"))
+	menu.name = "HomeMenu"
+	menu.add_theme_font_size_override("font_size",19)
+	UI.place(menu,body,Rect2(1625,117,239,52))
 	var selected := car()
 	var forecast := _current_forecast(selected)
 	_car_stripes(body,Vector2(64,184),23)
@@ -1353,9 +1407,8 @@ func _save_settings() -> void:
 		settings_save_timer.start()
 
 func _flush_settings() -> void:
-	var file := FileAccess.open(settings_path,FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(settings))
+	if not preload("res://scripts/presentation/save_transfer.gd")._write_atomic(settings_path,JSON.stringify(settings)):
+		notify("Не удалось сохранить настройки.")
 
 func set_setting(key: String,value) -> void:
 	if key == "window_mode":
@@ -1431,7 +1484,7 @@ func notify(message: String) -> void:
 	toast_tween.tween_interval(3.5)
 	toast_tween.tween_property(toast,"modulate:a",0.0,0.25)
 
-func dialog(title: String, content: Control) -> VBoxContainer:
+func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBoxContainer:
 	if is_instance_valid(popup):
 		popup.hide()
 		popup.queue_free()
@@ -1476,7 +1529,7 @@ func dialog(title: String, content: Control) -> VBoxContainer:
 	var content_min := content.get_combined_minimum_size()
 	var dialog_width := clampf(maxf(content_min.x,heading.get_combined_minimum_size().x)+106,760,1220)
 	var dialog_height := clampf(content_min.y+196,270,788)
-	panel.size = Vector2(dialog_width,dialog_height)
+	panel.size = panel_size if panel_size != Vector2.ZERO else Vector2(dialog_width,dialog_height)
 	panel.position = ((Vector2(1920,1080)-panel.size)*0.5).floor()
 	var last: Control = close
 	for child in content.find_children("*","Control",true,false):
@@ -1561,7 +1614,11 @@ func _input(event: InputEvent) -> void:
 		world.orbit_camera(event.relative)
 		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and screen != "race":
-		if screen == "garage" and garage_angle == "cockpit":
+		if screen == "start":
+			show_screen("home")
+		elif screen == "home" or (screen == "settings" and settings_from_start):
+			show_screen("start")
+		elif screen == "garage" and garage_angle == "cockpit":
 			_set_garage_angle("body")
 		elif screen == "garage" and garage_from_races:
 			_return_to_race_setup()
@@ -1583,6 +1640,7 @@ func _build_showroom_input() -> void:
 	surface.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	surface.gui_input.connect(_showroom_input)
 	match screen:
+		"start": UI.place(surface,body,Rect2(692,162,1228,696))
 		"home": UI.place(surface,body,Rect2(548,93,1372,710))
 		"garage": UI.place(surface,body,Rect2(52,221,1280,539))
 		"workshop": UI.place(surface,body,Rect2(538,327,859,312))

@@ -28,8 +28,8 @@ class GitSyncTest(unittest.TestCase):
         for game, suffix in [('apex-grand-prix', 'mjs'), ('apex-motorsport-manager', 'js')]:
             target = self.a / 'games' / game / 'tests' / ('smoke.test.' + suffix)
             target.parent.mkdir(parents=True)
-            target.write_text('console.log("fixture passes");\n', newline='\n')
-        (self.a / 'shared.txt').write_text('base\n', newline='\n')
+            target.write_bytes(b'console.log("fixture passes");\n')
+        (self.a / 'shared.txt').write_bytes(b'base\n')
         self.run_git(self.a, 'add', '.')
         self.run_git(self.a, 'commit', '-m', 'Initial fixture')
         self.run_git(self.a, 'push', '-u', 'origin', 'main')
@@ -62,7 +62,7 @@ class GitSyncTest(unittest.TestCase):
         return self.run_git(path, 'rev-parse', 'HEAD').stdout.strip()
 
     def commit_file(self, path, name, value):
-        (path / name).write_text(value, newline='\n')
+        (path / name).write_bytes(value.encode('utf-8'))
         self.run_git(path, 'add', name)
         return self.run_git(path, 'commit', '-m', 'Change ' + name)
 

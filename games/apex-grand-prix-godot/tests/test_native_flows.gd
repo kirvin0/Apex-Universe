@@ -137,10 +137,9 @@ func check_workshop(app: Node) -> void:
 
 func run() -> void:
 	var app := (load("res://main.tscn") as PackedScene).instantiate()
+	# Isolate the active pilot before _ready reads settings such as reduced motion.
+	app.accounts = preload("res://scripts/domain/native_accounts.gd").new("user://tests/native-ui-" + Crypto.new().generate_random_bytes(8).hex_encode())
 	root.add_child(app)
-	app.profile.path = "user://tests/native-ui-profile.json"
-	app.settings_path = "user://tests/native-ui-settings.json"
-	app.practice_history_path = "user://tests/native-ui-practice.json"
 	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
 	app.selected_car = "aurora"
 	app.viewed_index = 0
