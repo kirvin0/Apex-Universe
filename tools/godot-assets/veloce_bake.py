@@ -1,4 +1,4 @@
-"""Pack separate 02/A and 02/B draw groups with the existing daylight baker."""
+"""Pack the 02 or 03 car draw groups with the existing daylight baker."""
 
 from pathlib import Path
 import argparse
@@ -10,10 +10,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("work", type=Path)
     p.add_argument("output", type=Path)
+    p.add_argument("--car", choices=["veloce", "nord"], default="veloce")
     p.add_argument("--only", choices=["body", "cabin"])
     p.add_argument("--rays", type=int, default=88)
     p.add_argument("--resolution", type=int, default=2048)
     a = p.parse_args()
+    series = "GT" if a.car == "veloce" else "RS"
     a.output.mkdir(exist_ok=True, parents=True)
     if a.only != "cabin":
         src = np.load(a.work / "body.npz")
@@ -32,12 +34,15 @@ def main():
             if g in ("RimL", "RimR"):
                 data[pos[:, 6] == 19, 7:10] = 0.01
                 data[pos[:, 6] == 8, 7:10] = 0.64
+                if a.car == "nord":
+                    data[pos[:, 6] == 7, 7:10] = 0.53
+                    data[pos[:, 6] == 10, 7:10] = 0.422
             data[:, 10:] = pos[:, :2]
             skins[g] = data
-        export(a.output / "veloce-body.glb", skins, "GT")
+        export(a.output / f"{a.car}-body.glb", skins, series)
     if a.only != "body":
-        bake(a.work / "trim.npz", a.output, a.rays, a.resolution, "veloce")
-        export(a.output / "veloce-trim.glb", np.load(a.work / "lit.npz"), "GT")
+        bake(a.work / "trim.npz", a.output, a.rays, a.resolution, a.car)
+        export(a.output / f"{a.car}-trim.glb", np.load(a.work / "lit.npz"), series)
 
 
 if __name__ == "__main__":

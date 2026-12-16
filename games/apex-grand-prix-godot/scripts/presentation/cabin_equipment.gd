@@ -196,6 +196,7 @@ const PODS := {
 }
 var attached := []
 var gt_panel := false
+var rs_panel := false
 var pods: Node3D
 var faces := {}
 var pressed := {}
@@ -230,7 +231,8 @@ func _wheel(model: Node3D, id: String) -> void:
 	pods.name="WheelPods"
 	steering.add_child(pods)
 	var mount: Vector3=PODS.get(id,Vector3(.095,-.008,-.014))
-	var compact := id == "aurora" or gt_panel
+	var compact := id == "aurora" or gt_panel or rs_panel
+	if rs_panel: mount=Vector3(.102,0,-.015)
 	if gt_panel: mount=Vector3(.103,.030,-.019)
 	for side in [1,-1]:
 		var center:=Vector3(mount.x*side,mount.y,mount.z)
@@ -271,6 +273,17 @@ func _tempest_carrier(model: Node3D) -> void:
 
 func _instruments(model: Node3D,id: String) -> void:
 	if not roles.has(DriverPanel.BIAS):return
+	if rs_panel:
+		for role in DriverPanel.DIALS:
+			var label:=_legend(roles[role].node,Vector3(0,-.049,-.003),"",.0094)
+			dial_faces[role]=label
+			attached.append(label)
+		for i in 5:
+			var key: String=["lights","wipers","hazard","dim","lamp"][i]
+			var toggle: Node3D=roles[key+"_switch"].node
+			attached.append(_legend(toggle,Vector3(0,.032,.006),["LIGHT","WIPER","HAZ","DIM","CAB"][i],.008))
+			_led(key+"_switch",Vector3(.052*(2-i),.738,.281))
+		return
 	if gt_panel:
 		for i in 3:
 			var role: String=DriverPanel.DIALS[i]
@@ -347,10 +360,10 @@ func update_panel(panel: DriverPanel, dt: float) -> void:
 	if last_revision==panel.revision:return
 	last_revision=panel.revision
 	for role in dial_faces:
-		if gt_panel:
+		if gt_panel or rs_panel:
 			var mark := "Баланс  %d%%"%roundi(panel.values.brakeBias)
 			if role==DriverPanel.TC:mark="Тяга  %d%%"%roundi(panel.values.tc*100)
-			if role==DriverPanel.SPECIAL:mark="КПП  "+panel.reading(role)
+			if role==DriverPanel.SPECIAL:mark=("Блок.  %d%%"%roundi(panel.values.powerLock)) if rs_panel else "КПП  "+panel.reading(role)
 			dial_faces[role].text=mark
 			continue
 		if roles.has("oil_gauge"):
@@ -380,7 +393,9 @@ func _window_controls(pos: Vector3,paired: bool) -> void:
 	for s in [-1,1]:
 		var suffix: String="left" if s==1 else "right"
 		var p:=Vector3(s*pos.x,pos.y,pos.z)
-		if gt_panel:
+		if rs_panel:
+			p=Vector3(.646*s,.531,-.04)
+		elif gt_panel:
 			p=Vector3(.618,.603,.023+s*.034)
 		elif paired:
 			p=pos+Vector3((s-1)*.025,0,0)
@@ -439,8 +454,12 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	_paint("red","cb2714",.22,.19)
 	_paint("Amber indicator","ff8a13",.08,.25,true)
 	gt_panel = id=="veloce" and roles.has("oil_gauge")
+	rs_panel = id=="nord" and roles.has("shift_boot")
 	_wheel(model,id)
-	if id=="nord": _nord_rockers()
+	if rs_panel:
+		var domes:=model.find_child("NR03Domes",true,false) as MeshInstance3D
+		lamp=domes.material_override as StandardMaterial3D
+	elif id=="nord": _nord_rockers()
 	if id=="tempest": _tempest_carrier(model)
 	if id in CARRIERS: _panel(id)
 	if id in EXTRAS and not gt_panel:
@@ -450,7 +469,7 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	if id in DOOR and not roles.has("window_left"):
 		_split_glass(model,eye.z)
 		if roles.has("window_left"): _window_controls(DOOR[id],id in ["kerbside","veloce"])
-	if id not in ["aurora","veloce"]: _repeaters(model)
+	if id not in ["aurora","veloce"] and not rs_panel: _repeaters(model)
 	if not roles.has("cabin_lamp"):
 		var p:=Vector3(0,eye.y+.116,eye.z+.109)
 		if id=="stratos": p=Vector3(-.12,.703,.391)

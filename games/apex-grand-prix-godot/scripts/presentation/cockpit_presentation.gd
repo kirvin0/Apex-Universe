@@ -101,12 +101,18 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			linkage.bind(roles.shift_boot.node, roles.shifter.node)
 	if spec.get("id","")=="veloce" and roles.has("oil_gauge"):
 		trim=Trim.new()
-		trim.bind_veloce(model.find_child("GT02Tub",true,false),mirror_quality)
+		trim.bind_touring(model.find_child("GT02Tub",true,false),mirror_quality)
 		linkage=Linkage.new()
+	if spec.get("id","")=="nord" and roles.has("shift_boot"):
+		trim=Trim.new()
+		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
+		linkage=Linkage.new()
+		linkage.bind(roles.shift_boot.node,roles.shifter.node)
 	panel=DriverPanel.new(spec)
 	# Lean past the tall selector when looking down in the Tempest.
 	glance_offset = Vector3.ZERO
 	if spec.get("id","")=="tempest":glance_offset=Vector3(-.052,.075,.025)
+	elif spec.get("id","")=="nord" and trim:glance_offset=Vector3(-.052,.007,.006)
 	elif roles.has("oil_gauge"): glance_offset = Vector3(-.062,.018,.052)
 	equipment.install(model,spec,roles)
 	for role in ["wiper_left","wiper_right"]:
@@ -153,6 +159,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		"veloce" when trim and trim.bound:
 			dashboard_view.size=Vector2i(512,172)
 			dashboard=preload("res://scripts/presentation/veloce_dashboard.gd").new()
+		"nord" when trim and trim.bound:
+			dashboard_view.size=Vector2i(512,168)
+			dashboard=preload("res://scripts/presentation/nord_dashboard.gd").new()
 		"tempest": dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new()
 		"pinnacle": dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
 		"volt": dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
@@ -490,7 +499,13 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	for key in ["lights","wipers","lamp","dim"]:
 		var angle: float=-.50 if switches[key] else .50
 		if key=="wipers" and switches.wipers==1: angle=0
-		if roles.has(key+"_lever"):
+		if roles.has(key+"_cap"):
+			var cap: Dictionary=roles[key+"_cap"]
+			if key in ["lights","lamp"]:
+				cap.node.position=cap.base.origin+Vector3.BACK*(.005 if switches[key] else 0.)
+			else:
+				_pose(key+"_cap",Vector3.RIGHT,angle*.39,dt)
+		elif roles.has(key+"_lever"):
 			_pose(key+"_lever",Vector3.RIGHT,angle,dt)
 		else:
 			_pose(key+"_switch",Vector3.RIGHT,angle*.53,dt)

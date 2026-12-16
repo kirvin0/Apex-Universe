@@ -8,6 +8,7 @@ uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 boot_axis = vec4(0.0);
 uniform vec3 boot_offset = vec3(0.0);
 uniform bool veloce = false;
+uniform bool nord = false;
 uniform bool studio = false;
 uniform bool fine = true;
 uniform int hardware = 0;
@@ -57,6 +58,13 @@ void vertex() {
 		if (id == 5) { tint=vec3(.057,.234,.518); surface=vec4(.49,.26,.09,.015); }
 		if (id == 12) tint=vec3(.18,.49,.876);
 		if (id == 2) tint=vec3(.201,.207,.227);
+	}
+	if (nord) {
+		if (id == 3 || id == 18) tint=vec3(.966,.999,.042);
+		if (id == 5) { tint=vec3(.223,.227,.25); surface=vec4(.47,.35,.13,.012); }
+		if (id == 6) tint=vec3(.92,.983,.024);
+		if (id == 12) tint=vec3(.592,.601,.615);
+		if (id == 2) tint=vec3(.175,.176,.198);
 	}
 	pigment = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
 }

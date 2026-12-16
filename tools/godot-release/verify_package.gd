@@ -22,10 +22,11 @@ func _initialize() -> void:
 	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
 	check(load("res://assets/interiors/aurora-trim.glb") is PackedScene, "Pack loads Aurora close interior")
-	for section in ["body","trim"]:
-		check(load("res://assets/interiors/veloce-%s.glb" % section) is PackedScene, "Pack loads Veloce " + section)
-	var daylight := load("res://assets/interiors/veloce-daylight.png") as Texture2D
-	check(daylight != null and min(daylight.get_width(),daylight.get_height()) >= 2048, "Pack loads Veloce cabin daylight")
+	for id in ["veloce","nord"]:
+		for section in ["body","trim"]:
+			check(load("res://assets/interiors/%s-%s.glb" % [id,section]) is PackedScene, "Pack loads "+id+" "+section)
+		var daylight := load("res://assets/interiors/%s-daylight.png" % id) as Texture2D
+		check(daylight != null and min(daylight.get_width(),daylight.get_height()) >= 2048, "Pack loads "+id+" cabin daylight")
 	for texture in ["daylight","fibres"]:
 		check(load("res://assets/interiors/aurora-%s.png" % texture) is Texture2D, "Pack loads Aurora " + texture)
 	for finish in ["aurora_trim","aurora_crystal","aurora_focus","veloce_grille","vehicle_lacquer","cockpit_window","rear_view","exterior_mirror","port_aurora_skyline"]:

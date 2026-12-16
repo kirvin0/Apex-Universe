@@ -59,6 +59,11 @@ func update(entry: Dictionary, vehicle, gear: int, reverse: bool, dt: float) -> 
 	# clutch locks the ratio at 72% of its shift. Reverse has its own rail.
 	var pos := slot(selection)
 	var moving := remaining > 0 and not reverse
+	# The Nord has a gated manual override. Automatic clutch swaps do
+	# not move the lever out of Drive.
+	if entry.node.get_meta("selector_type","")=="dct" and not vehicle.get("manual"):
+		pos = Vector2(0,-.020 if reverse else .016 if gear>0 else 0.)
+		moving = false
 	if moving:
 		var old := slot(previous_slot)
 		var t := 1.0 - remaining / duration
