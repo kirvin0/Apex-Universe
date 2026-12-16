@@ -10,7 +10,7 @@ func _init(profile_store, career_domain) -> void:
 	store = profile_store
 	career = career_domain
 
-func complete(result: Dictionary, session_kind: String = "") -> Dictionary:
+func complete(result: Dictionary, session_kind: String = "", service = null) -> Dictionary:
 	var before = capture_progress()
 	if session_kind in ["practice","qualifying"] or result.get("sessionKind","") in ["practice","qualifying"]:
 		return _outcome(false,{},before,before,"engineering-session")
@@ -26,13 +26,19 @@ func complete(result: Dictionary, session_kind: String = "") -> Dictionary:
 	var accepted = store.transact(func():
 		var paid: Dictionary = career.record_race(result)
 		if paid.is_empty(): return false
+		if service and service.committed and service.tank and service.knocks==0:
+			service.tank.settle(store.data,result,paid)
 		reward.merge(paid,true)
 		if not store.data.has("native"): store.data.native = {"receipts":[]}
 		if not store.data.native.has("receipts"): store.data.native.receipts = []
 		store.data.native.receipts.append(id)
 		if store.data.native.receipts.size() > MAX_RECEIPTS: store.data.native.receipts.pop_front()
 		return true)
-	if not accepted: return _outcome(false,{},before,capture_progress(),"save-failed")
+	if not accepted:
+		if service and service.tank:
+			service.tank.bonus=0
+			service.tank.qualified=false
+		return _outcome(false,{},before,capture_progress(),"save-failed")
 	return _outcome(true,reward,before,capture_progress(),"")
 
 func capture_progress() -> Dictionary:

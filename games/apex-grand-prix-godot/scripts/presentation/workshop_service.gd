@@ -18,6 +18,7 @@ var replace: Button
 var quote: Label
 var hint: Label
 var diagnosis: Label
+var maintenance: Button
 
 func _text(content: String, size_px: int, y: int, height: int, weight := 500) -> Label:
 	var item: Label = w._label(content,size_px,UI.WHITE,weight)
@@ -47,17 +48,25 @@ func build(workshop) -> void:
 	hint = _text("",17,410,70)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint.modulate = UI.MUTED
+	maintenance = w._action_button("",_maintenance)
+	maintenance.name="PlannedMaintenance"
+	UI.place(maintenance,self,Rect2(30,415,422,56))
 	quote = _text("",20,496,45,590)
 	replace = w._action_button("",_confirm,true)
 	replace.name = "ReplacePart"
 	UI.place(replace,self,Rect2(30,566,422,65))
 
 func _tint(loss: float) -> Color:
-	return CRITICAL if loss>=.8 else WARN if loss>=.5 else w.GREEN
+	return CRITICAL if loss>=.7 else WARN if loss>=.5 else w.GREEN
 
 func populate(column: VBoxContainer) -> void:
 	state = Wear.new(w.spec.id,w.setup,w.app.profile.data.get("service",{}))
 	options.clear()
+	var due := state.due()
+	maintenance.visible=not due.is_empty()
+	maintenance.disabled=w._locked()
+	maintenance.text="Плановое ТО   ·   %d   →"%due.size()
+	hint.visible=due.is_empty()
 	var names := state.items.keys()
 	var keys := names.duplicate()
 	keys.sort_custom(func(a,b):
@@ -92,7 +101,7 @@ func _select(key: String) -> void:
 	unit.text = "ОСТАТОК РЕСУРСА    /    "+("УРОВЕНЬ %d"%state.level(key) if state.level(key)>0 else "СТАНДАРТ")
 	reading.text = "%.1f %%"%(100-amount*100)
 	reading.modulate = _tint(amount)
-	condition.text = "Пора менять" if amount>=.8 else "Есть износ" if amount>=.5 else "В норме"
+	condition.text = "Пора менять" if amount>=.7 else "Есть износ" if amount>=.5 else "В норме"
 	condition.modulate = reading.modulate
 	reason.text = part[4]
 	diagnosis.text = _benefit(key)
@@ -147,6 +156,52 @@ func _benefit(key: String) -> String:
 		var i := Wear.CORNERS.find(key.trim_prefix("damper"))
 		return "Потеря опоры в повороте    до %.1f %%"%(11*state.damper_loss[i])
 	return "Тяга после замены    +%.1f %%"%(100*(fresh.power/state.power-1))
+
+func _maintenance() -> void:
+	if not is_visible_in_tree() or w._locked(): return
+	var content := VBoxContainer.new()
+	content.custom_minimum_size.x=684
+	content.add_theme_constant_override("separation",10)
+	content.add_child(UI.label("Все узлы  ·  Осталось не больше 30 % ресурса",19,UI.MUTED))
+	var scroll := ScrollContainer.new()
+	var keys := state.due()
+	scroll.custom_minimum_size.y=minf(310,keys.size()*42)
+	content.add_child(scroll)
+	var list := UI.column(scroll,4)
+	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var total := 0
+	for key in keys:
+		var row := UI.row(list,12)
+		var title := UI.label(state.items[key][0],18)
+		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		title.custom_minimum_size.y=36
+		row.add_child(title)
+		row.add_child(UI.label("%.1f %%"%(100-100*state.loss[key]),18,CRITICAL))
+		var price_label := UI.label(UI.money(state.price(key)),18)
+		price_label.custom_minimum_size.x=110
+		price_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(price_label)
+		total+=state.price(key)
+	var cash: int=w.app.profile.data.credits
+	var message := "После замены останется "+UI.money(cash-total) if cash>=total else "Не хватает "+UI.money(total-cash)+". Детали можно менять по одной."
+	content.add_child(UI.label(message,19,UI.MUTED))
+	var button := UI.button("Заменить всё за "+UI.money(total),_pay_all.bind(state,keys),true)
+	button.name="ConfirmMaintenance"
+	button.disabled=total>cash or keys.is_empty()
+	button.custom_minimum_size.y=56
+	content.add_child(button)
+	w.app.dialog("Плановое ТО   /   "+w.spec.name,content)
+
+func _pay_all(offer: Wear, keys: Array) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(w.app.popup) or state!=offer or w._locked(): return
+	w.app._close_dialog()
+	if offer.replace_all(w.app.profile,w.app.career.active_setup(w.spec.id),keys):
+		if is_instance_valid(w.app.wallet): w.app.wallet.text=UI.money(w.app.profile.data.credits)
+		w.app.notify("Плановое обслуживание завершено")
+		w._reset_bench()
+		w._update_forecast()
+	else: w.app.notify("Замена не сохранена. Проверь баланс и состав деталей.")
+	w._render_panel()
 
 func _confirm() -> void:
 	if not is_visible_in_tree() or replace.disabled or w._locked(): return

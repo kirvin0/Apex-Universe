@@ -33,7 +33,7 @@ static func build(view,rows: Array) -> void:
 			result = row.duplicate(true)
 	result.merge({"session_id":view.session_id,"carId":view.source_car.id,"trackId":view.source_track.id,"mode":view.sim.settings.mode,"position":view.sim.player.position,"participants":view.sim.cars.size(),"opponents":view.sim.cars.size()-1,"laps":view.sim.laps,"difficulty":view.race_options.get("difficulty","normal"),"eventId":view.event.get("id",""),"rewardScale":view.event.get("rewardScale",1.0),"bestLapMs":view.sim.player.best_lap,"dragTimeMs":view.sim.player.drag_time_ms,"falseStart":view.sim.player.false_start,"offTrackSeconds":view.sim.session_stats.off_track_seconds,"collisions":view.sim.session_stats.collisions,"resets":view.sim.session_stats.resets,"driftSeconds":view.sim.session_stats.drift_seconds,"distanceKm":view.sim.session_stats.distance_meters/1000.0,"topSpeedKmh":view.sim.session_stats.top_speed_kmh},true)
 	var spectator: bool = view.network_session!=null and not view.sim.player.is_player
-	var receipt: Dictionary = {"ok":true,"reward":{},"before":{},"after":{}} if spectator else load("res://scripts/domain/native_rewards.gd").new(app.profile,app.career).complete(result)
+	var receipt: Dictionary = {"ok":true,"reward":{},"before":{},"after":{}} if spectator else load("res://scripts/domain/native_rewards.gd").new(app.profile,app.career).complete(result,"",view.sim.player.service)
 	var reward: Dictionary = receipt.get("reward",{})
 	var promotion := _settled_promotion(receipt)
 	if app.weekend:
@@ -137,6 +137,10 @@ static func build(view,rows: Array) -> void:
 		var split := UI.label("За финиш %s  ·  Бонусы +%s" % [UI.money(reward.raceCredits),UI.money(reward.bonusCredits)],17,UI.MUTED)
 		split.name = "FinishCreditBreakdown"
 		details.add_child(split)
+	if receipt.get("ok",false) and view.sim.player.service and view.sim.player.service.tank:
+		var trip = view.sim.player.service.tank
+		if trip.bonus>0:
+			details.add_child(UI.label("Экономичный финиш    +%d CR   ·   Включено в бонусы"%trip.bonus,17,ACCENT))
 	if reward.get("repeatCustom",false):
 		details.add_child(UI.label("Выплата за частый повтор трассы снижена. Сменить трассу можно в меню гонок.",17,UI.MUTED))
 	var feedback: Dictionary = reward.get("leagueFeedback",{})
@@ -385,19 +389,35 @@ static func _title(view,eyebrow: String,heading: String) -> void:
 	UI.place(UI.label(view.source_track.name+"   /   "+view.source_car.name,23),view.overlay,Rect2(72,184,788,40))
 	UI.rule(view.overlay,Rect2(0,255,1920,1))
 	var service = view.sim.player.service
-	if service and service.delta(service.hardest)>=.00005:
+	if service and (service.tank or service.delta(service.hardest)>=.00005):
 		var key: String = service.hardest
 		var text := "%s   −%.2f %%   ›" % [service.items[key][0],service.delta(key)*100]
+		if service.tank:
+			var tank=service.tank
+			text="Расход  %.2f %s   ·   Сервис   ›"%[tank.used,tank.unit]
+			if tank.bonus>0: text="%.2f %s   ·   +%d CR   ›"%[tank.used,tank.unit,tank.bonus]
 		var report := UI.button(text,_service_report.bind(view.app,service))
 		report.name = "ServiceReport"
 		report.add_theme_font_size_override("font_size",18)
-		report.tooltip_text = "Износ за заезд"
-		UI.place(report,view.overlay,Rect2(670,179,428,51))
+		report.tooltip_text = "Запас, средний расход и износ за заезд"
+		UI.place(report,view.overlay,Rect2(540,179,317,51))
 
 static func _service_report(app, service) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation",10)
-	column.add_child(UI.label("Антифриз до %.0f °C     •     Потери тяги до %.1f %%" % [service.peak_heat,service.peak_penalty*100],19,UI.MUTED))
+	if service.tank:
+		var tank = service.tank
+		column.custom_minimum_size.x = 760
+		var units := UI.label("Расход   %.2f %s     ·     Осталось   %.2f %s"%[tank.used,tank.unit,tank.left,tank.unit],24,ACCENT)
+		units.name="EnergyReport"
+		column.add_child(units)
+		var avg := "%.1f %s/100 км"%[tank.average,tank.unit] if tank.distance>=.1 else "—"
+		column.add_child(UI.label("Средний расход   %s      ·      На пополнение   %s"%[avg,UI.money(maxi(0,ceili(tank.used*tank.rate-tank.credit_offset-.000001)))],19))
+		if tank.bonus>0:
+			column.add_child(UI.label("Экономичный финиш   +%d CR    ·    Включено в награду"%tank.bonus,19,ACCENT))
+	column.add_child(UI.label(("Мотор" if service.electric else "Антифриз")+" до %.0f °C     ·     Потери тяги до %.1f %%" % [service.peak_heat,service.peak_penalty*100],19,UI.MUTED))
+	if service.knocks>0:
+		column.add_child(UI.label("Сильные удары   %d   ·   Проверь амортизаторы и охлаждение"%service.knocks,17,Color("ffb64a")))
 	var head := UI.row(column,8)
 	var name_label := UI.label("Деталь",17,ACCENT)
 	name_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -411,7 +431,7 @@ static func _service_report(app, service) -> void:
 	end.custom_minimum_size.x=11
 	head.add_child(end)
 	var list := ScrollContainer.new()
-	list.custom_minimum_size = Vector2(560,335)
+	list.custom_minimum_size = Vector2(560,292)
 	column.add_child(list)
 	var inset := MarginContainer.new()
 	inset.add_theme_constant_override("margin_right",14)

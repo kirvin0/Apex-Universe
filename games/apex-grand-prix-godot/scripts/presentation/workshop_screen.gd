@@ -92,6 +92,7 @@ var manual := false
 const ServicePanel = preload("res://scripts/presentation/workshop_service.gd")
 const Wear = preload("res://scripts/engineering/part_wear.gd")
 var service_panel: ServicePanel
+var station_button: Button
 var wear_preview: Label
 var tune_hint: Label
 var manual_panel: ManualInstruments
@@ -288,6 +289,8 @@ func _build_settings_panel() -> void:
 	UI.plate(settings_layer,Rect2(54,277,486,661),PANEL,GLASS_LINE)
 	pane_caption=_label("Параметры",28,UI.WHITE,675)
 	UI.place(pane_caption,settings_layer,Rect2(78,297,423,43))
+	station_button=app.FuelStation.shortcut(app,settings_layer,Rect2(280,293,222,48))
+	station_button.hide()
 	pane = Control.new()
 	UI.place(pane,settings_layer,Rect2(78,355,442,558))
 	wear_preview = _label("",16,BLUE,550)
@@ -630,6 +633,7 @@ func _arrange_stage() -> void:
 	summary_layer.visible=not charts_open and not browsing and tab!="service"
 	if service_panel:
 		service_panel.visible=tab=="service"
+		station_button.visible=service_panel.visible
 		wear_preview.visible=charts_open
 		pane.size.y=500 if charts_open else 558
 	settings_layer.visible=not browsing
@@ -644,7 +648,7 @@ func _arrange_stage() -> void:
 	var input: Control=app.body.get_node("ShowroomInput")
 	input.position=Vector2(546,340)
 	input.size=Vector2(828,300 if charts_open else 508)
-	pane_caption.text={"service":"Ресурс деталей","saved":"Мои наборы","history":"История практики","inspection":"Техосмотр"}.get(tab,"Настройки узла")
+	pane_caption.text={"service":"Ресурс","saved":"Мои наборы","history":"История практики","inspection":"Техосмотр"}.get(tab,"Настройки узла")
 	for key in tab_buttons: _mark_panel_tab(tab_buttons[key],key==tab)
 
 func _assembly_title(id: String) -> void:
@@ -1348,6 +1352,7 @@ func _update_forecast() -> void:
 		var boost: float = setup.values.ecu-1
 		var hot: bool = setup.values.coolingDuct<55 or setup.values.fanDuty<55
 		tune_hint.text = "Форсировка +%.0f %%   ·   "%(boost*100)+("Риск перегрева" if hot else "Выше износ") if boost>.001 else "Слабое охлаждение   ·   Риск перегрева" if hot else "Выше 100 % мотор изнашивается быстрее"
+		if spec.id=="volt" and not hot: tune_hint.text="Нагрев моторов и инвертора снижает тягу"
 		tune_hint.add_theme_color_override("font_color",ServicePanel.WARN if hot or boost>.001 else UI.MUTED)
 	var forecast:=Tuning.forecast(Tuning.tuned_car(spec,setup.installed),setup)
 	var keys := ["powerKw","mass","topKmh"]

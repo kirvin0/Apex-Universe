@@ -18,6 +18,7 @@ static func build(app) -> void:
 	var difficulty: String = app.career.event_difficulty(event,app.settings.get("difficulty","normal"))
 	var quote: Dictionary = app.career.event_reward_preview(event,difficulty)
 	var body: Control = app.body
+	app.FuelStation.shortcut(app,body,Rect2(1520,103,339,54))
 	var league := str(CareerScreen.LEAGUE_NAMES.get(event.leagueId,"Лига APEX"))
 	app._menu_text(body,"Карьера  /  "+league,Rect2(56,115,1430,37),22,UI.GOLD,560)
 	var photo := Rect2(56,180,1038,465)

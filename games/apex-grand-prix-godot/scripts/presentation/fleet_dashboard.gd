@@ -40,5 +40,10 @@ func _draw() -> void:
 		text(str(readings.speed),Vector2(280 if rally else 154,94),65,IVORY)
 		text("КМ/Ч",Vector2(280 if rally else 154,117),14,SILVER)
 		text("%d об/мин"%readings.rpm,Vector2(432 if rally else 299,65),16,SILVER)
+	match style:
+		"cinder": small_tank(251,114,accent)
+		"stratos": small_tank(413,109,accent)
+		"kerbside": small_tank(432,97,accent)
+		_: small_tank(302,97,accent)
 	if readings.rpm >= shift_at:
 		draw_rect(Rect2(0,0,512,128),accent,false,4)

@@ -56,6 +56,7 @@ var manual := false
 var shift_flash := 0.0
 const Wear = preload("res://scripts/engineering/part_wear.gd")
 var service: Wear
+var consuming := true
 var gear_time := 0.0
 var shift_from_rpm := 0.0
 var refused_shift := 0.0
@@ -202,7 +203,9 @@ func configure_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
 	setup=new_setup.duplicate(true)
 	powertrain=new_powertrain.duplicate(true)
 	if driver_panel: driver_panel.configure(spec,setup,network_stock)
-	if service: service.bind(powertrain,driver_panel.values if driver_panel else setup.values)
+	if service:
+		service.bind(powertrain,driver_panel.values if driver_panel else setup.values)
+		if service.tank and not powertrain.electric: service.tank.bind(self)
 	gear_sel=clampi(gear_sel,1,int(powertrain.gears))
 	gear=gear_sel
 	_refresh_tyre_pressure()
@@ -307,9 +310,11 @@ func enable_driver_panel() -> DriverPanel:
 		if service: service.values = driver_panel.values
 	return driver_panel
 
-func begin_service(bank: Dictionary) -> void:
+func begin_service(bank: Dictionary, tank: Wear.Energy = null) -> void:
 	if network_stock or not is_player or not Wear.supports(spec.id): return
 	service = Wear.new(spec.id,setup,bank)
+	service.tank = tank
+	if tank: tank.bind(self)
 	service.bind(powertrain,driver_panel.values if driver_panel else setup.values)
 	service.wheel_loads = wheel_load_ratio
 	for i in 4: wheel_tyre_wear[i] = service.loss["tyre"+Wear.CORNERS[i]]
@@ -324,7 +329,7 @@ func _request_gear(next: int) -> bool:
 	refused_shift = 0
 	shift_from_rpm = maxf(m.idle,rpm_at(m,driven_wheel_speed,gear))
 	gear_sel = next
-	gear_time = service.shift_seconds
+	gear_time = service.shift_seconds*(driver_panel.shift_scale if driver_panel else 1.0)
 	shift_flash = gear_time
 	return true
 
@@ -356,7 +361,7 @@ func _shift_duration() -> float:
 	return duration*driver_panel.shift_scale if driver_panel and not network_stock else duration
 
 func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
-	if service:
+	if service and not powertrain.electric:
 		_couple(dt,speed_value)
 		return
 	var m := powertrain
@@ -406,6 +411,11 @@ func step(dt: float,input: Dictionary) -> void:
 	brake=_control(input,"brake")
 	handbrake=bool(input.get("handbrake",false))
 	reverse=bool(input.get("reverse",false))
+	var dry: bool = service and service.tank and service.tank.left<=Wear.Energy.EMPTY
+	if dry:
+		throttle = 0.0
+		drive_pedal = 0.0
+		reverse = false
 	var vf := forward_speed
 	var speed_abs := speed
 	steer_input=_control(input,"steer",-1.0,1.0)
@@ -445,8 +455,6 @@ func step(dt: float,input: Dictionary) -> void:
 	var regen_a := 0.0
 	var axle_limit := 0.0
 	if not electric.is_empty():
-		electric.driveKw=0.0
-		electric.regenKw=0.0
 		var demand := Thermal.electric_demand(electric,m,vf,drive_pedal,brake_a,v,network_stock)
 		var available_a: float=wheel_force(m,driven_wheel_speed,1)/m.mass
 		axle_limit=available_a*demand.limit*0.72
@@ -454,6 +462,7 @@ func step(dt: float,input: Dictionary) -> void:
 		drive_a=drive_a*demand.limit if reverse and vf<1.2 else available_a*demand.pedal*demand.limit*lerpf(1.0,0.62,off_track)
 		brake_a=demand.braking
 		regen_a=0.0 if reverse else demand.regen
+	if dry: drive_a=0.0
 	var base_wing := float(v.get("wing",10.0))
 	var active_wing := bool(spec.get("activeAero",false)) and not network_stock
 	wing_angle=Thermal.adaptive_wing(base_wing,float(v.get("wingTravel",100.0)),wing_angle,vf,steer,brake,dt) if active_wing else base_wing
@@ -479,13 +488,19 @@ func step(dt: float,input: Dictionary) -> void:
 	if not network_stock:
 		if service:
 			thermal_input.slip += service.slip
-			thermal_input.brake = brake_pressure*v.brakeForce*.01
+			# Regeneration removes load from the friction brakes.
+			thermal_input.brake = maxf(0,brake_pressure*v.brakeForce*.01-regen_a/maxf(.1,phys.brake))
+			thermal_input.rearLock = drift_state
 		if panel and panel.fan_ratio!=1:
 			thermal_input.fanRatio=panel.fan_ratio
 			drive_a*=1.0-(v.fanDuty-panel.base.fanDuty)*.00008
 		Thermal.step(thermal,spec,m.effects,thermal_input,dt)
-		if service:
-			thermal_input.brake = brake_pressure
+		if service and consuming:
+			thermal_input.brake /= maxf(.01,v.brakeForce*.01)
+			if not electric.is_empty():
+				service.pack_temp=electric.packC
+				service.charge_rate=electric.driveKw
+				service.regen_rate=electric.regenKw
 			service.step(dt,thermal,m.effects,thermal_input,gear,off_track)
 		drive_a*=thermal.powerFactor
 		brake_a*=thermal.brakeFactor
@@ -534,10 +549,14 @@ func step(dt: float,input: Dictionary) -> void:
 	state.omega=omega
 	var steps := clampi(int(ceil(dt/0.006)),1,6 if network_stock else 17)
 	var sd := dt/steps
+	if not electric.is_empty():
+		electric.driveKw=0.0
+		electric.regenKw=0.0
 	for _i in range(steps): step_tyres(sd,state,t)
 	if not electric.is_empty():
 		electric.driveKw/=dt
 		electric.regenKw/=dt
+	if service and consuming and service.tank: service.tank.step(self,dt,speed_abs)
 	var v_long: float=state.v_long
 	var v_lat: float=state.v_lat
 	omega=state.omega
@@ -634,13 +653,16 @@ func _update_wheel_tyre(wheel: int, dt: float, speed_abs: float, pressure_set: f
 	var hot := maxf(0.0,surface_c-float(compound.optimum)-float(compound.window))
 	var cold := maxf(0.0,float(compound.optimum)-float(compound.window)-surface_c)
 	var abrasion := speed_abs*(0.012+toe*0.25)*load_ratio*flex+slip_watts*0.00018
-	if service: abrasion *= 1+.65*service.damper_loss[wheel]*load_ratio
+	if service:
+		abrasion *= 1+.65*service.damper_loss[wheel]*load_ratio
+		abrasion *= 1+.25*off_track+maxf(0,absf(pressure-28.0)-2)*.034
+		abrasion /= 1+.14*float(setup.get("installed",{}).get("tyres",0))
 	var wear := minf(1.0,wheel_tyre_wear[wheel]+dt*float(compound.wear)*abrasion*(1.0+minf(3.0,hot*0.035)))
 	wheel_tyre_temp[wheel]=surface_c
 	wheel_tyre_core[wheel]=core_c
 	wheel_tyre_pressure[wheel]=pressure
 	wheel_tyre_wear[wheel]=wear
-	if service: service.loss["tyre"+Wear.CORNERS[wheel]]=wear
+	if service and consuming: service.loss["tyre"+Wear.CORNERS[wheel]]=wear
 	var heat_factor := maxf(0.52,1.0-hot*0.0058-cold*0.0040)
 	var pressure_factor := 1.0-minf(0.22,pow((pressure-28.0)/21.0,2.0))
 	var load_factor := clampf(pow(maxf(0.08,load_ratio),-0.09),0.81,1.15)
@@ -662,6 +684,7 @@ func _resolve_wall(dt: float) -> void:
 		var vt := -vx*nz+vz*nx
 		if vn< -0.12:
 			hit=minf(1.0,-vn/18.0)
+			if service and consuming: service.contact(hit,-nx*forward.x-nz*forward.z,-nx*right.x-nz*right.z)
 			wall_contact=pos-Vector3(nx,0.0,nz)*float(spec.body.get("W",1.75))*.5
 			var rest := lerpf(0.32,0.08,hit)
 			var tang_loss := 1.0-minf(0.45,hit*0.5)
@@ -800,7 +823,7 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	if brk>0.0005 and not t.reverse:
 		if network_stock and s.v_long<0.0: s.v_long=0.0
 		elif not network_stock and s.v_long*speed_before<0.0: s.v_long=0.0
-	if not electric.is_empty(): Thermal.step_electric(electric,powertrain.mass,t.drive,regen_share,fxf,fxr,speed_before,s.v_long,sd)
+	if not electric.is_empty() and (not service or consuming): Thermal.step_electric(electric,powertrain.mass,t.drive,regen_share,fxf,fxr,speed_before,s.v_long,sd)
 	var on_brakes := clampf(-acceleration/9.0,0.0,1.0)
 	var moment: float=(lf*fyf-lr*fyr)/(0.36*phys.wb*phys.wb)-t.yawDamp*s.omega
 	var want_slide := maxf(drift_state,clampf((kap_r-0.22)/0.25,0.0,1.0))

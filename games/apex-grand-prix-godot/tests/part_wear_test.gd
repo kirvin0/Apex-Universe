@@ -87,8 +87,8 @@ func _test() -> void:
 	var repaired=Wear.new(car.id,car.setup,profile.data.service)
 	check(repaired.loss.oil==0 and repaired.loss.gear1>0,"Independent repairs")
 	var before := JSON.stringify(profile.data)
-	var damaged := {"aurora":{"oil@0":INF,"rings@0":-1,"gear2@0":2,"tyreFL@3":.2,"not-a-part":.7},"nord":{"oil@0":1}}
-	check(Wear.normalize(damaged)=={"aurora":{"gear2@0":1.0,"tyreFL@3":.2}},"Bounded maintenance import")
+	var damaged := {"aurora":{"oil@0":INF,"rings@0":-1,"gear2@0":2,"tyreFL@3":.2,"not-a-part":.7},"nord":{"oil@0":1},"unknown":{"oil@0":.1},"volt":{"oil@0":1,"gear2@0":1}}
+	check(Wear.normalize(damaged)=={"aurora":{"gear2@0":1.0,"tyreFL@3":.2},"nord":{"oil@0":1.0}},"Bounded maintenance import")
 	var path=profile.path
 	profile.path=path+"/invalid" # An existing file cannot be a directory.
 	var unpaid=Wear.new(car.id,car.setup,profile.data.service)
@@ -133,6 +133,7 @@ func _test() -> void:
 	check(before==JSON.stringify(profile.data),"No cost for dyno")
 	for other in catalog.cars.slice(1):
 		var b=Bench.new(other,{},{"mode":"pull","service":profile.data.service})
-		check(b.service==null and not b.set_live_values({"ecu":1.12}),"Legacy "+other.id)
+		check(b.service!=null and not b.set_live_values({"ecu":1.12}),"Service and ECU limit "+other.id)
+		check(b.set_live_values({"ecu":Tuning.max_ecu(other.id)}),"Rated power "+other.id)
 	print("Wear checks ",checks," failures ",failures)
 	quit(1 if failures else 0)

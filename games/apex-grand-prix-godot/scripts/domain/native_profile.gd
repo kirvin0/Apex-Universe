@@ -96,6 +96,8 @@ func _replace(raw) -> bool:
 	if version > 6:
 		var service := preload("res://scripts/engineering/part_wear.gd").normalize(raw.get("service"))
 		if not service.is_empty(): normalized.service = service
+		var tanks := preload("res://scripts/engineering/race_energy.gd").normalize(raw.get("tanks"))
+		if not tanks.is_empty(): normalized.tanks = tanks
 		for key in ["credits","xp","races","wins","podiums"]: normalized[key] = Programs.integer(raw.get(key), 1000000000000)
 		normalized.podiums = maxi(normalized.wins, normalized.podiums)
 		normalized.distanceKm = clampf(Tuning.number(raw.get("distanceKm")), 0, 1000000000)

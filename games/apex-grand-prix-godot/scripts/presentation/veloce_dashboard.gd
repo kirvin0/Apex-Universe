@@ -32,10 +32,16 @@ func _draw() -> void:
 	text("КМ/Ч",Vector2(410,132),14,dim)
 	text("%d"%readings.rpm,Vector2(62,72),26,ink)
 	text("ОБ/МИН",Vector2(62,92),13,dim)
-	for sensor in [["ОЖ",readings.coolant,Thermal.HOT.coolant,123],["Масло",readings.oil,Thermal.HOT.oil,147]]:
-		var y: float=sensor[3]
-		text(sensor[0],Vector2(19,y),13,dim,false)
-		text(temperature(sensor[1]),Vector2(91,y),15,red if sensor[1]>=sensor[2] else ink)
-	text("VELOCE   GT",Vector2(231,149),12,dim)
+	if fuel_fraction>=0:
+		text(fuel_level(),Vector2(64,126),24,fuel_tint(ink))
+		fuel_bar(19,136,92,amber,7)
+		text("Ø %s л/100"%fuel_average(),Vector2(233,150),17,dim)
+		text("%.1f %s"%[current,current_unit],Vector2(409,156),16,dim)
+	else:
+		for sensor in [["ОЖ",readings.coolant,Thermal.HOT.coolant,123],["Масло",readings.oil,Thermal.HOT.oil,147]]:
+			var y: float=sensor[3]
+			text(sensor[0],Vector2(19,y),13,dim,false)
+			text(temperature(sensor[1]),Vector2(91,y),15,red if sensor[1]>=sensor[2] else ink)
+		text("VELOCE   GT",Vector2(231,149),12,dim)
 	if readings.lights:text("СВЕТ",Vector2(367,40),14,Color("79ebc8"))
 	if readings.hazard:text("△",Vector2(468,43),25,red)

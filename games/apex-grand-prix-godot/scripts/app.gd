@@ -1,5 +1,6 @@
 extends Node
 
+const FuelStation = preload("res://scripts/presentation/fuel_station.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
 const GarageWorld = preload("res://scripts/presentation/garage_world.gd")
 const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
@@ -523,6 +524,15 @@ func _home() -> void:
 	var tune := _menu_button("Тюнинг   ↗",_quick_workshop)
 	tune.name = "HomeWorkshop"
 	UI.place(tune,body,Rect2(293,562,211,62))
+	FuelStation.shortcut(self,body,Rect2(64,640,440,56))
+	if profile.data.get("service",{}).has(selected_car):
+		var state := preload("res://scripts/engineering/part_wear.gd").new(selected_car,career.active_setup(selected_car),profile.data.service)
+		var count := state.due().size()
+		if count>0:
+			var due := _menu_button("Пора в сервис   ·   "+str(count)+"   →",_open_service)
+			due.name="DueService"
+			due.add_theme_color_override("font_color",Color("ffb64a"))
+			UI.place(due,body,Rect2(64,708,440,54))
 	var first_race := int(profile.data.races) == 0 and _first_race_shortcut()
 	if not first_race:
 		var next := career.next_season_event(selected_car) as Dictionary
@@ -558,6 +568,11 @@ func _career_ticket(event: Dictionary, entry_car: String, first: bool) -> void:
 	UI.plate(action,Rect2(763,68,240,68),UI.ACCENT,Color.TRANSPARENT,10)
 	_menu_text(action,"На старт" if first else "Продолжить",Rect2(789,86,167,35),23,INK,730)
 	UI.glyph(action,"arrow",Rect2(946,89,27,27),INK)
+
+func _open_service() -> void:
+	workshop_section="vehicle"
+	_quick_workshop()
+	workshop._select_tab("service")
 
 func _quick_workshop() -> void:
 	if screen == "workshop": return
@@ -1129,6 +1144,7 @@ func _races() -> void:
 		controls.name = "DragSetupControls"
 		controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
+	FuelStation.shortcut(self,body,Rect2(1402,141,460,61))
 	UI.plate(body,Rect2(1334,232,528,748))
 	_menu_text(body,"Настройки заезда" if race_options_open else "К старту",Rect2(1370,251,459,63),38,PAPER,670)
 	var options := _menu_button("Свернуть настройки  ↑" if race_options_open else "Настроить заезд  ↓",_toggle_race_options)
@@ -1639,7 +1655,7 @@ func _briefing_start() -> void:
 	else:
 		_start_race()
 
-func _start_race() -> void:
+func _start_race(fuel_checked := false) -> void:
 	if not active_event.is_empty():
 		var status: Dictionary = career.event_status(active_event.id,selected_car)
 		if not status.unlocked:
@@ -1658,12 +1674,13 @@ func _start_race() -> void:
 	var RacePresentation = load("res://scripts/presentation/race_view.gd")
 	if not RacePresentation:
 		return
+	if not fuel_checked and not FuelStation.check_start(self,"",_start_race.bind(true)): return
 	_start_session(RacePresentation,"")
 
 func _start_engineering_practice() -> void:
 	start_engineering("practice")
 
-func start_engineering(kind: String) -> void:
+func start_engineering(kind: String, fuel_checked := false) -> void:
 	if kind == "practice":
 		if screen == "workshop":
 			practice_return = workshop_return
@@ -1675,7 +1692,12 @@ func start_engineering(kind: String) -> void:
 	weekend.configure(active_event,selected_car,track_id,career.active_setup(selected_car),rule)
 	if kind=="qualifying":
 		var inspection: Dictionary = career.inspect_entry(selected_car,str(active_event.get("id","")))
-		if not inspection.ok or not weekend.begin_qualification():
+		if not inspection.ok:
+			notify("Проверь техническую инспекцию перед квалификацией")
+			return
+	if not fuel_checked and not FuelStation.check_start(self,kind,start_engineering.bind(kind,true)): return
+	if kind=="qualifying":
+		if not weekend.begin_qualification():
 			notify("Проверь техническую инспекцию перед квалификацией")
 			return
 	var RacePresentation = load("res://scripts/presentation/race_view.gd")

@@ -16,6 +16,9 @@ static var italic_fonts: Dictionary = {}
 var tick_polygons: Array[PackedVector2Array] = []
 var speed := 0
 var pit_limit := false
+var fuel := -1
+var electric := false
+var reserve := false
 var gear := "N"
 var engine_rpm := 0
 var redline := 8000.0
@@ -71,8 +74,17 @@ func show_readings(vehicle) -> void:
 	var new_transmission := "EV" if powertrain.electric else "MT" if vehicle.manual else "AT"
 	var panel=vehicle.get("driver_panel")
 	var limited: bool=panel!=null and panel.limited
-	if limited==pit_limit and new_speed == speed and new_gear == gear and new_rpm == engine_rpm and new_redline == redline and new_drive == drive and new_transmission == transmission:
+	var service = vehicle.get("service")
+	var tank = service.tank if service else null
+	var next_fuel := -1
+	if tank:
+		next_fuel = roundi(100*tank.fraction()) if tank.electric else roundi(10*tank.left)
+		electric = tank.electric
+		reserve = tank.fraction()<.13
+		if not electric and tank.left<=tank.EMPTY: new_rpm=0
+	if next_fuel==fuel and limited==pit_limit and new_speed == speed and new_gear == gear and new_rpm == engine_rpm and new_redline == redline and new_drive == drive and new_transmission == transmission:
 		return
+	fuel=next_fuel
 	pit_limit=limited
 	speed = new_speed
 	gear = new_gear
@@ -139,6 +151,10 @@ func _draw_drivetrain() -> void:
 	# Each lit axle is driven by the configured powertrain.
 	if drive.is_empty():
 		return
+	if fuel>=0:
+		var value := "%d %%"%fuel if electric else "%.1f л"%(fuel*.1)
+		draw_string(italic(500),Vector2(185,257),"ЗАРЯД" if electric else "ТОПЛИВО",HORIZONTAL_ALIGNMENT_RIGHT,100,16,Color("d4dde2"))
+		draw_string(italic(650),Vector2(304,258),value,HORIZONTAL_ALIGNMENT_LEFT,115,23,Color("ffb64a") if reserve else UI.WHITE)
 	var center := Vector2(507,251)
 	var dim := Color("e2ded478")
 	draw_line(center+Vector2(0,-9),center+Vector2(0,9),dim,2,true)

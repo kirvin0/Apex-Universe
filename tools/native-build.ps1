@@ -91,6 +91,7 @@ try {
             'res://tests/manual_workshop_flow_test.gd',
             'res://tests/driver_panel_test.gd',
             'res://tests/part_wear_test.gd',
+            'res://tests/service_energy_test.gd',
             'res://tests/part_service_flow_test.gd',
             'res://tests/league_screen_test.gd',
             'res://tests/drag_start_signal_test.gd',

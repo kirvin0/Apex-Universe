@@ -354,7 +354,7 @@ var service_owner
 func _save_service() -> bool:
 	if service_owner==null or network_session or sim==null or sim.player==null or not sim.player.service: return true
 	if sim.player.service.save_run(service_owner): return true
-	app.notify("Не удалось сохранить износ. Проверь место на диске.")
+	app.notify("Не удалось сохранить расход и износ. Проверь место на диске.")
 	return false
 
 func _new_recorder() -> void:
@@ -365,7 +365,11 @@ func _new_recorder() -> void:
 			cockpit_presentation.equipment.last_revision = -1
 	if not network_session and app.get("profile")!=null:
 		service_owner = app.profile
-		sim.player.begin_service(service_owner.data.get("service",{}))
+		var Energy = preload("res://scripts/engineering/race_energy.gd")
+		if Energy.FLEET.has(source_car.id):
+			var trip = Energy.new(source_car.id,service_owner.data)
+			trip.plan(source_track,sim.laps,sim.player.powertrain.ecu,not session_kind.is_empty())
+			sim.player.begin_service(service_owner.data.get("service",{}),trip)
 	telemetry_clock = 0.0
 	var setup: Dictionary = app.career.active_setup(source_car.id)
 	telemetry = Telemetry.new(source_car.id,source_track.id,setup,{
@@ -1104,6 +1108,8 @@ func _process(delta: float) -> void:
 		network_session.step(delta,controls)
 	else:
 		sim.step(delta,controls)
+	if not results_shown and not network_session and sim.state=="racing" and _depleted() and sim.player.speed<.8:
+		_pause()
 	# The finish signal is synchronous and may already have replaced the race HUD.
 	if results_shown:
 		return
@@ -1339,6 +1345,9 @@ func _update_hud() -> void:
 	if player.service and center_label.text.is_empty() and not start_panel.visible and app.settings.get("notices",true):
 		if player.refused_shift>0: center_label.text = "СНАЧАЛА СНИЗЬ СКОРОСТЬ"
 		elif player.thermal.coolant>=118 or player.thermal.oil>=142: center_label.text = "ПЕРЕГРЕВ  ·  СБАВЬ ГАЗ"
+		elif player.service.electric and (player.thermal.motor>=130 or player.thermal.inverter>=105): center_label.text="ПЕРЕГРЕВ  ·  СБАВЬ ГАЗ"
+	if _depleted() and not start_panel.visible:
+		center_label.text = "БАТАРЕЯ РАЗРЯЖЕНА" if player.service.electric else "ТОПЛИВО ЗАКОНЧИЛОСЬ"
 	if sensor_panel.visible:
 		if session_kind == "practice" and app.workshop_section == "chassis":
 			var samples: Array = telemetry.record.samples
@@ -1483,6 +1492,10 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				elif CockpitPresentation.Keys.dispatch(cockpit_presentation,app.settings,event_input): _cabin_feedback()
 
+func _depleted() -> bool:
+	var player = sim.player
+	return player!=null and player.service and player.service.tank and player.service.tank.left<=player.service.tank.EMPTY
+
 func _pause() -> void:
 	if results_shown or is_instance_valid(pause_panel) or is_instance_valid(loading_card):
 		return
@@ -1506,9 +1519,10 @@ func _pause() -> void:
 	UI.rule(panel,Rect2(555,57,1,537),UI.LINE)
 	var column := UI.column(panel,12)
 	column.position = Vector2(56,151)
-	var resume := _pause_action(column,"Продолжить",_resume,true)
+	var dry := _depleted()
+	var resume := _pause_action(column,"Пополнить запас и повторить" if dry else "Продолжить",_restart if dry else _resume,true)
 	resume.custom_minimum_size = Vector2(446,57)
-	_pause_action(column,"Перезапустить",_restart)
+	if not dry: _pause_action(column,"Перезапустить",_restart)
 	_pause_action(column,"Настройки",_settings)
 	if not session_kind.is_empty():
 		_pause_action(column,"Завершить сессию",func():
@@ -1534,6 +1548,13 @@ func _pause() -> void:
 	route.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
 	UI.place(_angled_label(source_track.name,27,UI.WHITE,630),panel,Rect2(621,480,575,51))
 	UI.place(UI.label(source_car.name,19,UI.MUTED),panel,Rect2(621,540,575,40))
+	if sim.player.service and sim.player.service.tank:
+		var trip = sim.player.service.tank
+		var stock: String = ("Заряд   " if trip.electric else "В баке   ")+trip.display()
+		var avg := "Ø  %.1f %s/100 км"%[trip.average,trip.unit] if trip.distance>=.1 else "Ø  —"
+		var actual := "%.1f %s/100 км"%[trip.instant,trip.unit] if sim.player.speed_kmh>=10 else "%.1f кВт"%trip.flow if trip.electric else "%.1f л/ч"%trip.flow
+		UI.place(UI.label(stock+"     ·     "+avg,22,UI.GOLD),panel,Rect2(622,53,602,43))
+		UI.place(UI.label("Сейчас   "+actual+"     ·     За заезд   %.2f %s"%[trip.used,trip.unit],18,UI.MUTED),panel,Rect2(622,102,602,30))
 	var hint := "C — камера   ·   R — вернуть машину" if camera_mode != "cockpit" else "ПКМ — осмотреть салон   ·   ЛКМ — переключатель"
 	var look_key: int=CockpitPresentation.Keys.bindings(app.settings).panel_view
 	if camera_mode=="cockpit" and look_key:
@@ -1640,7 +1661,7 @@ func _reset_visual_motion() -> void:
 	if tyre_marks:
 		tyre_marks.reset_session()
 
-func _restart() -> void:
+func _restart(replenished := false) -> void:
 	if network_session:
 		if network_session.role=="host":
 			_resume()
@@ -1649,6 +1670,10 @@ func _restart() -> void:
 			app.notify("Новый старт даёт ведущий комнаты")
 		return
 	if not _save_service(): return
+	if not replenished and _depleted():
+		var Station = preload("res://scripts/presentation/fuel_station.gd")
+		Station.open(app,Station.prepare(app,session_kind),_restart.bind(true))
+		return
 	_resume()
 	sim.restart()
 	_reset_visual_motion()
@@ -1663,7 +1688,7 @@ func _restart() -> void:
 func _confirm_leave() -> void:
 	if not is_instance_valid(pause_panel):
 		_pause()
-	var text := UI.label("Результат не засчитается. Износ деталей сохранится." if sim.player.service else "Текущий заезд не будет засчитан.",22,UI.MUTED)
+	var text := UI.label("Расход и износ сохранятся, результат заезда — нет." if sim.player.service else "Текущий заезд не будет засчитан.",22,UI.MUTED)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation",24)
 	content.add_child(text)

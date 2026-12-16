@@ -33,5 +33,6 @@ func _draw() -> void:
 	text("%d"%readings.speed, Vector2(46,74), 28, IVORY)
 	text("КМ/Ч", Vector2(46,92), 11, SILVER)
 	text(readings.gear, Vector2(463,82), 28, IVORY)
+	small_tank(383,21,IVORY)
 	if readings.lights:text("СВЕТ",Vector2(44,26),11,Color("5bcbb5"))
 	if readings.hazard:text("△",Vector2(466,27),18,RED)

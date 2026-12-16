@@ -266,6 +266,7 @@ func _fixed_step(dt: float,controls: Dictionary) -> void:
 			elif car.driver!=null:
 				if driving_context.is_empty(): driving_context={"state":state,"lights_out":lights_out,"clock":clock}
 				input=car.driver.update(dt,cars,driving_context)
+		if car.service: car.consuming = state=="racing" and not car.finished
 		car.step(dt,input)
 	resolve_collisions()
 	if state=="racing":
@@ -425,6 +426,9 @@ func resolve_collisions() -> void:
 				a.impact=maxf(a.impact,strength)
 				b.impact=maxf(b.impact,strength)
 				if a==player or b==player:
+					if player.service and player.consuming:
+						var side := 1.0 if a==player else -1.0
+						player.service.contact(strength,side*(nx*player.forward.x+nz*player.forward.z),side*(nx*player.right.x+nz*player.right.z))
 					var surface: Vector3 = a.pos.lerp(b.pos, .5)
 					player_contact.emit(strength, surface+Vector3.UP*.38)
 				if player!=null and player.is_player and (a==player or b==player) and strength>0.3 and state=="racing" and not player.finished and clock-session_stats.last_collision_clock>0.8:

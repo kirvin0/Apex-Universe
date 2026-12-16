@@ -20,7 +20,7 @@ func _draw() -> void:
 	var lit:=clampi(floori(10.0*(float(readings.rpm)/target-.50)*2.0),0,10)
 	for i in 10:
 		var col:=LIME if i<6 else (Color("ffb429") if i<8 else ALERT)
-		var point:=Vector2(133+i*27,17)
+		var point:=Vector2(140+i*25,19)
 		if i<lit:draw_circle(point,12,Color(col,.24),true,-1,true)
 		draw_circle(point,8.5,col if i<lit else col.darkened(.78),true,-1,true)
 	var gear: String=readings.gear
@@ -36,5 +36,11 @@ func _draw() -> void:
 		draw_line(Vector2(x,126),Vector2(x+144,126),Color("42474d"),1.5)
 		text(["ОЖ","Масло","Тормоза"][i],Vector2(x,149),15,DIM,false)
 		text(temperature(value),Vector2(x+109,150),18,ALERT if value>=Thermal.HOT[id] else INK)
-	if readings.lights:text("СВЕТ",Vector2(78,26),16,Color("80e8b3"))
-	if readings.hazard:text("△",Vector2(454,29),27,ALERT)
+	if fuel_fraction>=0:
+		text(fuel_level(),Vector2(447,25),21,fuel_tint(INK))
+		fuel_bar(407,31,82,LIME,5)
+		if not readings.lights and not readings.hazard:
+			text("Ø %s л/100"%fuel_average(),Vector2(64,17),15,DIM)
+			text("%.1f %s"%[current,current_unit],Vector2(64,38),17,INK)
+	if readings.lights:text("СВЕТ",Vector2(54,26),15,Color("80e8b3"))
+	if readings.hazard:text("△",Vector2(99,28),23,ALERT)

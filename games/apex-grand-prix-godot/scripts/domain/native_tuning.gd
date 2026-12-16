@@ -17,7 +17,7 @@ static func factory_setup(car: Dictionary) -> Dictionary:
 	return car.get("setup", {}).duplicate(true)
 
 static func max_ecu(id: String) -> float:
-	return 1.12 if id=="aurora" else 1.0
+	return 1.12 if id=="aurora" else 1.08 if id in ["veloce","nord","kerbside","apex-gt"] else 1.04 if id in ["tempest","pinnacle","cinder","stratos"] else 1.0
 
 static func validate_setup(car: Dictionary, raw, owned: Dictionary = {}) -> Dictionary:
 	var output = factory_setup(car)

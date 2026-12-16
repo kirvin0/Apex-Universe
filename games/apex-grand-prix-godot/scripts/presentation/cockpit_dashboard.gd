@@ -2,6 +2,11 @@ extends Node2D
 ## One512x256 instrument canvas. No geometry/text rebuilding in the race loop.
 const UI=preload("res://scripts/presentation/ui.gd")
 var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":NAN,"oil":NAN,"electric":false,"lights":false,"hazard":false}
+var fuel_fraction := -1.0
+var litres := 0.0
+var average := -1.0
+var current := 0.0
+var current_unit := "л/100"
 var car_title:="APEX"
 var compact:=false
 var nord_cluster := false
@@ -41,6 +46,15 @@ func set_readings(vehicle,lights: bool=false,hazard: bool=false) -> void:
 	readings.pack=number(electric,"packC",NAN) if electric is Dictionary else NAN
 	readings.drive_kw=number(electric,"driveKw") if electric is Dictionary else 0.0
 	readings.regen_kw=number(electric,"regenKw") if electric is Dictionary else 0.0
+	var service = vehicle.get("service")
+	var tank = service.tank if service else null
+	fuel_fraction = tank.fraction() if tank and not readings.electric else -1.0
+	if fuel_fraction>=0:
+		litres=tank.left
+		average=tank.average if tank.distance>=.1 else -1.0
+		current=tank.instant if readings.speed>=10 else tank.flow
+		current_unit="л/100" if readings.speed>=10 else "л/ч"
+		if tank.left<=tank.EMPTY: readings.rpm=0
 	readings.lights=lights
 	readings.hazard=hazard
 	queue_redraw()
@@ -49,6 +63,28 @@ func text(value: String,position: Vector2,size: int,color: Color,centered: bool=
 	var font=UI.font(500)
 	if centered:position.x-=font.get_string_size(value,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x*.5
 	draw_string(font,position,value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
+
+func fuel_tint(accent: Color) -> Color:
+	return Color("ff5141") if fuel_fraction<.06 else Color("ffbf51") if fuel_fraction<.15 else accent
+
+func fuel_level() -> String:
+	return "%.1f л"%litres
+
+func fuel_average() -> String:
+	return "%.1f"%average if average>=0 else "—"
+
+func fuel_bar(x: float, y: float, width: float, accent: Color, h:=4.0) -> void:
+	for i in 12:
+		var step:=width/12.0
+		var cell:=Rect2(x+i*step,y,step-1,h)
+		draw_rect(cell,Color("3e4650"))
+		cell.size.x*=clampf(fuel_fraction*12-i,0,1)
+		if cell.size.x>0: draw_rect(cell,fuel_tint(accent))
+
+func small_tank(x: float, y: float, accent: Color) -> void:
+	if fuel_fraction<0: return
+	text(fuel_level(),Vector2(x,y),17,fuel_tint(accent))
+	fuel_bar(x-35,y+4,70,accent)
 
 func _draw() -> void:
 	if touring_cluster and not compact:
@@ -92,7 +128,7 @@ func _draw() -> void:
 	if readings.hazard:text("△",Vector2(439,216),18,Color("e47450"))
 
 # The top of the steering rim masks the lower centre of the physical S1
-# display. Keep the primary digits high and use the wings for temperature.
+# display. The physical centre stack has separate temperature gauges.
 func _draw_touring() -> void:
 	var ink := Color("fbf6e8")
 	var dim := Color("a8b7c8")
@@ -131,7 +167,16 @@ func _draw_touring() -> void:
 	text("ОБ/МИН",Vector2(446,139),14,dim)
 	text("S1",Vector2(66,44),20,amber)
 	if readings.hazard: text("△",Vector2(440,48),27,hot)
-	if readings.lights: text("СВЕТ",Vector2(256,198),16,Color("98e7b5"))
+	if readings.lights: text("СВЕТ",Vector2(256,241),15,Color("98e7b5"))
+	if fuel_fraction>=0:
+		text("ТОПЛИВО",Vector2(58,184),14,dim)
+		text(fuel_level(),Vector2(58,211),23,fuel_tint(ink))
+		fuel_bar(19,220,80,amber,5)
+		text("СР.  Л/100",Vector2(454,185),14,dim)
+		text(fuel_average(),Vector2(454,218),27,ink)
+		text("СЕЙЧАС",Vector2(256,186),14,dim)
+		text("%.1f %s"%[current,current_unit],Vector2(256,213),21,ink)
+		return
 	for gauge in [[58,"ОЖ",readings.coolant,118.0],[454,"МАСЛО",readings.oil,142.0]]:
 		text(gauge[1],Vector2(gauge[0],186),16,dim)
 		text(temperature(gauge[2]),Vector2(gauge[0],218),24,hot if gauge[2]>=gauge[3] else ink)
