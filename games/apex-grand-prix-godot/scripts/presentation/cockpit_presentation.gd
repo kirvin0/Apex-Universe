@@ -108,6 +108,14 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
 		linkage=Linkage.new()
 		linkage.bind(roles.shift_boot.node,roles.shifter.node)
+	if spec.get("id","")=="tempest":
+		var tub:=model.find_child("TX04Tub",true,false) as MeshInstance3D
+		if tub:
+			trim=Trim.new()
+			trim.material=tub.material_override as ShaderMaterial
+			trim.bound=true
+			trim.material.set_shader_parameter("fine",mirror_quality in ["high","cinematic"])
+			linkage=Linkage.new()
 	panel=DriverPanel.new(spec)
 	# Lean past the tall selector when looking down in the Tempest.
 	glance_offset = Vector3.ZERO
@@ -162,7 +170,11 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		"nord" when trim and trim.bound:
 			dashboard_view.size=Vector2i(512,168)
 			dashboard=preload("res://scripts/presentation/nord_dashboard.gd").new()
-		"tempest": dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new()
+		"tempest":
+			dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new()
+			if trim and trim.bound:
+				dashboard_view.size=Vector2i(512,178)
+				dashboard.series=true
 		"pinnacle": dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
 		"volt": dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
 		_: dashboard=Dashboard.new()

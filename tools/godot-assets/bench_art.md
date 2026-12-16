@@ -14,6 +14,22 @@
 
 Команда пересоздаёт `bench-detail.glb` в папке узлов машины. Ключ `--out` также перезаписывает редактируемый файл Blender. Правки, внесённые вручную в Blender, при следующей генерации надо перенести в источник геометрии. Для литья и резины используются тайлы из `art/vehicles/aurora/textures`.
 
+## Tempest X, лист 04
+
+У Tempest X на стенде используются V10, семиступенчатая коробка с двумя сцеплениями и задний привод. Для отдельной сборки узлов замените в примере выше `--car nord --out art/vehicles/nord` на `--car tempest --out art/vehicles/tempest`.
+
+Кузов и салон собираются по исходным точкам крепления из `Tempest-X.blend`. Открывайте готовую модель в `art/vehicles/tempest/Tempest-X-04.blend`. Исходную модель нужно сохранить для последующих сборок. Для упаковки игровых моделей нужны NumPy, SciPy, xatlas и embreex.
+
+```powershell
+$out = Join-Path $env:TEMP ("tempest-" + [guid]::NewGuid())
+& $Blender --background --factory-startup --threads 4 --python-exit-code 1 --python tools/godot-assets/tempest_series_04.py -- --out $out --editable
+python tools/godot-assets/veloce_bake.py $out games/apex-grand-prix-godot/assets/interiors --car tempest --rays 96 --resolution 2048
+& $Godot --headless --path games/apex-grand-prix-godot --import
+& $Godot --headless --path games/apex-grand-prix-godot --script res://tests/tempest_series_04_test.gd
+```
+
+Новая копия `Tempest-X-04.blend` останется в `$out`. При переносе зеркала меняйте вместе точки крепления в модели и положение отражающей поверхности в `tempest_body.gd` или `tempest_trim.gd`. Проверка обзора учитывает смещение головы пилота и передние стойки.
+
 ## Подключение следующей машины
 
 1. Сверьте архитектуру двигателя, тип коробки, ведущую ось и подвеску с каталогом. Задайте размеры и точки креплений в миллиметрах, ось Y направлена вверх, Z вперёд. В экспортируемых координатах Godot используются метры.

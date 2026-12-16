@@ -9,6 +9,7 @@ uniform vec4 boot_axis = vec4(0.0);
 uniform vec3 boot_offset = vec3(0.0);
 uniform bool veloce = false;
 uniform bool nord = false;
+uniform bool tempest = false;
 uniform bool studio = false;
 uniform bool fine = true;
 uniform int hardware = 0;
@@ -66,6 +67,12 @@ void vertex() {
 		if (id == 12) tint=vec3(.592,.601,.615);
 		if (id == 2) tint=vec3(.175,.176,.198);
 	}
+	if (tempest) {
+		if (id == 3 || id == 18) tint=vec3(.984,.691,.079);
+		if (id == 16) tint=vec3(.744,.42,.04);
+		if (id == 12) tint=vec3(.967,.664,.082);
+		if (id == 5) { tint=vec3(.14,.15,.167); surface=vec4(.30,.39,.2,.04); }
+	}
 	pigment = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
 }
 
@@ -119,6 +126,11 @@ void fragment() {
 	if (strap) tone = .23*thread+.27*nap;
 	if (id==5 || id==6 || id==20) tone *= .39;
 	vec3 base = pigment*(1.0+tone);
+	if (tempest && fine && id==5) {
+		vec2 weave = vec2(uv.x+uv.y,uv.x-uv.y)*34.;
+		float gain=1.-smoothstep(.16,.56,length(fwidth(weave)));
+		base *= 1.+.23*gain*sin(6.283*weave.x)*sin(3.142*weave.y);
+	}
 	if (strap && studio) base *= vec3(.91,.855,.83);
 	vec2 bump = pattern.rg;
 	if (id==2 || id==17 || strap) bump = pattern.ba;

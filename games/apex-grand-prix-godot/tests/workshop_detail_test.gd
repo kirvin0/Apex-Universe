@@ -86,21 +86,23 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			check(not hub.spin.basis.is_equal_approx(hub.spin_base.basis),name+"rotating hub")
 			var axle := "F" if tag.begins_with("f") else "R"
 			check(hub.spin.has_node("SweptTrack"+axle) and hub.pivot.has_node("Monobloc"+axle),name+"fixed clamp")
-		if spec.id=="nord" and section!="brakes":
+		if spec.id in ["nord","tempest"] and section!="brakes":
 			check(binding.steering_reachable and absf(binding.rack_travel)>.0001,name+"live steering")
 			check(model.find_children("Helix*","MeshInstance3D",true,false).size()==4,name+"one spring per corner")
-			check(model.find_children("CV*","MeshInstance3D",true,false).size()==4,name+"front shafts only")
+			check(model.find_children("CV*","MeshInstance3D",true,false).size()==4,name+"two sliding half shafts")
 	elif section=="gearing":
-		check(motion.fitted and motion.source_gear_ratios.size()==6,name+"six pairs")
+		var gears:int=spec.hardware.gears
+		check(motion.fitted and motion.source_gear_ratios.size()==gears,name+"all pairs")
 		if spec.id!="aurora":
-			check(absf(motion.dct_ratios[1]-(2.1 if level==2 else 2.22))<.0001,name+"ratio calibration")
-			check(model.find_children("MeshG*","MeshInstance3D",true,false).size()==12,name+"twelve wheels")
-			for gear in range(1,7):
+			check(absf(motion.dct_ratios[1]-(2.1 if level==2 else float(spec.hardware.ratios[1])))<.0001,name+"ratio calibration")
+			check(model.find_children("MeshG*","MeshInstance3D",true,false).size()==gears*2,name+"input and output wheels")
+			for gear in range(1,gears+1):
 				frame.gear=gear
 				motion.apply(.021,frame,true,false,true,false,true)
 				var active := 0
 				for fork in model.find_children("Synchrofork*","MeshInstance3D",true,false):
-					var rest: float = [-.226,-.07,.086][int(str(fork.name).right(1))/2]
+					var pitch:=.060 if gears==7 else .078
+					var rest: float = -.265+(int(str(fork.name).right(1))+.5)*pitch
 					if absf(fork.position.z-rest)>.01: active+=1
 				check(active==1,name+"fork "+str(gear))
 			frame.shifting=true
@@ -108,7 +110,7 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			frame.shiftFrom=6
 			frame.targetGear=5
 			motion.apply(.03,frame,true,false,false,false,true)
-			check(absf(model.get_node("Synchrofork4").position.z-.086)<.00001,name+"unloaded fork")
+			check(absf(model.get_node("Synchrofork4").position.z-(.005 if gears==7 else .086))<.00001,name+"unloaded fork")
 	elif spec.id!="aurora":
 		var cylinders := 0
 		for e in motion.entries:
@@ -118,7 +120,7 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			var length_m := float(e.data.rod_length)
 			var pin: Vector3 = e.base.origin-n*length_m*.5+n.rotated(Vector3.BACK,motion.phase-float(e.data.phase))*float(e.data.crank_radius)
 			check((e.node.transform*(-n*length_m*.5)).distance_to(pin)<.00001,name+"crankpin joint")
-		check(cylinders==(5 if spec.id=="nord" else 6),name+"cylinder count")
+		check(cylinders==int(spec.engineering.engine.cylinders),name+"cylinder count")
 	var before := motion.phase
 	motion.apply(.04,frame,true,false,false,true,true)
 	check(before==motion.phase,name+"reduced motion")

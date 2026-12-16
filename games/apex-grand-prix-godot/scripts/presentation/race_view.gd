@@ -782,6 +782,8 @@ func _build_cars() -> void:
 		Assets.apply_source_visibility(visual)
 		if id=="veloce" and vehicle.is_player:
 			preload("res://scripts/presentation/veloce_body.gd").install(visual,false)
+		if id=="tempest" and vehicle.is_player:
+			preload("res://scripts/presentation/tempest_body.gd").install(visual,false)
 		if id=="nord" and vehicle.is_player:
 			preload("res://scripts/presentation/nord_body.gd").install(visual,false)
 		var reflection_texture := sector_atlas if sector_atlas else venue_reflection
@@ -848,7 +850,7 @@ func _build_cars() -> void:
 		binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 		if vehicle.is_player and is_instance_valid(cockpit_presentation):
 			cockpit_presentation.isolate_player_from_mirrors()
-		VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord"] and is_instance_valid(cockpit_presentation))
+		VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest"] and is_instance_valid(cockpit_presentation))
 		wheel_nodes.append(binding)
 		car_nodes.append(root)
 

@@ -64,6 +64,25 @@ func text(value: String,y: float,size: int=17,color: Color=Color("e3e8ec")) -> v
 func bar(label: String,value: float,y: float) -> void:
 	text(label+"  %d%%"%roundi(value),y,16)
 	draw_rect(Rect2(14,y+6,484,5),Color("303941"));draw_rect(Rect2(14,y+6,484*clampf(value/100,0,1),5),Color("c9d2d8"))
+func _tempest() -> void:
+	var font=UI.font(600)
+	var gold:=Color("ffbf30")
+	for i in 3:
+		var value: float=readings[["oil","coolant","brakes"][i]]
+		var x:=10+i*167
+		var tint:=Color("f65a32") if value>[131,115,720][i] else gold
+		draw_string(font,Vector2(x,26),["МАСЛО","ОХЛАЖД.","ТОРМОЗА"][i],HORIZONTAL_ALIGNMENT_CENTER,156,20,tint)
+		draw_string(font,Vector2(x,63),Dashboard.temperature(value),HORIZONTAL_ALIGNMENT_CENTER,156,32,Color.WHITE)
+		for j in 12:
+			var live: bool=is_finite(value) and value*12.0>[150,130,850][i]*j
+			draw_rect(Rect2(x+8+j*12,74,8,17),tint if live else Color("423b2a"))
+	for i in 2:
+		var amount: float=readings.brake if i else readings.gas
+		var x:=18+i*250
+		draw_string(font,Vector2(x,124),("ТОРМОЗ" if i else "ГАЗ")+"   %d%%"%roundi(amount),HORIZONTAL_ALIGNMENT_CENTER,222,21,Color.WHITE)
+		draw_rect(Rect2(x,136,222,11),Color("35363a"))
+		draw_rect(Rect2(x,136,2.22*amount,11),Color("ff5539") if i else gold)
+
 func _draw() -> void:
 	if readings.is_empty():return
 	draw_rect(Rect2(Vector2.ZERO,screen_size),Color("080b0e"))
@@ -73,6 +92,8 @@ func _draw() -> void:
 		text("РАСХОД  %.0f / %.0f кВт"%[readings.draw,readings.limit],h*.45,19)
 		text("В БАТАРЕЮ ПРИ ТОРМОЖЕНИИ  %.0f кВт"%readings.regen,h*.71,17)
 		bar("ГАЗ",readings.gas,h*.87)
+	elif car_id=="tempest":
+		_tempest()
 	elif car_id=="kerbside":
 		text("НАСТРОЙКА AWD  ПЕРЕД %.0f%% / ЗАД %.0f%%"%[readings.front,100-readings.front],h*.22,18)
 		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.50,20)

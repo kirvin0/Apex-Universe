@@ -32,8 +32,10 @@ func _fit_dct(model: Node3D,car: Dictionary,setup: Dictionary) -> void:
 	lane_phase = Vector2.ZERO
 	if not model.find_child("MeshG1Input",true,false): return
 	var stock: Array = car.get("hardware",{}).get("ratios",[])
-	if stock.size()!=6: return
-	for i in 6:
+	if stock.size() not in [6,7]: return
+	for i in stock.size():
+		if not model.find_child("MeshG%dDriven"%(i+1),true,false) or not model.find_child("MeshG%dInput"%(i+1),true,false): return
+	for i in stock.size():
 		var ratio: float = float(setup.get("values",{}).get("gear%d"%(i+1),stock[i]))
 		if not is_finite(ratio) or ratio<=0: ratio = stock[i]
 		dct_ratios.append(ratio)
@@ -53,10 +55,11 @@ func _fit_dct(model: Node3D,car: Dictionary,setup: Dictionary) -> void:
 	fitted=true
 
 func _step_dual_clutch(frame: Dictionary,gear: int,output_step: float) -> void:
-	var active := clampi(gear,1,6)
-	var standby := clampi(int(frame.get("targetGear",active+1)),1,6)
+	var last:=dct_ratios.size()
+	var active := clampi(gear,1,last)
+	var standby := clampi(int(frame.get("targetGear",active+1)),1,last)
 	if (standby-active)%2==0:
-		standby = active+1 if active<6 else 5
+		standby = active+1 if active<last else last-1
 	lane_phase[(active-1)%2] += output_step*dct_ratios[active-1]
 	lane_phase[(standby-1)%2] += output_step*dct_ratios[standby-1]
 
@@ -174,7 +177,7 @@ func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = 
 					materials.append([own, own.albedo_color])
 		var entry := {"node":node,"base":node.transform,"data":data,"materials":materials}
 		entry.accessory = engine != null and node.get_parent() == engine and not data.get("s1_core",false)
-		if node is MeshInstance3D and car.get("id") in ["nord","veloce"] and model.has_node("BenchDatum") and model.name=="engine":
+		if node is MeshInstance3D and car.get("id") in ["nord","veloce","tempest"] and model.has_node("BenchDatum") and model.name=="engine":
 			entry.accessory = data.get("componentCategory")!="internals" and data.get("motion")!="shaft"
 		entries.append(entry)
 		if data.has("motion") or data.has("sensor") or data.has("explosion") or data.has("revealAt") or data.has("cutawayOpacity"):

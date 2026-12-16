@@ -21,10 +21,10 @@ func _initialize() -> void:
 	check(not FileAccess.file_exists("res://data/source-fixtures.json"),"Source fixtures stay outside the release")
 	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
-	for id in ["aurora","veloce","nord"]:
+	for id in ["aurora","veloce","nord","tempest"]:
 		check(load("res://assets/assemblies/%s/bench-detail.glb" % id) is PackedScene, "Workshop kit " + id)
 	check(load("res://assets/interiors/aurora-trim.glb") is PackedScene, "Pack loads Aurora close interior")
-	for id in ["veloce","nord"]:
+	for id in ["veloce","nord","tempest"]:
 		for section in ["body","trim"]:
 			check(load("res://assets/interiors/%s-%s.glb" % [id,section]) is PackedScene, "Pack loads "+id+" "+section)
 		var daylight := load("res://assets/interiors/%s-daylight.png" % id) as Texture2D

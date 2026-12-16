@@ -1,4 +1,4 @@
-"""Pack the 02 or 03 car draw groups with the existing daylight baker."""
+"""Pack the 02, 03 or 04 car draw groups with the existing daylight baker."""
 
 from pathlib import Path
 import argparse
@@ -10,12 +10,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("work", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--car", choices=["veloce", "nord"], default="veloce")
+    p.add_argument("--car", choices=["veloce", "nord", "tempest"], default="veloce")
     p.add_argument("--only", choices=["body", "cabin"])
     p.add_argument("--rays", type=int, default=88)
     p.add_argument("--resolution", type=int, default=2048)
     a = p.parse_args()
-    series = "GT" if a.car == "veloce" else "RS"
+    series = {"veloce":"GT","nord":"RS","tempest":"TX"}[a.car]
     a.output.mkdir(exist_ok=True, parents=True)
     if a.only != "cabin":
         src = np.load(a.work / "body.npz")
@@ -34,7 +34,10 @@ def main():
             if g in ("RimL", "RimR"):
                 data[pos[:, 6] == 19, 7:10] = 0.01
                 data[pos[:, 6] == 8, 7:10] = 0.64
-                if a.car == "nord":
+                if a.car == "tempest":
+                    data[pos[:, 6] == 3, 7:10] = [1., .48, .012]
+                    data[pos[:, 6] == 7, 7:10] = .41
+                elif a.car == "nord":
                     data[pos[:, 6] == 7, 7:10] = 0.53
                     data[pos[:, 6] == 10, 7:10] = 0.422
             data[:, 10:] = pos[:, :2]
