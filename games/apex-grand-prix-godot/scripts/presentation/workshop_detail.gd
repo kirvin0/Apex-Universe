@@ -1,0 +1,166 @@
+extends RefCounted
+## A kit is kept for one open workshop. It contains shared mesh resources,
+## never live nodes or material overrides from the previous test.
+const Geometry = preload("res://scripts/presentation/vehicle_geometry.gd")
+const Motion = preload("res://scripts/presentation/assembly_motion.gd")
+const WHEELBASE := {
+	"aurora": [2.50,1.545,1.545,.330],
+	"veloce": [2.70,1.580,1.560,.350],
+	"nord": [2.72,1.580,1.580,.340],
+}
+var slots := {}
+var loaded_car := ""
+
+func _load_kit(car: String) -> void:
+	if car == loaded_car: return
+	slots.clear()
+	var packed := load("res://assets/assemblies/%s/bench-detail.glb" % car) as PackedScene
+	if not packed: return
+	var source := packed.instantiate() as Node3D
+	for piece: MeshInstance3D in source.find_children("*","MeshInstance3D",true,false):
+		var data: Dictionary = piece.get_meta("extras",{})
+		if not data.has("bench_slot"): continue
+		var slot: String = data.bench_slot
+		if not slots.has(slot): slots[slot] = []
+		slots[slot].append({"mesh":piece.mesh, "name":piece.name, "data":data,
+			"base":Geometry._relative(piece,source)})
+	source.free()
+	loaded_car = car
+
+func _mount(slot: String, parent: Node3D, components: Dictionary, right := false) -> void:
+	for part in slots.get(slot,[]):
+		var data: Dictionary = part.data.duplicate(true)
+		if data.has("shop_tier") and int(data.shop_tier) != clampi(int(components.get(data.componentCategory,0)),0,2):
+			continue
+		if data.has("package_tier") and int(data.package_tier) != clampi(int(components.get(data.componentCategory,0)),0,3):
+			continue
+		var piece := MeshInstance3D.new()
+		piece.name = part.name
+		piece.mesh = part.mesh
+		piece.transform = part.base
+		if slot=="Piston": piece.rotate_z(float(parent.get_meta("extras",{}).get("bank",0)))
+		piece.layers = 2
+		if right:
+			# Turn the complete corner outwards without reflecting its winding.
+			piece.rotate_z(PI)
+			if data.has("side"): data.side = -data.side
+			if data.has("explosion"):
+				data.explosion[0] *= -1
+				data.explosion[1] *= -1
+		piece.set_meta("extras",data)
+		parent.add_child(piece)
+
+func build(car: String, section: String, components: Dictionary, sample := "") -> Node3D:
+	if car not in WHEELBASE: return null
+	if section=="vehicle" and sample in ["tyres","aero"]:
+		_load_kit(car)
+		var exhibit := Node3D.new()
+		exhibit.name="Package"
+		_mount("Tyre" if sample=="tyres" else "Wing",exhibit,components)
+		return exhibit
+	if section not in ["engine","gearing","suspension","chassis","brakes"]: return null
+	_load_kit(car)
+	if slots.is_empty(): return null
+	var supplement := (section=="engine" and car!="nord") or (section=="gearing" and car=="aurora") or (section in ["suspension","chassis"] and car!="nord")
+	var model: Node3D
+	if supplement:
+		var original := load("res://assets/assemblies/%s/%s.glb" % [car,section]) as PackedScene
+		model = original.instantiate()
+		Motion.install_components(model,car,section,components)
+		if car=="veloce" and section=="engine":
+			# The new split-pin crank and paired cams replace the schematic
+			# train. Remove the old covers' bolts together with their coils.
+			for pattern in ["V6-bank-*-internals","V6-cutaway-train","Cover-bolt*","Ignition-coil*"]:
+				for old in model.find_children(pattern,"Node3D",true,false): old.free()
+			for part in model.find_children("Intake-plenum*","MeshInstance3D",true,false):
+				var data: Dictionary=part.get_meta("extras",{}).duplicate(true)
+				data.cutawayOpacity=.14
+				part.set_meta("extras",data)
+	else:
+		model=Node3D.new()
+		model.name=section
+	var datum := Node3D.new()
+	datum.name = "BenchDatum"
+	model.add_child(datum)
+	if section=="engine":
+		_mount("Motor",model,components)
+		for piston in model.find_children("*","MeshInstance3D",true,false):
+			if piston.get_meta("extras",{}).get("motion")=="piston":
+				_mount("Piston",piston,components)
+	elif section=="gearing":
+		_mount("Box",model,components)
+		for hub in model.find_children("DogRing*","MeshInstance3D",true,false):
+			if hub.get_meta("extras",{}).get("driven",false):
+				_mount("DriveCone",hub,components)
+	else:
+		if section!="brakes": _mount("Ride",model,components)
+		if section=="chassis": _mount("Frame",model,components)
+		if not supplement: model.set_meta("vehicle_geometry",_fixture(car))
+		var centers := Geometry.expected_centers(Geometry.resolve(model,{}))
+		for tag in Geometry.TAGS:
+			var corner := model.find_child("wheel_"+tag,true,false) as Node3D
+			if not corner:
+				corner=Node3D.new()
+				corner.name="wheel_"+tag
+				corner.position=centers[tag]
+				model.add_child(corner)
+			else:
+				# Links live under the sprung frame. Replace only the old hub,
+				# brake and rotor meshes; keep their original steering pivot.
+				for child in corner.get_children(): child.free()
+			var spin := Node3D.new()
+			spin.name = "wheel_spin_"+tag
+			corner.add_child(spin)
+			var axle := "F" if tag.begins_with("f") else "R"
+			_mount("Hub"+tag,corner,components)
+			_mount("Rotor"+axle,spin,components,tag.ends_with("r"))
+			_mount("Clamp"+axle,corner,components,tag.ends_with("r"))
+	return model
+
+static func _fixture(car: String) -> Dictionary:
+	var d: Array = WHEELBASE[car]
+	var rig := {"wheelbase":d[0],"track":d[1],"rear_track":d[2],"wheel_center_y":d[3],"wheel_radius":d[3],"axles_z":[d[0]*.5,-d[0]*.5]}
+	if car!="nord": return rig
+	# Coordinates in metres, matching the pickups in bench_art.nord_axle.
+	rig.corners={}
+	rig.steering_hardpoints={}
+	for tag in Geometry.TAGS:
+		var s := 1.0 if tag.ends_with("l") else -1.0
+		var z := 1.36 if tag.begins_with("f") else -1.36
+		rig.corners[tag]={"ball_joint":[.696*s,.26,z],"arm_front_mount":[.36*s,.26,z+.16],"arm_rear_mount":[.36*s,.26,z-.16]}
+		if z>0:
+			rig.steering_hardpoints[tag]={"hub":[.79*s,.34,z],"inner":[.332*s,.344,z-.116],"outer":[.696*s,.344,z-.116],"length":.364}
+	return rig
+
+static func details(car: String,section: String,original: Dictionary) -> Array:
+	if car not in WHEELBASE: return []
+	if section=="brakes":
+		var k:float={"aurora":.153,"veloce":.167,"nord":.156}[car]
+		return [
+			["Передний суппорт","wheel_fl",Vector3(.028,.006,-k),Vector3(.95,.43,-.64),.59,false],
+			["Диск и ступица","wheel_fl",Vector3(.03,0,0),Vector3(1,.27,.54),1.18,false],
+			["Задний тормоз","wheel_rl",Vector3(0,0,-.045),Vector3(.93,.43,-.45),.97,false],
+			["Воздуховод","wheel_fl",Vector3(-.06,.02,.127),Vector3(-.51,.49,1),.68,false]]
+	if car=="aurora":return original.get(section,[])
+	if section=="engine":
+		if car=="nord":
+			return [
+				["Поршни и коленвал","BenchDatum",Vector3(0,.468,0),Vector3(-1,.19,-.36),1.58,true],
+				["Турбина","BenchDatum",Vector3(.267,.462,.152),Vector3(.72,.49,1),.67,false],
+				["Привод ГРМ","BenchDatum",Vector3(0,.524,.31),Vector3(.24,.22,1),1.34,true]]
+		return [
+			["Ряды цилиндров","V6-30TT",Vector3(0,.498,1.36),Vector3(.48,.6,-1),1.61,true],
+			["Правая турбина","V6-30TT",Vector3(-.4,.47,1.435),Vector3(-1,.35,.32),.58,false],
+			["Привод ГРМ","V6-30TT",Vector3(0,.553,1.635),Vector3(.46,.51,1),1.41,true]]
+	if section=="gearing":
+		return [
+			["Шестерни","BenchDatum",Vector3(0,.37,-.07),Vector3(-.42,1,-.28),1.32,false],
+			["Двойное сцепление","BenchDatum",Vector3(-.052,.37,.271),Vector3(.81,.51,.51),.94,false],
+			["Вилки переключения","BenchDatum",Vector3(.053,.413,-.07),Vector3(.81,.52,-.22),.78,false]]
+	if section in ["suspension","chassis"]:
+		var views := [
+			["Передняя стойка","wheel_fl",Vector3(-.19,.158,0),Vector3(.32,.43,-1),1.77,false],
+			["Задние рычаги","wheel_rl",Vector3(-.22,.065,0),Vector3(-.42,.66,1),1.51,false]]
+		if car=="nord": views.append(["Привод и рейка","wheel_fl",Vector3(-.52,0,-.06),Vector3(-.09,.64,-1),1.72,false])
+		return views
+	return []

@@ -115,7 +115,7 @@ func _choose(index: int, focus: bool = true) -> void:
 	tier = _installed(entries[index])
 	workshop.working_view = entries[index].key in ["internals","clutch","transmission"]
 	workshop.display_buttons[0].set_pressed_no_signal(workshop.working_view)
-	isolated=false
+	isolated=entries[index].key in ["tyres","aero"] and workshop.spec.id in workshop.Detail.WHEELBASE
 	_refresh()
 	if focus: category_buttons[index].grab_focus()
 
@@ -151,7 +151,7 @@ func _refresh() -> void:
 		details.remove_child(child)
 		child.queue_free()
 	var next := _candidate()
-	workshop._show_model(entry.assembly,next.components)
+	workshop._show_model(entry.assembly,next.components,next.installed,entry.key if isolated else "")
 	workshop.section_title.text=entry.label
 	_style_part(entry)
 	UI.plate(details,Rect2(0,0,482,661))
@@ -314,6 +314,12 @@ const TAGS := {
 		"aero":["wing","splitter","spoiler","diffuser"],"tyres":["tire","tyre","wheel-spin","wheel_spin"]}
 
 func _matches(node: MeshInstance3D, key: String) -> bool:
+	var tag: Dictionary=node.get_meta("extras",{})
+	if tag.has("bench_slot"):
+		var category: String=tag.get("componentCategory","")
+		if key=="engine": return category=="engine" or (category=="internals" and tag.has("cutawayOpacity"))
+		if key in ["internals","clutch","transmission"] and tag.has("cutawayOpacity"): return false
+		return category==key
 	var part: Node = node
 	while part and part!=workshop.app.world.current_model:
 		var data: Dictionary=part.get_meta("extras",{})
@@ -326,6 +332,9 @@ func _matches(node: MeshInstance3D, key: String) -> bool:
 
 func _toggle_focus() -> void:
 	isolated=not isolated
+	if entries[selected].key in ["tyres","aero"] and workshop.spec.id in workshop.Detail.WHEELBASE:
+		_refresh()
+		return
 	_apply_focus()
 
 func _apply_focus() -> void:
@@ -337,7 +346,7 @@ func _apply_focus() -> void:
 	if isolated:
 		for item in workshop.motion.entries:
 			var node: Node3D=item.node
-			if node is MeshInstance3D: node.visible = node in focus_nodes
+			if node is MeshInstance3D: node.visible = node in focus_nodes and not (item.data.has("cutawayOpacity") and entries[selected].key=="internals")
 		# Internals can sit behind several hidden cutaway groups in a GLB.
 		# Reveal parents as well. motion.apply restores the authored view.
 		for mesh in focus_nodes:
@@ -348,3 +357,12 @@ func _apply_focus() -> void:
 	workshop.pose_dirty=false
 	workshop.app.world.contact_shadow.visible=not isolated
 	workshop._refit_model()
+	if workshop.spec.id in workshop.Detail.WHEELBASE:
+		var select: String = entries[selected].key
+		if select in ["brakes","brakeCooling"]:
+			# Frame the physical corner and keep the preview materials. A full
+			# car-wide bounding box makes the small hose nearly invisible.
+			var views: Array = workshop.Detail.details(workshop.spec.id,"brakes",{})
+			workshop._aim_detail(views[1 if select=="brakes" else 3])
+		elif select=="dampers":
+			workshop._aim_detail(["","wheel_fl",Vector3(-.2,.18,0),Vector3(.34,.43,-1),1.83,false])

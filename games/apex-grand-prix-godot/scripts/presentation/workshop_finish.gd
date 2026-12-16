@@ -36,6 +36,9 @@ static func apply(model: Node3D, section: String, paint: Color) -> void:
 			_disc_faces(mesh)
 		elif not threaded and (tag.contains("damper-body") or tag.begins_with("damper-tube")):
 			_strut_collars(mesh,paint)
+	# Surface overrides share a material across several children. Keep it
+	# alive until the last instance has unregistered from the renderer.
+	model.set_meta("workshop_finishes",finishes.values())
 
 static func _repeat(parent: MeshInstance3D, shape: PrimitiveMesh, color: Color, points: PackedVector3Array, basis: Basis = Basis.IDENTITY) -> void:
 	if points.is_empty(): return

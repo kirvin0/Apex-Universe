@@ -105,6 +105,7 @@ try {
             'res://tests/aurora_trim_test.gd',
             'res://tests/veloce_series_02_test.gd',
             'res://tests/nord_series_03_test.gd',
+            'res://tests/workshop_detail_test.gd',
             'res://tests/veloce_import_test.gd',
             'res://tests/control_clearance_test.gd',
             'res://tests/chassis_motion_test.gd',

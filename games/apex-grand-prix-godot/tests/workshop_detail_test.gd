@@ -1,0 +1,132 @@
+extends SceneTree
+## Validate exported parts through the same composer and pose solver used at the bench.
+const Detail = preload("res://scripts/presentation/workshop_detail.gd")
+const Motion = preload("res://scripts/presentation/assembly_motion.gd")
+const Geometry = preload("res://scripts/presentation/vehicle_geometry.gd")
+const Workshop = preload("res://scripts/presentation/workshop_screen.gd")
+const Finish = preload("res://scripts/presentation/workshop_finish.gd")
+var kit := Detail.new()
+var checks := 0
+var failures := 0
+
+func check(ok: bool, label: String) -> void:
+	checks += 1
+	if not ok:
+		failures += 1
+		push_error(label)
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var cars: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json")).cars
+	for spec in cars:
+		if spec.id not in Detail.WHEELBASE:
+			check(kit.build(spec.id,"engine",{})==null,"Unchanged power unit "+spec.id)
+			continue
+		check(kit.build(spec.id,"vehicle",{})==null,"Keep the roller car "+spec.id)
+		for level in 3:
+			for section in ["engine","gearing","suspension","chassis","brakes"]:
+				_check_section(spec,section,level)
+		for key in ["tyres","aero"]:
+			var samples := {}
+			for level in 4:
+				var model := kit.build(spec.id,"vehicle",{key:level},key)
+				check(model.get_child_count()==1,spec.id+" one "+key+" exhibit")
+				var mesh := model.get_child(0) as MeshInstance3D
+				samples[mesh.mesh.resource_path]=true
+				check(int(mesh.get_meta("extras").package_tier)==level,"Package level")
+				model.free()
+			check(samples.size()==4,spec.id+" different "+key+" samples")
+	print("WORKSHOP_DETAIL ",checks," checks, ",failures," failures")
+	quit(1 if failures else 0)
+
+func _check_section(spec: Dictionary, section: String, level: int) -> void:
+	var levels := {"internals":level,"cooling":level,"induction":level,"dampers":level,"transmission":level,"clutch":level,"brakeCooling":level,"brakes":level,"engine":level}
+	var name := "%s %s %d "%[spec.id,section,level]
+	var model := kit.build(spec.id,section,levels)
+	root.add_child(model)
+	Finish.apply(model,section,Color.WHITE)
+	var motion := Motion.new()
+	var setup := {"values":{"gear2":2.1} if level==2 else {}}
+	motion.configure(model,spec,setup)
+	motion.apply(0.0,{},false,false,false,false,false)
+	check(Geometry.bounds(model).has_volume(),name+"visible assembly")
+	var views := Detail.details(spec.id,section,Workshop.DETAIL_VIEWS)
+	check(views.size()>=2,name+"close views")
+	for view in views:
+		check(model.find_child(view[1],true,false)!=null,name+view[0])
+	var count := 0
+	for entry in motion.entries:
+		if not entry.data.has("bench_slot"): continue
+		count+=1
+		if entry.data.has("shop_tier"):
+			check(int(entry.data.shop_tier)==level,name+"only selected option")
+		check(entry.node.mesh.resource_path.contains("/"+spec.id+"/") or entry.data.has("tooth_count"),name+"own mesh")
+	check(count>0,name+"authored parts")
+	var frame := {"manual":true,"rpm":4000,"outputRpm":1820,"speedKmh":61,"brake":1.0,
+		"throttle":.81,"roadLoad":.8,"wheel_travel":{"fl":.032,"fr":-.027,"rl":-.025,"rr":.029},
+		"steer":.046,"gear":2,"thermal":{"oil":171,"coolant":145,"gearbox":172,"clutch":250,"brakes":940,"damperF":151,"damperR":156}}
+	for i in 4: motion.apply(.032,frame,true,false,true,false,true)
+	var heated := false
+	for entry in motion.entries:
+		if not entry.data.has("sensor") or entry.materials.is_empty(): continue
+		var m: Array=entry.materials[0]
+		if not m[0].albedo_color.is_equal_approx(m[1]): heated=true
+	check(heated,name+"heat shading")
+	if section in ["chassis","brakes","suspension"]:
+		var binding := motion.native_binding
+		check(not binding.is_empty() and binding.pads.size()==8,name+"eight moving pads")
+		for pad in binding.pads:
+			var movement: float = pad.node.position.x-pad.base.origin.x
+			check(is_equal_approx(movement,.00125*pad.side),name+"pad clearance")
+		for tag in Geometry.TAGS:
+			var hub: Dictionary=binding.corners[tag]
+			check(absf(hub.travel-frame.wheel_travel[tag])<.0001,name+"measured travel "+tag)
+			check(not hub.spin.basis.is_equal_approx(hub.spin_base.basis),name+"rotating hub")
+			var axle := "F" if tag.begins_with("f") else "R"
+			check(hub.spin.has_node("SweptTrack"+axle) and hub.pivot.has_node("Monobloc"+axle),name+"fixed clamp")
+		if spec.id=="nord" and section!="brakes":
+			check(binding.steering_reachable and absf(binding.rack_travel)>.0001,name+"live steering")
+			check(model.find_children("Helix*","MeshInstance3D",true,false).size()==4,name+"one spring per corner")
+			check(model.find_children("CV*","MeshInstance3D",true,false).size()==4,name+"front shafts only")
+	elif section=="gearing":
+		check(motion.fitted and motion.source_gear_ratios.size()==6,name+"six pairs")
+		if spec.id!="aurora":
+			check(absf(motion.dct_ratios[1]-(2.1 if level==2 else 2.22))<.0001,name+"ratio calibration")
+			check(model.find_children("MeshG*","MeshInstance3D",true,false).size()==12,name+"twelve wheels")
+			for gear in range(1,7):
+				frame.gear=gear
+				motion.apply(.021,frame,true,false,true,false,true)
+				var active := 0
+				for fork in model.find_children("Synchrofork*","MeshInstance3D",true,false):
+					var rest: float = [-.226,-.07,.086][int(str(fork.name).right(1))/2]
+					if absf(fork.position.z-rest)>.01: active+=1
+				check(active==1,name+"fork "+str(gear))
+			frame.shifting=true
+			frame.shiftProgress=.42
+			frame.shiftFrom=6
+			frame.targetGear=5
+			motion.apply(.03,frame,true,false,false,false,true)
+			check(absf(model.get_node("Synchrofork4").position.z-.086)<.00001,name+"unloaded fork")
+	elif spec.id!="aurora":
+		var cylinders := 0
+		for e in motion.entries:
+			if e.data.get("motion")!="connectingRod": continue
+			cylinders+=1
+			var n:=Vector3.UP.rotated(Vector3.BACK,float(e.data.get("bank",0)))
+			var length_m := float(e.data.rod_length)
+			var pin: Vector3 = e.base.origin-n*length_m*.5+n.rotated(Vector3.BACK,motion.phase-float(e.data.phase))*float(e.data.crank_radius)
+			check((e.node.transform*(-n*length_m*.5)).distance_to(pin)<.00001,name+"crankpin joint")
+		check(cylinders==(5 if spec.id=="nord" else 6),name+"cylinder count")
+	var before := motion.phase
+	motion.apply(.04,frame,true,false,false,true,true)
+	check(before==motion.phase,name+"reduced motion")
+	motion.apply(0.0,{},false,true,false,false,true)
+	check(Geometry.bounds(model).has_volume(),name+"exploded view")
+	motion.apply(0.0,{},false,false,false,false,false)
+	for entry in motion.entries:
+		if entry.data.has("bench_slot") and entry.data.has("cutawayOpacity"):
+			check(entry.node.visible,name+"cover restored")
+	root.remove_child(model)
+	model.free()

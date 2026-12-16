@@ -55,6 +55,9 @@ materials = {}
 
 
 def add(name, group, finish, verts, faces, smooth=True, flat=0):
+    # The bench batches small fittings by pivot before creating Blender objects.
+    if hasattr(group, "add_surface"):
+        return group.add_surface(verts, faces, finish, smooth, flat)
     if group not in frames:
         c = bpy.data.collections.new("GT / " + group)
         bpy.context.scene.collection.children.link(c)

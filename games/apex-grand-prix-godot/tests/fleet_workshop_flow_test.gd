@@ -45,8 +45,18 @@ func run() -> void:
 			await process_frame
 			var assembly: Node3D = app.world.current_model
 			var expected := "res://assets/assemblies/%s/%s.glb" % [id, section]
-			check(assembly != null and assembly.scene_file_path == expected and app.world.assembly_section == section,
-				"Authored workshop assembly: %s/%s" % [id, section])
+			var built := (id=="nord" and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
+			if built:
+				# A kit-only section is assembled on demand. Check the actual
+				# source mesh rather than the path of a discarded legacy root.
+				var marker: String = {"engine":"R5Crank","gearing":"MeshG6Driven","suspension":"Wishbone1fl","chassis":"Spaceframe","brakes":"SweptTrackF"}[section]
+				var piece := assembly.find_child(marker,true,false) as MeshInstance3D
+				var source := "res://assets/assemblies/%s/bench-detail.glb::" % id
+				check(piece != null and piece.mesh.resource_path.begins_with(source) and app.world.assembly_section == section,
+					"Authored workshop kit: %s/%s" % [id, section])
+			else:
+				check(assembly != null and assembly.scene_file_path == expected and app.world.assembly_section == section,
+					"Authored workshop assembly: %s/%s" % [id, section])
 		var model: Node3D = app.world.current_model
 		if model != null:
 			# Model names for displays and pedals differ. Test the common

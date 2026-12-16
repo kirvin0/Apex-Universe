@@ -338,7 +338,7 @@ func show_car(id: String) -> void:
 	orbit = 0.0
 	_camera_pose()
 
-func show_assembly(id: String, section: String) -> void:
+func show_assembly(id: String, section: String, prepared: Node3D = null) -> void:
 	detail_orbit = false
 	camera_target = Vector3(0,0.5,0)
 	workshop_light.visible = true
@@ -349,7 +349,7 @@ func show_assembly(id: String, section: String) -> void:
 	var path := "res://assets/assemblies/%s/%s.glb" % [id,section]
 	if not ResourceLoader.exists(path):
 		path = "res://assets/cars/%s.glb" % id
-	_replace_model(path)
+	_replace_model(path, prepared)
 	distance = 5.0 if section == "vehicle" else 2.8
 	height = 1.65
 	orbit = 0.0
@@ -372,7 +372,7 @@ func _fit_dyno_vehicle(model: Node3D) -> void:
 	original.free()
 	mount.add_child(car)
 
-func _replace_model(path: String) -> void:
+func _replace_model(path: String, prepared: Node3D = null) -> void:
 	# Leave the broad strips in the lacquer. A hard pin light clipped
 	# both S1 stripes to white at the bonnet and hatch inspection angles.
 	var touring := current_id in ["aurora","veloce","nord"] and assembly_section.is_empty()
@@ -387,12 +387,15 @@ func _replace_model(path: String) -> void:
 	car_glass.clear()
 	glass_from_cabin=false
 	original_transforms.clear()
-	if not ResourceLoader.exists(path):
-		return
-	var packed := load(path) as PackedScene
-	if not packed:
-		return
-	current_model = packed.instantiate()
+	if prepared:
+		current_model = prepared
+	else:
+		if not ResourceLoader.exists(path):
+			return
+		var packed := load(path) as PackedScene
+		if not packed:
+			return
+		current_model = packed.instantiate()
 	if assembly_section == "vehicle":
 		# Godot imports the "-vehicle" suffix as a live physics body. The
 		# stand owns this mount. Only its child shell, wheels and drums move.

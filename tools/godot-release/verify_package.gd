@@ -21,6 +21,8 @@ func _initialize() -> void:
 	check(not FileAccess.file_exists("res://data/source-fixtures.json"),"Source fixtures stay outside the release")
 	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
+	for id in ["aurora","veloce","nord"]:
+		check(load("res://assets/assemblies/%s/bench-detail.glb" % id) is PackedScene, "Workshop kit " + id)
 	check(load("res://assets/interiors/aurora-trim.glb") is PackedScene, "Pack loads Aurora close interior")
 	for id in ["veloce","nord"]:
 		for section in ["body","trim"]:

@@ -22,6 +22,60 @@ const Gearset = preload("res://scripts/presentation/aurora_gearset.gd")
 var fitted := false
 var clutch_phase := 0.0
 
+# Dual-clutch layout. Input shaft 0 carries 1/3/5 and shaft 1 carries 2/4/6.
+# Integrate both angles so changing gear never snaps a meshed pair to a new phase.
+var dct_ratios: Array[float] = []
+var lane_phase := Vector2.ZERO
+
+func _fit_dct(model: Node3D,car: Dictionary,setup: Dictionary) -> void:
+	dct_ratios.clear()
+	lane_phase = Vector2.ZERO
+	if not model.find_child("MeshG1Input",true,false): return
+	var stock: Array = car.get("hardware",{}).get("ratios",[])
+	if stock.size()!=6: return
+	for i in 6:
+		var ratio: float = float(setup.get("values",{}).get("gear%d"%(i+1),stock[i]))
+		if not is_finite(ratio) or ratio<=0: ratio = stock[i]
+		dct_ratios.append(ratio)
+		source_gear_ratios.append(1.0/ratio)
+		if is_equal_approx(stock[i],ratio): continue
+		var teeth := Gearset._counts(ratio)
+		for driven in [false,true]:
+			var wheel := model.find_child("MeshG%d%s"%[i+1,"Driven" if driven else "Input"],true,false) as MeshInstance3D
+			var count: int = teeth.y if driven else teeth.x
+			var radius := Gearset.OFFSET*(ratio if driven else 1.0)/(1.0+ratio)
+			var material := wheel.get_active_material(0)
+			wheel.mesh = Gearset._helical(count,radius,Gearset.OFFSET/(teeth.x+teeth.y),driven)
+			wheel.mesh.surface_set_material(0,material)
+			var meta: Dictionary = wheel.get_meta("extras").duplicate(true)
+			meta.tooth_count = count
+			wheel.set_meta("extras",meta)
+	fitted=true
+
+func _step_dual_clutch(frame: Dictionary,gear: int,output_step: float) -> void:
+	var active := clampi(gear,1,6)
+	var standby := clampi(int(frame.get("targetGear",active+1)),1,6)
+	if (standby-active)%2==0:
+		standby = active+1 if active<6 else 5
+	lane_phase[(active-1)%2] += output_step*dct_ratios[active-1]
+	lane_phase[(standby-1)%2] += output_step*dct_ratios[standby-1]
+
+func _dual_clutch_pose(entry: Dictionary,gear: int,frame: Dictionary) -> void:
+	if dct_ratios.is_empty(): return
+	var data: Dictionary=entry.data
+	var lane := int(data.dct_lane)
+	var angle := lane_phase[lane]
+	var node: Node3D = entry.node
+	if data.get("driven",false):
+		angle /= -dct_ratios[int(data.get("gear",data.get("gear_number",1)))-1]
+	if data.get("compress",false):
+		var pressure := 1.0 if (gear-1)%2==lane and gear>0 else 0.0
+		if frame.get("shifting",false):
+			var t := smoothstep(.16,.84,float(frame.get("shiftProgress",.5)))
+			pressure = lerpf(float((int(frame.get("shiftFrom",gear))-1)%2==lane),float((int(frame.get("targetGear",gear))-1)%2==lane),t)
+		node.position.z -= pressure*.004
+	_spin(node,entry.base,Vector3.BACK,angle)
+
 static func install_components(model: Node3D, car_id: String, section: String, components: Dictionary) -> void:
 	if section=="vehicle": return
 	var categories: Array = ["induction","internals","cooling"] if section=="engine" else ["transmission","clutch"] if section=="gearing" else ["brakeCooling"] if section=="brakes" else ["dampers","brakeCooling"]
@@ -92,6 +146,7 @@ func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = 
 	source_gear_ratios.clear()
 	fitted = false
 	clutch_phase = 0.0
+	_fit_dct(model,car,configuration)
 	if car.get("id")=="aurora" and car.get("hardware",{}).get("ratios",[]).size()==6:
 		fitted = Gearset.new().fit(model,{"stock":car.hardware.ratios,"values":configuration.get("values",{})})
 	var engine := model.find_child("Engine",true,false)
@@ -119,6 +174,8 @@ func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = 
 					materials.append([own, own.albedo_color])
 		var entry := {"node":node,"base":node.transform,"data":data,"materials":materials}
 		entry.accessory = engine != null and node.get_parent() == engine and not data.get("s1_core",false)
+		if node is MeshInstance3D and car.get("id") in ["nord","veloce"] and model.has_node("BenchDatum") and model.name=="engine":
+			entry.accessory = data.get("componentCategory")!="internals" and data.get("motion")!="shaft"
 		entries.append(entry)
 		if data.has("motion") or data.has("sensor") or data.has("explosion") or data.has("revealAt") or data.has("cutawayOpacity"):
 			animated.append(entry)
@@ -158,10 +215,12 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			phase += step*float(telemetry.outputRpm)/950.0/reduction
 		else:
 			phase += crank_step
-		if fitted and not manual:
+		var previous_output := output_phase
+		if fitted and (not manual or (not dct_ratios.is_empty() and not telemetry.has("outputRpm"))):
 			output_phase += crank_step * float(source_gear_ratios[clampi(gear-1,0,source_gear_ratios.size()-1)])
 		else:
 			output_phase += step * float(telemetry.get("outputRpm",0.0)) / 950.0
+		if not dct_ratios.is_empty(): _step_dual_clutch(telemetry,gear,output_phase-previous_output)
 		turbo_phase = fmod(turbo_phase + crank_step * (1.4 + throttle), TAU)
 		wheel_phase = fmod(wheel_phase + step * clampf(speed / 18, 0, 9), TAU)
 		road_phase = float(telemetry.get("suspensionPhase", road_phase + step * (2 + speed / 40)))
@@ -195,7 +254,7 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			if authored_axis.length_squared()>0.00000001: axis=authored_axis.normalized()
 		if data.has("crank_radius") and data.has("rod_length"):
 			_slider_crank(node, entry.base, data, phase - float(data.phase))
-			continue
+			role = ""
 		if data.has("cam_event"):
 			# Signed angle between the nose of this lobe and the follower.
 			var angle := wrapf(phase * 0.5 - float(data.cam_event), -PI, PI)
@@ -204,8 +263,8 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			if role == "returnSpring":
 				node.scale.y *= 1.0 - lift / float(data.free_height)
 			else:
-				node.position.y -= lift
-			continue
+				node.position -= (_vector(data.lift_axis) if data.has("lift_axis") else Vector3.UP)*lift
+			role = ""
 		match role:
 			"shaft": _spin(node, entry.base, axis, p * float(data.get("ratio", 1)))
 			"fan": _spin(node, entry.base, Vector3.BACK, fan_phase)
@@ -222,6 +281,8 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			"sleeve","fork":
 				node.position.z += Gearset.stroke(data.pair,telemetry)
 				if role=="sleeve": _spin(node,entry.base,Vector3.BACK,-output_phase)
+			"dct": _dual_clutch_pose(entry,gear,telemetry)
+			"dct_output": _spin(node,entry.base,axis,-output_phase)
 			"gearshaft":
 				if data.has("tooth_count"):
 					_spin(node,entry.base,axis,phase*float(data.get("direction",1.0))*float(data.get("ratio",1.0)))
@@ -293,6 +354,12 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			_drive_belt(belt,phase)
 	if not native_binding.is_empty():
 		VehicleGeometry.fixture_pose(native_binding,telemetry,delta,road_phase,running,reduced_motion)
+		# The corner solver restores pad transforms before applying their stroke.
+		# Apply the separation afterwards, relative to the measured pad position.
+		if exploded:
+			for pad in native_binding.pads:
+				if pad.node.has_meta("bench_slot") and pad.node.has_meta("explosion"):
+					pad.node.position += _vector(pad.node.get_meta("explosion"))
 		for entry in animated:
 			if entry.data.get("motion","")=="dynoRoller":
 				_spin(entry.node,entry.base,Vector3.RIGHT,-float(native_binding.corners.fl.phase)*float(native_binding.geometry.wheel_radius)/maxf(0.01,float(entry.data.get("rollerRadius",0.135))))
@@ -357,11 +424,12 @@ static func _slider_crank(node: Node3D, base: Transform3D, data: Dictionary, ang
 	var x := -radius * sin(angle)
 	var y := radius * cos(angle)
 	var rise := y + sqrt(maxf(0.0, length_m * length_m - x * x)) - length_m
+	var bank := float(data.get("bank",0.0))
 	if data.motion == "connectingRod":
-		node.position += Vector3(x, y + rise, 0) * 0.5
+		node.position += Vector3(x, y + rise, 0).rotated(Vector3.BACK,bank) * 0.5
 		_spin(node, base, Vector3.BACK, asin(x / length_m))
 	else:
-		node.position.y += rise
+		node.position += Vector3.UP.rotated(Vector3.BACK,bank) * rise
 
 static func _vector(value: Array) -> Vector3:
 	return Vector3(value[0], value[1], value[2]) if value.size() >= 3 else Vector3.ZERO

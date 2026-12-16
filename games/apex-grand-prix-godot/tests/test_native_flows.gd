@@ -68,7 +68,7 @@ func check_workshop(app: Node) -> void:
 		workshop.section_buttons[section].pressed.emit()
 		var definition: Array = expected[section]
 		check(workshop.bench.mode == definition[0] and app.world.assembly_section == section,"Workshop opens the matching assembly and mode: " + section)
-		var detail_count := 4 if section == "engine" else 0 if section == "vehicle" else 2
+		var detail_count := 4 if section in ["engine","brakes"] else 0 if section == "vehicle" else 2
 		check(workshop.camera_menu.item_count == 8 + detail_count,"S1 camera presets match the selected assembly")
 		if section == "engine":
 			workshop.tab_buttons.bench.pressed.emit()

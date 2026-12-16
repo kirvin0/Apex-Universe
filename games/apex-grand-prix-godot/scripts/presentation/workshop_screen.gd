@@ -127,6 +127,8 @@ var app
 var spec: Dictionary
 var setup: Dictionary
 var section := "engine"
+const Detail = preload("res://scripts/presentation/workshop_detail.gd")
+var detail_kit := Detail.new()
 var tab := "settings"
 var expert := false
 var heat := false
@@ -577,7 +579,7 @@ func _mark_panel_tab(button: Button, active: bool) -> void:
 # Keep the live assembly, camera selector and the test clock. The only
 # change is the inspection viewport and the surrounding controls.
 func _toggle_inspection() -> void:
-	if tab != "bench": return
+	if tab not in ["bench","settings"]: return
 	var surface := app.body.get_node("ShowroomInput") as Control
 	var backdrop := app.canvas.get_node("MenuBackdrop") as Control
 	if not inspection.visible:
@@ -601,7 +603,9 @@ func _toggle_inspection() -> void:
 		surface.position = Vector2(0,90)
 		surface.size = Vector2(1384 if manual else 1920,864)
 		_update_readings(bench.frame())
-		inspection_play.grab_focus()
+		inspection_play.visible = tab=="bench"
+		if inspection_play.visible: inspection_play.grab_focus()
+		else: expand_model.grab_focus()
 	else:
 		inspection.hide()
 		manual_panel.position.y = 390
@@ -632,7 +636,7 @@ func _arrange_stage() -> void:
 	parts.visible=browsing
 	UI.segment(done_button,not (browsing or charts_open or DEFAULT_MODE[section] in Bench.MANUAL_PROGRAMS),true)
 	expand_charts.visible=charts_open
-	expand_model.visible=charts_open
+	expand_model.visible=charts_open or tab=="settings"
 	for chart in charts: chart.visible=charts_open
 	for i in display_buttons.size():
 		display_buttons[i].position=Vector2(572+i*171,647 if charts_open else 865)
@@ -662,11 +666,15 @@ func _select_section(id: String) -> void:
 		if Bench.MODES[index].id == bench_mode:
 			mode_selector.select(index)
 			break
-	if tab!="parts": _show_model()
+	if tab!="parts":
+		_show_model()
+		if section=="brakes" and camera_menu.item_count>=FIRST_DETAIL+2:
+			camera_menu.select(FIRST_DETAIL+1)
+			_focus_detail(FIRST_DETAIL+1)
 	_reset_bench()
 	_render_panel()
 
-func _show_model(part_section: String = "", components: Dictionary = {}) -> void:
+func _show_model(part_section: String = "", components: Dictionary = {}, packages: Dictionary = {}, sample := "") -> void:
 	if part_section.is_empty() and tab=="parts" and not parts.entries.is_empty():
 		parts._refresh()
 		return
@@ -677,19 +685,23 @@ func _show_model(part_section: String = "", components: Dictionary = {}) -> void
 	camera_menu.set_item_disabled(COCKPIT_VIEW,model_section != "vehicle")
 	while camera_menu.item_count > FIRST_DETAIL:
 		camera_menu.remove_item(camera_menu.item_count-1)
-	if app.selected_car == "aurora" and tab != "parts":
-		for view in DETAIL_VIEWS.get(model_section,[]):
+	if tab != "parts":
+		for view in Detail.details(app.selected_car,model_section,DETAIL_VIEWS):
 			camera_menu.add_item(view[0])
 	_assembly_title(model_section)
 	pose_dirty = true
 	app.world.working = false
-	app.world.show_assembly(app.selected_car,model_section)
+	var levels: Dictionary = components if not components.is_empty() else setup.components
+	var preview := levels.duplicate()
+	preview.merge(setup.installed if packages.is_empty() else packages,true)
+	var prepared := detail_kit.build(app.selected_car,model_section,preview,sample)
+	app.world.show_assembly(app.selected_car,model_section,prepared)
 	var overview_zoom := {"engine":1.23,"gearing":2.1,"brakes":2.8,"suspension":5.5,"chassis":5.5,"vehicle":5.9}
 	app.world.zoom(float(overview_zoom[model_section]))
 	if is_instance_valid(app.world.current_model):
 		var model: Node3D = app.world.current_model
-		Motion.install_components(model,app.selected_car,model_section,components if not components.is_empty() else setup.components)
-		if model_section=="vehicle": app._apply_paint(app.selected_car)
+		if not prepared: Motion.install_components(model,app.selected_car,model_section,levels)
+		if model_section=="vehicle" and not prepared: app._apply_paint(app.selected_car)
 		Finish.apply(model,model_section,app.paint_color(app.selected_car))
 		var bounds := Geometry.bounds(model)
 		model.position.y -= maxf(0.0,bounds.position.y)
@@ -731,17 +743,21 @@ func _leave_detail() -> void:
 
 func _focus_detail(index: int) -> void:
 	var world = app.world
-	var views: Array = DETAIL_VIEWS.get(world.assembly_section,[])
+	var views: Array = Detail.details(app.selected_car,world.assembly_section,DETAIL_VIEWS)
 	if index < FIRST_DETAIL or index-FIRST_DETAIL >= views.size(): return
 	var preset: Array = views[index-FIRST_DETAIL]
-	var mount := world.current_model.find_child(preset[1],true,false) as Node3D
-	if not mount: return
 	motion.core_only = bool(preset[5])
 	if motion.core_only or world.assembly_section in ["engine","gearing"]:
 		working_view = true
 		display_buttons[0].set_pressed_no_signal(true)
 		if exploded: _toggle_explosion()
 	pose_dirty = true
+	_aim_detail(preset)
+
+func _aim_detail(preset: Array) -> void:
+	var world = app.world
+	var mount := world.current_model.find_child(preset[1],true,false) as Node3D
+	if not mount: return
 	world.detail_orbit = true
 	world.camera_target = world.to_local(mount.to_global(preset[2]))
 	var direction: Vector3 = preset[3]
@@ -1069,7 +1085,7 @@ func _accept_committed(previous: Dictionary, remember: bool) -> void:
 		for n in range(1,7):
 			var key := "gear%d"%n
 			if previous.values[key]!=setup.values[key]: ratios_changed = true
-	if tab!="parts" and (previous.components!=setup.components or ratios_changed): _show_model()
+	if tab!="parts" and (previous.components!=setup.components or previous.installed!=setup.installed or ratios_changed): _show_model()
 
 
 func _locked() -> bool:

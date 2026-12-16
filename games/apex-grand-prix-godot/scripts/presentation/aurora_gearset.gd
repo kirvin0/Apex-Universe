@@ -177,14 +177,18 @@ static func _helical(count: int, radius: float, module: float, output: bool) -> 
 	st.index()
 	return st.commit()
 
-static func stroke(pair: int, frame: Dictionary) -> float:
+static func stroke(pair, frame: Dictionary) -> float:
 	var gear := int(frame.get("gear",1))
 	if not frame.get("shifting",false):
 		return _detent(pair,gear)
 	var progress := float(frame.get("shiftProgress",.5))
 	return _detent(pair,frame.get("shiftFrom",gear))*(1-smoothstep(.04,.38,progress))+_detent(pair,frame.get("targetGear",gear))*smoothstep(.45,.78,progress)
 
-static func _detent(pair: int, gear: int) -> float:
-	if gear==pair*2+1: return -.014
-	if gear==pair*2+2: return .014
+static func _detent(pair, gear: int) -> float:
+	# A manual sleeve bridges adjacent gears. A DCT sleeve stores the actual
+	# gear numbers that flank it on the shared output shaft.
+	var first := int(pair[0]) if pair is Array else int(pair)*2+1
+	var second := int(pair[1]) if pair is Array else first+1
+	if gear==first: return -.014
+	if gear==second: return .014
 	return 0
