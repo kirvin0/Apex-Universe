@@ -776,6 +776,8 @@ func _build_cars() -> void:
 			footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(footprint)
 		Assets.apply_source_visibility(visual)
+		if id=="veloce" and vehicle.is_player:
+			preload("res://scripts/presentation/veloce_body.gd").install(visual,false)
 		var reflection_texture := sector_atlas if sector_atlas else venue_reflection
 		var mirrors := Glazing.mirror_finish(reflection_texture, false)
 		var glass := Glazing.apply(visual, false, reflection_texture, mirrors)
@@ -840,7 +842,7 @@ func _build_cars() -> void:
 		binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 		if vehicle.is_player and is_instance_valid(cockpit_presentation):
 			cockpit_presentation.isolate_player_from_mirrors()
-		VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id == "aurora" and is_instance_valid(cockpit_presentation))
+		VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce"] and is_instance_valid(cockpit_presentation))
 		wheel_nodes.append(binding)
 		car_nodes.append(root)
 

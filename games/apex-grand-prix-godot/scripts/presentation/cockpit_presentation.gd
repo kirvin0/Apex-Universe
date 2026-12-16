@@ -99,6 +99,10 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		if roles.has("shift_boot") and roles.has("shifter"):
 			linkage = Linkage.new()
 			linkage.bind(roles.shift_boot.node, roles.shifter.node)
+	if spec.get("id","")=="veloce" and roles.has("oil_gauge"):
+		trim=Trim.new()
+		trim.bind_veloce(model.find_child("GT02Tub",true,false),mirror_quality)
+		linkage=Linkage.new()
 	panel=DriverPanel.new(spec)
 	# Lean past the tall selector when looking down in the Tempest.
 	glance_offset = Vector3.ZERO
@@ -146,6 +150,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	viewports.append(dashboard_view)
 	match spec.get("id"):
 		"kerbside","cinder","stratos","apex-gt": dashboard=preload("res://scripts/presentation/fleet_dashboard.gd").new()
+		"veloce" when trim and trim.bound:
+			dashboard_view.size=Vector2i(512,172)
+			dashboard=preload("res://scripts/presentation/veloce_dashboard.gd").new()
 		"tempest": dashboard=preload("res://scripts/presentation/tempest_dashboard.gd").new()
 		"pinnacle": dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
 		"volt": dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
@@ -442,12 +449,13 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 			_pose(paddle,Vector3.RIGHT,-.18 if paddle==active_paddle and paddle_pulse>0.0 else 0.0,dt)
 		paddle_pulse=maxf(0.0,paddle_pulse-dt)
 	if linkage:
-		linkage.update(roles.shifter, vehicle, gear, reverse, dt)
+		if roles.has("shift_boot"):
+			linkage.update(roles.shifter, vehicle, gear, reverse, dt)
 		var state = vehicle.get("thermal")
 		if dt > 0.0 and state is Dictionary: linkage.readings = state
 		for role in Linkage.SENSORS:
 			_pose(role, Vector3.BACK, Linkage.pointer(Linkage.SENSORS[role], state), dt)
-	elif roles.has("shifter"):
+	if roles.has("shifter") and not (linkage and roles.has("shift_boot")):
 		var entry: Dictionary=roles.shifter
 		var lateral:= -.040 if reverse else (.020 if gear in [1,2] else -.020 if gear in [5,6] else 0.0)
 		var longitudinal:= -.025 if reverse or gear in [2,4,6] else .025 if gear>0 else 0.0

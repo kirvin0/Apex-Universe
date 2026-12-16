@@ -53,7 +53,7 @@ func setup(owner_app,spec: Dictionary) -> void:
 	# No extra shadow maps or additional lights in the race renderer.
 	key_light=_light(Vector3(.54,spec.cockpit.eye.y+.10,-.27),Color("ffede0"),.41)
 	fill_light=_light(Vector3(-.45,spec.cockpit.eye.y-.02,-.31),Color("d4e5ff"),.23)
-	if spec.id == "aurora":
+	if spec.id in ["aurora","veloce"]:
 		if app.settings.quality in ["high","cinematic"] and DisplayServer.get_name() != "headless":
 			# One garage-only optical pass. Keep the real paddock outside and
 			# the entire instrument panel in focus, including during free look.
@@ -115,7 +115,7 @@ func view(which: int) -> void:
 		if rig.roles.has(key): center+=rig.roles[key].node.global_position
 	center*=.25
 	# Keep the panorama through the S1 glazing on the dashboard and seat views.
-	var showroom: bool = which==0 or car.id=="aurora"
+	var showroom: bool = which==0 or car.id in ["aurora","veloce"]
 	camera.cull_mask=(camera_mask if showroom else 2)|Rig.MIRROR_LAYER
 	camera.environment=original_environment if showroom else studio
 	if focus:
@@ -129,6 +129,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.rotate_object_local(Vector3.RIGHT, .068)
 				camera.fov=76
+			elif car.id=="veloce":
+				camera.rotate_object_local(Vector3.RIGHT,.070)
+				camera.fov=73
 		1:
 			camera.fov=63
 			var offset:=.078 if car.id=="tempest" else 0.0
@@ -136,6 +139,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.look_at_from_position(Vector3(.154,1.24,-.754), Vector3(.042,.881,.45))
 				camera.fov=61
+			elif car.id=="veloce":
+				camera.look_at_from_position(Vector3(0,1.136,-.826),Vector3(0,.801,.411))
+				camera.fov=55
 			else:
 				camera.look_at_from_position(Vector3(offset,eye.y-.066,eye.z-setback),Vector3(0,eye.y-.405,.51))
 		2:
@@ -150,6 +156,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.fov=46
 				camera.look_at_from_position(Vector3(.064,.983,-.046), Vector3(0,.698,.375))
+			elif car.id=="veloce":
+				camera.fov=48
+				camera.look_at_from_position(Vector3(-.119,1.016,-.070),Vector3(.013,.707,.403))
 			else:
 				camera.look_at_from_position(center+offset,center+Vector3.UP*.011)
 		3:
@@ -157,6 +166,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.fov=71
 				camera.look_at_from_position(Vector3(-.065,1.026,.218),Vector3(.022,.805,-.67))
+			elif car.id=="veloce":
+				camera.fov=72
+				camera.look_at_from_position(Vector3(-.065,1.041,.235),Vector3(0,.767,-.631))
 			else:
 				camera.look_at_from_position(Vector3(0,eye.y,.222),Vector3(0,eye.y-.31,eye.z-.38))
 	pose=camera.transform

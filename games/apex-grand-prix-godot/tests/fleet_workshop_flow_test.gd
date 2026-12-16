@@ -51,6 +51,21 @@ func run() -> void:
 		if model != null:
 			# Model names for displays and pedals differ. Test the common
 			# authored cockpit and each vehicle assembly's actual support.
+			for parked: VehicleBody3D in model.find_children("dyno-parked","VehicleBody3D",true,false):
+				var start := parked.position
+				for frame in 6: await physics_frame
+				check(parked.freeze and start.is_equal_approx(parked.position),"Fixed roller support: "+id)
+			if id == "veloce":
+				var shell := model.find_child("Shell",true,false) as Node3D
+				var tub := model.find_child("GT02Tub",true,false) as Node3D
+				check(shell and tub and shell.global_position.is_equal_approx(tub.global_position),
+						"Veloce cockpit stays aligned on the lifted dyno")
+				for corner in ["fl","fr","rl","rr"]:
+					var spin := model.find_child("wheel_spin_"+corner,true,false) as Node3D
+					check(spin and absf(model.to_local(spin.global_position).y-.385)<.001,
+							"Veloce tyre rests on the rollers: "+corner)
+				check(model.find_child("GT02Rosso",true,false) != null and model.find_child("GT02Tub",true,false) != null,
+						"Veloce uses the same body and interior on the complete vehicle dyno")
 			var cockpit := model.find_child("Cockpit", true, false) as Node3D
 			var driver_model := model.find_child("Aurora digital cluster" if id == "aurora" else "dyno-platform", true, false) as Node3D
 			check(cockpit != null and not cockpit.find_children("*", "MeshInstance3D", true, false).is_empty()

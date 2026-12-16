@@ -180,7 +180,7 @@ def visibility(scene, samples, rays, bias):
     return np.clip(result, 0, 1)
 
 
-def bake(src, out, rays, res):
+def bake(src, out, rays, res, car="aurora"):
     parts, occ, islands, weights = read_parts(src)
     print("Baking", len(occ), "faces", len(islands), "UV groups", flush=True)
     uv, size = unwrap(parts["Tub"], islands, weights, res)
@@ -194,7 +194,7 @@ def bake(src, out, rays, res):
     src_index = tuple(ndimage.distance_transform_edt(~valid, return_distances=False, return_indices=True))
     light = light[src_index]
     light = ndimage.gaussian_filter(light, (0.85, 0.85, 0))
-    Image.fromarray(np.rint(light * 255).astype("B")).save(out / "aurora-daylight.png")
+    Image.fromarray(np.rint(light * 255).astype("B")).save(out / f"{car}-daylight.png")
     print("Daylight range", np.percentile(light[valid], [5, 50, 95], axis=0), flush=True)
     skins = {}
     for name, p in parts.items():
@@ -232,13 +232,13 @@ def grain_uv(points, name):
     return uv.reshape(-1, 2) / 0.126
 
 
-def export(path, skins):
+def export(path, skins, series="S1"):
     """Independent draw surfaces. Origin is the vehicle datum for all moving parts.
     The runtime binds them to the rig's actual node transforms in rest pose.
     """
     binary = bytearray()
     doc = dict(
-        asset={"version": "2.0", "generator": "Aurora S1 interior bake"},
+        asset={"version": "2.0", "generator": f"APEX {series} model bake"},
         scene=0,
         scenes=[{"nodes": []}],
         nodes=[],
@@ -292,7 +292,7 @@ def export(path, skins):
         primitive = {"attributes": arrays, "indices": store(ind.ravel(), "index", "u4")}
         i = len(doc["nodes"])
         doc["nodes"].append(dict(name=name, mesh=i))
-        doc["meshes"].append(dict(name="S1_" + name, primitives=[primitive]))
+        doc["meshes"].append(dict(name=series + "_" + name, primitives=[primitive]))
         doc["scenes"][0]["nodes"].append(i)
         print(name, len(v), "vertices", len(ind) // 3, "triangles")
     doc["buffers"] = [{"byteLength": len(binary)}]

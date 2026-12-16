@@ -96,13 +96,16 @@ func install(model: Node3D, roles: Dictionary, showroom: bool, quality: String, 
 
 # Faces sit immediately in front of the needles and the TFT. All four
 # windows share one surface and follow the dashboard's fixed frame.
-func _crystals(parent: Node3D, mask: int) -> void:
+func _crystals(parent: Node3D, mask: int, veloce:=false) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for id in 4:
 		var display := id==3
 		var centre := Vector3(.36,.94,.4669) if display else Vector3(.104*(1-id),.754,.3967)
 		var radius := Vector2(.175,.070) if display else Vector2(.033,.033)
+		if veloce:
+			centre = Vector3(.345,.969,.3638) if display else Vector3(.083*(1-id),.757,.4083)
+			radius = Vector2(.153,.0515) if display else Vector2(.032,.032)
 		var count := 4 if display else 48
 		for i in count:
 			for k in [-1,i,i+1]:
@@ -116,7 +119,7 @@ func _crystals(parent: Node3D, mask: int) -> void:
 				surface.add_vertex(centre+Vector3(xy.x*radius.x,xy.y*radius.y,-rise))
 	var glass := MeshInstance3D.new()
 	glass.mesh = surface.commit()
-	glass.name = "S1Crystals"
+	glass.name = "GT02Crystals" if veloce else "S1Crystals"
 	var film := ShaderMaterial.new()
 	film.shader = preload("res://scripts/presentation/aurora_crystal.gdshader")
 	glass.material_override = film
@@ -125,6 +128,15 @@ func _crystals(parent: Node3D, mask: int) -> void:
 	parent.add_child(glass)
 	glass.hide()
 	replacements.append(glass)
+
+# The GT assembly is shared with the garage. Only the thin instrument glass
+# is private to the driver's camera and is released on leaving the cabin.
+func bind_veloce(tub: MeshInstance3D, quality: String) -> void:
+	material = tub.material_override as ShaderMaterial
+	material.set_shader_parameter("fine",quality in ["high","cinematic"])
+	_crystals(tub.get_parent(),tub.layers,true)
+	bound=true
+	show_inside(true)
 
 func show_inside(value: bool) -> void:
 	if inside==value or not bound: return

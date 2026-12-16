@@ -195,6 +195,7 @@ const PODS := {
 	"apex-gt": Vector3(.090,-.004,-.039),
 }
 var attached := []
+var gt_panel := false
 var pods: Node3D
 var faces := {}
 var pressed := {}
@@ -229,7 +230,8 @@ func _wheel(model: Node3D, id: String) -> void:
 	pods.name="WheelPods"
 	steering.add_child(pods)
 	var mount: Vector3=PODS.get(id,Vector3(.095,-.008,-.014))
-	var compact := id == "aurora"
+	var compact := id == "aurora" or gt_panel
+	if gt_panel: mount=Vector3(.103,.030,-.019)
 	for side in [1,-1]:
 		var center:=Vector3(mount.x*side,mount.y,mount.z)
 		if compact:
@@ -269,6 +271,18 @@ func _tempest_carrier(model: Node3D) -> void:
 
 func _instruments(model: Node3D,id: String) -> void:
 	if not roles.has(DriverPanel.BIAS):return
+	if gt_panel:
+		for i in 3:
+			var role: String=DriverPanel.DIALS[i]
+			var label:=_legend(roles[role].node,Vector3(0,-.046,-.003),"",.0093)
+			attached.append(label)
+			dial_faces[role]=label
+			var gauge: Node3D=roles[["oil_gauge","water_gauge","brake_gauge"][i]].node
+			attached.append(_legend(gauge,Vector3(0,-.014,-.001),["OIL","H₂O","BRK"][i],.008))
+		for i in 4:
+			var toggle: Node3D=roles[["lamp_switch","lights_switch","wipers_switch","dim_switch"][i]].node
+			attached.append(_legend(toggle,Vector3(0,-.022,-.002),["CAB","LIGHT","WIPER","DIM"][i],.007))
+		return
 	if id == "aurora" and roles.has("oil_gauge"):
 		# The lower shelf is tilted. Engravings sit on its stationary
 		# backplate below the selector, clear of the moving pointer.
@@ -333,6 +347,12 @@ func update_panel(panel: DriverPanel, dt: float) -> void:
 	if last_revision==panel.revision:return
 	last_revision=panel.revision
 	for role in dial_faces:
+		if gt_panel:
+			var mark := "Баланс  %d%%"%roundi(panel.values.brakeBias)
+			if role==DriverPanel.TC:mark="Тяга  %d%%"%roundi(panel.values.tc*100)
+			if role==DriverPanel.SPECIAL:mark="КПП  "+panel.reading(role)
+			dial_faces[role].text=mark
+			continue
 		if roles.has("oil_gauge"):
 			var value: float = panel.values.tc * 100.0
 			if role == DriverPanel.BIAS: value = panel.values.brakeBias
@@ -360,7 +380,9 @@ func _window_controls(pos: Vector3,paired: bool) -> void:
 	for s in [-1,1]:
 		var suffix: String="left" if s==1 else "right"
 		var p:=Vector3(s*pos.x,pos.y,pos.z)
-		if paired:
+		if gt_panel:
+			p=Vector3(.618,.603,.023+s*.034)
+		elif paired:
 			p=pos+Vector3((s-1)*.025,0,0)
 			if s==1: _box(frame,p+Vector3(.026,0,0),Vector3(.159,.035,.126),palette.grip)
 		else:
@@ -416,11 +438,12 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	_paint("ink","fff4d9",.08,.40,true).emission_energy_multiplier=.4
 	_paint("red","cb2714",.22,.19)
 	_paint("Amber indicator","ff8a13",.08,.25,true)
+	gt_panel = id=="veloce" and roles.has("oil_gauge")
 	_wheel(model,id)
 	if id=="nord": _nord_rockers()
 	if id=="tempest": _tempest_carrier(model)
 	if id in CARRIERS: _panel(id)
-	if id in EXTRAS:
+	if id in EXTRAS and not gt_panel:
 		for role in EXTRAS[id]:
 			_switch(role,EXTRAS[id][role],.022 if id=="pinnacle" else .031)
 	if id in BLADES and not roles.has("wiper_left"): _wipers(BLADES[id])

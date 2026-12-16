@@ -28,6 +28,13 @@ static func prepare_race(state: Dictionary, closed_cockpit: bool) -> void:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if closed_cockpit and not cabin and branch.visible:
 			culled.append(branch)
+	# Veloce groups its powertrain under Shell, with the fixed inboard links.
+	# Wheel pivots, brake discs and the outboard carriers stay independent.
+	if closed_cockpit:
+		var outer := model.find_child("GT02Rosso",true,false)
+		if outer:
+			var inner := outer.get_parent().get_node_or_null("Veloce-running-gear") as Node3D
+			if inner and inner.visible: culled.append(inner)
 	var radius := float(state.geometry.wheel_radius)
 	for corner in state.corners.values():
 		var wheel: Node3D = corner.pivot

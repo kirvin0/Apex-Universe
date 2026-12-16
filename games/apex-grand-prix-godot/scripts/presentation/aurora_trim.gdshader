@@ -7,6 +7,7 @@ uniform sampler2D baked_light : filter_linear_mipmap, repeat_disable;
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 boot_axis = vec4(0.0);
 uniform vec3 boot_offset = vec3(0.0);
+uniform bool veloce = false;
 uniform bool studio = false;
 uniform bool fine = true;
 uniform int hardware = 0;
@@ -50,6 +51,12 @@ void vertex() {
 		case 18: tint=vec3(.914,.326,.029); surface=vec4(.0,.67,.53,.47); break;
 		case 19: tint=vec3(.017,.018,.024); surface=vec4(.0,.5,.0,.0); break;
 		case 20: tint=vec3(.986,.97,.94); surface=vec4(.06,.47,.08,.0); break;
+	}
+	if (veloce) {
+		if (id == 3 || id == 18) tint=vec3(.066,.335,.73);
+		if (id == 5) { tint=vec3(.057,.234,.518); surface=vec4(.49,.26,.09,.015); }
+		if (id == 12) tint=vec3(.18,.49,.876);
+		if (id == 2) tint=vec3(.201,.207,.227);
 	}
 	pigment = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
 }
