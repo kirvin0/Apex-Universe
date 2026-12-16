@@ -114,7 +114,7 @@ func run() -> void:
 	check(race.telemetry.is_empty(),"Each online start begins a fresh telemetry trace")
 	host.release(7)
 	check(race.car_by_nid(1007)==null,"A departing seat is removed without resetting other cars")
-	check(not host.wheel_physics and not packet.has("ty"),"Old peers use the original stock model and snapshot")
+	check(not host.wheel_physics and not packet.has("ty") and not packet.has("fx"),"Old peers use the original stock model and snapshot")
 	host.receive({"k":"hey","fv":2,"c":"volt"},8)
 	host.start(true)
 	client.receive(host.roster_message(8))
@@ -136,7 +136,34 @@ func run() -> void:
 			sample[16]=-1
 	client.receive(packet)
 	check(is_equal_approx(received.wheel_tyre_temp[3],112.4),"An invalid wheel packet cannot partially overwrite temperatures")
-	check(not host.snapshot_message(false).has("ty"),"Motion snapshots can omit slow tyre state")
+	race.player.kap_r=-.31
+	race.player.af_rel=.16
+	race.player.wheel_load_ratio[0]=1.25
+	race.player.contact[1]=0.
+	race.player.wall_impact=.54
+	var motion: Dictionary=host.snapshot_message(false)
+	check(motion.q[0].size()==24 and motion.has("fx") and not motion.has("ty"),"Axle slip follows poses without changing the legacy wire")
+	var ghost_car=client_race.car_by_nid(race.player.nid)
+	client.elapsed+=.3
+	client.receive(JSON.parse_string(JSON.stringify(motion)))
+	client.elapsed+=.14
+	client._pose_cars(.016)
+	check(ghost_car.ghost and ghost_car.remote and not ghost_car.remote_parked,"An online rival is a visible remote participant")
+	check(is_equal_approx(ghost_car.kap_r,-.31) and is_equal_approx(ghost_car.af_rel,.16) and is_equal_approx(ghost_car.wall_impact,.54),"Remote lock, understeer and barrier contact follow host")
+	check(is_equal_approx(ghost_car.wheel_load_ratio[0],1.25) and is_zero_approx(ghost_car.wheel_load_ratio[2]),"Remote axle lift and individual loads survive quantization")
+	check(is_zero_approx(received.kap_r),"Snapshots never replace the local tyre simulation")
+	client.elapsed+=.45
+	client._pose_cars(.016)
+	check(ghost_car.remote_parked,"Lost snapshots cannot spray indefinitely")
+	motion.fx[0][1]=999999
+	client.receive(motion)
+	client.elapsed+=.14
+	client._pose_cars(.016)
+	check(is_zero_approx(ghost_car.kap_r) and not ghost_car.remote_parked,"Reject invalid contact and clear old slip on recovery")
+	var interpolated=Codec.Feed.new()
+	interpolated.push(0.,wire,[0,0,0,0,100,100,100,100,0])
+	interpolated.push(100.,wire,[0,-300,0,0,100,100,100,100,0])
+	check(is_equal_approx(interpolated.sample(150.,100.)[25],-150.),"Slip is interpolated with the car, not ahead of it")
 	host.receive({"k":"hey","c":"aurora"},9)
 	client.receive(host.roster_message(8))
 	check(race.player.network_stock and client_race.player.network_stock and not host.snapshot_message().has("ty"),"An older peer switches the whole room to compatible prediction")

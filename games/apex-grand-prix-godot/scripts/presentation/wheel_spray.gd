@@ -12,7 +12,11 @@ enum Ground { TARMAC, KERB, TURF, GRAVEL, DIRT, CONCRETE }
 # Colours in display space, converted for renderers with linear shading.
 const HAZE := [Color("cdd3da"), Color("cdd3da"), Color("b4a07b"), Color("c7af91"), Color("cfa775"), Color("aba7a0")]
 const STONES := [Color("484848"), Color("4a4741"), Color("758346"), Color("938371"), Color("836344"), Color("726d65")]
-const RANGE := [30., 43., 64., 82.]
+# A normal eight-car grid spans 105 m. Keep cars we are following at
+# full density, then thin distant wakes smoothly towards the horizon.
+const RANGE := [60., 80., 108., 136.]
+const RIVAL_SLOTS := 7
+const HORIZON := Vector2(1.22, .7)
 const DENSITY := [.42, .65, .86, 1.]
 const CAP := [72, 112, 160, 208]
 const REACTION := [1., .86, .7, .52]
@@ -52,9 +56,9 @@ class Batch extends MultiMeshInstance3D:
 		allowance = minf(share, allowance+dt*1.6)
 		requested_rate = 0.
 
-	func rate(requested: float) -> float:
+	func rate(requested: float, vehicle_share: float) -> float:
 		requested_rate += requested
-		return requested*allowance
+		return requested*minf(allowance,vehicle_share)
 
 	func emit(at: Vector3, velocity: Vector3, birth: float, life: float, width: float, tint: Color, extra: float) -> void:
 		# Use the full precision transform diagonal even on Compatibility.
@@ -83,6 +87,15 @@ class Patch:
 class Source:
 	var patches: Array[Patch] = [Patch.new(), Patch.new(), Patch.new(), Patch.new()]
 	var impact := 0.
+	# An isolated rival must get the same cap as the driver, even if the
+	# rest of the pack is idle. Both rates use the same per-car horizon.
+	var demand := Vector2.ZERO
+	var share := Vector2.ONE
+
+	func budget(dt: float, capacity: float) -> void:
+		var limit := Vector2.ONE*capacity/HORIZON
+		share = (limit / demand.max(limit)).min(share + Vector2.ONE*(dt*1.6))
+		demand = Vector2.ZERO
 
 
 var track: NativeTrack
@@ -136,9 +149,12 @@ func configure(quality: String) -> void:
 	if next == tier: return
 	tier = next
 	clouds.shader = CLOUD if tier >= 2 else LIGHT
-	for batch in batches:
+	# One reserve per participant on the standard grid. Larger custom grids
+	# still share two fixed buffers and the same aggregate rate limiter.
+	for i in batches.size():
+		var batch := batches[i]
 		batch.clear()
-		batch.multimesh.instance_count = CAP[tier]
+		batch.multimesh.instance_count = CAP[tier] * (RIVAL_SLOTS if i >= 2 else 1)
 		batch.multimesh.visible_instance_count = 0
 	density = DENSITY[tier]
 	reach = RANGE[tier]
@@ -173,7 +189,7 @@ func advance(delta: float, pressure := 0) -> void:
 	var next := clock + delta
 	for i in batches.size():
 		var batch := batches[i]
-		batch.budget(delta,1.22 if i%2 == 0 else .7)
+		batch.budget(delta,HORIZON[i%2])
 		if not batch.visible: continue
 		if next >= batch.last_expiry: batch.clear()
 		else: active = true
@@ -203,9 +219,11 @@ func _ground(road: Dictionary) -> int:
 # Slip is measured by the force solver per axle. Heat, normal load, support
 # and material are sampled at each individual tyre, including split surfaces.
 static func scrub(kappa: float, angle: float, speed: float, throttle: float) -> float:
-	var spin := smoothstep(.14,.36,absf(kappa))
-	var slide := smoothstep(.125,.35,absf(angle))
-	var moving := smoothstep(1.3,11.,speed)
+	# On power, wheelspin builds before a full lock. Keep ABS braking
+	# below the smoke threshold, and pick up loaded cornering scrub.
+	var spin := smoothstep(.105,.29,kappa) if kappa > 0. else smoothstep(.14,.36,-kappa)
+	var slide := smoothstep(.083,.267,absf(angle))
+	var moving := smoothstep(1.3,9.,speed)
 	# At launch the tyre can be turning while the hub is nearly stationary.
 	var burnout := smoothstep(.23,.82,kappa)*throttle
 	return maxf(maxf(spin,slide)*moving,burnout)
@@ -216,7 +234,7 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 	var id := car.get_instance_id()
 	var local := car == player
 	var distance := 0. if local else car.pos.distance_to(player.pos)
-	if car.ghost or wheels.get("placement_changed",false) or distance >= reach:
+	if (car.ghost and (not car.remote or car.remote_parked)) or wheels.get("placement_changed",false) or distance >= reach:
 		sources.erase(id)
 		return
 	var dt := minf(delta,.10)
@@ -234,8 +252,9 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 			if absf(car.surface.lateral)+extent < track.half_width-.32: return
 		state = Source.new()
 		sources[id] = state
+	state.budget(dt,CAP[tier])
 	var base := 0 if local else 2
-	var lod := 1. if local else .76*(1.-smoothstep(reach*.36,reach,distance))
+	var lod := 1.-smoothstep(reach*.55,reach,distance)
 	if car.wall_impact > .16 and car.wall_impact > state.impact+.065 and edge:
 		_scrape(car, batches[base+1],lod)
 	state.impact = car.wall_impact
@@ -297,11 +316,12 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 			patch.ground = -1
 			continue
 		idle = false
-		_emit_patch(patch,car,i,base,kind,at,strength,speed,lod,dt)
+		_emit_patch(state,car,i,base,kind,at,strength,speed,lod,dt)
 	if idle: sources.erase(id)
 
 
-func _emit_patch(p: Patch, car: NativeVehicle, i: int, base: int, kind: int, at: Vector3, strength: float, speed: float, lod: float, dt: float) -> void:
+func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int, at: Vector3, strength: float, speed: float, lod: float, dt: float) -> void:
+	var p := state.patches[i]
 	var scale := density*lod
 	var rubber := kind == Ground.TARMAC
 	var grass := kind == Ground.TURF
@@ -309,7 +329,9 @@ func _emit_patch(p: Patch, car: NativeVehicle, i: int, base: int, kind: int, at:
 	var velocity := Vector3(car.vx,0.,car.vz)
 	var axis := velocity.normalized() if speed > .8 else car.forward
 	var mist_scale := sqrt(density)*lod
-	var rate := batches[base].rate((13.+minf(speed,55.)*1.08)*sqrt(strength)*mist_scale)
+	var mist_rate := (13.+minf(speed,55.)*1.08)*sqrt(strength)*mist_scale
+	state.demand.x += mist_rate
+	var rate := batches[base].rate(mist_rate,state.share.x)
 	# Fractional births and interpolation avoid gaps at low fps. A reset or
 	# surface change starts a fresh segment, never a bridge across the road.
 	if kind != p.ground or at.distance_squared_to(p.previous) > pow(speed*dt*1.65+.95,2):
@@ -338,11 +360,12 @@ func _emit_patch(p: Patch, car: NativeVehicle, i: int, base: int, kind: int, at:
 			life *= .57
 		if not rubber: drift -= axis*rng.randf_range(1.2,3.8)
 		if grass: life *= .81
-		# Preserve brake-light contrast when following a pack into a corner.
-		mist.a = (.115+strength*.36)*(.68 if grass else 1.)*(.60 if base == 2 else 1.)
+		mist.a = (.115+strength*.36)*(.68 if grass else 1.)
 		batches[base].emit(start,drift,clock-back,life,size,mist,rng.randf())
 	if not rubber and kind != Ground.CONCRETE:
-		var grit := batches[base+1].rate((12.+minf(speed,55.)*1.32)*strength*scale)
+		var chip_rate := (12.+minf(speed,55.)*1.32)*strength*scale
+		state.demand.y += chip_rate
+		var grit := batches[base+1].rate(chip_rate,state.share.y)
 		p.fragments += dt*grit
 		num = mini(8,int(p.fragments))
 		p.fragments -= num

@@ -65,7 +65,7 @@ func configure(quality: String) -> void:
 func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, delta := 1.0/60.0) -> void:
 	var id := car.get_instance_id()
 	var stopped := car.speed < 1.5 and car.throttle < .1
-	if car.ghost or stopped or binding.get("placement_changed", false) or car.pos.distance_squared_to(player_position) > max_distance_squared:
+	if (car.ghost and (not car.remote or car.remote_parked)) or stopped or binding.get("placement_changed", false) or car.pos.distance_squared_to(player_position) > max_distance_squared:
 		contacts.erase(id)
 		return
 	# Slip can begin at launch, or with only two wheels still on the asphalt.

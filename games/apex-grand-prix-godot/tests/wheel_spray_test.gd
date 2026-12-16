@@ -33,13 +33,13 @@ func _place(car: NativeVehicle, station: float, across: float, speed: float) -> 
 	car.vz = pose.tz*speed
 
 
-func _drive(fx: Spray, car: NativeVehicle, carrier: Node3D, wheels: Dictionary, controls: Dictionary, ticks: int) -> void:
+func _drive(fx: Spray, car: NativeVehicle, carrier: Node3D, wheels: Dictionary, controls: Dictionary, ticks: int, observer: NativeVehicle = null) -> void:
 	for frame in ticks:
 		car.step(DT,controls)
 		Geometry.ground_carrier(carrier,wheels,car,car.track)
 		Geometry.apply(wheels,car,DT,car.track)
 		fx.advance(DT)
-		fx.sample_car(car,wheels,car,DT)
+		fx.sample_car(car,wheels,observer if observer else car,DT)
 
 
 func _fleet(spec: Dictionary, track: NativeTrack) -> void:
@@ -70,6 +70,25 @@ func _fleet(spec: Dictionary, track: NativeTrack) -> void:
 			var at: Vector3 = wheels.corners[Spray.TAGS[i]].pivot.global_position
 			var road := Road.sample(track,at.x,at.z,car.surface.index)
 			check((patches[i].intensity > 0.) == (road.surface_kind == &"apron"),spec.id+" split surface "+str(i))
+	carrier.remove_child(model)
+	model.free()
+	# The lightweight race mesh has different wheel nodes from the cockpit mesh.
+	model = (load("res://assets/cars/%s-race.glb" % spec.id) as PackedScene).instantiate() as Node3D
+	carrier.add_child(model)
+	wheels = Geometry.bind(model,spec)
+	var observer := NativeVehicle.new(spec,track)
+	fx.reset_session()
+	_place(car,77.,0.,32.)
+	observer.pos = car.pos - car.forward*12.
+	_drive(fx,car,carrier,wheels,{},12,observer)
+	check(not fx.batches[2].visible,spec.id+" rival clean rolling")
+	_drive(fx,car,carrier,wheels,{"handbrake":true},23,observer)
+	check(fx.batches[2].visible and not fx.batches[0].visible,spec.id+" rival rear lock")
+	fx.reset_session()
+	_place(car,451.,10.74,24.)
+	observer.pos = car.pos - car.forward*12.
+	_drive(fx,car,carrier,wheels,{},18,observer)
+	check(fx.batches[2].visible and fx.batches[3].visible,spec.id+" rival gravel spray")
 	carrier.free()
 	fx.free()
 
@@ -137,6 +156,58 @@ func _lifecycle(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
 	check(fx.sources.is_empty() and fx.batches.all(func(b): return not b.visible and b.multimesh.visible_instance_count == 0),"restart clears all sources and slots")
 
 
+func _parity(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
+	var observer := NativeVehicle.new(car.spec,car.track)
+	for quality: String in ["low","medium","high","cinematic"]:
+		fx.configure(quality)
+		for terrain in ["lock","soil","spin","corner"]:
+			_place(car,451.,10.74 if terrain=="soil" else 0.,31.)
+			_support(wheels,car)
+			if terrain=="lock": car.kap_r = -.43
+			if terrain=="spin": car.kap_r = .18
+			if terrain=="corner": car.af_rel = .14
+			observer.pos = car.pos - car.forward*18.
+			fx.reset_session()
+			_patches(fx,car,wheels,.35)
+			var mist := fx.batches[0].cursor
+			var bits := fx.batches[1].cursor
+			var last_seed := fx.rng.state
+			var colour := fx.batches[0].multimesh.get_instance_color(0)
+			var title: String = quality+" "+terrain
+			check(mist>0 and (bits>0)==(terrain=="soil"),title+" responds to tyre contact")
+			fx.reset_session()
+			for i in 21:
+				fx.advance(DT)
+				fx.sample_car(car,wheels,observer,DT)
+			check(fx.batches[2].cursor==mist and fx.batches[3].cursor==bits and fx.rng.state==last_seed,title+" same births for a nearby rival")
+			check(fx.batches[2].multimesh.get_instance_color(0)==colour,title+" same colour and opacity")
+			check(not fx.batches[0].visible and not fx.batches[1].visible,title+" no player effect leaks into comparison")
+			fx.reset_session()
+	# Time-trial ghosts are not participants. An interpolated online car is.
+	_place(car,110.,0.,22.)
+	_support(wheels,car)
+	observer.pos = car.pos - car.forward*12.
+	car.ghost = true
+	car.kap_r = -.38
+	fx.sample_car(car,wheels,observer,DT)
+	check(not fx.batches[2].visible,"unconnected ghost remains clean")
+	car.remote = true
+	for i in 6:
+		fx.advance(DT)
+		fx.sample_car(car,wheels,observer,DT)
+	check(fx.batches[2].visible,"remote participant can smoke")
+	car.remote_parked = true
+	var before := fx.batches[2].cursor
+	for i in 12:
+		fx.advance(DT)
+		fx.sample_car(car,wheels,observer,DT)
+	check(fx.batches[2].cursor==before and fx.sources.is_empty(),"stale network pose stops emitting")
+	car.remote_parked = false
+	car.ghost = false
+	car.remote = false
+	fx.reset_session()
+
+
 func _crowd(fx: Spray, player: NativeVehicle, wheels: Dictionary) -> void:
 	fx.reset_session()
 	_place(player,80.,0.,34.)
@@ -150,8 +221,9 @@ func _crowd(fx: Spray, player: NativeVehicle, wheels: Dictionary) -> void:
 	for i in 60:
 		fx.advance(DT)
 		for rival in group: fx.sample_car(rival,wheels,player,DT)
-	check(fx.batches[2].allowance < .6, "crowded lock-up shares rival budget")
-	check(fx.batches[2].multimesh.visible_instance_count < Spray.CAP[fx.tier],"dense traffic preserves fading tails")
+	var mist := fx.batches[2]
+	check(is_equal_approx(mist.allowance,1.),"seven simultaneous rear locks keep full density")
+	check(mist.multimesh.visible_instance_count > Spray.CAP[fx.tier]*2 and mist.multimesh.visible_instance_count < mist.multimesh.instance_count,"pack preserves fading tails within a fixed budget")
 	check(fx.batches[0].allowance == 1. and not fx.batches[0].visible,"rivals cannot consume player reserve")
 	player.kap_r = -.43
 	_patches(fx,player,wheels,.3)
@@ -239,6 +311,7 @@ func run() -> void:
 		root.add_child(fx)
 		if track == park:
 			_lifecycle(fx,car,wheels)
+			_parity(fx,car,wheels)
 			_crowd(fx,car,wheels)
 		_surface_tests(fx,car,wheels)
 		fx.free()

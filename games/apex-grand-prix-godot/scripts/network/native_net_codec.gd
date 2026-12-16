@@ -18,6 +18,48 @@ static func encode_car(car,id_value: int) -> Array:
 		roundi(car.lap_start*10.0),roundi(clampf(car.off_track,0.0,1.0)*100.0),roundi(clampf(car.drifting,0.0,1.0)*100.0),flags,
 		roundi(car.drag_distance_m*100.0),roundi(car.drag_time_ms),roundi(car.drag_trap_speed_kmh),roundi(car.finish_time)]
 
+# Optional motion-rate side channel for native peers. The original 24-field
+# snapshot and slower temperature packets stay compatible with older clients.
+const CONTACT_FIELDS := 9
+
+static func encode_contact(car) -> Array:
+	var result := [roundi(car.kap_f*1000.),roundi(car.kap_r*1000.),roundi(car.af_rel*1000.),roundi(car.ar_rel*1000.)]
+	for i in 4:
+		var support: float = car.contact[i/2]
+		result.append(roundi(100.*car.wheel_load_ratio[i]*support) if support>=.16 else 0)
+	result.append(roundi(car.wall_impact*100.))
+	return result
+
+static func valid_contact(sample: Variant) -> bool:
+	if not sample is Array or sample.size()!=CONTACT_FIELDS: return false
+	for i in CONTACT_FIELDS:
+		var n = sample[i]
+		if not (n is float or n is int) or not is_finite(float(n)): return false
+		if i<4 and absf(n)>3200.: return false
+		if i>=4 and (n<0 or n>(100 if i==8 else 600)): return false
+	return true
+
+static func apply_contact(car, pose: Array) -> void:
+	if pose.size()==WIDTH+CONTACT_FIELDS:
+		car.kap_f=pose[WIDTH]/1000.
+		car.kap_r=pose[WIDTH+1]/1000.
+		car.af_rel=pose[WIDTH+2]/1000.
+		car.ar_rel=pose[WIDTH+3]/1000.
+		for i in 4: car.wheel_load_ratio[i]=pose[WIDTH+4+i]/100.
+		car.wall_impact=pose[WIDTH+8]/100.
+		if car.wall_impact>.16:
+			var j: int=car.surface.index
+			var across := Vector3(car.track.rx[j],0.,car.track.rz[j])
+			car.wall_contact=car.pos+across*signf(car.surface.lateral)*float(car.spec.body.W)*.5
+	else:
+		# Legacy hosts send drift and handbrake, but no axle measurements.
+		car.kap_f=0.
+		car.kap_r=-.30 if car.handbrake else 0.
+		car.af_rel=0.
+		car.ar_rel=clampf(car.drifting,0.,1.)*.35
+		car.wheel_load_ratio.fill(1.)
+		car.wall_impact=0.
+
 static func encode_wheels(car) -> Array:
 	var sample: Array=[car.nid]
 	for i in range(4):
@@ -75,6 +117,7 @@ static func apply_pose(car,value: Array) -> void:
 	car.drift_state=value[18]/100.0
 	car.handbrake=(int(value[19])&4)!=0
 	car.over_rev=(int(value[19])&8)!=0
+	if car.ghost: apply_contact(car,value)
 
 static func apply_book(car,value: Array,track,mode: String) -> void:
 	var flags := int(value[19])
@@ -129,8 +172,10 @@ static func reconcile(car,value: Array,dt: float) -> bool:
 class Feed:
 	extends RefCounted
 	var buffer: Array = []
-	func push(at: float,value: Array) -> void:
-		buffer.append({"at":at,"value":value.duplicate()})
+	func push(at: float,value: Array,contact: Variant=null) -> void:
+		var frame := value.duplicate()
+		if NativeNetCodec.valid_contact(contact): frame.append_array(contact)
+		buffer.append({"at":at,"value":frame})
 		while buffer.size()>2 and at-buffer[0].at>400.0: buffer.pop_front()
 		if buffer.size()>12: buffer.pop_front()
 	func sample(now: float,lag: float) -> Array:
@@ -159,7 +204,8 @@ class Feed:
 		if span<1.0: return b.value.duplicate()
 		var blend := clampf((at-a.at)/span,0.0,1.0)
 		var output: Array=b.value.duplicate()
-		for field in range(24):
+		# Interpolate wheel state on the pose timeline, never ahead of the car.
+		for field in mini(a.value.size(),b.value.size()):
 			if field in [0,10,12,13,19,21,22,23]: continue
 			if field==3: output[field]=a.value[field]+wrapf((b.value[field]-a.value[field])/1000.0,-PI,PI)*1000.0*blend
 			else: output[field]=lerpf(a.value[field],b.value[field],blend)

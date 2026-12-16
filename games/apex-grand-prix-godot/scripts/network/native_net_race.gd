@@ -317,6 +317,8 @@ func _accept_roster(data: Dictionary) -> void:
 		car.paint_index=clampi(int(entry.get("p",0)),0,9)
 		car.is_player=car.nid==you
 		car.ghost=not car.is_player
+		car.remote=car.ghost
+		car.remote_parked=car.ghost
 		car.network_stock=not wheel_physics
 		car.manual=car.is_player and not car.powertrain.electric and race.settings.transmission=="manual"
 		race.cars.append(car)
@@ -332,6 +334,10 @@ func snapshot_message(include_wheels: bool = true) -> Dictionary:
 	for car in race.cars: encoded.append(Codec.encode_car(car,car.nid))
 	var message := {"k":"snap","t":roundi(race.clock*100.0),"st":Codec.STATES.find(race.state),"li":race.lights,"rc":roundi(race.race_clock*1000.0),"dg":roundi(race.drag_go_at*1000.0),"lp":race.laps,"q":encoded}
 
+	if wheel_physics:
+		var contact: Array=[]
+		for car in race.cars: contact.append(Codec.encode_contact(car))
+		message.fx=contact
 	if wheel_physics and include_wheels:
 		var tyres: Array=[]
 		for car in race.cars:
@@ -369,13 +375,16 @@ func _accept_snapshot(message: Dictionary) -> void:
 	race.lights_out=new_state=="racing" or new_state=="finished"
 	var was_finished: bool=race.state=="finished"
 	race._set_state(new_state)
-	for value in message.q:
+	var fx = message.get("fx")
+	var with_contact: bool=wheel_physics and fx is Array and fx.size()==message.q.size()
+	for i in message.q.size():
+		var value = message.q[i]
 		if not Codec.valid_car(value): continue
 		var car=race.car_by_nid(int(value[0]))
 		if car==null: continue
 		Codec.apply_book(car,value,race.track,race.settings.mode)
 		if not feeds.has(car.nid): feeds[car.nid]=Codec.Feed.new()
-		feeds[car.nid].push(now,value)
+		feeds[car.nid].push(now,value,fx[i] if with_contact and car.ghost else null)
 	if wheel_physics and message.get("ty",null) is Array and message.ty.size()<=race.cars.size():
 		for sample in message.ty: Codec.apply_wheel_sample(race,sample)
 	if new_state=="finished" and not was_finished: race.race_finished.emit(race.results())
@@ -390,7 +399,10 @@ func _pose_cars(dt: float) -> void:
 			Codec.reconcile(car,posed,dt)
 			car.gear=clampi(int(posed[10]),1,int(car.powertrain.gears))
 			car.gear_sel=car.gear
-		else: Codec.apply_pose(car,posed)
+		else:
+			Codec.apply_pose(car,posed)
+			# No repeated spray from frozen poses during a connection loss.
+			car.remote_parked=elapsed*1000.-feeds[nid].buffer[-1].at>maxf(lag+120.,300.)
 		Codec.apply_book(car,posed,race.track,race.settings.mode)
 	if race.player!=null: race.lap_clock=maxf(0.0,(race.race_clock-race.player.lap_start)*1000.0)
 

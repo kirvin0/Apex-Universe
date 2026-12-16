@@ -77,6 +77,37 @@ func run() -> void:
 	check(client_race.state=="racing" and client_race.race_clock>2.0,"Guest follows host state and clock")
 	check(client_race.player.pos.distance_to(remote.pos)<9.0,"Client prediction reconciles to authoritative car")
 	check(host_link.rtt>=0.0 and client_link.rtt>=0.0,"Transport receives relay ping responses")
+	# Brake the host only, observe the interpolated copy from the client's car.
+	var peer=client_race.car_by_nid(host_race.player.nid)
+	var Wheels=load("res://scripts/presentation/vehicle_geometry.gd")
+	var Road=load("res://scripts/presentation/rendered_road.gd")
+	Road.configure(client_race.track,catalog.tracks[0])
+	var smoke=load("res://scripts/presentation/wheel_spray.gd").new(client_race.track)
+	var marks=load("res://scripts/presentation/apex_park_tyre_marks.gd").new(client_race.track)
+	root.add_child(smoke)
+	root.add_child(marks)
+	var carrier=Node3D.new()
+	root.add_child(carrier)
+	var model=load("res://assets/cars/%s-race.glb"%peer.spec.id).instantiate()
+	carrier.add_child(model)
+	var wheels=Wheels.bind(model,peer.spec)
+	var locked=0
+	for tick in 45:
+		host.step(1./60.,{"handbrake":true})
+		client.step(1./60.,{})
+		Wheels.ground_carrier(carrier,wheels,peer,client_race.track)
+		Wheels.apply(wheels,peer,1./60.,client_race.track)
+		smoke.advance(1./60.)
+		smoke.sample_car(peer,wheels,client_race.player,1./60.)
+		marks.deposit(peer,wheels,client_race.player.pos,1./60.)
+		if peer.kap_r<-.22: locked+=1
+		await create_timer(.005).timeout
+	print("Remote lock ",locked," frames, mist ",smoke.batches[2].multimesh.visible_instance_count," marks ",marks.sequence)
+	check(locked>10 and smoke.batches[2].visible and not smoke.batches[0].visible,"Actual remote car smokes from host slip")
+	check(marks.sequence>0,"Actual remote car leaves skid marks")
+	smoke.free()
+	carrier.free()
+	marks.free()
 	client.stop()
 	# The relay drains its writer and socket before announcing a departure.
 	# Wait on the real transport, independent of the platform's frame cadence.
