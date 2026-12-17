@@ -15,6 +15,28 @@ func _ring(x: float, y: float, radius: float) -> void:
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0.0,size/24.0)
 	match symbol:
+		"valley":
+			_path([2,19,10,5,14,12,17,8,23,19,2,19])
+			_path([7,10,10,12,12,10])
+		"map":
+			_path([2,5,9,2,15,5,22,2,22,19,15,22,9,19,2,22,2,5])
+			_path([9,2,9,19])
+			_path([15,5,15,22])
+		"locator":
+			_ring(12,12,8)
+			_ring(12,12,2)
+			for i in 4:
+				var n:=Vector2.UP.rotated(i*PI*.5)
+				draw_line(Vector2(12,12)+n*7.,Vector2(12,12)+n*12.,ink,1.8,true)
+		"tank":
+			_path([2,22,15,22])
+			_path([4,22,4,3,13,3,13,22])
+			_path([5,10,13,10])
+			_path([13,13,17,13,17,19,21,19,21,7,17,3])
+			_path([18,5,18,9,21,9])
+		"chevron_left": _path([15,5,8,12,15,19])
+		"chevron_right": _path([9,5,16,12,9,19])
+		"minus": _path([3,12,21,12])
 		"menu":
 			for y in [5,12,19]: _path([2,y,22,y])
 		"save":

@@ -8,6 +8,7 @@ const SPACES := {
 	"drag": Vector4(25,57,.23,.63),
 	"harbor": Vector4(47,102,.44,.47),
 	"mountain": Vector4(129,247,.71,.64),
+	"valley": Vector4(23,61,.38,.68),
 	"garage": Vector4(11,24,.21,.57)
 }
 var group := AudioStreamPlayer.new()
@@ -16,6 +17,7 @@ var room: AudioEffectReverb
 var circuit := ""
 var crowd := 0.0
 var launch := 0.0
+var landscape := Vector3.ZERO
 var _previous_state := ""
 var _strength := 0.0
 var _gain := 0.0
@@ -76,6 +78,11 @@ func update(theme: String, arc: float, length: float, speed: float, curvature: f
 			send=.058+.105*curvature
 		"harbor":
 			send=.091+.061*curvature
+		"valley":
+			# Mountain face, nearby industrial sheds and a real tunnel roof.
+			send=.029+.049*landscape.x+.079*landscape.y+.286*landscape.z
+			room.room_size=lerpf(room.room_size,.32+.33*landscape.x+.23*landscape.z,1.-exp(-dt*5.))
+			room.damping=lerpf(room.damping,.72-.37*landscape.z-.12*landscape.y,1.-exp(-dt*6.))
 		"garage":
 			send=.18
 	_strength=lerpf(_strength,send*perspective,1.0-exp(-dt*5.0))

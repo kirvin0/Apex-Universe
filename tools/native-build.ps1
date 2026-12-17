@@ -78,6 +78,7 @@ try {
             'res://tests/start_menu_test.gd',
             'res://scripts/driving/tests/test_driving.gd',
             'res://scripts/driving/tests/test_source_parity.gd',
+            'res://tests/vehicle_handling_test.gd',
             'res://tests/vehicle_geometry_test.gd',
             'res://tests/vehicle_geometry_profile_test.gd',
             'res://tests/vehicle_render_batch_test.gd',
@@ -123,6 +124,15 @@ try {
             'res://tests/sierra_alta_braking_boards_test.gd',
             'res://tests/apex_park_tyre_marks_test.gd',
             'res://tests/wheel_spray_test.gd',
+            'res://tests/valley_physics_test.gd',
+            'res://tests/valley_world_test.gd',
+            'res://tests/valley_transfer_test.gd',
+            'res://tests/valley_mobility_test.gd',
+            'res://tests/valley_sound_test.gd',
+            'res://tests/valley_contact_test.gd',
+            'res://tests/valley_wiper_test.gd',
+            'res://tests/valley_wallet_test.gd',
+            'res://tests/valley_menu_test.gd',
             'res://tests/cabin_visibility_test.gd',
             'res://tests/mirror_projection_test.gd',
             'res://tests/instrument_contract_test.gd',
@@ -133,7 +143,7 @@ try {
         foreach ($check in $checks) {
             if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $check.Substring(6)) -PathType Leaf)) { throw "Required native check is missing: $check" }
             $testName = [IO.Path]::GetFileNameWithoutExtension($check)
-            if ($testName -in @('league_screen_test','race_briefing_flow_test','garage_career_gate_flow_test','start_menu_test','menu_workshop_flow_test','manual_workshop_flow_test','part_service_flow_test')) {
+            if ($testName -like 'valley_*' -or $testName -in @('league_screen_test','race_briefing_flow_test','garage_career_gate_flow_test','start_menu_test','menu_workshop_flow_test','manual_workshop_flow_test','part_service_flow_test')) {
                 $savedAppData = $env:APPDATA
                 $savedIsolation = $env:APEX_ISOLATED_ROOT
                 $testData = Join-Path $logRoot ($testName + '-' + [guid]::NewGuid().ToString('N'))

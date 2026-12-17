@@ -63,6 +63,8 @@ func configure(quality: String) -> void:
 
 
 func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, delta := 1.0/60.0) -> void:
+	var valley:=track.mode=="roam"
+	if valley:material.set_shader_parameter("elapsed",track.seconds)
 	var id := car.get_instance_id()
 	var stopped := car.speed < 1.5 and car.throttle < .1
 	if (car.ghost and (not car.remote or car.remote_parked)) or stopped or binding.get("placement_changed", false) or car.pos.distance_squared_to(player_position) > max_distance_squared:
@@ -72,11 +74,13 @@ func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, 
 	# Each contact patch checks its own road surface below.
 	var slip := AUDIO.tyre_slip_levels(car, true)
 	var history: Dictionary = contacts.get(id, {})
-	if history.is_empty() and maxf(slip.x, slip.y) <= .20:
+	# In the valley even a free-rolling wheel can print the water or fines
+	# carried out of the last contact. Select these below, per corner.
+	if not valley and history.is_empty() and maxf(slip.x, slip.y) <= .20:
 		return
 	var hint := int(car.surface.index)
 	var radius := float(binding.geometry.wheel_radius)
-	var near_edge := absf(float(car.surface.lateral)) > track.half_width-float(binding.geometry.get("track", 1.8))
+	var near_edge := valley or absf(float(car.surface.lateral)) > track.half_width-float(binding.geometry.get("track", 1.8))
 	var max_link := clampf(car.speed*maxf(delta, 0.0)*1.6+.7, 1.5, 12.0)
 	for i in WHEELS.size():
 		var tag: StringName = WHEELS[i]
@@ -85,8 +89,23 @@ func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, 
 		var wheel: Node3D = corner.pivot
 		var load_ratio := car.wheel_load_ratio[i]*float(car.contact[axle])
 		var last: Dictionary = history.get(tag, {})
-		var pressure := smoothstep(.16, 1.0, slip[axle]) * clampf(load_ratio, 0.0, 1.5)
-		var opacity := minf(.70, pressure*.55)
+		var local:=car.patch_slip(i)
+		var lateral:=smoothstep(.082,.29,absf(local.y))
+		var longitudinal:=smoothstep(.125,.56,absf(local.x))
+		var patch_slip:=maxf(lateral,longitudinal)
+		var pressure := smoothstep(.16, 1.0, lerpf(slip[axle],patch_slip,.62)) * clampf(load_ratio, 0.0, 1.5)
+		var hot:=smoothstep(42.,135.,car.wheel_tyre_temp[i])
+		var opacity := minf(.70, pressure*(.48+.18*hot))
+		# Water and fine sediment carried from the previous patch leave
+		# separate fading prints, even without locking a wheel.
+		var deposit:=Vector2.ZERO
+		if valley:
+			var tyre=car.wheels[i]
+			var film:=maxf(0.,tyre.water_film-maxf(.04,tyre.patch.wet*.65))
+			var carried:=maxf(.60*film,.42*tyre.loose_film)*clampf(load_ratio,.0,1.08)
+			if carried>opacity and carried>.016:
+				opacity=carried
+				deposit=Vector2(track.seconds,1. if film>tyre.loose_film*.47 else 2.)
 		if not is_instance_valid(wheel) or load_ratio < .12 or float(car.contact[axle]) < .16 or (opacity < .01 and (last.is_empty() or last.alpha < .01)):
 			history.erase(tag)
 			continue
@@ -135,7 +154,7 @@ func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, 
 			var length: float = last.distance+step_length
 			var next_alpha := move_toward(float(last.alpha), opacity, step_length*.68)
 			if not previous.is_empty() and not pair.is_empty() and maxf(last.alpha, next_alpha) >= .01:
-				_add_strip(previous, pair, last.alpha*previous[2], next_alpha*pair[2], last.distance, length)
+				_add_strip(previous, pair, last.alpha*previous[2], next_alpha*pair[2], last.distance, length, deposit)
 			last.distance = length
 			last.alpha = next_alpha if not pair.is_empty() else 0.0
 			previous = pair
@@ -163,7 +182,7 @@ func _road_edges(center: Vector3, across: Vector3, hint: int) -> Array:
 	return edges
 
 
-func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, distance_start: float, distance_end: float) -> void:
+func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, distance_start: float, distance_end: float, deposit:=Vector2.ZERO) -> void:
 	var point: Vector3 = end[0]
 	var key := Vector2i(floori(point.x/CELL), floori(point.z/CELL))
 	sequence += 1
@@ -181,7 +200,7 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 		cells[key] = {"node": node, "points": PackedVector3Array(), "normals": PackedVector3Array(), "colors": PackedColorArray(),
-			"uv": PackedVector2Array(), "indices": PackedInt32Array(), "cursor": 0, "last": 0}
+			"uv": PackedVector2Array(), "deposit": PackedVector2Array(), "indices": PackedInt32Array(), "cursor": 0, "last": 0}
 	var cell: Dictionary = cells[key]
 	var count: int = cell.points.size() / 4
 	var slot := count
@@ -191,6 +210,7 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 		cell.normals.resize(first + 4)
 		cell.colors.resize(first + 4)
 		cell.uv.resize(first + 4)
+		if track.mode=="roam":cell.deposit.resize(first+4)
 		cell.indices.append_array([first, first+2, first+1, first+1, first+2, first+3])
 	else:
 		slot = cell.cursor
@@ -204,6 +224,7 @@ func _add_strip(start: Array, end: Array, alpha_start: float, alpha_end: float, 
 		cell.points[vertex] = start[i] if i < 2 else end[i-2]
 		cell.normals[vertex] = normal
 		cell.colors[vertex] = Color(1, 1, 1, alpha_start if i < 2 else alpha_end)
+		if track.mode=="roam":cell.deposit[vertex]=deposit
 		cell.uv[vertex] = Vector2(i % 2, distance_start if i < 2 else distance_end)
 	cell.last = sequence
 	dirty[key] = true
@@ -229,6 +250,7 @@ func update_meshes(delta: float) -> void:
 		arrays[Mesh.ARRAY_NORMAL] = cell.normals
 		arrays[Mesh.ARRAY_COLOR] = cell.colors
 		arrays[Mesh.ARRAY_TEX_UV] = cell.uv
+		if track.mode=="roam":arrays[Mesh.ARRAY_TEX_UV2]=cell.deposit
 		arrays[Mesh.ARRAY_INDEX] = cell.indices
 		var mesh: ArrayMesh = cell.node.mesh
 		mesh.clear_surfaces()

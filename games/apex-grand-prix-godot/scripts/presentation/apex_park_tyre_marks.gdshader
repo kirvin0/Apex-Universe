@@ -3,6 +3,7 @@ render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled;
 
 // The ribbon follows the road in world metres. Slight breaks in the deposit
 // follow both the contact patch and the aggregate underneath it.
+uniform float elapsed = 0.;
 varying vec2 road_position;
 float hash_2d(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
@@ -37,4 +38,14 @@ void fragment() {
 	ALBEDO = vec3(.022, .023, .024);
 	ROUGHNESS = mix(.96, .72, coverage * COLOR.a);
 	ALPHA = COLOR.a * shoulder * coverage;
+	if (UV2.y>.5 && elapsed>0.) {
+		float water=1.-step(1.5,UV2.y);
+		float alive=1.-smoothstep(1.,mix(67.,18.,water),elapsed-UV2.x);
+		float grooves=1.-smoothstep(.06,.17,abs(fract(UV.x*3.8)-.5));
+		float toe=1.-smoothstep(.07,.22,abs(fract(UV.y*10.-edge*.94)-.5));
+		ALBEDO=mix(vec3(.113,.071,.036),vec3(.012,.017,.024),water);
+		ROUGHNESS=mix(.89,.22,water);
+		SPECULAR=.52;
+		ALPHA*=alive*(1.-(.55*grooves+.39*toe)*(1.-smoothstep(.06,.23,footprint)));
+	}
 }

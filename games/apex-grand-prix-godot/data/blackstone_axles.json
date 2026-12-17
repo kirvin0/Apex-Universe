@@ -1,0 +1,102 @@
+{
+  "apex-gt": {
+    "front": {
+      "track": 1.76,
+      "width": 0.232
+    },
+    "rear": {
+      "track": 1.76,
+      "width": 0.25
+    }
+  },
+  "aurora": {
+    "front": {
+      "track": 1.545,
+      "width": 0.258
+    },
+    "rear": {
+      "track": 1.545,
+      "width": 0.258
+    }
+  },
+  "cinder": {
+    "front": {
+      "track": 1.58,
+      "width": 0.229
+    },
+    "rear": {
+      "track": 1.56,
+      "width": 0.258
+    }
+  },
+  "kerbside": {
+    "front": {
+      "track": 1.52,
+      "width": 0.25
+    },
+    "rear": {
+      "track": 1.54,
+      "width": 0.25
+    }
+  },
+  "nord": {
+    "front": {
+      "track": 1.58,
+      "width": 0.24
+    },
+    "rear": {
+      "track": 1.58,
+      "width": 0.24
+    }
+  },
+  "pinnacle": {
+    "front": {
+      "track": 1.68,
+      "width": 0.245
+    },
+    "rear": {
+      "track": 1.67,
+      "width": 0.282
+    }
+  },
+  "stratos": {
+    "front": {
+      "track": 1.42,
+      "width": 0.204
+    },
+    "rear": {
+      "track": 1.43,
+      "width": 0.21
+    }
+  },
+  "tempest": {
+    "front": {
+      "track": 1.76,
+      "width": 0.237
+    },
+    "rear": {
+      "track": 1.78,
+      "width": 0.267
+    }
+  },
+  "veloce": {
+    "front": {
+      "track": 1.58,
+      "width": 0.225
+    },
+    "rear": {
+      "track": 1.56,
+      "width": 0.244
+    }
+  },
+  "volt": {
+    "front": {
+      "track": 1.64,
+      "width": 0.231
+    },
+    "rear": {
+      "track": 1.64,
+      "width": 0.249
+    }
+  }
+}

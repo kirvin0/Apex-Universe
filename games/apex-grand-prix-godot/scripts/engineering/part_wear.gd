@@ -150,14 +150,20 @@ func save_run(profile) -> bool:
 	committed = profile.transact(func():
 		if tank and not tank.store_trip(profile.data): return false
 		if not worn: return true
-		var bank: Dictionary = profile.data.get("service",{})
-		var store: Dictionary = bank.get(id,{})
-		for key in items:
-			if delta(key)>0: store[serial(key,tier[key])] = loss[key]
-		bank[id] = store
-		profile.data.service = bank
+		write_losses(profile.data)
 		return true)
 	return committed
+
+# Free drives settle energy, damage and earnings together. Do not start
+# a second save transaction or finish a still-running service interval.
+func write_losses(data: Dictionary) -> void:
+	var bank: Dictionary = data.get("service",{})
+	var store: Dictionary = bank.get(id,{})
+	for key in items:
+		if delta(key)>0: store[serial(key,tier[key])] = loss[key]
+	if not store.is_empty():
+		bank[id] = store
+		data.service = bank
 
 func replace_part(profile, configuration: Dictionary, key: String) -> bool:
 	return replace_all(profile,configuration,[key])

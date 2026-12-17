@@ -53,6 +53,10 @@ void vertex() {
 		corner = vec3(mat2(axis,vec2(-axis.y,axis.x))*vec2((UV.x-.81)*len,(UV.y-.5)*width*2.85),0.);
 	} else {
 		vec3 piece = VERTEX*vec3(.88+seed*.55,.74+seed*.43,.71);
+		if (COLOR.a>.34 && COLOR.a<.5) {
+			float lump=1.+.20*sin(14.*VERTEX.y+31.*seed)*cos(VERTEX.x*9.+VERTEX.z*6.);
+			piece*=lump*vec3(1.+.38*seed,.93,.97);
+		}
 		if (blade>.5) {
 			piece.x *= 2.85+1.23*seed;
 			piece.y *= .55;

@@ -1,0 +1,358 @@
+extends Node3D
+## Data-only cells are cheap to keep resident. Only the neighbourhood owns
+## server objects; moving out of a cell returns its batches to a small pool.
+const Bounds=preload("res://scripts/roam/obstacles.gd")
+const Ground=preload("res://scripts/roam/terrain.gd")
+const Grid=preload("res://scripts/roam/heightfield.gd")
+# Layer 18 is the main view's individual branch and micro-cover pass.
+# Rear glass keeps the same trunks and crowns via the three profiles.
+const FINE_LEAVES:=Ground.DRIVER_MASK
+const STEPS:=[64,256,64,128,64]
+const REACH:=[Vector4(33.,1280.,37.,392.),Vector4(43.,2180.,56.,558.),Vector4(56.,3530.,75.,899.),Vector4(67.,4850.,89.,1260.)]
+var verge:=preload('res://scripts/roam/verge.gd').new()
+var material:=ShaderMaterial.new()
+var outcrop:=ShaderMaterial.new()
+var silhouettes:=ShaderMaterial.new()
+var occluders:=ShaderMaterial.new()
+var types:Array[ArrayMesh]=[]
+var scans:Array[ArrayMesh]=[]
+var tree_line:=ArrayMesh.new()
+var sun_bytes:PackedByteArray
+var payload:PackedByteArray
+var bins:=[{},{},{},{},{}]
+var shadows:=true
+var active:Dictionary={}
+var spare:Array[MultiMeshInstance3D]=[]
+var last:=Vector2.INF
+var distances:Vector4
+var instances:=0
+var live_count:=0
+
+func _meshes(raw:PackedByteArray,rock:=false)->bool:
+	var count:=24 if rock else 33
+	if raw.size()<4 or raw.decode_u32(0)!=count:return false
+	var i:=4
+	var bounds:=PackedVector2Array()
+	for k in count:
+		if i+8>raw.size():return false
+		var n:=raw.decode_u32(i)
+		var m:=raw.decode_u32(i+4)
+		i+=8
+		if i+n*40+m*4>raw.size() or not n or not m:return false
+		var a:=[]
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX]=raw.slice(i,i+12*n).to_vector3_array()
+		i+=12*n
+		a[Mesh.ARRAY_NORMAL]=raw.slice(i,i+12*n).to_vector3_array()
+		i+=12*n
+		a[Mesh.ARRAY_TEX_UV]=raw.slice(i,i+8*n).to_vector2_array()
+		i+=8*n
+		a[Mesh.ARRAY_TEX_UV2]=raw.slice(i,i+8*n).to_vector2_array()
+		i+=8*n
+		a[Mesh.ARRAY_INDEX]=raw.slice(i,i+4*m).to_int32_array()
+		i+=m*4
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		if rock:
+			mesh.surface_set_material(0,outcrop)
+			scans.append(mesh)
+			continue
+		if k<8:
+			var bb:=mesh.get_aabb()
+			var radius:=maxf(maxf(absf(bb.position.x),absf(bb.position.z)),maxf(bb.end.x,bb.end.z))
+			bounds.append(Vector2(radius+.248,bb.end.y+.19))
+		if k==8:
+			for mtl in [silhouettes,occluders]:mtl.set_shader_parameter("extent",bounds)
+			mesh.custom_aabb=AABB(Vector3(-7.,-1.,-7.),Vector3(14.,25.,14.))
+		mesh.surface_set_material(0,silhouettes if k==8 else material)
+		types.append(mesh)
+	return i==raw.size()
+
+func _slender()->void:
+	# Two triangles per tree beyond a kilometre. Select a side of the
+	# original profile aligned with the ground, with the same model origin.
+	var a:=[]
+	a.resize(Mesh.ARRAY_MAX)
+	a[Mesh.ARRAY_VERTEX]=PackedVector3Array([Vector3(-1.,0.,0.),Vector3(1.,0.,0.),Vector3(1.,1.,0.),Vector3(-1.,1.,0.)])
+	a[Mesh.ARRAY_NORMAL]=PackedVector3Array([Vector3.UP,Vector3.UP,Vector3.UP,Vector3.UP])
+	a[Mesh.ARRAY_TEX_UV]=PackedVector2Array([Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.DOWN])
+	a[Mesh.ARRAY_TEX_UV2]=PackedVector2Array([Vector2.LEFT,Vector2.LEFT,Vector2.LEFT,Vector2.LEFT])
+	a[Mesh.ARRAY_INDEX]=PackedInt32Array([0,2,1,0,3,2])
+	tree_line.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	tree_line.surface_set_material(0,silhouettes)
+	tree_line.custom_aabb=AABB(Vector3(-7.,-24.,-7.),Vector3(14.,70.,14.))
+
+func _layout()->bool:
+	if payload.size()<4:return false
+	var count:=payload.decode_u32(0)
+	var i:=4
+	var b:=4+count*20
+	if b>payload.size():return false
+	for k in count:
+		var species:=payload.decode_u32(i)
+		var x:=payload.decode_float(i+4)
+		var z:=payload.decode_float(i+8)
+		var stride:=payload.decode_u32(i+12)
+		var n:=payload.decode_u32(i+16)
+		i+=20
+		# Talus and small stones share the scrub's neighbourhood.
+		var type_id:=2 if species>=28 and species<32 else mini(3,species/8)
+		if species>=36 or (species>8 and species<16) or n<=0 or stride!=STEPS[type_id]:return false
+		var set:Dictionary=bins[type_id]
+		var key:=Vector2i(floori((x+2048.)/stride),floori((z+2048.)/stride))
+		if not set.has(key):set[key]=[]
+		set[key].append(Vector3i(species,b,n))
+		b+=n*64
+		instances+=n
+	if b!=payload.size():return false
+	# Split shadow casters by 64 m plots. The 256 m profile tiles contain
+	# thousands of unrelated trees in every near shadow cascade. Reuse
+	# the exact near transforms and only provide a species in alpha.
+	for key in bins[0]:
+		var data:=PackedFloat32Array()
+		for item:Vector3i in bins[0][key]:
+			var block:=payload.slice(item.y,item.y+64*item.z).to_float32_array()
+			for k in range(15,block.size(),16):block[k]=item.x/7.
+			data.append_array(block)
+		bins[4][key]=[Vector3i(36,sun_bytes.size(),data.size()>>4)]
+		sun_bytes.append_array(data.to_byte_array())
+	return true
+
+func _grow(k:Vector3i,lod:int)->MultiMeshInstance3D:
+	var plant:MultiMeshInstance3D
+	if spare.is_empty():
+		plant=MultiMeshInstance3D.new()
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.use_colors=true
+		plant.multimesh=mm
+		plant.extra_cull_margin=1.1
+		add_child(plant)
+	else:plant=spare.pop_back()
+	var asset:=plant.multimesh
+	var rock:=(k.x>=32 and k.x<36) or (k.x>=24 and k.x<28)
+	if k.x==36:asset.mesh=tree_line
+	elif rock:
+		asset.mesh=scans[(k.x-32 if k.x>=32 else k.x-20)+lod*8]
+	elif k.x==8 and lod>2:asset.mesh=tree_line
+	else:asset.mesh=types[k.x-7 if k.x>=16 else k.x]
+	plant.extra_cull_margin=14. if rock else 1.1
+	asset.instance_count=k.z
+	asset.buffer=(sun_bytes if k.x==36 else payload).slice(k.y,k.y+k.z*64).to_float32_array()
+	live_count+=k.z
+	plant.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if rock or k.x==19 or k.x==22 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plant.layers=FINE_LEAVES if k.x<8 or (k.x>=28 and k.x<32) else 1
+	plant.material_override=occluders if k.x==36 else null
+	if k.x==36:plant.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	plant.visible=true
+	return plant
+
+# Aggregate only trunks in the near circle. Sending every full branch
+# from the square corner of a boundary cell cost more than a million
+# triangles on the pass, even when the vertex shader collapsed them.
+const UPDATE_M:=5.
+var trunks:Array[MultiMeshInstance3D]=[]
+var last_fine:=Vector2.INF
+var tree_count:=0
+
+func _bind_trunks():
+	for i in 16:
+		var obj:=MultiMeshInstance3D.new()
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.use_colors=true
+		mm.mesh=types[i if i<8 else i+17]
+		obj.multimesh=mm
+		obj.layers=FINE_LEAVES
+		obj.extra_cull_margin=.47
+		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		trunks.append(obj)
+		add_child(obj)
+
+func _trim(p:Vector2):
+	last_fine=p
+	live_count-=tree_count
+	tree_count=0
+	var radius:=distances.x*1.073+UPDATE_M+.1
+	var near2:=radius*radius
+	var stride:float=STEPS[0]
+	var cell:=(p+Vector2(2048.,2048.))/stride
+	var pad:=Vector2.ONE*radius/stride
+	var low:=Vector2i((cell-pad).floor())
+	var high:=Vector2i((cell+pad).floor())
+	var out:Array[PackedByteArray]=[]
+	out.resize(16)
+	var blocks:Dictionary=bins[0]
+	for z in range(low.y,high.y+1):
+		for x in range(low.x,high.x+1):
+			var id:=Vector2i(x,z)
+			if not blocks.has(id):continue
+			for info:Vector3i in blocks[id]:
+				for offset in range(info.y,info.y+info.z*64,64):
+					var dx:=payload.decode_float(offset+12)-p.x
+					var dz:=payload.decode_float(offset+44)-p.y
+					var d2:=dx*dx+dz*dz
+					if d2>near2:continue
+					var row:=payload.slice(offset,offset+64)
+					# Both versions are resident throughout the entire
+					# transition plus at least one refresh stride.
+					if d2<42.*42.:
+						row.encode_float(60,0.)
+						out[info.x].append_array(row)
+					if d2>16.*16.:
+						row.encode_float(60,1.)
+						out[info.x+8].append_array(row)
+	for i in 16:
+		var obj:=trunks[i]
+		var count:=out[i].size()>>6
+		obj.visible=count>0
+		if count==0:continue
+		var mm:=obj.multimesh
+		if mm.instance_count<count:mm.instance_count=maxi(16,nearest_po2(count))
+		out[i].resize(mm.instance_count*64)
+		mm.buffer=out[i].to_float32_array()
+		mm.visible_instance_count=count
+		tree_count+=count
+	live_count+=tree_count
+
+func _refresh(p:Vector2):
+	last=p
+	var need:Dictionary={}
+	for family in range(1,5 if shadows else 4):
+		var set:Dictionary=bins[family]
+		var stride:float=STEPS[family]
+		var radius:float=225. if family==4 else distances[family]+21.
+		var cell:=(p+Vector2(2048.,2048.))/stride
+		var pad:=5 if family==1 else 0
+		var low:=Vector2i((cell-Vector2.ONE*radius/stride).floor()).max(-Vector2i.ONE*pad)
+		var high:=Vector2i((cell+Vector2.ONE*radius/stride).floor()).min(Vector2i.ONE*(int(4096./stride)+pad))
+		var limit:=radius*radius
+		for z in range(low.y,high.y+1):
+			for x in range(low.x,high.x+1):
+				var tile:=Vector2i(x,z)
+				if not set.has(tile):continue
+				var d:=((cell-Vector2(tile)-Vector2(.5,.5)).abs()-Vector2(.5,.5)).max(Vector2.ZERO)*stride
+				if d.length_squared()>limit:continue
+				var band:=7 if family==4 else family
+				if family==1 and d.length_squared()>980.*980.:band=6
+				if family==3:
+					var f:=d.length()/distances.x
+					band+=0 if f<.89 else 1 if f<3.12 else 2
+				need[Vector3i(x,band,z)]=set[tile]
+	for key:Vector3i in active.keys():
+		if need.has(key):continue
+		for plant:MultiMeshInstance3D in active[key]:
+			live_count-=plant.multimesh.instance_count
+			plant.hide()
+			if spare.size()<96:spare.append(plant)
+			else:plant.queue_free()
+		active.erase(key)
+	for key:Vector3i in need:
+		if active.has(key):continue
+		var plants:Array[MultiMeshInstance3D]=[]
+		for item:Vector3i in need[key]:
+			var plant:=_grow(item,maxi(0,key.y-3))
+			plants.append(plant)
+		active[key]=plants
+
+# Store a short trail at fixed spatial and time intervals independently
+# of the render rate. Persistent crushing comes from the tyre rut texture.
+var poses:=PackedVector4Array()
+var bends:=PackedVector4Array()
+var bend_stamp:=0.
+var bend_key:=-1
+var bend_targets:Array[ShaderMaterial]=[]
+
+func press(car,seconds:float,serial:int):
+	var pose:=Vector4(car.pos.x,car.pos.z,car.forward.x,car.forward.z)
+	if serial!=bend_key or seconds<bend_stamp or poses.is_empty() or Vector2(poses[0].x,poses[0].y).distance_squared_to(Vector2(pose.x,pose.y))>144.:
+		poses.clear()
+		bends.resize(12)
+		bend_key=serial
+		bend_stamp=seconds-.09
+	var last:=poses[0] if not poses.is_empty() else Vector4.INF
+	var dx:=pose.x-last.x
+	var dz:=pose.y-last.y
+	if seconds-bend_stamp>=.083 or dx*dx+dz*dz>=1.69:
+		if poses.size()>=11:poses.resize(10)
+		poses.insert(0,Vector4(pose.x,pose.y,atan2(pose.z,pose.w),seconds))
+		bend_stamp=seconds
+	bends[0]=pose
+	var n:=1
+	for prev in poses:
+		var age:=seconds-prev.w
+		if age>=.788:break
+		var amount:=1.-smoothstep(.048,.80,age)
+		bends[n]=Vector4(prev.x,prev.y,sin(prev.z)*amount,cos(prev.z)*amount)
+		n+=1
+	var spec:Dictionary=car.spec.body
+	var stamp:=Vector4(spec.W*.5+.039,spec.L*.5+.05,car.ride_y,-1. if car.forward_speed<-.5 else 1.)
+	for m in bend_targets:
+		m.set_shader_parameter("bonnet",stamp)
+		m.set_shader_parameter("bends",bends)
+		m.set_shader_parameter("bend_count",n)
+
+func follow(world:Vector3):
+	var p:=Vector2(world.x,world.z)
+	verge.follow(p)
+	for m in [material,silhouettes,occluders,outcrop]:m.set_shader_parameter("focus",p)
+	if p.distance_squared_to(last)>196.:_refresh(p)
+	if p.distance_squared_to(last_fine)>UPDATE_M*UPDATE_M:_trim(p)
+
+func configure(quality:String):
+	var tier:=maxi(0,["low","medium","high","cinematic"].find(quality))
+	verge.configure(quality)
+	shadows=tier>0
+	distances=REACH[tier]
+	for m in [material,silhouettes,occluders,outcrop]:
+		m.set_shader_parameter("limits",distances)
+		m.set_shader_parameter("grade",tier)
+		m.set_shader_parameter("span",float(Ground.RADII[tier]))
+	last=Vector2.INF
+	last_fine=Vector2.INF
+
+func build(ground:Ground,quality:String)->bool:
+	name="Vegetation"
+	material.shader=preload("res://scripts/roam/foliage.gdshader")
+	ground.library.bind(material)
+	material.set_shader_parameter("tracks",ground.gpu)
+	material.set_shader_parameter("rut_width",Ground.EXTENT)
+	outcrop.shader=preload("res://scripts/roam/outcrop.gdshader")
+	ground.library.bind(outcrop)
+	silhouettes.shader=preload("res://scripts/roam/crowns.gdshader")
+	occluders.shader=preload("res://scripts/roam/tree_shadow.gdshader")
+	for slot in ["history_map","grid_uv","relief_map","massif"]:
+		for m in [material,silhouettes,occluders,outcrop]:m.set_shader_parameter(slot,ground._textures[slot])
+	for label in ["needles","copse"]:
+		var w:=3072 if label=="needles" else 2048
+		var raw:=Grid.unpack(label,2048*w*4)
+		if raw.size()!=2048*w*4:return false
+		var tex:=Image.create_from_data(w,2048,false,Image.FORMAT_RGBA8,raw)
+		tex.generate_mipmaps()
+		var page:=ImageTexture.create_from_image(tex)
+		if label=="copse":
+			silhouettes.set_shader_parameter("profile",page)
+		else:material.set_shader_parameter(label,page)
+	var source:=Grid.unpack("silva",128*192*384)
+	if source.size()!=128*192*384:return false
+	var layers:Array[Image]=[]
+	for i in 128:
+		var frame:=Image.create_from_data(192,384,false,Image.FORMAT_R8,source.slice(192*384*i,192*384*(i+1)))
+		frame.generate_mipmaps()
+		layers.append(frame)
+	var cast:=Texture2DArray.new()
+	if cast.create_from_images(layers)!=OK:return false
+	occluders.set_shader_parameter("silhouette",cast)
+	add_child(verge)
+	verge.build(ground,material.get_shader_parameter("needles"),quality)
+	# Retain the taller stems in reflections. Only near grass filaments
+	# and the pebble field fall below the secondary view's sampling rate.
+	verge.fields[0].layers=FINE_LEAVES
+	verge.fields[2].layers=FINE_LEAVES
+	bend_targets=[material,verge.paints[0],verge.paints[1]]
+	_slender()
+	configure(quality)
+	payload=Bounds.bytes("bank")
+	if not _meshes(Bounds.bytes("plants")) or not _meshes(Bounds.bytes("schist"),true) or not _layout():return false
+	_bind_trunks()
+	return true

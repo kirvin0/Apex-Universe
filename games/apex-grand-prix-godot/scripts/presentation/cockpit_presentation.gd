@@ -327,6 +327,8 @@ func _update_windows() -> void:
 		var displacement: Vector3=entry.mesh.global_basis.inverse()*model.global_basis.x*(entry.track*drop)
 		var point: Vector3=model.global_transform*Vector3(0,entry.belt,0)
 		entry.material.set_shader_parameter("track_offset",displacement)
+		if entry.material.get_shader_parameter("valley_film"):
+			entry.material.set_shader_parameter("pane_slide",Vector3(entry.track*drop,-drop,0.))
 		entry.material.set_shader_parameter("cassette_plane",Vector4(up.x,up.y,up.z,-up.dot(point)))
 
 func _mirror_uv_rises(face: MeshInstance3D) -> bool:

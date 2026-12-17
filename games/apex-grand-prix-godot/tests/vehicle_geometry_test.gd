@@ -245,15 +245,32 @@ func run() -> void:
 	var race=Simulation.create(spec,track_data,{"opponents":0,"skip_countdown":true,"seed":24})
 	var vehicle=race.player
 	var binding: Dictionary=Geometry.bind(model,spec)
-	vehicle.steer=deg_to_rad(49.0)
+	vehicle.steer=0.0
 	vehicle.vx=vehicle.forward.x*10.0
 	vehicle.vz=vehicle.forward.z*10.0
 	Geometry.apply(binding,vehicle,0.016)
+	check(absf(model.get_node("wheel_fl/wheel_spin_fl").rotation.x+10.0*0.016/0.33)<0.00001,"Wheel rotation is real travelled metres divided by physical radius")
+	var front_spin: Node3D=model.get_node("wheel_fl/wheel_spin_fl")
+	var rear_spin: Node3D=model.get_node("wheel_rl/wheel_spin_rl")
+	var spin_start:=front_spin.rotation.x
+	var rear_start:=rear_spin.rotation.x
+	vehicle.steer=deg_to_rad(49.0)
+	Geometry.apply(binding,vehicle,0.016)
+	# Only the component parallel to the steered tyre rolls during a sideways slide.
+	check(absf(front_spin.rotation.x-spin_start+cos(deg_to_rad(49.0))*10.0*0.016/0.33)<0.00001,"Lateral scrub does not add to wheel rotation")
+	check(absf(rear_spin.rotation.x-rear_start+10.0*0.016/0.33)<0.00001,"Rear tyre keeps rolling straight even at full steering lock")
 	check(absf((model.get_node("wheel_fl").rotation.y+model.get_node("wheel_fr").rotation.y)*0.5+vehicle.steer)<0.00001,"Solved front wheel mean reaches the physical 49 degree bicycle limit")
 	check(absf(model.get_node("wheel_fl").rotation.y-model.get_node("wheel_fr").rotation.y)>0.05,"Common rack produces distinct inner and outer wheel angles")
 	check(absf(model.get_node("wheel_rl").rotation.y)<0.00001,"Rear wheels retain their non-steering native pivots")
-	check(absf(model.get_node("wheel_fl/wheel_spin_fl").rotation.x+10.0*0.016/0.33)<0.00001,"Wheel rotation is real travelled metres divided by physical radius")
 	check(absf(model.get_node("cockpit_steering").rotation.z-vehicle.steer*1.4)<0.00001,"Cockpit wheel retains its steering ratio and turns towards the physical driver's direction")
+	rear_start=rear_spin.rotation.x
+	vehicle.kap_r=-1.0
+	Geometry.apply(binding,vehicle,0.016)
+	check(absf(rear_spin.rotation.x-rear_start)<0.00001,"Rear axle stays locked while the car slides forwards")
+	vehicle.kap_r=0.4
+	Geometry.apply(binding,vehicle,0.016)
+	check(absf(rear_spin.rotation.x-rear_start+14.0*0.016/0.33)<0.00001,"Driven wheel spins faster than the car under positive slip")
+	vehicle.kap_r=0.0
 	vehicle.body_drop=0.2
 	Geometry.apply(binding,{"steer":vehicle.steer,"body_drop":0.2},0.016)
 	check(absf(float(binding.corners.fl.travel)-0.065)<0.00001,"Physical body compression respects authored jounce hard stop")

@@ -41,10 +41,20 @@ static func prepare() -> void:
 static func character(id: String, front: bool) -> float:
 	return float(Model.TYRE_TONE.get(id,0.0))+(.025 if front else 0.0)
 
-static func axle(car, front: bool, slip: float, speed: float) -> Dictionary:
+static func axle(car, front: bool, slip: float, speed: float, index: int=-1) -> Dictionary:
 	var angle := absf(float(Model.value(car,"af_rel" if front else "ar_rel",0.0)))
 	var travel := float(Model.value(car,"forward_speed",speed))
 	var ratio := float(Model.value(car,"kap_f" if front else "kap_r",0.0))
+	var rolling := float(Model.value(car,"driven_wheel_speed",speed))
+	if index>=0:
+		var patch:Vector2=car.patch_slip(index)
+		angle=absf(patch.y)
+		ratio=patch.x
+		rolling=car.rolling_at(index)
+		var slide:float=(angle-(.075 if front else .085))/(.21 if front else .25)
+		var spin:float=(absf(ratio)-(.13 if front else .14))/(.42 if front else .48)
+		var moving:=maxf(clampf((speed-1.5)/8.,0.,1.),clampf((absf(rolling)-2.)/12.,0.,1.))
+		slip=clampf(maxf(slide,spin),0.,1.)*moving
 	if travel < -0.5 or (absf(travel)<.5 and Model.value(car,"reverse",false)): ratio = -ratio
 	# The network snapshot may only have a drift amount. Keep its lateral
 	# component, without turning a driven wheel's spin into a sideways slide.
@@ -52,7 +62,7 @@ static func axle(car, front: bool, slip: float, speed: float) -> Dictionary:
 	var longitudinal := maxf(0.0,absf(ratio)-.12)*maxf(1.4,absf(travel))
 	if not front and angle<.001 and absf(ratio)<.12: lateral = slip*speed*.27
 	if ratio>.12:
-		var launch := maxf(0.0,absf(Model.value(car,"driven_wheel_speed",speed))-speed)
+		var launch := maxf(0.0,absf(rolling)-speed)
 		longitudinal = maxf(longitudinal,launch)
 	var sliding_speed := sqrt(lateral*lateral+longitudinal*longitudinal)
 	var fraction := longitudinal/maxf(.01,sliding_speed)

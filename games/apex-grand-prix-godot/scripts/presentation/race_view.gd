@@ -24,6 +24,7 @@ const HUD_RIGHT := 1895.0
 const HUD_BOTTOM := 1071.0
 const GAMEPAD_STICK_DEAD_ZONE := 0.14
 var camera_motion=CameraMotion.new()
+var terrain_lens
 var player_glazing: Array[ShaderMaterial]=[]
 var glazing_in_cabin := false
 var cockpit_presentation
@@ -764,7 +765,10 @@ func _build_cars() -> void:
 	visual_roster_signature = _roster_signature()
 	for index in sim.cars.size():
 		if is_instance_valid(loading_card):
-			await _loading_step("Машины на стартовой решётке   %d / %d" % [index+1,sim.cars.size()], 65.0+25.0*index/sim.cars.size())
+			if sim.track.mode=="roam":
+				await _loading_step("Готовим машину",83.)
+			else:
+				await _loading_step("Машины на стартовой решётке   %d / %d" % [index+1,sim.cars.size()], 65.0+25.0*index/sim.cars.size())
 		var vehicle = sim.cars[index]
 		var id: String = str(vehicle.spec.id)
 		if vehicle.is_player:
@@ -802,7 +806,10 @@ func _build_cars() -> void:
 			var cabin=CockpitPresentation.new()
 			add_child(cabin)
 			cabin.configure_quality(app.settings.get("quality","medium"))
-			if cabin.setup(visual,vehicle.spec):
+			# The GT and S1 have an extra import root. On rough ground the
+			# panes, control frame and sweep must roll with the sprung shell.
+			var shell_frame:Node3D=VehicleGeometry._contract_node(visual) if sim.track.mode=="roam" else null
+			if cabin.setup(shell_frame if shell_frame else visual,vehicle.spec):
 				cockpit_presentation=cabin
 				cabin.audio_settings=app.settings
 				if network_session or not vehicle.driver_panel:
@@ -846,6 +853,8 @@ func _build_cars() -> void:
 			var geometry: Dictionary = binding.geometry
 			contact_finish.set_shader_parameter("axles",Vector4(geometry.track * .5,
 				geometry.get("rear_track",geometry.track) * .5,geometry.axles_z[0],geometry.axles_z[1]))
+		if sim.track.mode == "roam":
+			binding.landscape_finishes = paints.values() + [mirrors] + glass
 		binding.shell_paints = paints.values()
 		binding.tail_lights = tail_lights.values()
 		binding.braking = false
@@ -1235,9 +1244,10 @@ func _update_visuals(delta: float) -> void:
 	var local_eye:=Vector3(eye.x,eye.y,eye.z)if camera_mode!="hood"else Vector3(0,1.05,float(source_car.body.L)*.27)
 	var visual_delta:=0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta
 	var frame: Dictionary=camera_motion.sample(camera_mode,car_nodes[player_index].global_transform,transform,local_eye,Vector3(player.vx,0,player.vz),player.speed_kmh/3.6,visual_delta,not did_position_camera,float(source_car.body.L))
+	if terrain_lens:terrain_lens.adjust(frame,camera_mode,player,visual_delta,not did_position_camera)
 	var target: Vector3=frame.target
 	camera_position=frame.position
-	if camera_mode=="tv":
+	if camera_mode=="tv" and not terrain_lens:
 		var point: Dictionary=sim.track.at(player.surface.s+35)
 		camera_position=Vector3(point.x+point.rx*22,point.y+8,point.z+point.rz*22)
 		target=car_nodes[player_index].global_position+Vector3.UP

@@ -83,9 +83,15 @@ func build(owner_app) -> void:
 		proceed.get_theme_stylebox(key).content_margin_left = 30
 	UI.place(proceed,self,Rect2(88,568,536,91))
 	UI.glyph(proceed,"arrow",Rect2(464,25,42,42),UI.INK)
-	_action("Players","Профили","friends",Rect2(88,677,259,73),app._accounts)
-	_action("SavePlayer","Сохранить","save",Rect2(365,677,259,73),_save)
-	saved_line = _label("",Rect2(90,765,564,39),18,PALE)
+	var valley:=_action("FreeDrive","Свободная езда","valley",Rect2(88,674,536,72),app.open_valley)
+	valley.add_theme_font_size_override("font_size",24)
+	var region:=UI.label("Blackstone Valley",17,PALE)
+	region.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	region.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	UI.place(region,valley,Rect2(294,5,217,62))
+	_action("Players","Профили","friends",Rect2(88,761,259,68),app._accounts)
+	_action("SavePlayer","Сохранить","save",Rect2(365,761,259,68),_save)
+	saved_line = _label("",Rect2(90,838,564,39),18,PALE)
 	saved_line.name = "SaveStatus"
 	_saved_at()
 	UI.rule(self,Rect2(88,899,1744,1),BORDER)

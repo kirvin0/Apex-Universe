@@ -102,6 +102,7 @@ var wheel_tyre_core: Array[float] = [65.0,65.0,65.0,65.0]
 var wheel_tyre_pressure: Array[float] = [28.0,28.0,28.0,28.0]
 var wheel_tyre_wear: Array[float] = [0.0,0.0,0.0,0.0]
 var wheel_load_ratio: Array[float] = [1.0,1.0,1.0,1.0]
+var wheel_grips: Array[float] = [1.,1.,1.,1.]
 var axle_grips: Array[float] = [1.0,1.0]
 var contact := [1.0,1.0]
 var wing_angle := 10.0
@@ -403,8 +404,16 @@ static func _control(input: Dictionary,key: String,minimum: float = 0.0,maximum:
 	var value := float(input.get(key,0.0))
 	return clampf(value,minimum,maximum) if is_finite(value) else 0.0
 
+func shaft_speed(vf:float, driven_front:float) -> float:
+	var front_speed := vf*cos(steer)+(lateral_speed+omega*lf)*sin(steer)
+	var front_rolling := front_speed + kap_f*maxf(1.4,absf(front_speed))
+	var rear_rolling := vf + kap_r*maxf(1.4,absf(vf))
+	return lerpf(absf(rear_rolling), absf(front_rolling), driven_front)
+
 func step(dt: float,input: Dictionary) -> void:
-	if not is_finite(dt) or dt<=0.0 or track==null or track.n<4: return
+	# The dynamometer and handling rig implement a road without a game mode.
+	var roaming:bool=track is NativeTrack and track.mode=="roam"
+	if not is_finite(dt) or dt<=0.0 or track==null or (track.n<4 and not roaming): return
 	dt=minf(dt,0.1)
 	refresh_frames()
 	throttle=_control(input,"throttle")
@@ -433,11 +442,7 @@ func step(dt: float,input: Dictionary) -> void:
 	var driven_front: float=1.0 if m.drive=="FWD" else 0.0 if m.drive=="RWD" else v.frontSplit/100.0
 	driven_wheel_speed=speed_abs*(1.0+maxf(0.0,kap_f*driven_front+kap_r*(1.0-driven_front)))
 	if not network_stock:
-		# The gearbox is coupled to the rolling direction of the driven wheels.
-		var front_speed := vf*cos(steer)+(lateral_speed+omega*lf)*sin(steer)
-		var front_rolling := front_speed + kap_f*maxf(1.4,absf(front_speed))
-		var rear_rolling := vf + kap_r*maxf(1.4,absf(vf))
-		driven_wheel_speed = lerpf(absf(rear_rolling), absf(front_rolling), driven_front)
+		driven_wheel_speed = shaft_speed(vf,driven_front)
 		var pedal_rate := 30.0 if m.electric else 16.0
 		if panel and panel.response!=1:
 			pedal_rate *= panel.response
@@ -562,7 +567,7 @@ func step(dt: float,input: Dictionary) -> void:
 	omega=state.omega
 	slip=atan2(v_lat,maxf(2.5,absf(v_long)))
 	var level_ground: bool = network_stock or absf(g_pitch)*G <= m.rolling/m.mass
-	if absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6 and level_ground:
+	if (not roaming or (drive_a==0. and brake_a>0.)) and absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6 and level_ground:
 		v_long*=maxf(0.0,1.0-8.0*dt)
 		v_lat*=maxf(0.0,1.0-8.0*dt)
 		omega*=maxf(0.0,1.0-6.0*dt)
@@ -571,11 +576,14 @@ func step(dt: float,input: Dictionary) -> void:
 		v_long=0.0
 		v_lat=0.0
 		omega=0.0
-	if electric.is_empty() and reverse and v_long>-0.2 and throttle<0.02: v_long=maxf(v_long-2.2*dt,-9.0)
+	if electric.is_empty() and reverse and not roaming and v_long>-0.2 and throttle<0.02: v_long=maxf(v_long-2.2*dt,-9.0)
 	var total := sqrt(v_long*v_long+v_lat*v_lat)
 	var spin_angle := 0.0 if total<3.0 else atan2(v_lat,absf(v_long))
-	if absf(spin_angle)>0.66:
-		var over := absf(spin_angle)-0.66
+	# Leave working slip angles to the contact forces. Countersteering a
+	# balanced slide must not meet an abrupt yaw clamp at 38 degrees.
+	var catch_angle:=.66 if network_stock else .80+.16*smoothstep(.02,.24,signf(v_lat)*steer)
+	if absf(spin_angle)>catch_angle:
+		var over := absf(spin_angle)-catch_angle
 		var bite := clampf(over/0.4,0.0,1.0)
 		var wall := over*(1.0+over*3.0)*total
 		v_lat-=clampf(wall,0.0,absf(v_lat))*signf(v_lat)*minf(1.0,6.0*dt)
@@ -628,7 +636,14 @@ func _update_axle_tyres(axle: int, dt: float, speed_abs: float, vf: float, aero:
 		var share := left_share if side==0 else 1.0-left_share
 		var load_ratio := axle_normal*share/static_normal
 		wheel_load_ratio[wheel]=load_ratio
-		axle_grip+=share*_update_wheel_tyre(wheel,dt,speed_abs,pressure_set,load_ratio,slip_power*share,toe,compound)
+		var local_work:=slip_power*share
+		if absf(omega)>.04 and speed_abs>3.:
+			var local_slip:=patch_slip(wheel)
+			var local_speed:=longitudinal+omega*track_width*(.5 if side==0 else -.5)
+			var heat:=absf(force.x*local_slip.x)*maxf(1.4,absf(local_speed))
+			local_work=share*powertrain.mass*(heat+absf(force.y*across_tread))
+		wheel_grips[wheel]=_update_wheel_tyre(wheel,dt,speed_abs,pressure_set,load_ratio,local_work,toe,compound)
+		axle_grip+=share*wheel_grips[wheel]
 	return axle_grip*contact[axle]*corner_camber
 
 func _update_wheel_tyre(wheel: int, dt: float, speed_abs: float, pressure_set: float, load_ratio: float, slip_watts: float, toe: float, compound: Dictionary) -> float:
@@ -741,6 +756,39 @@ static func patch_force(peak: float,k: float,shape: float,alpha: float,kappa: fl
 	var magnitude := peak*sin(shape*atan(bn*norm))
 	return Vector2(magnitude*nx/norm*signf(kappa),magnitude*ny/norm*signf(alpha))
 
+# Signed longitudinal slip and slip angle at a corner. An open differential
+# lets the inside tyre turn more slowly; a locked one scrubs it against the road.
+func patch_slip(i:int) -> Vector2:
+	var front:=i<2
+	var base_k:=kap_f if front else kap_r
+	var alpha:=af_rel if front else ar_rel
+	if network_stock or absf(omega)<.01:return Vector2(base_k,alpha)
+	var vf:=forward_speed
+	var dv:=omega*float(spec.body.track)*(.5 if i%2==0 else -.5)
+	var v:Dictionary=driver_panel.values if driver_panel else setup.values
+	var lock:=lerpf(v.coastLock,v.powerLock,drive_pedal)*.01
+	var lat:=lateral_speed+omega*(lf if front else -lr)
+	var side_slip:=atan(lat/maxf(1.4,absf(vf)))-atan(lat/maxf(1.4,absf(vf+dv)))
+	return Vector2(base_k-dv*lock/maxf(1.4,absf(vf+dv)),alpha+side_slip)
+
+func rolling_at(i:int) -> float:
+	var roll:=forward_speed+omega*float(spec.body.track)*(.5 if i%2==0 else -.5)
+	if i<2:roll=roll*cos(steer)+(lateral_speed+omega*lf)*sin(steer)
+	return roll+patch_slip(i).x*maxf(1.4,absf(roll))
+
+# Resolve both halves of a loaded sliding axle. Return the two net forces
+# and the yaw moment due to the left-right longitudinal force difference.
+func _sliding_pair(i:int, peak:float, k:float, shape:float, knee:float) -> Vector3:
+	var first:=wheel_load_ratio[i]*wheel_grips[i]
+	var second:=wheel_load_ratio[i+1]*wheel_grips[i+1]
+	var share:=first/maxf(.001,first+second)
+	var l:=patch_slip(i)
+	var r:=patch_slip(i+1)
+	var left:=patch_force(peak*share,k,shape,l.y,l.x,knee)
+	var right_patch:=patch_force(peak*(1.-share),k,shape,r.y,r.x,knee)
+	var arm:=float(spec.body.track)*.5
+	return Vector3(left.x+right_patch.x,left.y+right_patch.y,(left.x-right_patch.x)*arm)
+
 func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	var sgn := 1.0 if s.v_long>=0.0 else -1.0
 	var vden := maxf(1.4,absf(s.v_long))
@@ -797,6 +845,15 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	ar_rel+=(ar0-ar_rel)*minf(1.0,sd/clampf(t.relaxR/vden,0.015,0.25))
 	front_force=patch_force(peak_f,t.kf,t.sf,af_rel,kap_f,t.kapP)
 	rear_force=patch_force(peak_r,t.kr,t.sr,ar_rel,kap_r,t.kapP)
+	var patch_moment:=0.
+	if not network_stock and absf(omega)>.04 and vden>4.:
+		var sliding:=smoothstep(.085,.28,absf(ar_rel))*maxf(drift_state,smoothstep(.05,.21,absf(kap_r)))
+		if sliding>.001:
+			var f:=_sliding_pair(0,peak_f,t.kf,t.sf,t.kapP)
+			var r:=_sliding_pair(2,peak_r,t.kr,t.sr,t.kapP)
+			front_force=front_force.lerp(Vector2(f.x,f.y),sliding)
+			rear_force=rear_force.lerp(Vector2(r.x,r.y),sliding)
+			patch_moment=sliding*(f.z*cos(steer)+r.z)
 	var fxf: float=front_force.x
 	var fyf: float=front_force.y
 	var fxr: float=rear_force.x
@@ -825,10 +882,13 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 		elif not network_stock and s.v_long*speed_before<0.0: s.v_long=0.0
 	if not electric.is_empty() and (not service or consuming): Thermal.step_electric(electric,powertrain.mass,t.drive,regen_share,fxf,fxr,speed_before,s.v_long,sd)
 	var on_brakes := clampf(-acceleration/9.0,0.0,1.0)
-	var moment: float=(lf*fyf-lr*fyr)/(0.36*phys.wb*phys.wb)-t.yawDamp*s.omega
+	var moment: float=(lf*fyf-lr*fyr+patch_moment)/(0.36*phys.wb*phys.wb)-t.yawDamp*s.omega
 	var want_slide := maxf(drift_state,clampf((kap_r-0.22)/0.25,0.0,1.0))
 	var car_authority := clampf((1.0-phys.drift)*2.2,0.3,1.0)
 	var authority := maxf(car_authority,0.8*on_brakes)*(1.0-clampf(want_slide,0.0,1.0))
+	if not network_stock:
+		var catching:=smoothstep(.04,.18,steer*signf(s.v_lat))*smoothstep(.12,.34,absf(ar_rel))
+		authority*=1.-.78*catching
 	if authority>0.01:
 		var omega_cap: float=0.85*t.mu*G/maxf(8.0,absf(s.v_long))
 		var asked := clampf(s.v_long*steer/phys.wb,-omega_cap,omega_cap)

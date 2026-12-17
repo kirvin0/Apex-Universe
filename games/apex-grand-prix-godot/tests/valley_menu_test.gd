@@ -1,0 +1,202 @@
+extends SceneTree
+# Exercise the real menus on an isolated guest. Never consume a pilot's fuel
+# or write tests to the default profile, even when run directly from Godot.
+const Guide=preload("res://scripts/roam/navigator.gd")
+const Book=preload("res://scripts/roam/planner.gd")
+const Jobs=preload("res://scripts/roam/jobs.gd")
+const Energy=preload("res://scripts/engineering/race_energy.gd")
+var errors:=0
+var checks:=0
+var app
+
+func check(ok:bool,what:String):
+	checks+=1
+	if not ok:
+		push_error(what)
+		errors+=1
+
+func _initialize():
+	var isolate:=OS.get_environment("APEX_ISOLATED_ROOT").replace("\\","/").to_lower()
+	var own:=OS.get_user_data_dir().replace("\\","/").to_lower()
+	if isolate.is_empty() or not own.begins_with(isolate+"/"):
+		push_error("Isolated profile required")
+		quit(2)
+		return
+	call_deferred("_test")
+
+func key(code:Key):
+	for down in [true,false]:
+		var e:=InputEventKey.new()
+		e.pressed=down
+		e.keycode=code
+		e.physical_keycode=code
+		root.push_input(e,true)
+	await process_frame
+
+func reach(g:Guide):
+	var count:=0
+	for to in g.sites:
+		for start in g.sites:
+			if to==start:continue
+			g.navigate(g.start_point(to),g.start_point(start))
+			var direct:=g.start_point(to).distance_to(g.start_point(start))
+			check(g.route.size()>1 and g.distance>=direct-.1 and g.distance<18000.,"No road between "+start+" and "+to)
+			count+=1
+	g.navigate(Vector2.INF,g.start_point())
+	print("Checked ",count," routes")
+
+func _test():
+	app=load("res://main.tscn").instantiate()
+	root.add_child(app)
+	root.size=Vector2i(1280,720)
+	app.settings.quality="low"
+	app.settings.camera="chase"
+	app.settings.reduced_motion=true
+	app.show_screen("start")
+	await process_frame
+	app.body.get_node("StartMenu/FreeDrive").grab_focus()
+	await key(KEY_ENTER)
+	check(app.screen=="valley","Start screen to valley")
+	if app.screen!="valley":quit(1);return
+	var p=app.profile
+	check(p.data.ownedCars==["aurora"],"New garage")
+	var plan=app.body.get_node("ValleyPlan")
+	var g:Guide=app.valley_nav
+	reach(g)
+	plan.panel.get_node("ValleyGarage").pressed.emit()
+	check(app.popup.find_children("Take_*","Button",true,false).size()==1,"Only owned cars in the menu")
+	await key(KEY_ESCAPE)
+	plan._choose("veloce")
+	check(app.selected_car=="aurora","Cannot drive a car on sale")
+	plan.panel.get_node("ValleyTune").pressed.emit()
+	check(app.screen=="workshop","Open tyre setup")
+	await key(KEY_ESCAPE)
+	check(app.screen=="valley" and app.valley_nav==g,"Keep map on return")
+	plan=app.body.get_node("ValleyPlan")
+	plan.get_node("SelectJobs").pressed.emit()
+	for id in Jobs.JOBS:
+		plan.chart.visit.emit(Jobs.SITE[id])
+		for mode in ["Advanced","Regular"]:
+			plan.panel.get_node(mode).pressed.emit()
+			check(g.job==id and g.pro==(mode=="Advanced"),"Start choice and difficulty for "+id)
+			await process_frame
+	plan.get_node("SelectSites").pressed.emit()
+	plan.chart.visit.emit("strip")
+	# Empty tank, no cash. Apply the same existing crew policy as in races.
+	check(p.transact(func():
+		p.data.credits=0
+		p.data.tanks={"aurora":{"left":0.0}}
+		return true),"Empty-tank fixture")
+	plan.refresh()
+	plan.panel.get_node("ValleyGo").pressed.emit()
+	check(is_instance_valid(app.popup) and app.screen=="valley","No launch on an empty tank")
+	var buy=app.popup.find_child("ConfirmFuel",true,false)
+	check(not buy.disabled,"Request crew support with no money")
+	buy.pressed.emit()
+	await process_frame
+	check(p.data.credits==0 and p.data.tanks.aurora.left>0,"Crew aid active")
+	var first=Book.tank_for(app).left
+	await key(KEY_ESCAPE)
+	check(app.screen=="start","Back to main menu")
+	app.show_screen("home")
+	app.body.get_node("HomeValley").pressed.emit()
+	plan=app.body.get_node("ValleyPlan")
+	g=app.valley_nav
+	plan.chart.visit.emit("strip")
+	plan.panel.get_node("ValleyGo").pressed.emit()
+	var view=app.race_view
+	for i in 2000:
+		await process_frame
+		if not is_instance_valid(view):break
+		if view.cabin_ready:break
+	if not is_instance_valid(view) or not view.cabin_ready:
+		push_error("Valley did not load")
+		quit(1)
+		return
+	view.set_process(false)
+	var s=view.sim
+	var j=s.journey
+	check(s.laps==0 and s.state=="racing" and s.cars.size()==1,"Start driving without a grid, countdown or laps")
+	check(j.energy.left<=first and j.energy.left>first-.02,"Tank follows menu")
+	for _i in 120:
+		s.step(1./60.,{"throttle":1.})
+	view._update_visuals(.016)
+	view._update_hud()
+	check(s.player.speed>6 and s.distance_m>4 and j.energy.left<first,"Drive after emergency aid")
+	await key(KEY_C)
+	check(view.camera_mode=="cockpit" and not view.instruments.visible and not view.display.pulse.visible,"No extra dials")
+	for m in ["hood","tv","chase"]:
+		await key(KEY_C)
+		check(view.camera_mode==m and view.instruments.visible,"Camera "+m)
+	await key(KEY_F7)
+	check(view.display.monitor.visible,"Independent wheel data")
+	await key(KEY_F7)
+	await key(KEY_ESCAPE)
+	check(s.state=="paused" and p.data.tanks.aurora.left==j.energy.left,"Pause persists usage")
+	check(view.pause_panel.get_node("SwitchDrive").disabled,"No choice with one car")
+	view.pause_panel.get_node("Atlas").pressed.emit()
+	var menu=view.pause_panel.get_node("ValleyPlan")
+	menu.get_node("SelectJobs").pressed.emit()
+	menu.chart.visit.emit("pit")
+	menu.panel.get_node("AcceptHere").pressed.emit()
+	check(j.jobs.id=="pit" and s.state=="racing","Take order without teleport")
+	check(g.target=="lower" and g.marker.is_finite(),"Point to the bottom of the quarry")
+	await key(KEY_C)
+	view._update_hud()
+	check(view.display.needle.visible and not view.display.pulse.visible,"No extra dials under navigation")
+	var offset:=Vector2(g.marker.x-s.player.pos.x,g.marker.y-s.player.pos.z)
+	var heading:=Vector2(s.player.forward.x,s.player.forward.z).angle_to(offset)
+	check(absf(angle_difference(heading,view.display.needle.rotation))<.003,"Bearing relative to the cabin")
+	await key(KEY_M)
+	menu=view.pause_panel.get_node("ValleyPlan")
+	menu.panel.get_node("GuideToGoal").pressed.emit()
+	check(g.linked_target=="lower" and g.route.size()>12 and g.distance>offset.length(),"Road itinerary to the marked start")
+	await key(KEY_M)
+	view._update_hud()
+	check(view.display.needle.visible and view.display.needle.color==view.display.Atlas.BLUE,"Road itinerary with the minimap hidden")
+	await key(KEY_ESCAPE)
+	var at=s.player.pos
+	view.pause_panel.find_child("Abandon",true,false).pressed.emit()
+	check(j.jobs.id=="" and s.player.pos==at and s.state=="racing","Cancel here")
+	check(not g.pin.is_finite() and g.route.is_empty(),"Clear only the job route after cancel")
+	await key(KEY_M)
+	menu=view.pause_panel.get_node("ValleyPlan")
+	menu.get_node("SelectJobs").pressed.emit()
+	menu.chart.visit.emit("grove")
+	menu.panel.get_node("ValleyGo").pressed.emit()
+	check(j.jobs.running and g.target=="" and view.display.needle.visible and view.display.task_distance.text=="Север","Forest search keeps the route secret")
+	await key(KEY_M)
+	menu=view.pause_panel.get_node("ValleyPlan")
+	check(not menu.panel.has_node("GuideToGoal"),"Cannot plot an undiscovered clue")
+	menu.chart.pin(g.start_point("factory"))
+	menu.panel.get_node("Abandon").pressed.emit()
+	check(g.pin.is_finite() and g.route.size()>4 and j.jobs.id=="","Personal route survives abandonment")
+	await key(KEY_M)
+	menu=view.pause_panel.get_node("ValleyPlan")
+	menu.chart.pin(Vector2.INF)
+	await key(KEY_M)
+	var before=j.energy.left
+	await key(KEY_ESCAPE)
+	var before_reset=s.resets
+	view.pause_panel.get_node("TowDrive").pressed.emit()
+	await key(KEY_ESCAPE)
+	view.pause_panel.get_node("RestartDrive").pressed.emit()
+	check(s.state=="racing" and j.energy.left==before and s.resets==before_reset+2,"Tow and restart cannot undo fuel consumption")
+	await key(KEY_M)
+	menu=view.pause_panel.get_node("ValleyPlan")
+	menu.get_node("SelectSites").pressed.emit()
+	menu.chart.visit.emit("pit")
+	menu.panel.get_node("ValleyGo").pressed.emit()
+	check(g.chosen=="pit" and j.energy.left==before,"Travel without resetting fuel")
+	await key(KEY_ESCAPE)
+	view.pause_panel.get_node("LeaveDrive").pressed.emit()
+	await process_frame
+	check(app.screen=="valley" and absf(p.data.tanks.aurora.left-before)<1e-6 and g.job=="","Exit returns to the map")
+	await key(KEY_ESCAPE)
+	check(app.screen=="home" and not is_instance_valid(app.race_view),"Return to paddock")
+	var saved:=NativeProfile.new(app.catalog)
+	check(saved.load_from(p.path) and is_equal_approx(Energy.new("aurora",saved.data).left,before) and saved.data.credits==0,"Persistent profile")
+	app.queue_free()
+	for i in 12:await process_frame
+	print("VALLEY UI ",checks," checks, ",errors," failures")
+	quit(1 if errors else 0)

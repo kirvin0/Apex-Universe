@@ -55,6 +55,7 @@ func _init(raw: Dictionary = {}) -> void:
 	speed_limit = PackedFloat64Array(raw.get("speedLimit",[]))
 	# JSON encodes infinite straight radii as null. Radius is derived from the
 	# finite curvature rather than relying on a platform's null-to-float coercion.
+	if mode=="roam": return # Cartesian terrain has no centreline or checkpoints.
 	if n<4:
 		push_error("NativeTrack requires at least four exported centreline samples")
 		return

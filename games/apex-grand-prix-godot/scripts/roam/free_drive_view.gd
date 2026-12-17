@@ -1,0 +1,563 @@
+extends "res://scripts/presentation/race_view.gd"
+## Playable single-car journey. Keep camera / rig / sound / raw inputs shared
+## with races. There is deliberately no weekend, classification or lap logic.
+const Drive=preload("res://scripts/roam/drive.gd")
+const Grid=preload("res://scripts/roam/blackstone.gd")
+const Guide=preload("res://scripts/roam/navigator.gd")
+const Planner=preload("res://scripts/roam/planner.gd")
+const Passage=preload("res://scripts/roam/journey_hud.gd")
+const Landscape=preload("res://scripts/roam/terrain.gd")
+const City=preload("res://scripts/roam/structures.gd")
+const Districts=preload("res://scripts/roam/settlements.gd")
+const Forest=preload("res://scripts/roam/forest.gd")
+const Day=preload("res://scripts/roam/daylight.gd")
+const Film=preload("res://scripts/roam/grime.gd")
+const Shine=preload("res://scripts/roam/optics.gd")
+const Lens=preload("res://scripts/roam/lens.gd")
+const Paused=preload("res://scripts/roam/pause_menu.gd")
+var guide:Guide
+var field:Grid
+var terrain:Landscape
+var exposure:=Day.new()
+var atmosphere:=preload("res://scripts/roam/air.gd").new()
+var city:City
+var village:Districts
+var forest:Forest
+var grime:Film
+var speckles:Texture2D
+var display:Passage
+var cabin_ready:=false
+var in_atlas:=false
+var stage:=""
+var quality_key:=""
+var _at_pump:Button
+var _forecourt:=Vector2.INF
+var _last_stamp:=0.
+var _auto_quit:=true
+var _owns_close:=false
+var _last_reset:=-1
+var _loading_task:=-1
+
+func _loading_screen(_track:Dictionary,car_name:String,_drag:float):
+	loading_card=ColorRect.new()
+	loading_card.name="Arriving"
+	loading_card.color=Color("0c131d")
+	UI.place(loading_card,app.canvas,Rect2(0,0,1920,1080))
+	var still:=TextureRect.new()
+	still.texture=guide.texture("photo-"+guide.chosen)
+	still.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	still.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	still.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	UI.place(still,loading_card,Rect2(0,0,1920,1080))
+	var shade:=TextureRect.new()
+	var gradient:=Gradient.new()
+	gradient.colors=PackedColorArray([Color("08101b87"),Color("08101b09"),Color("08101bd7"),Color("07101bfc")])
+	gradient.offsets=PackedFloat32Array([0.,.37,.78,1.])
+	var cover:=GradientTexture2D.new()
+	cover.gradient=gradient
+	cover.fill_from=Vector2.ZERO
+	cover.fill_to=Vector2.DOWN
+	shade.texture=cover
+	UI.place(shade,loading_card,Rect2(0,0,1920,1080))
+	app._car_stripes(loading_card,Vector2(88,76),24)
+	Planner.label(loading_card,"СВОБОДНАЯ ЕЗДА",Rect2(142,62,860,52),23,UI.WHITE,760)
+	Planner.label(loading_card,"BLACKSTONE VALLEY",Rect2(88,691,720,47),24,UI.ACCENT,740)
+	var title:=Planner.label(loading_card,guide.sites[guide.chosen].name,Rect2(82,735,1570,105),80,UI.WHITE,795)
+	title.add_theme_font_override("font",UI.display_font())
+	var nameplate:=car_name
+	if guide.job!="":nameplate+="     /     "+Planner.Jobs.TITLE[guide.job]
+	Planner.label(loading_card,nameplate,Rect2(89,848,1680,55),29,UI.WHITE,550)
+	loading_stage=Planner.label(loading_card,"",Rect2(89,953,886,44),20,Planner.SOFT)
+	Planner.label(loading_card,"M    Карта           R    На дорогу           Esc    Пауза",Rect2(1060,950,770,48),20,UI.WHITE,605,true)
+	loading_bar=ProgressBar.new()
+	loading_bar.show_percentage=false
+	loading_bar.add_theme_stylebox_override("background",UI.rail(Color("51616b")))
+	loading_bar.add_theme_stylebox_override("fill",UI.rail(UI.ACCENT))
+	UI.place(loading_bar,loading_card,Rect2(90,1008,1740,6))
+
+func _loading_step(caption:String,percent:float):
+	stage=caption
+	if not is_instance_valid(loading_card):return
+	loading_stage.text=caption
+	loading_bar.value=percent
+	if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
+
+func _failure(reason:String):
+	set_process(false)
+	app.race_view=null
+	app.show_screen("valley")
+	app.notify(reason)
+	queue_free()
+
+func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->void:
+	app=owner_app
+	source_car=spec
+	source_track=track_data
+	guide=app.valley_nav
+	race_options=options.duplicate(true)
+	camera_mode=app.settings.camera
+	set_process(false)
+	set_process_unhandled_input(false)
+	set_process_unhandled_key_input(false)
+	var present:=DisplayServer.get_name()!="headless"
+	if present:
+		_loading_screen(track_data,spec.name,0.)
+		await _loading_step("Читаем карту долины",3.)
+	field=Grid.new()
+	if present:
+		_loading_task=WorkerThreadPool.add_task(field.open.bind(true),false,"Blackstone survey")
+		while not WorkerThreadPool.is_task_completed(_loading_task):
+			loading_bar.value=minf(22.,loading_bar.value+.22)
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_task_completion(_loading_task)
+		_loading_task=-1
+	else:field.open()
+	if field.road_points.is_empty() or not field.load_error.is_empty():
+		_failure("Не удалось открыть карту. "+field.load_error)
+		return
+	sim=Drive.new()
+	if not sim.start_profile(field,app.profile,app.career,spec.id,field.spawn(guide.chosen),options):
+		_failure("Проверь, есть ли машина в гараже активного профиля")
+		return
+	var tone:=str(app.settings.quality)
+	quality_key=tone
+	terrain=Landscape.new()
+	add_child(terrain)
+	await _loading_step("Настраиваем свет и небо",24.)
+	sun_light=DirectionalLight3D.new()
+	Day.sun(sun_light,tone)
+	add_child(sun_light)
+	camera=Camera3D.new()
+	camera.current=true
+	camera.far=11500.
+	camera.environment=Day.environment(terrain.library,tone)
+	add_child(camera)
+	camera.add_child(atmosphere)
+	atmosphere.configure(tone)
+	await _loading_step("Готовим покрытия и воду",32.)
+	camera.cull_mask&= ~Landscape.MIRROR_MASK
+	terrain.internal_views=true
+	terrain.build(field,tone)
+	terrain.follow(sim.player)
+	await _loading_step("Открываем дороги и тоннели",52.)
+	city=City.new()
+	add_child(city)
+	if not city.build(terrain,tone):
+		_failure("Не удалось загрузить дорожную сеть")
+		return
+	await _loading_step("Готовим промзону и аэродром",64.)
+	village=Districts.new()
+	add_child(village)
+	if not village.build(terrain,tone):
+		_failure("Не удалось загрузить здания")
+		return
+	await _loading_step("Загружаем лес и берега",72.)
+	forest=Forest.new()
+	add_child(forest)
+	if not forest.build(terrain,tone):
+		_failure("Не удалось загрузить лес")
+		return
+	forest.follow(sim.player.pos)
+	spray=preload("res://scripts/roam/spray.gd").new(field,sun_light)
+	add_child(spray)
+	tyre_marks=ParkTyreMarks.new(field)
+	add_child(tyre_marks)
+	spray.configure(tone)
+	spray.sky(atmosphere)
+	tyre_marks.configure(tone)
+	speckles=Film.texture()
+	terrain_lens=Lens.new()
+	await _prepare_car()
+	_build_hud()
+	apply_settings()
+	await _loading_step("Проверяем обзор и приборы",94.)
+	if present:
+		app.canvas.move_child(loading_card,-1)
+		await _prime()
+	if guide.job!="":sim.request_job(guide.job,guide.pro)
+	guide.follow(sim.player,sim.journey)
+	_update_visuals(0.)
+	_update_hud()
+	_auto_quit=get_tree().auto_accept_quit
+	_owns_close=true
+	get_tree().auto_accept_quit=false
+	await _loading_step("Долина открыта",100.)
+	_release()
+
+func _release():
+	if is_instance_valid(loading_card):
+		loading_card.hide()
+		loading_card.queue_free()
+		loading_card=null
+	stage=""
+	_last_stamp=sim.clock
+	cabin_ready=true
+	set_process_unhandled_input(true)
+	set_process_unhandled_key_input(true)
+	set_process(true)
+
+func _prepare_car():
+	await _build_cars()
+	Shine.bind(wheel_nodes[player_index].landscape_finishes,terrain,camera.environment,quality_key)
+	for finish in wheel_nodes[player_index].landscape_finishes:
+		if finish and Shine.FINISHES.values().has(finish.shader):city.lights.bind(finish)
+	grime=Film.new()
+	grime.attach(wheel_nodes[player_index],player_glazing,cockpit_presentation,speckles,sim.player.film,str(sim.player.spec.id))
+	if is_instance_valid(native_audio):
+		sim.player_contact.disconnect(native_audio.contact_event)
+		native_audio.stop_all()
+		remove_child(native_audio)
+		native_audio.queue_free()
+	await _loading_step("Готовим звук мотора и шин",88.)
+	_audio()
+	native_audio.prepare_ambience(field.theme)
+	native_audio.apply_camera(camera_mode)
+	camera_motion=CameraMotion.new()
+	did_position_camera=false
+
+func _prime():
+	var chosen:=camera_mode
+	for mode in ["chase","hood","tv","cockpit"]:
+		camera_mode=mode
+		did_position_camera=false
+		_update_visuals(0.)
+		# The GL driver compiles variants lazily. Draw the actual MultiMeshes,
+		# glass and coating pass under the loading card without running the
+		# simulation, changing the film or clearing old tracks on a car swap.
+		if mode=="chase":
+			terrain.prime_pass()
+			grime.show_coating(true)
+			spray.prime(camera)
+			if tyre_marks.cells.is_empty() and tyre_marks.contacts.is_empty():
+				await tyre_marks.warm_up(camera)
+			else:
+				await RenderingServer.frame_post_draw
+			spray.reset_session()
+			grime.show_coating(sim.player.film.visible())
+		else:
+			if mode=="cockpit":terrain.prime_pass()
+			await RenderingServer.frame_post_draw
+			if mode=="cockpit" and is_instance_valid(cockpit_presentation):
+				# Warm both instrument framebuffers and the reverse view.
+				# At dt=0 the auxiliary clock normally never becomes due.
+				# Time only the secondary views; the drive stays stationary.
+				var cabin=cockpit_presentation
+				for i in maxi(6,cabin.mirrors.size()*2):
+					_update_visuals(0.)
+					if is_instance_valid(cabin.dashboard_view):
+						cabin.dashboard_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+					if is_instance_valid(cabin.auxiliary_view):
+						cabin.auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+					cabin._update_mirrors(1./30.)
+					await RenderingServer.frame_post_draw
+	camera_mode=chosen
+	did_position_camera=false
+
+func _exit_tree():
+	if _loading_task!=-1:
+		WorkerThreadPool.wait_for_task_completion(_loading_task)
+		_loading_task=-1
+	if _owns_close:
+		get_tree().auto_accept_quit=_auto_quit
+		_owns_close=false
+	super()
+
+func _notification(what:int):
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and _owns_close:
+		if _save_service():get_tree().quit()
+		else:_pause()
+
+func _save_service()->bool:
+	return sim==null or sim.save_drive()
+
+func _update_visuals(delta:float)->void:
+	var player=sim.player
+	if sim.resets!=_last_reset:
+		_last_reset=sim.resets
+		did_position_camera=false
+		tyre_marks.contacts.clear()
+		spray.reset_session()
+	terrain.follow(player)
+	forest.follow(player.pos)
+	forest.press(player,sim.clock,sim.resets)
+	super(delta)
+	grime.apply(player.film)
+	exposure.meter(camera,player,delta)
+	city.lights.follow(camera.global_position)
+
+func _build_hud():
+	overlay=Control.new()
+	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	UI.place(overlay,app.canvas,Rect2(0,0,1920,1080))
+	hud=Control.new()
+	hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	UI.place(hud,overlay,Rect2(0,0,1920,1080))
+	instruments=RaceInstruments.new()
+	instruments.name="Tachometer"
+	UI.place(instruments,hud,Rect2(Vector2(1920,HUD_BOTTOM)-RaceInstruments.SIZE,RaceInstruments.SIZE))
+	display=Passage.new()
+	hud.add_child(display)
+	display.setup(guide)
+	minimap=display.radar
+	pause_button=Planner.button(hud,app,"PauseDrive","Пауза",_pause,Rect2(1654,441,221,62))
+
+	_forecourt=guide.start_point("fuel")+Vector2(0.,-29.)
+	_at_pump=Planner.button(hud,app,"AtPump","",_serve,Rect2(754,191,412,60),false,21)
+	_at_pump.focus_mode=Control.FOCUS_NONE
+	_at_pump.hide()
+
+func _pump_nearby()->bool:
+	# A car must actually stop alongside the dispensers, not merely drive
+	# through the zone. The service menu is also available on pause.
+	var car=sim.player
+	if car.speed>.48 or sim.journey.overdue:return false
+	var p:=Vector2(car.pos.x,car.pos.z)-_forecourt
+	return absf(p.x)<=21.5 and absf(p.y)<=8.2
+
+func _serve():
+	if not cabin_ready or is_instance_valid(pause_panel) or is_instance_valid(app.popup) or not _pump_nearby():return
+	pause_front()
+	if not sim.journey.overdue:pause_panel.pump()
+
+func _show_pump():
+	var near:=_pump_nearby() and not display.monitor.visible
+	if near:
+		var energy=sim.journey.energy
+		var verb:="Зарядить" if energy.electric else "Заправиться"
+		var key:="Enter   ·   " if not display.touch else ""
+		if energy.capacity-energy.left<.05:
+			verb="Батарея заряжена" if energy.electric else "Бак полон"
+			key=""
+		_at_pump.disabled=energy.capacity-energy.left<.05
+		_at_pump.text=key+verb+"     "+energy.display()
+	_at_pump.visible=near
+
+func _update_hud():
+	if not is_instance_valid(display):return
+	var active:=not is_instance_valid(pause_panel)
+	hud.visible=active
+	if is_instance_valid(touch_panel):touch_panel.visible=active
+	if not active:return
+	if instruments.visible:instruments.show_readings(sim.player)
+	display.render(sim,maxf(0.,sim.clock-_last_stamp))
+	_last_stamp=sim.clock
+	_show_pump()
+	if sim.journey.overdue:_pause()
+
+func _update_camera_hud():
+	if not is_instance_valid(display):return
+	display.arrange(camera_mode,app.settings)
+	instruments.visible=camera_mode!="cockpit"
+	instruments.scale=Vector2.ONE*clampf(float(app.settings.hud_scale),.5,1.58)
+	pause_button.visible=display.touch
+	instruments.position=Vector2(1920,HUD_BOTTOM)-instruments.size*instruments.scale
+	if display.touch:
+		instruments.scale=Vector2.ONE*minf(instruments.scale.x,1.12)
+		instruments.position=Vector2(960,1065)-instruments.size*instruments.scale*Vector2(.5,1.)
+
+func _apply_shadow_budget(quality:String):
+	if not sun_light:return
+	Day.sun(sun_light,quality)
+	sun_light.directional_shadow_max_distance*=FrameBudget.DISTANCE[frame_budget.level]
+	if frame_budget.level>=2:
+		sun_light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun_light.directional_shadow_split_1=.32
+
+func apply_settings()->void:
+	if not app or not sim or not camera or not display:return
+	frame_budget.configure_pacing(app.settings)
+	var grade:=str(app.settings.quality)
+	if grade!=quality_key:
+		quality_key=grade
+		terrain.configure(grade)
+		atmosphere.configure(grade)
+		terrain.follow(sim.player)
+		city.configure(grade)
+		village.configure(grade)
+		forest.configure(grade)
+		forest.follow(sim.player.pos)
+		Shine.bind(wheel_nodes[player_index].landscape_finishes,terrain,camera.environment,grade)
+		spray.configure(grade)
+		spray.sky(atmosphere)
+		tyre_marks.configure(grade)
+	_apply_shadow_budget(grade)
+	if is_instance_valid(cockpit_presentation):
+		cockpit_presentation.configure_quality(grade)
+		# The garage releases its environment when hidden and the valley
+		# camera owns its own sky. A mirror is a separate frustum: give it
+		# that same environment and enough range to reach the mountains.
+		for entry in cockpit_presentation.mirrors:
+			entry.camera.environment=camera.environment
+			entry.camera.cull_mask&= ~Landscape.DRIVER_MASK
+			entry.far_plane=camera.far
+	camera_mode=str(app.settings.camera)
+	did_position_camera=false
+	sim.player.manual=not sim.player.powertrain.electric and app.settings.transmission=="manual"
+	sim.settings.transmission="manual" if sim.player.manual else "auto"
+	_build_touch()
+	_update_camera_hud()
+	if native_audio:native_audio.apply_settings(app.settings)
+
+func _unhandled_key_input(input:InputEvent):
+	if not cabin_ready or is_instance_valid(app.popup) or not input is InputEventKey or not input.pressed or input.echo:return
+	var code:=CockpitPresentation.Keys.physical(input)
+	if code in [KEY_ENTER,KEY_KP_ENTER] and _at_pump.is_visible_in_tree() and not _at_pump.disabled:
+		if code not in CockpitPresentation.Keys.bindings(app.settings).values():
+			get_viewport().set_input_as_handled()
+			_serve()
+			return
+	var dedicated:bool=(code in [KEY_M,KEY_F7]) and (input.ctrl_pressed or code not in CockpitPresentation.Keys.bindings(app.settings).values())
+	if code==KEY_M and dedicated:
+		if in_atlas:_resume()
+		else:open_atlas()
+		get_viewport().set_input_as_handled()
+		return
+	if code==KEY_F7 and dedicated:
+		display.monitor.visible=not display.monitor.visible
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(pause_panel):
+		if code==KEY_ESCAPE:
+			if in_atlas:pause_front()
+			else:_resume()
+			get_viewport().set_input_as_handled()
+		return
+	super(input)
+	if code==KEY_C:
+		_update_camera_hud()
+		get_viewport().set_input_as_handled()
+
+func _unhandled_input(e:InputEvent):
+	if not cabin_ready or is_instance_valid(app.popup):return
+	if e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_START,JOY_BUTTON_BACK]:
+		if e.button_index==JOY_BUTTON_BACK and not in_atlas:open_atlas()
+		elif is_instance_valid(pause_panel):_resume()
+		else:_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if not is_instance_valid(pause_panel):super(e)
+
+func _interrupt()->void:
+	in_atlas=false
+	if is_instance_valid(cabin_hint):cabin_hint.hide()
+	glance_key=0
+	cockpit_looking=false
+	if is_instance_valid(app.toast):app.toast.hide()
+	sim.pause()
+	native_audio.set_paused(true)
+	pulses.clear()
+	sim.pending_pulses.clear()
+	if is_instance_valid(pause_panel):
+		pause_panel.hide()
+		pause_panel.queue_free()
+	pause_panel=Paused.new()
+	pause_panel.name="ValleyPause"
+	UI.place(pause_panel,app.canvas,Rect2(0,0,1920,1080))
+	_update_hud()
+
+func _pause():
+	if not cabin_ready or is_instance_valid(pause_panel):return
+	pause_front()
+
+func pause_front():
+	_interrupt()
+	_save_service()
+	pause_panel.build(self)
+
+func open_atlas():
+	if not _save_service():
+		pause_front()
+		return
+	_interrupt()
+	in_atlas=true
+	guide.follow(sim.player,sim.journey)
+	pause_panel.atlas(self)
+
+func _resume():
+	if not is_instance_valid(pause_panel):return
+	if not _save_service() or _depleted():
+		pause_front()
+		return
+	in_atlas=false
+	pause_panel.hide()
+	pause_panel.queue_free()
+	pause_panel=null
+	touch_input={"throttle":0.,"brake":0.,"steer":0.,"handbrake":false}
+	sim.resume()
+	native_audio.set_paused(false)
+	_last_stamp=sim.clock
+	_update_hud()
+
+func cancel_job():
+	sim.journey.cancel()
+	guide.job=""
+	_resume()
+
+func accept_here(id:String,advanced:bool):
+	if sim.request_job(id,advanced):
+		guide.mission(id)
+		guide.pro=advanced
+		_resume()
+
+func travel(site:String,id:String="",advanced:=false):
+	if not sim.travel(field.spawn(site)):
+		pause_front()
+		return
+	guide.select(site)
+	if guide.pin.is_finite() and guide.pin.distance_to(guide.start_point())<20.:
+		guide.navigate(Vector2.INF,guide.start_point())
+	if id!="":accept_here(id,advanced)
+	else:_resume()
+	if guide.pin.is_finite():guide.navigate(guide.pin,guide.start_point())
+
+func restart_trip():
+	sim.restart()
+	if sim.journey.overdue:pause_front()
+	else:_resume()
+
+func recover():
+	sim.respawn()
+	_resume()
+
+func change_car(id:String):
+	if id==str(sim.player.spec.id):
+		_resume()
+		return
+	if id not in app.profile.data.ownedCars:return
+	if not sim.swap(id):
+		pause_front()
+		return
+	app._select_owned_car(id)
+	app.viewed_index=app.catalog.cars.find(app.car())
+	source_car=app.car()
+	cabin_ready=false
+	set_process(false)
+	set_process_unhandled_input(false)
+	set_process_unhandled_key_input(false)
+	if DisplayServer.get_name()!="headless":
+		_loading_screen(source_track,source_car.name,0.)
+		await _loading_step("Меняем машину",32.)
+	await _prepare_car()
+	native_audio.set_paused(true)
+	apply_settings()
+	spray.reset_session()
+	tyre_marks.contacts.clear()
+	glance_weight=0.
+	cockpit_look=Vector2.ZERO
+	if is_instance_valid(loading_card):
+		await _loading_step("Готовим камеры",96.)
+		await _prime()
+	_update_visuals(0.)
+	_release()
+	_resume()
+
+func leave(destination:String)->void:
+	if not _save_service():
+		pause_front()
+		return
+	cabin_ready=false
+	guide.select(guide.chosen)
+	if destination=="workshop":
+		app.workshop_return="valley"
+		app.viewed_index=app.catalog.cars.find(app.car())
+	super(destination)

@@ -1,0 +1,107 @@
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+
+// A pre-transparency pass. Preserve native glass, dust, water and the HUD;
+// draw only on the main camera, in both GL Compatibility and mobile Metal.
+uniform sampler2D opaque_depth : hint_depth_texture, filter_nearest,repeat_disable;
+uniform sampler2D solar : filter_linear,repeat_disable;
+uniform int grade;
+uniform float local_shadows=1.;
+uniform float scatter_strength=1.;
+const vec3 SUN=vec3(.691,.328,.645);
+
+void vertex() {
+	POSITION=vec4(VERTEX.xy,1.,1.);
+}
+
+float sample_depth(vec2 uv,vec4 transform_z) {
+	float z=textureLod(opaque_depth,uv,0.).x*(1.-CLIP_SPACE_FAR)+CLIP_SPACE_FAR;
+	return (transform_z.x*z+transform_z.y)/max(1.e-7,transform_z.z*z+transform_z.w);
+}
+
+float ambient_contact(vec3 p,vec3 n,vec2 uv,vec2 fov,vec2 pixel,vec4 undo,int count) {
+	float radius=clamp(-p.z*.162,.183,2.16);
+	vec2 view_dir=vec2(.913,.408);
+	mat2 golden=mat2(vec2(-.73737,.67549),vec2(-.67549,-.73737));
+	vec2 sample_area=radius/(-p.z*2.*fov);
+	float occlusion=0.;
+	float bias=max(.0031,-p.z*.00093);
+	vec2 axis=uv*2.-1.;
+	for(int i=0;i<16;i++){
+		if(i>=count)break;
+		float frac=(float(i)+1.)/float(count);
+		vec2 detour=sample_area*(frac*.15+frac*frac*.84)*view_dir;
+		view_dir=golden*view_dir;
+		detour=round(detour/pixel)*pixel;
+		float qz=sample_depth(uv+detour,undo);
+		vec3 sample_p=vec3(-(axis+2.*detour)*fov*qz,qz);
+		vec3 cut=sample_p-p;
+		float r2=dot(cut,cut);
+		float hemi=max(.0,(dot(n,cut)-bias)*inversesqrt(max(.0000001,r2))-.041);
+		occlusion+=hemi*(1.-smoothstep(.032,1.,r2/(radius*radius)));
+	}
+	vec2 edge=min(uv,vec2(1.)-uv);
+	return min(.72,occlusion*(2.08/float(count)))*smoothstep(.0,.052,min(edge.x,edge.y));
+}
+
+// Integrate lit length along the actual sight line. The sun-height field
+// was scanned in the same direction as the directional light, including
+// the upper silhouettes of the mountains, surveyed buildings and trees.
+// The last component carries local haze near wetland and working benches.
+vec2 shafts(vec3 camera,vec3 ray,float distance_m,float jitter,int count){
+	float length_m=min(146.,distance_m);
+	float extent=length_m/float(count);
+	vec2 total=vec2(0.);
+	vec3 dp=ray*extent;
+	vec3 pos=camera+dp*(.16+.68*jitter);
+	for(int i=0;i<16;i++) {
+		if(i>=count)break;
+		vec4 atlas=textureLod(solar,pos.xz*(1./4096.)+vec2(.5+.5/2048.),0.);
+		float ceiling=dot(atlas.rg,vec2(255./32.,65280./32.))-64.;
+		float clearance=pos.y-ceiling;
+		float hit=smoothstep(-1.26,.68,clearance);
+		float agl=max(.0,clearance+atlas.b*atlas.b*244.);
+		float density=(.27+1.32*atlas.a)*exp2(-agl*.032);
+		total+=vec2(hit,.81)*density;
+		pos+=dp;
+	}
+	return total*extent;
+}
+
+void fragment() {
+	vec4 undo=vec4(INV_PROJECTION_MATRIX[2].z,INV_PROJECTION_MATRIX[3].z,INV_PROJECTION_MATRIX[2].w,INV_PROJECTION_MATRIX[3].w);
+	vec2 fov=vec2(INV_PROJECTION_MATRIX[0].x,INV_PROJECTION_MATRIX[1].y);
+	float vz=sample_depth(SCREEN_UV,undo);
+	vec3 p=vec3(-(SCREEN_UV*2.-1.)*fov*vz,vz);
+	float d=length(p);
+	vec3 ray=mat3(INV_VIEW_MATRIX)*(p/max(.01,d));
+	vec3 n=cross(dFdx(p),dFdy(p));
+	n*=sign(dot(n,-p))*inversesqrt(max(1.e-16,dot(n,n)));
+	float cosine=clamp(dot(ray,SUN),.0,1.);
+	float far_weight=smoothstep(23.,148.,d);
+	float ao=.0;
+	if(d<148. && grade>=2 && local_shadows>.01){
+		ao=ambient_contact(p,n,SCREEN_UV,fov,1./VIEWPORT_SIZE,undo,grade==3?16:9);
+		ao*=local_shadows*(1.-.86*far_weight)*smoothstep(.13,.75,d);
+	}
+	float grain=fract(52.982*.9993*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
+	vec2 air=vec2(.0);
+	if(d>1.3 && scatter_strength>.01) {
+		air=shafts(CAMERA_POSITION_WORLD,ray,d,grain,grade==3?16:9);
+		air*=scatter_strength*smoothstep(1.3,5.,d);
+	}
+	// Warm in-scatter around the disc, cool diffuse fill in the tree line.
+	float phase=.192+.41*pow(cosine,4.)+1.36*pow(cosine,26.)+2.52*pow(cosine,224.);
+	// GL filmic has already been applied to the opaque target. Only
+	// integrate added light here. Sampling and replacing the target would
+	// tone map it twice, crushing shadow detail and clipping highlights.
+	float light=min(.422,air.x*.00126*phase);
+	float veil=min(.154,air.y*.000451);
+	float shade=ao*.622;
+	float extinction=1.-exp(-light-veil-shade);
+	vec3 sky=vec3(.475,.65,.867);
+	vec3 direct=vec3(1.37,.987,.685);
+	vec3 radiance=(direct*light+sky*veil)/(light+veil+shade+.00001);
+	ALBEDO=OUTPUT_IS_SRGB?radiance:pow(radiance,vec3(2.2));
+	ALPHA=extinction;
+}

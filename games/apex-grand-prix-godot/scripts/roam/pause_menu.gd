@@ -1,0 +1,120 @@
+extends Control
+const UI=preload("res://scripts/presentation/ui.gd")
+const Page=preload("res://scripts/roam/planner.gd")
+const LIME=UI.ACCENT
+const LIGHT=Color("f7f8fa")
+const MUTED=Color("b1c2cf")
+const ORANGE=Color("ffb55e")
+var session
+var app
+
+func atlas(view):
+	session=view
+	app=view.app
+	UI.rule(self,Rect2(0,0,1920,84),Color("0c1017"))
+	UI.glyph(self,"map",Rect2(48,26,32,32),LIME)
+	Page.label(self,"Карта долины",Rect2(100,16,600,52),27,LIGHT,670)
+	var balance:=UI.money(app.profile.data.credits)
+	Page.label(self,balance,Rect2(1180,15,381,54),24,LIME,675,true)
+	Page.button(self,app,"CloseAtlas","К машине    M",view._resume,Rect2(1623,15,249,54))
+	var menu:=Page.new()
+	add_child(menu)
+	menu.build(app,view.guide,view)
+
+func build(view):
+	session=view
+	app=view.app
+	UI.rule(self,Rect2(0,0,1920,1080),Color("060d178b"))
+	UI.rule(self,Rect2(0,0,704,1080),Color("0e1721fb"))
+	UI.rule(self,Rect2(704,0,1,1080),Color("9fb8d438"))
+	var sim=view.sim
+	var trip=sim.journey
+	var job=trip.jobs
+	var car=sim.player
+	var car_name:String=car.spec.name
+	var area:String=view.field.location(Vector2(car.pos.x,car.pos.z)).name
+	app._car_stripes(self,Vector2(52,68),20)
+	Page.label(self,"СВОБОДНАЯ ЕЗДА",Rect2(95,54,480,45),20,LIME,745)
+	var title:=Page.label(self,"Пауза",Rect2(47,102,590,87),65,LIGHT,780)
+	title.add_theme_font_override("font",UI.display_font())
+	Page.label(self,car_name+"    /    "+area,Rect2(52,198,614,41),23,MUTED,560)
+	var y:=282
+	var stored:bool=not trip.overdue
+	var live:bool=not job.id.is_empty()
+	var dry:bool=view._depleted()
+	var next:Button
+	if not stored:
+		Page.paragraph(self,"Не удалось сохранить поездку. "+trip.issue,Rect2(52,y,589,100),22,ORANGE)
+		next=Page.button(self,app,"RetryDriveSave","Повторить сохранение",view.pause_front,Rect2(52,y+114,594,72),true,24)
+		next.grab_focus()
+		return
+	if dry:
+		next=Page.button(self,app,"CallTeam","Вызвать команду",pump,Rect2(52,y,598,79),true,26)
+	else:
+		next=Page.button(self,app,"ContinueDrive","Продолжить",view._resume,Rect2(52,y,598,79),true,26)
+		Page.label(next,"Esc",Rect2(454,0,108,77),18,Color("3b491b"),630,true)
+	next.grab_focus()
+	y+=101
+	var link:=Page.button(self,app,"Atlas","",view.open_atlas,Rect2(52,y,598,68))
+	link.accessibility_name="Карта и задания"
+	UI.glyph(link,"map",Rect2(26,21,26,26),LIME)
+	Page.label(link,"Карта и задания",Rect2(76,0,430,68),23,LIGHT,620)
+	Page.label(link,"M",Rect2(459,0,104,68),19,MUTED,580,true)
+	y+=82
+	var garage:=Page.button(self,app,"SwitchDrive","Сменить машину",choose_car,Rect2(52,y,290,64),false,21)
+	garage.disabled=app.profile.data.ownedCars.size()<2
+	garage.tooltip_text="В гараже одна машина" if garage.disabled else "Смена машины прервёт задание" if live else "Мои машины"
+	var fill:=Page.button(self,app,"FuelDrive","",pump,Rect2(355,y,295,64))
+	fill.accessibility_name="Зарядка" if trip.energy.electric else "Заправка"
+	Page.label(fill,fill.accessibility_name,Rect2(21,0,154,64),21,LIGHT,620)
+	Page.label(fill,trip.energy.display(),Rect2(146,0,126,64),20,ORANGE if trip.energy.fraction()<.12 else LIME,645,true)
+	y+=78
+	var reset:=Page.button(self,app,"TowDrive","На дорогу",view.recover,Rect2(52,y,290,64),false,21)
+	reset.disabled=dry
+	reset.tooltip_text="На ближайший асфальт   R"
+	var restart:=Page.button(self,app,"RestartDrive","Начать заново",view.restart_trip,Rect2(355,y,295,64),false,21)
+	restart.disabled=dry
+	y+=78
+	Page.button(self,app,"DriveSetup","Настройки",view._settings,Rect2(52,y,290,64),false,21)
+	Page.button(self,app,"DriveKeys","Управление",app._controls,Rect2(355,y,295,64),false,21)
+	y+=88
+	var info:="М   Карта      ·      F7   Колёса      ·      F9   Частота кадров"
+	if dry:
+		info="Запас исчерпан. Если денег не хватает, команда поможет с выездом."
+	elif live:
+		info="Смена машины, места старта и возврат на дорогу прервут задание."
+	Page.paragraph(self,info,Rect2(52,y,604,71),19,ORANGE if live or dry else MUTED)
+	UI.rule(self,Rect2(53,862,597,1),Page.LINE)
+	Page.button(self,app,"LeaveDrive","Завершить поездку",view.leave.bind("valley"),Rect2(52,895,598,67),false,22)
+	Page.label(self,"Прогресс сохранён",Rect2(53,977,590,41),18,MUTED).name="Saved"
+	var summary:=UI.plate(self,Rect2(1256,52,606,238),Color("0a141deb"),Color("cbe4f02b"),15)
+	Page.label(summary,"За поездку",Rect2(32,23,316,44),27,LIGHT,690)
+	Page.label(summary,UI.money(app.profile.data.credits),Rect2(332,23,235,44),23,LIME,705,true)
+	UI.rule(summary,Rect2(34,80,540,1),Page.LINE)
+	var stats:=[["Пройдено","%.1f км"%(sim.session_metres*.001)],["Заработок","+%d CR"%trip.session_credits],["Опыт","+%d XP"%trip.session_xp]]
+	for k in 3:
+		Page.label(summary,stats[k][0],Rect2(33+k*183,105,182,32),18,MUTED)
+		Page.label(summary,stats[k][1],Rect2(33+k*183,141,205,51),27,LIGHT,740)
+	if live:
+		var task:=UI.plate(self,Rect2(1256,311,606,274),Color("0a141deb"),Color("cbe4f02b"),15)
+		Page.label(task,job.offer.title,Rect2(31,20,539,46),27,ORANGE,740)
+		Page.paragraph(task,job.clue(trip.drift),Rect2(34,83,540,76),22,LIGHT)
+		Page.button(task,app,"Abandon","Отменить задание",view.cancel_job,Rect2(34,175,537,62))
+
+func choose_car():
+	Page.vehicles(app,session.change_car)
+
+func pump():
+	var journey=session.sim.journey
+	Page.Station.open(app,journey.fuel_offer(session.sim.player),Callable(),_purchase,_filled)
+
+func _purchase(to:float,aid:bool)->bool:
+	return session.sim.journey.refuel(session.sim.player,to,aid)
+
+func _filled():
+	var v=session
+	v.pause_front()
+	var status:=v.pause_panel.get_node_or_null("Saved") as Label
+	if status:
+		status.text="Запас пополнен   ·   "+v.sim.journey.energy.display()
+		status.add_theme_color_override("font_color",LIME)

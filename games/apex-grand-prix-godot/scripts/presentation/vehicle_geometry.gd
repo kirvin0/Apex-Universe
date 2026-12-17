@@ -320,6 +320,13 @@ static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track)->void:
 	var yaw:=_number(vehicle,"yaw")
 	carrier.global_transform=Transform3D(Basis.from_euler(Vector3(_number(vehicle,"g_pitch"),-yaw,_number(vehicle,"g_roll"))),position)
 	if track==null:return
+	# In the valley the sprung pose also includes jumps and contact with
+	# the floor. Grounding to a ribbon here would pull the body back down.
+	if track is NativeTrack and track.mode=="roam":
+		state.chassis.support_height=position.y
+		state.road_height=position.y
+		state.chassis.road_speed=vehicle.ride_velocity
+		return
 	var heading:=Basis(Vector3.UP,-yaw)
 	var surface=vehicle.get("surface")
 	var hint:=int(surface.get("index",-1)) if surface is Dictionary else -1
@@ -370,6 +377,11 @@ static func _travels_fit(values: Dictionary, geometry: Dictionary) -> bool:
 		if float(value)< -float(geometry.suspension_rebound)-0.00000001 or float(value)>float(geometry.suspension_jounce)+0.00000001: return false
 	return true
 
+static func _surface_y(vehicle,track,tag:String,point:Vector3,hint:int,cache:Dictionary)->float:
+	if track is NativeTrack and track.mode=="roam" and vehicle is NativeVehicle:
+		return vehicle.rolling_height(TAGS.find(tag),Vector2(point.x,point.z))
+	return RenderedRoad.height(track,point.x,point.z,hint,cache)
+
 static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -1, pose:Dictionary={}) -> void:
 	var model: Node3D=state.model
 	var base: Transform3D=state.base
@@ -385,7 +397,7 @@ static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -
 		var point: Vector3=neutral*corner.model_base.origin
 		targets[tag]=point.y
 		if track!=null:
-			targets[tag]=RenderedRoad.height(track,point.x,point.z,road_hint,corner.road_cache)+float(state.geometry.wheel_radius)
+			targets[tag]=_surface_y(vehicle,track,tag,point,road_hint,corner.road_cache)+float(state.geometry.wheel_radius)
 	var desired := _body_transform(base,angles,drop,1.0)
 	var target_travels := _body_travels(state,desired,parent,targets)
 	state.body_pose_scale=1.0
@@ -450,7 +462,7 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 			var travel := neutral.y-posed.y
 			if track!=null:
 				var point: Vector3=model.global_transform*corner.model_base.origin
-				var height:=RenderedRoad.height(track,point.x,point.z,road_hint,corner.road_cache)
+				var height:=_surface_y(vehicle,track,tag,point,road_hint,corner.road_cache)
 				travel=(height+float(geometry.wheel_radius)-point.y)/maxf(0.2,model.global_basis.y.y)
 			corner.travel=clampf(travel,-float(geometry.suspension_rebound),float(geometry.suspension_jounce))
 			var desired:Transform3D=corner.model_base
@@ -460,7 +472,8 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 			if tag.begins_with("f"): pivot.rotation.y=corner.base.basis.get_euler().y-steer
 		var spin: Node3D=corner.spin
 		if is_instance_valid(spin):
-			corner.phase=fmod(float(corner.phase)-_number(vehicle,"forward_speed")*dt/maxf(0.001,float(geometry.wheel_radius)),TAU)
+			var rolling:float=vehicle.rolling_at(TAGS.find(tag)) if vehicle is NativeVehicle else _number(vehicle,"forward_speed")
+			corner.phase=fmod(float(corner.phase)-rolling*dt/maxf(0.001,float(geometry.wheel_radius)),TAU)
 			spin.transform=corner.spin_base
 			spin.basis=Basis(Vector3.RIGHT,float(corner.phase))*corner.spin_base.basis
 	if geometry.authored: _apply_corner_kinematics(state,steer)

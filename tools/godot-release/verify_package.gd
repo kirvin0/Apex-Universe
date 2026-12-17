@@ -9,7 +9,33 @@ func check(okay: bool, message: String) -> void:
 		failures.append(message)
 		push_error(message)
 
+func verify_blackstone() -> void:
+	var area=load("res://scripts/roam/blackstone.gd")
+	var scenery=load("res://scripts/roam/materials.gd")
+	var view=load("res://scripts/roam/free_drive_view.gd")
+	check(view!=null and view.can_instantiate(),"Pack includes a playable valley")
+	check(area!=null and scenery!=null,"Pack includes the world and material library")
+	if area==null or scenery==null:return
+	var valley=area.new()
+	check(valley.open(false),"Read packaged elevation, soil, obstacles and roads")
+	check(valley.routes.size()>=89 and valley.launch_sites.size()>=12,"Check valley road book")
+	for label in ["axles","sites"]:
+		var table=JSON.parse_string(FileAccess.get_file_as_string("res://data/blackstone_"+label+".json"))
+		check(table is Dictionary and not table.is_empty(),"Valley table "+label)
+	var kit:=load("res://assets/blackstone/works.glb") as PackedScene
+	check(kit!=null,"Pack includes the valley scenery kit")
+	var assets:PackedStringArray="aprons arete bank breeze cables civil contours copse daylight decals enamel fasteners fences fittings framework glyphs grains ground guides inlets lines massif needles penumbra plants posters rail ribbon roadkit rootwood rubber schist shelter silva spray strata survey tunnel_masonry undertray watershed weights".split(" ")
+	for item in scenery.LIBRARY:
+		for channel in ["c","n","m"]:
+			assets.append(item+"-"+channel)
+	for site in valley.launch_sites:
+		assets.append("photo-"+site.id)
+	for asset in assets:
+		var file:=FileAccess.open("res://assets/blackstone/"+asset+".bsv",FileAccess.READ)
+		check(file!=null and file.get_length()>4,"Blackstone asset "+asset)
+
 func _initialize() -> void:
+	verify_blackstone()
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--windows-main="): continue
 		var revision := arg.trim_prefix("--windows-main=")

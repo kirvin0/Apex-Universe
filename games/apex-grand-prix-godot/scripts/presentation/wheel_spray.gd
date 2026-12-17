@@ -306,7 +306,8 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 	var radius := float(wheels.geometry.wheel_radius)
 	for i in 4:
 		var patch := state.patches[i]
-		var grip_loss := front if i<2 else rear
+		var slip:=car.patch_slip(i)
+		var grip_loss:=scrub(slip.x,slip.y,speed,car.throttle)
 		var load_ratio := car.wheel_load_ratio[i]*float(car.contact[i/2])
 		if load_ratio < .12 or car.contact[i/2] < .16 or (grip_loss == 0. and (speed < 1.6 or (not edge and patch.pickup <= .01))):
 			patch.ground = -1

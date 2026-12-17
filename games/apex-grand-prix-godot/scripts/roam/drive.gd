@@ -1,0 +1,116 @@
+extends "res://scripts/driving/native_race.gd"
+## A continuous drive, no grid, standings, finish conditions or lap counters.
+## Share the race's fixed clock and queued control pulses (including at >60 Hz).
+const RoadCar = preload("res://scripts/roam/valley_vehicle.gd")
+const Valley = preload("res://scripts/roam/world.gd")
+const Journey=preload("res://scripts/roam/journey.gd")
+var journey:Journey
+var origin:=Vector3.ZERO
+var last_safe:=Vector3.ZERO
+var distance_m:=0.0
+var session_metres:=0.0
+var resets:=0
+var collisions:=0
+var deposits:Dictionary={}
+var last_impact:=-1.0
+
+
+func start_profile(world:Valley,store,career,id:String,where:Vector3,options:Dictionary={}) -> bool:
+	if not is_same(career.profile,store.data):return false
+	var tuned:=Journey.prepare(career,id)
+	if tuned.is_empty():return false
+	journey=Journey.new(store,career,world)
+	open(world,tuned,where,options)
+	return true
+
+func request_job(id:String,pro:=false)->bool:
+	return journey!=null and journey.request(player,id,pro)
+
+func save_drive()->bool:
+	return journey==null or journey.settle(player)
+
+func swap(id:String) -> bool:
+	if journey==null or not save_drive():return false
+	var tuned:=Journey.prepare(journey.career,id)
+	if tuned.is_empty():return false
+	journey.cancel()
+	journey.relocate()
+	# Use the nearest verified space to avoid materialising a longer car
+	# inside a wall or in an empty tank with its driven wheels submerged.
+	change_vehicle(tuned,track.recovery(Vector2(player.pos.x,player.pos.z)))
+	return true
+
+func travel(site:Vector3)->bool:
+	if not save_drive():return false
+	if journey:
+		journey.cancel()
+		journey.relocate()
+	origin=site
+	resets+=1
+	place(origin)
+	return true
+
+func open(world: Valley, car: Dictionary, start: Vector3, options: Dictionary={}) -> void:
+	track=world
+	settings=options.duplicate(true)
+	settings.mode="roam"
+	laps=0
+	lights_out=true
+	clock=world.seconds
+	race_clock=0.
+	origin=start
+	last_safe=start
+	change_vehicle(car,start)
+	_set_state("racing")
+
+func change_vehicle(car: Dictionary, start: Vector3) -> void:
+	player=RoadCar.new(car,track)
+	if deposits.has(car.id):player.film=deposits[car.id]
+	else:deposits[car.id]=player.film
+	player.is_player=true
+	player.num=1
+	player.manual=not player.powertrain.electric and settings.get("transmission","auto")=="manual"
+	player.enable_driver_panel()
+	cars=[player]
+	place(start)
+	if journey:journey.mount(player)
+
+func place(where: Vector3) -> void:
+	player.place_at(where.x,where.z,where.y)
+	pending_pulses.clear()
+
+func respawn(_car=null) -> void:
+	if not save_drive():return
+	if journey:journey.relocate()
+	resets+=1
+	place(track.recovery(Vector2(player.pos.x,player.pos.z)))
+
+func restart() -> void:
+	if not save_drive():return
+	if journey:
+		journey.cancel()
+		journey.relocate()
+	resets+=1
+	place(origin)
+	race_clock=0.0
+	distance_m=0.0
+	resume()
+
+func _fixed_step(dt: float, controls: Dictionary) -> void:
+	if state!="racing" or (journey and journey.overdue):return
+	clock+=dt
+	track.seconds=clock
+	race_clock+=dt
+	if pending_pulses.get("reset",false):respawn()
+	if pending_pulses.get("shift_up",false):shift(true)
+	if pending_pulses.get("shift_down",false):shift(false)
+	pending_pulses.clear()
+	if journey and journey.overdue:return
+	player.step(dt,controls)
+	if journey:journey.tick(player,dt)
+	distance_m+=player.speed*dt
+	session_metres+=player.speed*dt
+	if player.wall_impact>.25 and clock-last_impact>.25:
+		collisions+=1
+		last_impact=clock
+		player_contact.emit(player.wall_impact,player.wall_contact)

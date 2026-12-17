@@ -7,6 +7,8 @@ const DIM := Color("a6b1c2")
 var app
 var trip: Energy
 var launch: Callable
+var travelling: Callable
+var replenished: Callable
 var slider: HSlider
 var goal: Label
 var amount: Label
@@ -53,11 +55,13 @@ static func refresh(button: Button, model: Energy) -> void:
 	button.tooltip_text = "Зарядная станция" if model.electric else "Заправка"
 	button.add_theme_color_override("font_color",WARN if low else UI.ACCENT)
 
-static func open(owner_app, model: Energy, start := Callable()) -> void:
+static func open(owner_app, model: Energy, start := Callable(), purchase:=Callable(),on_filled:=Callable()) -> void:
 	var card = new()
 	card.app=owner_app
 	card.trip=model
 	card.launch=start
+	card.travelling=purchase
+	card.replenished=on_filled
 	card.active_profile=owner_app.profile
 	card.build()
 
@@ -72,7 +76,8 @@ func build() -> void:
 	name="Station"
 	custom_minimum_size = Vector2(900,566)
 	var car: Dictionary = app.car()
-	var venue: Dictionary = app.track(trip.route)
+	var free_drive:=trip.route=="blackstone-valley"
+	var venue: Dictionary = {"name":"Blackstone Valley"} if free_drive else app.track(trip.route)
 	var energy := "Зарядка" if trip.electric else "Заправка"
 	var title := energy+"   /   "+str(car.name)
 	_text("В батарее" if trip.electric else "В баке",0,0,320,26,18,DIM)
@@ -112,7 +117,11 @@ func build() -> void:
 	_text(stats,0,285,515,30,18,DIM)
 	_text("%d CR за 1 %s     ·     Баланс  %s"%[trip.rate,trip.unit,UI.money(app.profile.data.credits)],430,285,470,30,18,DIM,true)
 	UI.plate(self,Rect2(0,336,900,116),Color("202b34"),Color("334351"),10)
-	if trip.route in Energy.CIRCUITS:
+	if free_drive:
+		_text("Свободная езда",22,343,850,33,21,UI.ACCENT)
+		_text("Расчёт на 9 км. На бездорожье и в заносе запас уходит быстрее.",22,378,856,30,18)
+		_text("Заправиться можно и в пути. Открой паузу и вызови команду.",22,411,856,30,18,DIM)
+	elif trip.route in Energy.CIRCUITS:
 		var count := int(trip.awards.get(trip.route,0))
 		var next := "Максимальный тариф" if count>=7 else "До %d %%   ·   осталось %d"%[50 if count<3 else 65,(3 if count<3 else 7)-count]
 		_text("Экономичный финиш   /   возврат %d %%"%trip.rebate_percent(),22,345,540,36,21,UI.ACCENT)
@@ -163,6 +172,7 @@ func _preview(value: float) -> void:
 	elif no_cash:
 		hint="Не хватает "+UI.money(cost-budget)+". Выбери «На дистанцию», чтобы получить помощь." if trip.quote(trip.recommended)>budget else "Уменьши объём до доступной суммы."
 	elif full: hint="Новый запас понадобится после заезда."
+	elif target<trip.recommended and trip.route=="blackstone-valley": hint="Для 9 км с запасом выбери «На дистанцию»."
 	elif target<trip.recommended: hint="До финиша может не хватить. Выбери «На дистанцию», чтобы взять запас."
 	elif not trip.electric: hint="Дополнительная масса   +%.1f кг. Чем больше запас, тем тяжелее машина."%(delta*.745)
 	get_node("Guidance").text = hint
@@ -174,8 +184,13 @@ func _valid() -> bool:
 
 func _pay() -> void:
 	if not _valid() or buy.disabled: return
-	if not trip.purchase(app.profile,target,grants):
+	var saved:bool=travelling.call(target,grants) if travelling.is_valid() else trip.purchase(app.profile,target,grants)
+	if not saved:
 		app.notify("Заправка не сохранена. Проверь баланс и место на диске.")
+		return
+	if replenished.is_valid():
+		app._close_dialog()
+		replenished.call()
 		return
 	# In a dry restart the race view owns the modal. The menu was freed at
 	# launch and has no balance or fuel button to redraw.

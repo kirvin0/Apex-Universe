@@ -10,3 +10,4 @@
 *.hdr binary
 *.wav binary
 *.ico binary
+*.bsv binary

@@ -189,6 +189,9 @@ func _replace(raw) -> bool:
 	if native.get("championTrophy") == true:
 		if not normalized.has("native"): normalized.native = {}
 		normalized.native.championTrophy = true
+	if native.get("valley") is Dictionary:
+		if not normalized.has("native"): normalized.native = {}
+		normalized.native.valley = preload("res://scripts/roam/ledger.gd").normalize(native.valley)
 	var completed := Programs.unique(native.get("seasonAwards"), Programs.LEAGUES)
 	if not completed.is_empty():
 		if not normalized.has("native"): normalized.native = {}

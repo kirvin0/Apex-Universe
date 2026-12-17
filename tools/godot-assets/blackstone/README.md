@@ -1,0 +1,81 @@
+# Blackstone Valley | APEX Grand Prix
+
+Уровень готов к запуску из обычного проекта Godot 4.7.2. Исходные текстуры, Blender и Python для игры и экспорта готового уровня не нужны. Новая запечённая версия заменяет файлы в `games/apex-grand-prix-godot/assets/blackstone` и таблицы `data/blackstone*.json`. Кэш запекания хранится за пределами проекта. Расширение `.bsv` отмечено в Git как двоичное.
+
+## Устройство мира
+
+- В [roadbook.py](roadbook.py) лежат сплайны, ширина, профиль высот, связи, ключевые точки и зоны. +X направлен на восток, +Z на юг. Размер игровой области 4 × 4 км, основная сетка 4096² с шагом в метр. [landform.py](landform.py) согласует перекрёстки, отсыпки, карманы, дно и уклоны. Переход к дальнему рельефу и его эрозию задаёт [massif.py](massif.py).
+- В [игровых скриптах](../../../games/apex-grand-prix-godot/scripts/roam/) карта не привязывает машину к дорожной оси. Высота определяет, на каком ярусе развязки находится автомобиль. Мосты, тоннели, берег, выходы скал, тела сооружений, корни и навигация используют результаты одного запекания. Проезд по просеке не зависит от того, открыта ли она на карте.
+- [foundry.py](foundry.py) собирает [редактируемые объекты](../../../art/tracks/blackstone/blackstone.blend) и экспортирует геометрию в метрах. Координаты UV у деталей построек обозначают класс материала. Привязка настоящих сканов скал к рельефу находится в [talus.py](talus.py). Стволы, кроны, затенение, подлесок и корни строятся из одной схемы расположения деревьев.
+- [sources.json](sources.json) содержит авторов, ссылки и контрольные суммы 107 исходных файлов из 23 наборов [Poly Haven CC0](https://polyhaven.com/license). Скачивание выполняется только при пересборке материалов. Шум контакта, брызги и удары собраны в [contact_sounds.py](contact_sounds.py). Эти слои смешиваются с общим звуком машины.
+- [cartography.py](cartography.py) формирует рельеф карты и граф доступных связей. Навигатор учитывает разницу высот при соединении дорог. Прямой указатель на цель может вести через бездорожье. Скрытый проезд придётся найти самостоятельно.
+
+## Расчёт контакта
+
+Физика идёт с фиксированным шагом 1/60 с. Для четырёх колёс решаются реакции на продольное и поперечное скольжение, ход подвески, изменение опоры, температура и распределение нагрузки. В `footprints.py` радиусы, колея и ширина сверяются с игровыми моделями всех десяти машин. Нажмите F7 во время поездки, чтобы видеть исходные данные решателя.
+
+В модели используются две зависимости из [материалов Project Chrono о механике грунта](https://www.projectchrono.org/assets/slides_3_0_0/5_Vehicle/1_ChronoVehicle.pdf#page=46). Закон Беккера связывает давление и осадку `p = (kc / b + kφ) zⁿ`. Кривая Яноши–Ханамото задаёт мобилизацию сопротивления сдвигу `1 − exp(−j / K)`. В игре они ограничены глубиной слоя, скоростью деформации и доступной тягой шины. Параметры подобраны для игры. Поле не калибровалось по лабораторным испытаниям почв.
+
+Сетка контакта имеет шаг 10 см и страницы 32 × 32. В памяти находится до 480 горячих страниц. Изменённые дальние страницы временно сохраняются в сжатом виде на диске и перечитываются при возвращении. При выходе из поездки файл удаляется. Размер файла зависит от площади посещённого мягкого грунта. Высота, уплотнение, рыхлость, влажность, перенос материала, направление и след протектора читаются для физики и для отрисовки из одних данных. Движение воды приближено поверхностью над дном, сопротивлением, вытеснением и волновыми импульсами от колёс. Объёмная гидродинамика не рассчитывается.
+
+## Пересборка уровня
+
+Проверенная среда использует Blender 5.3, Godot 4.7.2, Python 3.13, NumPy 2.2.6, SciPy 1.18, OpenCV 4.12, Pillow 11.2.1, zstandard 0.25.0. Запускайте команды из корня репозитория в чистой рабочей копии. Для последних кадров нужен графический драйвер. Скрипты запускайте по одному. Остановитесь при ненулевом коде выхода.
+
+```powershell
+$kit = (Resolve-Path tools/godot-assets/blackstone).Path
+$game = (Resolve-Path games/apex-grand-prix-godot).Path
+$cache = Join-Path ([IO.Path]::GetTempPath()) "apex-blackstone-bake"
+$source = Join-Path $cache "surfaces"
+python "$kit/fetch_surfaces.py" "$source"
+python "$kit/footprints.py"
+blender --background --factory-startup --threads 3 --python-exit-code 1 --python "$kit/geology.py" -- "$cache"
+blender --background --factory-startup --threads 3 --python-exit-code 1 --python "$kit/foundry.py"
+godot --headless --path "$game" --import
+godot --headless --path "$game" --script "$kit/pack.gd" -- "$source"
+foreach ($tool in "detail","spatter","botany","nursery","littoral","contact_sounds") {
+    python "$kit/$tool.py"
+    if ($LASTEXITCODE) { throw $tool }
+}
+python "$kit/landform.py" --level 8 --cache "$cache/paved.npz"
+python "$kit/massif.py"
+foreach ($tool in "transport","town","furniture","forestry","rootstock","exposure") {
+    python "$kit/$tool.py" "$cache"
+    if ($LASTEXITCODE) { throw $tool }
+}
+foreach ($tool in "horizon","handwork","cartography") {
+    python "$kit/$tool.py"
+    if ($LASTEXITCODE) { throw $tool }
+}
+godot --path "$game" --script res://tests/valley_postcards.gd
+```
+
+После изменения леса обновите проверочные координаты в `valley_world_test.gd` по реальным перепадам высот рядом с дорогой и проедьте их в обоих повторах. При смене исходных моделей перегенерируйте ширину шин. Сверить записанные параметры можно командой `python tools/godot-assets/blackstone/footprints.py --check`.
+
+## Проверки
+
+`tools/native-build.ps1 -ChecksOnly` включает проверки полигона, карты, общего гаража, меню, покрытия, колеи, звука, дворников и привязки колёс. `tools/godot-release/verify_package.gd` проверяет доступность уровня, сжатых данных, моделей и скриптов внутри экспортированной игры.
+
+Для отдельных измерений на Windows используйте новый процесс PowerShell и временный каталог. Это исключает изменение реального профиля. У каждого параллельного запуска должен быть свой каталог. На macOS вместо APPDATA задайте изолированный HOME и убедитесь, что путь к данным игры начинается с APEX_ISOLATED_ROOT. Тесты с GPU запускайте отдельно от нагружающих систему задач.
+
+```powershell
+$game = (Resolve-Path games/apex-grand-prix-godot).Path
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ("blackstone-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+$env:APEX_ISOLATED_ROOT = $scratch
+$env:APEX_CAPTURE = $scratch
+$env:APPDATA = $scratch
+foreach ($test in "valley_departures_test","valley_progression_test") {
+    godot --headless --path "$game" --script "res://tests/$test.gd"
+    if ($LASTEXITCODE) { throw $test }
+}
+foreach ($mode in "race","valley","contracts","spin") {
+    godot --headless --path "$game" --script res://tests/valley_economy_benchmark.gd -- $mode 3600 normal
+    if ($LASTEXITCODE) { throw $mode }
+}
+godot --path "$game" --audio-driver Dummy --script res://tests/valley_terrain_gpu.gd
+godot --path "$game" --audio-driver Dummy --script res://tests/valley_gpu_benchmark.gd -- --camera=mixed --car=tempest --warmup=3 --seconds=16 --msaa=2 --vsync --fps=60 --trace --frames "--output=$scratch/sites.json"
+godot --path "$game" --audio-driver Dummy --script res://tests/valley_gpu_benchmark.gd -- --camera=mixed --car=aurora --warmup=3 --seconds=1340 --tour --cycle=104 --msaa=2 --vsync --fps=60 --trace --frames "--output=$scratch/tour.json"
+```
+
+Контрольный маршрут управляет рулём, тягой и тормозом. В длительном тесте автомобиль не переставляется между секторами. Сравнивайте одинаковые участки на разных кругах. В коротком тесте старт поочерёдно выполняется во всех двенадцати местах. Очки, расходы и время покупки в часовом сравнении зависят от траектории и манеры пилотирования. Время в меню из измерения исключено.

@@ -1,0 +1,257 @@
+shader_type spatial;
+render_mode world_vertex_coords, cull_back, diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/roam/grid.gdshaderinc"
+
+#include "res://scripts/roam/facies.gdshaderinc"
+uniform sampler2D tread_uv : filter_linear,repeat_enable;
+#include "res://scripts/roam/passage.gdshaderinc"
+#include "res://scripts/roam/bore.gdshaderinc"
+uniform sampler2D arete : filter_linear_mipmap,repeat_disable;
+#include "res://scripts/roam/contact_shadow.gdshaderinc"
+
+void vertex() {
+	float cell=MODEL_MATRIX[0][0];
+	vec2 p=clip_grid((VERTEX.xz-focus)/cell,cell,(uint(CAMERA_VISIBLE_LAYERS)&131072u)==0u);
+	float h=displaced(p);
+	VERTEX=vec3(p.x,h,p.y);
+	place=VERTEX;
+	// Match the normal scale at a snapped edge. On the two contact
+	// rings a finer derivative preserves the shape of the displaced lip.
+	vec2 delta=abs(focus-p);
+	float join=smoothstep(.72,.958,max(delta.x,delta.y)/(cell*max(1.,radius)));
+	float dr=clamp(cell*mix(.83,1.66,join),.045,3.+31.*foothills(p));
+	vec2 s=vec2(dr,0.);
+	NORMAL=normalize(vec3(displaced(p-s.xy)-displaced(p+s.xy),dr*2.,displaced(p-s.yx)-displaced(p+s.yx)));
+	TANGENT=normalize(cross(NORMAL,vec3(0.,0.,1.)));
+	BINORMAL=normalize(cross(NORMAL,TANGENT));
+}
+
+void fragment() {
+	vec2 xz=place.xz;
+	vec2 uv=data_uv(xz);
+	vec4 soil=texture(colour_map,uv);
+	vec4 mask=texture(cover_map,uv);
+	float rim=foothills(xz);
+	mask*=1.-rim;
+	float d=distance(CAMERA_POSITION_WORLD,place);
+	float near_mix=1.-smoothstep(20.,103.,d);
+	vec4 relief=furrow(xz);
+	float street=mask.r;
+	float sand=mask.g;
+	float clay=mask.b;
+	float country=max(0.,1.-street-sand-clay);
+	vec4 detail=texture(folds,xz*.116);
+	float landscape=1.-smoothstep(48.,156.,d);
+	vec3 world_n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	vec4 alpine_face=vec4(.5,.5,.5,1.);
+	if (rim>.001) {
+		alpine_face=textureLod(arete,ridge_uv(xz),0.);
+		vec2 up=alpine_face.rg*2.-1.;
+		vec3 rock_n=vec3(up.x,sqrt(max(.002,1.-dot(up,up))),up.y);
+		world_n=normalize(mix(world_n,rock_n,rim*.92));
+		NORMAL=normalize(mat3(VIEW_MATRIX)*world_n);
+	}
+	float breakup=texture(folds,xz*.278).r;
+	vec2 subsoil=texture(sediment,uv).rg;
+	Micro m=surface_detail(place,subsoil,d,world_n,breakup);
+	float low=texture(folds,xz*.017).r;
+	vec4 grain=texture(grains,xz*.34);
+	float peel=texture(grains,xz*.077).b;
+	float gravel=detail.b*country;
+	// Ripples build up only on exposed, cold sand. Heading changes across
+	// the lee of each dune and the wave fans break at wet shorelines.
+	vec2 wind=texture(folds,xz*.011).rg-.5;
+	float bed_front=texture(folds,xz*.072+wind*.16).r;
+	vec2 gust_uv=xz*.097+vec2(.356*wind.y,.306*wind.x);
+	float loose=texture(folds,gust_uv).g;
+	float eddy=texture(folds,mat2(vec2(.945,-.327),vec2(.327,.945))*gust_uv*1.41).g;
+	float ripple=mix(loose,eddy,smoothstep(.43,.64,bed_front));
+	float lee=.16+.72*smoothstep(.089,.72,bed_front+.327*wind.y);
+	float strata=(.576+(ripple-.51)*lee*.61)*sand;
+	float silt=grain.b*clay;
+	float cover=country+sand+clay;
+	vec4 macro=texture(folds,xz*.002117+vec2(.00033,-.00059)*place.y);
+	vec4 distant=texture(folds,xz*.014);
+	float crag=1.-smoothstep(.67,.965,world_n.y);
+	// A coarser scale remains resolvable on the opposite wall of the quarry.
+	float rockface=crag*smoothstep(16.,71.,d);
+	vec3 blend_axis=pow(abs(world_n)+vec3(.002),vec3(3.));
+	blend_axis/=dot(blend_axis,vec3(1.));
+	vec3 mountains=vec3(1.);
+	if (rockface>.028 || rim>.13) {
+		vec3 local=place/13.71;
+		local.y+=local.x*.17-local.z*.057;
+		vec3 strata_x=texture(pigment,vec3(local.zy,7.)).rgb;
+		vec3 strata_z=texture(pigment,vec3(local.xy,7.)).rgb;
+		vec3 strata_y=texture(pigment,vec3(local.xz,7.)).rgb;
+		vec3 ref=OUTPUT_IS_SRGB?BEDS[7].rgb:pow(BEDS[7].rgb,vec3(2.2));
+		mountains=clamp((strata_x*blend_axis.x+strata_y*blend_axis.y+strata_z*blend_axis.z)/ref,vec3(.19),vec3(1.86));
+		if(d>127.) {
+			vec3 drift=texture(folds,xz*.000811).rgb;
+			vec3 p=local*.051+1.17*(drift.zxy-.5)+.22*(macro.gbr-.5);
+			p.xy=mat2(vec2(.803,.596),vec2(-.596,.803))*p.xy;
+			p.z+=p.x*.56;
+			vec3 face=texture(pigment,vec3(p.zy,7.)).rgb*blend_axis.x;
+			face+=texture(pigment,vec3(p.xz,7.)).rgb*blend_axis.y;
+			face+=texture(pigment,vec3(p.xy,7.)).rgb*blend_axis.z;
+			mountains*=mix(vec3(1.),clamp(face/ref,vec3(.35),vec3(1.7)),.61*smoothstep(127.,831.,d));
+		}
+	}
+	if (rim>0.) {
+		vec2 range=textureLod(massif,ridge_uv(xz),0.).ba;
+		vec3 rock_p=place*.00243;
+		vec2 grain_uv=vec2(dot(rock_p.xz,vec2(.833,-.553)),rock_p.y+dot(rock_p.xz,vec2(.131,.072)));
+		vec3 joint=texture(folds,grain_uv*1.72+macro.rb*.082).rgb;
+		vec3 split=texture(folds,grain_uv*3.17+distant.rg*.062).rgb;
+		float grain_break=.56*joint.x+.27*split.x+.17*macro.x;
+		// Tree line follows aspect. Beneath the trees use the local
+		// sunward ridge and green forest floor instead of bright bare scree.
+		float aspect=dot(world_n.xz,vec2(.731,.682));
+		float glass=1.-clamp(alpine_face.a,.0,1.);
+		float alpine=smoothstep(491.,961.,place.y+range.x*109.+macro.r*176.+82.*aspect);
+		float moraine=smoothstep(.262,.891,macro.r+.26*distant.b-.18*range.x+.19*crag);
+		vec3 shale=mix(vec3(.103,.109,.123),vec3(.292,.266,.24),moraine);
+		float schist=sin(TAU*(grain_uv.y*4.29+joint.r*.727+split.b*.251));
+		shale*=.94+.127*schist+.347*(grain_break-.47);
+		float lichen=smoothstep(.13,.73,.61*macro.g+.411*distant.b+.17*range.x-.087*glass);
+		float woods=(1.-alpine)*(1.-.84*crag);
+		vec3 floor_tint=mix(vec3(.051,.092,.057),vec3(.171,.222,.102),lichen);
+		vec3 rock=mix(shale,floor_tint,woods);
+		float glaze=smoothstep(.32,.79,range.y+.44*(macro.b-.54)+.33*(distant.r-.5)-.227*crag+.39*(grain_break-.5)-.13*aspect);
+		vec3 base=rock*(.64+.73*range.x);
+		base=mix(base,vec3(.656,.716,.804)*(.79+.23*range.x),glaze);
+		base*=1.+.27*(macro.r-.49)+.23*(distant.b-.53)+.158*(distant.r-.51);
+		base*=clamp((.36+1.36*alpine_face.b)*(.64+.36*alpine_face.a),.24,1.39);
+		vec3 chip=texture(folds,(xz+place.y*vec2(.72,-.41))*.031).rgb;
+		float canopy=(.5*(distant.g+chip.r)-.42)*woods;
+		base*=clamp(.99+1.33*canopy,.65,1.36);
+		base*=mix(vec3(.71,.828,1.138),vec3(1.,.992,1.),alpine_face.a);
+		if (!OUTPUT_IS_SRGB) {base=pow(base,vec3(2.2));}
+		float fringe=smoothstep(2043.,2129.,max(abs(xz.x),abs(xz.y))+22.*(low-.48));
+		soil=mix(soil,vec4(base,.18),fringe);
+		mountains=mix(mountains,vec3(1.),rim*(.13+.48*glaze));
+		vec3 rough_face=vec3(joint.r-split.b,grain_break-.48,split.r-joint.b);
+		world_n=normalize(world_n+(.75-.39*glaze)*rim*rough_face);
+		NORMAL=normalize(mat3(VIEW_MATRIX)*world_n);
+	}
+	soil.rgb*=mix(vec3(1.),mountains,max(.77*rockface,.63*rim));
+	float heightgrain=(macro.r-.47)*.34+(macro.b-.47)*.11+(distant.r-.47)*.26+(distant.b-.46)*.143;
+	soil.rgb*=1.+heightgrain*(cover*(.45+.53*crag)+street*.09);
+	soil.rgb*=1.-.086*crag;
+	float damp=smoothstep(.06,.94,soil.a+relief.a*.43+clay*(detail.r-.5)*.49);
+	float pool=smoothstep(.003,.018,mask.a);
+	float wet=max(pool,damp);
+	vec3 road=pressure_band(uv,(.081*(grain.r-.5)+.193*(detail.r-.5)+.21*(low-.5)));
+	float remaining=road.x*(1.-street)*(1.-.67*pool);
+	float path=remaining*road.y;
+	float ridge=remaining*(1.-smoothstep(.07,.24,abs(road.z-.47)));
+	float streak=smoothstep(.15,.55,road.z)*(1.-smoothstep(.55,.89,road.z));
+	float damp_line=path*(.64+.256*low-.119*peel);
+	wet=clamp(wet+damp_line*.193-ridge*.071,0.,1.);
+	float rut=max(0.,-relief.r);
+	float meniscus=smoothstep(.31,.77,relief.a)*smoothstep(.0,.053,rut)*clay;
+	float skin=smoothstep(.013,.072,rut)*clay;
+	wet=max(wet,meniscus);
+	float lip=max(0.,relief.r);
+	float track=clamp(relief.g+rut*5.,0.,1.);
+	float prints=smoothstep(.15,.83,relief.g);
+	vec4 tread=textureLod(tread_uv,(xz+.05)/rut_width,0.);
+	vec2 phase=tread.gb*2.-1.;
+	float axis=abs(tread.r-.5);
+	float rotation=atan(phase.y+.00001,phase.x+.00001)/6.2831853;
+	float gate=tread.a*(1.-smoothstep(.31,.44,axis))*(1.-smoothstep(8.,16.,d));
+	float repeat=abs(fract(rotation*12.+.73*axis+sin(axis*24.)*.06)-.5);
+	float grooves=(1.-smoothstep(.03,.15,repeat))*smoothstep(.06,.18,axis);
+	grooves+=1.-smoothstep(.009,.049,abs(axis-.12));
+	grooves+=1.-smoothstep(.02,.047,abs(axis-.27));
+	grooves=clamp(grooves,0.,1.)*gate;
+	vec4 weather=texture(history_map,uv);
+	int bed=int(round(subsoil.r*255.));
+	int front=bed%16,second=bed/16;
+	float shingle=mix(float(front==8),float(second==8),subsoil.g);
+	float forest_edge=clamp(.17+.85*weather.a+.53*weather.r+.32*weather.g,0.,1.);
+	float flakes=(.57*breakup+.302*detail.r+.128*grain.r);
+	float autumn=country*smoothstep(.28,.65,flakes)*smoothstep(.19,.62,forest_edge+.146*low);
+	float foreshore=shingle*smoothstep(.266,.574,.54*detail.r+.46*low+.164*wet);
+	float drift_amount=max(foreshore,autumn)*(1.-.88*path)*(1.-.91*track)*(1.-.9*rim);
+	m=litter(m,xz,foreshore>autumn?9:8,drift_amount*(1.-smoothstep(18.,54.,d)));
+	float mileage=(weather.b-128./255.)*2.;
+	vec2 skid_uv=(xz-vec2(-334.,1073.))*(2.53/4096.)+vec2(.5+.5/4096.);
+	float laid=texture(passage,vec3(skid_uv,0.)).r;
+	float rubber_load=min(.56,laid*.76+max(-mileage,0.)*.341)*street;
+	float patch=smoothstep(.215,.32,mileage+(grain.b-.47)*.163+(detail.r-.48)*.28);
+	float edge=smoothstep(.09,.24,mileage)*(1.-patch);
+	float fissure=detail.a*(.89-.62*patch)*street;
+	float slab=step(1.5,mod(round(subsoil.r*255.),16.))*street;
+	vec2 joint=abs(fract(xz/vec2(4.5,5.25)+.005*(grain.r-.5))-.5);
+	float seam=min(joint.x,joint.y)*4.65;
+	float gap_size=min(.05,fwidth(seam));
+	float joint_wear=(1.-smoothstep(.004,.023+gap_size,seam))*slab*(1.-smoothstep(20.,72.,d));
+	fissure+=joint_wear*.55;
+	float surface=street*(grain.g-.51)*.65+cover*(grain.r-.5)*.33;
+	surface+=gravel*.57+strata*.79+silt*.77-.38*cover;
+	float palette=1.+(.10+.21*cover)*(low-.5)*landscape+.15*cover*(detail.r-.5)*landscape;
+	vec3 colour=soil.rgb*(palette+surface*mix(.0,.56,near_mix));
+	colour*=mix(vec3(1.),m.ratio,(.25+.376*near_mix)*landscape);
+	colour*=mix(1.,.51+.50*m.pbr.r,near_mix);
+	colour*=mix(.78,.93,street);
+	colour*=1.-street*(patch*.197+edge*.143+fissure*.89);
+	colour*=1.-rubber_load*(.59+.24*grain.a);
+	colour*=1.-.057*cover*max(-mileage,0.);
+	colour*=1.-damp_line*(.312+.17*clay+.17*detail.r)+remaining*streak*.073;
+	colour+=remaining*streak*(grain.x-.45)*.059;
+	colour*=1.-remaining*(.12-.19*low);
+	float occlusion_weight=(1.-smoothstep(1942.,2031.,max(abs(xz.x),abs(xz.y))));
+	float baked_distance=grade==0?1.:smoothstep(grade==3?77.:grade==2?53.:32.,grade==3?146.:grade==2?103.:64.,d);
+	colour*=(1.-.57*weather.r*occlusion_weight)*(1.-.48*weather.g*occlusion_weight*baked_distance);
+	float build=smoothstep(.0,.025,lip);
+	float broken=clamp(.65*detail.r+.83*grain.b-.21,0.,1.);
+	colour*=1.-track*mix(.31,.17,sand)-min(rut*.75,.147)+.59*lip;
+	colour*=1.+build*cover*(broken-.36)*.376;
+	colour*=1.-.137*meniscus;
+	colour=mix(colour,colour*vec3(.69,.66,.63),relief.b*.66);
+	colour*=1.-wet*.16;
+	colour*=1.-.31*gate+.42*grooves;
+	float imprint=contact_shadow(place);
+	colour*=imprint;
+	colour*=1.-sand*.124;
+	// Use a screen-derivative surface gradient for real, scale-correct
+	// highlights, including under grazing light along the sides of a rut.
+	float rough_layer=(detail.b-.5)*country*.0081+(grain.g-.5)*street*.0014-fissure*.003;
+	float relief_m=rough_layer+(peel-.5)*cover*.0056+strata*.021+silt*.0048+grooves*.006;
+	relief_m+=street*(.005*patch-.006*edge+.001*rubber_load);
+	relief_m+=landscape*(m.pbr.z-.5)*mix(.007,.0019,street);
+	relief_m+=ridge*.014-damp_line*.026-path*grain.g*.003;
+	relief_m+=relief.r*.143+relief.b*(grain.a-.5)*.014;
+	relief_m+=build*(.0028*(grain.g-.46)+.0125*(peel-.48));
+	vec3 dx=dFdx(VERTEX);
+	vec3 dy=dFdy(VERTEX);
+	vec3 n=normalize(NORMAL);
+	vec3 a=cross(dy,n);
+	vec3 b=cross(n,dx);
+	float det=dot(dx,a);
+	vec3 slope=(dFdx(relief_m)*a+dFdy(relief_m)*b)*sign(det)/max(abs(det),.0000001);
+	vec3 bump=(TANGENT*m.dn.x+BINORMAL*m.dn.y)*(.43+.146*near_mix)*landscape;
+	bump+=cover*(1.-near_mix)*(.36+.957*crag)*(TANGENT*(macro.r-distant.g)+BINORMAL*(distant.r-macro.b));
+	// Catch the light on fault lines away from the contact pass. Keep the
+	// same tangent space at neighbouring levels of the clipmap.
+	bump+=cover*(1.-near_mix)*(.26+rockface*.72)*vec3(
+		(mountains.r-.96)*TANGENT+(distant.b-.51)*BINORMAL);
+	// A sub-pixel grain should broaden the specular peak, not blacken
+	// alternating two-pixel blocks on grazing gravel. Saturate by length,
+	// keeping the slope in the tangent plane even as the camera rotates.
+	float width_m=max(length(dx),length(dy));
+	float retention=1.-.53*smoothstep(.004,.045,width_m);
+	float fine_slope=mix(.342,.54,track)*mix(.91,1.,wet);
+	slope*=retention*inversesqrt(1.+dot(slope,slope)/(fine_slope*fine_slope));
+	vec3 perturb=bump-slope;
+	float sharp=dot(perturb,perturb);
+	perturb*=inversesqrt(1.+sharp*mix(3.2,1.14,track));
+	NORMAL=normalize(n+perturb*(.21+.706*near_mix)*(1.-.75*pool)*(1.-.445*meniscus));
+	if(street>.01)colour*=liner_light(line_at(place),d);
+	ALBEDO=max(colour,vec3(.001));
+	ROUGHNESS=clamp(mix(.85-.06*street-.13*prints+.38*(m.pbr.g-.60),.23+.14*grain.b+.27*m.pbr.g,wet)-.09*pool-.083*damp_line-.16*rubber_load-.077*patch*street,.18,1.);
+	ROUGHNESS=clamp(ROUGHNESS-.052*skin-.119*meniscus,.163,1.);
+	SPECULAR=imprint*(.36+.31*wet+.066*meniscus)*(1.-rim*.933);
+	ROUGHNESS=mix(min(1.,ROUGHNESS+.073*min(1.,sharp)*(1.-pool)),.93,rim);
+}

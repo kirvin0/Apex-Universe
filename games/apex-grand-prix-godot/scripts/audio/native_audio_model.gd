@@ -163,6 +163,8 @@ static func tyre_slip_levels(car, all_surfaces: bool=false) -> Vector2:
 
 static func contact_mix(car) -> Dictionary:
 	var track = value(car, "track", null)
+	if value(track,"theme","")=="valley" and value(car,"wheels",[]).size()==4:
+		return preload("res://scripts/roam/undertray.gd").contact(car)
 	var surface: Dictionary = value(car, "surface", {})
 	var axle_contact: Array = value(car, "contact", [1.0, 1.0])
 	var wheel_loads: Array = value(car, "wheel_load_ratio", [])
@@ -182,7 +184,7 @@ static func contact_mix(car) -> Dictionary:
 		var off := clampf(float(value(car,"off_track")),0.0,1.0)
 		var kerb := 0.0
 		var grass := 0.0
-		if track != null and not surface.is_empty():
+		if track != null and surface.get("index",-1)>=0 and int(surface.index)<track.rx.size():
 			var i := int(surface.index)
 			var lateral := absf(surface.lateral + offset.dot(Vector3(track.rx[i], 0.0, track.rz[i])))
 			off = smoothstep(track.half_width-.08,track.half_width+.08,lateral)

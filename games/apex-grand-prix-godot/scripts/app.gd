@@ -103,6 +103,8 @@ var toast_tween: Tween
 var popup: Control
 var dialog_opener: Control
 var race_view: Node3D
+var valley_nav
+var valley_return:="home"
 var workshop
 var settings_path := "user://settings.json"
 var practice_history_path := "user://practice-history.json"
@@ -179,6 +181,7 @@ func _load_player() -> bool:
 	if not loaded and not accounts.state.active.is_empty(): return false
 	save_readable = loaded or not (FileAccess.file_exists(profile_candidate.path) or FileAccess.file_exists(profile_candidate.path+".bak"))
 	profile = profile_candidate
+	valley_nav=null
 	settings_path = directory.path_join("settings.json")
 	practice_history_path = directory.path_join("practice-history.json")
 	career = load("res://scripts/domain/native_career.gd").new(catalog,profile.data)
@@ -334,6 +337,7 @@ func show_screen(next: String) -> void:
 		garage_entry_car = ""
 	if next not in ["garage","workshop"]:
 		garage_from_races = false
+	if next not in ["valley","workshop"]:valley_nav=null
 	if screen != next: settings_from_start = screen=="start" and next=="settings"
 	screen = next
 	clear_controls()
@@ -366,6 +370,7 @@ func show_screen(next: String) -> void:
 			var start := preload("res://scripts/presentation/start_menu.gd").new()
 			body.add_child(start)
 			start.build(self)
+		"valley": _plan_valley()
 		"garage": _garage()
 		"races": _races()
 		"career": _career()
@@ -529,6 +534,37 @@ func _build_pilot_level() -> void:
 	bar.value = UI.pilot_level_fraction(progress)
 	UI.place(bar,top,Rect2(1220,40,180,4))
 
+func open_valley() -> void:
+	if not save_readable or not accounts.readable:
+		notify("Проверь сохранение профиля перед выездом.")
+		return
+	if selected_car not in profile.data.ownedCars:return
+	valley_return="start" if screen=="start" else "home"
+	active_event={}
+	funding_route={}
+	show_screen("valley")
+
+func _plan_valley() -> void:
+	if not valley_nav:valley_nav=preload("res://scripts/roam/navigator.gd").new()
+	var menu:=preload("res://scripts/roam/planner.gd").new()
+	body.add_child(menu)
+	menu.build(self,valley_nav)
+
+func enter_valley() -> void:
+	if screen!="valley" or not valley_nav or not save_readable or not accounts.readable:return
+	if selected_car not in profile.data.ownedCars or is_instance_valid(popup):return
+	var session=load("res://scripts/roam/free_drive_view.gd")
+	if not session or not session.can_instantiate():
+		notify("Не удалось открыть долину")
+		return
+	clear_controls()
+	screen="race"
+	world.set_stage_active(false)
+	race_view=session.new()
+	add_child(race_view)
+	race_view.start(self,car(),{"id":"blackstone-valley","name":"Blackstone Valley","mode":"roam"},
+		{"transmission":settings.transmission,"camera":settings.camera,"adaptive":settings.adaptive,"mode":"roam"})
+
 func _open_free_race(for_funding: bool = false) -> void:
 	funding_route = {}
 	race_options_open = false
@@ -591,14 +627,15 @@ func _home() -> void:
 	if not first_race:
 		var next := career.next_season_event(selected_car) as Dictionary
 		_career_ticket(next.get("event",{}),selected_car,false)
-	var free := _menu_button("",_open_free_race)
-	free.name = "HomePrepareRace"
-	free.accessibility_name = "Свободный заезд"
-	UI.place(free,body,Rect2(1106,815,424,204))
-	UI.glyph(free,"races",Rect2(27,25,38,38),UI.ACCENT)
-	UI.glyph(free,"arrow",Rect2(362,26,30,30),MIST)
-	_menu_text(free,"Свободный заезд",Rect2(25,92,380,51),33,PAPER,710)
-	_menu_text(free,"Трасса, круги и соперники",Rect2(27,151,372,31),20,MIST)
+	for i in 2:
+		var action := _menu_button("",_open_free_race if not i else open_valley)
+		action.name = "HomePrepareRace" if not i else "HomeValley"
+		action.accessibility_name = "Свободный заезд" if not i else "Свободная езда"
+		UI.place(action,body,Rect2(1106,815+i*110,424,94))
+		UI.glyph(action,"races" if not i else "valley",Rect2(24,28,36,36),UI.ACCENT)
+		UI.glyph(action,"arrow",Rect2(371,31,27,27),MIST)
+		_menu_text(action,action.accessibility_name,Rect2(81,11,289,38),24,PAPER,680)
+		_menu_text(action,"Трасса, круги и соперники" if not i else "Blackstone Valley",Rect2(81,50,290,31),17,MIST)
 	for i in 2:
 		var action := _menu_button("",_online if i==0 else _controls)
 		action.accessibility_name = "С друзьями" if i==0 else "Управление"
@@ -1618,6 +1655,8 @@ func _input(event: InputEvent) -> void:
 			show_screen("home")
 		elif screen == "home" or (screen == "settings" and settings_from_start):
 			show_screen("start")
+		elif screen=="valley":
+			show_screen(valley_return)
 		elif screen == "garage" and garage_angle == "cockpit":
 			_set_garage_angle("body")
 		elif screen == "garage" and garage_from_races:
@@ -1676,6 +1715,7 @@ func _leave_workshop() -> void:
 		"settings","career": top.get_node("Menu_workshop").grab_focus()
 		"briefing": _focus_body_button("BriefingWorkshop")
 		"races": _focus_body_button("FreeRaceWorkshop")
+		"valley": _focus_body_button("ValleyTune")
 		_: _focus_body_button("GarageWorkshop")
 
 func open_event_briefing(event: Dictionary, car_id: String) -> void:

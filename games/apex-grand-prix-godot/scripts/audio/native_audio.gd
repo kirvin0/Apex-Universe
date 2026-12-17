@@ -8,6 +8,8 @@ const Tyres = preload("res://scripts/audio/tyre_sound.gd")
 const Bed = preload("res://scripts/audio/native_audio_bed.gd")
 const Sound = preload("res://scripts/audio/race_sound.gd")
 const Acoustics = preload("res://scripts/audio/track_acoustics.gd")
+const TerrainSound=preload("res://scripts/roam/undertray.gd")
+var terrain_sound:TerrainSound
 const RATE := 22050.0
 const BLOCK := 256
 var profiles: Dictionary = {}
@@ -103,6 +105,7 @@ func configure(car_spec: Dictionary,audio_settings: Dictionary = {}) -> void:
 		for player in event_players:
 			if is_instance_valid(player) and player.bus!=bus_names.uiVolume: player.stop()
 	_race_ended=false
+	if terrain_sound:terrain_sound.stop()
 	configured_spec=car_spec
 	if not _initialized: _setup()
 	apply_settings(audio_settings)
@@ -321,6 +324,7 @@ func apply_settings(raw: Dictionary) -> void:
 	if settings.master<=.00001 or Model.mix_level(settings,"roadVolume")<=.00001 or Model.mix_level(settings,"rivalVolume")<=.00001:
 		_stop_rival_tyres()
 	for player in players: player.stream_paused=paused or _focus_suspended or settings.master<=.00001
+	if terrain_sound:terrain_sound.suspend(paused or _focus_suspended or settings.master<=.00001)
 	for i in range(max_rivals+1,voices.size()): voices[i].quiet()
 	active_rivals=mini(active_rivals,max_rivals)
 
@@ -559,7 +563,8 @@ func _update_beds(car,_dt: float, race_state: String="") -> void:
 	var temperatures: Array=Model.value(car,"wheel_tyre_temp",[])
 	var pressures: Array=Model.value(car,"wheel_tyre_pressure",[])
 	var wear: Array=Model.value(car,"wheel_tyre_wear",[])
-	var axles := [Tyres.axle(car,true,slips.x,speed),Tyres.axle(car,false,slips.y,speed)]
+	var measured:bool=car is Object and car.has_method("patch_slip") and car.has_method("rolling_at")
+	var axles:=[] if measured else [Tyres.axle(car,true,slips.x,speed),Tyres.axle(car,false,slips.y,speed)]
 	var tyre_volume := 1.0
 	var doppler := 1.0
 	if camera_mode=="cockpit":
@@ -579,7 +584,7 @@ func _update_beds(car,_dt: float, race_state: String="") -> void:
 		var deviation := minf(0.16,absf(temperatures[i]-compound.optimum)*0.0025) if temperatures.size()==4 else 0.0
 		var pressure_delta := float(pressures[i])-28.0 if pressures.size()==4 else 0.0
 		var worn := float(wear[i]) if wear.size()==4 else 0.0
-		var shape: Dictionary=axles[axle]
+		var shape: Dictionary=Tyres.axle(car,axle==0,slips[axle],speed,i) if measured else axles[axle]
 		var grip: float=clampf(wheel.load,0.0,1.65)
 		var tone := Tyres.character(spec.get("id","aurora"),axle==0)
 		tone+=pressure_delta*.004+worn*.022+deviation*.08
@@ -594,6 +599,17 @@ func _update_beds(car,_dt: float, race_state: String="") -> void:
 		road.tyre_pan[i]=clampf((car_position+wheel.offset-_listener_position).normalized().dot(_listener_right)*.76,-.8,.8)
 		surface_pan+=road.tyre_pan[i]*(wheel.kerb+wheel.gravel+wheel.grass)*wheel.load*.25
 	road.rolling_pan=surface_pan
+	if contact.get("roam",false):
+		# Preserve the common brake and friction layers. Replace the generic
+		# road bed with the independently loaded patches under the vehicle.
+		road.gains[0]=0.
+		road.gains[5]=0.
+		if not terrain_sound:prepare_ambience("valley")
+		var audible:bool=Model.mix_level(settings,"roadVolume")>.001 and settings.master>.00001
+		var closed:=1.-_open_window if camera_mode=="cockpit" else 0.
+		terrain_sound.mix(car,_dt,tyre_volume if audible else 0.,doppler,_listener_position,road.mono,closed,
+			Model.mix_level(settings,"ambientVolume")>.001)
+		_venue.landscape=Vector3(terrain_sound.mountain,terrain_sound.environment.y,terrain_sound.environment.w)
 	var gearbox=beds[1]
 	var gear := maxi(1,int(Model.value(car,"gear",1)))
 	var straight_cut: bool=profile.gearbox in ["sequential","rally"]
@@ -631,7 +647,7 @@ func _update_beds(car,_dt: float, race_state: String="") -> void:
 	if Model.value(car,"audio_room",false): theme="garage"
 	var surface: Dictionary=Model.value(car,"surface",{})
 	var bend := 0.0
-	if track!=null and surface.has("index"):
+	if track!=null and theme!="valley" and surface.get("index",-1)>=0 and int(surface.index)<track.radius.size():
 		bend=1.0-smoothstep(48,283,float(track.radius[surface.index]))
 	var perspective := lerpf(.29,.83,_open_window) if camera_mode=="cockpit" else 1.0
 	var enabled := Model.mix_level(settings,"ambientVolume")>.001
@@ -665,6 +681,10 @@ func _venue_loop(key: String) -> AudioStreamOggVorbis:
 # Resolve this circuit's streams while the loading card is visible.
 # Playback, volume and perspective are still controlled by the live mix.
 func prepare_ambience(theme: String) -> void:
+	if theme=="valley" and not terrain_sound:
+		terrain_sound=TerrainSound.new()
+		terrain_sound.install(self,bus_names,_venue_loop("forest"),_venue_loop("mountain"))
+		terrain_sound.suspend(paused or _focus_suspended or settings.master<=.00001)
 	_venue.prepare(theme)
 	_ambience_id = "forest" if theme=="park" else theme
 	_wind.stream = _ambience_loop("track-wind.ogg")
@@ -861,6 +881,7 @@ func set_paused(value: bool) -> void:
 	# original AudioContext does. It also avoids allocating replacement playbacks.
 	for player in players: player.stream_paused=value or _focus_suspended or settings.master<=.00001
 	if _venue: _venue.suspend(value or _focus_suspended)
+	if terrain_sound:terrain_sound.suspend(value or _focus_suspended or settings.master<=.00001)
 	if _wind: _wind.stream_paused=value or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=value or _focus_suspended
 	# 3D playback is scheduled for a physics tick. Cancel pending starts as
@@ -876,6 +897,7 @@ func _set_window_focus(focused: bool) -> void:
 	for player in players: player.stream_paused=paused or _focus_suspended or float(settings.get("master",1.0))<=.00001
 	for player in event_players: player.stream_paused=_focus_suspended
 	if _venue: _venue.suspend(paused or _focus_suspended)
+	if terrain_sound:terrain_sound.suspend(paused or _focus_suspended or settings.master<=.00001)
 	if _wind: _wind.stream_paused=paused or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=paused or _focus_suspended
 	if _impact_player: _impact_player.stream_paused=paused or _focus_suspended
@@ -885,6 +907,7 @@ func _set_window_focus(focused: bool) -> void:
 func stop_all() -> void:
 	race_active=false
 	if _venue: _venue.stop()
+	if terrain_sound:terrain_sound.stop()
 	_airflow=0.0
 	_ambient_mix=0.0
 	if _wind: _wind.stop()

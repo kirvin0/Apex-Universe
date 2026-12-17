@@ -5,6 +5,8 @@ uniform vec3 sun_vector = vec3(.6,.7,.35);
 uniform vec3 sun_tint : source_color = vec3(1.);
 uniform sampler3D eddies : filter_linear, repeat_enable;
 #ifdef SOFT_DEPTH
+uniform bool has_solar=false;
+uniform sampler2D solar : filter_linear,repeat_disable;
 uniform sampler2D scene_z : hint_depth_texture, filter_nearest, repeat_disable;
 #endif
 
@@ -31,7 +33,9 @@ void vertex() {
 	float billow = sin(wave+t*4.4);
 	center.xz += velocity.xz*drift + (vec2(.57,-.29) + frame[0].xz*.78*billow)*(t-drift);
 	float rise = t*(.55-.33*dust) + drift*(.69+.38*dust);
+	float settling = step(4.,INSTANCE_CUSTOM.w);
 	float height = .064 + velocity.y*rise*(1.+.21*billow);
+	height -= settling*t*t*(.18+.13*seed);
 	center.y += height;
 	float grow = 1.-exp(-4.1*t);
 	float w = size*(.181+.55*grow+.49*a);
@@ -105,9 +109,45 @@ void fragment() {
 	vec3 world = INV_VIEW_MATRIX[3].xyz + mat3(INV_VIEW_MATRIX)*VERTEX*(1.+(end-depth-along)/length(ray));
 	world -= vec3(.55,.53,-.30)*sim_clock;
 	float curl = textureLod(eddies,world*vec3(.118,.17,.118),0.).r-.51;
-	field += facing*.22 + curl*.94;
-	shade = (large-facing)*.55 + curl*.16;
-#endif
+	// Simpson-style chord integration. Forward and back fibres shift
+	// along the sight line as the driver moves through the plume.
+	vec3 along_p=dir*depth*.617;
+	along_p.xy=roll*along_p.xy;
+	along_p.x+=2.*q.y*along_p.y*(seed-.5)*1.6;
+	along_p.y-=along_p.x*(.32*q.z+.17*age)+.32*q.x*along_p.z;
+	along_p.z+=along_p.y*(.44+.56*flow.w);
+	vec3 span=along_p*vec3(.238,.222,.29);
+	vec2 loops=vec2(textureLod(eddies,uv-span,0.).r,textureLod(eddies,uv+span,0.).r)-.51;
+	float fibres=textureLod(eddies,q*vec3(.947,.747,1.31)+vec3(fine,large,curl)*.571+vec3(age*.133,.19*age,-.097*age),0.).r-.51;
+	float wake=large*1.52+fine*.731*turn.w+fibres*.389*turn.w;
+	// The three lobes share a wind field, and maintain continuity
+	// where one advected ellipsoid ends and the next begins.
+	float plume=wake+.95*curl;
+	float near_core=smoothstep(.188,1.261,h2+plume*1.351);
+	vec2 margins=smoothstep(vec2(.234),vec2(1.075),vec2(.73*h2)+loops*1.62+vec2(fine*.31+curl*.754));
+	float shell=dot(margins,vec2(.224,.164))+.612*near_core;
+	float self_shade=exp(-max(.0,.303+facing*.97+large*.51)*depth*.664);
+	float rayleigh=.133*dot(p,sun.xyz)+.086*p.y;
+	float shine=pow(sun.w,1.42);
+	float phase=.204+.519*shine;
+	shade=clamp(.65+.253*curl+.179*(large-facing)+rayleigh+phase*self_shade+.18*shine*(1.-shell),.37,1.59);
+	float mist_depth=depth*smoothstep(.0,.335,h2)*(.041+.959*shell);
+	float tau=tint.a*mist_depth*1.134;
+	float clearance=smoothstep(-.037,.18,p.y+turn.z);
+	// Beer-Lambert falloff keeps thin strands transparent even in
+	// successive smoke puffs, independent of the overlap count.
+	vec3 daylight=mix(vec3(.807,.867,.945),vec3(1.106,1.072,1.021),.59+.41*sun.w);
+	if(has_solar) {
+		vec3 sample_world=world+vec3(.55,.53,-.30)*sim_clock;
+		vec4 atlas=textureLod(solar,sample_world.xz*(1./4096.)+vec2(.5+.5/2048.),0.);
+		float ceiling=dot(atlas.rg,vec2(255./32.,65280./32.))-64.;
+		float beam=smoothstep(-1.3,.73,sample_world.y-ceiling);
+		daylight=mix(vec3(.581,.697,.838),vec3(1.15,1.087,1.009),beam);
+		shade*=mix(.72,1.,beam);
+	}
+	ALBEDO=tint.rgb*daylight*shade*mix(vec3(1.),vec3(1.032,.985,.935),dust*max(0.,-p.y));
+	ALPHA=(1.-exp(-tau))*clearance;
+#else
 	// Erode the fringe before the hull. The core stays optically continuous
 	// when a wheel lays a long stream at motorway speeds.
 	float core = smoothstep(.15,1.14,h2+field*1.4);
@@ -117,4 +157,5 @@ void fragment() {
 	float scattering = .96+rim+shade-.107*body;
 	ALBEDO = tint.rgb*scattering*mix(vec3(1.),vec3(1.035,.989,.94),dust*max(0.,-p.y));
 	ALPHA = tint.a*body*clearance;
+#endif
 }

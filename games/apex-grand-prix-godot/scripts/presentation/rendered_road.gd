@@ -193,6 +193,8 @@ static func _profile(track)->Dictionary:
 	return track.get_meta("rendered_road_profile")
 
 static func height(track,x:float,z:float,hint:int,cache:Dictionary)->float:
+	if track is NativeTrack and track.mode=="roam":
+		return track.project_height(x,z)
 	var identity:int=track.get_instance_id()
 	if hint>=0 and cache.get("track_id",0)==identity and cache.get("profile_key",-1)==int(track.get_meta("rendered_road_revision",-2)) and cache.has("a"):
 		var count:=int(cache.source_count)
@@ -211,6 +213,8 @@ static func height(track,x:float,z:float,hint:int,cache:Dictionary)->float:
 
 static func sample(track,x:float,z:float,hint:int=-1,height_cache=null)->Dictionary:
 	var point:Dictionary=track.project(x,z,hint)
+	if track is NativeTrack and track.mode=="roam":
+		return track.rendered_surface(Vector2(x,z),point)
 	# NativeTrack allocates an owned sample. Keep the defensive clone for test/alternate tracks.
 	if not track is NativeTrack: point=point.duplicate()
 	var profile:=_profile(track)

@@ -553,7 +553,7 @@ func _build_footer() -> void:
 	redo_button.tooltip_text = "Повторить изменение · Ctrl+Y / ⇧⌘Z"
 	UI.place(redo_button,self,Rect2(716,983,51,48))
 	UI.place(_action_button("Практика",_start_session.bind("practice")),self,Rect2(1195,983,208,48))
-	var destination: String = {"garage":"в гараж","home":"на главную","settings":"в настройки","career":"в карьеру"}.get(app.workshop_return,"к заезду")
+	var destination: String = {"garage":"в гараж","home":"на главную","settings":"в настройки","career":"в карьеру","valley":"к карте"}.get(app.workshop_return,"к заезду")
 	var done := _action_button("Готово   ·   "+destination,app._leave_workshop,true)
 	done.name = "WorkshopDone"
 	done_button = done
