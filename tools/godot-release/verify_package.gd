@@ -36,6 +36,11 @@ func verify_blackstone() -> void:
 
 func _initialize() -> void:
 	verify_blackstone()
+	for layer in ["presentation","roam"]:
+		var panel=load("res://scripts/%s/panel_reflection.gdshader"%layer)
+		check(panel is Shader,"Panel reflection resolve for "+layer)
+		var lacquer=load("res://scripts/%s/vehicle_lacquer.gdshader"%layer)
+		check(lacquer is Shader,"Vehicle base and clearcoat for "+layer)
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--windows-main="): continue
 		var revision := arg.trim_prefix("--windows-main=")

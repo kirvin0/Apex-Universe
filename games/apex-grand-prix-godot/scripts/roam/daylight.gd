@@ -20,7 +20,9 @@ static func environment(library:Library,quality:String)->Environment:
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=1.
-	env.tonemap_white=5.15
+	# GL writes a shadowed light and the base pass separately. Reserve
+	# headroom for their combined shoulder on white hangars and bodywork.
+	env.tonemap_white=6.9 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 5.15
 	env.fog_enabled=true
 	env.fog_density=.000151
 	env.fog_aerial_perspective=.21
@@ -33,7 +35,7 @@ static func environment(library:Library,quality:String)->Environment:
 static func sun(light:DirectionalLight3D,quality:String):
 	light.rotation_degrees=Vector3(-19.16,47,0)
 	light.light_color=Color("ffe6c4")
-	light.light_energy=1.56
+	light.light_energy=1.29 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.56
 	light.light_specular=.81
 	light.light_angular_distance=.53
 	light.shadow_enabled=quality!="low"

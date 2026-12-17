@@ -3,6 +3,7 @@ const UI = preload("res://scripts/presentation/ui.gd")
 const Simulation = preload("res://scripts/driving/native_race.gd")
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const Assets = preload("res://assets/native_assets.gd")
+const Panels=preload("res://scripts/presentation/panel_reflection.gd")
 const ParkArt = preload("res://scripts/presentation/track_visual_polish.gd")
 const ScenicHorizon = preload("res://scripts/presentation/race_horizons.gd")
 const SierraVenue = preload("res://scripts/presentation/sierra_alta_venue.gd")
@@ -119,6 +120,7 @@ const REFLECTION_STEPS := 64
 const STRIP_CELL_LENGTH := 34.0 # The rendered straight ends before the synthetic return leg.
 var reflection_origin := 0.0
 var reflection_spacing := 1.0
+var reflection_eyes:=PackedVector3Array()
 var car_paints: Array[ShaderMaterial] = []
 var grid_probe: ReflectionProbe
 var circuit_air: MeshInstance3D
@@ -419,6 +421,12 @@ func _build_world(track_data: Dictionary) -> void:
 	# the start arch or the chequered line directly below the camera.
 	reflection_origin = sim.track.drag_start_s + 6.0 if sim.track.mode == "drag" else 12.0
 	reflection_spacing = STRIP_CELL_LENGTH if sim.track.mode == "drag" else sim.track.length / REFLECTION_CELLS
+	reflection_eyes.clear()
+	if sector_atlas:
+		# The exact eye positions used by bake_venue_reflections.gd.
+		for index in REFLECTION_CELLS:
+			var capture=sim.track.at(reflection_origin+reflection_spacing*index)
+			reflection_eyes.append(Vector3(capture.x,capture.y+1.12,capture.z))
 	if is_apex_park:
 		atmosphere.set_shader_parameter("zenith", Color("1a5094"))
 		atmosphere.set_shader_parameter("horizon", Color("b4d3e6"))
@@ -468,7 +476,7 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_energy = .38
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	config.tonemap_white=4.65
+	config.tonemap_white=5.8 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 4.65
 	config.tonemap_exposure = 1.014 if is_apex_park else .991
 	config.fog_enabled = true
 	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a7bdd3")
@@ -527,7 +535,7 @@ func _build_world(track_data: Dictionary) -> void:
 	sun.shadow_bias=.027
 	sun.shadow_normal_bias=.71
 	sun.directional_shadow_fade_start=.76
-	sun.light_energy*=1.082
+	sun.light_energy*=.986 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.082
 	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
@@ -691,6 +699,8 @@ func _apply_race_quality() -> void:
 	for paint in car_paints:
 		paint.set_shader_parameter("detailed", detailed)
 	if is_instance_valid(circuit_air):circuit_air.configure_circuit(quality,sun_light)
+	if player_index>=0 and player_index<wheel_nodes.size() and sim.track.mode!="roam":
+		Panels.configure(wheel_nodes[player_index],quality,get_world_3d().environment)
 	if grid_probe:
 		grid_probe.visible = quality == "cinematic"
 	if tyre_marks:
@@ -809,6 +819,7 @@ func _update_paint(vehicle,binding:Dictionary,index:int):
 	binding.display_paint=index
 	for paint:ShaderMaterial in binding.shell_paints:
 		paint.set_shader_parameter("paint_color",app.paint_color(vehicle.spec.id,index))
+		if paint.next_pass:paint.next_pass.set_shader_parameter("paint_color",app.paint_color(vehicle.spec.id,index))
 
 func _append_car(vehicle,index:int) -> void:
 	var id: String = str(vehicle.spec.id)
@@ -911,6 +922,8 @@ func _append_car(vehicle,index:int) -> void:
 		var finishes := glass.duplicate()
 		finishes.append(mirrors)
 		finishes.append_array(paints.values())
+		for finish:ShaderMaterial in finishes:
+			finish.set_shader_parameter("sector_eyes",reflection_eyes)
 		binding.reflection_finishes = finishes
 		binding.reflection_step = -1
 	# Repacking an arriving driver's suspension into a skeleton can block
@@ -923,6 +936,8 @@ func _append_car(vehicle,index:int) -> void:
 		cockpit_presentation.isolate_player_from_mirrors()
 	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest"] and is_instance_valid(cockpit_presentation))
 	wheel_nodes.append(binding)
+	if vehicle.is_player and sim.track.mode!="roam":
+		Panels.configure(binding,app.settings.quality,get_world_3d().environment)
 	car_nodes.append(root)
 
 func _seat_key(vehicle)->String:
@@ -1289,6 +1304,7 @@ func _update_car_finishes(wheels: Dictionary, vehicle) -> void:
 	var plane := Vector4(up.x,up.y,up.z,-up.dot(body.origin))
 	for paint: ShaderMaterial in wheels.shell_paints:
 		paint.set_shader_parameter("ground_plane",plane)
+		if paint.next_pass:paint.next_pass.set_shader_parameter("ground_plane",plane)
 	if wheels.has("contact_finish"):
 		var weight:=Vector4.ZERO
 		for i in 4:
@@ -1322,6 +1338,7 @@ func _update_visuals(delta: float) -> void:
 				wheels.reflection_step = step
 				for finish: ShaderMaterial in wheels.reflection_finishes:
 					finish.set_shader_parameter("sector_position", float(step) / REFLECTION_STEPS)
+					if finish.next_pass:finish.next_pass.set_shader_parameter("sector_position",float(step)/REFLECTION_STEPS)
 		VehicleGeometry.ground_carrier(node,wheels,vehicle,sim.track)
 		if index==player_index and wheels.get("placement_changed",false):
 			camera_motion=CameraMotion.new()

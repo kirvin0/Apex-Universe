@@ -1,3 +1,4 @@
+#include "res://scripts/presentation/clear_layer.gdshaderinc"
 uniform vec4 paint_color : source_color = vec4(1.0);
 uniform sampler2D base_map : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform bool has_base_map = false;
@@ -25,7 +26,8 @@ void fragment() {
 	float shoulder = smoothstep(.52, 1.08, panel);
 	float rocker = 1.0 - smoothstep(.14, .59, panel);
 	if (detailed) {
-		n = normalize(n + up * (shoulder - rocker * .77 - .25) * flank * finish_profile.z);
+		if(studio)n=normalize(n + up * (shoulder - rocker * .77 - .25) * flank * finish_profile.z);
+		else n=panel_normal(n,up,shoulder,rocker,finish_profile.z);
 	}
 	NORMAL = n;
 	float edge = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
@@ -33,7 +35,8 @@ void fragment() {
 	vec3 base = paint_color.rgb;
 	if (has_base_map) { base *= texture(base_map, UV).rgb; }
 	vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, n));
-	vec3 radiance = reflected_venue(ray, world_position, detailed ? .58 : 2.8);
+	float blur=studio?.58:mix(.51,1.32,smoothstep(.14,.29,finish_profile.y));
+	vec3 radiance=reflected_venue(ray,world_position,detailed?blur:2.8);
 	// The underside receives less sky light. Keep broad coloured metallic
 	// reflections separate from the sharp, colourless dielectric finish.
 	float occlusion = 1.0 - .44 * rocker - .16 * (1.0 - shoulder) * flank;
@@ -46,22 +49,15 @@ void fragment() {
 	} else {
 		// Supply incident energy to the renderer's split-sum GGX evaluation.
 		// The dielectric topcoat shares its Fresnel between base and reflection.
-		vec3 incident = OUTPUT_IS_SRGB ? pow(max(radiance,vec3(.0)),vec3(2.2)) : radiance;
 		float fresnel=.042+.958*edge*edge*edge*edge*edge;
 		float variance = min(.085,.29*dot(fwidth(n),fwidth(n)));
 		float width = detailed ? finish_profile.y : .32;
 		float clarity=clamp(1.-variance*5.2,.37,1.);
-		float luminance=dot(incident,vec3(.2126,.7152,.0722));
-		// Compress bright skies before the clear layer; preserve the hue of
-		// the base and headroom for direct highlights on light liveries.
-		incident*=1.35/(1.+.84*luminance);
-		float value=dot(base,vec3(.2126,.7152,.0722));
-		float pale=smoothstep(.61,.91,OUTPUT_IS_SRGB?value:sqrt(max(value,0.)));
-		incident*=1.-.26*pale;
-		incident*=mix(.45,1.,smoothstep(-.85,.04,dot(n,up)));
-		RADIANCE=vec4(incident,local_specular*(.965));
-		ALBEDO=base*(1.-.46*fresnel)*mix(1.,OUTPUT_IS_SRGB?.78:.58,pale);
-		METALLIC=finish_profile.x*.71;
+		float pale=smoothstep(.36,.84,dot(to_scene(base),vec3(.2126,.7152,.0722)));
+		vec3 incident=coating_light(radiance,dot(n,up),pale);
+		RADIANCE=vec4(incident,local_specular*.965);
+		ALBEDO=from_scene(base_pigment(base,fresnel));
+		METALLIC=finish_profile.x*.79;
 		ROUGHNESS=sqrt(width*width+variance);
 		SPECULAR=.47;
 		CLEARCOAT=.66*clarity;

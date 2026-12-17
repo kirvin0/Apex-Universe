@@ -7,6 +7,7 @@ const SOURCE="res://assets/blackstone/works.glb"
 var library:Dictionary={}
 var lots:Dictionary={}
 var paint:=ShaderMaterial.new()
+var volumes:RefCounted
 var reach:Array[float]=[]
 var tiles:Array[MultiMeshInstance3D]=[]
 var instances:=0
@@ -64,6 +65,7 @@ func build(terrain:Territory,quality:String)->bool:
 		library[String(instance.name)]=instance.mesh
 	yard.free()
 	paint.shader=preload("res://scripts/roam/finishes.gdshader")
+	volumes=terrain.volumes
 	terrain.library.bind(paint)
 	paint.set_shader_parameter("vista",terrain.water.get_shader_parameter("vista"))
 	paint.set_shader_parameter("sundome",terrain.library.daylight())
@@ -115,6 +117,7 @@ func build(terrain:Territory,quality:String)->bool:
 func configure(quality:String):
 	var grade:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	paint.set_shader_parameter("grade",grade)
+	if volumes:volumes.bind(paint,quality)
 	for i in tiles.size():
 		var tile:=tiles[i]
 		tile.visibility_range_end=reach[i]*[.45,.65,.83,1.][grade]

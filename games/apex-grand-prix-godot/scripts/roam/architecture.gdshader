@@ -113,6 +113,9 @@ void fragment() {
 	if(slot!=13)colour*=liner_light(bay,range_m);
 	float portal=1.-smoothstep(0.,24.,min(bay.ends.x,bay.ends.y));
 	IRRADIANCE=valley_fill(point,wn,irradiance_cell(point,range_m),bay.depth,portal);
+	float peak=max(colour.r,max(colour.g,colour.b));
+	float over=max(peak-.63,0.);
+	if(bloom<.001)colour*=1.-over*(1.-1./(1.+1.7*over))/max(.63,peak);
 	ALBEDO=OUTPUT_IS_SRGB?colour:pow(colour,vec3(2.2));
 	EMISSION=ALBEDO*bloom;
 	ROUGHNESS=rough;
