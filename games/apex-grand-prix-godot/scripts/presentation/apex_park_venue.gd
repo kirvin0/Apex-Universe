@@ -189,11 +189,9 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	facilities.district_signs = _install_district_signs(venue, track, terrain)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain, venue, start_building_meshes)
-	var verge_patches := 0
-	if quality != "low":
-		var sward := preload("res://scripts/presentation/apex_park_sward.gd")
-		meshes["VergeSward"] = sward.mesh(quality)
-		verge_patches = _dress_verge_coverage(track,batches,quality)
+	var sward := preload("res://scripts/presentation/apex_park_sward.gd")
+	meshes["VergeSward"] = sward.mesh(quality)
+	var verge_patches := _dress_verge_coverage(track,batches,quality,meshes["VergeSward"].get_aabb())
 	_dress_woodland(track, batches, quality, terrain)
 	var count := 0
 	for key: String in batches:
@@ -215,7 +213,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			if name.begins_with("Flower"):
 				near_limit = 82.0 if quality == "medium" else 121.0
 			if name == "VergeSward":
-				near_limit = 56.0 if quality == "medium" else 71.0
+				near_limit = 31.0 if quality == "low" else 50.0 if quality == "medium" else 71.0
 			var near := _add_instances(venue,key,meshes[name],poses,0.0,near_limit,batch.get("custom_data",[]))
 			if batch.casts and quality in ["high", "cinematic"]:
 				near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -643,28 +641,71 @@ static func _dress_trackside(track, batches: Dictionary, quality: String, terrai
 			if side > 0.0:
 				plaque.basis = plaque.basis.scaled_local(Vector3(-1, 1, 1))
 			_queue(batches, "DirectionPanel", plaque)
-static func _dress_verge_coverage(track,batches: Dictionary,quality: String) -> int:
-	# Fill both banks for the whole lap with one shared, randomized MultiMesh
-	# atlas. The tile stays outside the kerb and inside the existing apron.
-	if quality == "low":
-		return 0
+static func _dress_verge_coverage(track,batches: Dictionary,quality: String,patch_bounds: AABB) -> int:
+	# Seeded groups follow the actual clear strip between kerb and apron. Variable
+	# gaps, offsets and scales avoid the old two-metre planting grid while the
+	# shared atlas still draws each spatial cell in a single MultiMesh call.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 397321
-	var pieces := ceili(track.length/2.0)
+	var inner_edge: float = track.half_width+track.kerb_width+.38
+	var outer_edge: float = track.apron-.12
+	var shoulder_width := maxf(0.0,outer_edge-inner_edge)
+	if shoulder_width < .28:
+		return 0
+	var quality_density := .57 if quality == "low" else .78 if quality == "medium" else 1.0
+	var width_density := clampf(shoulder_width/3.34,.42,1.0)
+	var half_x := maxf(absf(patch_bounds.position.x),absf(patch_bounds.end.x))
+	var half_z := maxf(absf(patch_bounds.position.z),absf(patch_bounds.end.z))
 	var count := 0
-	for index in pieces:
-		var station: float = index*track.length/pieces
-		for side: float in [-1.0,1.0]:
-			var pose := _roadside(track,station,side*(track.half_width+3.55))
-			if side > 0.0: pose.basis = pose.basis.rotated(Vector3.UP,PI)
-			pose.basis = pose.basis.rotated(Vector3.UP,rng.randf_range(-.035,.035))
-			pose.basis = pose.basis.scaled_local(Vector3(rng.randf_range(.86,.95),rng.randf_range(.82,1.16),rng.randf_range(.96,1.04)))
-			var variant := rng.randi_range(0,3)
-			var palette := rng.randf()
-			var density := rng.randf_range(.56,.98)
-			var phase := rng.randf()
-			_queue(batches,"VergeSward",pose,false,Color((variant+.5)/4.0,palette,density,phase))
-			count += 1
+	for side: float in [-1.0,1.0]:
+		var station := rng.randf_range(0.0,3.0)
+		while station < track.length:
+			var group_station := fposmod(station+rng.randf_range(-.4,.4),track.length)
+			var frame: Dictionary = track.at(group_station)
+			var curve := absf(float(track.curv[frame.index]))
+			var inner_corner := side*float(track.curv[frame.index]) < 0.0
+			var turn_density := .84 if inner_corner and curve > .035 else 1.0
+			var local_density := quality_density*width_density*turn_density
+			var gap_min := lerpf(7.2,2.8,local_density)
+			var gap_max := lerpf(10.2,5.6,local_density)
+			var roll := rng.randf()
+			var group_size := 1 if roll < .38 else 2 if roll < .80 else 3
+			var group_fraction := rng.randf()
+			var group_lateral := lerpf(inner_edge,outer_edge,group_fraction)
+			for member in group_size:
+				var spacing := rng.randf_range(.62,1.12)
+				var offset := (float(member)-float(group_size-1)*.5)*spacing+rng.randf_range(-.38,.38)
+				var sample_station := fposmod(group_station+offset,track.length)
+				var yaw := rng.randf_range(-.17,.17)
+				var size_factor := clampf(sqrt(shoulder_width/3.34),.62,1.0)
+				if inner_corner and curve > .035:
+					size_factor *= .86
+				var size := rng.randf_range(.72,.94)*size_factor
+				var reach := (absf(cos(yaw))*half_x+absf(sin(yaw))*half_z)*size
+				var safe_inner := inner_edge+reach+.025
+				var safe_outer := outer_edge-reach-.025
+				if safe_outer < safe_inner:
+					size *= clampf(shoulder_width/maxf(.01,2.0*(reach+.025)),.35,1.0)
+					reach = (absf(cos(yaw))*half_x+absf(sin(yaw))*half_z)*size
+					safe_inner = inner_edge+reach+.025
+					safe_outer = outer_edge-reach-.025
+				if safe_outer < safe_inner:
+					continue
+				var lateral := clampf(group_lateral+rng.randf_range(-.48,.48),safe_inner,safe_outer)
+				var pose := _roadside(track,sample_station,side*lateral)
+				if side > 0.0:
+					pose.basis = pose.basis.rotated(Vector3.UP,PI)
+				pose.basis = pose.basis.rotated(Vector3.UP,yaw)
+				var height_scale := rng.randf_range(.78,.96)
+				pose.basis = pose.basis.scaled_local(Vector3(size*rng.randf_range(.88,1.12),size*height_scale,size*rng.randf_range(.84,1.14)))
+				var variant_roll := rng.randf()
+				var variant := 0 if variant_roll < .29 else 1 if variant_roll < .53 else 2 if variant_roll < .75 else 3 if variant_roll < .92 else 4 if variant_roll < .97 else 5
+				var palette := rng.randf()
+				var density := rng.randf_range(.62,.94)
+				var phase := rng.randf()
+				_queue(batches,"VergeSward",pose,false,Color((variant+.5)/6.0,palette,density,phase))
+				count += 1
+			station += rng.randf_range(gap_min,gap_max)
 	return count
 
 

@@ -27,8 +27,14 @@ func run() -> void:
 	var root_children := park.find_children("*", "CollisionObject3D", true, false).size()
 	var result: Dictionary = Polish.apply(park, "apex-park", "high", track)
 	var material := asphalt.get_surface_override_material(0) as ShaderMaterial
+	var other_verge := park.find_child("Mesh_007",true,false) as MeshInstance3D
+	var verge_material := outfield_base.get_surface_override_material(0) as ShaderMaterial if outfield_base else null
+	var other_verge_material := other_verge.get_surface_override_material(0) as ShaderMaterial if other_verge else null
 	if not result.get("applied", false) or material == null:
 		push_error("APEX Park visual polish did not override its asphalt material")
+		failures += 1
+	if verge_material == null or other_verge_material == null or verge_material.shader != Polish.VERGE_SHADER or other_verge_material.shader != Polish.VERGE_SHADER or not Polish.VERGE_SHADER.code.contains("soil_patches") or not Polish.VERGE_SHADER.code.contains("broad_uv"):
+		push_error("Both original APEX Park verge meshes need the new world-space grass and soft soil material")
 		failures += 1
 	if material != null and (material.shader != Polish.PAVEMENT_SHADER or material.get_shader_parameter("aggregate_map") != Polish.PAVING or material.get_shader_parameter("normal_map") != Polish.PAVING_NORMAL or not material.get_shader_parameter("use_bump")):
 		push_error("High quality asphalt must use the longitudinal wear shader and authored maps")
@@ -47,8 +53,8 @@ func run() -> void:
 	if kerb == null or kerb.visible or not _check_perimeter(perimeter, track) or not _check_rail_texture(wall):
 		push_error("Kerbs must form correct unbroken loops and the barrier must preserve its rail atlas")
 		failures += 1
-	if outfield_base == null or not outfield_base.get_surface_override_material(0) is ShaderMaterial or outfield == null or outfield.visible:
-		push_error("The authored meadow replaces the outfield and preserves the intermediate grass verge")
+	if outfield_base == null or verge_material == null or outfield == null or outfield.visible:
+		push_error("The authored meadow must preserve and re-surface both intermediate grass verges")
 		failures += 1
 	if rubber == null or rubber.visible or park.get_node_or_null("BrakingRubber0") != null:
 		push_error("The circuit should leave individual skid marks to live tyre contact")
@@ -211,8 +217,13 @@ func run() -> void:
 		var alternate := park_scene.instantiate() as Node3D
 		root.add_child(alternate)
 		var layers := Polish.apply(alternate, "apex-park", quality, track)
+		var alternate_verge := alternate.find_child("Mesh_006",true,false) as MeshInstance3D
+		var alternate_material := alternate_verge.get_surface_override_material(0) as ShaderMaterial if alternate_verge else null
 		if layers.venue.get("stand_bays", 0) != 20 or not _check_perimeter(alternate.get_node_or_null("APEXParkPerimeterKerbs"), track) or not _check_woodland_fascia(alternate.get_node_or_null("APEXParkVenue")) or not _check_lap_districts(alternate.get_node_or_null("APEXParkVenue"), track):
 			push_error("APEX Park lost the stands, kerbs or venue graphics at quality " + quality)
+			failures += 1
+		if alternate_material == null or alternate_material.shader != Polish.VERGE_SHADER or int(layers.venue.get("verge_patches",0)) == 0:
+			push_error("The textured verge and instanced vegetation must remain enabled at quality " + quality)
 			failures += 1
 		alternate.free()
 	var retained := Assets.attach_track_instances(park, "apex-park", null, instance_data, Polish.replaces_instance)
@@ -223,65 +234,80 @@ func run() -> void:
 	var atlas := load("res://assets/tracks/apex-park-verge-plants.glb") as PackedScene
 	var imported_plants := atlas.instantiate() as Node3D if atlas else null
 	var atlas_meshes := imported_plants.find_children("VergePatch*","MeshInstance3D",true,false) if imported_plants else []
-	var atlas_valid := atlas_meshes.size() == 4
+	var atlas_valid := atlas_meshes.size() == 6
 	for plant: MeshInstance3D in atlas_meshes:
 		var plant_mesh := plant.mesh as ArrayMesh
 		if plant_mesh == null or plant_mesh.get_surface_count() != 1: atlas_valid = false; continue
 		var plant_arrays: Array = plant_mesh.surface_get_arrays(0)
 		var plant_colors: PackedColorArray = plant_arrays[Mesh.ARRAY_COLOR]
 		var plant_uv: PackedVector2Array = plant_arrays[Mesh.ARRAY_TEX_UV]
-		if plant_colors.is_empty() or plant_uv.is_empty() or plant_mesh.get_aabb().size.x > 3.0 or plant_mesh.get_aabb().size.z > 2.0 or plant_mesh.get_aabb().size.y > .31:
+		if plant_colors.is_empty() or plant_uv.is_empty() or plant_mesh.get_aabb().size.x > 2.5 or plant_mesh.get_aabb().size.z > 1.4 or plant_mesh.get_aabb().size.y > .25:
 			atlas_valid = false
 	if not atlas_valid:
-		push_error("The compact Blender verge atlas must import four vertex-coloured, low-profile variants")
+		push_error("The Blender atlas must import six distinct vertex-coloured, low-profile plant clumps")
 		failures += 1
 	if imported_plants: imported_plants.free()
+	var tile_mesh: ArrayMesh = preload("res://scripts/presentation/apex_park_sward.gd").mesh("high")
+	var tile_bounds := tile_mesh.get_aabb()
 	var ecology_batches: Dictionary = {}
-	var high_count := ParkVenue._dress_verge_coverage(track,ecology_batches,"high")
+	var high_count := ParkVenue._dress_verge_coverage(track,ecology_batches,"high",tile_bounds)
 	var medium_batches: Dictionary = {}
-	var medium_count := ParkVenue._dress_verge_coverage(track,medium_batches,"medium")
-	if high_count != ceili(track.length/2.0)*2 or medium_count != high_count or ParkVenue._dress_verge_coverage(track,{},"low") != 0:
-		push_error("The verge atlas must cover both track banks at a consistent two-metre spacing")
+	var medium_count := ParkVenue._dress_verge_coverage(track,medium_batches,"medium",tile_bounds)
+	var low_batches: Dictionary = {}
+	var low_count := ParkVenue._dress_verge_coverage(track,low_batches,"low",tile_bounds)
+	if high_count < track.length*.40 or medium_count >= high_count or low_count >= medium_count or low_count < track.length*.15:
+		push_error("Seeded plant islands must span the full lap with density scaled for each quality tier")
 		failures += 1
 	if int(result.venue.get("verge_patches",0)) != high_count:
 		push_error("The live high-quality circuit must report its complete verge patch count")
 		failures += 1
 	var safe := true
-	var variant_counts := [0,0,0,0]
+	var variant_counts := [0,0,0,0,0,0]
 	var stations_by_side: Array = [[],[]]
-	var tile_mesh: ArrayMesh = preload("res://scripts/presentation/apex_park_sward.gd").mesh("high")
-	var tile_bounds := tile_mesh.get_aabb()
 	var max_station_gap := 0.0
+	var kerb_encroachments := 0
+	var apron_escapes := 0
 	for batch: Dictionary in ecology_batches.values():
 		if batch.poses.size() != batch.custom_data.size(): safe = false
 		for instance in batch.poses.size():
 			var pose: Transform3D = batch.poses[instance]
 			var custom: Color = batch.custom_data[instance]
 			var projected := track.project(pose.origin.x,pose.origin.z)
-			var variant := clampi(floori(custom.r*4.0),0,3)
+			var variant := clampi(floori(custom.r*6.0),0,5)
 			variant_counts[variant] += 1
 			stations_by_side[1 if projected.lateral > 0.0 else 0].append(projected.s)
-			if absf(absf(projected.lateral)-(track.half_width+3.55)) > .25:
+			var min_bank := INF
+			var max_bank := -INF
+			for x in [tile_bounds.position.x,tile_bounds.end.x]:
+				for z in [tile_bounds.position.z,tile_bounds.end.z]:
+					var corner := pose*Vector3(x,0,z)
+					var edge := track.project(corner.x,corner.z)
+					min_bank = minf(min_bank,absf(edge.lateral))
+					max_bank = maxf(max_bank,absf(edge.lateral))
+			if min_bank < track.half_width+track.kerb_width+.08:
+				kerb_encroachments += 1
 				safe = false
-			if instance%64 == 0:
-				var min_bank := INF
-				var max_bank := -INF
-				for x in [tile_bounds.position.x,tile_bounds.end.x]:
-					for z in [tile_bounds.position.z,tile_bounds.end.z]:
-						var corner := pose*Vector3(x,0,z)
-						var edge := track.project(corner.x,corner.z)
-						min_bank = minf(min_bank,absf(edge.lateral))
-						max_bank = maxf(max_bank,absf(edge.lateral))
-				if min_bank < track.half_width+track.kerb_width+.30 or max_bank > track.apron-.10:
-					safe = false
+			if max_bank > track.apron-.04:
+				apron_escapes += 1
+				safe = false
 	for side_stations: Array in stations_by_side:
 		side_stations.sort()
 		for index in side_stations.size():
 			var next := float(side_stations[(index+1)%side_stations.size()]) + (track.length if index == side_stations.size()-1 else 0.0)
 			max_station_gap = maxf(max_station_gap,next-float(side_stations[index]))
-			if next-float(side_stations[index]) > 2.7: safe = false
-	if not safe or variant_counts.min() < 500 or int(result.venue.get("verge_patches",0)) < track.length:
-		push_error("The new vegetation must remain off every kerb, fit inside the apron and vary along both sides of the lap")
+			if next-float(side_stations[index]) > 18.0: safe = false
+	var repeat_batches: Dictionary = {}
+	var repeat_count := ParkVenue._dress_verge_coverage(track,repeat_batches,"high",tile_bounds)
+	var deterministic := repeat_count == high_count and repeat_batches.size() == ecology_batches.size()
+	if deterministic:
+		for key: String in ecology_batches:
+			var original: Dictionary = ecology_batches[key]
+			var repeated: Dictionary = repeat_batches.get(key,{})
+			if original.poses != repeated.get("poses",[]) or original.custom_data != repeated.get("custom_data",[]):
+				deterministic = false
+				break
+	if not safe or variant_counts.min() < 20 or int(result.venue.get("verge_patches",0)) != high_count or max_station_gap > 18.0 or not deterministic or stations_by_side[0].size() < track.length*.15 or stations_by_side[1].size() < track.length*.15:
+		push_error("Seeded islands invalid: kerb=%d apron=%d variants=%s deterministic=%s banks=%d/%d max_gap=%.1fm counts=%d/%d/%d" % [kerb_encroachments,apron_escapes,str(variant_counts),str(deterministic),stations_by_side[0].size(),stations_by_side[1].size(),max_station_gap,high_count,medium_count,low_count])
 		failures += 1
 	var sward_batches := venue.find_children("VergeSward*","MultiMeshInstance3D",true,false)
 	for draw: MultiMeshInstance3D in sward_batches:

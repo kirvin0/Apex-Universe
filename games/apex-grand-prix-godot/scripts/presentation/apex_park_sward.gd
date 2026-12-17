@@ -3,6 +3,7 @@ extends RefCounted
 ## mixes; per-instance custom data chooses one mix and thins fine accents.
 const SHADER := preload("res://scripts/presentation/apex_park_sward.gdshader")
 const PLANT_ATLAS := preload("res://assets/tracks/apex-park-verge-plants.glb")
+const PLANT_VARIANT_COUNT := 6
 static var _plant_sources: Array[Dictionary] = []
 
 static func mesh(quality: String) -> ArrayMesh:
@@ -12,28 +13,28 @@ static func mesh(quality: String) -> ArrayMesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
-	material.set_shader_parameter("end_distance", 31.0 if quality == "medium" else 46.0)
+	material.set_shader_parameter("end_distance", 19.0 if quality == "low" else 31.0 if quality == "medium" else 42.0)
 	tool.set_material(material)
-	# Low wind-blown blades keep the ground connected, while the Blender atlas
-	# adds irregular taller grass, clover and restrained wildflowers.
-	var tuft_count := 38 if quality == "medium" else 72
+	# A few short blades tie the authored plant islands into the ground. The
+	# Blender atlas supplies the larger, visibly different clump silhouettes.
+	var tuft_count := 20 if quality == "low" else 34 if quality == "medium" else 58
+	var centres := [Vector2(-.92,-.42),Vector2(-.42,.23),Vector2(.16,-.49),Vector2(.86,.43),Vector2(-.81,.49),Vector2(.67,-.12),Vector2(-.12,.51),Vector2(.39,.34)]
 	for tuft in tuft_count:
 		var group := rng.randi_range(0, 7)
-		var centres := [Vector2(-1.04,-.64),Vector2(-.42,.12),Vector2(.28,-.48),Vector2(.98,.56),Vector2(-.88,.63),Vector2(.72,.04),Vector2(-.06,.68),Vector2(.42,.54)]
 		var centre: Vector2 = centres[group]
-		var x := clampf(centre.x + rng.randfn(0.0,.22),-1.34,1.34)
-		var z := clampf(centre.y + rng.randfn(0.0,.22),-.94,.94)
-		var length := rng.randf_range(.085,.165)
-		var tint := rng.randf_range(.72,1.12)
+		var x := clampf(centre.x + rng.randfn(0.0,.19),-1.15,1.15)
+		var z := clampf(centre.y + rng.randfn(0.0,.15),-.60,.60)
+		var length := rng.randf_range(.085,.16)
+		var tint := rng.randf_range(.84,1.10)
 		for blade in 4:
-			var root := Vector3(x+rng.randf_range(-.07,.07),-.036,z+rng.randf_range(-.08,.08))
+			var root := Vector3(x+rng.randf_range(-.07,.07),-.036,z+rng.randf_range(-.06,.06))
 			var angle := rng.randf_range(0.0,TAU)
 			var spread := Vector3(cos(angle),0,sin(angle))
-			var width := spread*rng.randf_range(.010,.018)
-			var tip := root + Vector3.UP*(.028+length*rng.randf_range(.68,1.24))
-			tip += Vector3(-spread.z,0,spread.x)*length*.40
-			var straw := rng.randf() < .13
-			var color := Color(.66,.65,.27) if straw else Color(.31,.47,.13)
+			var width := spread*rng.randf_range(.010,.019)
+			var tip := root + Vector3.UP*(.025+length*rng.randf_range(.78,1.18))
+			tip += Vector3(-spread.z,0,spread.x)*length*.34
+			var straw := rng.randf() < .07
+			var color := Color(.48,.43,.20) if straw else Color(.27,.40,.11)
 			for point: Vector3 in [root-width,root+width,tip]:
 				tool.set_color(color * (tint if point == tip else tint*.52))
 				tool.set_uv2(Vector2(-1.0,0.0))

@@ -54,7 +54,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	var verge := ShaderMaterial.new()
 	verge.shader = VERGE_SHADER
 	verge.set_shader_parameter("turf_detail", TURF)
-	verge.set_shader_parameter("sward", preload("res://assets/tracks/apex-park-sward.png"))
+	verge.set_shader_parameter("detail_strength", .28 if quality == "low" else .66 if quality == "medium" else 1.0)
 	var rail := ShaderMaterial.new()
 	rail.shader = RAIL_SHADER
 	rail.set_shader_parameter("rail_atlas", RAIL)
@@ -73,7 +73,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 			if kind == "asphalt" and pavement:
 				mesh_instance.set_surface_override_material(surface, pavement)
 				continue
-			if kind == "verge" and quality != "low":
+			if kind == "verge":
 				mesh_instance.set_surface_override_material(surface, verge)
 				continue
 			if kind == "wall":
