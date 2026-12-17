@@ -21,19 +21,11 @@ const REPEAT_EVENT_CREDITS_SCALE := 0.62
 const REPEAT_EVENT_XP_SCALE := 0.65
 const PAYOUT_DIFFICULTY := {"easy":0.75,"normal":1.0,"hard":1.16,"insane":1.32}
 const CUSTOM_HISTORY_SIZE := 5
-## Rank belongs to circuit championship results, not the drag and drift cups.
-## Bronze onward asks the pilot to perform at three distinct venues.
-const SEASON_RULES := {
-	"rookie":{"points":24,"podiums":2,"venues":2,"finalWins":1,"credits":680,"xp":95,"podiumCredits":115},
-	"bronze":{"points":40,"podiums":2,"venues":3,"finalWins":1,"credits":1100,"xp":145,"podiumCredits":165},
-	"silver":{"points":45,"podiums":2,"venues":3,"finalWins":1,"credits":1650,"xp":185,"podiumCredits":230},
-	"gold":{"points":50,"podiums":3,"venues":3,"finalWins":1,"credits":2500,"xp":250,"podiumCredits":315},
-	"apex-elite":{"points":58,"podiums":3,"venues":3,"finalWins":2,"credits":4200,"xp":400,"podiumCredits":450},
-}
 ## Native rounds inherit eligibility and technical rules from a shipped circuit
 ## round. Keep browser catalog and migration baselines unchanged.
 const NATIVE_ROUNDS := [
 	{"id":"rookie-harbor","base":"club-sprint","trackId":"port-aurora","title":"Дебют в Порт-Авроре","description":"Два круга на улицах порта. Закрепи место в тройке на второй трассе.","firstWinBonus":{"credits":350,"xp":130}},
+	{"id":"rookie-sierra","base":"club-sprint","trackId":"sierra-alta","title":"Кубок предгорья","description":"Зачётный старт в Сьерра-Альта. Смена высоты проверит точность и темп.","firstWinBonus":{"credits":380,"xp":135}},
 	{"id":"bronze-harbor","base":"apex-cup","trackId":"port-aurora","title":"Кубок доков","description":"Третий зачётный этап Bronze. На длинных прямых готовь обгон до зоны торможения.","firstWinBonus":{"credits":650,"xp":200}},
 	{"id":"silver-summit","base":"port-cup","trackId":"sierra-alta","title":"Горный кубок Silver","description":"Высотный этап Silver. На спуске берегись позднего торможения.","firstWinBonus":{"credits":980,"xp":260}},
 	{"id":"gold-harbor","base":"endurance","trackId":"port-aurora","title":"5 кругов Порт-Авроры","description":"Пять зачётных кругов в порту. Стабильный темп решает больше одного обгона.","firstWinBonus":{"credits":1400,"xp":340}},
@@ -96,6 +88,36 @@ func league(id: String) -> Dictionary:
 	for item in catalog.career.LEAGUES:
 		if item.id == id: return item
 	return catalog.career.LEAGUES[0]
+
+func league_rules(id: String) -> Dictionary:
+	var config := league(id)
+	var prize: Dictionary = config.get("seasonPrize", {})
+	return {
+		"points": maxi(1, int(config.get("promotionPoints", 1))),
+		"podiums": maxi(0, int(config.get("promotionPodiums", 0))),
+		"venues": maxi(1, int(config.get("promotionVenues", 1))),
+		"finalWins": maxi(0, int(config.get("finalWins", 0))),
+		"promotionEvent": str(config.get("promotionEvent", "")),
+		"credits": maxi(0, int(prize.get("credits", 0))),
+		"xp": maxi(0, int(prize.get("xp", 0))),
+		"podiumCredits": maxi(0, int(config.get("podiumPrizeCredits", 0))),
+	}
+
+func league_class_summary(id: String) -> String:
+	var circuit: Array[String] = []
+	var drag: Array[String] = []
+	for item in league_events(id):
+		var classes: Array[String] = drag if item.get("mode", "") == "drag" else circuit
+		for value in item.get("allowedClasses", []):
+			var class_id := str(value)
+			if class_id not in classes: classes.append(class_id)
+	var order := ["C", "B", "A", "S", "X"]
+	for classes in [circuit, drag]:
+		classes.sort_custom(func(a: String, b: String) -> bool: return order.find(a) < order.find(b))
+	var parts: Array[String] = []
+	if not circuit.is_empty(): parts.append("Кольцо " + "/".join(circuit))
+	if not drag.is_empty(): parts.append("Драг " + "/".join(drag))
+	return "   ·   ".join(parts)
 
 static func xp_for_level(pilot_level: int) -> int:
 	var n = maxi(0, pilot_level - 1)
@@ -331,12 +353,12 @@ func record_event_start(id: String) -> bool:
 
 func promotion_progress(id: String = "") -> Dictionary:
 	var current := league(profile.leagueProgress.unlockedLeague if id.is_empty() else id).duplicate()
-	var rules: Dictionary = SEASON_RULES[current.id]
+	var rules := league_rules(current.id)
 	var progress: Dictionary = profile.leagueProgress
 	var elite: bool = current.id == "apex-elite"
 	current.promotionPoints = rules.points
 	current.promotionPodiums = rules.podiums
-	if elite: current.promotionEvent = "elite-apex-cup"
+	current.promotionVenues = rules.venues
 	var current_index: int = Programs.LEAGUES.find(current.id)
 	var unlocked_index: int = Programs.LEAGUES.find(progress.unlockedLeague)
 	var promoted: bool = current_index < unlocked_index
@@ -365,13 +387,16 @@ func promotion_progress(id: String = "") -> Dictionary:
 	var historical_points := int(progress.ratingByLeague.get(current.id,0))
 	var carryover := clampi(historical_points-points,0,floori(float(rules.points)*0.25))
 	points += carryover
-	var trial_won: bool = profile.eventStats.get(current.promotionEvent, {}).get("wins", 0) > 0
+	var trial_event := str(rules.promotionEvent)
+	var trial_won: bool = not trial_event.is_empty() and profile.eventStats.get(trial_event, {}).get("wins", 0) > 0
 	var objectives := [
 		_objective("rating","Рейтинг",points,rules.points,promoted),
 		_objective("venues","Трассы в зачёте",venues.size(),rules.venues,promoted),
 		_objective("podiums","Подиумы на этапах",podiums,rules.podiums,promoted),
-		_objective("trial","Победа в контрольной гонке",int(trial_won),1,promoted),
 	]
+	if not trial_event.is_empty():
+		var trial: Dictionary = event(trial_event)
+		objectives.append(_objective("trial","Победа: " + str(trial.get("title", "контрольная гонка")),int(trial_won),1,promoted))
 	if elite: objectives.append(_objective("wins","Победы на разных этапах",wins,rules.finalWins,false))
 	var ready: bool = current_index == unlocked_index and objectives.all(func(step): return step.complete)
 	var earned: bool = current.id in profile.get("native",{}).get("seasonAwards",[])
@@ -403,6 +428,15 @@ func entry_factory_setup(item: Dictionary, car_id: String) -> Dictionary:
 		setup.compound = compound
 		if Tuning.inspection(spec,setup,{},item,catalog.regulations).ok: return setup
 	return {}
+
+func eligible_stock_cars(item: Dictionary) -> Array[Dictionary]:
+	var output: Array[Dictionary] = []
+	for spec: Dictionary in catalog.cars:
+		var setup := entry_factory_setup(item,str(spec.id))
+		if setup.is_empty(): continue
+		var technical_class: Dictionary = Tuning.classification(spec,setup)
+		output.append({"id":spec.id,"name":spec.name,"classId":technical_class.classId})
+	return output
 
 func entry_car_for(item: Dictionary,selected: String) -> String:
 	if selected in profile.ownedCars and event_status(item.id,selected).canEnter: return selected
@@ -762,6 +796,7 @@ func record_race(raw: Dictionary) -> Dictionary:
 
 func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met: bool) -> Dictionary:
 	var p = profile.leagueProgress
+	var rules := league_rules(item.leagueId)
 	var counts := championship_event(item)
 	var previous_position = p.bestPositionByEvent.get(item.id,0)
 	var previous_rating = p.bestEventRatingPoints.get(item.id,0)
@@ -781,7 +816,7 @@ func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met:
 			if result.position <= 3 and (not previous_position or previous_position > 3): p.podiumsByLeague[item.leagueId] += 1
 	var promotion = null
 	var season_prize := {}
-	var podium_credits: int = SEASON_RULES[item.leagueId].podiumCredits if counts and better and result.position <= 3 and (not previous_position or previous_position > 3) else 0
+	var podium_credits: int = rules.podiumCredits if counts and better and result.position <= 3 and (not previous_position or previous_position > 3) else 0
 	var current := promotion_progress()
 	if counts and current.league.id == item.leagueId and (current.ready or current.seasonComplete) and current.seasonReward.available:
 		if not profile.has("native"): profile.native = {}

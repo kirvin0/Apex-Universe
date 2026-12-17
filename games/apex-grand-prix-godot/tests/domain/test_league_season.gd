@@ -3,6 +3,8 @@ extends SceneTree
 var catalog: Dictionary
 var failures := 0
 var checks := 0
+const Tuning = preload("res://scripts/domain/native_tuning.gd")
+const EXPECTED_STOCK_CLASSES := {"aurora":"C","veloce":"B","nord":"B","kerbside":"C","tempest":"A","cinder":"A","volt":"A","pinnacle":"S","stratos":"S","apex-gt":"X"}
 
 func _initialize() -> void:
 	call_deferred("run")
@@ -68,6 +70,27 @@ func check_daily_contracts() -> void:
 func run() -> void:
 	catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	check_daily_contracts()
+	var league_config: Dictionary = {}
+	for league: Dictionary in catalog.career.LEAGUES: league_config[league.id] = league
+	var expected_targets := {"rookie":24,"bronze":40,"silver":45,"gold":50,"apex-elite":58}
+	var minimum_car_price := 999999
+	for offer: Dictionary in catalog.career.CAR_CATALOG:
+		if int(offer.price) > 0: minimum_car_price = mini(minimum_car_price,int(offer.price))
+	for car: Dictionary in catalog.cars:
+		var stock_class: Dictionary = Tuning.classification(car,Tuning.factory_setup(car))
+		check(stock_class.classId == EXPECTED_STOCK_CLASSES.get(car.id,""),"Factory class is known for %s" % car.id)
+	for league_id: String in NativePrograms.LEAGUES:
+		var config: Dictionary = league_config[league_id]
+		var rules := fresh().league_rules(league_id)
+		var prize: Dictionary = config.get("seasonPrize",{})
+		check(int(rules.points) == expected_targets[league_id] and int(rules.venues) == 3,"%s uses its configured promotion target and three distinct venues" % league_id)
+		check(int(prize.get("credits",0)) > 0 and int(prize.get("xp",0)) > 0 and int(prize.credits) < minimum_car_price,"%s has a modest, explicit one-time season prize" % league_id)
+		var audit := fresh()
+		for event: Dictionary in audit.league_events(league_id):
+			var legal: Array[Dictionary] = audit.eligible_stock_cars(event)
+			check(not legal.is_empty(),"Every %s event has a factory-legal car: %s" % [league_id,event.id])
+			for eligible: Dictionary in legal:
+				check(eligible.classId in event.allowedClasses,"%s matches the declared class at %s" % [eligible.id,event.id])
 	var weak := fresh()
 	var first := finish(weak,"club-sprint",4,false)
 	var credits: int = weak.profile.credits
@@ -96,8 +119,10 @@ func run() -> void:
 	finish(steady,"club-sprint",1)
 	var repeated := finish(steady,"club-sprint",1)
 	check(repeated.leagueAward.ratingAdded == 0 and not steady.promotion_progress().ready,"A talented player must perform at different venues")
-	var bronze := finish(steady,"rookie-harbor",2)
-	check(steady.profile.leagueProgress.unlockedLeague == "bronze" and bronze.leaguePromotion.credits == 680,"A circuit win and a different podium unlock Bronze without drag or drifting")
+	var harbor := finish(steady,"rookie-harbor",2)
+	check(steady.profile.leagueProgress.unlockedLeague == "rookie" and not harbor.leaguePromotion,"Two tracks are not enough to finish the three-venue Rookie season")
+	var rookie_final := finish(steady,"rookie-sierra",4)
+	check(steady.profile.leagueProgress.unlockedLeague == "bronze" and rookie_final.leaguePromotion.credits == 680 and rookie_final.leagueAward.seasonPrize.xp == 95,"A third distinct track completes Rookie and pays its one-time prize")
 	check(finish(steady,"rookie-harbor",1).leagueAward.seasonPrize.is_empty(),"Replaying a past season never pays its completion purse again")
 	var playoff := [
 		["bronze",["apex-cup","sierra-climb","bronze-harbor"],[1,2,3]],
@@ -107,7 +132,7 @@ func run() -> void:
 	]
 	var purchases: Array[String] = []
 	var funding_races := 0
-	var recent_eligible: Array[String] = ["rookie-harbor","club-sprint"]
+	var recent_eligible: Array[String] = ["rookie-sierra","rookie-harbor","club-sprint"]
 	for league: Array in playoff:
 		check(steady.profile.leagueProgress.unlockedLeague == league[0],"Standard competitive ladder reaches %s" % league[0])
 		check(not steady.claim_champion_trophy(),"Opening a league is not winning the title")

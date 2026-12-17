@@ -304,6 +304,11 @@ static func _promotion_card(parent: VBoxContainer,app,promotion: Dictionary) -> 
 	path.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	copy.add_child(path)
 	var next: Dictionary = app.career.promotion_progress(to)
+	var prize: Dictionary = next.seasonReward
+	var series_offer := UI.label("Классы: %s  ·  Приз сезона: %s + %d XP" % [app.career.league_class_summary(to),UI.money(prize.credits),int(prize.xp)],16,tint)
+	series_offer.name = "FinishPromotionSeriesOffer"
+	series_offer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	copy.add_child(series_offer)
 	var target := "До титула" if to == "apex-elite" else "До следующей лиги"
 	var delta := UI.label("Рейтинг новой лиги  %d / %d  ·  %s: %d" % [next.points,next.league.promotionPoints,target,next.remainingPoints],16,tint)
 	delta.name = "FinishPromotionRating"

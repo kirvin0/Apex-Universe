@@ -100,6 +100,7 @@ func run() -> void:
 		app.career.record_race({"eventId":"drag-open-night","trackId":"drag-strip","mode":"drag","carId":"aurora","position":1,"opponents":1,"dragTimeMs":15000})
 		app.career.record_race({"eventId":"drift-invitational","mode":"drift","carId":"aurora","trackId":"sierra-alta","position":1,"opponents":3,"laps":2,"driftSeconds":20,"offTrackSeconds":0,"collisions":0,"resets":0})
 		check(app.profile.data.leagueProgress.unlockedLeague == "rookie","Winning drag or drift does not count towards circuit league promotion")
+		app.career.record_race({"eventId":"rookie-sierra","mode":"circuit","carId":"aurora","trackId":"sierra-alta","position":4,"participants":4,"opponents":3,"laps":2,"difficulty":"insane","bestLapMs":82000,"distanceKm":5.3,"offTrackSeconds":0,"collisions":0,"resets":0})
 		app.active_event = app.career.event("rookie-harbor")
 		app._start_race()
 		while is_instance_valid(app.race_view) and is_instance_valid(app.race_view.loading_card): await process_frame
@@ -119,7 +120,7 @@ func run() -> void:
 		check(app.profile.data.leagueProgress.unlockedLeague == "bronze" and not app.career.champion_trophy().unlocked,"Completing Rookie opens Bronze, not a free car or trophy")
 		var prize_link := view.overlay.find_child("FinishChampionTrophy",true,false) as Button
 		var finished_objectives := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
-		check(finished_objectives != null and finished_objectives.get_child(0).text.contains("ШКОЛА ПИЛОТОВ"),"Promotion still shows the league just completed, not the next one")
+		check(finished_objectives != null and finished_objectives.get_child(0).text.contains("КУБОК ДЕБЮТАНТОВ"),"Promotion still shows the series just completed, not the next one")
 		var finish_panel := view.overlay.find_child("FinishProgress",true,false) as PanelContainer
 		check(finish_panel != null and finish_panel.position.y + finish_panel.size.y < 905,"The results panel stays above the bottom navigation")
 		check(prize_link == null and app.profile.data.ownedCars == ["aurora"],"Promotion leaves the garage unchanged and shows no trophy claim")

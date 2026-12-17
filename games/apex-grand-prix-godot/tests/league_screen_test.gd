@@ -27,7 +27,11 @@ func run() -> void:
 	var ladder: Node = app.body.find_child("LeagueLadder",true,false)
 	check(ladder != null and ladder.get_child_count() == 5,"All five divisions appear together")
 	var school := app.body.find_child("LeagueDetailTitle",true,false) as Label
-	check(school != null and app.career_detail_league.is_empty(),"First entrance defaults to the current league")
+	check(school != null and school.text == "Кубок дебютантов" and app.career_detail_league.is_empty(),"First entrance defaults to the renamed current league")
+	var rookie_classes := app.body.find_child("LeagueClassSummary",true,false) as Label
+	check(rookie_classes != null and rookie_classes.text == "Кольцо C   ·   Драг C","The Rookie overview shows its eligible competition classes")
+	var rookie_prize := app.body.find_child("LeagueSeasonPrize",true,false) as HBoxContainer
+	check(rookie_prize != null and rookie_prize.get_child_count() == 2 and rookie_prize.get_child(1).text.contains("680") and rookie_prize.get_child(1).text.contains("95 XP"),"The Rookie season prize is visible as credits and XP")
 	var next := app.body.find_child("LeagueNextAction",true,false) as Button
 	var left := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	var total := app.body.find_child("LeagueRatingTotal",true,false) as Label
@@ -60,7 +64,34 @@ func run() -> void:
 	calendar.pressed.emit()
 	await process_frame
 	var elite_stage := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
+	var elite_cars := app.body.find_child("LeagueStageCars_elite-apex-cup",true,false) as Label
 	check(app.career_tab == "events" and app.career_calendar_league == "apex-elite" and elite_stage != null and elite_stage.disabled,"A predicted future event is visible but cannot start")
+	check(elite_cars != null and elite_cars.text.contains("Pinnacle V12 (S)") and elite_cars.text.contains("Apex GT-R (X)"),"Elite calendar maps its S/X event to actual legal models")
+	for league: Dictionary in app.catalog.career.LEAGUES:
+		app.career_detail_league = str(league.id)
+		app.career_tab = "leagues"
+		app.show_screen("career")
+		await process_frame
+		var heading := app.body.find_child("LeagueDetailTitle",true,false) as Label
+		var class_summary := app.body.find_child("LeagueClassSummary",true,false) as Label
+		var season_prize := app.body.find_child("LeagueSeasonPrize",true,false) as HBoxContainer
+		check(heading != null and heading.text == str(league.name),"The %s series title matches the career catalog" % league.id)
+		check(class_summary != null and class_summary.text == app.career.league_class_summary(str(league.id)),"The %s overview uses its own event classes" % league.id)
+		check(season_prize != null and season_prize.get_child_count() == 2 and season_prize.get_child(1).text.ends_with(" XP"),"The %s season prize stays visible" % league.id)
+		app.career_calendar_league = str(league.id)
+		app.career_tab = "events"
+		app.show_screen("career")
+		await process_frame
+		for event: Dictionary in app.career.league_events(str(league.id)):
+			var stock_list := app.body.find_child("LeagueStageCars_" + str(event.id),true,false) as Label
+			var eligible_models: Array[Dictionary] = app.career.eligible_stock_cars(event)
+			check(stock_list != null and not eligible_models.is_empty(),"The %s calendar lists stock cars for %s" % [league.id,event.id])
+			if stock_list:
+				for model: Dictionary in eligible_models:
+					check(stock_list.text.contains("%s (%s)" % [model.name,model.classId]),"The %s calendar shows %s in class %s" % [event.id,model.name,model.classId])
+			var first_win := app.body.find_child("LeagueStageFirstWin_" + str(event.id),true,false) as Label
+			if event.has("firstWinBonus"):
+				check(first_win != null and first_win.text.contains("XP"),"The %s calendar previews its first-win reward" % event.id)
 	app.career_tab = "season"
 	app.show_screen("career")
 	await process_frame
@@ -95,6 +126,8 @@ func run() -> void:
 	app.career_detail_league = "silver"
 	app.profile.data.leagueProgress.bestEventRatingPoints["port-cup"] = 17
 	app.show_screen("career")
+	var silver_classes := app.body.find_child("LeagueClassSummary",true,false) as Label
+	check(silver_classes != null and silver_classes.text == "Кольцо C/B/A   ·   Драг B/A/S","Silver distinguishes circuit and drag car classes")
 	var remaining := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	check(remaining != null and remaining.text == "Осталось рейтинга: 28","Silver shows the real 45 minus 17 rating shortfall")
 	app.profile.data.leagueProgress.bestEventRatingPoints["silver-aurora-cup"] = 14

@@ -41,6 +41,10 @@ func _run() -> void:
 	check(staged.ok and staged.after.leagueId == "rookie" and Results._settled_promotion(staged).is_empty(),"First podium alone is not a promotion")
 	check(Results._settled_promotion(rules.complete(sample)).is_empty(),"An already-recorded receipt cannot trigger a second celebration")
 	check(Results._settled_promotion({"ok":false,"reward":{"leaguePromotion":{"from":"rookie","to":"bronze"}},"before":{"leagueId":"rookie"},"after":{"leagueId":"bronze"}}).is_empty(),"A failed save can never celebrate")
+	var sierra: Dictionary = app.career.event("rookie-sierra")
+	var sierra_result := {"session_id":"fixture-sierra","eventId":sierra.id,"carId":"aurora","mode":sierra.mode,"trackId":sierra.trackId,"position":4,"participants":int(sierra.opponents)+1,"opponents":sierra.opponents,"laps":sierra.laps,"difficulty":sierra.difficulty,"bestLapMs":82000,"offTrackSeconds":0.0,"collisions":0,"resets":0,"distanceKm":5.3}
+	var second_venue := rules.complete(sierra_result)
+	check(second_venue.ok and second_venue.after.leagueId == "rookie","The Rookie campaign requires a third distinct circuit venue before promotion")
 
 	CareerScreen._event(app,app.career.event("club-sprint"),"aurora")
 	app.body.get_node("BriefingStart").pressed.emit()
@@ -68,7 +72,9 @@ func _run() -> void:
 	check(hero != null and is_equal_approx(hero.modulate.a,1.0),"Promotion is immediately readable with reduced motion")
 	var progress_panel := view.overlay.find_child("FinishProgress",true,false) as PanelContainer
 	check(hero != null and progress_panel != null and progress_panel.get_global_rect().encloses(hero.get_global_rect()),"The full promotion banner fits inside the visible results panel at 1280×720")
-	check(transition != null and transition.text == "Школа пилотов  →  Бронзовая лига","The real results name both leagues")
+	check(transition != null and transition.text == "Кубок дебютантов  →  Клубный кубок","The real results name both series")
+	var series_offer := view.overlay.find_child("FinishPromotionSeriesOffer",true,false) as Label
+	check(series_offer != null and series_offer.text.contains("Кольцо C/B") and series_offer.text.contains("145 XP"),"The promotion card previews eligible classes and the next season prize")
 	check(rating != null and rating.text.contains("0 / 40") and rating.text.ends_with(": 40"),"The new league clearly states current and remaining rating")
 	check(button != null and button.has_focus(),"The keyboard primary action opens the newly unlocked league")
 	var reloaded := NativeProfile.new(app.catalog)

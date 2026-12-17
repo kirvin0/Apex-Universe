@@ -2,15 +2,15 @@ extends RefCounted
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const TEAL := Color("85dfcf")
-const LEAGUE_NAMES := {"rookie":"Школа пилотов","bronze":"Бронзовая лига","silver":"Серебряная лига","gold":"Золотая лига","apex-elite":"Элита APEX"}
+const LEAGUE_NAMES := {"rookie":"Кубок дебютантов","bronze":"Клубный кубок","silver":"Спорт-серия","gold":"Гран-при Pro","apex-elite":"APEX Мастерс"}
 const LEAGUE_ACCENTS := {"rookie":Color("a8ceb9"),"bronze":Color("ce9b78"),"silver":Color("c3d0de"),"gold":Color("eac481"),"apex-elite":Color("acf0d6")}
 const LEAGUE_NUMBERS := ["I","II","III","IV","V"]
 const LEAGUE_STYLE := {
-	"rookie":"Освой старт, торможение и борьбу в группе.",
-	"bronze":"Докажи, что быстрый финиш можно повторить.",
-	"silver":"Держи темп на разных трассах против быстрых соперников.",
-	"gold":"Соедини скорость, стабильность и контроль на длинной дистанции.",
-	"apex-elite":"Гоняйся против сильнейших и закрой финальные цели сезона.",
+	"rookie":"Заводские машины и короткие старты.",
+	"bronze":"Клубные гонки на трёх трассах.",
+	"silver":"Кубки для подготовленных машин и разные трассы.",
+	"gold":"Длинные дистанции и техника высших классов.",
+	"apex-elite":"Финальный сезон против сильнейших соперников.",
 }
 const TABS := [
 	["season","Обзор","Чемпионат","Следующий этап и твой прогресс в лиге."],
@@ -191,7 +191,7 @@ static func _season(app,parent: Node) -> void:
 		if not status.canEnter:
 			actions.add_child(_description(_event_eligibility(app,event,status),18))
 		elif int(choice.wins) == 0 and event.has("firstWinBonus"):
-			actions.add_child(UI.label("За первую победу  +"+UI.money(event.firstWinBonus.credits),19,UI.GOLD))
+			actions.add_child(UI.label("Первая победа  +%s  ·  +%d XP" % [UI.money(event.firstWinBonus.credits),int(event.firstWinBonus.xp)],17,UI.GOLD))
 	_season_progress(app,feature,progress)
 
 static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
@@ -235,8 +235,9 @@ static func _purchase_hint(app,offer: Dictionary) -> String:
 	return "%s · ур. %d · %s" % [app.career.car(offer.id).name,int(offer.level),UI.money(offer.price)]
 
 static func _format(app,event: Dictionary) -> String:
-	var distance := "Драг · 402 м" if event.mode == "drag" else "Круги: %d   ·   Соперники: %d" % [event.laps,event.opponents]
-	return distance+"   ·   "+str(FIELD_NAMES[app.career.event_difficulty(event,app.settings.get("difficulty","normal"))])
+	var distance := "Драг · 402 м" if event.mode == "drag" else "%d круга" % int(event.laps)
+	var classes := "/".join(event.get("allowedClasses", []))
+	return "%s   ·   %d соперников   ·   %s   ·   Класс %s" % [distance,int(event.opponents),str(FIELD_NAMES[app.career.event_difficulty(event,app.settings.get("difficulty","normal"))]),classes]
 
 static func _leagues(app,parent: Node) -> void:
 	var current: String = app.profile.data.leagueProgress.unlockedLeague
@@ -260,9 +261,17 @@ static func _leagues(app,parent: Node) -> void:
 	title.name = "LeagueDetailTitle"
 	story.add_child(title)
 	story.add_child(_description(LEAGUE_STYLE[selected],20))
+	var classes := UI.label(app.career.league_class_summary(selected),16,accent)
+	classes.name = "LeagueClassSummary"
+	classes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	classes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	story.add_child(classes)
 	var season: Dictionary = progress.seasonReward
-	var reward_text := "%s + %d XP" % [UI.money(season.credits),int(season.xp)]
-	story.add_child(_description(("Бонус уже получен: " if season.earned else "Бонус сезона: ")+reward_text if season.available or season.earned else "Повышение уже засчитано.",17))
+	var prize_row := UI.row(story,14)
+	prize_row.name = "LeagueSeasonPrize"
+	var prize_state := "ПРИЗ СЕЗОНА · ПОЛУЧЕН" if season.earned else "ПРИЗ СЕЗОНА"
+	prize_row.add_child(UI.label(prize_state,15,accent))
+	prize_row.add_child(UI.label("%s  +  %d XP" % [UI.money(season.credits),int(season.xp)],21,UI.GOLD))
 	_divider(story)
 	if selected_index < current_index:
 		story.add_child(UI.label("Повышение получено",30,accent))
@@ -317,6 +326,8 @@ static func _league_next_action(app,parent: Node,selected: String,current: Strin
 		goal.name = "LeagueNextGoal"
 		card.add_child(goal)
 		card.add_child(_description(_format(app,event),17))
+		if int(choice.wins) == 0 and event.has("firstWinBonus"):
+			card.add_child(UI.label("Первая победа  +%s  ·  +%d XP" % [UI.money(event.firstWinBonus.credits),int(event.firstWinBonus.xp)],16,UI.GOLD))
 		var status: Dictionary = app.career.event_status(event.id,choice.carId)
 		var route := _event_route(app,event,status)
 		var action := UI.button(ENTRY_LABELS[route],_event.bind(app,event,choice.carId),true)
@@ -502,6 +513,20 @@ static func _events(app,parent: Node) -> void:
 			var venue: Dictionary = app.track(event.trackId)
 			var mode := _format(app,event)
 			description.add_child(_description("%s   ·   %s" % [venue.name,mode],17))
+			var stock_names: Array[String] = []
+			for stock_car: Dictionary in app.career.eligible_stock_cars(event):
+				stock_names.append("%s (%s)" % [str(stock_car.name),str(stock_car.classId)])
+			var stock_label := _description("Заводские машины: " + ", ".join(stock_names),15)
+			stock_label.name = "LeagueStageCars_" + str(event.id)
+			stock_label.tooltip_text = "Подходят без улучшений; после модернизации класс автомобиля может измениться."
+			description.add_child(stock_label)
+			var bonus: Dictionary = event.get("firstWinBonus",{})
+			if not bonus.is_empty():
+				var won_before := int(app.profile.data.eventStats.get(event.id,{}).get("wins",0)) > 0
+				var bonus_text := "Первая победа уже получена" if won_before else "Первая победа  +%s  ·  +%d XP" % [UI.money(bonus.credits),int(bonus.xp)]
+				var bonus_label := UI.label(bonus_text,15,UI.MUTED if won_before else UI.GOLD)
+				bonus_label.name = "LeagueStageFirstWin_" + str(event.id)
+				description.add_child(bonus_label)
 			var stage: Dictionary = event_progress.get(event.id,{})
 			if not stage.is_empty():
 				var scoring := bool(stage.get("countsForPromotion",true))
