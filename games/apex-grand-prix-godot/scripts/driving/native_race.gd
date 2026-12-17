@@ -281,7 +281,8 @@ func _fixed_step(dt: float,controls: Dictionary) -> void:
 		update_timing()
 		lap_clock=maxf(0.0,(race_clock-(drag_go_at if settings.mode=="drag" else player.lap_start))*1000.0)
 		var session_seconds := float(settings.get("sessionSeconds",settings.get("session_seconds",0.0)))
-		if is_engineering_session() and session_seconds>0.0 and race_clock>=session_seconds: finish_session()
+		var qualifying := str(settings.get("sessionKind",settings.get("session_kind","")))=="qualifying"
+		if is_engineering_session() and not qualifying and session_seconds>0.0 and race_clock>=session_seconds: finish_session()
 
 func drag_ai_input(car) -> Dictionary:
 	if state!="racing" or race_clock-drag_go_at<car.drag_reaction: return PARKED
@@ -326,25 +327,30 @@ func update_timing() -> void:
 					car.lap_start=race_clock
 					car.gate_count=0
 					car.lap_invalid=false
-				elif car.gate_count>=track.gates-1:
-					var lap_ms := maxf(0.0,(race_clock-car.lap_start)*1000.0)
-					var valid: bool=not car.lap_invalid
-					car.lap_times.append(lap_ms)
-					if valid and (car.best_lap<=0.0 or lap_ms<car.best_lap): car.best_lap=lap_ms
-					if valid and (car.valid_best<=0.0 or lap_ms<car.valid_best): car.valid_best=lap_ms
-					car.lap_invalid=false
-					car.lap_start=race_clock
-					car.laps_done+=1
-					car.lap=car.laps_done+1
-					car.gate_count=0
-					lap_completed.emit(car.num-1,lap_ms,valid)
+				else:
 					var session_kind := str(settings.get("sessionKind",settings.get("session_kind","")))
-					var attempt_limit := maxi(1,int(settings.get("sessionAttempts",settings.get("session_attempts",settings.get("attempts",2)))))
-					var reached_limit: bool=car.laps_done>=attempt_limit if not session_kind.is_empty() else car.laps_done>=laps and not is_engineering_session()
-					if reached_limit and not car.finished:
-						car.finished=true
-						car.finish_time=int(round(race_clock*1000.0))
-				else: car.gate_count=0
+					var qualifying := session_kind=="qualifying"
+					var missed_gates: bool = car.gate_count<track.gates-1
+					if qualifying and missed_gates: car.lap_invalid=true
+					if missed_gates and not qualifying:
+						car.gate_count=0
+					else:
+						var lap_ms := maxf(0.0,(race_clock-car.lap_start)*1000.0)
+						var valid: bool=not car.lap_invalid
+						if qualifying or not missed_gates: car.lap_times.append(lap_ms)
+						if valid and (car.best_lap<=0.0 or lap_ms<car.best_lap): car.best_lap=lap_ms
+						if valid and (car.valid_best<=0.0 or lap_ms<car.valid_best): car.valid_best=lap_ms
+						car.lap_invalid=false
+						car.lap_start=race_clock
+						car.laps_done+=1
+						car.lap=car.laps_done+1
+						car.gate_count=0
+						lap_completed.emit(car.num-1,lap_ms,valid)
+						var attempt_limit := maxi(1,int(settings.get("sessionAttempts",settings.get("session_attempts",settings.get("attempts",2)))))
+						var reached_limit: bool=car.laps_done>=attempt_limit if not session_kind.is_empty() else car.laps_done>=laps and not is_engineering_session()
+						if reached_limit and not car.finished:
+							car.finished=true
+							car.finish_time=int(round(race_clock*1000.0))
 			car.progress=car.laps_done*track.length+arc-(0.0 if car.started else track.length)
 	resort_standings()
 	if is_engineering_session():

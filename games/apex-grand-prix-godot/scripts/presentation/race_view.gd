@@ -43,6 +43,7 @@ var hud: Control
 var timing_panel: Control
 var pause_button: Button
 var finish_button: Button
+var qualifying_lap_message := ""
 var standings_panel: Control
 var instruments: RaceInstruments
 var order_panel: Control
@@ -272,6 +273,7 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 		loading_card.queue_free()
 		loading_card = null
 		set_process_unhandled_key_input(true)
+	sim.lap_completed.connect(_on_lap_completed)
 	sim.race_finished.connect(_finished)
 	set_process(true)
 
@@ -1423,6 +1425,10 @@ func _update_drift_goal() -> void:
 	if drift_goal_readout.text != text:
 		drift_goal_readout.text = text
 
+func _on_lap_completed(car_index: int, lap_ms: float, valid: bool) -> void:
+	if car_index != 0 or session_kind != "qualifying": return
+	qualifying_lap_message = ("КРУГ ЗАСЧИТАН  ·  " + UI.format_time(lap_ms)) if valid else "КРУГ НЕ ЗАСЧИТАН  ·  пройди все сектора и не срезай"
+
 func _update_hud() -> void:
 	_update_drift_goal()
 	var player = sim.player
@@ -1463,6 +1469,12 @@ func _update_hud() -> void:
 			var sample: Dictionary = samples[-1] if not samples.is_empty() else {}
 			if sample.is_empty(): Telemetry.write_tyre_sample(sample,player)
 			sensor_label.text = tyre_sensor_text(sample)
+		elif session_kind == "qualifying":
+			var attempts := maxi(1,int(sim.settings.get("sessionAttempts",sim.settings.get("session_attempts",3))))
+			var status := "КРУГ АННУЛИРОВАН  ·  вернись на трассу" if player.lap_invalid else qualifying_lap_message
+			if status.is_empty(): status = "ПРОЙДИ ВСЕ СЕКТОРА, НЕ СРЕЗАЯ"
+			var best := UI.format_time(player.valid_best) if player.valid_best>0.0 else "—"
+			sensor_label.text = "КВАЛИФИКАЦИЯ  ·  ПОПЫТКА %d/%d\n%s\nЛУЧШИЙ КРУГ  %s" % [mini(player.laps_done+1,attempts),attempts,status,best]
 		else:
 			sensor_label.text = sensor_text(player)
 

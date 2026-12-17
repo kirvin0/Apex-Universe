@@ -28,17 +28,23 @@ func drive() -> bool:
 	var view: Node = app.race_view
 	var sim = view.sim
 	var pilot = Driver.new(sim.player,sim.track,{"tier":"hard","seed":10})
-	for i in 13000:
+	sim.cars[-1].ghost = true
+	var counted := 0
+	for i in 30000:
 		var action: Dictionary = pilot.update(1.0/60.0,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock})
 		var previous: float = sim.race_clock
 		sim.step(1.0/60.0,action)
 		if sim.race_clock > previous:
 			view.telemetry.update(sim.race_clock-previous,sim.player)
-		if sim.player.valid_best > 0.0:
-			print("Clean lap ",sim.player.valid_best, " ms with ",sim.cars.size()-1," opponents")
-			return true
-	print("After qualifying drive: laps=",sim.player.laps_done," finished=",sim.player.finished," time=",sim.race_clock," last=",sim.player.lap_times," valid=",sim.player.valid_best," resets=",sim.session_stats.resets)
-	return false
+		if sim.player.laps_done > counted:
+			counted = sim.player.laps_done
+			print("QUALIFYING LAP ",counted," valid=",sim.player.valid_best>0.0," invalid=",sim.player.lap_invalid," time=",sim.race_clock)
+		if sim.player.finished and sim.state!="finished":
+			print("FAIL Results waited for an unfinished opponent at ",sim.race_clock," s")
+			return false
+		if sim.state=="finished": break
+	print("QUALIFYING END laps=",sim.player.laps_done," attempts=",sim.settings.get("sessionAttempts")," player_finished=",sim.player.finished," state=",sim.state," time=",sim.race_clock," best=",sim.player.valid_best," lap_times=",sim.player.lap_times)
+	return sim.state=="finished" and sim.player.finished and sim.player.laps_done >= sim.settings.sessionAttempts and view.results_shown and sim.cars.any(func(car):return not car.finished)
 
 func done() -> void:
 	if is_instance_valid(app.race_view):
@@ -89,18 +95,10 @@ func run() -> void:
 	if failures:
 		await done()
 		return
-	check(drive(),"Drive a clean lap through actual track timing")
+	check(drive(),"Complete the actual league qualifying attempts through track timing")
 	var view: Node = app.race_view
 	var local_id: int = view.sim.player.nid
 	var sim = view.sim
-	check(sim.state=="racing" and not view.results_shown,"A clean lap does not end qualifying while attempts remain")
-	sim.player.laps_done = sim.settings.sessionAttempts - 1
-	sim.player.last_s = sim.track.length - 1.0
-	sim.player.surface.s = 1.0
-	sim.player.gate_count = sim.track.gates - 1
-	sim.player.lap_invalid = true
-	sim.update_timing()
-	check(sim.player.finished and sim.cars.any(func(car):return not car.finished),"Final crossing ends qualifying with rivals still driving")
 	check(view.results_shown and not app.weekend.state.grid.is_empty(),"Finish the session and receive a grid")
 	var grid: Array = app.weekend.state.grid.get("rows",[])
 	var ids: Array = grid.map(func(row):return row.nid)

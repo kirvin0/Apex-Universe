@@ -114,10 +114,11 @@ func run() -> void:
 	qualifying.player.started=true
 	qualifying.player.last_s=track.length-1.0
 	qualifying.player.surface.s=1.0
-	qualifying.player.gate_count=track.gates-1
+	qualifying.player.gate_count=0
 	qualifying.player.lap_invalid=true
 	qualifying.update_timing()
-	check(qualifying.player.finished and qualifying.player.best_lap==0.0,"An invalid qualifying attempt consumes its lap without awarding a best")
+	check(qualifying.player.finished and qualifying.player.laps_done==1 and qualifying.player.best_lap==0.0,"A lap that misses checkpoints still counts as an invalid qualifying attempt")
+	check(qualifying.player.lap_times.size()==1,"An invalid qualifying attempt is visible in the timing record")
 	check(qualifying.state=="finished" and not qualifying.cars[1].finished,"Local qualifying ends on the last player attempt even with an unfinished rival")
 	var timed_quali = Race.create(fixture_spec(),raw,{"session_kind":"qualifying","sessionAttempts":1,"opponents":0,"skip_countdown":true})
 	timed_quali.race_clock=95.0
@@ -129,6 +130,10 @@ func run() -> void:
 	var quali_row: Dictionary=timed_quali.results()[0]
 	check(quali_row.get("valid_best",0.0)==95000.0 and quali_row.get("validBest",0.0)==95000.0,"Actual qualifying result exposes the clean lap in both domain key formats")
 	check(timed_quali.state=="finished","Snake-case engineering settings honor attempt completion")
+	var untimed_qualifying = Race.create(fixture_spec(),raw,{"sessionKind":"qualifying","sessionAttempts":3,"sessionSeconds":1,"opponents":1,"skip_countdown":true})
+	untimed_qualifying.race_clock=1.0
+	untimed_qualifying.step(1.0/60.0,{})
+	check(untimed_qualifying.state=="racing" and not untimed_qualifying.player.finished,"The qualifying clock does not stop the player before the required attempts")
 	var grid_race = Race.create(fixture_spec(),raw,{"opponents":2,"qualifying_grid":[101,1,100]})
 	var leader_frame: Dictionary=grid_race.track.at(grid_race.track.length-36.0)
 	check(grid_race.car_by_nid(101).pos.distance_to(Vector3(leader_frame.x+leader_frame.rx*(-3.4),leader_frame.y,leader_frame.z+leader_frame.rz*(-3.4)))<0.01,"Qualifying nids determine actual grid slots")
