@@ -8,7 +8,37 @@ func check(value: bool,message: String) -> void:
 	checks+=1
 	if not value:failures+=1;push_error(message)
 func _initialize() -> void:call_deferred("run")
+# Measure the direction on screen. Orbit distance alone cannot detect an
+# inverted turn, and world X changes meaning as the car changes heading.
+func check_chase_look() -> void:
+	for yaw in [0.0, PI/2, -2.35]:
+		var car:=Transform3D(Basis(Vector3.UP,yaw),Vector3(10,1,7))
+		var chase:=Motion.new().sample("chase",car,car,Vector3.ZERO,Vector3.ZERO,0.,0.,true)
+		var ahead:Vector3=chase.position.direction_to(chase.target)
+		var right:=ahead.cross(Vector3.UP).normalized()
+		for device in ["mouse","stick"]:
+			for direction:Vector2 in [Vector2.RIGHT,Vector2.LEFT,Vector2.UP,Vector2.DOWN]:
+				var rig:=preload("res://scripts/presentation/race_look.gd").new()
+				var stick:=Vector2.ZERO
+				if device=="mouse":
+					var press:=InputEventMouseButton.new()
+					press.button_index=MOUSE_BUTTON_RIGHT
+					press.pressed=true
+					rig.mouse(press,false)
+					var motion:=InputEventMouseMotion.new()
+					motion.relative=direction*80.
+					rig.mouse(motion,false)
+				else:
+					stick=direction
+				var frame:=chase.duplicate()
+				rig.orbit(frame,car.origin,.1,stick,false)
+				var sight:Vector3=frame.position.direction_to(frame.target)
+				var movement:=Vector2(sight.dot(right),ahead.y-sight.y)
+				check(movement.dot(direction)>.03,"%s looks towards %s at yaw %.2f"%[device,direction,yaw])
+				rig.cancel()
+
 func run() -> void:
+	check_chase_look()
 	for rate in [30,60,120]:
 		var view:=View.new();root.add_child(view);view.set_process(false)
 		var carrier:=Node3D.new();view.add_child(carrier)

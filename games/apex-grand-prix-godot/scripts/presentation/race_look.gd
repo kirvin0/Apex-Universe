@@ -71,7 +71,8 @@ func orbit(frame:Dictionary,centre:Vector3,dt:float,look:Vector2,behind:bool):
 	var horizontal:=Vector3(offset.x,0.,offset.z)
 	var radius:=maxf(horizontal.length(),3.)
 	var tilt:=clampf(atan2(offset.y,radius)+angle.y,-.04,1.08)
-	var direction:=horizontal.normalized().rotated(Vector3.UP,angle.x)
+	# The eye orbits left when the driver looks right.
+	var direction:=horizontal.normalized().rotated(Vector3.UP,-angle.x)
 	var length:=sqrt(radius*radius+offset.y*offset.y)
 	frame.position=focus+(direction*cos(tilt)+Vector3.UP*sin(tilt))*length
 	frame.target=frame.target.lerp(focus,smoothstep(.0,.69,angle.length()))
