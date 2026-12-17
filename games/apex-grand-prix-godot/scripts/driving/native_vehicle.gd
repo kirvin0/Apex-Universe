@@ -23,6 +23,9 @@ var is_player := false
 var nid := 1
 var remote := false
 var ghost := false
+# Remote simulation can also be a server-controlled AI. Only actual drivers
+# carry the garage finish and the complete exterior package.
+var online_driver := false
 var paint_index := 0
 var driver
 var remote_input: Dictionary = {"brake":1.0}

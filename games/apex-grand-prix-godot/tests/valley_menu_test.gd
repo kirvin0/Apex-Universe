@@ -207,6 +207,8 @@ func _test():
 	menu.panel.get_node("ValleyGo").pressed.emit()
 	check(g.chosen=="pit" and j.energy.left==before,"Travel without resetting fuel")
 	await key(KEY_ESCAPE)
+	view.grime.show_coating(true)
+	check(view.grime.active and not view.grime.faces.is_empty(),"Car carries body and wheel deposits into unloading")
 	view.pause_panel.get_node("LeaveDrive").pressed.emit()
 	await process_frame
 	check(app.screen=="valley" and absf(p.data.tanks.aurora.left-before)<1e-6 and g.job=="","Exit returns to the map")

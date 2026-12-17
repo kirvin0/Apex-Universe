@@ -7,8 +7,9 @@ var sequence:=0
 var buffer:Array=[]
 var jitter:=.010
 var last_at:=-1.
-var read_at:=-1.
-var epoch:=0
+const Clock=preload("res://scripts/network/playback_clock.gd")
+var clock:=Clock.new()
+var source_ms:=0
 var discontinuity:=true
 
 static func pack(car,parked:bool)->Array:
@@ -30,7 +31,7 @@ static func valid(p)->bool:
 		if not (n is float or n is int) or not is_finite(n) or absf(n)>250000.:return false
 	return absf(p[0])<210000 and absf(p[2])<210000 and absf(p[1])<120000 and absf(p[4])<20000 and absf(p[5])<20000 and p[10]>=-1 and p[10]<=16
 
-func push(q:int,now:float,pose:Array)->bool:
+func push(q:int,now:float,pose:Array,stamp:int=0)->bool:
 	if q<=sequence:return false
 	var at:=now
 	if last_at>=0.:
@@ -41,21 +42,28 @@ func push(q:int,now:float,pose:Array)->bool:
 		if prior[20]!=pose[20] or jumped or gap>.65:
 			buffer.clear()
 			discontinuity=true
-			read_at=-1.
+			clock.reset()
 		else:
+			# Use intervals, never assume common clocks. Older clients only
+			# provide a sequence number. Ten poses delivered by one TCP read
+			# must retain their spacing instead of sharing the arrival time.
+			if source_ms>0 and stamp>source_ms and stamp-source_ms<=650:
+				period=(stamp-source_ms)*.001
+			elif q-sequence<=6:period*=q-sequence
 			if not pose[21]:jitter=lerpf(jitter,minf(.18,absf(gap-period)),.14)
-			at=clampf(lerpf(buffer.back().at+period,now,.12),now-.18,now+.08)
-			at=maxf(buffer.back().at+.001,at)
+			at=Clock.stamp(now,buffer.back().at,period)
+	source_ms=stamp
 	last_at=now
 	sequence=q
 	buffer.append({"at":at,"p":pose})
-	while buffer.size()>12:buffer.pop_front()
+	while buffer.size()>24:buffer.pop_front()
 	return true
 
 func sample(now:float)->Array:
 	if buffer.is_empty() or now-last_at>4.:return []
-	var t:=maxf(read_at,now-clampf(.050+1.6*jitter,.065,.185))
-	read_at=t
+	var target:=now-clampf(.050+1.6*jitter,.065,.185)
+	var age:=maxf(0.,target-buffer.back().at)
+	var t:=clock.sample(now,now-target,buffer.back().at)
 	while buffer.size()>2 and buffer[1].at<=t:buffer.pop_front()
 	var a:Array=buffer[0].p
 	var b:Array=buffer.back().p
@@ -69,11 +77,19 @@ func sample(now:float)->Array:
 		o[3]=lerp_angle(a[3]*.0001,b[3]*.0001,f)*10000.
 		return o
 	var out:=b.duplicate()
-	var age:=maxf(0.,t-buffer.back().at)
-	var lead:=minf(.085,age)
-	out[0]+=lead*b[4]
-	out[2]+=lead*b[5]
-	if age>.20:
+	var lead:=maxf(0.,t-buffer.back().at)
+	var turn:=0.
+	if lead>0. and buffer.size()>1 and not b[21]:
+		var span:float=buffer.back().at-buffer[-2].at
+		if span>.012 and span<.17:
+			var rate:=wrapf((b[3]-a[3])*.0001,-PI,PI)/span
+			turn=clampf(rate,-2.4,2.4)*lead
+			out[3]+=turn*10000.
+			out[1]+=clampf((b[1]-a[1])/span,-1500.,1500.)*lead
+	var path:=Vector2(b[4],b[5]).rotated(turn*.5)*lead
+	out[0]+=path.x
+	out[2]+=path.y
+	if age>.24:
 		out[4]=0
 		out[5]=0
 		out[21]=1

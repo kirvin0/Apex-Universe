@@ -74,6 +74,8 @@ func _add(view,slot:int):
 	car.driver_name=who.n
 	car.nid=slot
 	car.remote=true
+	car.online_driver=true
+	car.paint_index=int(who.get("p",0))
 	car.num=slot
 	view._append_car(car,view.sim.cars.size())
 	view.sim.cars.append(car)
@@ -115,7 +117,11 @@ func tick(view,delta:float):
 		var slot:int=other.nid
 		if slot not in poses or net.pilots[slot].c!=other.spec.id:
 			_remove(view,i)
-		else:near[slot]=other
+		else:
+			var pilot:Dictionary=net.pilots[slot]
+			other.driver_name=pilot.n
+			view._update_paint(other,view.wheel_nodes[i],int(pilot.get("p",0)))
+			near[slot]=other
 	for slot in poses:
 		var car=near[slot] if near.has(slot) else _add(view,slot)
 		net.feeds[slot].pose(car,poses[slot],0. if parked else delta)

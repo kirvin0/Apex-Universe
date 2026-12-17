@@ -26,6 +26,7 @@ var rtt_max := 0.0
 var loss := 0.0
 var attempt := 0
 var welcome: Dictionary = {}
+var host_retry_until:=-1.
 var status: Dictionary = {}
 var refusal := ""
 var refusal_why := ""
@@ -69,6 +70,11 @@ func open() -> bool:
 		closed.emit({"reason":"bad-url","why":"Укажите адрес ws:// или wss://"})
 		return false
 	if socket!=null: socket.close()
+	welcome={}
+	probes.clear()
+	pings.clear()
+	rtt=0.
+	rtt_max=0.
 	socket=WebSocketPeer.new()
 	socket.supported_protocols=PackedStringArray(["apex-v1"])
 	socket.inbound_buffer_size=2097152
@@ -109,6 +115,7 @@ func poll(dt: float) -> void:
 			if packet.size()>1048576: continue
 			var message=JSON.parse_string(packet.get_string_from_utf8())
 			if message is Dictionary: accept_message(message)
+		if not socket:return
 		if elapsed-last_in>pong_timeout:
 			_down({"code":1006,"why":"Сервер перестал отвечать"})
 			return
@@ -119,6 +126,10 @@ func poll(dt: float) -> void:
 			sent_pings+=1
 			raw({"t":"ping","k":sequence})
 			while probes.size()>6: probes.erase(probes.keys()[0])
+	elif ready==WebSocketPeer.STATE_CONNECTING and elapsed-last_in>65.:
+		_down({"code":1006,"why":"Сервер не ответил при подключении"})
+	elif ready==WebSocketPeer.STATE_CLOSING and elapsed-last_in>1.5:
+		_down({"code":1001})
 	elif ready==WebSocketPeer.STATE_CLOSED:
 		if state!="off" and state!="down" and state!="dead": _down({"code":socket.get_close_code()})
 
@@ -128,10 +139,17 @@ func accept_message(message: Dictionary) -> void:
 		"welcome":
 			id=int(message.get("id",0))
 			welcome=message
+			host_retry_until=-1.
+			attempt=0
 			welcome_received.emit(message)
 		"roomlist": rooms_received.emit(message.get("rooms",[]),message)
 		"peer": peer_changed.emit(message)
-		"hostgone": host_gone.emit()
+		"hostgone":
+			host_gone.emit()
+			# The relay already removed the room. A quiet or half-open
+			# socket cannot carry new poses while we wait for its close.
+			if role=="client" and socket!=null and not closed_by_us:
+				_down({"code":1001,"why":"Ведущий отключился"})
 		"recv":
 			var payload=message.get("d",{})
 			if payload is Dictionary: msg_received.emit(payload,int(message.get("from",0)))
@@ -159,8 +177,12 @@ func _down(info: Dictionary) -> void:
 	state="down"
 	probes.clear()
 	if elapsed-up_since>3.0: attempt=0
+	# A dropped host connection can remain registered briefly. A brand
+	# new room still refuses occupied codes immediately.
+	if role=="host" and not welcome.is_empty() and host_retry_until<0.:host_retry_until=elapsed+18.
 	var waiting_for_host := refusal=="no host" and role=="client"
-	if closed_by_us or (not refusal.is_empty() and not waiting_for_host) or not auto_reconnect:
+	var stale_host:=refusal=="room busy" and role=="host" and elapsed<host_retry_until
+	if closed_by_us or (not refusal.is_empty() and not waiting_for_host and not stale_host) or not auto_reconnect:
 		info.reason="refused" if not refusal.is_empty() else "closed"
 		info.why=refusal_why if not refusal_why.is_empty() else info.get("why","")
 		closed.emit(info)

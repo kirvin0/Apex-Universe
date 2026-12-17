@@ -46,8 +46,8 @@ func run() -> void:
 	var client_link=Link.new({"url":relay_url,"role":"client","room":room,"name":"Native client","autoReconnect":false})
 	var host_race=Race.create(catalog.cars[0],catalog.tracks[0],{"opponents":0})
 	var client_race=Race.create(catalog.cars[0],catalog.tracks[0],{"opponents":0})
-	var host=Network.new(host_race,host_link,catalog,{"role":"host"})
-	var client=Network.new(client_race,client_link,catalog,{"role":"client","car":"volt"})
+	var host=Network.new(host_race,host_link,catalog,{"role":"host","paint":7})
+	var client=Network.new(client_race,client_link,catalog,{"role":"client","car":"volt","paint":1})
 	check(host_link.open(),"Native host opens WebSocketPeer")
 	var start := Time.get_ticks_msec()
 	while host_link.welcome.is_empty() and Time.get_ticks_msec()-start<4000:
@@ -72,6 +72,7 @@ func run() -> void:
 		client.step(1.0/60.0,{"throttle":0.9})
 		await create_timer(0.005).timeout
 	var remote=host_race.car_by_nid(client.you)
+	check(remote!=null and remote.paint_index==1 and client_race.car_by_nid(1).paint_index==7,"Circuit peers keep independent garage paint")
 	check(remote!=null and remote.speed>2.0,"Authoritative host drives the remote car from real WebSocket inputs")
 	check(client.snapshots>30 and host.sent>30,"Snapshots and inputs flow repeatedly at configured cadence")
 	check(client_race.state=="racing" and client_race.race_clock>2.0,"Guest follows host state and clock")
@@ -164,19 +165,20 @@ func run() -> void:
 	# without accidentally booting a fallback circuit on the guest.
 	var leader=host_app.online_session
 	var pilot=guest_app.online_session
-	leader.host({"server_url":relay_url,"mode":"roam","car_id":"aurora","site":"factory"})
+	leader.host({"server_url":relay_url,"mode":"roam","car_id":"aurora","site":"factory","paint":7})
 	start=Time.get_ticks_msec()
 	while leader.status!="waiting" and Time.get_ticks_msec()-start<5000:
 		leader.step(.016)
 		await create_timer(.01).timeout
 	check(leader.room.begins_with("V-") and leader.valley and leader.connected,"Host creates a valley invitation")
-	pilot.join({"room":leader.room,"car_id":"volt","server_url":relay_url})
+	pilot.join({"room":leader.room,"car_id":"volt","server_url":relay_url,"paint":1})
 	start=Time.get_ticks_msec()
 	while pilot.roster.is_empty() and Time.get_ticks_msec()-start<5000:
 		leader.step(.016)
 		pilot.step(.016)
 		await create_timer(.01).timeout
 	check(pilot.valley and pilot.race==null and pilot.net.you==2 and leader.net.pilots.size()==2,"Code selects the correct room and unique slots")
+	check(pilot.net.pilots[1].p==7 and leader.net.pilots[2].p==1,"Valley sends both garage finishes")
 	leader.start()
 	start=Time.get_ticks_msec()
 	while not pilot.net.launched and Time.get_ticks_msec()-start<4000:
@@ -186,6 +188,7 @@ func run() -> void:
 	check(pilot.net.launched and pilot.net.location=="factory","Guest receives leader's starting point")
 	var run=load("res://scripts/roam/drive.gd").new()
 	run.open(load("res://tests/valley_range.gd").new(),catalog.cars[0],Vector3.ZERO)
+	run.player.paint_index=5
 	for i in 68:
 		run.step(.016,{"throttle":1.})
 		leader.net.offer(run.player,false)
@@ -200,6 +203,20 @@ func run() -> void:
 		bad[1]=NAN
 		check(not pilot.net._accept(1,{"q":65000,"p":bad}),"Reject malformed remote state")
 		check(not leader.net._accept(1,{"q":2,"p":state}),"A peer cannot replace the local pilot")
+	check(pilot.net.pilots[1].p==5,"A finish change is visible without restarting the drive")
+	# The reconnect must not create another car, even if the relay drains
+	# the guest's old socket later than the new connection.
+	for side in [pilot,leader]:
+		var old_id:int=pilot.link.id
+		side.link.socket.close(1000,"Simulating a network interruption")
+		start=Time.get_ticks_msec()
+		while Time.get_ticks_msec()-start<5500:
+			leader.step(.016)
+			pilot.step(.016)
+			if pilot.link.id!=old_id and pilot.net.you==2 and leader.net.pilots.size()==2 and pilot.net.pilots.size()==2:break
+			await create_timer(.01).timeout
+		check(pilot.link.id!=old_id and pilot.net.launched and pilot.net.you==2 and leader.net.pilots.size()==2,"Same guest slot after retry of "+side.role)
+		check(pilot.net.pilots.get(1,{}).get("p")==5 and leader.net.pilots.get(2,{}).get("p")==1,"Paint retained after retry of "+side.role)
 	pilot.leave()
 	leader.leave()
 	host_app.queue_free()

@@ -28,6 +28,7 @@ var rate:=0.
 var _placed:=Vector2.ZERO
 var _pointer:=0.
 var _clock:=0.
+var pad_pointer:=Vector2.INF
 
 func setup(guide:Guide,mini:=false,driving:=false):
 	nav=guide
@@ -93,8 +94,34 @@ func _hit(p:Vector2)->String:
 			nearest=k
 	return nearest
 
+func pad_motion(aim:Vector2,lens:float,dt:float):
+	if small or not interactive:return
+	if not pad_pointer.is_finite():pad_pointer=size*.5
+	var at:=pad_pointer+aim*minf(size.x,size.y)*dt*.98
+	pad_pointer=at.clamp(Vector2.ONE*21.,size-Vector2.ONE*21.)
+	if lens!=0.:zoom(exp(-lens*dt*1.65),pad_pointer)
+	if at!=pad_pointer:
+		nav.focus+=(at-pad_pointer)/scale_m()
+		confine()
+	hover=_hit(pad_pointer)
+	queue_redraw()
+
+func pad_select():
+	if small or not interactive:return
+	if not pad_pointer.is_finite():pad_pointer=size*.5
+	var id:=_hit(pad_pointer)
+	if not id.is_empty():visit.emit(id)
+	else:
+		var p:=world(pad_pointer)
+		if p.abs().x<=2000. and p.abs().y<=2000.:pin(p)
+	queue_redraw()
+
 func _gui_input(event:InputEvent):
 	if not interactive or small:return
+	if event is InputEventMouse and pad_pointer.is_finite():
+		pad_pointer=Vector2.INF
+		hover=""
+		queue_redraw()
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			zoom(1.27 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1./1.27,event.position)
@@ -288,3 +315,9 @@ func _draw():
 		draw_rect(Rect2(Vector2.ZERO,size),Color("c8f2ff49"),false,2.)
 		draw_circle(Vector2(23,23),14,INK)
 		_label("С",Vector2(23,22),17,PALE,UI.font(760))
+	elif pad_pointer.is_finite() and interactive:
+		var ink:=GLOW if hover!="" else Color.WHITE
+		draw_arc(pad_pointer,14.,0.,TAU,32,INK,6.,true)
+		draw_arc(pad_pointer,14.,0.,TAU,32,ink,2.4,true)
+		draw_circle(pad_pointer,3.8,INK)
+		draw_circle(pad_pointer,2.,ink)

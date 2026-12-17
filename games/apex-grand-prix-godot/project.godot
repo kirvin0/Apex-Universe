@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="APEX Grand Prix"
-config/version="2.0.1"
+config/version="2.0.2"
 config/icon="res://assets/brand/icon.png"
 boot_splash/bg_color=Color(0.0824, 0.102, 0.1294, 1)
 boot_splash/image="res://assets/brand/boot-wordmark.png"

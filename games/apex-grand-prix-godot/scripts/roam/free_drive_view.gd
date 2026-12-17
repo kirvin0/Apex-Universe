@@ -203,6 +203,12 @@ func _release():
 	set_process(true)
 
 func _prepare_car():
+	# Clear the secondary material on each old draw surface before
+	# releasing its owning car. Keep the actual film in the simulation.
+	if grime:grime.show_coating(false)
+	if crew:
+		sim.player.online_driver=true
+		sim.player.paint_index=app.paint_index(sim.player.spec.id)
 	await _build_cars()
 	Shine.bind(wheel_nodes[player_index].landscape_finishes,terrain,camera.environment,quality_key)
 	for finish in wheel_nodes[player_index].landscape_finishes:
@@ -264,6 +270,7 @@ func _process(delta:float):
 	super(delta)
 
 func _exit_tree():
+	if grime:grime.show_coating(false)
 	if crew and crew.session.valley:
 		crew.session.leave()
 		guide.friends.clear()
@@ -432,6 +439,9 @@ func _unhandled_key_input(input:InputEvent):
 		get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(pause_panel):
+		if code==KEY_C and not in_atlas:
+			_cycle_camera()
+			get_viewport().set_input_as_handled()
 		if code==KEY_ESCAPE:
 			if in_atlas:pause_front()
 			else:_resume()
@@ -451,6 +461,10 @@ func _unhandled_input(e:InputEvent):
 		get_viewport().set_input_as_handled()
 		return
 	if e is InputEventJoypadButton and e.pressed:
+		if e.button_index==JOY_BUTTON_Y and is_instance_valid(pause_panel) and not in_atlas:
+			_cycle_camera()
+			get_viewport().set_input_as_handled()
+			return
 		if e.button_index==JOY_BUTTON_B and is_instance_valid(pause_panel):
 			if in_atlas:pause_front()
 			else:_resume()
@@ -589,6 +603,7 @@ func leave(destination:String)->void:
 		guide.friends.clear()
 		crew.session.leave()
 		crew=null
+	if grime:grime.show_coating(false)
 	guide.select(guide.chosen)
 	if destination=="workshop":
 		app.workshop_return="valley"

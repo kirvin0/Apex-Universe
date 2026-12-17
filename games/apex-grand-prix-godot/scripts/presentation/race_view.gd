@@ -232,7 +232,7 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	if present:
 		var paths: Array[String] = ["res://assets/tracks/%s.glb" % track_data.id, "res://assets/tracks/%s-instances.glb" % track_data.id]
 		for vehicle in sim.cars:
-			var path := "res://assets/cars/%s-%s.glb" % [vehicle.spec.id, "player" if vehicle.is_player else "race"]
+			var path := _car_scene(vehicle)
 			if not paths.has(path): paths.append(path)
 		resources = await _load_grid(paths)
 		await _loading_step("Готовим трассу", 57)
@@ -776,11 +776,26 @@ func _build_cars() -> void:
 				await _loading_step("Машины на стартовой решётке   %d / %d" % [index+1,sim.cars.size()], 65.0+25.0*index/sim.cars.size())
 		_append_car(sim.cars[index],index)
 
+static func _car_scene(vehicle)->String:
+	# A human in the next lane uses the same shell, glass, wheels and
+	# detail packages as in their garage. Only the local cockpit gets
+	# interactive displays, dashboard audio and mirror cameras.
+	var variant:="player" if vehicle.is_player or vehicle.online_driver else "race"
+	return "res://assets/cars/%s-%s.glb"%[vehicle.spec.id,variant]
+
+func _update_paint(vehicle,binding:Dictionary,index:int):
+	if binding.get("display_paint",-1)==index:return
+	vehicle.paint_index=index
+	binding.display_paint=index
+	for paint:ShaderMaterial in binding.shell_paints:
+		paint.set_shader_parameter("paint_color",app.paint_color(vehicle.spec.id,index))
+
 func _append_car(vehicle,index:int) -> void:
 	var id: String = str(vehicle.spec.id)
 	if vehicle.is_player:
 		player_index = index
-	var path := "res://assets/cars/%s%s.glb" % [id,"-player" if vehicle.is_player else "-race"]
+	var detailed:bool=vehicle.is_player or vehicle.online_driver
+	var path := _car_scene(vehicle)
 	if not ResourceLoader.exists(path):
 		path = "res://assets/cars/%s.glb" % id
 	var root := Node3D.new()
@@ -788,7 +803,7 @@ func _append_car(vehicle,index:int) -> void:
 	var visual := (load(path) as PackedScene).instantiate() as Node3D
 	root.add_child(visual)
 	var contact_finish: ShaderMaterial
-	if not vehicle.ghost:
+	if not vehicle.ghost or vehicle.online_driver:
 		contact_finish = Assets.contact_material()
 		var footprint := MeshInstance3D.new()
 		var plane := PlaneMesh.new()
@@ -799,11 +814,11 @@ func _append_car(vehicle,index:int) -> void:
 		footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(footprint)
 	Assets.apply_source_visibility(visual)
-	if id=="veloce" and vehicle.is_player:
+	if id=="veloce" and detailed:
 		preload("res://scripts/presentation/veloce_body.gd").install(visual,false)
-	if id=="tempest" and vehicle.is_player:
+	if id=="tempest" and detailed:
 		preload("res://scripts/presentation/tempest_body.gd").install(visual,false)
-	if id=="nord" and vehicle.is_player:
+	if id=="nord" and detailed:
 		preload("res://scripts/presentation/nord_body.gd").install(visual,false)
 	var reflection_texture := sector_atlas if sector_atlas else venue_reflection
 	var mirrors := Glazing.mirror_finish(reflection_texture, false)
@@ -849,7 +864,9 @@ func _append_car(vehicle,index:int) -> void:
 				mesh.set_surface_override_material(surface,tail_lights[original])
 			elif original and original.resource_name == "exterior_paint":
 				if not paints.has(original):
-					var color: Color = app.paint_color(id) if vehicle.is_player else original.albedo_color
+					var color: Color = original.albedo_color
+					if vehicle.is_player:color=app.paint_color(id)
+					elif vehicle.online_driver:color=app.paint_color(id,vehicle.paint_index)
 					var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"], id)
 					car_paints.append(finish)
 					paints[original] = finish
@@ -863,6 +880,8 @@ func _append_car(vehicle,index:int) -> void:
 	if sim.track.mode == "roam":
 		binding.landscape_finishes = paints.values() + [mirrors] + glass
 	binding.shell_paints = paints.values()
+	binding.display_paint=vehicle.paint_index
+	if network_session:binding.seat_key=_seat_key(vehicle)
 	binding.tail_lights = tail_lights.values()
 	binding.braking = false
 	if sector_atlas:
@@ -878,15 +897,45 @@ func _append_car(vehicle,index:int) -> void:
 	wheel_nodes.append(binding)
 	car_nodes.append(root)
 
+func _seat_key(vehicle)->String:
+	return "%d/%s/%d/%d"%[vehicle.nid,vehicle.spec.id,int(vehicle.is_player),int(vehicle.online_driver)]
+
 func _roster_signature() -> String:
 	var entries: Array = []
-	for vehicle in sim.cars:
-		entries.append([vehicle.nid,vehicle.spec.id])
+	for vehicle in sim.cars:entries.append([_seat_key(vehicle),vehicle.paint_index])
 	return JSON.stringify(entries)
+
+func _sync_grid_models() -> void:
+	# A late join must not unload the cockpit, mirror viewports and all
+	# eight cars under the driver's camera. Preserve rigs by seat, not index.
+	if player_index>=wheel_nodes.size() or sim.player==null or not sim.player.is_player or wheel_nodes[player_index].get("seat_key")!=_seat_key(sim.player):
+		_build_cars()
+		return
+	var rigs:Dictionary={}
+	for i in car_nodes.size():
+		rigs[wheel_nodes[i].seat_key]=[car_nodes[i],wheel_nodes[i]]
+	car_nodes.clear()
+	wheel_nodes.clear()
+	for i in sim.cars.size():
+		var vehicle=sim.cars[i]
+		var key:=_seat_key(vehicle)
+		if vehicle.is_player:player_index=i
+		if rigs.has(key):
+			if vehicle.online_driver and not vehicle.is_player:
+				_update_paint(vehicle,rigs[key][1],vehicle.paint_index)
+			car_nodes.append(rigs[key][0])
+			wheel_nodes.append(rigs[key][1])
+			rigs.erase(key)
+		else:_append_car(vehicle,i)
+	for rig in rigs.values():
+		for paint in rig[1].shell_paints:car_paints.erase(paint)
+		rig[0].hide()
+		rig[0].queue_free()
+	visual_roster_signature=_roster_signature()
 
 func _roster_changed(_roster: Dictionary) -> void:
 	if _roster_signature()!=visual_roster_signature:
-		_build_cars()
+		_sync_grid_models()
 		if is_instance_valid(minimap):
 			minimap.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
 		if is_instance_valid(hud):
@@ -1093,6 +1142,8 @@ func _toggle_audio_monitor() -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	if network_session and network_session.net and network_session.net.ready_request>0:
+		network_session.net.ready_to_drive()
 	if network_session and (sim.state=="idle" or sim.player==null or sim.cars.is_empty()):
 		_return_online_lobby()
 		return
@@ -1395,6 +1446,12 @@ func _update_hud() -> void:
 		elif player.service.electric and (player.thermal.motor>=130 or player.thermal.inverter>=105): center_label.text="ПЕРЕГРЕВ  ·  СБАВЬ ГАЗ"
 	if _depleted() and not start_panel.visible:
 		center_label.text = "БАТАРЕЯ РАЗРЯЖЕНА" if player.service.electric else "ТОПЛИВО ЗАКОНЧИЛОСЬ"
+	if network_session and network_session.net:
+		var waiting:bool=sim.state=="countdown" and network_session.net.waiting_count>0
+		center_label.visible=waiting or camera_mode!="cockpit"
+		if waiting:
+			start_panel.hide()
+			center_label.text="Ждём загрузку других пилотов…" if not is_instance_valid(pause_panel) else ""
 	if sensor_panel.visible:
 		if session_kind == "practice" and app.workshop_section == "chassis":
 			var samples: Array = telemetry.record.samples
@@ -1462,11 +1519,11 @@ func _unhandled_input(event_input: InputEvent) -> void:
 			else:_pause()
 			get_viewport().set_input_as_handled()
 			return
+		if event_input.button_index==JOY_BUTTON_Y:
+			_cycle_camera()
+			get_viewport().set_input_as_handled()
+			return
 		if not is_instance_valid(pause_panel):
-			if event_input.button_index==JOY_BUTTON_Y:
-				_cycle_camera()
-				get_viewport().set_input_as_handled()
-				return
 			if event_input.button_index==JOY_BUTTON_B and sim.player.is_player:
 				reset_hold=0.
 				get_viewport().set_input_as_handled()
@@ -1545,7 +1602,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			if is_instance_valid(pause_panel): _resume()
 			else: _pause()
 		KEY_C:
-			if not is_instance_valid(pause_panel):_cycle_camera()
+			if not results_shown:_cycle_camera()
 		KEY_R:
 			if sim.player.is_player and not is_instance_valid(pause_panel):
 				pulses.reset=true
@@ -1562,6 +1619,10 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 				elif CockpitPresentation.Keys.dispatch(cockpit_presentation,app.settings,event_input): _cabin_feedback()
 
 func _cycle_camera():
+	orbit.cancel()
+	cockpit_looking=false
+	cockpit_look=Vector2.ZERO
+	glance_key=0
 	var modes:=["chase","cockpit","hood","tv"]
 	camera_mode=modes[(modes.find(camera_mode)+1)%modes.size()]
 	did_position_camera=false

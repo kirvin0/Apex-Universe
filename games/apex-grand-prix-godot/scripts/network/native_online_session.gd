@@ -28,7 +28,7 @@ var _browse_elapsed := 0.0
 var ready: bool:
 	get: return not valley and net!=null and (role=="host" or not net.roster.is_empty())
 var connected: bool:
-	get: return link!=null and link.online
+	get: return link!=null and link.online and not link.welcome.is_empty()
 
 func _init(data_catalog: Dictionary = {}) -> void:
 	catalog=data_catalog
@@ -88,7 +88,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок"),"opponent_specs":catalog.get("cars",[])}
 	race=Race.create(car_spec,track_data,race_settings)
 	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","APEX Grand Prix")})
-	net=NetRace.new(race,link,catalog,{"role":role,"car":car_spec.id,"paint":config.get("paint",0),"host_plays":config.get("host_plays",true)})
+	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"host_plays":config.get("host_plays",true)})
 	net.status_changed.connect(_status)
 	net.roster_changed.connect(_roster_changed)
 	link.welcome_received.connect(_welcome)
@@ -153,6 +153,11 @@ func _rooms_received(values: Array,_meta: Dictionary) -> void:
 
 func _browse_closed(_info: Dictionary) -> void:
 	if net==null: _status("browse-failed")
+
+func update_paint(value:int)->void:
+	if not net or valley:return
+	config.paint=clampi(value,0,9)
+	net.set_paint(config.paint)
 
 func start() -> void:
 	if role=="host" and connected and net!=null: net.start()

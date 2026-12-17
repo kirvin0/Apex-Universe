@@ -171,26 +171,42 @@ static func reconcile(car,value: Array,dt: float) -> bool:
 
 class Feed:
 	extends RefCounted
+	const Clock=preload("res://scripts/network/playback_clock.gd")
+	var clock:=Clock.new()
 	var buffer: Array = []
-	func push(at: float,value: Array,contact: Variant=null) -> void:
+	var received:=-1.
+	var source_ms:=-1
+	func push(at: float,value: Array,contact: Variant=null,stamp:int=-1) -> void:
+		var now:=at
+		if not buffer.is_empty():
+			var span:=stamp-source_ms if source_ms>=0 else 0
+			var last:Array=buffer.back().value
+			var delta:=Vector2(value[1]-last[1],value[2]-last[2]).length()
+			if now-received>650. or span>650 or delta>maxf(1900.,maxf(span,now-received)*12.5):
+				buffer.clear()
+				clock.reset()
+			elif span>0:
+				at=Clock.stamp(now*.001,buffer.back().at*.001,span*.001)*1000.
+		received=now
+		source_ms=stamp
 		var frame := value.duplicate()
 		if NativeNetCodec.valid_contact(contact): frame.append_array(contact)
 		buffer.append({"at":at,"value":frame})
-		while buffer.size()>2 and at-buffer[0].at>400.0: buffer.pop_front()
-		if buffer.size()>12: buffer.pop_front()
+		while buffer.size()>2 and at-buffer[0].at>750.0: buffer.pop_front()
+		if buffer.size()>48: buffer.pop_front()
 	func sample(now: float,lag: float) -> Array:
 		if buffer.is_empty(): return []
-		var at := now-lag
 		var newest: Dictionary=buffer[-1]
+		var at:=clock.sample(now*.001,lag*.001,newest.at*.001)*1000.
 		if at>=newest.at:
-			var ahead := minf(120.0,at-newest.at)
+			var ahead := minf(206.0,at-newest.at)
 			var output: Array=newest.value.duplicate()
 			output[1]+=output[4]*ahead/1000.0
 			output[2]+=output[5]*ahead/1000.0
 			if buffer.size()>1:
 				var previous: Dictionary=buffer[-2]
 				var span: float=newest.at-previous.at
-				if span>1.0:
+				if span>1.0 and span<170.:
 					var yaw_delta := wrapf((newest.value[3]-previous.value[3])/1000.0,-PI,PI)
 					output[3]+=clampf(yaw_delta*1000.0/span,-3.5,3.5)*ahead
 			return output

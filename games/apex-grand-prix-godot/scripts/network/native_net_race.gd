@@ -39,6 +39,20 @@ var pending_pulses := 0
 var prediction=preload("res://scripts/network/native_prediction.gd").new()
 var acknowledgments:Dictionary={}
 var wants_ack:=false
+# One random handle per play session, sent only to the host. A relay
+# connection number changes on a retry and must not identify a driver.
+const RETURN_SECONDS:=18.
+var return_id:=""
+var parked_seats:Dictionary={}
+var awaiting_pose:=false
+# A synchronized grid is opt-in. Previous builds and dedicated clients which
+# never construct a RaceView participate without blocking the new countdown.
+const GRID_LIMIT:=45.
+var grid_round:=0
+var grid_waiters:Dictionary={}
+var grid_elapsed:=0.
+var ready_request:=0
+var waiting_count:=0
 var last_controls:=0
 var last_host_tick := -1
 var active: bool:
@@ -65,6 +79,9 @@ func _init(native_race,net_link,data_catalog: Dictionary,opts: Dictionary = {}) 
 	for i in range(race.cars.size()):
 		var car=race.cars[i]
 		car.network_stock=not wheel_physics
+		if car.is_player:
+			car.online_driver=true
+			car.paint_index=int(_input_scalar(options,"paint",0.,9.))
 		car.nid=1 if car.is_player else 99+i
 	if role=="host":
 		if not host_plays and race.player!=null:
@@ -73,6 +90,7 @@ func _init(native_race,net_link,data_catalog: Dictionary,opts: Dictionary = {}) 
 		race._set_state("idle")
 	else:
 		race._set_state("idle")
+		return_id=Crypto.new().generate_random_bytes(16).hex_encode()
 		if link.online: send_hello()
 
 func _welcome(_message: Dictionary) -> void:
@@ -80,8 +98,20 @@ func _welcome(_message: Dictionary) -> void:
 	else: status_changed.emit("waiting")
 
 func _link_closed(info: Dictionary) -> void:
+	if role=="client":
+		host_down=true
+		ready_request=0
+		pending_pulses=0
+		last_host_tick=-1
+		feeds.clear()
+		prediction.reset()
+		awaiting_pose=true
+	else:
+		# Losing the host socket destroys the room on the relay. The
+		# returning peers will all have new IDs, without old leave events.
+		for id in seats.keys():release(id,false)
+		publish()
 	status_changed.emit(str(info.get("reason","closed")))
-	if role=="client": host_down=true
 
 func _host_gone() -> void:
 	host_down=true
@@ -91,7 +121,15 @@ func _peer_changed(message: Dictionary) -> void:
 	if role=="host" and message.get("ev","")=="leave": release(int(message.get("id",0)))
 
 func send_hello() -> void:
-	link.send({"k":"hey","fv":WHEEL_PHYSICS_VERSION,"n":link.name,"c":options.get("car",race.player.spec.id),"p":int(options.get("paint",0))},"host")
+	link.send({"k":"hey","re":return_id,"fv":WHEEL_PHYSICS_VERSION,"gr":1 if options.get("sync_grid",false) else 0,"n":link.name,"c":options.get("car",race.player.spec.id),"p":int(options.get("paint",0))},"host")
+
+func set_paint(value:int):
+	options.paint=clampi(value,0,9)
+	if role=="client":
+		if link.online:link.send({"k":"meta","p":options.paint},"host")
+	elif race.player and race.player.is_player and race.player.paint_index!=options.paint:
+		race.player.paint_index=options.paint
+		publish()
 
 func _spec_by_id(id_value: String) -> Dictionary:
 	for spec in catalog.get("cars",[]):
@@ -108,32 +146,55 @@ func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 	if seats.has(connection_id):
 		publish()
 		return seats[connection_id]
+	var token=meta.get("re")
+	var handle:String=token if token is String and token.length()==32 and token.is_valid_hex_number(false) else ""
+	if not handle.is_empty():
+		for old in seats.keys():
+			if seats[old].re==handle:
+				release(old,false)
+				break
 	var capacity := 1 if race.settings.mode=="drag" else 8
 	if seats.size()>=capacity:
 		link.send({"k":"full","why":"drag-duel" if capacity==1 else "room-full"},connection_id)
 		return {}
 	var spec := _spec_by_id(str(meta.get("car","veloce")))
 	if spec.is_empty(): return {}
-	var seat := {"id":connection_id,"nid":Codec.seat_nid(connection_id),"name":str(meta.get("name","игрок")).left(14),"car":spec.id,"paint":clampi(int(meta.get("paint",0)),0,9)}
+	var seat := {"id":connection_id,"nid":Codec.seat_nid(connection_id),"name":str(meta.get("name","игрок")).left(14),"car":spec.id,"paint":int(_input_scalar(meta,"paint",0.,9.))}
+	# Old clients use the modulo-900 suggestion. A second assignment
+	# with the same residue must never replace a currently active pilot.
+	while race.car_by_nid(seat.nid)!=null:seat.nid=1000+(int(seat.nid)+1-1000)%900
+	seat.re=handle
+	seat.sync_grid=meta.get("gr",0)==1
 	seat.wheel_physics=meta.get("fv",1)==WHEEL_PHYSICS_VERSION
 	seats[connection_id]=seat
 	if not seat.wheel_physics: _set_wheel_physics(false)
-	var car=Vehicle.new(spec,race.track)
+	var away:Dictionary=parked_seats.get(seat.re,{})
+	var recovering:bool=not away.is_empty() and elapsed<away.until and away.car.spec.id==seat.car
+	var car=away.car if recovering else Vehicle.new(spec,race.track)
+	parked_seats.erase(seat.re)
+	if recovering:
+		car.remote_age=0.
+		car.remote_input={"brake":1.}
+		car.remote_pulses=0
+		car.remote_parked=false
+		if not wheel_physics:car.reset_tyres()
 	car.num=race.cars.size()+1
 	car.nid=seat.nid
 	car.driver_name=seat.name
 	car.remote=true
+	car.online_driver=true
 	car.paint_index=seat.paint
 	car.network_stock=not wheel_physics
 	car.manual=not car.powertrain.electric and race.settings.get("transmission","auto")=="manual"
-	var frame: Dictionary=race.track.at(race.track.length-36.0-race.cars.size()*15.0)
-	var lateral := -3.4 if race.cars.size()%2==0 else 3.4
-	if race.settings.mode=="drag":
-		frame=race.track.at(race.track.drag_start_s)
-		lateral=2.6
-	car.place_at(frame.x+frame.rx*lateral,frame.z+frame.rz*lateral,atan2(-frame.tx,frame.tz))
-	car.progress=car.surface.s-race.track.length
-	if race.settings.mode=="drag" and race.state=="racing": car.started=true
+	if not recovering:
+		var frame: Dictionary=race.track.at(race.track.length-36.0-race.cars.size()*15.0)
+		var lateral := -3.4 if race.cars.size()%2==0 else 3.4
+		if race.settings.mode=="drag":
+			frame=race.track.at(race.track.drag_start_s)
+			lateral=2.6
+		car.place_at(frame.x+frame.rx*lateral,frame.z+frame.rz*lateral,atan2(-frame.tx,frame.tz))
+		car.progress=car.surface.s-race.track.length
+		if race.settings.mode=="drag" and race.state=="racing": car.started=true
 	race.cars.append(car)
 	if race.player==null: race.player=car
 	publish()
@@ -148,24 +209,31 @@ func _set_wheel_physics(enabled: bool) -> void:
 		car.network_stock=not enabled
 		if not enabled: car.reset_tyres()
 
-func release(connection_id: int) -> void:
+func release(connection_id: int,notify:bool=true) -> void:
 	if not seats.has(connection_id): return
 	var seat: Dictionary=seats[connection_id]
 	var car=race.car_by_nid(seat.nid)
-	if car!=null: race.cars.erase(car)
+	if car!=null:
+		if not seat.re.is_empty() and race.state in ["racing","paused"] and not car.finished:
+			if parked_seats.size()>=8:parked_seats.erase(parked_seats.keys()[0])
+			parked_seats[seat.re]={"car":car,"until":elapsed+RETURN_SECONDS}
+		race.cars.erase(car)
 	if race.player==car:
 		race.player=race.cars[0] if not race.cars.is_empty() else null
 		if race.player==null: race._set_state("idle")
 	acknowledgments.erase(str(seat.nid))
+	grid_waiters.erase(connection_id)
+	waiting_count=grid_waiters.size()
 	seats.erase(connection_id)
-	event({"e":"leave","n":seat.name})
-	publish()
+	if notify:
+		event({"e":"leave","n":seat.name})
+		publish()
 
 func roster_message(to_connection: int = 0) -> Dictionary:
 	var entries: Array=[]
 	for car in race.grid_cars():
 		entries.append({"i":car.nid,"k":"r" if car.remote else "l" if car.is_player else "a","n":car.driver_name,"c":car.spec.id,"p":car.paint_index})
-	return {"k":"ros","s":entries,"g":{"ack":1,"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else Codec.seat_nid(to_connection)}
+	return {"k":"ros","s":entries,"g":{"ack":1,"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else seats.get(to_connection,{}).get("nid",Codec.seat_nid(to_connection))}
 
 func publish() -> void:
 	for connection_id in seats: link.send(roster_message(connection_id),connection_id)
@@ -191,6 +259,7 @@ func start(skip_countdown: bool = false) -> void:
 		_set_wheel_physics(compatible)
 		publish()
 	last_wheel_sync=-1.0
+	parked_seats.clear()
 	acknowledgments.clear()
 	race.clock=0.0
 	race.race_clock=0.0
@@ -205,24 +274,39 @@ func start(skip_countdown: bool = false) -> void:
 	race.light_timer=0.0
 	race.lights_out=false
 	race.place_on_grid()
-	command("grid")
+	grid_round+=1
+	grid_waiters.clear()
+	grid_elapsed=0.
+	if not skip_countdown and options.get("sync_grid",false):
+		for peer in seats:
+			if seats[peer].sync_grid:grid_waiters[peer]=true
+	waiting_count=grid_waiters.size()
+	command("grid",{"rd":grid_round if waiting_count else 0})
 	race._set_state("countdown")
 	if skip_countdown: race.begin_racing()
 	broadcast()
 
+func ready_to_drive()->void:
+	# Called only by a running, fully built view, also on a rematch.
+	if role=="client" and ready_request>0 and link.online:
+		if link.send({"k":"ready","rd":ready_request},"host"):ready_request=0
+
 func pause() -> void:
-	if role=="host":
+	if role=="host" and race.state=="racing":
 		race.pause()
 		command("pause")
 		broadcast()
 
 func resume() -> void:
-	if role=="host":
+	if role=="host" and race.state=="paused":
 		race.resume()
 		command("resume")
 		broadcast()
 
 func menu() -> void:
+	parked_seats.clear()
+	grid_waiters.clear()
+	waiting_count=0
 	if role=="host":
 		race._set_state("idle")
 		command("menu")
@@ -235,13 +319,18 @@ func receive(data: Dictionary,from: int = 0) -> void:
 func _receive_host(data: Dictionary,from: int) -> void:
 	match str(data.get("k","")):
 		"hey":
-			var seat := claim(from,{"fv":data.get("fv",1),"name":data.get("n","игрок"),"car":data.get("c","veloce"),"paint":data.get("p",0)})
+			var seat := claim(from,{"re":data.get("re"),"fv":data.get("fv",1),"gr":data.get("gr",0),"name":data.get("n","игрок"),"car":data.get("c","veloce"),"paint":data.get("p",0)})
 			if not seat.is_empty():
 				link.send(roster_message(from),from)
 				link.send(snapshot_message(),from)
 		"ask": link.send(roster_message(from),from)
+		"ready":
+			if data.get("rd")==grid_round and grid_waiters.has(from):
+				grid_waiters.erase(from)
+				waiting_count=grid_waiters.size()
+				broadcast()
 		"in":
-			if not seats.has(from): return
+			if not seats.has(from) or waiting_count>0: return
 			var car=race.car_by_nid(seats[from].nid)
 			if car==null: return
 			var ticket:=int(_input_scalar(data,"seq",0.,2147483647.))
@@ -264,10 +353,15 @@ func _receive_host(data: Dictionary,from: int) -> void:
 			if fresh&8: event({"e":"horn","i":car.nid})
 			car.remote_pulses=pulses
 		"meta":
-			if seats.has(from) and data.has("n"):
-				seats[from].name=str(data.n).left(14)
-				var car=race.car_by_nid(seats[from].nid)
-				if car!=null: car.driver_name=seats[from].name
+			if not seats.has(from):return
+			var seat:Dictionary=seats[from]
+			var car=race.car_by_nid(seat.nid)
+			if car==null:return
+			if data.has("n"):car.driver_name=str(data.n).left(14)
+			if data.has("p"):car.paint_index=int(_input_scalar(data,"p",0.,9.))
+			if seat.name!=car.driver_name or seat.paint!=car.paint_index:
+				seat.name=car.driver_name
+				seat.paint=car.paint_index
 				publish()
 
 static func _input_scalar(data: Dictionary,key: String,minimum: float,maximum: float) -> float:
@@ -283,9 +377,13 @@ func _receive_client(data: Dictionary) -> void:
 		"c":
 			match str(data.get("c","")):
 				"menu":
+					ready_request=0
+					waiting_count=0
 					feeds.clear()
 					race._set_state("idle")
 				"grid":
+					ready_request=int(_input_scalar(data,"rd",0.,2147483647.))
+					waiting_count=1 if ready_request>0 else 0
 					prediction.reset()
 					feeds.clear()
 					last_host_tick=-1
@@ -303,6 +401,7 @@ func _accept_roster(data: Dictionary) -> void:
 	if track_data.is_empty(): return
 	var incoming_you := int(data.get("you",you))
 	var identical: bool = incoming_you==you and not roster.is_empty() and roster.get("s",[])==data.s and roster.get("g",{})==config
+	var running:bool=incoming_you==you and not roster.is_empty() and race.player!=null and race.state in ["countdown","racing","paused","finished"] and race.track.id==track_data.id and race.settings.mode==config.get("md","circuit")
 	roster=data.duplicate(true)
 	you=incoming_you
 	wants_ack=config.get("ack")==1
@@ -310,25 +409,43 @@ func _accept_roster(data: Dictionary) -> void:
 	if identical:
 		roster_changed.emit(roster)
 		return
-	wheel_physics=config.get("fv",1)==WHEEL_PHYSICS_VERSION
-	prediction.reset()
+	var reuse:Dictionary={}
+	if running:
+		# Updating the seat list is not a new grid. In particular keep the
+		# local driver's pose, gear, tyre state and unacknowledged commands.
+		for previous in race.cars:reuse[previous.nid]=previous
+		_set_wheel_physics(config.get("fv",1)==WHEEL_PHYSICS_VERSION)
+	else:
+		wheel_physics=config.get("fv",1)==WHEEL_PHYSICS_VERSION
+		prediction.reset()
 	var previous_state: String=race.state
 	race.settings.merge({"mode":config.get("md","circuit"),"laps":int(config.get("lp",3)),"difficulty":config.get("cd","normal"),"transmission":config.get("tr","auto"),"careerEventId":""},true)
-	race.track=Track.new(track_data)
+	if not running:race.track=Track.new(track_data)
 	race.laps=int(config.get("lp",3))
 	race.drag_distance_m=float(config.get("dm",402.336))
 	race.cars.clear()
 	race.ai.clear()
-	feeds.clear()
+	if not running:feeds.clear()
 	race.player=null
 	for entry in data.s:
 		if not entry is Dictionary: continue
 		var car_spec := _spec_by_id(str(entry.get("c","aurora")))
-		var car=Vehicle.new(car_spec,race.track)
-		car.nid=int(entry.get("i",0))
+		var nid:=int(entry.get("i",0))
+		var car=reuse.get(nid)
+		if car==null or car.spec.id!=car_spec.id:
+			car=Vehicle.new(car_spec,race.track)
+			feeds.erase(nid)
+			if running:
+				var lane:= -2.6 if race.cars.size()%2==0 else 2.6
+				var sample:Dictionary=race.track.at(race.track.drag_start_s if race.settings.mode=="drag" else race.track.length-36.-race.cars.size()*15.)
+				car.place_at(sample.x+sample.rx*lane,sample.z+sample.rz*lane,atan2(-sample.tx,sample.tz))
+				if nid==you:prediction.reset()
+		reuse.erase(nid)
+		car.nid=nid
 		car.num=race.cars.size()+1
 		car.driver_name=str(entry.get("n","игрок")).left(14)
-		car.paint_index=clampi(int(entry.get("p",0)),0,9)
+		car.online_driver=entry.get("k","a") in ["r","l"]
+		car.paint_index=int(_input_scalar(entry,"p",0.,9.))
 		car.is_player=car.nid==you
 		car.ghost=not car.is_player
 		car.remote=car.ghost
@@ -337,8 +454,9 @@ func _accept_roster(data: Dictionary) -> void:
 		car.manual=car.is_player and not car.powertrain.electric and race.settings.transmission=="manual"
 		race.cars.append(car)
 		if car.is_player: race.player=car
+	for departed in reuse:feeds.erase(departed)
 	if race.player==null: race.player=race.cars[0]
-	race.place_on_grid()
+	if not running:race.place_on_grid()
 	race._set_state(previous_state)
 	roster_changed.emit(roster)
 	status_changed.emit("waiting" if previous_state=="idle" else previous_state)
@@ -346,8 +464,9 @@ func _accept_roster(data: Dictionary) -> void:
 func snapshot_message(include_wheels: bool = true) -> Dictionary:
 	var encoded: Array=[]
 	for car in race.cars: encoded.append(Codec.encode_car(car,car.nid))
-	var message := {"k":"snap","t":roundi(race.clock*100.0),"st":Codec.STATES.find(race.state),"li":race.lights,"rc":roundi(race.race_clock*1000.0),"dg":roundi(race.drag_go_at*1000.0),"lp":race.laps,"q":encoded}
+	var message := {"k":"snap","ms":roundi(race.clock*1000.),"t":roundi(race.clock*100.0),"st":Codec.STATES.find(race.state),"li":race.lights,"rc":roundi(race.race_clock*1000.0),"dg":roundi(race.drag_go_at*1000.0),"lp":race.laps,"q":encoded}
 
+	if waiting_count>0:message.wg=waiting_count
 	if not acknowledgments.is_empty():message.a=acknowledgments.duplicate()
 	if wheel_physics:
 		var contact: Array=[]
@@ -374,7 +493,9 @@ func _accept_snapshot(message: Dictionary) -> void:
 	var host_tick := int(message.get("t",0))
 	if host_tick<last_host_tick and race.state!="idle" and race.state!="countdown": return
 	last_host_tick=host_tick
+	waiting_count=int(_input_scalar(message,"wg",0.,8.))
 	var now := elapsed*1000.0
+	var stamp:=int(_input_scalar(message,"ms",0.,2147483647.)) if message.has("ms") else host_tick*10
 	var gap := now-last_snap if last_snap>=0.0 else 50.0
 	jitter=lerpf(jitter,absf(gap-last_gap),1.0-exp(-0.25))
 	last_gap=gap
@@ -397,12 +518,18 @@ func _accept_snapshot(message: Dictionary) -> void:
 		if not Codec.valid_car(value): continue
 		var car=race.car_by_nid(int(value[0]))
 		if car==null: continue
+		if car.is_player and awaiting_pose:
+			# Recover once from the host, before applying new local input.
+			car.place_at(value[1]*.01,value[2]*.01,value[3]*.001)
+			Codec.apply_pose(car,value)
+			awaiting_pose=false
+			prediction.reset()
 		Codec.apply_book(car,value,race.track,race.settings.mode)
 		if car.is_player and wants_ack and message.get("a") is Dictionary and new_state=="racing":
 			var ticket:=int(_input_scalar(message.a,str(car.nid),0.,2147483647.))
 			prediction.acknowledge(car,ticket,value)
 		if not feeds.has(car.nid): feeds[car.nid]=Codec.Feed.new()
-		feeds[car.nid].push(now,value,fx[i] if with_contact and car.ghost else null)
+		feeds[car.nid].push(now,value,fx[i] if with_contact and car.ghost else null,stamp)
 	if wheel_physics and message.get("ty",null) is Array and message.ty.size()<=race.cars.size():
 		for sample in message.ty: Codec.apply_wheel_sample(race,sample)
 	if new_state=="finished" and not was_finished: race.race_finished.emit(race.results())
@@ -413,7 +540,7 @@ func _pose_cars(dt: float) -> void:
 		if car==null: continue
 		var posed: Array=feeds[nid].sample(elapsed*1000.0,lag)
 		if posed.is_empty(): continue
-		if car.is_player and wants_ack and race.state=="racing" and not car.finished and (prediction.supported or prediction.serial<30):
+		if car.is_player and wants_ack and race.state=="racing" and not car.finished and (prediction.supported or prediction.serial-prediction.confirmed<30):
 			prediction.correct(car,dt)
 			continue
 		if car.is_player:
@@ -423,7 +550,7 @@ func _pose_cars(dt: float) -> void:
 		else:
 			Codec.apply_pose(car,posed)
 			# No repeated spray from frozen poses during a connection loss.
-			car.remote_parked=elapsed*1000.-feeds[nid].buffer[-1].at>maxf(lag+120.,300.)
+			car.remote_parked=elapsed*1000.-feeds[nid].received>maxf(lag+120.,300.)
 		Codec.apply_book(car,posed,race.track,race.settings.mode)
 	if race.player!=null: race.lap_clock=maxf(0.0,(race.race_clock-race.player.lap_start)*1000.0)
 
@@ -432,6 +559,20 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 	elapsed+=dt
 	link.poll(dt)
 	if role=="host":
+		if not parked_seats.is_empty():
+			for token in parked_seats.keys():
+				if parked_seats[token].until<=elapsed:parked_seats.erase(token)
+		if waiting_count>0 and race.state=="countdown":
+			grid_elapsed+=dt
+			if grid_elapsed<GRID_LIMIT:
+				send_accumulator+=dt
+				if send_accumulator>=.25:
+					send_accumulator=0.
+					broadcast()
+				return
+			grid_waiters.clear()
+			waiting_count=0
+			broadcast()
 		for car in race.cars:
 			if not car.remote: continue
 			car.remote_age+=dt
@@ -444,6 +585,10 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 			send_accumulator=minf(send_accumulator-1.0/rate,1.0/rate)
 			broadcast()
 	else:
+		if waiting_count>0 and race.state=="countdown":
+			pending_pulses=0
+			_pose_cars(dt)
+			return
 		if last_snap>=0.0 and elapsed*1000.0-last_snap>1500.0 and not host_down:
 			host_down=true
 			status_changed.emit("waiting-for-host")

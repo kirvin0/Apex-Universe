@@ -18,6 +18,9 @@ var launched:=false
 var roster:Dictionary={}
 var pilots:Dictionary={}
 var sources:Dictionary={}
+# Private, in-memory client handles are never placed in the public roster.
+var _rejoin:Dictionary={}
+var _handle:=""
 var feeds:Dictionary={}
 var you:=0
 var me:Dictionary
@@ -28,16 +31,19 @@ var _sequence:=0
 var _awaiting:=true
 var _closing:=false
 var _last_car:=""
+var _last_paint:=-1
 var _last_change:Dictionary={}
 var _last_received:Dictionary={}
 
 func _init(channel,catalog:Dictionary,config:Dictionary):
 	link=channel
 	role=link.role
+	if role=="client":_handle=Crypto.new().generate_random_bytes(16).hex_encode()
 	for car in catalog.cars:ids[car.id]=true
 	for item in Map.survey().launch:sites[item.id]=true
 	if config.get("site","") in sites:location=config.site
-	me={"i":1,"c":config.car_id,"k":"l","n":link.name}
+	_last_paint=_paint(config.get("paint"))
+	me={"i":1,"c":config.car_id,"k":"l","n":link.name,"p":_last_paint}
 	_last_car=me.c
 	link.welcome_received.connect(_welcome)
 	link.msg_received.connect(_receive)
@@ -54,6 +60,7 @@ func _welcome(message:Dictionary):
 		me.i=you
 		pilots={1:me}
 		sources.clear()
+		_rejoin.clear()
 		_publish()
 		status_changed.emit("racing" if launched else "waiting")
 	elif message.get("title","")==TITLE:
@@ -63,9 +70,14 @@ func _welcome(message:Dictionary):
 		status_changed.emit("wrong-version")
 		link.close()
 
+static func _paint(index)->int:
+	# The wire carries a palette slot only. The texture and colour table
+	# always come from our installation. Older drivers use factory paint.
+	return int(index) if _integer(index,9) else 0
+
 func _hello():
 	_next_hello=now+1.6
-	link.send({"k":"valley","v":1,"n":me.n,"c":me.c},"host")
+	link.send({"k":"valley","v":1,"re":_handle,"slot":me.i,"n":me.n,"c":me.c,"p":me.p},"host")
 
 func _host_lost():
 	_lost({})
@@ -75,6 +87,7 @@ func _lost(_info:Dictionary):
 	_awaiting=true
 	feeds.clear()
 	sources.clear()
+	_rejoin.clear()
 	pilots.clear()
 	roster={}
 	_last_change.clear()
@@ -87,6 +100,7 @@ func _peer(event:Dictionary):
 	if not sources.has(source):return
 	var slot:int=sources[source]
 	sources.erase(source)
+	_rejoin.erase(source)
 	pilots.erase(slot)
 	feeds.erase(slot)
 	_last_change.erase(slot)
@@ -106,14 +120,30 @@ func _claim(data:Dictionary,source:int):
 	if sources.has(source):
 		_publish()
 		return
-	if pilots.size()>=LIMIT:
-		link.send({"k":"valley-full"},source)
-		return
-	var slot:=2
-	while pilots.has(slot):slot+=1
+	# The relay can deliver the new hello before the old leave. Rebind the
+	# seat first, even in a full room. A late leave for the old ID is inert.
+	var handle=data.get("re")
+	var slot:=0
+	if handle is String and handle.length()==32 and handle.is_valid_hex_number(false):
+		var prior=_rejoin.find_key(handle)
+		if prior!=null:
+			slot=sources[prior]
+			sources.erase(prior)
+			_rejoin.erase(prior)
+			feeds.erase(slot)
+			_last_change.erase(slot)
+			_last_received.erase(slot)
+		if slot>0 or pilots.size()<LIMIT:_rejoin[source]=handle
+	if slot==0:
+		if pilots.size()>=LIMIT:
+			link.send({"k":"valley-full"},source)
+			return
+		var preferred:=int(data.slot) if _integer(data.get("slot"),LIMIT) else 0
+		slot=preferred if preferred>=2 and not pilots.has(preferred) else 2
+		while pilots.has(slot):slot+=1
 	var title:=str(data.get("n","")).strip_edges().left(14).replace("\n"," ").replace("\r"," ")
 	sources[source]=slot
-	pilots[slot]={"i":slot,"k":"r","c":data.c,"n":title if title!="" else "Пилот %d"%slot}
+	pilots[slot]={"i":slot,"k":"r","c":data.c,"p":_paint(data.get("p")),"n":title if title!="" else "Пилот %d"%slot}
 	_publish()
 
 static func _integer(number,limit:int)->bool:
@@ -128,7 +158,7 @@ func _list(data:Dictionary):
 		if not pilot is Dictionary or not _integer(pilot.get("i"),LIMIT) or not ids.has(pilot.get("c")):return
 		var slot:=int(pilot.i)
 		if accepted.has(slot) or not pilot.get("n") is String:return
-		accepted[slot]={"i":slot,"n":pilot.n.left(14).replace("\n"," ").replace("\r"," "),"c":pilot.c,"k":"r"}
+		accepted[slot]={"i":slot,"n":pilot.n.left(14).replace("\n"," ").replace("\r"," "),"c":pilot.c,"p":_paint(pilot.get("p")),"k":"r"}
 	if not accepted.has(1) or not accepted.has(int(data.you)):return
 	you=int(data.you)
 	me.i=you
@@ -153,19 +183,22 @@ func _receive(data:Dictionary,source:int):
 			_peer({"id":source,"ev":"leave"})
 			return
 		var slot:int=sources[source]
-		if k=="valley-car" and ids.has(data.get("c")) and data.c!=pilots[slot].c:
+		if k=="valley-car" and ids.has(data.get("c")):
+			var paint:=_paint(data.get("p"))
+			if data.c==pilots[slot].c and paint==pilots[slot].p:return
 			if now-_last_change.get(slot,-3.)<1.:
 				link.send({"k":"valley-retry"},source)
 				return
 			_last_change[slot]=now
+			if pilots[slot].c!=data.c:feeds.erase(slot)
 			pilots[slot].c=data.c
-			feeds.erase(slot)
+			pilots[slot].p=paint
 			_publish()
 			return
 		if k=="valley-pose" and launched and _accept(slot,data):
 			# Do not relay any unvalidated fields or a guest-supplied identity.
 			if sources.size()>1:
-				link.send({"k":"valley-pose","i":slot,"q":data.q,"p":data.p})
+				link.send({"k":"valley-pose","i":slot,"q":data.q,"p":data.p,"ms":feeds[slot].source_ms})
 	elif k=="valley-list":_list(data)
 	elif k=="valley-full":
 		status_changed.emit("convoy-full")
@@ -178,7 +211,8 @@ func _accept(slot:int,data:Dictionary)->bool:
 	if slot==you or slot not in pilots or not _integer(data.get("q"),2147483647):return false
 	if not Motion.valid(data.get("p")):return false
 	if not feeds.has(slot):feeds[slot]=Motion.new()
-	if not feeds[slot].push(int(data.q),now,data.p):return false
+	var stamp:=int(data.ms) if _integer(data.get("ms"),2147483647) else 0
+	if not feeds[slot].push(int(data.q),now,data.p,stamp):return false
 	_last_received[slot]=now
 	return true
 
@@ -197,11 +231,13 @@ func step(dt:float,_controls:Dictionary={}):
 
 func offer(car,parked:bool):
 	if not launched or not link.online or _awaiting or not you or now<_due:return
-	if car.spec.id!=_last_car:
+	if car.spec.id!=_last_car or car.paint_index!=_last_paint:
 		_last_car=car.spec.id
+		_last_paint=_paint(car.paint_index)
 		me.c=_last_car
+		me.p=_last_paint
 		if role=="host":_publish()
-		else:link.send({"k":"valley-car","c":_last_car},"host")
+		else:link.send({"k":"valley-car","c":_last_car,"p":me.p},"host")
 	# Skip a superseded pose if TCP is already busy. Never replay a
 	# backlog of stale inputs after a stall.
 	var period:=.20 if parked else .04
@@ -209,7 +245,7 @@ func offer(car,parked:bool):
 	if role=="host" and sources.is_empty():return
 	if link.socket and link.socket.get_current_outbound_buffered_amount()>3500:return
 	_sequence+=1
-	link.send({"k":"valley-pose","i":you,"q":_sequence,"p":Motion.pack(car,parked)},"all" if role=="host" else "host")
+	link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":roundi(now*1000.),"p":Motion.pack(car,parked)},"all" if role=="host" else "host")
 
 func stop():
 	_closing=true

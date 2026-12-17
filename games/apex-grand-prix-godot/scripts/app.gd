@@ -131,7 +131,11 @@ var garage_cabin: Node
 var garage_angle := "body"
 var garage_angles: Dictionary = {}
 
+var menu_pad=preload("res://scripts/presentation/menu_pad.gd").new()
+
 func _ready() -> void:
+	menu_pad.bind()
+	Input.joy_connection_changed.connect(_controller_changed)
 	catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	tuning = load("res://scripts/domain/native_tuning.gd")
 	accounts.load_index()
@@ -263,7 +267,15 @@ func _layout() -> void:
 	canvas.scale = Vector2.ONE * factor
 	canvas.position = (viewport_size-Vector2(1920,1080)*factor)*0.5
 
+func _controller_changed(id:int,connected:bool) -> void:
+	menu_pad.lost(id,connected)
+	if not connected and is_instance_valid(race_view) and race_view.active_pad==id:
+		race_view.active_pad=-1
+		race_view.reset_hold=-1.
+		race_view.orbit.cancel()
+
 func _process(delta: float) -> void:
+	menu_pad.tick(self,delta)
 	if online_session and (screen!="race" or online_session.valley):
 		online_session.step(delta,{})
 		if online_session.valley and screen!="race" and online_session.net and online_session.net.launched:
@@ -1515,8 +1527,11 @@ func _sync_window_mode_selectors() -> void:
 
 const PAINTS = [null,0xd8202f,0xeab300,0x14b8a6,0x2f7ce8,0x8b5cf6,0xf1efe8,0x15171c,0x22c55e,0xff6b35]
 
-func paint_color(id: String) -> Color:
-	var index := clampi(int(settings.get("paints",{}).get(id,0)),0,PAINTS.size()-1)
+func paint_index(id:String)->int:
+	return clampi(int(settings.get("paints",{}).get(id,0)),0,PAINTS.size()-1)
+
+func paint_color(id: String, swatch: int = -1) -> Color:
+	var index := paint_index(id) if swatch<0 else clampi(swatch,0,PAINTS.size()-1)
 	return Color.hex((int(PAINTS[index]) if index>0 else int(car(id).get("color",0x67A8E8)))*256+255)
 
 func _apply_paint(id: String) -> void:
@@ -1526,6 +1541,8 @@ func set_paint(index: int) -> void:
 	if not settings.get("paints") is Dictionary:
 		settings.paints = {}
 	settings.paints[selected_car] = clampi(index,0,PAINTS.size()-1)
+	if online_session and online_session.net and not online_session.valley and online_session.config.get("car_id")==selected_car:
+		online_session.update_paint(paint_index(selected_car))
 	_apply_paint(selected_car)
 	_save_settings()
 
@@ -1599,7 +1616,7 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	return column
 
 func _close_dialog() -> void:
-	if is_instance_valid(popup) and popup.has_meta("lobby_controller") and online_session and online_session.valley and not online_session.net.launched:
+	if is_instance_valid(popup) and popup.has_meta("lobby_controller") and online_session and online_session.valley and (not online_session.net or not online_session.net.launched):
 		online_session.leave()
 	if is_instance_valid(popup):
 		popup.hide()
@@ -1622,7 +1639,8 @@ func _controls() -> void:
 	var sections := [
 		["За рулём", [["Газ","W / ↑","RT / R2"],["Тормоз и задний ход","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручной тормоз","Пробел","X / □"],["Передача выше / ниже","Shift / Ctrl","RB / LB · R1 / L1"]]],
 		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться","Зажать ПКМ + мышь","Правый стик"],["Взгляд назад","Обзор вокруг машины","Удерживать R3"],["Вернуть машину","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / Share"],["Показать FPS","F9",""],["Полный экран","F11",""]]],
-		["В гараже", [["Вращать модель","Перетаскивание мышью",""],["Приблизить или отдалить","Колесо мыши",""],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""]]]
+		["Меню и карта", [["Выбор","Стрелки","Крестовина / левый стик"],["Подтвердить / назад","Enter / Esc","A / B  ·  × / ○"],["С друзьями","Главная и карта старта","Y / △"],["Сменить место старта","Стрелки на карте","LB / RB · L1 / R1"],["Метка / убрать","ЛКМ / ПКМ","R3 / X · □"],["Перемещать курсор","Мышь","Правый стик"]]],
+		["В гараже", [["Вращать модель","Перетаскивание мышью","Правый стик"],["Масштаб машины или карты","Колесо мыши","RT / LT · R2 / L2"],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""]]]
 	]
 	for section: Array in sections:
 		var heading := UI.label(section[0],24,UI.GOLD)
@@ -1642,6 +1660,9 @@ func _controls() -> void:
 	dialog("Управление",content)
 
 func _input(event: InputEvent) -> void:
+	if menu_pad.handle(self,event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and is_instance_valid(popup) and is_instance_valid(cabin_keys_editor) and cabin_keys_editor.accept(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -1674,26 +1695,29 @@ func _input(event: InputEvent) -> void:
 		world.orbit_camera(event.relative)
 		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and screen != "race":
-		if screen == "start":
-			show_screen("home")
-		elif screen == "home" or (screen == "settings" and settings_from_start):
-			show_screen("start")
-		elif screen=="valley":
-			show_screen(valley_return)
-		elif screen == "garage" and garage_angle == "cockpit":
-			_set_garage_angle("body")
-		elif screen == "garage" and garage_from_races:
-			_return_to_race_setup()
-		elif screen == "workshop":
-			if is_instance_valid(workshop) and workshop.inspection.visible:
-				workshop._toggle_inspection()
-			else:
-				_leave_workshop()
-		elif screen == "briefing":
-			_leave_briefing()
-		else:
-			show_screen("home")
+		_back_from_menu()
 		get_viewport().set_input_as_handled()
+
+func _back_from_menu() -> void:
+	if screen == "start":
+		show_screen("home")
+	elif screen == "home" or (screen == "settings" and settings_from_start):
+		show_screen("start")
+	elif screen=="valley":
+		show_screen(valley_return)
+	elif screen == "garage" and garage_angle == "cockpit":
+		_set_garage_angle("body")
+	elif screen == "garage" and garage_from_races:
+		_return_to_race_setup()
+	elif screen == "workshop":
+		if is_instance_valid(workshop) and workshop.inspection.visible:
+			workshop._toggle_inspection()
+		else:
+			_leave_workshop()
+	elif screen == "briefing":
+		_leave_briefing()
+	else:
+		show_screen("home")
 
 func _build_showroom_input() -> void:
 	var surface := Control.new()
