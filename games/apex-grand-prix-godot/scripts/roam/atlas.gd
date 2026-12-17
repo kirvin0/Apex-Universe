@@ -265,6 +265,23 @@ func _draw():
 				if task=="":continue
 			_place(place,task)
 	_route()
+	for friend in nav.friends.values():
+		var p:Vector2=to_ui(friend.at)
+		if small:
+			var offset:=p-size*.5
+			if offset.length()<24.:
+				if offset.length()<.1:offset=Vector2.UP
+				p=size*.5+offset.normalized()*24.
+			p=p.clamp(Vector2.ONE*11.,size-Vector2.ONE*11.)
+		if not Rect2(Vector2.ZERO,size).has_point(p):continue
+		draw_circle(p,11.,Color("09141e"),true,-1,true)
+		draw_circle(p,7.,Color("54d7ff"),true,-1,true)
+		if not small:
+			var title:Vector2=(p+Vector2(0,-29)).clamp(Vector2(102,20),size-Vector2(101,20))
+			var font:=UI.font(695)
+			var width:=font.get_string_size(friend.name,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+24.
+			draw_rect(Rect2(title-Vector2(.5*width,17.),Vector2(width,34.)),Color("061221e8"))
+			_label(friend.name,title,18,Color("92e6ff"),font)
 	if pilot and nav.driver.is_finite():
 		_arrow(_placed if small else nav.driver,_pointer if small else nav.bearing)
 	if small:

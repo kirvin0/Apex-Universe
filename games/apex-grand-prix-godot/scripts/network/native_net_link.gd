@@ -95,6 +95,9 @@ func poll(dt: float) -> void:
 	var ready := socket.get_ready_state()
 	if ready==WebSocketPeer.STATE_OPEN:
 		if state!="up":
+			# Timely input and pose packets are more important than coalescing
+			# the small WebSocket writes into a larger TCP segment.
+			socket.set_no_delay(true)
 			state="up"
 			up_since=elapsed
 			last_in=elapsed

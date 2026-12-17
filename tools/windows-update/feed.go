@@ -71,9 +71,34 @@ func (f feed) get(ctx context.Context, url, interval string) (*http.Response, er
 		req.Header.Set("Range", interval)
 		status = http.StatusPartialContent
 	}
-	response, err := f.client.Do(req)
-	if err != nil {
-		return nil, errNetwork
+	// The first TLS exchange can time out on either GitHub or its asset
+	// redirect. Retry idempotent opens within the caller's deadline. Ranged
+	// pieces already have their own budget, and no response bytes have been
+	// applied yet. Never retry denied redirects, rate limits or invalid data.
+	var response *http.Response
+	for attempt := 0; ; attempt++ {
+		if ctx.Err() != nil {
+			return nil, errNetwork
+		}
+		response, err = f.client.Do(req.Clone(ctx))
+		if errors.Is(err, errIntegrity) {
+			return nil, errIntegrity
+		}
+		if err == nil && response.StatusCode != http.StatusBadGateway &&
+			response.StatusCode != http.StatusServiceUnavailable && response.StatusCode != http.StatusGatewayTimeout {
+			break
+		}
+		if err == nil {
+			response.Body.Close()
+		}
+		if interval != "" || attempt >= 2 {
+			return nil, errNetwork
+		}
+		select {
+		case <-ctx.Done():
+			return nil, errNetwork
+		case <-time.After(time.Duration(attempt+1) * 350 * time.Millisecond):
+		}
 	}
 	if response.StatusCode == status {
 		return response, nil
@@ -92,7 +117,7 @@ func (f feed) get(ctx context.Context, url, interval string) (*http.Response, er
 }
 
 func (f feed) metadata(ctx context.Context, endpoint string, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	r, err := f.get(ctx, api+endpoint, "")
 	if err != nil {

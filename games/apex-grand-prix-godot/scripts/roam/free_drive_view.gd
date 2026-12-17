@@ -1,5 +1,5 @@
 extends "res://scripts/presentation/race_view.gd"
-## Playable single-car journey. Keep camera / rig / sound / raw inputs shared
+## Continuous solo or invitation-based drive. Keep camera / rig / sound / raw inputs shared
 ## with races. There is deliberately no weekend, classification or lap logic.
 const Drive=preload("res://scripts/roam/drive.gd")
 const Grid=preload("res://scripts/roam/blackstone.gd")
@@ -15,6 +15,7 @@ const Film=preload("res://scripts/roam/grime.gd")
 const Shine=preload("res://scripts/roam/optics.gd")
 const Lens=preload("res://scripts/roam/lens.gd")
 const Paused=preload("res://scripts/roam/pause_menu.gd")
+var crew
 var guide:Guide
 var field:Grid
 var terrain:Landscape
@@ -83,6 +84,7 @@ func _loading_step(caption:String,percent:float):
 	if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
 
 func _failure(reason:String):
+	if crew:crew.session.leave()
 	set_process(false)
 	app.race_view=null
 	app.show_screen("valley")
@@ -116,7 +118,11 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		_failure("Не удалось открыть карту. "+field.load_error)
 		return
 	sim=Drive.new()
-	if not sim.start_profile(field,app.profile,app.career,spec.id,field.spawn(guide.chosen),options):
+	var meeting:Vector3=field.spawn(guide.chosen)
+	if app.get("online_session") and app.online_session.valley and app.online_session.net.launched:
+		crew=preload("res://scripts/roam/convoy_view.gd").new(app.online_session)
+		meeting=crew.meeting(field,meeting)
+	if not sim.start_profile(field,app.profile,app.career,spec.id,meeting,options):
 		_failure("Проверь, есть ли машина в гараже активного профиля")
 		return
 	var tone:=str(app.settings.quality)
@@ -253,7 +259,14 @@ func _prime():
 	camera_mode=chosen
 	did_position_camera=false
 
+func _process(delta:float):
+	if crew and cabin_ready:crew.tick(self,delta)
+	super(delta)
+
 func _exit_tree():
+	if crew and crew.session.valley:
+		crew.session.leave()
+		guide.friends.clear()
 	if _loading_task!=-1:
 		WorkerThreadPool.wait_for_task_completion(_loading_task)
 		_loading_task=-1
@@ -281,6 +294,7 @@ func _update_visuals(delta:float)->void:
 	forest.follow(player.pos)
 	forest.press(player,sim.clock,sim.resets)
 	super(delta)
+	if crew:crew.project(self)
 	grime.apply(player.film)
 	exposure.meter(camera,player,delta)
 	city.lights.follow(camera.global_position)
@@ -298,6 +312,7 @@ func _build_hud():
 	display=Passage.new()
 	hud.add_child(display)
 	display.setup(guide)
+	if crew:crew.build(self)
 	minimap=display.radar
 	pause_button=Planner.button(hud,app,"PauseDrive","Пауза",_pause,Rect2(1654,441,221,62))
 
@@ -310,7 +325,7 @@ func _pump_nearby()->bool:
 	# A car must actually stop alongside the dispensers, not merely drive
 	# through the zone. The service menu is also available on pause.
 	var car=sim.player
-	if car.speed>.48 or sim.journey.overdue:return false
+	if car.speed>.48 or sim.journey.overdue or field.ruts.blocked():return false
 	var p:=Vector2(car.pos.x,car.pos.z)-_forecourt
 	return absf(p.x)<=21.5 and absf(p.y)<=8.2
 
@@ -342,7 +357,7 @@ func _update_hud():
 	display.render(sim,maxf(0.,sim.clock-_last_stamp))
 	_last_stamp=sim.clock
 	_show_pump()
-	if sim.journey.overdue:_pause()
+	if sim.journey.overdue or field.ruts.blocked():_pause()
 
 func _update_camera_hud():
 	if not is_instance_valid(display):return
@@ -435,9 +450,21 @@ func _unhandled_input(e:InputEvent):
 		else:_pause()
 		get_viewport().set_input_as_handled()
 		return
+	if e is InputEventJoypadButton and e.pressed:
+		if e.button_index==JOY_BUTTON_B and is_instance_valid(pause_panel):
+			if in_atlas:pause_front()
+			else:_resume()
+			get_viewport().set_input_as_handled()
+			return
+		if e.button_index==JOY_BUTTON_A and _at_pump.is_visible_in_tree() and not _at_pump.disabled:
+			_serve()
+			get_viewport().set_input_as_handled()
+			return
 	if not is_instance_valid(pause_panel):super(e)
 
 func _interrupt()->void:
+	orbit.cancel()
+	reset_hold=-1.
 	in_atlas=false
 	if is_instance_valid(cabin_hint):cabin_hint.hide()
 	glance_key=0
@@ -463,9 +490,10 @@ func pause_front():
 	_interrupt()
 	_save_service()
 	pause_panel.build(self)
+	if crew:crew.panel(self,pause_panel)
 
 func open_atlas():
-	if not _save_service():
+	if field.ruts.blocked() or not _save_service():
 		pause_front()
 		return
 	_interrupt()
@@ -475,7 +503,7 @@ func open_atlas():
 
 func _resume():
 	if not is_instance_valid(pause_panel):return
-	if not _save_service() or _depleted():
+	if not _save_service() or (field.ruts.blocked() and not field.ruts.retry_storage()) or _depleted():
 		pause_front()
 		return
 	in_atlas=false
@@ -524,6 +552,7 @@ func change_car(id:String):
 		_resume()
 		return
 	if id not in app.profile.data.ownedCars:return
+	if crew:crew.forget(self)
 	if not sim.swap(id):
 		pause_front()
 		return
@@ -556,6 +585,10 @@ func leave(destination:String)->void:
 		pause_front()
 		return
 	cabin_ready=false
+	if crew:
+		guide.friends.clear()
+		crew.session.leave()
+		crew=null
 	guide.select(guide.chosen)
 	if destination=="workshop":
 		app.workshop_return="valley"

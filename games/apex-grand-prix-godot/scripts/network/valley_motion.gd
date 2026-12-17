@@ -1,0 +1,134 @@
+extends RefCounted
+## Compact free-drive snapshot, independent from the circuit codec. Centimetres,
+## milliradians and four contact patches. The jitter buffer uses sender cadence
+## so that batched packets cannot advance a remote car several times in one frame.
+const FIELDS:=54
+var sequence:=0
+var buffer:Array=[]
+var jitter:=.010
+var last_at:=-1.
+var read_at:=-1.
+var epoch:=0
+var discontinuity:=true
+
+static func pack(car,parked:bool)->Array:
+	var p:=[roundi(car.pos.x*100.),roundi(car.pos.y*100.),roundi(car.pos.z*100.),roundi(wrapf(car.yaw,-PI,PI)*10000.),
+		0 if parked else roundi(car.vx*100.),0 if parked else roundi(car.vz*100.),
+		roundi(car.view_pitch*1000.),roundi(car.view_lean*1000.),roundi(car.steer*1000.),roundi(car.rpm*1000.),
+		car.gear,0 if parked else roundi(car.throttle*100.),100 if parked else roundi(car.brake_pressure*100.),
+		int(car.handbrake),int(car.reverse),roundi(car.drifting*100.),roundi(car.kap_f*1000.),roundi(car.kap_r*1000.),
+		roundi(car.af_rel*1000.),roundi(car.ar_rel*1000.),int(car.get_meta("visual_placement",0)),int(parked)]
+	for w in car.wheels:
+		p.append_array([roundi(w.normal*100.),roundi(w.rolling_speed*100.),roundi(w.kappa*1000.),roundi(w.alpha*1000.),
+			roundi(w.slip_speed*100.),roundi(w.sideways*100.),roundi(w.sunk*1000.),roundi(w.trench*1000.)])
+	return p
+
+static func valid(p)->bool:
+	if not p is Array or p.size()!=FIELDS:return false
+	for i in FIELDS:
+		var n=p[i]
+		if not (n is float or n is int) or not is_finite(n) or absf(n)>250000.:return false
+	return absf(p[0])<210000 and absf(p[2])<210000 and absf(p[1])<120000 and absf(p[4])<20000 and absf(p[5])<20000 and p[10]>=-1 and p[10]<=16
+
+func push(q:int,now:float,pose:Array)->bool:
+	if q<=sequence:return false
+	var at:=now
+	if last_at>=0.:
+		var period:=.20 if pose[21] else .04
+		var gap:=now-last_at
+		var prior:Array=buffer.back().p
+		var jumped:=Vector2(pose[0]-prior[0],pose[2]-prior[2]).length()>maxf(1900.,12500.*gap)
+		if prior[20]!=pose[20] or jumped or gap>.65:
+			buffer.clear()
+			discontinuity=true
+			read_at=-1.
+		else:
+			if not pose[21]:jitter=lerpf(jitter,minf(.18,absf(gap-period)),.14)
+			at=clampf(lerpf(buffer.back().at+period,now,.12),now-.18,now+.08)
+			at=maxf(buffer.back().at+.001,at)
+	last_at=now
+	sequence=q
+	buffer.append({"at":at,"p":pose})
+	while buffer.size()>12:buffer.pop_front()
+	return true
+
+func sample(now:float)->Array:
+	if buffer.is_empty() or now-last_at>4.:return []
+	var t:=maxf(read_at,now-clampf(.050+1.6*jitter,.065,.185))
+	read_at=t
+	while buffer.size()>2 and buffer[1].at<=t:buffer.pop_front()
+	var a:Array=buffer[0].p
+	var b:Array=buffer.back().p
+	if buffer.size()>1 and buffer[1].at>t:
+		b=buffer[1].p
+		var f:=clampf((t-buffer[0].at)/maxf(.001,buffer[1].at-buffer[0].at),0.,1.)
+		var o:=b.duplicate()
+		for i in FIELDS:
+			if i in [10,13,14,20,21]:continue
+			o[i]=lerpf(a[i],b[i],f)
+		o[3]=lerp_angle(a[3]*.0001,b[3]*.0001,f)*10000.
+		return o
+	var out:=b.duplicate()
+	var age:=maxf(0.,t-buffer.back().at)
+	var lead:=minf(.085,age)
+	out[0]+=lead*b[4]
+	out[2]+=lead*b[5]
+	if age>.20:
+		out[4]=0
+		out[5]=0
+		out[21]=1
+	return out
+
+func pose(car,p:Array,dt:float):
+	var point:=Vector3(p[0],p[1],p[2])*.01
+	var facing:=float(p[3])*.0001
+	var parked:=bool(p[21])
+	var jump:bool=discontinuity or car.pos.distance_squared_to(point)>81.
+	if jump:
+		discontinuity=false
+		car.place_at(point.x,point.z,facing)
+	var blend:=1. if jump else 1.-exp(-36.*dt)
+	car.pos=car.pos.lerp(point,blend)
+	car.ride_y=car.pos.y
+	car.yaw=lerp_angle(car.yaw,facing,blend)
+	car.refresh_frames()
+	car.vx=p[4]*.01
+	car.vz=p[5]*.01
+	car.g_pitch=clampf(p[6]*.001,-1.,1.)
+	car.g_roll=clampf(-p[7]*.001,-1.,1.)
+	car.steer=clampf(p[8]*.001,-1.,1.)
+	car.rpm=clampf(p[9]*.001,0.,1.)
+	car.gear=clampi(int(p[10]),1,int(car.powertrain.gears))
+	car.gear_sel=car.gear
+	car.throttle=clampf(p[11]*.01,0.,1.) if not parked else 0.
+	car.brake_pressure=clampf(p[12]*.01,0.,1.)
+	car.brake=car.brake_pressure
+	car.handbrake=bool(p[13])
+	car.reverse=bool(p[14])
+	car.drifting=clampf(p[15]*.01,0.,1.)
+	car.kap_f=clampf(p[16]*.001,-3.,3.)
+	car.kap_r=clampf(p[17]*.001,-3.,3.)
+	car.af_rel=clampf(p[18]*.001,-2.,2.)
+	car.ar_rel=clampf(p[19]*.001,-2.,2.)
+	car.remote_parked=parked
+	car.track.prepare(car.ride_y)
+	for w in car.wheels:
+		w.locate(car,dt)
+		var j:int=22+w.index*8
+		w.normal=clampf(p[j]*.01,0.,16.)
+		w.load_n=w.normal*car.powertrain.mass
+		w.rolling_speed=clampf(p[j+1]*.01,-180.,180.)
+		w.kappa=clampf(p[j+2]*.001,-3.,3.)
+		w.alpha=clampf(p[j+3]*.001,-2.,2.)
+		w.slip_speed=clampf(p[j+4]*.01,-180.,180.)
+		w.sideways=clampf(p[j+5]*.01,-150.,150.)
+		w.sunk=clampf(p[j+6]*.001,0.,w.patch.depth)
+		w.trench=clampf(p[j+7]*.001,0.,w.patch.depth)
+		w.hub_speed=car.forward_speed
+		car.wheel_load_ratio[w.index]=w.normal/w.rest
+		if parked:
+			w.normal=0.
+			w.rolling_speed=0.
+			w.slip_speed=0.
+		elif not jump and dt>0. and not car.track.ruts.blocked():
+			car.track.ruts.imprint(w,minf(.05,dt))

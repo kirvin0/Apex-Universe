@@ -131,7 +131,11 @@ func build(application,guide:Guide,drive_view=null)->void:
 	UI.rule(self,Rect2(WIDTH,0,1,size.y),Color("344454"))
 	app._car_stripes(self,Vector2(48,45),20)
 	label(self,"BLACKSTONE VALLEY",Rect2(89,35,426,35),19,LIME,720)
-	label(self,"4 × 4 км",Rect2(450,35,280,35),19,SOFT,540,true)
+	if not live:
+		var friends:=button(self,app,"ValleyFriends","С друзьями",app._online,Rect2(491,22,239,57),false,21)
+		friends.tooltip_text="Создать комнату здесь или присоединиться по коду"
+	else:
+		label(self,"4 × 4 км",Rect2(450,35,280,35),19,SOFT,540,true)
 	var title:=label(self,"Свободная езда",Rect2(45,76,697,85),62,TEXT,790)
 	title.add_theme_font_override("font",UI.display_font())
 	UI.rule(self,Rect2(50,224,680,1),LINE)

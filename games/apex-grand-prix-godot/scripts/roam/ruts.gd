@@ -61,6 +61,92 @@ static func relief(arr:PackedFloat32Array,i:int,t:float) -> float:
 	# evaluating an old patch after travelling away gives identical relief.
 	return arr[i]+flow*(1.-exp(-maxf(0.,t-arr[i+STAMP])*1.32))
 
+# If Windows cannot write its temporary file, keep compressed pages locally.
+# The drive pauses before one more simulation tick once this small reserve is
+# full. A failing write never discards the page, invalidates the old slot,
+# repeats a disk operation for every tyre sample, or grows the live LRU.
+const MAX_RESERVE_BYTES:=8*1024*1024
+const MAX_RESERVE_PAGES:=2048
+var pending:Dictionary={}
+var pending_bytes:=0
+var _retry_at:=0.
+var _read_errors:Dictionary={}
+var _check_free_at:=0.
+
+func blocked() -> bool:
+	return pending_bytes>=MAX_RESERVE_BYTES or pending.size()>=MAX_RESERVE_PAGES or not _read_errors.is_empty()
+
+func _store(key:Vector2i,bytes:PackedByteArray)->bool:
+	if not _file:_file=FileAccess.create_temp(FileAccess.READ_WRITE,"apex-valley-","bin")
+	if not _file or not _file.is_open():return false
+	# Leave breathing room for profile transactions on a nearly full disk.
+	if clock>=_check_free_at:
+		var directory:=DirAccess.open(_file.get_path_absolute().get_base_dir())
+		if directory and directory.get_space_left()<64*1024*1024:return false
+		_check_free_at=clock+5.
+	var count:=ceili(float(bytes.size())/BLOCK)
+	var prev:Vector3i=cold.get(key,Vector3i.ZERO)
+	# Copy-on-write. Do not recycle a slot or move the file boundary before
+	# checking the entire new block, including errors deferred by buffering.
+	var places:Array=_holes.get(count,[])
+	var start:=_end if places.is_empty() else int(places.back())
+	_file.seek(start)
+	if _file.get_position()!=start or not _file.store_buffer(bytes):return false
+	_file.seek(start)
+	if _file.get_position()!=start or _file.get_buffer(bytes.size())!=bytes:return false
+	if places.is_empty():_end+=count*BLOCK
+	else:places.pop_back()
+	if prev.z>0:
+		if not _holes.has(prev.z):_holes[prev.z]=[]
+		_holes[prev.z].append(prev.x*BLOCK)
+	# Store a block number so a long trip can cross the signed 2 GiB offset.
+	cold[key]=Vector3i(int(start/BLOCK),bytes.size(),count)
+	writes+=1
+	return true
+
+func _back_up(key:Vector2i,bytes:PackedByteArray)->bool:
+	if pending.has(key):
+		pending_bytes-=pending[key].size()
+		pending.erase(key)
+	if clock>=_retry_at:
+		if _store(key,bytes):return true
+		_retry_at=clock+5.
+	if not cold.has(key):cold[key]=Vector3i.ZERO
+	pending[key]=bytes
+	pending_bytes+=bytes.size()
+	return false
+
+func _load_page(key:Vector2i)->PackedFloat32Array:
+	var bytes:PackedByteArray
+	if pending.has(key):
+		bytes=pending[key]
+	else:
+		var slot:Vector3i=cold[key]
+		if not _file or not _file.is_open() or slot.y<=0:return PackedFloat32Array()
+		var at:=slot.x*BLOCK
+		_file.seek(at)
+		if _file.get_position()!=at:return PackedFloat32Array()
+		bytes=_file.get_buffer(slot.y)
+		if bytes.size()!=slot.y:return PackedFloat32Array()
+	var raw:=bytes.decompress(MAX_BYTES,FileAccess.COMPRESSION_ZSTD)
+	if raw.size()!=MAX_BYTES:return PackedFloat32Array()
+	return raw.to_float32_array()
+
+func retry_storage()->bool:
+	for key in _read_errors.keys():
+		if _load_page(key).is_empty():return false
+		_read_errors.erase(key)
+		edited+=1
+	_retry_at=0.
+	# Restore some headroom on explicit retry. The rest drains gradually,
+	# one additional compressed block per eviction, to avoid a long frame.
+	var budget:=32
+	while budget>0 and not pending.is_empty():
+		var key:Vector2i=pending.keys().front()
+		if not _back_up(key,pending[key]):return false
+		budget-=1
+	return not blocked()
+
 func _evict() -> void:
 	var oldest:=INF
 	var key:=Vector2i.ZERO
@@ -71,30 +157,10 @@ func _evict() -> void:
 			key=id
 	var page:Page=hot[key]
 	if page.dirty:
-		if not _file:_file=FileAccess.create_temp(FileAccess.READ_WRITE,"apex-valley-","bin")
-		if not _file:
-			push_warning("Temporary terrain storage unavailable")
-			return
-		var bytes:=page.a.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD)
-		var count:=ceili(float(bytes.size())/BLOCK)
-		var slot:Vector3i=cold.get(key,Vector3i.ZERO)
-		if slot.z!=count:
-			if slot.z>0:
-				if not _holes.has(slot.z):_holes[slot.z]=[]
-				_holes[slot.z].append(slot.x)
-			if _holes.has(count) and not _holes[count].is_empty():
-				slot.x=_holes[count].pop_back()
-			else:
-				slot.x=_end
-				_end+=count*BLOCK
-			slot.z=count
-		slot.y=bytes.size()
-		_file.seek(slot.x)
-		if not _file.store_buffer(bytes):
-			push_error("Cannot store terrain page")
-			return
-		cold[key]=slot
-		writes+=1
+		_back_up(key,page.a.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD))
+	if not pending.is_empty() and clock>=_retry_at:
+		var first:Vector2i=pending.keys().front()
+		_back_up(first,pending[first])
 	hot.erase(key)
 	if _recent_id==key:_recent=null
 
@@ -106,19 +172,22 @@ func page_at(id:Vector2i,create:=false) -> Page:
 	if not page:
 		var stored:=cold.has(id)
 		if not stored and not create:return null
-		if hot.size()>=capacity:_evict()
+		if _read_errors.has(id):return null
 		page=Page.new()
 		if stored:
-			var slot:Vector3i=cold[id]
-			_file.seek(slot.x)
-			page.a=_file.get_buffer(slot.y).decompress(MAX_BYTES,FileAccess.COMPRESSION_ZSTD).to_float32_array()
+			page.a=_load_page(id)
+			if page.a.is_empty():
+				_read_errors[id]=true
+				return null
 			for k in range(0,page.a.size(),FIELDS):
 				if page.a[k+STAMP]!=0.:
 					page.ink.append(k)
+					page.last_write=maxf(page.last_write,page.a[k+STAMP])
 					if page.a[k+WET]+.35*page.a[k+FLUX]>.51:page.seepage=true
 			reloads+=1
 		else:
 			page.a.resize(SIZE*SIZE*FIELDS)
+		if hot.size()>=capacity:_evict()
 		hot[id]=page
 	_recent_id=id
 	_recent=page
@@ -250,6 +319,7 @@ func imprint(w:Wheel,dt:float) -> void:
 			if press+rim+ridge<.003:continue
 			var id:=tile(x,z)
 			var page:=page_at(id,true)
+			if not page:continue
 			var a:=page.a
 			var i:=offset(x,z)
 			var h:=relief(a,i,clock)

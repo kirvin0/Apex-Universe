@@ -264,10 +264,31 @@ func _layout() -> void:
 	canvas.position = (viewport_size-Vector2(1920,1080)*factor)*0.5
 
 func _process(delta: float) -> void:
-	if online_session and screen!="race":
+	if online_session and (screen!="race" or online_session.valley):
 		online_session.step(delta,{})
+		if online_session.valley and screen!="race" and online_session.net and online_session.net.launched:
+			_enter_convoy()
+			return
 		if online_session.ready and online_session.race.state in ["countdown","racing"]:
 			start_online_race(online_session)
+
+func _enter_convoy():
+	var id:String=online_session.config.car_id
+	if not save_readable or not accounts.readable or id not in profile.data.ownedCars:
+		online_session.leave()
+		notify("Выбери машину из своего гаража.")
+		return
+	if is_instance_valid(popup):_close_dialog()
+	if weekend:weekend.cancel()
+	funding_route={}
+	active_event={}
+	if not valley_nav:valley_nav=preload("res://scripts/roam/navigator.gd").new()
+	valley_nav.select(online_session.net.location)
+	_select_owned_car(id)
+	viewed_index=catalog.cars.find(car())
+	valley_return="home"
+	screen="valley"
+	enter_valley()
 
 func start_online_race(session) -> void:
 	if screen=="race":
@@ -1578,6 +1599,8 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	return column
 
 func _close_dialog() -> void:
+	if is_instance_valid(popup) and popup.has_meta("lobby_controller") and online_session and online_session.valley and not online_session.net.launched:
+		online_session.leave()
 	if is_instance_valid(popup):
 		popup.hide()
 		popup.queue_free()
@@ -1598,7 +1621,7 @@ func _controls() -> void:
 	content.add_theme_constant_override("separation",4)
 	var sections := [
 		["За рулём", [["Газ","W / ↑","RT / R2"],["Тормоз и задний ход","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручной тормоз","Пробел","X / □"],["Передача выше / ниже","Shift / Ctrl","RB / LB · R1 / L1"]]],
-		["Камера и заезд", [["Сменить камеру","C",""],["Вернуть машину","R",""],["Пауза","Esc",""],["Показать FPS","F9",""],["Полный экран","F11",""]]],
+		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться","Зажать ПКМ + мышь","Правый стик"],["Взгляд назад","Обзор вокруг машины","Удерживать R3"],["Вернуть машину","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / Share"],["Показать FPS","F9",""],["Полный экран","F11",""]]],
 		["В гараже", [["Вращать модель","Перетаскивание мышью",""],["Приблизить или отдалить","Колесо мыши",""],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""]]]
 	]
 	for section: Array in sections:

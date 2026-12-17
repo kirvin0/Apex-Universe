@@ -2,6 +2,8 @@ class_name NativeOnlineSession
 extends RefCounted
 
 const Link = preload("res://scripts/network/native_net_link.gd")
+const Convoy=preload("res://scripts/network/valley_convoy.gd")
+var valley:=false
 const NetRace = preload("res://scripts/network/native_net_race.gd")
 const Race = preload("res://scripts/driving/native_race.gd")
 const DEFAULT_URL := "wss://apex-grand-prix-ojc8.onrender.com/ws"
@@ -24,7 +26,7 @@ var roster: Dictionary = {}
 var _announced_race := false
 var _browse_elapsed := 0.0
 var ready: bool:
-	get: return net!=null and (role=="host" or not net.roster.is_empty())
+	get: return not valley and net!=null and (role=="host" or not net.roster.is_empty())
 var connected: bool:
 	get: return link!=null and link.online
 
@@ -63,7 +65,8 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 	error_text=""
 	role=role_value
 	room=str(config.get("room","")).strip_edges().to_upper().left(8)
-	if role=="host" and room.is_empty(): room=Link.room_code()
+	valley=config.get("mode")=="roam" if role=="host" else room.begins_with("V-")
+	if role=="host" and room.is_empty():room="V-"+Link.room_code(6) if valley else Link.room_code()
 	if room.length()<4:
 		_status("invalid-room")
 		return false
@@ -72,6 +75,15 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 	if car_spec.is_empty() or track_data.is_empty():
 		_status("missing-catalog")
 		return false
+	if valley:
+		config.car_id=car_spec.id
+		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"pongTimeout":12000})
+		net=Convoy.new(link,catalog,config)
+		net.status_changed.connect(_status)
+		net.roster_changed.connect(_roster_changed)
+		link.closed.connect(_closed)
+		_status("connecting")
+		return link.open()
 	var race_settings := {"mode":config.get("mode",track_data.get("mode","circuit")),"laps":config.get("laps",3),"opponents":config.get("opponents",0),
 		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок"),"opponent_specs":catalog.get("cars",[])}
 	race=Race.create(car_spec,track_data,race_settings)
@@ -97,7 +109,7 @@ func _closed(info: Dictionary) -> void:
 func _roster_changed(value: Dictionary) -> void:
 	roster=value
 	roster_changed.emit(value)
-	if role=="client": _status("waiting" if race.state=="idle" else race.state)
+	if role=="client" and not valley: _status("waiting" if race.state=="idle" else race.state)
 
 func _race_state_changed(value: String) -> void:
 	if value=="countdown" or value=="racing":
@@ -115,7 +127,7 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 	if browser_link!=null:
 		browser_link.poll(dt)
 		_browse_elapsed+=dt
-		if browser_link!=null and _browse_elapsed>8.0:
+		if browser_link!=null and _browse_elapsed>55.0:
 			browser_link.close()
 			browser_link=null
 			if net==null: _status("browse-timeout")
@@ -146,10 +158,10 @@ func start() -> void:
 	if role=="host" and connected and net!=null: net.start()
 
 func pause() -> void:
-	if net!=null: net.pause()
+	if not valley and net!=null: net.pause()
 
 func resume() -> void:
-	if net!=null: net.resume()
+	if not valley and net!=null: net.resume()
 
 func restart() -> void:
 	if net!=null and role=="host": net.start()
@@ -159,6 +171,7 @@ func leave() -> void:
 	elif link!=null: link.close()
 	if browser_link!=null: browser_link.close()
 	net=null
+	valley=false
 	link=null
 	race=null
 	browser_link=null

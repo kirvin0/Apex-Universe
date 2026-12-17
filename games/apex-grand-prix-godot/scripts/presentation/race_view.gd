@@ -73,8 +73,12 @@ var center_label: Label
 var sensor_label: Label
 var sensor_panel: Control
 var pause_panel: Control
+var orbit=preload("res://scripts/presentation/race_look.gd").new()
+var active_pad:=-1
+var reset_hold:=-1.
 var camera_mode := "chase":
 	set(value):
+		if value!=camera_mode:orbit.cancel()
 		camera_mode = value
 		if is_instance_valid(sensor_panel):
 			_update_camera_hud()
@@ -741,6 +745,7 @@ func _restore_port_viewport() -> void:
 	port_viewport_captured=false
 
 func _exit_tree() -> void:
+	orbit.cancel()
 	frame_budget.restore_pacing()
 	if is_instance_valid(app): _save_service()
 	_restore_sierra_viewport()
@@ -769,107 +774,109 @@ func _build_cars() -> void:
 				await _loading_step("Готовим машину",83.)
 			else:
 				await _loading_step("Машины на стартовой решётке   %d / %d" % [index+1,sim.cars.size()], 65.0+25.0*index/sim.cars.size())
-		var vehicle = sim.cars[index]
-		var id: String = str(vehicle.spec.id)
-		if vehicle.is_player:
-			player_index = index
-		var path := "res://assets/cars/%s%s.glb" % [id,"-player" if vehicle.is_player else "-race"]
-		if not ResourceLoader.exists(path):
-			path = "res://assets/cars/%s.glb" % id
-		var root := Node3D.new()
-		add_child(root)
-		var visual := (load(path) as PackedScene).instantiate() as Node3D
-		root.add_child(visual)
-		var contact_finish: ShaderMaterial
-		if not vehicle.ghost:
-			contact_finish = Assets.contact_material()
-			var footprint := MeshInstance3D.new()
-			var plane := PlaneMesh.new()
-			plane.size = Vector2(float(vehicle.spec.body.W) * 1.14, float(vehicle.spec.body.L) * 1.06)
-			footprint.mesh = plane
-			footprint.position.y = .004
-			footprint.material_override = contact_finish
-			footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(footprint)
-		Assets.apply_source_visibility(visual)
-		if id=="veloce" and vehicle.is_player:
-			preload("res://scripts/presentation/veloce_body.gd").install(visual,false)
-		if id=="tempest" and vehicle.is_player:
-			preload("res://scripts/presentation/tempest_body.gd").install(visual,false)
-		if id=="nord" and vehicle.is_player:
-			preload("res://scripts/presentation/nord_body.gd").install(visual,false)
-		var reflection_texture := sector_atlas if sector_atlas else venue_reflection
-		var mirrors := Glazing.mirror_finish(reflection_texture, false)
-		var glass := Glazing.apply(visual, false, reflection_texture, mirrors)
-		if vehicle.is_player:
-			player_glazing=glass
-			var cabin=CockpitPresentation.new()
-			add_child(cabin)
-			cabin.configure_quality(app.settings.get("quality","medium"))
-			# The GT and S1 have an extra import root. On rough ground the
-			# panes, control frame and sweep must roll with the sprung shell.
-			var shell_frame:Node3D=VehicleGeometry._contract_node(visual) if sim.track.mode=="roam" else null
-			if cabin.setup(shell_frame if shell_frame else visual,vehicle.spec):
-				cockpit_presentation=cabin
-				cabin.audio_settings=app.settings
-				if network_session or not vehicle.driver_panel:
-					cabin.panel.locked=true
-				else:
-					cabin.panel=vehicle.driver_panel
-				# Moving panes have their own clipping uniforms and must also
-				# receive the current sector after the side glass is lowered.
-				for window in cabin.window_surfaces:
-					glass.append(window.material)
-				cabin.main_camera=camera
+		_append_car(sim.cars[index],index)
+
+func _append_car(vehicle,index:int) -> void:
+	var id: String = str(vehicle.spec.id)
+	if vehicle.is_player:
+		player_index = index
+	var path := "res://assets/cars/%s%s.glb" % [id,"-player" if vehicle.is_player else "-race"]
+	if not ResourceLoader.exists(path):
+		path = "res://assets/cars/%s.glb" % id
+	var root := Node3D.new()
+	add_child(root)
+	var visual := (load(path) as PackedScene).instantiate() as Node3D
+	root.add_child(visual)
+	var contact_finish: ShaderMaterial
+	if not vehicle.ghost:
+		contact_finish = Assets.contact_material()
+		var footprint := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(float(vehicle.spec.body.W) * 1.14, float(vehicle.spec.body.L) * 1.06)
+		footprint.mesh = plane
+		footprint.position.y = .004
+		footprint.material_override = contact_finish
+		footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(footprint)
+	Assets.apply_source_visibility(visual)
+	if id=="veloce" and vehicle.is_player:
+		preload("res://scripts/presentation/veloce_body.gd").install(visual,false)
+	if id=="tempest" and vehicle.is_player:
+		preload("res://scripts/presentation/tempest_body.gd").install(visual,false)
+	if id=="nord" and vehicle.is_player:
+		preload("res://scripts/presentation/nord_body.gd").install(visual,false)
+	var reflection_texture := sector_atlas if sector_atlas else venue_reflection
+	var mirrors := Glazing.mirror_finish(reflection_texture, false)
+	var glass := Glazing.apply(visual, false, reflection_texture, mirrors)
+	if vehicle.is_player:
+		player_glazing=glass
+		var cabin=CockpitPresentation.new()
+		add_child(cabin)
+		cabin.configure_quality(app.settings.get("quality","medium"))
+		# The GT and S1 have an extra import root. On rough ground the
+		# panes, control frame and sweep must roll with the sprung shell.
+		var shell_frame:Node3D=VehicleGeometry._contract_node(visual) if sim.track.mode=="roam" else null
+		if cabin.setup(shell_frame if shell_frame else visual,vehicle.spec):
+			cockpit_presentation=cabin
+			cabin.audio_settings=app.settings
+			if network_session or not vehicle.driver_panel:
+				cabin.panel.locked=true
 			else:
-				remove_child(cabin)
-				cabin.free()
-		var paints := {}
-		var tail_lights := {}
-		for mesh: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
-			for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
-				var original := mesh.get_active_material(surface) as StandardMaterial3D
-				if original and original.resource_name in ["lamp_tailEmitter","Ruby LED guide","S1 brake filament"]:
-					if not tail_lights.has(original):
-						var tail := original.duplicate() as StandardMaterial3D
-						tail.emission_enabled = true
-						tail.emission = Color("ff1e0e")
-						if original.resource_name == "S1 brake filament":
-							tail.albedo_color = Color("ff7558")
-							tail.emission = Color("ff6443")
-						tail.emission_energy_multiplier = .42
-						tail_lights[original] = tail
-					mesh.set_surface_override_material(surface,tail_lights[original])
-				elif original and original.resource_name == "exterior_paint":
-					if not paints.has(original):
-						var color: Color = app.paint_color(id) if vehicle.is_player else original.albedo_color
-						var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"], id)
-						car_paints.append(finish)
-						paints[original] = finish
-					mesh.set_surface_override_material(surface, paints[original])
-		var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
-		Assets.finish_wheels(visual, id)
-		if contact_finish:
-			var geometry: Dictionary = binding.geometry
-			contact_finish.set_shader_parameter("axles",Vector4(geometry.track * .5,
-				geometry.get("rear_track",geometry.track) * .5,geometry.axles_z[0],geometry.axles_z[1]))
-		if sim.track.mode == "roam":
-			binding.landscape_finishes = paints.values() + [mirrors] + glass
-		binding.shell_paints = paints.values()
-		binding.tail_lights = tail_lights.values()
-		binding.braking = false
-		if sector_atlas:
-			var finishes := glass.duplicate()
-			finishes.append(mirrors)
-			finishes.append_array(paints.values())
-			binding.reflection_finishes = finishes
-			binding.reflection_step = -1
-		binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
-		if vehicle.is_player and is_instance_valid(cockpit_presentation):
-			cockpit_presentation.isolate_player_from_mirrors()
-		VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest"] and is_instance_valid(cockpit_presentation))
-		wheel_nodes.append(binding)
-		car_nodes.append(root)
+				cabin.panel=vehicle.driver_panel
+			# Moving panes have their own clipping uniforms and must also
+			# receive the current sector after the side glass is lowered.
+			for window in cabin.window_surfaces:
+				glass.append(window.material)
+			cabin.main_camera=camera
+		else:
+			remove_child(cabin)
+			cabin.free()
+	var paints := {}
+	var tail_lights := {}
+	for mesh: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
+			var original := mesh.get_active_material(surface) as StandardMaterial3D
+			if original and original.resource_name in ["lamp_tailEmitter","Ruby LED guide","S1 brake filament"]:
+				if not tail_lights.has(original):
+					var tail := original.duplicate() as StandardMaterial3D
+					tail.emission_enabled = true
+					tail.emission = Color("ff1e0e")
+					if original.resource_name == "S1 brake filament":
+						tail.albedo_color = Color("ff7558")
+						tail.emission = Color("ff6443")
+					tail.emission_energy_multiplier = .42
+					tail_lights[original] = tail
+				mesh.set_surface_override_material(surface,tail_lights[original])
+			elif original and original.resource_name == "exterior_paint":
+				if not paints.has(original):
+					var color: Color = app.paint_color(id) if vehicle.is_player else original.albedo_color
+					var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"], id)
+					car_paints.append(finish)
+					paints[original] = finish
+				mesh.set_surface_override_material(surface, paints[original])
+	var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
+	Assets.finish_wheels(visual, id)
+	if contact_finish:
+		var geometry: Dictionary = binding.geometry
+		contact_finish.set_shader_parameter("axles",Vector4(geometry.track * .5,
+			geometry.get("rear_track",geometry.track) * .5,geometry.axles_z[0],geometry.axles_z[1]))
+	if sim.track.mode == "roam":
+		binding.landscape_finishes = paints.values() + [mirrors] + glass
+	binding.shell_paints = paints.values()
+	binding.tail_lights = tail_lights.values()
+	binding.braking = false
+	if sector_atlas:
+		var finishes := glass.duplicate()
+		finishes.append(mirrors)
+		finishes.append_array(paints.values())
+		binding.reflection_finishes = finishes
+		binding.reflection_step = -1
+	binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
+	if vehicle.is_player and is_instance_valid(cockpit_presentation):
+		cockpit_presentation.isolate_player_from_mirrors()
+	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest"] and is_instance_valid(cockpit_presentation))
+	wheel_nodes.append(binding)
+	car_nodes.append(root)
 
 func _roster_signature() -> String:
 	var entries: Array = []
@@ -1116,7 +1123,15 @@ func _process(delta: float) -> void:
 		_apply_shadow_budget(quality)
 		if is_sierra: _apply_sierra_frame_budget(quality)
 		elif is_port: _apply_port_frame_budget(quality)
-	controls = _driving_input(_primary_gamepad())
+	var pad:=_primary_gamepad()
+	if reset_hold>=0.:
+		if pad<0 or not Input.is_joy_button_pressed(pad,JOY_BUTTON_B) or is_instance_valid(pause_panel):reset_hold=-1.
+		else:
+			reset_hold+=delta
+			if reset_hold>=.65:
+				pulses.reset=true
+				reset_hold=-1.
+	controls = _driving_input(pad)
 	controls.merge(pulses,true)
 	pulses.clear()
 	if not sim.player.is_player:
@@ -1154,6 +1169,7 @@ func _process(delta: float) -> void:
 
 func _primary_gamepad() -> int:
 	var pads := Input.get_connected_joypads()
+	if active_pad>=0 and (active_pad in pads or pads.is_empty()):return active_pad
 	return pads[0] if not pads.is_empty() else -1
 
 func _driving_input(gamepad: int) -> Dictionary:
@@ -1166,8 +1182,10 @@ func _driving_input(gamepad: int) -> Dictionary:
 		var stick := Input.get_joy_axis(gamepad,JOY_AXIS_LEFT_X)
 		if is_zero_approx(steer) and absf(stick) > GAMEPAD_STICK_DEAD_ZONE:
 			steer = signf(stick)*remap(absf(stick),GAMEPAD_STICK_DEAD_ZONE,1.0,0.0,1.0)
-		gas = maxf(gas,Input.get_joy_axis(gamepad,JOY_AXIS_TRIGGER_RIGHT))
-		brake = maxf(brake,Input.get_joy_axis(gamepad,JOY_AXIS_TRIGGER_LEFT))
+		var throttle_axis:=Input.get_joy_axis(gamepad,JOY_AXIS_TRIGGER_RIGHT)
+		var brake_axis:=Input.get_joy_axis(gamepad,JOY_AXIS_TRIGGER_LEFT)
+		if throttle_axis>.035:gas=maxf(gas,minf(1.,throttle_axis))
+		if brake_axis>.035:brake=maxf(brake,minf(1.,brake_axis))
 		handbrake = handbrake or Input.is_joy_button_pressed(gamepad,JOY_BUTTON_X)
 	return {"throttle":gas,"brake":brake,"steer":clampf(steer+float(touch_input.get("steer",0.0)),-1.0,1.0),"handbrake":handbrake,"reverse":brake>0.5 and sim.player.speed_kmh<2}
 
@@ -1244,6 +1262,11 @@ func _update_visuals(delta: float) -> void:
 	var local_eye:=Vector3(eye.x,eye.y,eye.z)if camera_mode!="hood"else Vector3(0,1.05,float(source_car.body.L)*.27)
 	var visual_delta:=0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta
 	var frame: Dictionary=camera_motion.sample(camera_mode,car_nodes[player_index].global_transform,transform,local_eye,Vector3(player.vx,0,player.vz),player.speed_kmh/3.6,visual_delta,not did_position_camera,float(source_car.body.L))
+	var device:=_primary_gamepad()
+	var looking:=Vector2.ZERO
+	if visual_delta>0. and device>=0:looking=orbit.stick(device)
+	if camera_mode=="chase":
+		orbit.orbit(frame,player.pos,visual_delta,looking,device>=0 and Input.is_joy_button_pressed(device,JOY_BUTTON_RIGHT_STICK))
 	if terrain_lens:terrain_lens.adjust(frame,camera_mode,player,visual_delta,not did_position_camera)
 	var target: Vector3=frame.target
 	camera_position=frame.position
@@ -1263,7 +1286,7 @@ func _update_visuals(delta: float) -> void:
 	camera.look_at(target,frame.up)
 	if camera_mode=="cockpit":
 		if not cockpit_looking:
-			cockpit_look=cockpit_look.lerp(Vector2.ZERO,1-exp(-9*minf(delta,.1)))
+			cockpit_look=cockpit_look.lerp(looking*Vector2(-1.43,-.47),1-exp(-12.*minf(visual_delta,.1)))
 			if cockpit_look.length()<.00001:cockpit_look=Vector2.ZERO
 		camera.rotate_object_local(Vector3.UP,cockpit_look.x)
 		camera.rotate_object_local(Vector3.RIGHT,cockpit_look.y)
@@ -1402,10 +1425,18 @@ func _update_order() -> void:
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		orbit.cancel()
+		reset_hold=-1.
 		glance_key=0
 		cockpit_looking=false
 
 func _input(event_input: InputEvent) -> void:
+	if event_input is InputEventMouseButton and not event_input.pressed and event_input.button_index==orbit.drag:
+		orbit.release()
+	if event_input is InputEventJoypadMotion and absf(event_input.axis_value)>.22:active_pad=event_input.device
+	if event_input is InputEventJoypadButton:
+		if event_input.pressed:active_pad=event_input.device
+		elif event_input.button_index==JOY_BUTTON_B and event_input.device==active_pad:reset_hold=-1.
 	if event_input is InputEventKey and not event_input.pressed and CockpitPresentation.Keys.physical(event_input)==glance_key:
 		glance_key=0
 	# A GUI button may consume the release before _unhandled_input sees it.
@@ -1421,6 +1452,25 @@ func _cabin_feedback() -> void:
 	get_viewport().set_input_as_handled()
 
 func _unhandled_input(event_input: InputEvent) -> void:
+	if results_shown or is_instance_valid(loading_card) or not sim or not is_instance_valid(app) or is_instance_valid(app.get("popup")):return
+	if camera_mode=="chase" and not is_instance_valid(pause_panel) and orbit.mouse(event_input,get_window().has_focus() and not get_window().unfocusable):
+		get_viewport().set_input_as_handled()
+		return
+	if event_input is InputEventJoypadButton and event_input.pressed:
+		if event_input.button_index==JOY_BUTTON_START or (event_input.button_index==JOY_BUTTON_B and is_instance_valid(pause_panel)):
+			if is_instance_valid(pause_panel):_resume()
+			else:_pause()
+			get_viewport().set_input_as_handled()
+			return
+		if not is_instance_valid(pause_panel):
+			if event_input.button_index==JOY_BUTTON_Y:
+				_cycle_camera()
+				get_viewport().set_input_as_handled()
+				return
+			if event_input.button_index==JOY_BUTTON_B and sim.player.is_player:
+				reset_hold=0.
+				get_viewport().set_input_as_handled()
+				return
 	if event_input is InputEventJoypadButton and _queue_gamepad_shift(event_input,_primary_gamepad()):
 		get_viewport().set_input_as_handled()
 		return
@@ -1495,12 +1545,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			if is_instance_valid(pause_panel): _resume()
 			else: _pause()
 		KEY_C:
-			var modes := ["chase","cockpit","hood","tv"]
-			camera_mode = modes[(modes.find(camera_mode)+1)%modes.size()]
-			did_position_camera = false
-			app.settings.camera = camera_mode
-			if native_audio: native_audio.apply_settings({"camera":camera_mode})
-			app._save_settings()
+			if not is_instance_valid(pause_panel):_cycle_camera()
 		KEY_R:
 			if sim.player.is_player and not is_instance_valid(pause_panel):
 				pulses.reset=true
@@ -1516,11 +1561,22 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 					get_viewport().set_input_as_handled()
 				elif CockpitPresentation.Keys.dispatch(cockpit_presentation,app.settings,event_input): _cabin_feedback()
 
+func _cycle_camera():
+	var modes:=["chase","cockpit","hood","tv"]
+	camera_mode=modes[(modes.find(camera_mode)+1)%modes.size()]
+	did_position_camera=false
+	app.settings.camera=camera_mode
+	if native_audio:native_audio.apply_settings({"camera":camera_mode})
+	app._save_settings()
+	_update_camera_hud()
+
 func _depleted() -> bool:
 	var player = sim.player
 	return player!=null and player.service and player.service.tank and player.service.tank.left<=player.service.tank.EMPTY
 
 func _pause() -> void:
+	orbit.cancel()
+	reset_hold=-1.
 	if results_shown or is_instance_valid(pause_panel) or is_instance_valid(loading_card):
 		return
 	if network_session:
@@ -1722,6 +1778,8 @@ func _confirm_leave() -> void:
 	app.dialog("Выйти из заезда?",content)
 
 func _finished(rows: Array) -> void:
+	orbit.cancel()
+	reset_hold=-1.
 	if is_instance_valid(performance_panel): performance_panel.hide()
 	performance_frames.clear()
 	if results_shown:

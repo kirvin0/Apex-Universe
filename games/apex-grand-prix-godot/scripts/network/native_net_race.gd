@@ -36,6 +36,10 @@ var last_gap := 50.0
 var send_accumulator := 0.0
 var input_accumulator := 0.0
 var pending_pulses := 0
+var prediction=preload("res://scripts/network/native_prediction.gd").new()
+var acknowledgments:Dictionary={}
+var wants_ack:=false
+var last_controls:=0
 var last_host_tick := -1
 var active: bool:
 	get: return link!=null and link.online and (role=="host" or not roster.is_empty())
@@ -152,6 +156,7 @@ func release(connection_id: int) -> void:
 	if race.player==car:
 		race.player=race.cars[0] if not race.cars.is_empty() else null
 		if race.player==null: race._set_state("idle")
+	acknowledgments.erase(str(seat.nid))
 	seats.erase(connection_id)
 	event({"e":"leave","n":seat.name})
 	publish()
@@ -160,7 +165,7 @@ func roster_message(to_connection: int = 0) -> Dictionary:
 	var entries: Array=[]
 	for car in race.grid_cars():
 		entries.append({"i":car.nid,"k":"r" if car.remote else "l" if car.is_player else "a","n":car.driver_name,"c":car.spec.id,"p":car.paint_index})
-	return {"k":"ros","s":entries,"g":{"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else Codec.seat_nid(to_connection)}
+	return {"k":"ros","s":entries,"g":{"ack":1,"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else Codec.seat_nid(to_connection)}
 
 func publish() -> void:
 	for connection_id in seats: link.send(roster_message(connection_id),connection_id)
@@ -186,6 +191,7 @@ func start(skip_countdown: bool = false) -> void:
 		_set_wheel_physics(compatible)
 		publish()
 	last_wheel_sync=-1.0
+	acknowledgments.clear()
 	race.clock=0.0
 	race.race_clock=0.0
 	race.accumulator=0.0
@@ -238,6 +244,11 @@ func _receive_host(data: Dictionary,from: int) -> void:
 			if not seats.has(from): return
 			var car=race.car_by_nid(seats[from].nid)
 			if car==null: return
+			var ticket:=int(_input_scalar(data,"seq",0.,2147483647.))
+			var key:=str(car.nid)
+			if ticket>0:
+				if ticket<=int(acknowledgments.get(key,0)):return
+				acknowledgments[key]=ticket
 			car.remote_input={"throttle":_input_scalar(data,"t",0.0,1000.0)/1000.0,"brake":_input_scalar(data,"b",0.0,1000.0)/1000.0,
 				"steer":_input_scalar(data,"q",-1000.0,1000.0)/1000.0,"handbrake":bool(data.get("h",false)),"reverse":bool(data.get("r",false))}
 			car.remote_age=0.0
@@ -275,6 +286,7 @@ func _receive_client(data: Dictionary) -> void:
 					feeds.clear()
 					race._set_state("idle")
 				"grid":
+					prediction.reset()
 					feeds.clear()
 					last_host_tick=-1
 					race.place_on_grid()
@@ -293,11 +305,13 @@ func _accept_roster(data: Dictionary) -> void:
 	var identical: bool = incoming_you==you and not roster.is_empty() and roster.get("s",[])==data.s and roster.get("g",{})==config
 	roster=data.duplicate(true)
 	you=incoming_you
+	wants_ack=config.get("ack")==1
 	host_down=false
 	if identical:
 		roster_changed.emit(roster)
 		return
 	wheel_physics=config.get("fv",1)==WHEEL_PHYSICS_VERSION
+	prediction.reset()
 	var previous_state: String=race.state
 	race.settings.merge({"mode":config.get("md","circuit"),"laps":int(config.get("lp",3)),"difficulty":config.get("cd","normal"),"transmission":config.get("tr","auto"),"careerEventId":""},true)
 	race.track=Track.new(track_data)
@@ -334,6 +348,7 @@ func snapshot_message(include_wheels: bool = true) -> Dictionary:
 	for car in race.cars: encoded.append(Codec.encode_car(car,car.nid))
 	var message := {"k":"snap","t":roundi(race.clock*100.0),"st":Codec.STATES.find(race.state),"li":race.lights,"rc":roundi(race.race_clock*1000.0),"dg":roundi(race.drag_go_at*1000.0),"lp":race.laps,"q":encoded}
 
+	if not acknowledgments.is_empty():message.a=acknowledgments.duplicate()
 	if wheel_physics:
 		var contact: Array=[]
 		for car in race.cars: contact.append(Codec.encode_contact(car))
@@ -383,6 +398,9 @@ func _accept_snapshot(message: Dictionary) -> void:
 		var car=race.car_by_nid(int(value[0]))
 		if car==null: continue
 		Codec.apply_book(car,value,race.track,race.settings.mode)
+		if car.is_player and wants_ack and message.get("a") is Dictionary and new_state=="racing":
+			var ticket:=int(_input_scalar(message.a,str(car.nid),0.,2147483647.))
+			prediction.acknowledge(car,ticket,value)
 		if not feeds.has(car.nid): feeds[car.nid]=Codec.Feed.new()
 		feeds[car.nid].push(now,value,fx[i] if with_contact and car.ghost else null)
 	if wheel_physics and message.get("ty",null) is Array and message.ty.size()<=race.cars.size():
@@ -395,6 +413,9 @@ func _pose_cars(dt: float) -> void:
 		if car==null: continue
 		var posed: Array=feeds[nid].sample(elapsed*1000.0,lag)
 		if posed.is_empty(): continue
+		if car.is_player and wants_ack and race.state=="racing" and not car.finished and (prediction.supported or prediction.serial<30):
+			prediction.correct(car,dt)
+			continue
 		if car.is_player:
 			Codec.reconcile(car,posed,dt)
 			car.gear=clampi(int(posed[10]),1,int(car.powertrain.gears))
@@ -433,9 +454,12 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 		if not roster.is_empty(): race.step(dt,predicted_input)
 		if roster.is_empty(): return
 		input_accumulator+=dt
-		if input_accumulator>=1.0/input_rate:
-			input_accumulator=minf(input_accumulator-1.0/input_rate,1.0/input_rate)
-			link.send({"k":"in","q":roundi(_input_scalar(controls,"steer",-1.0,1.0)*1000.0),"t":roundi(_input_scalar(controls,"throttle",0.0,1.0)*1000.0),
+		var buttons:=(1 if controls.get("handbrake",false) else 0)|(2 if float(controls.get("brake",0))>.05 else 0)|(4 if float(controls.get("throttle",0))>.05 else 0)|(8 if float(controls.get("steer",0))<-.04 else 0)|(16 if float(controls.get("steer",0))>.04 else 0)
+		if input_accumulator>=1.0/input_rate or pending_pulses!=0 or buttons!=last_controls:
+			last_controls=buttons
+			input_accumulator=clampf(input_accumulator-1.0/input_rate,0.,1.0/input_rate)
+			var seq:int=prediction.record(race.player) if wants_ack and race.player!=null else 0
+			link.send({"k":"in","seq":seq,"q":roundi(_input_scalar(controls,"steer",-1.0,1.0)*1000.0),"t":roundi(_input_scalar(controls,"throttle",0.0,1.0)*1000.0),
 				"b":roundi(_input_scalar(controls,"brake",0.0,1.0)*1000.0),"h":1 if controls.get("handbrake",false) else 0,"r":1 if controls.get("reverse",false) else 0,
 				"p":pending_pulses,"fs":1 if race.settings.mode=="drag" and race.state=="countdown" and float(controls.get("throttle",0.0))>0.18 else 0},"host")
 			pending_pulses=0

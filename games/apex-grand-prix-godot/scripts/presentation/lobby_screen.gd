@@ -9,6 +9,9 @@ var server_edit: LineEdit
 var name_edit: LineEdit
 var room_edit: LineEdit
 var car_select: OptionButton
+var mode_select:OptionButton
+var map_hint:Label
+var mode_valley:=false
 var host_plays: CheckBox
 var status_label: Label
 var roster_list: ItemList
@@ -70,6 +73,15 @@ func _build(owner_app) -> void:
 	var details := UI.row(content,16)
 	var entry := _section(details,"Пилот и машина")
 	entry.custom_minimum_size.x = 460
+	if app.has_method("enter_valley"):
+		mode_valley=app.screen=="valley" or session.valley
+		mode_select=OptionButton.new()
+		mode_select.name="OnlineMode"
+		mode_select.add_item("Гонка   ·   "+app.track().name)
+		mode_select.add_item("Свободная езда   ·   Blackstone Valley")
+		mode_select.select(1 if mode_valley else 0)
+		mode_select.item_selected.connect(_mode)
+		_field(entry,"Режим комнаты",mode_select)
 	name_edit = LineEdit.new()
 	name_edit.name = "OnlineName"
 	name_edit.max_length = 14
@@ -78,11 +90,7 @@ func _build(owner_app) -> void:
 
 	car_select = OptionButton.new()
 	car_select.name = "OnlineCar"
-	for spec in app.catalog.cars:
-		car_select.add_item(spec.name)
-		car_select.set_item_metadata(car_select.item_count-1,spec.id)
-		if spec.id == session.config.get("car_id",app.selected_car):
-			car_select.select(car_select.item_count-1)
+	_cars()
 	_field(entry,"Машина",car_select)
 
 
@@ -95,6 +103,10 @@ func _build(owner_app) -> void:
 	host_plays.text = "Участвовать в гонке как пилот"
 	host_plays.button_pressed = bool(session.config.get("host_plays",true))
 	entry.add_child(host_plays)
+	map_hint=UI.label("",17,UI.MUTED)
+	map_hint.name="ConvoyMeetingPoint"
+	map_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	entry.add_child(map_hint)
 	entry.add_child(create_button)
 
 	var room := _section(details,"")
@@ -188,6 +200,27 @@ func _build(owner_app) -> void:
 	_render_roster(session.roster)
 	_render_rooms(session.rooms)
 
+func _cars():
+	var chosen:String=session.config.get("car_id",app.selected_car) if not session.role.is_empty() else app.selected_car
+	if car_select.selected>=0:chosen=car_select.get_item_metadata(car_select.selected)
+	car_select.clear()
+	for spec in app.catalog.cars:
+		if mode_valley and spec.id not in app.profile.data.ownedCars:continue
+		car_select.add_item(spec.name)
+		car_select.set_item_metadata(car_select.item_count-1,spec.id)
+		if spec.id==chosen:car_select.select(car_select.item_count-1)
+
+func _mode(index:int):
+	mode_valley=index==1
+	mode_select.select(index)
+	_cars()
+	_render_status(session.status)
+
+func _site()->String:
+	if session.valley and session.net:return session.net.location
+	if app.get("valley_nav") and app.get("screen")=="valley":return app.valley_nav.chosen
+	return "factory"
+
 func _copy_room() -> void:
 	if session.room.is_empty():
 		return
@@ -197,7 +230,7 @@ func _copy_room() -> void:
 func _config() -> Dictionary:
 	return {"server_url":server_edit.text.strip_edges(),"name":name_edit.text.strip_edges() if not name_edit.text.strip_edges().is_empty() else "Пилот",
 		"room":room_edit.text.strip_edges().to_upper(),"car_id":car_select.get_item_metadata(car_select.selected),"host_plays":host_plays.button_pressed,
-		"track_id":app.track_id,"mode":app.track().get("mode","circuit"),"laps":app.laps,"opponents":app.opponents,"difficulty":app.difficulty,"transmission":app.transmission}
+		"track_id":app.track_id,"mode":"roam" if mode_valley else app.track().get("mode","circuit"),"site":_site(),"laps":app.laps,"opponents":app.opponents,"difficulty":app.difficulty,"transmission":app.transmission}
 
 func _create() -> void:
 	var options := _config()
@@ -208,6 +241,10 @@ func _create() -> void:
 	_render_status(session.status)
 
 func _join() -> void:
+	var invite:=room_edit.text.strip_edges().to_upper()
+	if is_instance_valid(mode_select) and mode_valley!=invite.begins_with("V-"):
+		_mode(1 if invite.begins_with("V-") else 0)
+	if car_select.selected<0:return
 	session.join(_config())
 	_render_status(session.status)
 
@@ -232,9 +269,17 @@ func _render_status(value: String) -> void:
 		"countdown":"Стартовая последовательность…","racing":"Гонка идёт","paused":"Гонка на паузе","finished":"Заезд завершён","retry":"Связь прервана. Подключаемся снова…",
 		"waiting-for-host":"Ждём кадры от хоста…","host-gone":"Хост закрыл комнату.","room-full":"В комнате уже восемь пилотов.","drag-duel":"Драг-комната занята: в дуэли участвуют два пилота.",
 		"refused":"Сервер отклонил подключение. Проверь код комнаты.","bad-url":"Укажи адрес сервера ws:// или wss://.","closed":"Соединение закрыто.","invalid-room":"Введи код комнаты.","browse-failed":"Не удалось получить список комнат.","browse-timeout":"Сервер не ответил на запрос комнат.","missing-catalog":"Не удалось загрузить машины и трассы."}
+	messages["convoy-full"]="В долине уже четыре пилота."
+	messages["wrong-version"]="Проверь код комнаты и обнови игру у обоих пилотов."
+	messages["connecting"]="Подключаемся… Первый запуск сервера может занять до минуты."
+	if mode_valley:
+		messages["waiting"]="Ждём выезда ведущего. Карта откроется автоматически."
+		messages["racing"]="Открываем Blackstone Valley…"
 	status_label.text=str(messages.get(value,value))
 	if value in ["refused","bad-url"] and not session.error_text.is_empty(): status_label.text=session.error_text
 	if value=="waiting" and session.role=="host": status_label.text="Комната открыта. Пригласи пилотов и начни гонку."
+	if mode_valley and value=="waiting" and session.role=="host":status_label.text="Передай код другу. Он сможет присоединиться и после выезда."
+	if mode_valley and value=="waiting" and session.role=="client" and not session.connected:status_label.text="Комната пока недоступна. Проверь код. Повторяем подключение…"
 	var has_room: bool = not session.role.is_empty() and (session.connected or value in ["connecting","joining","waiting","retry","waiting-for-host","countdown","racing","paused","finished"])
 	room_label.text = "Комната "+session.room if has_room and not session.room.is_empty() else "Войти в комнату"
 	status_label.visible = value != "off"
@@ -245,9 +290,21 @@ func _render_status(value: String) -> void:
 	copy_button.visible = has_room and not session.room.is_empty()
 	if not copy_button.visible: copy_button.text = "Копировать код"
 	start_button.disabled=session.role!="host" or not session.connected or session.race==null or session.race.cars.is_empty() or session.race.state not in ["idle","finished"]
+	if mode_valley:start_button.disabled=session.role!="host" or not session.connected or session.net==null or session.net.pilots.is_empty()
+	start_button.text="Выехать в долину" if mode_valley else "Начать гонку"
+	start_button.visible=session.role=="host"
 	leave_button.disabled=session.role.is_empty()
-	var locked: bool = not session.role.is_empty() and session.connected
-	create_button.disabled=locked
+	var locked:bool=has_room and value!="waiting-for-host"
+	if is_instance_valid(mode_select):
+		mode_select.disabled=locked
+		host_plays.visible=not mode_valley
+		map_hint.visible=mode_valley
+		if mode_valley:
+			var spot:="Промзона"
+			for item in Session.Convoy.Map.survey().launch:
+				if item.id==_site():spot=item.name
+			map_hint.text="Встреча • "+spot+"     /     До 4 пилотов"
+	create_button.disabled=locked or car_select.selected<0
 	join_button.disabled=locked
 	car_select.disabled=locked
 	host_plays.disabled=locked

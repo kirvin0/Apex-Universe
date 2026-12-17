@@ -48,6 +48,12 @@ func build(view):
 		next=Page.button(self,app,"RetryDriveSave","Повторить сохранение",view.pause_front,Rect2(52,y+114,594,72),true,24)
 		next.grab_focus()
 		return
+	if view.field.ruts.blocked():
+		Page.paragraph(self,"Не удалось обновить следы на грунте. Освободи место на диске и попробуй снова. Твой прогресс сохранён.",Rect2(52,y,589,146),23,ORANGE)
+		next=Page.button(self,app,"RetryTerrain","Повторить и продолжить",view._resume,Rect2(52,y+157,598,75),true,24)
+		Page.button(self,app,"LeaveDrive","Завершить поездку",view.leave.bind("valley"),Rect2(52,y+246,598,67),false,22)
+		next.grab_focus()
+		return
 	if dry:
 		next=Page.button(self,app,"CallTeam","Вызвать команду",pump,Rect2(52,y,598,79),true,26)
 	else:

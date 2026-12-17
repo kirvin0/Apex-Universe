@@ -419,3 +419,166 @@ func TestPatchFromPreviousBuild(t *testing.T) {
 		})
 	}
 }
+
+type stopOnce struct {
+	http.RoundTripper
+	target   string
+	failures int
+	hits     int
+	status   int
+}
+
+func (rt *stopOnce) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.String() == rt.target {
+		rt.hits++
+		if rt.hits <= rt.failures {
+			if rt.status != 0 {
+				return &http.Response{StatusCode: rt.status, Body: http.NoBody}, nil
+			}
+			return nil, context.DeadlineExceeded
+		}
+	}
+	return rt.RoundTripper.RoundTrip(req)
+}
+
+func TestRecoverFeedBeforeDownload(t *testing.T) {
+	for _, path := range []string{api + "/git/ref/heads/main", api + "/releases/tags/windows-main", indexURL} {
+		s, f := setup(t)
+		rt := &stopOnce{RoundTripper: f, target: path, failures: 1}
+		s.feed.client.Transport = rt
+		s.refresh(context.Background(), false)
+		expect(t, s, "available")
+		if rt.hits != 2 || f.downloads != 0 || s.candidate != "" {
+			t.Fatal("retried outside feed check")
+		}
+	}
+}
+
+func TestLimitFeedRetries(t *testing.T) {
+	for _, test := range []struct {
+		status int
+		want   string
+		calls  int
+	}{{404, "pending", 1}, {403, "limited", 1}, {429, "limited", 1}, {503, "offline", 3}} {
+		s, f := setup(t)
+		rt := &stopOnce{RoundTripper: f, target: api + "/git/ref/heads/main", failures: 5, status: test.status}
+		s.feed.client.Transport = rt
+		s.refresh(context.Background(), false)
+		expect(t, s, test.want)
+		if rt.hits != test.calls {
+			t.Fatalf("status %d made %d attempts", test.status, rt.hits)
+		}
+	}
+	s, f := setup(t)
+	rt := &stopOnce{RoundTripper: f, target: indexURL, failures: 5}
+	s.feed.client.Transport = rt
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if r, e := s.feed.get(ctx, indexURL, ""); e == nil || r != nil || rt.hits > 1 {
+		t.Fatal("retried after cancellation")
+	}
+}
+
+// A large compressed patch has to be decoded in order, even when CDN ranges
+// finish in the opposite order. The installed executable must stay untouched.
+type partialCDN struct {
+	*fixture
+	fault  string
+	ranges map[int]int
+}
+
+func (cdn *partialCDN) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.String() != channel+patchName || req.Header.Get("Range") == "" {
+		resp, err := cdn.fixture.RoundTrip(req)
+		if err == nil && req.URL.String() == channel+patchName && cdn.fault != "legacy" {
+			resp.Header.Set("Accept-Ranges", "bytes")
+		}
+		return resp, err
+	}
+	var start, end int
+	total := len(cdn.patch)
+	if n, err := fmt.Sscanf(req.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || n != 2 || start < 0 || end < start || end >= total {
+		return nil, errors.New("bad patch range")
+	}
+	cdn.mu.Lock()
+	cdn.ranges[start]++
+	attempt := cdn.ranges[start]
+	cdn.mu.Unlock()
+	src := bytes.Clone(cdn.patch[start : end+1])
+	h := http.Header{}
+	h.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, total))
+	if start == 0 {
+		switch cdn.fault {
+		case "disconnect":
+			if attempt == 1 {
+				return nil, io.ErrUnexpectedEOF
+			}
+		case "wrong offset":
+			h.Set("Content-Range", "bytes 0-7/8")
+		case "corrupt":
+			src[0]++
+		}
+	}
+	return &http.Response{Request: req, StatusCode: 206, Header: h, ContentLength: int64(len(src)), Body: io.NopCloser(bytes.NewReader(src))}, nil
+}
+
+func TestLargePatchTransport(t *testing.T) {
+	src := make([]byte, 13<<20)
+	rand.New(rand.NewSource(42)).Read(src)
+	copy(src, "MZ")
+	target := bytes.Clone(src)
+	clear(target[100 : 5<<20])
+	rand.New(rand.NewSource(99)).Read(target[5<<20 : 12<<20])
+	old, _ := delta.Scan(bytes.NewReader(src))
+	idx, _ := delta.Scan(bytes.NewReader(target))
+	idx.Base = old.Digest
+	var packed bytes.Buffer
+	if err := idx.Compare(old).Pack(bytes.NewReader(target), &packed); err != nil {
+		t.Fatal(err)
+	}
+	for _, fault := range []string{"disconnect", "wrong offset", "corrupt", "legacy"} {
+		t.Run(fault, func(t *testing.T) {
+			s, f := setup(t)
+			f.binary = target
+			f.hash = fmt.Sprintf("sha256:%x", idx.Digest)
+			f.index = idx.Encode()
+			f.patch = packed.Bytes()
+			if err := os.WriteFile(s.game, src, 0600); err != nil {
+				t.Fatal(err)
+			}
+			cdn := &partialCDN{fixture: f, fault: fault, ranges: map[int]int{}}
+			s.feed.client.Transport = cdn
+			ctx := context.Background()
+			s.refresh(ctx, false)
+			if s.state != "available" || !s.usePatch() {
+				t.Fatal("missing update")
+			}
+			s.refresh(ctx, true)
+			if fault == "wrong offset" || fault == "corrupt" {
+				if s.state != "invalid" || s.candidate != "" {
+					t.Fatal("accepted invalid patch")
+				}
+			} else {
+				if s.state != "ready" || verify(s.candidate, s.offered) != nil {
+					t.Fatal(s.state)
+				}
+				if fault == "disconnect" {
+					if len(cdn.ranges) < 3 || cdn.ranges[0] != 2 {
+						t.Fatal("expected a retry for the failed range only")
+					}
+					for i, n := range cdn.ranges {
+						if i != 0 && n != 1 {
+							t.Fatal("re-downloaded a successful range")
+						}
+					}
+				}
+				if fault == "legacy" && len(cdn.ranges) > 0 {
+					t.Fatal("ranges on unsupported server")
+				}
+			}
+			if data, e := os.ReadFile(s.game); e != nil || !bytes.Equal(data, src) {
+				t.Fatal("installed file changed")
+			}
+		})
+	}
+}

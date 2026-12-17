@@ -123,6 +123,24 @@ func _test():
 	view._update_visuals(.016)
 	view._update_hud()
 	check(s.player.speed>6 and s.distance_m>4 and j.energy.left<first,"Drive after emergency aid")
+	# Stop safely at a failed temporary terrain read. M and Esc cannot
+	# silently bypass it or charge the resting car. Clearing the fault
+	# permits retry and restores the same session.
+	var prior=s.track.ruts
+	var marker:=Vector2i(444,333)
+	var centre=s.player.pos
+	prior.cold[marker]=Vector3i.ZERO
+	prior.page_at(marker)
+	view._update_hud()
+	check(s.state=="paused" and view.pause_panel.has_node("RetryTerrain"),"Temporary surface storage pause")
+	await key(KEY_M)
+	await key(KEY_ESCAPE)
+	check(s.state=="paused" and not view.in_atlas and s.player.pos==centre,"Cannot bypass pending read")
+	var samples:=PackedFloat32Array()
+	samples.resize(prior.SIZE*prior.SIZE*prior.FIELDS)
+	prior._back_up(marker,samples.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD))
+	view.pause_panel.get_node("RetryTerrain").pressed.emit()
+	check(s.state=="racing" and s.player.pos==centre and not prior.blocked(),"Continue with the original profile")
 	await key(KEY_C)
 	check(view.camera_mode=="cockpit" and not view.instruments.visible and not view.display.pulse.visible,"No extra dials")
 	for m in ["hood","tv","chase"]:

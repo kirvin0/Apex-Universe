@@ -36,6 +36,7 @@ func _initialize():
 	ground_forces()
 	escape()
 	tracks()
+	storage()
 	seepage()
 	residue()
 	adhesion()
@@ -288,6 +289,65 @@ func drift():
 			peak=maxf(peak,absf(car.slip))
 		print("Slide ",car.spec.id," peak ",rad_to_deg(peak)," exit ",rad_to_deg(car.slip))
 		expect(peak>.145 and absf(car.slip)<.12 and car.forward_speed>5.,"Handbrake entry and countersteer exit "+car.spec.id)
+
+# Deny temporary disk writes without changing the filesystem. The compressed
+# fallback must remain readable, including when a previously saved page is
+# edited. Advance the car only if an entire contact tick fits in the reserve.
+const TraceGrid=preload("res://scripts/roam/ruts.gd")
+class DiskFault extends TraceGrid:
+	var denied:=false
+	var attempts:=0
+	func _store(key:Vector2i,bytes:PackedByteArray)->bool:
+		attempts+=1
+		return false if denied else super(key,bytes)
+
+func storage():
+	var sim:=run(0,Soil.ROAD,1.)
+	var r:=DiskFault.new()
+	sim.track.ruts=r
+	r.capacity=6
+	for i in 12:
+		r.clock+=.1
+		var cell:=r.page_at(Vector2i(i,0),true)
+		cell.a[0]=-.03
+		cell.a[r.STAMP]=r.clock
+		cell.dirty=true
+	expect(r.writes==6 and r.hot.size()==6 and r.pending.is_empty(),"Initial storage")
+	var anchor:=r.page_at(Vector2i.ZERO)
+	expect(is_equal_approx(anchor.a[0],-.03) and is_equal_approx(anchor.last_write,.1),"Reload original page and slump clock")
+	anchor.a[0]=-.17
+	anchor.dirty=true
+	r.denied=true
+	var attempts:=r.attempts
+	var i:=12
+	while not r.blocked() and i<r.MAX_RESERVE_PAGES+32:
+		r.clock+=.001
+		var cell:=r.page_at(Vector2i(i,0),true)
+		cell.a[0]=-.035
+		cell.a[r.STAMP]=r.clock
+		cell.dirty=true
+		i+=1
+	expect(r.blocked() and r.hot.size()==6 and r.pending.size()<=r.MAX_RESERVE_PAGES,"Bounded reserve on full volume")
+	expect(r.attempts==attempts+1,"Back off on a failing filesystem")
+	expect(is_equal_approx(r.page_at(Vector2i.ZERO).a[0],-.17),"Newer in-memory rut wins over old disk block")
+	var at:=sim.clock
+	sim.step(DT,GAS)
+	expect(sim.clock==at and not r.retry_storage(),"No travel or charge on failed storage")
+	r.denied=false
+	expect(r.retry_storage() and not r.blocked(),"Retry without restarting")
+	var ok:=true
+	for j in i:
+		r.clock+=.001
+		var cell:=r.page_at(Vector2i(j,0))
+		if not cell or not is_equal_approx(cell.a[0],-.17 if j==0 else -.03 if j<12 else -.035):ok=false
+	expect(ok and r.pending.is_empty() and r.pending_bytes==0,"All pages drained intact, without double allocation")
+	var saved:=r._file
+	r._file=null
+	expect(r.page_at(Vector2i.ZERO)==null and r.blocked(),"Interrupted read never substitutes virgin soil")
+	r._file=saved
+	expect(r.retry_storage() and is_equal_approx(r.page_at(Vector2i.ZERO).a[0],-.17),"Interrupted read can be retried")
+	sim.step(DT,GAS)
+	expect(sim.clock>at,"Resume on the same road")
 
 func render_rates():
 	var position:=Vector3.ZERO

@@ -97,7 +97,7 @@ func restart() -> void:
 	resume()
 
 func _fixed_step(dt: float, controls: Dictionary) -> void:
-	if state!="racing" or (journey and journey.overdue):return
+	if state!="racing" or (journey and journey.overdue) or track.ruts.blocked():return
 	clock+=dt
 	track.seconds=clock
 	race_clock+=dt

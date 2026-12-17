@@ -1,0 +1,174 @@
+extends RefCounted
+## Remote drivers are non-blocking in free drive. They cannot shove a player
+## off the road or alter their local physics when their connection stutters.
+const Vehicle=preload("res://scripts/roam/valley_vehicle.gd")
+const UI=preload("res://scripts/presentation/ui.gd")
+const Page=preload("res://scripts/roam/planner.gd")
+const Optics=preload("res://scripts/roam/optics.gd")
+var session
+var net
+var tags:Dictionary={}
+var strip:Panel
+var state:Label
+var wait:=0.
+
+func _init(channel):
+	session=channel
+	net=channel.net
+
+func meeting(field,origin:Vector3)->Vector3:
+	if net.you<=1:return origin
+	return offset(field,origin,net.you-1)
+
+func offset(field,origin:Vector3,slot:int)->Vector3:
+	var road:=Vector2(origin.x,origin.z)
+	var back:=Vector2(sin(origin.y),-cos(origin.y))*float(slot)*7.4
+	var entry:Vector3=field.recovery(road+back)
+	var stop:=Vector2(entry.x,entry.z)
+	if stop.distance_to(road+back)<4.5 and stop.distance_to(road)>5.:
+		entry.y=origin.y
+		return entry
+	# Some launch pads are off the road. Prefer a sampled shoulder to
+	# starting on top of the lead driver.
+	for d in [back,-back,back*.82]:
+		var place:Vector2=road+d
+		if place.abs().x>1990. or place.abs().y>1990.:continue
+		if absf(field.base_height(place)-field.base_height(road))<1.6:
+			return Vector3(place.x,origin.y,place.y)
+	return origin
+
+func build(view):
+	strip=UI.plate(view.hud,Rect2(1547,318,324,49),Color("0a141de8"),Color("cbe4f02b"),6)
+	strip.name="ConvoyStatus"
+	strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	state=Page.label(strip,"",Rect2(9,0,306,49),18,Color("85e3ff"),650)
+	state.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+
+func _remove(view,i:int):
+	var id:int=view.sim.cars[i].nid
+	var parent:Node3D=view.car_nodes[i]
+	parent.hide()
+	# Retain material references until the render server has processed the
+	# instance removals, including when a peer departs between frames.
+	parent.set_meta("departing_rig",view.wheel_nodes[i])
+	parent.queue_free()
+	for finish in view.wheel_nodes[i].shell_paints:view.car_paints.erase(finish)
+	view.car_nodes.remove_at(i)
+	view.wheel_nodes.remove_at(i)
+	view.sim.cars.remove_at(i)
+	if tags.has(id):
+		tags[id].hide()
+		tags[id].queue_free()
+		tags.erase(id)
+
+func forget(view):
+	while view.sim.cars.size()>1:_remove(view,view.sim.cars.size()-1)
+	view.guide.friends.clear()
+	for tag in tags.values():
+		if is_instance_valid(tag):tag.queue_free()
+	tags.clear()
+
+func _add(view,slot:int):
+	var who:Dictionary=net.pilots[slot]
+	var car:=Vehicle.new(view.app.car(who.c),view.field)
+	car.driver_name=who.n
+	car.nid=slot
+	car.remote=true
+	car.num=slot
+	view._append_car(car,view.sim.cars.size())
+	view.sim.cars.append(car)
+	var parts:Array=view.wheel_nodes.back().landscape_finishes
+	Optics.bind(parts,view.terrain,view.camera.environment,view.quality_key)
+	for m in parts:
+		if m and Optics.FINISHES.values().has(m.shader):view.city.lights.bind(m)
+	var tag:=Page.label(view.hud,"",Rect2(0,0,312,43),20,Color("91e7ff"),760)
+	tag.name="Friend"+str(slot)
+	tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	tag.add_theme_constant_override("outline_size",6)
+	tag.add_theme_color_override("font_outline_color",Color("06141bda"))
+	tag.hide()
+	tags[slot]=tag
+	net.feeds[slot].discontinuity=true
+	return car
+
+func tick(view,delta:float):
+	var sim=view.sim
+	var parked:bool=sim.state!="racing" or is_instance_valid(view.pause_panel)
+	net.offer(sim.player,parked)
+	sim.player.nid=net.you
+	var poses:={}
+	var near:={}
+	var friends:Dictionary=view.guide.friends
+	friends.clear()
+	var local:=Vector2(sim.player.pos.x,sim.player.pos.z)
+	for slot in net.feeds:
+		if slot==net.you or not net.pilots.has(slot):continue
+		var point:Array=net.feeds[slot].sample(net.now)
+		if point.is_empty():continue
+		var p:=Vector2(point[0],point[2])*.01
+		friends[slot]={"at":p,"name":net.pilots[slot].n,"heading":point[3]*.0001}
+		if p.distance_squared_to(local)<810000.:poses[slot]=point
+	# Preserve the local cockpit, instruments and audio during joins/swaps.
+	for i in range(sim.cars.size()-1,0,-1):
+		var other=sim.cars[i]
+		var slot:int=other.nid
+		if slot not in poses or net.pilots[slot].c!=other.spec.id:
+			_remove(view,i)
+		else:near[slot]=other
+	for slot in poses:
+		var car=near[slot] if near.has(slot) else _add(view,slot)
+		net.feeds[slot].pose(car,poses[slot],0. if parked else delta)
+	view.field.prepare(sim.player.ride_y)
+	wait+=delta
+	if wait>.14:
+		wait=0.
+		if view.in_atlas and is_instance_valid(view.pause_panel):
+			var map=view.pause_panel.get_node_or_null("ValleyPlan")
+			if map:map.chart.queue_redraw()
+		if not session.connected or not net.you:state.text="Восстанавливаем связь…"
+		elif net.pilots.size()==1:state.text="Код   "+session.room+"     ·     1 / 4"
+		elif friends.is_empty():state.text="Пилот загружается…"
+		else:state.text="Вместе   %d / 4     ·     %d мс"%[net.pilots.size(),roundi(session.link.rtt)]
+
+func project(view):
+	var screen:Vector2=view.get_viewport().get_visible_rect().size
+	var factor:=minf(screen.x/1920.,screen.y/1080.)
+	for i in range(1,view.sim.cars.size()):
+		var car=view.sim.cars[i]
+		var pt:Vector3=car.pos+Vector3.UP*2.35
+		var tag:Label=tags[car.nid]
+		var distance:float=car.pos.distance_to(view.sim.player.pos)
+		view.car_nodes[i].visible=distance>1.8
+		var behind:bool=view.camera.is_position_behind(pt)
+		tag.visible=not behind and distance<320.
+		if not tag.visible:continue
+		var origin:Vector2=(view.camera.unproject_position(pt)-screen*.5)/factor+Vector2(960,540)
+		tag.position=origin-Vector2(156,43)
+		tag.text="%s   ·   %d м"%[car.driver_name,roundi(distance)]
+
+func panel(view,parent:Control):
+	var box:=UI.plate(parent,Rect2(1256,611,606,238),Color("0a141deb"),Color("cbe4f02b"),15)
+	Page.label(box,"Вместе в долине    "+session.room,Rect2(32,14,541,52),26,Color("91e7ff"),710)
+	var copy:=Page.button(box,view.app,"CopyInvite","Скопировать код",func():DisplayServer.clipboard_set(session.room),Rect2(32,139,262,64))
+	copy.pressed.connect(func():copy.text="Код скопирован")
+	var detail:=Page.label(box,"",Rect2(32,69,542,53),21,UI.WHITE,535)
+	var friend:=Page.button(box,view.app,"MeetFriend","К другу",_meet.bind(view),Rect2(309,139,264,64),true)
+	friend.disabled=view.guide.friends.is_empty() or view._depleted() or view.sim.journey.jobs.id!=""
+	if view.sim.journey.jobs.id!="":detail.text="Для встречи сначала заверши задание."
+	elif view.guide.friends.is_empty():detail.text="Друг может войти по коду во время поездки."
+	else:
+		var nameplate:String=view.guide.friends.values()[0].name
+		detail.text="Встреча на дороге рядом с пилотом "+nameplate
+
+func _meet(view):
+	if view.guide.friends.is_empty() or view.sim.journey.jobs.id!="":return
+	var person:Dictionary=view.guide.friends.values()[0]
+	var road:Vector3=view.field.recovery(person.at)
+	if person.at.distance_to(Vector2(road.x,road.z))<5.:
+		road.y=person.heading
+		road=offset(view.field,road,1)
+	if view.sim.travel(road):
+		view.guide.navigate(person.at,Vector2(road.x,road.z))
+		view._resume()
+	else:view.pause_front()

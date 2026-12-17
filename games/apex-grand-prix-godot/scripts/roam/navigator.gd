@@ -5,6 +5,7 @@ const Map=preload("res://scripts/roam/blackstone.gd")
 const Jobs=preload("res://scripts/roam/jobs.gd")
 const ASSETS="res://assets/blackstone/"
 const FAR=Vector2.INF
+var friends:Dictionary={}
 var atlas:Dictionary
 var sites:Dictionary={}
 var paper:Texture2D

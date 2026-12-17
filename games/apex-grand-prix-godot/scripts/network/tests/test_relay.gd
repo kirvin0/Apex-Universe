@@ -160,6 +160,48 @@ func run() -> void:
 	guest_lobby._leave()
 	check(guest_app.online_session.net==null and guest_lobby.start_button.disabled,"Lobby leave closes the guest and clears its actions")
 	host_lobby._leave()
+	# The same server must support an invitation to Blackstone Valley
+	# without accidentally booting a fallback circuit on the guest.
+	var leader=host_app.online_session
+	var pilot=guest_app.online_session
+	leader.host({"server_url":relay_url,"mode":"roam","car_id":"aurora","site":"factory"})
+	start=Time.get_ticks_msec()
+	while leader.status!="waiting" and Time.get_ticks_msec()-start<5000:
+		leader.step(.016)
+		await create_timer(.01).timeout
+	check(leader.room.begins_with("V-") and leader.valley and leader.connected,"Host creates a valley invitation")
+	pilot.join({"room":leader.room,"car_id":"volt","server_url":relay_url})
+	start=Time.get_ticks_msec()
+	while pilot.roster.is_empty() and Time.get_ticks_msec()-start<5000:
+		leader.step(.016)
+		pilot.step(.016)
+		await create_timer(.01).timeout
+	check(pilot.valley and pilot.race==null and pilot.net.you==2 and leader.net.pilots.size()==2,"Code selects the correct room and unique slots")
+	leader.start()
+	start=Time.get_ticks_msec()
+	while not pilot.net.launched and Time.get_ticks_msec()-start<4000:
+		leader.step(.016)
+		pilot.step(.016)
+		await create_timer(.01).timeout
+	check(pilot.net.launched and pilot.net.location=="factory","Guest receives leader's starting point")
+	var run=load("res://scripts/roam/drive.gd").new()
+	run.open(load("res://tests/valley_range.gd").new(),catalog.cars[0],Vector3.ZERO)
+	for i in 68:
+		run.step(.016,{"throttle":1.})
+		leader.net.offer(run.player,false)
+		leader.step(.016)
+		pilot.step(.016)
+		await create_timer(.006).timeout
+	check(pilot.net.feeds.has(1) and pilot.net.feeds[1].sequence>=5,"Valley poses cross real WebSocket connections")
+	if pilot.net.feeds.has(1):
+		var state:Array=pilot.net.feeds[1].sample(pilot.net.now)
+		check(state.size()==54 and state[2]>100,"Pose includes moving chassis and four tyres")
+		var bad=state.duplicate()
+		bad[1]=NAN
+		check(not pilot.net._accept(1,{"q":65000,"p":bad}),"Reject malformed remote state")
+		check(not leader.net._accept(1,{"q":2,"p":state}),"A peer cannot replace the local pilot")
+	pilot.leave()
+	leader.leave()
 	host_app.queue_free()
 	guest_app.queue_free()
 	await process_frame
