@@ -72,8 +72,8 @@ func run() -> void:
 		push_error("APEX Park grid and runoff paint are missing")
 		failures += 1
 	var old_roof := park.find_child("Mesh_027", true, false) as Node3D
-	if venue == null or old_roof == null or old_roof.is_visible_in_tree() or result.venue.get("stand_bays", 0) != 20 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty():
-		push_error("The 20 new grandstand bays must replace the old stands alongside existing trackside detail")
+	if venue == null or old_roof == null or old_roof.is_visible_in_tree() or result.venue.get("stand_bays", 0) != 20 or venue.find_children("VergeSward*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() > 0 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty():
+		push_error("The new verge atlas must use shared full-lap batches alongside the existing trackside detail")
 		failures += 1
 	if venue == null or venue.get_node_or_null("APEXParkTechnicalV2/WoodlandCrossingV2") == null or result.venue.get("near_trees", 0) < 280 or result.venue.get("arena_v2_modules",0) < 14 or result.venue.get("biomes_v2_batches",0) < 36 or result.venue.get("landmarks", 0) < 18 or venue.find_children("Birch*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The circuit needs its varied woodland and distinct visitor areas around the full lap")
@@ -220,25 +220,76 @@ func run() -> void:
 	if not retained_names.has("catch-fence-supports") or retained_names.any(Polish.replaces_instance) or retained.get_child_count() >= merged_batches.size():
 		push_error("The new venue should skip replaced scenery batches and still load the original fence supports")
 		failures += 1
-	var accents: Dictionary = {}
-	var high_count := ParkVenue._dress_verge_accents(track, accents, "high")
-	var medium_count := ParkVenue._dress_verge_accents(track, {}, "medium")
-	if high_count < 150 or high_count > 320 or medium_count < 100 or medium_count >= high_count or ParkVenue._dress_verge_accents(track, {}, "low") != 0:
-		push_error("Verge accents stay within a small quality-scaled budget")
+	var atlas := load("res://assets/tracks/apex-park-verge-plants.glb") as PackedScene
+	var imported_plants := atlas.instantiate() as Node3D if atlas else null
+	var atlas_meshes := imported_plants.find_children("VergePatch*","MeshInstance3D",true,false) if imported_plants else []
+	var atlas_valid := atlas_meshes.size() == 4
+	for plant: MeshInstance3D in atlas_meshes:
+		var plant_mesh := plant.mesh as ArrayMesh
+		if plant_mesh == null or plant_mesh.get_surface_count() != 1: atlas_valid = false; continue
+		var plant_arrays: Array = plant_mesh.surface_get_arrays(0)
+		var plant_colors: PackedColorArray = plant_arrays[Mesh.ARRAY_COLOR]
+		var plant_uv: PackedVector2Array = plant_arrays[Mesh.ARRAY_TEX_UV]
+		if plant_colors.is_empty() or plant_uv.is_empty() or plant_mesh.get_aabb().size.x > 3.0 or plant_mesh.get_aabb().size.z > 2.0 or plant_mesh.get_aabb().size.y > .31:
+			atlas_valid = false
+	if not atlas_valid:
+		push_error("The compact Blender verge atlas must import four vertex-coloured, low-profile variants")
 		failures += 1
-	if int(result.venue.get("verge_accents", 0)) != high_count:
-		push_error("The actual high-quality park must include the verge accents")
+	if imported_plants: imported_plants.free()
+	var ecology_batches: Dictionary = {}
+	var high_count := ParkVenue._dress_verge_coverage(track,ecology_batches,"high")
+	var medium_batches: Dictionary = {}
+	var medium_count := ParkVenue._dress_verge_coverage(track,medium_batches,"medium")
+	if high_count != ceili(track.length/2.0)*2 or medium_count != high_count or ParkVenue._dress_verge_coverage(track,{},"low") != 0:
+		push_error("The verge atlas must cover both track banks at a consistent two-metre spacing")
+		failures += 1
+	if int(result.venue.get("verge_patches",0)) != high_count:
+		push_error("The live high-quality circuit must report its complete verge patch count")
 		failures += 1
 	var safe := true
-	for batch in accents.values():
-		for pose: Transform3D in batch.poses:
-			var projected := track.project(pose.origin.x, pose.origin.z)
-			if absf(projected.lateral) < track.half_width + track.kerb_width + .38:
+	var variant_counts := [0,0,0,0]
+	var stations_by_side: Array = [[],[]]
+	var tile_mesh: ArrayMesh = preload("res://scripts/presentation/apex_park_sward.gd").mesh("high")
+	var tile_bounds := tile_mesh.get_aabb()
+	var max_station_gap := 0.0
+	for batch: Dictionary in ecology_batches.values():
+		if batch.poses.size() != batch.custom_data.size(): safe = false
+		for instance in batch.poses.size():
+			var pose: Transform3D = batch.poses[instance]
+			var custom: Color = batch.custom_data[instance]
+			var projected := track.project(pose.origin.x,pose.origin.z)
+			var variant := clampi(floori(custom.r*4.0),0,3)
+			variant_counts[variant] += 1
+			stations_by_side[1 if projected.lateral > 0.0 else 0].append(projected.s)
+			if absf(absf(projected.lateral)-(track.half_width+3.55)) > .25:
 				safe = false
-	if not safe:
-		push_error("Added verge tufts must stay clear of all kerbs")
+			if instance%64 == 0:
+				var min_bank := INF
+				var max_bank := -INF
+				for x in [tile_bounds.position.x,tile_bounds.end.x]:
+					for z in [tile_bounds.position.z,tile_bounds.end.z]:
+						var corner := pose*Vector3(x,0,z)
+						var edge := track.project(corner.x,corner.z)
+						min_bank = minf(min_bank,absf(edge.lateral))
+						max_bank = maxf(max_bank,absf(edge.lateral))
+				if min_bank < track.half_width+track.kerb_width+.30 or max_bank > track.apron-.10:
+					safe = false
+	for side_stations: Array in stations_by_side:
+		side_stations.sort()
+		for index in side_stations.size():
+			var next := float(side_stations[(index+1)%side_stations.size()]) + (track.length if index == side_stations.size()-1 else 0.0)
+			max_station_gap = maxf(max_station_gap,next-float(side_stations[index]))
+			if next-float(side_stations[index]) > 2.7: safe = false
+	if not safe or variant_counts.min() < 500 or int(result.venue.get("verge_patches",0)) < track.length:
+		push_error("The new vegetation must remain off every kerb, fit inside the apron and vary along both sides of the lap")
 		failures += 1
-	print("TRACK_VISUAL_POLISH_TEST ", "56 checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; infill=", (new_forest.get_meta("infill_candidates",0) if new_forest else 0), "; ", JSON.stringify(result))
+	var sward_batches := venue.find_children("VergeSward*","MultiMeshInstance3D",true,false)
+	for draw: MultiMeshInstance3D in sward_batches:
+		if not draw.multimesh.use_custom_data or not draw.multimesh.use_colors or draw.multimesh.mesh.get_surface_count() != 1:
+			push_error("Each verge cell should draw one combined shader-driven plant atlas")
+			failures += 1
+			break
+	print("TRACK_VISUAL_POLISH_TEST ", "verge ecology + existing checks, ", failures, " failures; active legacy batches ", retained.get_child_count(), " / ", merged_batches.size(), "; infill=", (new_forest.get_meta("infill_candidates",0) if new_forest else 0), "; ", JSON.stringify(result))
 	park.free()
 	sierra.free()
 	quit(failures)

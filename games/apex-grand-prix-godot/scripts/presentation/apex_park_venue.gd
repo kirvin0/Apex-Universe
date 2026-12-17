@@ -189,18 +189,11 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	facilities.district_signs = _install_district_signs(venue, track, terrain)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain, venue, start_building_meshes)
+	var verge_patches := 0
 	if quality != "low":
 		var sward := preload("res://scripts/presentation/apex_park_sward.gd")
 		meshes["VergeSward"] = sward.mesh(quality)
-		meshes["VergeTuft"] = sward.mesh(quality,true)
-		var pieces := ceili(track.length / 2.0)
-		for index in pieces:
-			var station: float = index*track.length/pieces
-			for side: float in [-1.0,1.0]:
-				var grass_pose := _roadside(track,station,side*(track.half_width+3.38))
-				if side > 0.0: grass_pose.basis = grass_pose.basis.rotated(Vector3.UP,PI)
-				_queue(batches,"VergeSward",grass_pose)
-	var verge_accents := _dress_verge_accents(track, batches, quality)
+		verge_patches = _dress_verge_coverage(track,batches,quality)
 	_dress_woodland(track, batches, quality, terrain)
 	var count := 0
 	for key: String in batches:
@@ -223,7 +216,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 				near_limit = 82.0 if quality == "medium" else 121.0
 			if name == "VergeSward":
 				near_limit = 56.0 if quality == "medium" else 71.0
-			var near := _add_instances(venue, key, meshes[name], poses, 0.0, near_limit)
+			var near := _add_instances(venue,key,meshes[name],poses,0.0,near_limit,batch.get("custom_data",[]))
 			if batch.casts and quality in ["high", "cinematic"]:
 				near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if landscape:
@@ -231,7 +224,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		count += poses.size()
 	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(),
 		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props, "whole_lap_art": lap_art,
-		"equipment": facilities, "meadow_patches": garden_count, "verge_accents": verge_accents,
+		"equipment": facilities, "meadow_patches": garden_count, "verge_patches": verge_patches,
 		"arena_v2_modules": remaster_count, "technical_v2_nodes": technical.get_child_count() if technical else 0,
 		"biomes_v2_batches": biomes.get_child_count() if biomes else 0}
 
@@ -650,50 +643,28 @@ static func _dress_trackside(track, batches: Dictionary, quality: String, terrai
 			if side > 0.0:
 				plaque.basis = plaque.basis.scaled_local(Vector3(-1, 1, 1))
 			_queue(batches, "DirectionPanel", plaque)
-	if quality == "low":
-		return
-	var stride := 3 if quality == "medium" else 2
-	for station in range(0, track.n, stride):
-		for side: float in [-1.0, 1.0]:
-			for row in range(2):
-				var s := station + rng.randf_range(-.85, .85)
-				var frame: Dictionary = track.at(s)
-				var cross := side * (rng.randf_range(8.95, 10.52) if row == 0 else rng.randf_range(10.65, 12.26))
-				if row == 0 and absf(cross) < 9.15:
-					continue
-				var scale := rng.randf_range(.68, 1.72)
-				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(scale, scale, scale))
-				var point := Vector3(frame.x + frame.rx*cross, frame.y-.027, frame.z + frame.rz*cross)
-				var species := "VergeFlowers" if row == 1 and floori(s/37.0)%7 == 2 and rng.randf() < .15 else "VergeTuft"
-				_queue(batches, species, Transform3D(basis, point))
-
-
-static func _dress_verge_accents(track, batches: Dictionary, quality: String) -> int:
-	# Leave most of the lap unchanged. The existing meadow spills up to the
-	# kerb in a handful of patches, while runoff, boards and the apex stay clear.
+static func _dress_verge_coverage(track,batches: Dictionary,quality: String) -> int:
+	# Fill both banks for the whole lap with one shared, randomized MultiMesh
+	# atlas. The tile stays outside the kerb and inside the existing apron.
 	if quality == "low":
 		return 0
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 29174
-	var stripes := [[182.0,230.0,-1.0],[532.0,578.0,1.0],[667.0,718.0,-1.0],
-		[835.0,885.0,1.0],[1236.0,1290.0,-1.0],[1480.0,1512.0,1.0],
-		[1710.0,1770.0,1.0],[2180.0,2237.0,-1.0],[2334.0,2370.0,1.0]]
-	var interval := 2.0 if quality == "medium" else 1.65
-	var edge: float = track.half_width + track.kerb_width
+	rng.seed = 397321
+	var pieces := ceili(track.length/2.0)
 	var count := 0
-	for stripe in stripes:
-		var station := float(stripe[0])
-		while station < float(stripe[1]):
-			var s := station + rng.randf_range(-.42, .42)
-			var frame: Dictionary = track.at(s)
-			var lateral: float = float(stripe[2]) * (edge + rng.randf_range(.66, 1.72))
-			var point := Vector3(frame.x + frame.rx*lateral, frame.y-.023, frame.z + frame.rz*lateral)
-			if _clear_of_course(track, point, edge + .54):
-				var scale := rng.randf_range(.78, 1.23)
-				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled_local(Vector3(scale, scale * .74, scale))
-				_queue(batches, "VergeTuft", Transform3D(basis, point))
-				count += 1
-			station += interval
+	for index in pieces:
+		var station: float = index*track.length/pieces
+		for side: float in [-1.0,1.0]:
+			var pose := _roadside(track,station,side*(track.half_width+3.55))
+			if side > 0.0: pose.basis = pose.basis.rotated(Vector3.UP,PI)
+			pose.basis = pose.basis.rotated(Vector3.UP,rng.randf_range(-.035,.035))
+			pose.basis = pose.basis.scaled_local(Vector3(rng.randf_range(.86,.95),rng.randf_range(.82,1.16),rng.randf_range(.96,1.04)))
+			var variant := rng.randi_range(0,3)
+			var palette := rng.randf()
+			var density := rng.randf_range(.56,.98)
+			var phase := rng.randf()
+			_queue(batches,"VergeSward",pose,false,Color((variant+.5)/4.0,palette,density,phase))
+			count += 1
 	return count
 
 
@@ -918,7 +889,7 @@ static func _clear_of_course(track, position: Vector3, clearance: float) -> bool
 	return track.clear_of_samples(position.x, position.z, clearance)
 
 
-static func _queue(batches: Dictionary, name: String, pose: Transform3D, casts: bool = false) -> void:
+static func _queue(batches: Dictionary,name: String,pose: Transform3D,casts: bool = false,custom_data: Color = Color(0,0,0,0)) -> void:
 	var close_detail := name.begins_with("Verge") or name.begins_with("Flower")
 	var forest := name in TREE_SPECIES or (name.ends_with("Far") and name.trim_suffix("Far") in TREE_SPECIES)
 	# Keep the wheel foundation and cabin sweep clear of decorative trees.
@@ -928,8 +899,10 @@ static func _queue(batches: Dictionary, name: String, pose: Transform3D, casts: 
 	var key := "%s_%d_%d%s" % [name, floori(pose.origin.x/cell_size), floori(pose.origin.z/cell_size), "_shadow" if casts else ""]
 	if not batches.has(key):
 		var poses: Array[Transform3D] = []
-		batches[key] = {"name": name, "poses": poses, "casts": casts}
+		batches[key] = {"name":name,"poses":poses,"casts":casts}
+		if name == "VergeSward": batches[key]["custom_data"] = []
 	batches[key].poses.append(pose)
+	if name == "VergeSward": batches[key].custom_data.append(custom_data)
 
 
 static func _add_mesh(parent: Node3D, name: String, mesh: Mesh, pose: Transform3D) -> MeshInstance3D:
@@ -959,13 +932,19 @@ static func _install_start_lights(parent: Node3D, pose: Transform3D) -> void:
 	lamps.multimesh.visible_instance_count = 0
 
 
-static func _add_instances(parent: Node3D, name: String, mesh: Mesh, poses: Array[Transform3D], begin: float, end: float) -> MultiMeshInstance3D:
+static func _add_instances(parent: Node3D,name: String,mesh: Mesh,poses: Array[Transform3D],begin: float,end: float,custom_data: Array = []) -> MultiMeshInstance3D:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_custom_data = custom_data.size() == poses.size() and not custom_data.is_empty()
+	multimesh.use_colors = multimesh.use_custom_data
 	multimesh.mesh = mesh
 	multimesh.instance_count = poses.size()
 	for index in poses.size():
 		multimesh.set_instance_transform(index, poses[index])
+		if multimesh.use_custom_data:
+			var tint: Color = custom_data[index]
+			multimesh.set_instance_custom_data(index,tint)
+			multimesh.set_instance_color(index,Color.WHITE)
 	var node := MultiMeshInstance3D.new()
 	node.name = name
 	node.multimesh = multimesh

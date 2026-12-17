@@ -32,6 +32,7 @@ var output: String
 var capture_records: Array[Dictionary] = []
 var review_stations: Array = STATIONS
 var hero_stations: Array = HEROES
+var verge_close_stations: Array = []
 var focused := false
 var counts_only := false
 var benchmark_draws := 0
@@ -110,6 +111,9 @@ func run() -> void:
 		quit(2)
 		return
 	var track_data: Dictionary = matches[0]
+	if not bench and track_data.id == "apex-park":
+		for station in [510,630,1910,1920]:
+			if station in review_stations: verge_close_stations.append(station)
 	benchmark_drag = str(track_data.mode) == "drag"
 	var opponents := clampi(OS.get_environment("APEX_BENCH_OPPONENTS").to_int(), 1, 15) if bench and OS.has_environment("APEX_BENCH_OPPONENTS") else 3
 	app.career = NativeCareer.new(app.catalog,app.catalog.default_profile.duplicate(true))
@@ -138,7 +142,7 @@ func run() -> void:
 		await stills(driver)
 		report.shots = capture_records
 		report.lap_verified = view.sim.player.laps_done > 0
-		var expected := review_stations.size() if counts_only else review_stations.size()+hero_stations.size()*4+1+int(alpine or port)
+		var expected := review_stations.size() if counts_only else review_stations.size()+hero_stations.size()*4+1+int(alpine or port)+verge_close_stations.size()
 		failed = failed or capture_records.size() != expected or not report.lap_verified
 	report["failed"] = failed
 	var file := FileAccess.open(output.path_join("benchmark.json" if bench else "shots.json"),FileAccess.WRITE)
@@ -197,6 +201,19 @@ func stills(driver) -> void:
 				cam.fov = 62.0
 				await draw_frame()
 				save_shot("feature-%04dm" % station,station,"feature")
+			if station in verge_close_stations:
+				var track = view.sim.track
+				var frame: Dictionary = track.at(float(station))
+				var next_frame: Dictionary = track.at(float(station)+8.0)
+				var side := 1.0
+				var camera_lateral: float = side*(track.half_width+track.kerb_width+.62)
+				var target_lateral: float = side*(track.half_width+track.kerb_width+2.05)
+				var camera := view.camera
+				camera.global_position = Vector3(frame.x+frame.rx*camera_lateral,frame.y+.78,frame.z+frame.rz*camera_lateral)
+				camera.look_at(Vector3(next_frame.x+next_frame.rx*target_lateral,next_frame.y+.12,next_frame.z+next_frame.rz*target_lateral),Vector3.UP)
+				camera.fov = 67.0
+				await draw_frame()
+				save_shot("verge-low-%04dm" % station,station,"verge-low")
 			index += 1
 		last = s
 		if index == review_stations.size() and view.sim.player.laps_done > 0: break
