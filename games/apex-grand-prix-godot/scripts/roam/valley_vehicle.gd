@@ -12,6 +12,8 @@ var roll_rate:=0.
 var clearance:=.10
 var belly:=0.
 var plate_drag:=.48
+var intrusion_force:=.0
+var plate_point:=Vector2.ZERO
 var _undertray:=Ground.Patch.new()
 var immersion:=0.
 var displacement_kg:=0.
@@ -75,7 +77,10 @@ func step(dt:float,input:Dictionary) -> void:
 	_ready_wheels=true
 	_supports(dt)
 	super(dt,controls)
-	for w in wheels:track.ruts.imprint(w,dt)
+	track.ruts.pass_wheels(wheels,dt,track)
+	if intrusion_force>.05 and _undertray.depth>.005:
+		track.ruts.skid(plate_point,intrusion_force,dt,_undertray)
+	track.advance_water(self,dt)
 	film.advance(wheels,speed,clearance,dt)
 	pos.y=ride_y
 
@@ -169,6 +174,8 @@ func _supports(dt:float) -> void:
 			contact_rate*=-.061
 	var cushion:=clampf(intrusion-.012,.0,.14)
 	var lift:=maxf(.0,cushion*63.-contact_rate*smoothstep(.0,.034,intrusion)*13.)
+	intrusion_force=lift
+	plate_point=plate
 	vertical+=lift
 	pitching-=lift*plate_arm
 	belly=lerpf(belly,minf(.94,lift/G),1.-exp(-dt*17.))
@@ -292,11 +299,12 @@ func step_tyres(sd:float,s:Dictionary,t:Dictionary) -> void:
 		else: braking=0.
 		if not front:braking+=drift_state*8.6
 		var peak:=w.mu*w.normal
-		var speed_shear:=sqrt(difference*difference+transverse*transverse)
 		# Integrate shear displacement j; remove soil convected past the patch.
 		# Janosi-Hanamoto supplies mobilisation of the finite shear strength.
 		if softness>0.:
-			w.shear=minf(.55,(w.shear+speed_shear*sd)/(1.+sd*(absf(roll)+.45)/maxf(.07,w.contact_length)))
+			w.shear_vector=(w.shear_vector+Vector2(difference,-transverse)*sd)/(1.+sd*(absf(roll)+.45)/maxf(.07,w.contact_length))
+			w.shear_vector=w.shear_vector.limit_length(.55)
+			w.shear=w.shear_vector.length()
 			var mobilised:=1.-exp(-w.shear/w.patch.janosi)
 			peak*=lerpf(1.,.34+.66*mobilised,softness)
 		var slope_k:=float(t.kf if front else t.kr)
@@ -317,6 +325,9 @@ func step_tyres(sd:float,s:Dictionary,t:Dictionary) -> void:
 		w.spinning=absf(w.kappa)>.21
 		force.x+=stiffness*(w.rolling_speed-previous)/denominator
 		force.x=clampf(force.x,-peak.x,peak.x)
+		if softness>.001:
+			var utilization:=Vector2(force.x/maxf(peak.x,.00001),force.y/maxf(peak.y,.00001)).length()
+			if utilization>1.:force/=utilization
 		w.fx=force.x
 		w.fy=force.y
 		w.tyre_work=_total_mass*(absf(w.fx*w.slip_speed)+absf(w.fy*transverse))

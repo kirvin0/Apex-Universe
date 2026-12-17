@@ -4,7 +4,7 @@ render_mode world_vertex_coords, blend_mix, depth_draw_never, cull_back, specula
 #include "res://scripts/roam/contact_shadow.gdshaderinc"
 uniform float sim_time;
 uniform sampler2D breeze : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec4 disturbance[20];
+varying float suspended;
 varying float depth;
 varying float ripple;
 
@@ -88,43 +88,33 @@ void vertex() {
 	float cut=tread.r;
 	float head=max(.0,layer-cut)*smoothstep(.0,.009,layer);
 	float expressed=min(.042,max(.0,-cut)*.257)*smoothstep(.51,.89,tread.a);
-	float liquid=max(head,expressed);
+	vec4 basin=basin_state(p);
+	float liquid=max(.0,max(head,expressed)+basin.x);
 	float h=ground_height(p)+cut+liquid;
-	float waves=0.;
-	float aeration=0.;
+	float peat=textureLod(cover_map,data_uv(p),0.).b;
 	vec2 gradient=vec2(0.);
-	if(liquid>.003 && dist<40.) {
-		for(int i=0;i<20;i++) {
-			vec4 impact=disturbance[i];
-			float age=sim_time-impact.z;
-			if(age>=0. && age<2.1 && impact.w>.001) {
-				vec2 delta=p-impact.xy;
-				float r=length(delta);
-				if(r>3.74)continue;
-				// Finite depth slows shallow waves. Spread the pressure
-				// impulse and the trailing capillaries at different speeds.
-				float seed=fract(dot(impact.xy,vec2(.2547,.934))+impact.z*.849);
-				float phase=age*(1.09+.92*smoothstep(.011,.386,layer)+.23*seed);
-				float s=r-.071-phase*(1.-.142*age);
-				float k=9.8+seed*3.4;
-				float carrier=cos(s*k)+.33*sin((r-.61*phase)*17.+3.6*seed);
-				float fade=1.-smoothstep(1.48,2.1,age);
-				float amp=exp(-s*s*4.68-age*1.43)*impact.w*fade/(1.+r*.59);
-				waves+=carrier*amp;
-				gradient+=delta/max(.012,r)*amp*(-k*sin(s*k)+5.61*cos((r-.61*phase)*17.+3.6*seed)-9.36*s*carrier);
-				aeration+=impact.w*fade*exp(-age*1.989-r*r*(5.2-1.621*age));
-			}
-		}
+	if(tide_rect.w>.5 && dist<7.){
+		vec2 e=vec2(.17,.0);
+		gradient=vec2(basin_state(p+e.xy).x-basin_state(p-e.xy).x,
+			basin_state(p+e.yx).x-basin_state(p-e.yx).x)/.34;
 	}
-	float choppy=smoothstep(.04,.9,liquid)*(1.-smoothstep(42.,116.,dist));
-	h+=choppy*(.016*sin(.86*p.x-.72*p.y+sim_time*1.6)+.012*cos(1.63*p.y+sim_time*.86));
-	h+=tanh(waves*.78)*min(.046,liquid*.262);
+	// Three independently travelling wave trains. Fade before the last
+	// resolvable mesh octave. No display wave reaches suspension queries.
+	float wind_fetch=(1.-.91*peat)*(1.-smoothstep(70.,165.,dist));
+	float choppy=wind_fetch*smoothstep(.002,.44,liquid);
+	vec3 phase=vec3(dot(p,vec2(.86,-.72)),dot(p,vec2(.39,1.63)),dot(p,vec2(-2.44,-1.62)))+sim_time*vec3(2.07,2.77,3.8);
+	vec3 amps=vec3(.029,.013,.007*(1.-smoothstep(13.,42.,dist)))*choppy;
+	vec3 tilt=amps*cos(phase);
+	gradient+=vec2(dot(tilt,vec3(.86,.39,-2.44)),dot(tilt,vec3(-.72,1.63,-1.62)));
+	float swell=dot(amps,sin(phase));
+	swell+=min(.007,.49*liquid)*wind_fetch*(1.-smoothstep(.02,.13,liquid))*sin(phase.x+phase.z);
+	h+=swell;
 	if(liquid<.0005){h-=.008;}
 	VERTEX=vec3(p.x,h,p.y);
 	place=VERTEX;
-	ripple=aeration;
-	depth=liquid;
-	gradient*=min(.024,liquid*.176)*inversesqrt(1.+.00136*dot(gradient,gradient));
+	ripple=basin.z;
+	suspended=basin.y;
+	depth=max(.0,liquid+swell);
 	NORMAL=normalize(vec3(-gradient.x,1.,-gradient.y));
 }
 
@@ -155,7 +145,7 @@ void fragment() {
 	float churn=min(1.,ripple*(.41+pool*.34));
 	float breaking=.72*froth_cells+.81*boil+.34*catspaw.g+.16*swell.r;
 	float foam=smoothstep(.873,1.224,breaking+.312*churn)*churn;
-	float wash=.6*(1.-smoothstep(.065,.25,depth))*pool*(1.-marsh);
+	float wash=.58*churn*(1.-smoothstep(.065,.25,depth))*pool*(1.-marsh);
 	foam+=wash*smoothstep(.55,.74,catspaw.y+.30*swell.x);
 	float quiet=clamp(fresnel*.87+deep*.27+pool*.25,.0,1.);
 	vec3 froth=mix(vec3(.779,.866,.84),vec3(.587,.471,.301),marsh);
@@ -172,6 +162,7 @@ void fragment() {
 	vec3 bottom=mix(vec3(.098,.391,.331),vec3(.015,.102,.136),deep);
 	vec3 tannin=mix(vec3(.131,.091,.052),vec3(.046,.065,.071),pool);
 	vec3 colour=mix(bottom,tannin,max(marsh,1.-height_mask))*shimmer;
+	colour=mix(colour,mix(vec3(.44,.315,.16),vec3(.198,.138,.081),marsh),smoothstep(.005,.62,suspended));
 	if(!OUTPUT_IS_SRGB)colour=pow(colour,vec3(2.2));
 	// Depth-dependent extinction plus Schlick-style sky reflection. White
 	// foam survives in the wake and a narrow, broken line along the swash.
@@ -179,11 +170,30 @@ void fragment() {
 	float ratio=.021+.956*pow(1.-ray,4.62);
 	ratio=clamp(ratio+.039*deep+.082*marsh+.046*(1.-pool),.0,.978);
 	reflected*=mix(1.,.83,marsh);
-	float optical=1.-exp(-depth*(1.97+marsh*3.86)/max(.14,ray));
+	float optical=1.-exp(-depth*(1.97+marsh*3.86+10.2*suspended)/max(.14,ray));
+	// Restrict transmitted light to submerged samples. The original
+	// framebuffer supplies the remainder, so the bottom is not lit twice.
+	vec3 refracted=vec3(0.);
+	float transmission=0.;
+	if(grade>=2 && reach<36. && optical<.98 && (uint(CAMERA_VISIBLE_LAYERS)&131072u)!=0u){
+		vec2 uv=SCREEN_UV+water_n.xz*vec2(.033,-.027)*min(1.,depth*4.);
+		vec2 edge=min(uv,vec2(1.)-uv);
+		float raw=textureLod(depth_pass,uv,0.).x*(1.-CLIP_SPACE_FAR)+CLIP_SPACE_FAR;
+		vec4 scene=INV_PROJECTION_MATRIX*vec4(uv*2.-1.,raw,1.);
+		vec3 under=scene.xyz/max(.000001,scene.w);
+		float below=place.y-(INV_VIEW_MATRIX*vec4(under,1.)).y;
+		transmission=.54*smoothstep(.006,.045,min(edge.x,edge.y))*smoothstep(.01,.048,below);
+		transmission*=smoothstep(.013,.072,VERTEX.z-under.z)*(1.-smoothstep(.16+depth,.44+depth,below));
+		refracted=textureLod(colour_pass,uv,0.).rgb;
+		if(OUTPUT_IS_SRGB)refracted=recover_display(refracted);
+	}
 	float opacity=clamp(optical+ratio+.088+.31*foam,0.,1.);
+	transmission*=(1.-opacity)*(1.-foam);
+	float blend=opacity/max(.0001,opacity+transmission);
+	opacity+=transmission;
 	float variance=min(.12,.48*dot(fwidth(NORMAL),fwidth(NORMAL)));
 	float imprint=contact_shadow(place);
-	ALBEDO=mix(colour*(1.-ratio),froth,foam)*mix(.39,1.,imprint);
+	ALBEDO=mix(colour*(1.-ratio),froth,foam)*mix(.39,1.,imprint)*blend;
 	// No painted sun path. GGX and the live shadow map supply the one
 	// direct lobe (including passing headlights). Bound unresolved slopes.
 	RADIANCE=vec4(0.,0.,0.,1.);
@@ -194,6 +204,7 @@ void fragment() {
 	float peak=max(radiance.r,max(radiance.g,radiance.b));
 	radiance*=coverage/(1.+(.68+.92*ratio)*max(0.,peak-.30));
 	EMISSION=OUTPUT_IS_SRGB?pow(radiance,vec3(1./2.2)):radiance;
+	EMISSION+=refracted*(1.-blend);
 	SPECULAR=.36-.094*marsh;
 	float rough=.133+.053*deep+.39*foam+.038*gust+.121*(1.-small)+.061*marsh;
 	ROUGHNESS=sqrt(rough*rough+variance);

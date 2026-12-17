@@ -46,6 +46,11 @@ func queue_cell(key:Vector2i):
 
 func reset_session():
 	generation+=1
+	cut_m3=0.
+	packed_m3=0.
+	bank_m3=0.
+	ejected_m3=0.
+	front_m3=0.
 	outgoing.clear()
 	received.clear()
 	hot.clear()
@@ -280,7 +285,98 @@ func read(hit:Ground.Patch) -> void:
 	hit.wet=clampf(hit.wet+.44*immersion,0.,1.)
 	hit.kind=Ground.WATER if hit.water>.012 else hit.ground
 
-func imprint(w:Wheel,dt:float) -> void:
+# Ledger in original bulk cubic metres. Air void loss is booked separately.
+var cut_m3:=0.
+var packed_m3:=0.
+var bank_m3:=0.
+var ejected_m3:=0.
+var front_m3:=0.
+var _front:=PackedFloat32Array()
+var _slots:=[null,null,null,null]
+var _edge:=Ground.Patch.new()
+var _keys:=PackedVector2Array()
+var _weights:=PackedFloat32Array()
+
+func pass_wheels(wheels:Array,dt:float,world)->void:
+	# All four forces and support solutions have already sampled the same
+	# surface. Resolve overlapping sweeps in canonical axle/corner order.
+	_slots.fill(null)
+	for wheel in wheels:_slots[wheel.index]=wheel
+	for wheel in _slots:
+		if wheel:imprint(wheel,dt,world)
+	_slots.fill(null)
+
+func _touch(page:Page,i:int,x:int,z:int)->void:
+	if page.a[i+STAMP]==0.:page.ink.append(i)
+	page.a[i+STAMP]=maxf(clock,.000001)
+	page.dirty=true
+	page.last_write=clock
+	page.revision+=1
+	edited+=1
+	if shared:queue_cell(Vector2i(x,z))
+
+func skid(point:Vector2,lift:float,dt:float,m:Ground.Patch)->void:
+	# Deposit the distributed undertray load as irreversible void loss.
+	var key:=Vector2i((point*INV).round())
+	var p:=page_at(tile(key.x,key.y),true)
+	if not p:return
+	var i:=offset(key.x,key.y)
+	var h:=relief(p.a,i,clock)
+	var dv:=minf(maxf(.0,h+m.depth),minf(.004,lift*.00065)*dt*(1.-p.a[i+PACK]))
+	if dv<=0.:return
+	p.a[i+FLOW]-=h-p.a[i]
+	p.a[i]=h-dv
+	p.a[i+RUT]=maxf(0.,dv-h)
+	p.a[i+PACK]=minf(1.,p.a[i+PACK]+dv*10.)
+	cut_m3+=dv*STEP*STEP
+	packed_m3+=dv*STEP*STEP
+	_touch(p,i,key.x,key.y)
+
+# Return deposited height. Slump is paired transport: both ends use the
+# same exponential relaxation and timestamp, even across a page boundary.
+func _bank(key:Vector2,w:Wheel,offer:float,world,thrown:bool)->float:
+	var x:=int(key.x)
+	var z:=int(key.y)
+	var m:=w.patch
+	if world and (w.edge_blend or thrown):
+		world.base_material(key*STEP,_edge)
+		if _edge.depth<.002 or world.exposure(key*STEP)>.0:return .0
+	var p:=page_at(tile(x,z),true)
+	if not p:return 0.
+	var i:=offset(x,z)
+	var a:=p.a
+	var h:=relief(a,i,clock)
+	var fresh:=minf(offer,maxf(.0,minf(.108,m.depth*.62)-h))
+	if fresh<=0.:return .0
+	a[i+FLOW]-=h-a[i]
+	a[i]=h+fresh
+	a[i+RUT]=maxf(.0,-a[i])
+	a[i+LOOSE]=minf(1.,a[i+LOOSE]+fresh*9.)
+	a[i+PACK]*=exp(-fresh*14.)
+	a[i+WET]=maxf(a[i+WET],m.saturated*minf(1.,a[i+LOOSE]+.25))
+	if a[i+WET]>.51:p.seepage=true
+	_touch(p,i,x,z)
+	var down:=Vector2(m.normal.x,m.normal.z)
+	var step_dir:=(m.at-key*STEP).normalized()+down*3.1
+	var dest:=key+step_dir.normalized().round()
+	var dx:=int(dest.x)
+	var dz:=int(dest.y)
+	var q:=page_at(tile(dx,dz))
+	if q and dest!=key:
+		var j:=offset(dx,dz)
+		var lower:=relief(q.a,j,clock)
+		var grade:=(a[i]-lower)/STEP+down.dot(dest-key)
+		var repose:=.41+.36*m.saturated+.23*m.clay
+		var amount:=fresh*m.slump*.44*smoothstep(repose*.36,repose+.35,grade)
+		if amount>.0000001 and q.a[j+STAMP]>0.:
+			a[i+FLOW]-=amount
+			q.a[j+FLOW]+=amount-(lower-q.a[j])
+			q.a[j]=lower
+			q.a[j+RUT]=maxf(.0,-lower)
+			_touch(q,j,dx,dz)
+	return fresh
+
+func imprint(w:Wheel,dt:float,world=null) -> void:
 	var m:=w.patch
 	if m.depth<.002 or w.load_n<45.:return
 	var start:=w.previous
@@ -305,7 +401,7 @@ func imprint(w:Wheel,dt:float) -> void:
 	var reach:=maxf(contact,side)+berm+.04
 	var amount:=w.trench*(.81+.16*m.clay)
 	var shear:=smoothstep(.2,4.2,slip)
-	var shear_sign:=signf(w.sideways)
+	var shear_sign:=w.sideways/maxf(.25,slip)
 	var upslope:=w.wedge*minf(1.,travel*22.)
 	var cut_bias:=lerpf(.24,.45,m.clay)
 	var pass_dist:=minf(1.,travel*3.5+dt*1.6)
@@ -315,7 +411,14 @@ func imprint(w:Wheel,dt:float) -> void:
 	# Cohesive banks tear at different points along the tyre shoulder.
 	# Stable world-space texture, sampled in the simulation. The same
 	# numbers go into relief, re-contact, suspension and tyre marks.
-	var aggregate:=clampf(m.clay*.87+m.sand*.37+m.slump*.18,.18,1.)
+	var aggregate:=clampf(m.clay*.87+m.sand*.37+m.slump*.18,.018,1.)
+	var removed:=0.
+	var total:=0.
+	_keys.clear()
+	_front.clear()
+	_weights.clear()
+	var shove:=signf(w.hub_speed) if absf(w.slip_speed)<.7 else -signf(w.slip_speed)
+	upslope+=shear*minf(.085,w.trench*.56)
 	var rolling:=w.rolling_speed*dt
 	w.slip_m=fposmod(w.slip_m+rolling,32.)
 	for z in range(ceili(low.y),floori(high.y)+1):
@@ -323,6 +426,9 @@ func imprint(w:Wheel,dt:float) -> void:
 			var dp:=Vector2(x*STEP,z*STEP)-start
 			var along:=clampf(dp.dot(step)*inv_d2,0.,1.)
 			var offset_v:=dp-step*along
+			if w.previous_axis!=w.direction:
+				ahead=w.previous_axis.lerp(w.direction,along).normalized()
+				lateral=Vector2(ahead.y,-ahead.x)
 			var local:=offset_v.dot(ahead)
 			var cross_t:=offset_v.dot(lateral)
 			var dist:=absf(cross_t)
@@ -339,9 +445,14 @@ func imprint(w:Wheel,dt:float) -> void:
 				press*=1.-bridging*(1.-bears)*.92
 			var rim:=longitudinal*(1.-smoothstep(.0,berm,absf(dist-(shoulder+.089+.028*rough))))
 			var ridge:=0.
-			if upslope>.0001 and local*signf(w.hub_speed)>0.:
+			if upslope>.0001 and local*shove>0.:
 				ridge=upslope*(1.-smoothstep(.0,.13,absf(face-contact-.067)))*(1.-smoothstep(side*.62,side+.09,dist))
 			if press+rim+ridge<.003:continue
+			var cap:=m.depth
+			if world and w.edge_blend:
+				world.base_material(Vector2(x,z)*STEP,_edge)
+				cap=minf(cap,_edge.depth)
+				if cap<.002 or world.exposure(Vector2(x,z)*STEP)>.0:continue
 			var id:=tile(x,z)
 			var page:=page_at(id,true)
 			if not page:continue
@@ -368,24 +479,20 @@ func imprint(w:Wheel,dt:float) -> void:
 				var target:=-minf(m.depth,(amount+maxf(-h,0.)*cut_bias)*tread)*press
 				var settling:=minf(.0052,m.depth*.09)*minf(1.,travel*5.)*(1.-compaction)
 				h=minf(h,lerpf(h,target,pull))-press*(cutting+settling)
-				h=maxf(-m.depth,h)
+				h=maxf(minf(old,-cap),h)
 				compaction=clampf(compaction+press*pass_dist*(.29*(1.-compaction)-.082*shear*m.clay),0.,1.)
 				loose=clampf(loose+press*(dt*slip*.37*(1.-loose)-pass_dist*.21*loose),0.,1.)
 			if (rim>0. or ridge>0.) and press<.28:
-				var flow_side:=1.+.43*shear_sign*shear*signf(cross_t)
-				var pile:=rim*amount*flow_side*(.42+m.sand*.27)*(.953+.486*rough)+ridge*.57
-				var fresh:=maxf(0.,pile-maxf(0.,h))*pull+rim*cutting*.19
-				if h<0.:fresh*=.14
-				h+=minf(fresh,maxf(0.,minf(.108,m.depth*.62)-h))*(1.-press*3.3)
-				loose=minf(1.,loose+fresh*6.)
-			# Collapse only material that can still flow. Merely touching an
-			# old shoulder with the edge of a tyre must not reset its whole
-			# slump budget. Retain the fraction of loose soil left in situ.
-			var pending:=a[i+FLOW]-(old-a[i])
-			var kept:=minf(absf(old),absf(h)) if h*old>0. else .0
-			var moved:=absf(h)-kept
-			var fall:=.31 if h>0. else (.11+.18*(1.-press))*(1.-.68*compaction)
-			a[i+FLOW]=pending*(kept/maxf(.000001,absf(old)))-signf(h)*moved*m.slump*fall
+				var weight:=(rim*(1.+.65*shear_sign*shear*signf(cross_t))+ridge*12.)*(.98+.48*rough)*(1.-press*3.3)
+				if h<0.:weight*=.12
+				if weight>0.:
+					_keys.append(Vector2(x,z))
+					_weights.append(weight)
+					_front.append(ridge*12./maxf(.000001,rim*(1.+.65*shear_sign*shear*signf(cross_t))+ridge*12.))
+					total+=weight
+			if press<=.01:continue
+			removed+=maxf(0.,old-h)
+			a[i+FLOW]-=old-a[i]
 			a[i]=h
 			a[i+RUT]=maxf(0.,-h)
 			a[i+PACK]=compaction
@@ -393,10 +500,24 @@ func imprint(w:Wheel,dt:float) -> void:
 			a[i+WET]=maxf(a[i+WET],m.wet*clampf(press*.42+loose,.0,1.))
 			a[i+FLUX]=clampf(a[i+FLUX]*.994+absf(h-old)*7.,0.,1.)
 			if a[i+WET]+.35*a[i+FLUX]>.51:page.seepage=true
-			if a[i+STAMP]==0.:page.ink.append(i)
-			a[i+STAMP]=maxf(clock,.000001)
-			page.dirty=true
-			page.last_write=clock
-			page.revision+=1
-			edited+=1
-			if shared:queue_cell(Vector2i(x,z))
+			_touch(page,i,x,z)
+	if removed<=.0:return
+	var packed:=clampf(.62-.22*m.clay-.24*m.packed-.13*shear+.14*(1.-m.yielding),.17,.82)
+	var available:=removed*(1.-packed)
+	cut_m3+=removed*STEP*STEP
+	var throw_dir:=-ahead*w.slip_speed+lateral*w.sideways
+	if shear>.035 and m.sand+m.clay>.05:
+		var landing:=finish+throw_dir.normalized()*minf(1.38,.35+slip*.046)
+		var carried:=_bank((landing*INV).round(),w,available*shear*(.09+.085*m.clay),world,true)
+		ejected_m3+=carried*STEP*STEP
+		available-=carried
+	for k in _keys.size():
+		if total<=.000001:break
+		var lifted:=_bank(_keys[k],w,available*_weights[k]/total,world,false)
+		total-=_weights[k]
+		available=maxf(.0,available-lifted)
+		bank_m3+=lifted*STEP*STEP*(1.-_front[k])
+		front_m3+=lifted*STEP*STEP*_front[k]
+	# No viable shoulder (rigid edge, full bank): remaining compression
+	# stays in the bed rather than creating a second pile under the tyre.
+	packed_m3+=(removed*packed+available)*STEP*STEP

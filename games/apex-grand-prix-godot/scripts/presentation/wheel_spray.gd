@@ -427,7 +427,6 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 			var start := at.lerp(p.previous,back/dt)
 			var fling := outward*rng.randf_range(-1.65,4.3)-axis*rng.randf_range(.45,4.4)
 			fling.y = rng.randf_range(1.1,3.5)*(.5+.65*strength)
-			var height_rate := grade*(fling.x*track.tx[j]+fling.z*track.tz[j])
 			var blade := grass and rng.randf()<.74
 			var pebble := kind == Ground.GRAVEL
 			var bit: Color = STONES[kind] if blade or pebble else STONES[Ground.DIRT]
@@ -436,6 +435,12 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 			# Alpha tags the shape without an extra property or draw call.
 			bit.a = .15 if blade else .66 if pebble else .41
 			var width := lerpf(.014,.059 if pebble else .042,pow(rng.randf(),1.33))
+			# The same size/throw relationship as the valley. Large gravel
+			# tumbles against the verge while fines follow the slipstream.
+			if not blade:
+				fling*=1.-.38*smoothstep(.014,.059,width)
+				fling+=velocity*(.095*(1.-smoothstep(.012,.036,width)))
+			var height_rate := grade*(fling.x*track.tx[j]+fling.z*track.tz[j])
 			batches[base+1].emit(start,fling,clock-back,.9 if pebble else .74,width,bit,height_rate)
 	p.previous = at
 

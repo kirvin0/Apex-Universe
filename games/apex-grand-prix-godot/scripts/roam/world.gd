@@ -4,6 +4,11 @@ extends "res://scripts/driving/native_track.gd"
 const Ground = preload("res://scripts/roam/ground.gd")
 const RutField = preload("res://scripts/roam/ruts.gd")
 var ruts:=RutField.new()
+var water_field
+
+func advance_water(car,dt:float)->void:
+	if water_field:water_field.advance(self,car,dt)
+
 var seconds := 0.0:
 	set(value):
 		seconds=value
@@ -35,6 +40,7 @@ func height(p: Vector2) -> float:
 func sample(p: Vector2, out: Ground.Patch) -> void:
 	out.at=p
 	out.height=base_height(p)
+	out.datum=out.height
 	base_material(p,out)
 	ruts.read(out)
 	var solid:=exposure(p)
@@ -48,7 +54,9 @@ func sample(p: Vector2, out: Ground.Patch) -> void:
 		out.water=maxf(.0,out.water+out.dh-solid)
 		out.kind=Ground.WATER if out.water>.012 else out.ground
 		out.dh=solid
+	out.foundation=out.datum-out.depth
 	out.height+=out.dh
+	if water_field:water_field.sample(out)
 	var dx := Vector2(.125,0)
 	var dz := Vector2(0,.125)
 	out.normal=Vector3(height(p-dx)-height(p+dx),.25,height(p-dz)-height(p+dz)).normalized()

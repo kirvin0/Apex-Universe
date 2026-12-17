@@ -48,6 +48,15 @@ class Patch:
 	var ground := ROAD
 	var kind := ROAD
 	var water := 0.0
+	var datum := 0.0 # unloaded top of the original substrate
+	var base_water := 0.0
+	var saturated := 0.0
+	var foundation := 0.0
+	var flow := Vector2.ZERO
+	var suspended := 0.0
+	var coverage := 0.0
+	var lateral_wet := 0.0
+	var crust := 0.0
 	var wet := 0.0
 	var density := 0.0
 	var depth := 0.0
@@ -77,11 +86,18 @@ class Patch:
 		mix = w
 		ground = a if w<.5 else b
 		water = maxf(0,water_depth)
+		base_water = water
+		flow = Vector2.ZERO
+		suspended = 0.
+		coverage = smoothstep(.0005,.007,water)
+		lateral_wet = 0.
+		crust = 0.
 		kind = WATER if water>.012 else ground
 		var m: Array = SURFACE[a]
 		var n: Array = SURFACE[b]
 		var flooded := smoothstep(.001,.036,water)
-		wet = clampf(lerpf(m[3],n[3],w)+moisture+flooded*.44,0,1)
+		saturated = clampf(lerpf(m[3],n[3],w)+moisture,0,1)
+		wet = minf(1.,saturated+flooded*.44)
 		density = lerpf(m[4],n[4],w)
 		depth = lerpf(m[5],n[5],w)*layer
 		grip = Vector2(lerpf(m[0],n[0],w),lerpf(m[1],n[1],w))*(1.0-.17*flooded)
@@ -101,3 +117,8 @@ class Patch:
 		friction = lerpf(l[4],r[4],w)
 		janosi = lerpf(l[5],r[5],w)
 		slump = lerpf(l[6],r[6],w)
+		# A dry skin carries pressure until it is sheared. Water sitting
+		# on the ground is not additional mass in the soft layer.
+		crust = maxf(clay,float(ground==LOAM))*(1.-smoothstep(.48,.84,saturated))*(1.-flooded)
+		kphi *= 1.+.32*crust
+		slump = clampf(slump*(1.-.44*sand*saturated+.44*clay*flooded),.04,1.)

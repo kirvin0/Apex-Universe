@@ -141,7 +141,8 @@ void fragment() {
 	soil.rgb*=1.-.086*crag;
 	float damp=smoothstep(.06,.94,soil.a+relief.a*.43+clay*(detail.r-.5)*.49);
 	float pool=smoothstep(.003,.018,mask.a);
-	float wet=max(pool,damp);
+	vec4 swash=basin_state(xz);
+	float wet=max(max(pool,damp),swash.a*(.78+.22*world_n.y));
 	vec3 road=pressure_band(uv,(.081*(grain.r-.5)+.193*(detail.r-.5)+.21*(low-.5)));
 	float remaining=road.x*(1.-street)*(1.-.67*pool);
 	float path=remaining*road.y;
@@ -218,7 +219,15 @@ void fragment() {
 	colour*=1.+build*cover*(broken-.36)*.376;
 	colour*=1.-.137*meniscus;
 	colour=mix(colour,colour*vec3(.69,.66,.63),relief.b*.66);
-	colour*=1.-wet*.16;
+	float cracked=clay*smoothstep(.003,.052,rut+relief.b*.032)*(1.-.63*pool);
+	float tear=smoothstep(.38,.72,detail.b*.52+grain.r*.48);
+	float clod=relief.b*smoothstep(.0008,.019,lip)*tear;
+	float plunge=smoothstep(.005,.052,rut)*(1.-smoothstep(.037,.129,1.-world_n.y));
+	float exposed=sand*(1.-wet)*(1.-track);
+	colour*=mix(vec3(1.),vec3(.65,.53,.44),cracked*(.43+.57*tear));
+	colour+=vec3(.076,.056,.031)*clod;
+	colour*=1.-wet*.16-.088*plunge+.16*(ripple-.5)*exposed;
+	colour*=1.-swash.a*(1.-pool)*(.11+.12*sand);
 	colour*=1.-.31*gate+.42*grooves;
 	float imprint=contact_shadow(place);
 	colour*=imprint;
@@ -253,6 +262,8 @@ void fragment() {
 	float fine_slope=mix(.342,.54,track)*mix(.91,1.,wet);
 	slope*=retention*inversesqrt(1.+dot(slope,slope)/(fine_slope*fine_slope));
 	vec3 perturb=bump-slope;
+	perturb+=(TANGENT*(grain.r-.5)+BINORMAL*(grain.b-.5))*near_mix*(.63*clod+.35*cracked+.18*exposed);
+	perturb*=1.-.45*plunge*wet;
 	float sharp=dot(perturb,perturb);
 	perturb*=inversesqrt(1.+sharp*mix(3.2,1.14,track));
 	NORMAL=normalize(n+perturb*(.21+.706*near_mix)*(1.-.75*pool)*(1.-.445*meniscus));
@@ -267,7 +278,7 @@ void fragment() {
 	IRRADIANCE=valley_fill(place,world_n,cell_light,tube,mouth);
 	ALBEDO=max(colour,vec3(.001));
 	ROUGHNESS=clamp(mix(.85-.06*street-.13*prints+.38*(m.pbr.g-.60),.23+.14*grain.b+.27*m.pbr.g,wet)-.09*pool-.083*damp_line-.16*rubber_load-.077*patch*street,.18,1.);
-	ROUGHNESS=clamp(ROUGHNESS-.052*skin-.119*meniscus,.163,1.);
+	ROUGHNESS=clamp(ROUGHNESS-.052*skin-.119*meniscus+.256*clod-.114*wet*plunge-.074*swash.a,.163,1.);
 	SPECULAR=imprint*(.36+.31*wet+.066*meniscus)*(1.-rim*.933);
 	ROUGHNESS=mix(min(1.,ROUGHNESS+.073*min(1.,sharp)*(1.-pool)),.93,rim);
 }
