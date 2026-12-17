@@ -27,6 +27,8 @@ var loss := 0.0
 var attempt := 0
 var welcome: Dictionary = {}
 var host_retry_until:=-1.
+# Lives only for this host link. Older relays ignore the optional hello field.
+var _resume:=""
 var status: Dictionary = {}
 var refusal := ""
 var refusal_why := ""
@@ -50,6 +52,7 @@ var online: bool:
 func _init(options: Dictionary = {}) -> void:
 	url=str(options.get("url",""))
 	role=str(options.get("role","client"))
+	if role=="host":_resume=Crypto.new().generate_random_bytes(24).hex_encode()
 	room=str(options.get("room","")).to_upper().left(8)
 	name=str(options.get("name",name)).left(14)
 	title=str(options.get("title",title)).left(48)
@@ -73,6 +76,9 @@ func open() -> bool:
 	welcome={}
 	probes.clear()
 	pings.clear()
+	sent_pings=0
+	got_pongs=0
+	loss=0.
 	rtt=0.
 	rtt_max=0.
 	socket=WebSocketPeer.new()
@@ -108,13 +114,21 @@ func poll(dt: float) -> void:
 			up_since=elapsed
 			last_in=elapsed
 			next_ping=elapsed+ping_every
-			if not browse: raw({"t":"hello","role":role,"room":room,"name":name,"title":title})
+			if not browse:
+				var hello:={"t":"hello","role":role,"room":room,"name":name,"title":title}
+				if role=="host" and not _resume.is_empty():hello.resume=_resume
+				raw(hello)
 			opened.emit()
 		while socket!=null and socket.get_available_packet_count()>0:
 			var packet := socket.get_packet()
 			if packet.size()>1048576: continue
 			var message=JSON.parse_string(packet.get_string_from_utf8())
 			if message is Dictionary: accept_message(message)
+			# Some WebSocket gateways leave a rejected connection open. Once
+			# hello is refused, there is no session on this socket to resume.
+			if socket!=null and not refusal.is_empty() and welcome.is_empty():
+				_down({"code":1008})
+				return
 		if not socket:return
 		if elapsed-last_in>pong_timeout:
 			_down({"code":1006,"why":"Сервер перестал отвечать"})

@@ -6,8 +6,7 @@ Two jobs in one process, both on the local network:
   2. relay WebSocket messages between the race host (the desktop tab) and the phones.
 
 The relay knows nothing about racing. It only keeps rooms -- one host, up to CAP clients --
-and forwards JSON envelopes between them. All game logic stays in JavaScript, which means a
-protocol change never needs a server change.
+and forwards JSON envelopes between them. Game logic stays in the Godot and browser clients.
 
 Standard library only: no `pip install`, no node, no build step.
 
@@ -17,6 +16,7 @@ Standard library only: no `pip install`, no node, no build step.
 import base64
 import functools
 import hashlib
+import hmac
 import http.server
 import ipaddress
 import json
@@ -442,25 +442,30 @@ class Conn:
             data = encode_frame(json.dumps(obj, separators=(",", ":")).encode("utf-8"))
         except (TypeError, ValueError):
             return
-        is_snapshot = (
-            obj.get("t") == "recv"
-            and isinstance(obj.get("d"), dict)
-            and obj["d"].get("k") == "snap"
-        )
-        if is_snapshot:
-            # A snapshot is a complete state, not a delta. Replace the newest queued snapshot so
-            # a slow phone receives the current race state instead of draining stale positions.
+        stream = None
+        payload = obj.get("d")
+        if obj.get("t") == "recv" and isinstance(payload, dict):
+            if payload.get("k") == "snap":
+                stream = ("snap", obj.get("from"))
+            elif payload.get("k") == "valley-pose":
+                slot = payload.get("i")
+                if isinstance(slot, (int, float)) and slot in (1, 2, 3, 4):
+                    stream = ("valley-pose", obj.get("from"), slot)
+        if stream is not None:
+            # One complete pending pose per sender and car. Append at the
+            # tail so a paint/vehicle change still arrives before its pose.
             with self.out.mutex:
                 for index in range(len(self.out.queue) - 1, -1, -1):
                     item = self.out.queue[index]
-                    if item is not None and item[1]:
-                        self.out.queue[index] = (data, True)
+                    if item is not None and item[1] == stream:
+                        del self.out.queue[index]
+                        self.out._put((data, stream))
                         self._count_dropped()
                         return
                 if self.out.maxsize > 0 and len(self.out.queue) >= self.out.maxsize:
                     self._count_dropped()
                     return
-                self.out._put((data, True))
+                self.out._put((data, stream))
                 self.out.unfinished_tasks += 1
                 self.out.not_empty.notify()
             return
@@ -550,6 +555,7 @@ class Room:
     def __init__(self, code):
         self.code = code
         self.host = None
+        self.resume = None
         self.clients = {}
         self.title = ""
 
@@ -590,11 +596,11 @@ class Registry:
     @classmethod
     def drop(cls, conn):
         """Remove a connection from its room and tell whoever needs to know."""
-        r = cls.rooms.get(conn.room) if conn.room else None
-        if not r:
-            return
         departed_clients = []
         with cls.lock:
+            r = cls.rooms.get(conn.room) if conn.room else None
+            if not r:
+                return
             if conn is r.host:
                 r.host = None
                 departed_clients = list(r.clients.values())
@@ -627,43 +633,71 @@ def handle_hello(conn, msg):
         conn.send({"t": "error", "why": "bad hello"})
         conn.close()
         return
+    # A host may briefly own two TCP sockets when one end has lost Wi-Fi.
+    # Only the original ephemeral client can replace its own live session.
+    # This value never goes in a roster, handshake response, room list or log.
+    key = msg.get("resume")
+    resume = (hashlib.sha256(key.encode("ascii")).digest()
+              if role == "host" and isinstance(key, str) and re.fullmatch(r"[a-f0-9]{48}", key)
+              else None)
+    replaced = None
+    detached = []
+    error = None
     with Registry.lock:
-        room = Registry.room(code)
+        if conn.room is not None:
+            return
+        room = Registry.room(code, create=role == "host")
         if role == "host":
-            if room.host is not None and room.host.alive:
-                conn.send({"t": "error", "why": "room busy", "room": code})
-                conn.close()
-                return
-            if room.host is not None:                    # a corpse of the previous host
-                room.host.close()
-            room.host = conn
-            room.title = str(msg.get("title") or "")[:40]
-            conn.role = "host"
+            prior = room.host
+            if (prior is not None and prior.alive and
+                    (not resume or not room.resume or not hmac.compare_digest(resume, room.resume))):
+                error = "room busy"
+            else:
+                if prior is not None:
+                    # Invalidate the old transport before accepting any new
+                    # traffic. Clients will repeat the normal join handshake.
+                    replaced = prior
+                    detached = list(room.clients.values())
+                    room.clients.clear()
+                    for peer in detached:
+                        peer.send({"t": "hostgone", "room": code})
+                room.host = conn
+                room.resume = resume
+                room.title = str(msg.get("title") or "")[:40]
+                conn.role = "host"
+                conn.room = code
+                conn.send({
+                    "t": "welcome", "id": conn.id, "role": "host", "room": code,
+                    "players": len(room.clients), "cap": ROOM_CAP, "server": int(time.time() * 1000),
+                })
+        elif room is None or room.host is None or not room.host.alive:
+            error = "no host"
+        elif len(room.clients) >= ROOM_CAP:
+            error = "room full"
+        else:
+            room.clients[conn.id] = conn
+            conn.role = "client"
             conn.room = code
             conn.send({
-                "t": "welcome", "id": conn.id, "role": "host", "room": code,
-                "players": len(room.clients), "cap": ROOM_CAP, "server": int(time.time() * 1000),
+                "t": "welcome", "id": conn.id, "role": "client", "room": code,
+                "hasHost": True, "title": room.title, "players": len(room.clients), "cap": ROOM_CAP,
+                "server": int(time.time() * 1000),
             })
-            log(f"+ хост '{room.title}' открыл комнату {code} ({conn.addr[0]})")
-            return
-        if room.host is None or not room.host.alive:
-            conn.send({"t": "error", "why": "no host", "room": code})
-            conn.close()
-            return
-        if len(room.clients) >= ROOM_CAP:
-            conn.send({"t": "error", "why": "room full", "room": code})
-            conn.close()
-            return
-        room.clients[conn.id] = conn
-        conn.role = "client"
-        conn.room = code
-    conn.send({
-        "t": "welcome", "id": conn.id, "role": "client", "room": code,
-        "hasHost": True, "title": room.title, "players": len(room.clients), "cap": ROOM_CAP,
-        "server": int(time.time() * 1000),
-    })
-    room.host.send({"t": "peer", "ev": "join", "id": conn.id, "name": conn.name})
-    log(f"+ {conn.name} зашёл в {code} с {conn.addr[0]}")
+            room.host.send({"t": "peer", "ev": "join", "id": conn.id, "name": conn.name})
+
+    # close() can block until a slow peer drains its socket. Never let a
+    # refused join or reconnect delay forwarding in unrelated rooms.
+    if error:
+        conn.send({"t": "error", "why": error, "room": code})
+        conn.close()
+    elif role == "host":
+        log(f"+ хост '{room.title}' открыл комнату {code} ({conn.addr[0]})")
+        for peer in detached:
+            peer.close(1001, "host reconnected")
+        if replaced is not None:
+            replaced.close(1001, "reconnected")
+    else:
+        log(f"+ {conn.name} зашёл в {code} с {conn.addr[0]}")
 
 
 def route(conn, msg):
@@ -697,8 +731,12 @@ def route(conn, msg):
         if not room:
             return
         if conn.role == "client":
+            if room.clients.get(conn.id) is not conn:
+                return
             if room.host and room.host.alive:
                 room.host.send({"t": "recv", "from": conn.id, "name": conn.name, "d": d})
+            return
+        if conn is not room.host:
             return
         target = msg.get("to")
         if target == "all" or target is None:

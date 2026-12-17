@@ -1,0 +1,73 @@
+extends SceneTree
+## Validate imported player scenes and per-instance finishes. No save,
+## equipment unlock or online service is required for this graphics check.
+const Models=preload("res://scripts/roam/convoy_models.gd")
+const View=preload("res://scripts/presentation/race_view.gd")
+const Race=preload("res://scripts/driving/native_race.gd")
+const Car=preload("res://scripts/driving/native_vehicle.gd")
+const ExtraRims={"nord":"NR03RimL","veloce":"GT02RimL","tempest":"TX04RimL"}
+
+var checks:=0
+var failures:=0
+func check(ok:bool,label:String):
+	checks+=1
+	if not ok:
+		failures+=1
+		push_error(label)
+
+func _initialize():
+	call_deferred("_run")
+
+func _run():
+	var app=load("res://scripts/app.gd").new()
+	app.add_child(app.updates)
+	app.catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	app.settings={"quality":"medium","paints":{"nord":7}}
+	var view=View.new()
+	view.app=app
+	view.set_process(false)
+	root.add_child(view)
+	view.sim=Race.create(app.catalog.cars[0],app.catalog.tracks[0],{"opponents":0})
+	var models:=Models.new()
+	# The catalogue is prepared while the loading card is visible in the
+	# actual free-drive view. A headless test has no frames to present.
+	var valley=load("res://scripts/roam/free_drive_view.gd").new()
+	valley.add_child(valley.atmosphere)
+	valley.app=app
+	await models.prepare(valley)
+	valley.free()
+	check(models.held.size()>=app.catalog.cars.size(),"Cached online catalogue")
+	for spec in app.catalog.cars:
+		var human=Car.new(spec,view.sim.track)
+		human.remote=true
+		human.online_driver=true
+		human.paint_index=1
+		var ai=Car.new(spec,view.sim.track)
+		check(view._car_scene(ai).ends_with("-race.glb"),"AI still has the compact body "+spec.id)
+		var i:int=view.car_nodes.size()
+		view._append_car(human,i)
+		var part=view.car_nodes[i].get_child(0)
+		var rig=view.wheel_nodes[i]
+		check(part.scene_file_path.ends_with(spec.id+"-player.glb"),"Real remote driver mesh "+spec.id)
+		check(not rig.shell_paints.is_empty(),"Repaintable body "+spec.id)
+		check(rig.render_batch.is_empty(),"No synchronous rig merging on join "+spec.id)
+		if ExtraRims.has(spec.id):
+			check(part.find_child(ExtraRims[spec.id],true,false)!=null,"Model-specific exterior "+spec.id)
+		for index in [1,7,0]:
+			view._update_paint(human,rig,index)
+			for material in rig.shell_paints:
+				var actual:Color=material.get_shader_parameter("paint_color")
+				check(actual.is_equal_approx(app.paint_color(spec.id,index)),"Remote palette %s %d"%[spec.id,index])
+		if spec.id=="nord":
+			var peer=Car.new(spec,view.sim.track)
+			peer.online_driver=true
+			peer.paint_index=7
+			view._append_car(peer,i+1)
+			view._update_paint(human,rig,1)
+			var other:Color=view.wheel_nodes[i+1].shell_paints[0].get_shader_parameter("paint_color")
+			check(other.is_equal_approx(app.paint_color("nord",7)),"Two Nord RS never share their personal paint")
+			check(part.find_child("NR03Tub",true,false)!=null and part.find_child("NR03Pearl",true,false)!=null,"Nord RS cockpit and body panels")
+	view.free()
+	app.free()
+	print("Online fleet: %d checks, %d failures"%[checks,failures])
+	quit(int(failures!=0))

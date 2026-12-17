@@ -140,6 +140,7 @@ try {
             'res://tests/fleet_cabin_coverage_test.gd',
             'res://tests/gamepad_lobby_test.gd',
             'res://tests/online_latency_test.gd',
+            'res://tests/online_fleet_test.gd',
             'res://scripts/network/tests/test_network.gd'
         )
         foreach ($check in $checks) {
@@ -167,6 +168,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Browser save-transfer checks failed.' }
         if (-not $SkipRelay) {
             $python = (Get-Command python -ErrorAction Stop).Source
+            & $python -B -X utf8 (Join-Path $projectRoot 'scripts/network/tests/test_relay_recovery.py')
+            if ($LASTEXITCODE -ne 0) { throw 'Room recovery and queue checks failed.' }
             $readyPath = Join-Path $logRoot 'relay-ready.json'
             if (Test-Path -LiteralPath $readyPath) { Remove-Item -LiteralPath $readyPath }
             $relayScript = Join-Path $PSScriptRoot 'godot-release\test_relay_server.py'

@@ -174,6 +174,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	speckles=Film.texture()
 	terrain_lens=Lens.new()
 	await _prepare_car()
+	if crew:await crew.models.prepare(self)
 	_build_hud()
 	apply_settings()
 	await _loading_step("Проверяем обзор и приборы",94.)

@@ -890,7 +890,12 @@ func _append_car(vehicle,index:int) -> void:
 		finishes.append_array(paints.values())
 		binding.reflection_finishes = finishes
 		binding.reflection_step = -1
-	binding.render_batch={} if "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
+	# Repacking an arriving driver's suspension into a skeleton can block
+	# steering for hundreds of milliseconds. Use the same solved parts in
+	# their authored hierarchy for a live arrival. Batch the initial grid
+	# while the loading screen still owns the frame.
+	var arriving:bool=vehicle.online_driver and not vehicle.is_player and not is_instance_valid(loading_card)
+	binding.render_batch={} if arriving or "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 	if vehicle.is_player and is_instance_valid(cockpit_presentation):
 		cockpit_presentation.isolate_player_from_mirrors()
 	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest"] and is_instance_valid(cockpit_presentation))

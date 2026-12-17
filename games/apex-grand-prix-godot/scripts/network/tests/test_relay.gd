@@ -217,6 +217,35 @@ func run() -> void:
 			await create_timer(.01).timeout
 		check(pilot.link.id!=old_id and pilot.net.launched and pilot.net.you==2 and leader.net.pilots.size()==2,"Same guest slot after retry of "+side.role)
 		check(pilot.net.pilots.get(1,{}).get("p")==5 and leader.net.pilots.get(2,{}).get("p")==1,"Paint retained after retry of "+side.role)
+	# Another session using the same display name cannot displace this host.
+	var stranger=Link.new({"url":relay_url,"room":leader.room,"role":"host","name":leader.link.name,"autoReconnect":false})
+	stranger.open()
+	start=Time.get_ticks_msec()
+	while stranger.state!="down" and Time.get_ticks_msec()-start<2500:
+		stranger.poll(.016)
+		leader.step(.016)
+		pilot.step(.016)
+		await create_timer(.01).timeout
+	check(stranger.state=="down" and stranger.welcome.is_empty() and leader.connected and pilot.connected,"Room code alone cannot resume an active host")
+	stranger.close()
+	# Leave the old socket open on the server while the genuine leader
+	# rejoins. Waiting for the idle timeout would take more than a minute.
+	var former=leader.link.socket
+	var previous_id:int=leader.link.id
+	var previous_pilot:int=pilot.link.id
+	leader.link.socket=null
+	leader.link._down({"code":1006})
+	start=Time.get_ticks_msec()
+	while Time.get_ticks_msec()-start<4700:
+		former.poll()
+		leader.step(.016)
+		pilot.step(.016)
+		if leader.connected and pilot.connected and pilot.link.id!=previous_pilot and pilot.net.you==2 and leader.net.pilots.size()==2:break
+		await create_timer(.01).timeout
+	check(leader.connected and leader.link.id!=previous_id and leader.net.pilots.size()==2,"Host can resume while the original socket is still open")
+	check(pilot.connected and pilot.net.launched and pilot.net.you==2 and pilot.net.pilots.size()==2,"Pilot returns after half-open host recovery")
+	check(pilot.net.pilots.get(1,{}).get("p")==5 and leader.net.pilots.get(2,{}).get("p")==1,"Two paints remain after half-open recovery")
+	former.close()
 	pilot.leave()
 	leader.leave()
 	host_app.queue_free()

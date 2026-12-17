@@ -11,6 +11,7 @@ var tags:Dictionary={}
 var strip:Panel
 var state:Label
 var wait:=0.
+var models:=preload("res://scripts/roam/convoy_models.gd").new()
 
 func _init(channel):
 	session=channel
@@ -122,9 +123,15 @@ func tick(view,delta:float):
 			other.driver_name=pilot.n
 			view._update_paint(other,view.wheel_nodes[i],int(pilot.get("p",0)))
 			near[slot]=other
+	# Finish at most one incoming vehicle per frame. Already-present cars,
+	# the map, steering, the socket and the driver's camera never wait for it.
+	var attached:=false
 	for slot in poses:
-		var car=near[slot] if near.has(slot) else _add(view,slot)
-		net.feeds[slot].pose(car,poses[slot],0. if parked else delta)
+		if not near.has(slot):
+			if attached:continue
+			near[slot]=_add(view,slot)
+			attached=true
+		net.feeds[slot].pose(near[slot],poses[slot],0. if parked else delta)
 	view.field.prepare(sim.player.ride_y)
 	wait+=delta
 	if wait>.14:
