@@ -135,6 +135,31 @@ class Recovery(unittest.TestCase):
         self.assertTrue(follower.frames()[0]["follow"])
         self.assertIs(relay.Registry.rooms[actual.room].host, actual)
 
+    def test_only_game_traffic_keeps_a_managed_leader_alive(self):
+        for managed, frame, should_refresh in (
+            (True, relay.encode_frame(b"pong", relay.OP_PONG), False),
+            (True, relay.encode_frame(b'{"t":"ping"}'), True),
+            (False, relay.encode_frame(b"pong", relay.OP_PONG), True),
+        ):
+            pilot = connect("host", "a"*48, handoff=managed)
+            pilot.rfile = io.BytesIO(frame)
+            pilot.last_seen = 1.
+            relay.serve_ws(pilot)
+            self.assertEqual(pilot.last_seen > 1., should_refresh)
+
+    def test_dead_writer_does_not_block_promotion(self):
+        host = connect("host", "a"*48, handoff=True)
+        client = connect("client", "b"*48, handoff=True)
+        room = relay.Registry.rooms[host.room]
+        relay.route(host, {"t":"send", "to":client.id, "d":{"k":"ros", "you":1001}})
+        host.alive = False
+        relay.Registry.expire_silent(relay.time.time())
+        self.assertIsNone(room.host)
+        relay.Registry.promote_due(room.until + .1)
+        self.assertIs(room.host, client)
+        relay.Registry.drop(host)
+        self.assertIs(room.host, client)
+
     def test_denial_cannot_hold_all_rooms_while_closing(self):
         connect("host")
         rejected = connect("host")

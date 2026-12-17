@@ -707,12 +707,14 @@ class Registry:
                     continue
                 for peer in (room.host, *room.clients.values()):
                     limit = 8. if peer is room.host and room.slots else 16.
-                    if peer and peer.alive and now - peer.last_seen > limit:
+                    if peer and (not peer.alive or now - peer.last_seen > limit):
                         stale.append((peer, limit))
         for peer, limit in stale:
-            if now - peer.last_seen > limit:
+            # A failed writer may leave its socket reader blocked on the proxy.
+            if not peer.alive or now - peer.last_seen > limit:
                 cls.drop(peer)
-                peer.close(1001, "idle")
+                if peer.alive:
+                    peer.close(1001, "idle")
 
     @classmethod
     def drop(cls, conn, leaving=False):
@@ -945,7 +947,10 @@ def serve_ws(conn):
             fin, opcode, payload = read_frame(conn.rfile)
         except (FrameError, OSError, ValueError):
             break
-        conn.last_seen = time.time()
+        # A proxy can answer transport pings after the game disappeared.
+        # Native rooms already have an application heartbeat every second.
+        if opcode == OP_TEXT or not getattr(conn, "successor", None):
+            conn.last_seen = time.time()
         if opcode == OP_CLOSE:
             Registry.drop(conn, leaving=payload[2:] == b"leave")
             conn.close()
