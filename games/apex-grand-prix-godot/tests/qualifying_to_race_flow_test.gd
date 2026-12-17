@@ -107,11 +107,17 @@ func run() -> void:
 	check(app.profile.data.credits==900.0 and app.profile.data.xp==12000.0,"Qualifying pays no race purse or XP")
 	var display: Node = view.overlay.find_child("QualifyingGrid",true,false)
 	var next := view.overlay.find_child("StartQualifiedRace",true,false) as Button
+	var menu_exit: Button
+	for button: Button in view.overlay.find_children("*","Button",true,false):
+		if button.text=="Главная":
+			menu_exit=button
+			break
 	var order_list: Node = display.find_child("QualifyingOrder",true,false) if is_instance_valid(display) else null
 	var player_row: Node = order_list.get_node_or_null("QualifyingPlayerRow") if is_instance_valid(order_list) else null
 	check(is_instance_valid(order_list) and order_list.get_child_count() == grid.size(),"Results display all qualified entrants")
 	check(is_instance_valid(player_row) and player_row.get_index() == ids.find(local_id),"Results highlight the player at the correct starting place")
 	check(is_instance_valid(next) and next.is_visible_in_tree() and not next.disabled and next.has_focus(),"Results focus preparation for the same event")
+	check(is_instance_valid(menu_exit) and menu_exit.is_visible_in_tree(),"Qualifying results let the player exit straight to the main menu")
 	var telemetry := view.overlay.find_child("QualificationEngineeringDetails",true,false) as Control
 	var disclosure := view.overlay.find_child("QualificationEngineeringToggle",true,false) as Button
 	check(telemetry != null and not telemetry.is_visible_in_tree() and disclosure != null,"Qualifying shows the grid without telemetry by default")
