@@ -1,0 +1,118 @@
+[gd_scene format=3]
+
+[node name="LightVolumes" type="Node3D"]
+visible = false
+
+[node name="Fuel" type="ReflectionProbe" parent="."]
+position = Vector3(116, 25.9, 615)
+size = Vector3(40, 10, 42)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="SteelGate" type="ReflectionProbe" parent="."]
+position = Vector3(-494, 25.8, 548)
+size = Vector3(56, 16, 70)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Forecourt" type="ReflectionProbe" parent="."]
+position = Vector3(-491, 25.8, 609)
+size = Vector3(52, 20, 82)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Mill" type="ReflectionProbe" parent="."]
+position = Vector3(-491, 25.9, 336)
+size = Vector3(54, 18, 76)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="FactoryHall" type="ReflectionProbe" parent="."]
+position = Vector3(-508, 25.8, 424)
+size = Vector3(70, 22, 108)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Turbine" type="ReflectionProbe" parent="."]
+position = Vector3(-449, 25.8, 580)
+size = Vector3(86, 18, 58)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="JetBay" type="ReflectionProbe" parent="."]
+position = Vector3(1119, 23.8, 221)
+size = Vector3(66, 24, 48)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Apron" type="ReflectionProbe" parent="."]
+position = Vector3(630, 23.8, 833)
+size = Vector3(150, 30, 134)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Pier" type="ReflectionProbe" parent="."]
+position = Vector3(565, 12.7, -417)
+size = Vector3(74, 20, 92)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Marina" type="ReflectionProbe" parent="."]
+position = Vector3(614, 12.1, -421)
+size = Vector3(92, 18, 72)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Fen" type="ReflectionProbe" parent="."]
+position = Vector3(1025, 14, -1096)
+size = Vector3(78, 18, 72)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Aqueduct" type="ReflectionProbe" parent="."]
+position = Vector3(1449, 24.3, -77)
+size = Vector3(146, 22, 94)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Viaduct" type="ReflectionProbe" parent="."]
+position = Vector3(-919, 253.4, -1243)
+size = Vector3(162, 36, 110)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+
+[node name="Pass" type="ReflectionProbe" parent="."]
+position = Vector3(-586.78, 277.23, -1519.88)
+size = Vector3(28, 12, 72)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+interior = true
+
+[node name="Timberline" type="ReflectionProbe" parent="."]
+position = Vector3(454.45, 219.96, -1827.13)
+size = Vector3(54, 20, 62)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073
+interior = true
+
+[node name="Container" type="ReflectionProbe" parent="."]
+position = Vector3(-311, 26, 575)
+size = Vector3(126, 24, 68)
+box_projection = true
+max_distance = 235.0
+cull_mask = 131073

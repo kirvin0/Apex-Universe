@@ -477,7 +477,10 @@ func apply_quality(quality: String) -> void:
 	reflection_enabled = quality != "low"
 	if key_light:
 		key_light.shadow_enabled = quality not in ["low","medium"]
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if quality=="low" else Viewport.MSAA_8X if quality=="cinematic" else Viewport.MSAA_2X
+	# Explicit launch option for reproducing the 1080p lighting run. The
+	# saved Cinematic preset and the default 8x coverage remain unchanged.
+	var cinema_aa := Viewport.MSAA_2X if OS.get_cmdline_user_args().has("--cinematic-msaa-2") else Viewport.MSAA_8X
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if quality=="low" else cinema_aa if quality=="cinematic" else Viewport.MSAA_2X
 
 func _bind_paint() -> void:
 	var materials := {}

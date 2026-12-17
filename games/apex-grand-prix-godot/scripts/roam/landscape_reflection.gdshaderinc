@@ -1,4 +1,6 @@
 #define LOCAL_BORE
+#include "res://scripts/roam/volume_atlas.gdshaderinc"
+#include "res://scripts/roam/irradiance.gdshaderinc"
 #include "res://scripts/roam/bore.gdshaderinc"
 #include "res://scripts/roam/skyline.gdshaderinc"
 #include "res://scripts/roam/sunlight.gdshaderinc"
@@ -91,5 +93,6 @@ vec3 reflected_venue(vec3 ray,vec3 origin,float lod) {
 	Bore tube=line_at(origin);
 	float cone=.36*length(fwidth(ray))+.003;
 	if(tube.depth>.0001)reflection=intrados(tube,ray,reflection,lod,cone);
-	return OUTPUT_IS_SRGB?reflection:pow(reflection,vec3(2.2));
+	vec3 base=OUTPUT_IS_SRGB?reflection:pow(reflection,vec3(2.2));
+	return box_environment(origin,ray,spread,base,tube.depth);
 }

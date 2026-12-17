@@ -129,7 +129,7 @@ void fragment() {
 	float self_shade=exp(-max(.0,.303+facing*.97+large*.51)*depth*.664);
 	float rayleigh=.133*dot(p,sun.xyz)+.086*p.y;
 	float shine=pow(sun.w,1.42);
-	float phase=.204+.519*shine;
+	float phase=.158+.54*shine+.48*pow(shine,5.);
 	shade=clamp(.65+.253*curl+.179*(large-facing)+rayleigh+phase*self_shade+.18*shine*(1.-shell),.37,1.59);
 	float mist_depth=depth*smoothstep(.0,.335,h2)*(.041+.959*shell);
 	float tau=tint.a*mist_depth*1.134;
@@ -143,7 +143,7 @@ void fragment() {
 		float ceiling=dot(atlas.rg,vec2(255./32.,65280./32.))-64.;
 		float beam=smoothstep(-1.3,.73,sample_world.y-ceiling);
 		daylight=mix(vec3(.581,.697,.838),vec3(1.15,1.087,1.009),beam);
-		shade*=mix(.72,1.,beam);
+		shade*=mix(.66,1.,beam)+beam*.32*shine*(1.-shell);
 	}
 	ALBEDO=tint.rgb*daylight*shade*mix(vec3(1.),vec3(1.032,.985,.935),dust*max(0.,-p.y));
 	ALPHA=(1.-exp(-tau))*clearance;

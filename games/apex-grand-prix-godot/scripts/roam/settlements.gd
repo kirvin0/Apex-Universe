@@ -70,6 +70,9 @@ func build(terrain:Territory,quality:String)->bool:
 	paint.set_shader_parameter("earth_tint",terrain._textures.colour_map)
 	for slot in ["folds","grains","relief_map","grid_uv"]:
 		paint.set_shader_parameter(slot,terrain._textures[slot])
+	if terrain._textures.has("diffuse_field"):
+		paint.set_shader_parameter("diffuse_field",terrain._textures.diffuse_field)
+		paint.set_shader_parameter("local_fill",1.)
 	lots=JSON.parse_string(FileAccess.get_file_as_string(SITES))
 	if lots.size()!=library.size():return false
 	for label:String in lots:

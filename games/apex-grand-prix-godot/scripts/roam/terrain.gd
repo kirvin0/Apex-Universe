@@ -16,6 +16,7 @@ const RADII:=[44,56,72,84]
 const SIDE:=TILES*Ruts.SIZE
 const EXTENT:=TILES*Ruts.SIZE*Ruts.STEP
 const PAGE_M:=Ruts.SIZE*Ruts.STEP
+var volumes:=preload("res://scripts/roam/volume_atlas.gd").new()
 var library:=preload("res://scripts/roam/materials.gd").new()
 var ground:=ShaderMaterial.new()
 var water:=ShaderMaterial.new()
@@ -95,6 +96,10 @@ func build(grid:Grid, quality:String) -> void:
 	if n==4096:
 		_water_extent=Grid.unpack("inlets",WATER_STRIDE*WATER_STRIDE*4).to_int32_array()
 		_textures.history_map=_texture(Grid.unpack("survey",n*n*4),n,Image.FORMAT_RGBA8,true)
+		var irradiance:=Grid.unpack("irradiance",1024*1024*4)
+		if irradiance.size()==4194304:
+			_textures.diffuse_field=_texture(irradiance,1024,Image.FORMAT_RGBA8,true)
+			_textures.local_fill=1.0
 	else:
 		var flat:=Image.create(1,1,false,Image.FORMAT_RGBA8)
 		flat.fill(Color8(0,0,128,0))
@@ -119,6 +124,7 @@ func build(grid:Grid, quality:String) -> void:
 	configure(quality)
 
 func configure(quality:String) -> void:
+	volumes.bind(water,quality)
 	var tier:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	if library.library(quality):library.bind(ground)
 	else:push_error("Unable to load ground materials")

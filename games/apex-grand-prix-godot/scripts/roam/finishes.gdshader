@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/roam/irradiance.gdshaderinc"
 #include "res://scripts/roam/cladding.gdshaderinc"
 #include "res://scripts/roam/sunlight.gdshaderinc"
 #include "res://scripts/roam/skyline.gdshaderinc"
@@ -81,7 +82,7 @@ void fragment(){
 		hue*=1.-mirror;
 	}else if(slot==4){
 		ground_ao=1.;
-		emission=1.35;
+		emission=1.08;
 		resistance=.19;
 	}else if(slot==5 || slot==9){
 		float ax=slot==5?st.x:st.y;
@@ -145,7 +146,12 @@ void fragment(){
 	float det=dot(dx,a);
 	vec3 slope=(dFdx(displacement)*a+dFdy(displacement)*b)*sign(det)/max(abs(det),.0000001);
 	NORMAL=normalize(n+tooth-clamp(slope,vec3(-.44),vec3(.44))*detail);
-	ALBEDO=max(vec3(.001),hue*ground_ao*(.50+tint.x));
+	vec3 world_normal=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	IRRADIANCE=valley_fill(point,world_normal,irradiance_cell(point,length(VERTEX)),0.,0.);
+	AO=ground_ao;
+	AO_LIGHT_AFFECT=.16;
+	vec3 pigment_color=max(vec3(.001),hue*(.50+tint.x));
+	ALBEDO=OUTPUT_IS_SRGB?pigment_color:pow(pigment_color,vec3(2.2));
 	ROUGHNESS=resistance;
 	METALLIC=conductor;
 	EMISSION=ALBEDO*emission+(OUTPUT_IS_SRGB?shine:pow(shine,vec3(2.2)));

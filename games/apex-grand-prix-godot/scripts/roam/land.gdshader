@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode world_vertex_coords, cull_back, diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/roam/irradiance.gdshaderinc"
 #include "res://scripts/roam/grid.gdshaderinc"
 
 #include "res://scripts/roam/facies.gdshaderinc"
@@ -203,7 +204,14 @@ void fragment() {
 	colour*=1.-remaining*(.12-.19*low);
 	float occlusion_weight=(1.-smoothstep(1942.,2031.,max(abs(xz.x),abs(xz.y))));
 	float baked_distance=grade==0?1.:smoothstep(grade==3?77.:grade==2?53.:32.,grade==3?146.:grade==2?103.:64.,d);
-	colour*=(1.-.57*weather.r*occlusion_weight)*(1.-.48*weather.g*occlusion_weight*baked_distance);
+	vec4 cell_light=irradiance_cell(place,d);
+	// The static cast only replaces the fading dynamic splits. Contact
+	// attenuation belongs in the indirect term, not in every sunlit texel.
+	float horizon=cell_light.b*local_fill*smoothstep(56.,134.,d);
+	float cast_field=max(weather.g*baked_distance,horizon);
+	colour*=1.-.435*cast_field*occlusion_weight;
+	AO=1.-weather.r*occlusion_weight*mix(.69,.46,local_fill);
+	AO_LIGHT_AFFECT=0.;
 	float build=smoothstep(.0,.025,lip);
 	float broken=clamp(.65*detail.r+.83*grain.b-.21,0.,1.);
 	colour*=1.-track*mix(.31,.17,sand)-min(rut*.75,.147)+.59*lip;
@@ -248,7 +256,15 @@ void fragment() {
 	float sharp=dot(perturb,perturb);
 	perturb*=inversesqrt(1.+sharp*mix(3.2,1.14,track));
 	NORMAL=normalize(n+perturb*(.21+.706*near_mix)*(1.-.75*pool)*(1.-.445*meniscus));
-	if(street>.01)colour*=liner_light(line_at(place),d);
+	float tube=0.;
+	float mouth=0.;
+	if(street>.01) {
+		Bore bay=line_at(place);
+		tube=bay.depth;
+		mouth=1.-smoothstep(0.,24.,min(bay.ends.x,bay.ends.y));
+		colour*=liner_light(bay,d);
+	}
+	IRRADIANCE=valley_fill(place,world_n,cell_light,tube,mouth);
 	ALBEDO=max(colour,vec3(.001));
 	ROUGHNESS=clamp(mix(.85-.06*street-.13*prints+.38*(m.pbr.g-.60),.23+.14*grain.b+.27*m.pbr.g,wet)-.09*pool-.083*damp_line-.16*rubber_load-.077*patch*street,.18,1.);
 	ROUGHNESS=clamp(ROUGHNESS-.052*skin-.119*meniscus,.163,1.);
