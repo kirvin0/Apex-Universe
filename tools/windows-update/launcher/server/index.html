@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APEX Grand Prix — скачать лаунчер для Windows</title>
+<meta name="description" content="Установи APEX Grand Prix или обнови уже установленную игру. Лаунчер скачает только изменения.">
+<link rel="icon" href="/apex.png">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--warm:#f6d29e;--dim:#a6b8c8;--rule:#ffffff24}
+body{margin:0;color:#f5f8fc;background:#080e15;font-family:Inter,"Segoe UI",Arial,sans-serif}
+.wrap{width:min(90%,1500px);margin:auto}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between}
+header{height:94px;border-bottom:1px solid var(--rule)}
+header img{width:181px;display:block}
+header span,footer{font-size:14px;color:var(--dim)}
+header span{display:flex;align-items:center;gap:12px}
+.win{display:inline-grid;gap:2px;grid-template-columns:repeat(2,7px);transform:skewY(-6deg)}
+.win i{height:7px;background:#a5bed4}
+main{position:relative;overflow:hidden;background:linear-gradient(112deg,#0d1b29 0%,#0b151f 42%,#04090f 88%)}
+main .wrap{position:relative;min-height:clamp(580px,calc(100svh - 172px),830px);display:flex;align-items:center}
+.scene{position:absolute;width:90%;left:25%;top:50%;transform:translateY(-49%);mask-image:linear-gradient(to right,transparent 0%,#000 26%);pointer-events:none}
+.scene img{display:block;width:100%;mask-image:linear-gradient(transparent,#000 22%,#000 68%,transparent 99%)}
+.scene:after{content:"";position:absolute;inset:0;background:linear-gradient(165deg,#23415b66,#203f5400 50%,#08111de3 91%)}
+.copy{padding:52px 0}.copy>*:not(.scene){position:relative;z-index:1}
+.eyebrow{display:flex;align-items:center;color:var(--warm);font-size:13px;font-weight:650;letter-spacing:4px;gap:17px}
+.stripes{display:inline-block;width:25px;height:15px;transform:skewX(-26deg);background:repeating-linear-gradient(90deg,currentColor 0 5px,transparent 5px 10px)}
+h1{font-family:"Segoe UI Black","Arial Black",Arial,sans-serif;font-weight:1000;font-size:clamp(74px,7.8vw,130px);letter-spacing:-.05em;line-height:.9;transform:skewX(-10deg);margin:29px 0 33px;text-indent:.08em}
+p{font-size:clamp(16px,1.3vw,20px);color:#c3d1df;line-height:1.55;max-width:22em;margin:0 0 32px}
+a{color:inherit;text-underline-offset:4px}
+.cta{display:inline-flex;align-items:center;gap:19px;text-decoration:none;background:linear-gradient(106deg,#ffebc4,#ebc48e);color:#111b26;font-size:18px;font-weight:700;padding:20px 34px;border-radius:6px;transition:filter .15s,transform .15s}
+.cta:hover{filter:brightness(1.09);transform:translateY(-2px)}
+small{display:block;color:var(--dim);margin-top:16px;line-height:1.5;font-size:14px}
+.legend{position:absolute;right:1%;bottom:7%;font-size:12px;letter-spacing:.18em;color:#d4dfeb}
+.legend span{color:var(--warm);margin:0 9px}
+footer{min-height:78px;border-top:1px solid var(--rule);gap:10px;flex-wrap:wrap}
+footer a:hover{color:white}
+@media(max-width:850px){
+ header{height:74px}header img{width:146px}header span{font-size:12px}
+ main .wrap{min-height:auto;display:block;padding:44px 0}
+ .copy{display:contents}h1{font-size:clamp(54px,11vw,86px);margin:23px 0 0}
+ h1 br{display:none}.scene{width:120%;position:relative;top:auto;left:-9%;transform:none;margin:-5% 0 -7%;mask-image:linear-gradient(to right,transparent,#000 14%,#000 87%,transparent)}
+ .scene img{mask-image:linear-gradient(transparent,#000 22%,#000 68%,transparent 94%)}
+ .legend{display:none}p{margin:0 0 22px;max-width:31em} .cta{width:100%;justify-content:center}small{text-align:center}
+ footer{padding:18px 0;min-height:auto;font-size:13px} .eyebrow{font-size:11px}
+}
+@media(max-width:400px){h1{font-size:12.4vw}header img{width:128px}.cta{font-size:17px;padding:18px 16px}footer{font-size:12px}}
+</style>
+</head>
+<body>
+<header class="wrap"><img src="/apex.png" alt="APEX Grand Prix"><span><span class="win" aria-hidden="true"><i></i><i></i><i></i><i></i></span> Windows 10 / 11 · x64</span></header>
+<main><div class="wrap"><section class="copy">
+<div class="eyebrow"><i class="stripes"></i>APEX LAUNCHER</div>
+<h1>GRAND<br> PRIX</h1>
+<div class="scene"><img src="/aurora.webp" alt="Голубая Aurora S1 со стартовым номером 1"></div>
+<p>Лаунчер установит игру или найдёт её на компьютере и скачает только изменения.</p>
+<a class="cta" href="/APEX-Launcher.exe" download><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Скачать лаунчер</a>
+<small>Лаунчер 5,5 МБ &nbsp;·&nbsp; Игра около 1,53 ГБ</small>
+</section>
+<div class="legend">AURORA S1 <span>/</span> STREET HATCH</div>
+</div></main>
+<footer class="wrap"><span>APEX Grand Prix</span><a href="/APEX-Launcher.exe.sha256">Контрольная сумма SHA-256</a></footer>
+</body></html>
