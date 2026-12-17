@@ -34,6 +34,31 @@ var writes:=0
 var reloads:=0
 var clock:=0.
 var edited:=0
+# Only local physics marks outgoing cells. The renderer consumes a separate
+# list of pages, including changes while the spectator's car is stationary.
+var shared:=false
+var outgoing:Dictionary={}
+var received:Dictionary={}
+var generation:=0
+
+func queue_cell(key:Vector2i):
+	if outgoing.size()<16384:outgoing[key]=true
+
+func reset_session():
+	generation+=1
+	outgoing.clear()
+	received.clear()
+	hot.clear()
+	cold.clear()
+	_holes.clear()
+	_read_errors.clear()
+	pending.clear()
+	pending_bytes=0
+	_file=null
+	_end=0
+	_recent=null
+	edited+=1
+
 var _recent:Page
 var _recent_id:=Vector2i(-20000,-20000)
 
@@ -374,3 +399,4 @@ func imprint(w:Wheel,dt:float) -> void:
 			page.last_write=clock
 			page.revision+=1
 			edited+=1
+			if shared:queue_cell(Vector2i(x,z))

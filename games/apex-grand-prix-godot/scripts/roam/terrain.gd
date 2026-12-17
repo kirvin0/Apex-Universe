@@ -33,6 +33,7 @@ var blank:Image
 var visible_tiles:Dictionary={}
 var atlas_center:=Vector2i(99999,99999)
 var data_rev:=-1
+var _generation:=0
 var next_relax:=0.
 var _resolution:=0
 var _rings:Dictionary={}
@@ -248,11 +249,19 @@ class Print:
 func _update_tiles(center:Vector2,now:float) -> void:
 	var anchor:=Vector2i((center/PAGE_M).floor())
 	var r:=field.ruts
-	var update:=anchor!=atlas_center
+	var reset:=_generation!=r.generation
+	var update:=reset or anchor!=atlas_center
 	if not update and r.edited==data_rev and now<next_relax:return
 	var changed:=false
 	var printed:=false
 	var region:=Rect2i(Vector2i.ZERO,blank.get_size())
+	if reset:
+		_generation=r.generation
+		atlas.fill(Color(0.,0.,0.,0.))
+		stamps.fill(Color(0.,0.,0.,0.))
+		visible_tiles.clear()
+		changed=true
+		printed=true
 	if update:
 		atlas_center=anchor
 		for id:Vector2i in visible_tiles.keys():
@@ -273,6 +282,11 @@ func _update_tiles(center:Vector2,now:float) -> void:
 					if not visible_tiles.has(id) and (r.hot.has(id) or r.cold.has(id)):
 						visible_tiles[id]=Print.new()
 	if r.edited!=data_rev:
+		for id:Vector2i in r.received:
+			var d:=id-anchor
+			if d.x>=-8 and d.x<8 and d.y>=-8 and d.y<8 and not visible_tiles.has(id):
+				visible_tiles[id]=Print.new()
+		r.received.clear()
 		for z in range(-1,2):
 			for x in range(-1,2):
 				var id:=anchor+Vector2i(x,z)

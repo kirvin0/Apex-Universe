@@ -10,6 +10,7 @@ const TITLE:="Blackstone Valley"
 signal status_changed(value:String)
 signal roster_changed(value:Dictionary)
 var link
+var soil:=preload("res://scripts/network/valley_terrain.gd").new()
 var role:String
 var ids:Dictionary={}
 var sites:Dictionary={}
@@ -46,12 +47,14 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	me={"i":1,"c":config.car_id,"k":"l","n":link.name,"p":_last_paint}
 	_last_car=me.c
 	link.welcome_received.connect(_welcome)
+	link.terrain_received.connect(soil.receive)
 	link.msg_received.connect(_receive)
 	link.peer_changed.connect(_peer)
 	link.host_gone.connect(_host_lost)
 	link.closed.connect(_lost)
 
 func _welcome(message:Dictionary):
+	soil.welcome(message)
 	_awaiting=false
 	feeds.clear()
 	_last_received.clear()
@@ -84,6 +87,7 @@ func _host_lost():
 	status_changed.emit("host-gone")
 
 func _lost(_info:Dictionary):
+	soil.disconnected()
 	_awaiting=true
 	feeds.clear()
 	sources.clear()
@@ -230,7 +234,11 @@ func step(dt:float,_controls:Dictionary={}):
 	if role=="client" and not you and now>_next_hello:_hello()
 
 func offer(car,parked:bool):
-	if not launched or not link.online or _awaiting or not you or now<_due:return
+	if not launched or not link.online or _awaiting or not you:return
+	soil.bind(car.track)
+	if now<_due:
+		soil.flush(link,now)
+		return
 	if car.spec.id!=_last_car or car.paint_index!=_last_paint:
 		_last_car=car.spec.id
 		_last_paint=_paint(car.paint_index)
@@ -242,13 +250,18 @@ func offer(car,parked:bool):
 	# backlog of stale inputs after a stall.
 	var period:=.20 if parked else .04
 	_due=now+period if now>_due+period else _due+period
-	if role=="host" and sources.is_empty():return
+	if role=="host" and sources.is_empty() and not soil.grid.shared:return
 	if link.socket and link.socket.get_current_outbound_buffered_amount()>3500:return
 	_sequence+=1
-	link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":roundi(now*1000.),"p":Motion.pack(car,parked)},"all" if role=="host" else "host")
+	var pose:=Motion.pack(car,parked)
+	if link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":roundi(now*1000.),"p":pose},"all" if role=="host" else "host"):
+		if soil.grid.shared:
+			soil.anchor(pose)
+			soil.flush(link,now)
 
 func stop():
 	_closing=true
+	if link.online and not _awaiting and you:soil.flush(link,now,true)
 	if link.online and role=="client":link.send({"k":"valley-leave"},"host")
 	link.close()
 	feeds.clear()

@@ -204,6 +204,8 @@ func run() -> void:
 		check(not pilot.net._accept(1,{"q":65000,"p":bad}),"Reject malformed remote state")
 		check(not leader.net._accept(1,{"q":2,"p":state}),"A peer cannot replace the local pilot")
 	check(pilot.net.pilots[1].p==5,"A finish change is visible without restarting the drive")
+	var rut_position:Vector2=await shared_terrain(leader,pilot,run,catalog)
+	var terrain_id:String=leader.net.soil.token
 	# The reconnect must not create another car, even if the relay drains
 	# the guest's old socket later than the new connection.
 	for side in [pilot,leader]:
@@ -246,6 +248,17 @@ func run() -> void:
 	check(pilot.connected and pilot.net.launched and pilot.net.you==2 and pilot.net.pilots.size()==2,"Pilot returns after half-open host recovery")
 	check(pilot.net.pilots.get(1,{}).get("p")==5 and leader.net.pilots.get(2,{}).get("p")==1,"Two paints remain after half-open recovery")
 	former.close()
+	check(terrain_id!="" and terrain_id==leader.net.soil.token and terrain_id==pilot.net.soil.token,"Ground survives host and guest reconnection")
+	var fresh=load("res://tests/valley_range.gd").new()
+	run.open(fresh,catalog.cars[0],Vector3(8.,0.,20.))
+	run.player.paint_index=5
+	start=Time.get_ticks_msec()
+	while fresh.ruts.delta(rut_position)>-.01 and Time.get_ticks_msec()-start<1600:
+		leader.net.offer(run.player,true)
+		leader.step(.016)
+		pilot.step(.016)
+		await create_timer(.009).timeout
+	check(fresh.ruts.delta(rut_position)<-.01,"Fresh driver world recovers the first rut from server after takeover")
 	pilot.leave()
 	leader.leave()
 	host_app.queue_free()
@@ -253,3 +266,77 @@ func run() -> void:
 	await process_frame
 	print("LIVE RELAY CHECKS: %d, failures: %d"%[checks,errors.size()])
 	quit(0 if errors.is_empty() else 1)
+
+# Two independent physics worlds exchange wheel deformation via the real
+# relay. The distant driver's car is never rendered on the observer.
+func shared_terrain(leader,pilot,driver,catalog):
+	var Valley=load("res://tests/valley_range.gd")
+	var Ground=load("res://scripts/roam/ground.gd")
+	var Ruts=load("res://scripts/roam/ruts.gd")
+	var second=load("res://scripts/roam/drive.gd").new()
+	var model=catalog.cars.filter(func(spec):return spec.id==pilot.net.me.c)[0]
+	second.open(Valley.new(),model,Vector3(-8.,0.,20.))
+	second.player.paint_index=pilot.net.me.p
+	driver.track.lane=Ground.BOG
+	second.track.lane=Ground.BOG
+	driver.place(Vector3(1400.,0.,20.))
+	pilot.net.soil.bind(second.track)
+	var a=driver.track.ruts
+	var b=second.track.ruts
+	check(a.shared and b.shared and leader.net.soil.token==pilot.net.soil.token,"Both clients negotiated one terrain bank")
+	for i in 48:
+		second.step(.016,{"throttle":1.})
+		pilot.net.offer(second.player,false)
+		leader.net.offer(driver.player,true)
+		pilot.step(.016)
+		leader.step(.016)
+		await create_timer(.007).timeout
+	var mark:=Vector2.ZERO
+	var low:=0.
+	for id in b.hot:
+		var page=b.hot[id]
+		for k in page.ink:
+			var idx:int=k/Ruts.FIELDS
+			var at:=Vector2(id.x*32+(idx&31),id.y*32+(idx>>5))*.1
+			if b.delta(at)<low:
+				low=b.delta(at)
+				mark=at
+	check(low<-.01,"Guest tyres cut real depressions")
+	check(a.hot.is_empty(),"No distant map flooding")
+	driver.place(Vector3(8.,0.,20.))
+	var start:=Time.get_ticks_msec()
+	while Time.get_ticks_msec()-start<2100:
+		pilot.net.offer(second.player,true)
+		leader.net.offer(driver.player,true)
+		pilot.step(.016)
+		leader.step(.016)
+		if a.delta(mark)<-.01 and b.outgoing.is_empty() and pilot.net.soil.revision==leader.net.soil.revision:break
+		await create_timer(.009).timeout
+	var original=Ground.Patch.new()
+	var copy=Ground.Patch.new()
+	second.track.sample(mark,original)
+	driver.track.sample(mark,copy)
+	print("Shared ground at ",mark," rut: ",original.rut," / ",copy.rut,", packed: ",original.packed," / ",copy.packed)
+	check(copy.rut>.01 and absf(copy.rut-original.rut)<.004 and absf(copy.height-original.height)<.004,"Late arrival feels same physical rut")
+	check(absf(copy.packed-original.packed)<.005 and absf(copy.pore_water-original.pore_water)<.005 and absf(copy.churn-original.churn)<.005,"Wheel reads matching moisture and compaction")
+	check(a.outgoing.is_empty() and not a.received.is_empty(),"Remote edits notify a stationary viewer and never echo")
+	var edit_count:int=a.edited
+	if leader.net.feeds.has(2):
+		var other=load("res://scripts/roam/valley_vehicle.gd").new(second.player.spec,driver.track)
+		var motion=leader.net.feeds[2]
+		for i in 12:motion.pose(other,load("res://scripts/network/valley_motion.gd").pack(second.player,false),.016)
+	check(a.edited==edit_count,"Rendering the other car cannot dig a second rut")
+	# Dig a second path with the leader while the guest watches.
+	b.received.clear()
+	for i in 26:
+		driver.step(.016,{"throttle":.8})
+		leader.net.offer(driver.player,false)
+		pilot.net.offer(second.player,true)
+		pilot.step(.016)
+		leader.step(.016)
+		await create_timer(.008).timeout
+	var arrived:=false
+	for tile in b.received:
+		if tile.x>0:arrived=true
+	check(arrived,"Leader's wheels also reach the stationary guest")
+	return mark

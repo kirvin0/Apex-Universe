@@ -5,8 +5,8 @@ Two jobs in one process, both on the local network:
   1. serve the game files (no cache headers, so an edited module never arrives stale);
   2. relay WebSocket messages between the race host (the desktop tab) and the phones.
 
-The relay knows nothing about racing. It only keeps rooms -- one host, up to CAP clients --
-and forwards JSON envelopes between them. Game logic stays in the Godot and browser clients.
+The relay forwards game envelopes. Native Blackstone Valley sessions may also
+negotiate room-owned terrain, with a separate cursor for each seated driver.
 
 Standard library only: no `pip install`, no node, no build step.
 
@@ -35,6 +35,7 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
+import valley_ground
 import qr as qrlib           # the stdlib encoder that ships with the game; see qr.py
 
 PORT = int(os.environ.get("PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8123))
@@ -471,8 +472,10 @@ class Conn:
             return
         try:
             self.out.put_nowait((data, False))
+            return True
         except queue.Full:
             self._count_dropped()
+            return False
 
     def _count_dropped(self):
         self.dropped += 1
@@ -558,6 +561,28 @@ class Room:
         self.resume = None
         self.clients = {}
         self.title = ""
+        self.terrain = None
+
+    def admit(self, peer, hello, seat):
+        peer.terrain = None
+        if self.terrain and hello.get("terrain") == 1:
+            peer.terrain = valley_ground.Cursor(seat)
+            return {"terrain": self.terrain.token}
+        return {}
+
+    def seat(self, peer, data):
+        if not peer.terrain:
+            return
+        slot = data.get("you")
+        if data.get("go") is not True or not valley_ground.integer(slot, 2, 4):
+            peer.terrain.slot = 0
+            return
+        # A rejoining player can get their seat before the stale socket
+        # receives its close. Revoke that transport's access immediately.
+        for other in self.clients.values():
+            if other is not peer and other.terrain and other.terrain.slot == slot:
+                other.terrain.slot = 0
+        peer.terrain.slot = slot
 
     @property
     def empty(self):
@@ -578,6 +603,26 @@ class Registry:
     _id_lock = threading.Lock()
     rooms = {}
     lock = threading.Lock()
+    returning = {}
+
+    @classmethod
+    def expire_terrain(cls, now):
+        for code, (until, _, _) in list(cls.returning.items()):
+            if now >= until:
+                del cls.returning[code]
+
+    @classmethod
+    def open_terrain(cls, room, resume, msg):
+        cls.expire_terrain(time.monotonic())
+        prior = cls.returning.pop(room.code, None)
+        if (not room.code.startswith("V-") or msg.get("terrain") != 1
+                or msg.get("title") != "Blackstone Valley"):
+            return None
+        if resume and room.resume == resume and room.terrain:
+            return room.terrain
+        if resume and prior and hmac.compare_digest(prior[1], resume):
+            return prior[2]
+        return valley_ground.Bank()
 
     @classmethod
     def next_id(cls):
@@ -603,6 +648,11 @@ class Registry:
                 return
             if conn is r.host:
                 r.host = None
+                if r.resume and r.terrain and r.terrain.version:
+                    cls.expire_terrain(time.monotonic())
+                    if len(cls.returning) >= 12:
+                        del cls.returning[next(iter(cls.returning))]
+                    cls.returning[r.code] = time.monotonic()+60., r.resume, r.terrain
                 departed_clients = list(r.clients.values())
                 left = len(departed_clients)
                 for c in departed_clients:
@@ -661,12 +711,14 @@ def handle_hello(conn, msg):
                     room.clients.clear()
                     for peer in detached:
                         peer.send({"t": "hostgone", "room": code})
+                room.terrain = Registry.open_terrain(room, resume, msg)
                 room.host = conn
                 room.resume = resume
                 room.title = str(msg.get("title") or "")[:40]
                 conn.role = "host"
                 conn.room = code
                 conn.send({
+                    **room.admit(conn, msg, 1),
                     "t": "welcome", "id": conn.id, "role": "host", "room": code,
                     "players": len(room.clients), "cap": ROOM_CAP, "server": int(time.time() * 1000),
                 })
@@ -679,6 +731,7 @@ def handle_hello(conn, msg):
             conn.role = "client"
             conn.room = code
             conn.send({
+                **room.admit(conn, msg, 0),
                 "t": "welcome", "id": conn.id, "role": "client", "room": code,
                 "hasHost": True, "title": room.title, "players": len(room.clients), "cap": ROOM_CAP,
                 "server": int(time.time() * 1000),
@@ -701,7 +754,7 @@ def handle_hello(conn, msg):
 
 
 def route(conn, msg):
-    """Forward a game envelope. The relay never parses `d`."""
+    """Only negotiated Valley rooms use seats and poses to scope deformation."""
     kind = msg.get("t")
     if kind == "rooms":
         with Registry.lock:
@@ -721,6 +774,17 @@ def route(conn, msg):
                 "host": bool(me and me.host),
             })
         return
+    if kind == "terrain":
+        with Registry.lock:
+            room = Registry.rooms.get(conn.room)
+            cursor = getattr(conn, "terrain", None)
+            if (not room or not room.terrain or not cursor or not cursor.slot or not conn.alive or
+                    (conn is not room.host and room.clients.get(conn.id) is not conn)):
+                return
+            bank = room.terrain
+        # Never hold the global relay lock for compression, paging or I/O.
+        bank.exchange(conn, cursor, msg)
+        return
     if kind != "send":
         return
     d = msg.get("d")
@@ -733,11 +797,18 @@ def route(conn, msg):
         if conn.role == "client":
             if room.clients.get(conn.id) is not conn:
                 return
+            if room.terrain and conn.terrain and isinstance(d, dict):
+                if d.get("k") == "valley-pose":
+                    conn.terrain.observe(d)
+                elif d.get("k") == "valley-leave":
+                    conn.terrain.slot = 0
             if room.host and room.host.alive:
                 room.host.send({"t": "recv", "from": conn.id, "name": conn.name, "d": d})
             return
         if conn is not room.host:
             return
+        if room.terrain and isinstance(d, dict) and d.get("k") == "valley-pose":
+            conn.terrain.observe(d)
         target = msg.get("to")
         if target == "all" or target is None:
             for c in list(room.clients.values()):
@@ -745,6 +816,8 @@ def route(conn, msg):
         else:
             c = room.clients.get(target)
             if c:
+                if room.terrain and isinstance(d, dict) and d.get("k") == "valley-list":
+                    room.seat(c, d)
                 c.send({"t": "recv", "from": "host", "to": target, "d": d})
 
 
@@ -797,6 +870,7 @@ def keepalive():
         time.sleep(20.0)
         now = time.time()
         with Registry.lock:
+            Registry.expire_terrain(time.monotonic())
             conns = [c.host for c in Registry.rooms.values() if c.host]
             for r in Registry.rooms.values():
                 conns.extend(r.clients.values())

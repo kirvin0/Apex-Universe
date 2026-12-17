@@ -121,6 +121,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	var meeting:Vector3=field.spawn(guide.chosen)
 	if app.get("online_session") and app.online_session.valley and app.online_session.net.launched:
 		crew=preload("res://scripts/roam/convoy_view.gd").new(app.online_session)
+		crew.net.soil.bind(field)
 		meeting=crew.meeting(field,meeting)
 	if not sim.start_profile(field,app.profile,app.career,spec.id,meeting,options):
 		_failure("Проверь, есть ли машина в гараже активного профиля")

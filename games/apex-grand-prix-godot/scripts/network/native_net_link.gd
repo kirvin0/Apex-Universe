@@ -7,6 +7,7 @@ const BACKOFF := [0.4,0.9,1.8,3.2,5.0,6.0,6.0]
 const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 signal opened
 signal welcome_received(data: Dictionary)
+signal terrain_received(data: Dictionary)
 signal msg_received(data: Dictionary,from: int)
 signal peer_changed(data: Dictionary)
 signal rooms_received(rooms: Array,meta: Dictionary)
@@ -29,6 +30,7 @@ var welcome: Dictionary = {}
 var host_retry_until:=-1.
 # Lives only for this host link. Older relays ignore the optional hello field.
 var _resume:=""
+var terrain_enabled:=false
 var status: Dictionary = {}
 var refusal := ""
 var refusal_why := ""
@@ -57,6 +59,7 @@ func _init(options: Dictionary = {}) -> void:
 	name=str(options.get("name",name)).left(14)
 	title=str(options.get("title",title)).left(48)
 	browse=bool(options.get("browse",false))
+	terrain_enabled=bool(options.get("terrain",false))
 	auto_reconnect=bool(options.get("autoReconnect",options.get("auto_reconnect",true)))
 	ping_every=maxf(0.2,float(options.get("pingEvery",1000.0))/1000.0)
 	pong_timeout=maxf(1.0,float(options.get("pongTimeout",4000.0))/1000.0)
@@ -117,6 +120,7 @@ func poll(dt: float) -> void:
 			if not browse:
 				var hello:={"t":"hello","role":role,"room":room,"name":name,"title":title}
 				if role=="host" and not _resume.is_empty():hello.resume=_resume
+				if terrain_enabled:hello.terrain=1
 				raw(hello)
 			opened.emit()
 		while socket!=null and socket.get_available_packet_count()>0:
@@ -156,6 +160,8 @@ func accept_message(message: Dictionary) -> void:
 			host_retry_until=-1.
 			attempt=0
 			welcome_received.emit(message)
+		"terrain":
+			if terrain_enabled:terrain_received.emit(message)
 		"roomlist": rooms_received.emit(message.get("rooms",[]),message)
 		"peer": peer_changed.emit(message)
 		"hostgone":

@@ -7,7 +7,7 @@ services:
     region: frankfurt
     branch: main
     rootDir: games/apex-grand-prix
-    buildCommand: python -m py_compile server.py qr.py
+    buildCommand: python -m py_compile server.py qr.py valley_ground.py
     startCommand: python -u server.py
     healthCheckPath: /healthz
     autoDeployTrigger: commit

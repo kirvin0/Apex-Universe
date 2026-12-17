@@ -1,6 +1,9 @@
 """Deterministic tests for the shared relay under congested or half-open connections."""
 from pathlib import Path
 import importlib.util
+import base64
+import struct
+import zlib
 import io
 import json
 import queue
@@ -130,6 +133,146 @@ class Recovery(unittest.TestCase):
         self.assertEqual([p["d"]["q"] for p in host.frames() if p["d"]["k"]=="input"], list(range(30)))
         self.assertEqual([p["from"] for p in host.frames() if p["d"]["k"]=="valley-pose"],[301,302])
         self.assertEqual(host.frames()[-1]["d"],{"k":"snap","q":29})
+
+
+class SharedGround(unittest.TestCase):
+    key = "a"*48
+
+    def setUp(self):
+        relay.Registry.rooms.clear()
+        relay.Registry.returning.clear()
+        self.host = self.join("host")
+        self.pilot = self.join("client")
+        self.seat(self.pilot)
+        self.bank = relay.Registry.rooms[self.host.room].terrain
+
+    def join(self, role, code="V-QATEST", key=None, version=1):
+        peer = Peer()
+        relay.handle_hello(peer, {"role": role, "name": "driver", "room": code,
+                                 "title": "Blackstone Valley", "terrain": version,
+                                 "resume": key or self.key})
+        return peer
+
+    def seat(self, peer, slot=2):
+        relay.route(self.host, {"t": "send", "to": peer.id,
+                                "d": {"k": "valley-list", "go": True, "you": slot}})
+
+    @staticmethod
+    def cell(x, z, depth, compaction=205, age=0):
+        return struct.pack("<hhhh8BH", x, z, depth, 0, compaction, 22, 132, 61,
+                           53, 176, 236, 218, age)
+
+    @staticmethod
+    def packet(q, data=b"", base=0):
+        return {"t": "terrain", "q": q, "base": base, "n": len(data),
+                "d": base64.b64encode(zlib.compress(data)).decode() if data else ""}
+
+    @staticmethod
+    def pose(peer, x=0, z=0, seat=0):
+        slot = seat or (1 if peer.role == "host" else 2)
+        relay.route(peer, {"t": "send", "to": "all" if slot == 1 else "host",
+                           "d": {"k": "valley-pose", "i": slot, "p": [x*10, 0, z*10]+[0]*51}})
+
+    def transfer(self, peer, q, data=b"", base=0, x=0, z=0):
+        self.pose(peer, x, z)
+        relay.route(peer, self.packet(q, data, base))
+        reply = peer.frames()[-1]
+        self.assertEqual((reply["t"], reply["q"]), ("terrain", q))
+        raw = zlib.decompress(base64.b64decode(reply["d"])) if reply["n"] else b""
+        self.assertEqual(len(raw), reply["n"])
+        return reply, {v[:2]:v[2:] for v in struct.iter_unpack("<hhhh8BH", raw)}
+
+    def test_driver_to_server_to_others_including_absent_driver(self):
+        self.assertEqual(self.pilot.frames()[0]["terrain"], self.host.frames()[0]["terrain"])
+        self.assertNotIn("terrain", self.join("client", version=0).frames()[0])
+        mark = self.cell(-33, 2, -1234, age=750)
+        self.transfer(self.pilot, 1, mark)
+        relay.Registry.drop(self.pilot)
+        # Another driver's pose relayed by the leader is not the leader's own location.
+        self.pose(self.host, 15000, -5000)
+        self.pose(self.host, -33, 2, seat=2)
+        relay.route(self.host, self.packet(1))
+        self.assertEqual(self.host.frames()[-1]["n"], 0)
+        _, near = self.transfer(self.host, 2)
+        self.assertEqual(near[-33, 2][:-1], (-1234, 0, 205, 22, 132, 61, 53, 176, 236, 218))
+        self.assertGreaterEqual(near[-33, 2][-1], 750)
+        self.assertFalse(self.transfer(self.host, 3)[1])
+        late = self.join("client")
+        self.seat(late)
+        self.assertEqual(self.transfer(late, 1)[1][-33, 2][0], -1234)
+        other = self.join("host", "V-OTHER1")
+        self.assertFalse(self.transfer(other, 1)[1])
+
+    def test_simultaneous_tracks_and_replay(self):
+        ack, own = self.transfer(self.host, 1, self.cell(0, -1, -1780)+self.cell(-2, -1, 200))
+        self.assertEqual((ack["rev"], own), (1, {}))
+        _, values = self.transfer(self.pilot, 1, self.cell(0, -1, -200)+self.cell(1, -1, -813))
+        self.assertEqual({k:v[0] for k,v in values.items()}, {(0,-1):-1780, (-2,-1):200})
+        rev = self.bank.version
+        relay.route(self.pilot, self.packet(1, self.cell(1, -1, -999)))
+        self.assertEqual(self.bank.version, rev)
+        self.assertEqual(self.transfer(self.host, 2)[1][1,-1][0], -813)
+        self.transfer(self.pilot, 2, self.cell(0, -1, -1821), rev)
+        self.assertEqual(self.transfer(self.host, 3)[1][0,-1][0], -1821)
+
+    def test_permissions_bounds_and_all_or_none(self):
+        outsider = self.join("client")
+        bad = self.cell(0,0,-6536)
+        self.pose(outsider)
+        relay.route(outsider, self.packet(1, self.cell(0,0,-300)))
+        relay.route(self.host, self.packet(1, self.cell(0,0,-300)))  # no pose yet
+        self.pose(self.host)
+        for q, corrupt in enumerate((bad, self.cell(-20000,0,-1), b"x", self.cell(1,1,1081)), 2):
+            relay.route(self.host, self.packet(q, self.cell(0,0,-417)+corrupt))
+        relay.route(self.host, dict(self.packet(6, bytes(200000)), n=18))
+        relay.route(self.host, dict(self.packet(7), q=True))
+        relay.route(self.host, dict(self.packet(8), d="!", n=18))
+        self.assertEqual(self.bank.version, 0)
+        self.seat(outsider)
+        relay.route(self.pilot, self.packet(2, self.cell(0,0,-300)))
+        self.assertEqual(self.bank.version, 0)
+
+    def test_deep_material_layer(self):
+        self.transfer(self.host, 1, self.cell(0,0,-5500))
+        self.assertEqual(self.transfer(self.pilot, 1)[1][0,0][0], -5500)
+
+    def test_resume_only_for_matching_leader_and_lifetime(self):
+        self.transfer(self.host, 1, self.cell(-3,-8,-1010))
+        old = self.host
+        self.host = self.join("host")
+        self.assertEqual(self.transfer(self.host, 1)[1][-3,-8][0], -1010)
+        relay.route(old, self.packet(2, self.cell(-3,-8,-2200)))
+        self.assertEqual(self.bank.version, 1)
+        relay.Registry.drop(self.host)
+        self.host = self.join("host")
+        self.assertEqual(self.transfer(self.host, 1)[1][-3,-8][0], -1010)
+        relay.Registry.drop(self.host)
+        self.host = self.join("host", key="b"*48)
+        self.assertFalse(self.transfer(self.host, 1)[1])
+        self.transfer(self.host, 2, self.cell(-3,-8,-32))
+        relay.Registry.drop(self.host)
+        relay.Registry.expire_terrain(float("inf"))
+        self.host = self.join("host", key="b"*48)
+        self.assertFalse(self.transfer(self.host, 1)[1])
+
+    def test_cold_pages_bounded_packets_and_slow_receiver(self):
+        self.bank.hot_limit = 1
+        for offset in range(4):
+            block = b"".join(self.cell(x+32*offset, z, -210) for z in range(32) for x in range(32))
+            self.transfer(self.host, offset+1, block)
+        self.assertLessEqual(len(self.bank.hot), 1)
+        self.pose(self.pilot)
+        while not self.pilot.out.full():
+            self.pilot.send({"t":"pong"})
+        relay.route(self.pilot, self.packet(1))
+        while not self.pilot.out.empty():
+            self.pilot.out.get_nowait()
+        first, a = self.transfer(self.pilot, 2)
+        self.assertTrue(first["more"])
+        last, b = self.transfer(self.pilot, 3)
+        self.assertFalse(last["more"])
+        self.assertEqual(len(a)+len(b), 4096)
+        self.assertEqual(len(set(a) | set(b)), 4096)
 
 
 if __name__ == "__main__":

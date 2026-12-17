@@ -146,5 +146,7 @@ func pose(car,p:Array,dt:float):
 			w.normal=0.
 			w.rolling_speed=0.
 			w.slip_speed=0.
-		elif not jump and dt>0. and not car.track.ruts.blocked():
+		# Legacy relays have no shared terrain. With a room bank the server's
+		# wheel samples already include this car, independent of render FPS.
+		elif not car.track.ruts.shared and not jump and dt>0. and not car.track.ruts.blocked():
 			car.track.ruts.imprint(w,minf(.05,dt))

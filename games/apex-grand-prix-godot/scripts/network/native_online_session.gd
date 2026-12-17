@@ -77,7 +77,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		return false
 	if valley:
 		config.car_id=car_spec.id
-		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"pongTimeout":12000})
+		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"terrain":true,"pongTimeout":12000})
 		net=Convoy.new(link,catalog,config)
 		net.status_changed.connect(_status)
 		net.roster_changed.connect(_roster_changed)
