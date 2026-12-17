@@ -22,6 +22,9 @@ var sources:Dictionary={}
 # Private, in-memory client handles are never placed in the public roster.
 var _rejoin:Dictionary={}
 var _handle:=""
+# Distinguish the same convoy moving between relays from a reused invitation.
+var _trip:=""
+var _terrain_welcome:Dictionary={}
 var feeds:Dictionary={}
 var you:=0
 var me:Dictionary
@@ -40,6 +43,7 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	link=channel
 	role=link.role
 	if role=="client":_handle=Crypto.new().generate_random_bytes(16).hex_encode()
+	else:_trip=Crypto.new().generate_random_bytes(16).hex_encode()
 	for car in catalog.cars:ids[car.id]=true
 	for item in Map.survey().launch:sites[item.id]=true
 	if config.get("site","") in sites:location=config.site
@@ -54,7 +58,8 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	link.closed.connect(_lost)
 
 func _welcome(message:Dictionary):
-	soil.welcome(message)
+	if role=="host":soil.welcome(message,_trip)
+	else:_terrain_welcome=message
 	_awaiting=false
 	feeds.clear()
 	_last_received.clear()
@@ -112,7 +117,7 @@ func _peer(event:Dictionary):
 	_publish()
 
 func _publish():
-	roster={"k":"valley-list","s":pilots.values(),"go":launched,"site":location}
+	roster={"k":"valley-list","trip":_trip,"s":pilots.values(),"go":launched,"site":location}
 	for connection in sources:
 		var message:=roster.duplicate()
 		message.you=sources[connection]
@@ -164,6 +169,11 @@ func _list(data:Dictionary):
 		if accepted.has(slot) or not pilot.get("n") is String:return
 		accepted[slot]={"i":slot,"n":pilot.n.left(14).replace("\n"," ").replace("\r"," "),"c":pilot.c,"p":_paint(pilot.get("p")),"k":"r"}
 	if not accepted.has(1) or not accepted.has(int(data.you)):return
+	if not _terrain_welcome.is_empty():
+		var trip=data.get("trip","")
+		if not trip is String or trip.length()!=32 or not trip.is_valid_hex_number(false):trip=""
+		soil.welcome(_terrain_welcome,trip)
+		_terrain_welcome={}
 	you=int(data.you)
 	me.i=you
 	for slot in feeds.keys():

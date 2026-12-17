@@ -6,7 +6,9 @@ const Convoy=preload("res://scripts/network/valley_convoy.gd")
 var valley:=false
 const NetRace = preload("res://scripts/network/native_net_race.gd")
 const Race = preload("res://scripts/driving/native_race.gd")
-const DEFAULT_URL := "wss://apex-grand-prix-ojc8.onrender.com/ws"
+const Pool = preload("res://scripts/network/relay_pool.gd")
+const DEFAULT_URL := "" # No explicit URL = automatic relay selection.
+var relays: Array = Pool.ENDPOINTS.duplicate()
 signal status_changed(status: String)
 signal roster_changed(roster: Dictionary)
 signal rooms_changed(rooms: Array)
@@ -15,7 +17,8 @@ var catalog: Dictionary = {}
 var race
 var link
 var net
-var browser_link
+var _browsers: Array = []
+var _browse_ok := false
 var role := ""
 var room := ""
 var status := "off"
@@ -77,7 +80,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		return false
 	if valley:
 		config.car_id=car_spec.id
-		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"terrain":true,"pongTimeout":12000})
+		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"relays":relays,"terrain":true,"pongTimeout":12000})
 		net=Convoy.new(link,catalog,config)
 		net.status_changed.connect(_status)
 		net.roster_changed.connect(_roster_changed)
@@ -87,7 +90,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 	var race_settings := {"mode":config.get("mode",track_data.get("mode","circuit")),"laps":config.get("laps",3),"opponents":config.get("opponents",0),
 		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок"),"opponent_specs":catalog.get("cars",[])}
 	race=Race.create(car_spec,track_data,race_settings)
-	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","APEX Grand Prix")})
+	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","APEX Grand Prix"),"relays":relays})
 	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"host_plays":config.get("host_plays",true)})
 	net.status_changed.connect(_status)
 	net.roster_changed.connect(_roster_changed)
@@ -99,7 +102,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 	return link.open()
 
 func _welcome(_message: Dictionary) -> void:
-	_status("waiting" if role=="host" else "joining")
+	_status((race.state if race.state in ["racing","countdown","paused"] else "waiting") if role=="host" else "joining")
 	if role=="host": _roster_changed(net.roster_message())
 
 func _closed(info: Dictionary) -> void:
@@ -124,35 +127,49 @@ func _race_state_changed(value: String) -> void:
 
 func step(dt: float,controls: Dictionary = {}) -> void:
 	if net!=null: net.step(dt,controls)
-	if browser_link!=null:
-		browser_link.poll(dt)
+	if not _browsers.is_empty():
 		_browse_elapsed+=dt
-		if browser_link!=null and _browse_elapsed>55.0:
-			browser_link.close()
-			browser_link=null
-			if net==null: _status("browse-timeout")
+		for browser in _browsers.duplicate():
+			browser.poll(dt)
+		if _browse_elapsed>55.0 and not _browsers.is_empty():
+			_stop_browsing()
+			if not _browse_ok and net==null:_status("browse-timeout")
+
+func _stop_browsing() -> void:
+	for browser in _browsers:browser.close()
+	_browsers.clear()
 
 func refresh_rooms(server_url: String = DEFAULT_URL) -> void:
-	if browser_link!=null: browser_link.close()
-	browser_link=Link.new({"url":server_url,"browse":true,"autoReconnect":false})
-	browser_link.opened.connect(_browse_opened)
-	browser_link.rooms_received.connect(_rooms_received)
-	browser_link.closed.connect(_browse_closed)
-	_browse_elapsed=0.0
-	browser_link.open()
+	_stop_browsing()
+	_browse_ok=false
+	_browse_elapsed=0.
+	var addresses: Array = relays if server_url.is_empty() else [server_url]
+	for endpoint in addresses:
+		var browser:=Link.new({"url":endpoint,"browse":true,"autoReconnect":false})
+		_browsers.append(browser)
+		browser.opened.connect(browser.request_rooms)
+		browser.rooms_received.connect(_rooms_received.bind(endpoint))
+		browser.closed.connect(_browse_closed.bind(endpoint))
+	for browser in _browsers.duplicate():browser.open()
 
-func _browse_opened() -> void:
-	if browser_link!=null: browser_link.request_rooms()
+func _finish_browser(endpoint: String) -> void:
+	for browser in _browsers:
+		if browser.url==endpoint:
+			browser.close()
+			_browsers.erase(browser)
+			return
 
-func _rooms_received(values: Array,_meta: Dictionary) -> void:
-	rooms=values.duplicate(true)
+func _rooms_received(values: Array,_meta: Dictionary,endpoint: String) -> void:
+	_finish_browser(endpoint)
+	if not _browse_ok:rooms=[]
+	_browse_ok=true
+	for entry in values:
+		if entry is Dictionary and not rooms.has(entry):rooms.append(entry.duplicate(true))
 	rooms_changed.emit(rooms)
-	if browser_link!=null:
-		browser_link.close()
-		browser_link=null
 
-func _browse_closed(_info: Dictionary) -> void:
-	if net==null: _status("browse-failed")
+func _browse_closed(_info: Dictionary,endpoint: String) -> void:
+	_finish_browser(endpoint)
+	if net==null and _browsers.is_empty() and not _browse_ok:_status("browse-failed")
 
 func update_paint(value:int)->void:
 	if not net or valley:return
@@ -174,12 +191,11 @@ func restart() -> void:
 func leave() -> void:
 	if net!=null: net.stop()
 	elif link!=null: link.close()
-	if browser_link!=null: browser_link.close()
+	_stop_browsing()
 	net=null
 	valley=false
 	link=null
 	race=null
-	browser_link=null
 	roster={}
 	role=""
 	room=""

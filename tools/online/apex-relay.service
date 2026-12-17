@@ -1,0 +1,35 @@
+[Unit]
+Description=APEX Grand Prix private room relay
+After=network.target
+
+[Service]
+DynamicUser=yes
+User=apexrelay
+WorkingDirectory=/usr/local/lib/apex-relay
+ExecStart=/usr/bin/python3 -I -B -u relay.py
+Environment=PORT=18695
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+MemoryHigh=200M
+MemoryMax=300M
+TasksMax=120
+LimitNOFILE=512
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

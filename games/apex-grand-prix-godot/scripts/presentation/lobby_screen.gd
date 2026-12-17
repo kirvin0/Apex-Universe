@@ -198,13 +198,16 @@ func _build(owner_app) -> void:
 	server_edit = LineEdit.new()
 	server_edit.name = "OnlineServer"
 	server_edit.text = str(session.config.get("server_url",Session.DEFAULT_URL))
-	server_edit.placeholder_text = "ws://127.0.0.1:8123/ws"
+	server_edit.placeholder_text = "Автоматически · APEX / Render"
 	_field(address,"Адрес подключения",server_edit)
-	address.hide()
+	server_options.button_pressed = not server_edit.text.is_empty()
+	address.visible = server_options.button_pressed
 	server_options.toggled.connect(func(expanded: bool):
 		address.visible = expanded
 		if expanded:
-			server_edit.grab_focus.call_deferred())
+			server_edit.grab_focus.call_deferred()
+		else:
+			server_edit.clear())
 
 	app.dialog("Заезд с друзьями",scroll)
 	if is_instance_valid(app.popup):
@@ -300,7 +303,9 @@ func _render_status(value: String) -> void:
 		"refused":"Сервер отклонил подключение. Проверь код комнаты.","bad-url":"Укажи адрес сервера ws:// или wss://.","closed":"Соединение закрыто.","invalid-room":"Введи код комнаты.","browse-failed":"Не удалось получить список комнат.","browse-timeout":"Сервер не ответил на запрос комнат.","missing-catalog":"Не удалось загрузить машины и трассы."}
 	messages["convoy-full"]="В долине уже четыре пилота."
 	messages["wrong-version"]="Проверь код комнаты и обнови игру у обоих пилотов."
-	messages["connecting"]="Подключаемся… Первый запуск сервера может занять до минуты."
+	messages["connecting"]="Ищем комнату по коду…" if session.role=="client" else "Проверяем связь с серверами…"
+	if not session.config.get("server_url","").is_empty():messages["connecting"]="Подключаемся к выбранному серверу…"
+	if value=="retry" and session.config.get("server_url","").is_empty():messages["retry"]="Связь прервалась. Ищем доступный сервер…"
 	if mode_valley:
 		messages["waiting"]="Ждём выезда ведущего. Карта откроется автоматически."
 		messages["racing"]="Открываем Blackstone Valley…"

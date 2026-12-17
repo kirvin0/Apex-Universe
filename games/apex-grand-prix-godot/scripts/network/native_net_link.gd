@@ -3,6 +3,7 @@ extends RefCounted
 
 # WebSocketPeer speaks the existing Python relay directly. No WebView, browser
 # process, JavaScript bridge or replacement relay is needed for native play.
+const Pool = preload("res://scripts/network/relay_pool.gd")
 const BACKOFF := [0.4,0.9,1.8,3.2,5.0,6.0,6.0]
 const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 signal opened
@@ -14,6 +15,10 @@ signal rooms_received(rooms: Array,meta: Dictionary)
 signal closed(info: Dictionary)
 signal host_gone
 var url := ""
+var relays: Array = []
+var _pool: Pool
+var _preferred := ""
+var relay_changes := 0
 var role := "client"
 var room := ""
 var name := "игрок"
@@ -53,6 +58,8 @@ var online: bool:
 
 func _init(options: Dictionary = {}) -> void:
 	url=str(options.get("url",""))
+	if url.is_empty() and not options.get("browse",false):
+		relays=options.get("relays",[]).duplicate()
 	role=str(options.get("role","client"))
 	if role=="host":_resume=Crypto.new().generate_random_bytes(24).hex_encode()
 	room=str(options.get("room","")).to_upper().left(8)
@@ -70,8 +77,20 @@ static func room_code(length_value: int = 8) -> String:
 	for byte in bytes: output+=ALPHABET[byte%ALPHABET.length()]
 	return output
 
+func _hello() -> Dictionary:
+	var hello:={"t":"hello","role":role,"room":room,"name":name,"title":title}
+	if role=="host" and not _resume.is_empty():hello.resume=_resume
+	if terrain_enabled:hello.terrain=1
+	return hello
+
+func _cancel_pool() -> void:
+	if _pool!=null:
+		_pool.close()
+		_pool=null
+
 func open() -> bool:
-	if not url.begins_with("ws://") and not url.begins_with("wss://"):
+	_cancel_pool()
+	if relays.is_empty() and not url.begins_with("ws://") and not url.begins_with("wss://"):
 		state="dead"
 		closed.emit({"reason":"bad-url","why":"Укажите адрес ws:// или wss://"})
 		return false
@@ -84,20 +103,41 @@ func open() -> bool:
 	loss=0.
 	rtt=0.
 	rtt_max=0.
-	socket=WebSocketPeer.new()
-	socket.supported_protocols=PackedStringArray(["apex-v1"])
-	socket.inbound_buffer_size=2097152
-	socket.outbound_buffer_size=2097152
+	socket=null
+	state="opening"
+	closed_by_us=false
+	retry_at=-1.0
+	last_in=elapsed
+	if not relays.is_empty():
+		_pool=Pool.new()
+		_pool.begin(relays,_hello(),_preferred)
+		return true
+	socket=Pool.make_peer()
 	var error := socket.connect_to_url(url)
 	if error!=OK:
 		state="dead"
 		closed.emit({"reason":"bad-url","why":error_string(error)})
 		return false
-	state="opening"
-	closed_by_us=false
-	retry_at=-1.0
-	last_in=elapsed
 	return true
+
+func _poll_pool() -> void:
+	var result:=_pool.poll()
+	if result.is_empty():return
+	_cancel_pool()
+	if result.has("error"):
+		if not str(result.error).is_empty():accept_message({"t":"error","why":result.error})
+		_down({"code":1006,"why":"Игровые серверы не отвечают"})
+		return
+	socket=result.socket
+	url=result.url
+	if not _preferred.is_empty() and url!=_preferred:relay_changes+=1
+	_preferred=url
+	state="up"
+	up_since=elapsed
+	last_in=elapsed
+	next_ping=elapsed+ping_every
+	opened.emit()
+	if socket!=null:accept_message(result.welcome)
 
 func poll(dt: float) -> void:
 	if not is_finite(dt) or dt<0.0: return
@@ -105,6 +145,7 @@ func poll(dt: float) -> void:
 	if retry_at>=0.0 and elapsed>=retry_at:
 		retry_at=-1.0
 		open()
+	if _pool!=null:_poll_pool()
 	if socket==null: return
 	socket.poll()
 	var ready := socket.get_ready_state()
@@ -117,11 +158,7 @@ func poll(dt: float) -> void:
 			up_since=elapsed
 			last_in=elapsed
 			next_ping=elapsed+ping_every
-			if not browse:
-				var hello:={"t":"hello","role":role,"room":room,"name":name,"title":title}
-				if role=="host" and not _resume.is_empty():hello.resume=_resume
-				if terrain_enabled:hello.terrain=1
-				raw(hello)
+			if not browse:raw(_hello())
 			opened.emit()
 		while socket!=null and socket.get_available_packet_count()>0:
 			var packet := socket.get_packet()
@@ -196,7 +233,7 @@ func _down(info: Dictionary) -> void:
 	socket=null
 	state="down"
 	probes.clear()
-	if elapsed-up_since>3.0: attempt=0
+	if not welcome.is_empty() and elapsed-up_since>3.0: attempt=0
 	# A dropped host connection can remain registered briefly. A brand
 	# new room still refuses occupied codes immediately.
 	if role=="host" and not welcome.is_empty() and host_retry_until<0.:host_retry_until=elapsed+18.
@@ -210,7 +247,7 @@ func _down(info: Dictionary) -> void:
 		var wait: float=BACKOFF[mini(attempt,BACKOFF.size()-1)]
 		attempt=mini(attempt+1,BACKOFF.size()-1)
 		retry_at=elapsed+wait
-		info.merge({"reason":"waiting" if waiting_for_host else "retry","waitingForHost":waiting_for_host,"retryIn":wait,"attempt":attempt,"why":refusal_why},true)
+		info.merge({"reason":"waiting" if waiting_for_host else "retry","waitingForHost":waiting_for_host,"retryIn":wait,"attempt":attempt,"why":refusal_why if not refusal_why.is_empty() else info.get("why","")},true)
 		closed.emit(info)
 	refusal=""
 	refusal_why=""
@@ -226,6 +263,7 @@ func request_rooms() -> void:
 	raw({"t":"rooms"})
 
 func close() -> void:
+	_cancel_pool()
 	closed_by_us=true
 	retry_at=-1.0
 	if socket!=null: socket.close()

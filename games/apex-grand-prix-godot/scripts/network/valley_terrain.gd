@@ -17,21 +17,75 @@ var _sent_at:=-1.
 var _positions:Array[Vector2i]=[]
 var _pending:Dictionary={}
 var _latest:Dictionary={}
+var _trip:=""
+var _owned:Dictionary={}
+var _restore:Dictionary={}
+
+# One bit per 10 cm cell, only for this driver's writes. A received sample
+# clears that bit, so a migration cannot echo another driver's measurements.
+class Footprint:
+	var bits:=PackedByteArray()
+	func _init():bits.resize(Ruts.SIZE*Ruts.SIZE/8)
+	func mark(cell:int):bits[cell>>3]|=1<<(cell&7)
+	func forget(cell:int):bits[cell>>3]&=~(1<<(cell&7))
+	func has(cell:int)->bool:return (bits[cell>>3]&(1<<(cell&7)))!=0
+
+func _remember(key:Vector2i):
+	var id:=Ruts.tile(key.x,key.y)
+	var mask:Footprint=_owned.get(id)
+	if not mask:
+		# Bound recovery metadata separately from the paged simulation.
+		if _owned.size()>=2048:
+			var oldest=_owned.keys()[0]
+			_owned.erase(oldest)
+			_restore.erase(oldest)
+		mask=Footprint.new()
+		_owned[id]=mask
+	mask.mark(Ruts.offset(key.x,key.y)/Ruts.FIELDS)
+
+func _restore_nearby():
+	if _restore.is_empty() or grid.outgoing.size()>MAX_OUT-Ruts.SIZE*Ruts.SIZE:return
+	var p:Vector2i=_positions.back()
+	var centre:=Ruts.tile(p.x,p.y)
+	# At most one nearby page per normal packet. Keep fresh wheel data first.
+	for radius in range(6):
+		for x in range(-radius,radius+1):
+			for z in range(-radius,radius+1):
+				if maxi(absi(x),absi(z))!=radius:continue
+				var id:=centre+Vector2i(x,z)
+				var mask:Footprint=_restore.get(id)
+				if not mask:continue
+				var page:=grid.page_at(id)
+				if not page:return
+				_restore.erase(id)
+				for i in page.ink:
+					var cell:int=i/Ruts.FIELDS
+					if mask.has(cell):
+						grid.queue_cell(id*Ruts.SIZE+Vector2i(cell&Ruts.MASK,cell>>Ruts.SHIFT))
+				return
 
 func bind(field):
 	if grid==field.ruts:return
+	_owned.clear()
+	_restore.clear()
 	grid=field.ruts
 	grid.shared=not token.is_empty()
 	due=0.
 
-func welcome(data:Dictionary):
+func welcome(data:Dictionary,trip:=""):
 	var next:=str(data.get("terrain",""))
 	if next.length()!=16 or not next.is_valid_hex_number(false):next=""
 	if grid:
 		if token!=next:
-			# A room code can be reused by an unrelated new expedition.
-			grid.reset_session()
+			if not token.is_empty() and not next.is_empty() and not trip.is_empty() and trip==_trip:
+				# Keep the cache, but re-publish only our own absolute measurements.
+				_restore=_owned.duplicate()
+			else:
+				_owned.clear()
+				_restore.clear()
+				grid.reset_session()
 		grid.shared=not next.is_empty()
+	_trip=trip
 	token=next
 	revision=0
 	sequence=0
@@ -64,6 +118,7 @@ func _can_send(key:Vector2i)->bool:
 func flush(link,now:float,leaving:=false):
 	if not grid or not grid.shared or _positions.is_empty() or grid.blocked():return
 	if not leaving and (now<due or _pending.size()>=8 or link.socket.get_current_outbound_buffered_amount()>3500):return
+	if not leaving:_restore_nearby()
 	var keys:Array[Vector2i]=[]
 	var stale:Array[Vector2i]=[]
 	var data:=PackedByteArray()
@@ -99,6 +154,7 @@ func flush(link,now:float,leaving:=false):
 	for key in keys:
 		grid.outgoing.erase(key)
 		_latest[key]=sequence
+		_remember(key)
 	_pending[sequence]=keys
 	_sent_at=now
 	due=now+(.14 if keys.is_empty() else .08)
@@ -138,6 +194,7 @@ func receive(message:Dictionary):
 		if not page:continue
 		var i:=Ruts.offset(key.x,key.y)
 		var a:=page.a
+		if _owned.has(id):_owned[id].forget(i/Ruts.FIELDS)
 		if a[i+Ruts.STAMP]==0.:page.ink.append(i)
 		a[i]=clampi(raw.decode_s16(b+4),MIN_HEIGHT,1080)*.0001
 		a[i+Ruts.RUT]=maxf(0.,-a[i])
