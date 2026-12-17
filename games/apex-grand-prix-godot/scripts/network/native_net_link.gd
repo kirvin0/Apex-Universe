@@ -18,6 +18,9 @@ signal leadership_changed(message:Dictionary)
 var url := ""
 var relays: Array = []
 var _pool: Pool
+var _standby: Pool
+var _follow:=""
+var _search_at:=0
 var _preferred := ""
 var relay_changes := 0
 var role := "client"
@@ -87,7 +90,49 @@ func _hello() -> Dictionary:
 	if terrain_enabled:hello.terrain=1
 	return hello
 
+func _cancel_follow() -> void:
+	_follow=""
+	if _standby:
+		_standby.close()
+		_standby=null
+
+# A broken host route can leave all guests connected to a healthy relay.
+# Keep that live socket until either its election or a verified welcome on
+# the other endpoint. No input is sent to the candidate connection.
+func _check_follow() -> void:
+	var now:=Time.get_ticks_msec()
+	if now<_search_at:return
+	if _standby==null:
+		var candidates:=relays.duplicate()
+		candidates.erase(url)
+		if candidates.is_empty():
+			_cancel_follow()
+			return
+		var hello:=_hello()
+		hello.follow=_follow
+		_standby=Pool.new()
+		_standby.begin(candidates,hello,"")
+	var result:=_standby.poll()
+	if result.is_empty():return
+	_standby.close()
+	_standby=null
+	if result.has("error") or result.welcome.get("follow")!=true:
+		if result.has("socket"):result.socket.close()
+		_search_at=now+350
+		return
+	_down({"code":1001})
+	retry_at=-1.
+	welcome={}
+	pings.clear()
+	sent_pings=0
+	got_pongs=0
+	loss=0.
+	rtt=0.
+	rtt_max=0.
+	_use_route(result)
+
 func _cancel_pool() -> void:
+	_cancel_follow()
 	if _pool!=null:
 		_pool.close()
 		_pool=null
@@ -132,6 +177,9 @@ func _poll_pool() -> void:
 		if not str(result.error).is_empty():accept_message({"t":"error","why":result.error})
 		_down({"code":1006,"why":"Игровые серверы не отвечают"})
 		return
+	_use_route(result)
+
+func _use_route(result:Dictionary) -> void:
 	socket=result.socket
 	url=result.url
 	if not _preferred.is_empty() and url!=_preferred:relay_changes+=1
@@ -175,6 +223,7 @@ func poll(dt: float) -> void:
 				_down({"code":1008})
 				return
 		if not socket:return
+		if not _follow.is_empty():_check_follow()
 		if elapsed-last_in>pong_timeout:
 			_down({"code":1006,"why":"Сервер перестал отвечать"})
 			return
@@ -205,9 +254,14 @@ func accept_message(message: Dictionary) -> void:
 			host_retry_until=-1.
 			attempt=0
 			welcome_received.emit(message)
+		"leader_wait":
+			if role=="client" and welcome.get("handoff")==1 and message.get("room")==room and not relays.is_empty():
+				_follow=str(message.get("follow",""))
+				_search_at=Time.get_ticks_msec()+500
 		"leader":
 			if role!="client" or welcome.get("handoff")!=1 or message.get("room")!=room:return
 			if message.get("role") not in ["host","client"]:return
+			_cancel_follow()
 			role=message.role
 			welcome.role=role
 			leadership_changed.emit(message)
@@ -243,6 +297,7 @@ func accept_message(message: Dictionary) -> void:
 		"status": status=message
 
 func _down(info: Dictionary) -> void:
+	_cancel_follow()
 	if socket!=null: socket.close()
 	socket=null
 	state="down"

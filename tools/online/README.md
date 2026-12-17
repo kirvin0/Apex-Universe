@@ -19,6 +19,10 @@ never sends driving inputs to a second server in parallel.
   invite, the remaining sockets and the terrain bank. On an unexpected
   disconnect the old leader has 2.5 seconds to reconnect after detection.
   A former leader returning later rejoins as a guest.
+- From 2.0.8, guests on automatic routes also check the backup during that
+  window in case only the leader lost the first route. They switch only on
+  a verified welcome tied to that leader and invite. A different game with
+  the same code does not qualify. Manual server overrides stay pinned.
 - Only the last human sees the deletion warning. Staying keeps the same
   session. An explicit last departure removes the room immediately. All
   pilots need to update and start a fresh room for these guarantees.

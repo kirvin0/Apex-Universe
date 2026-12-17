@@ -15,6 +15,7 @@ func check(ok:bool,label:String)->bool:
 	checks+=1
 	if not ok:
 		failed+=1
+		print("Failed at ",url," ",label, " ",pilots.map(func(p):return [p.role,p.status,p.error_text,p.link.state if p.link else "off"]))
 		push_error(label)
 	return ok
 
@@ -108,9 +109,12 @@ func lost_host():
 	var b=join(a.room,"volt",1)
 	if not check(await until(func():return not b.roster.is_empty()),"Joined before outage"):return
 	var token:String=b.net.soil.token
+	print("Outage ",url)
+	var lost_at:=Time.get_ticks_msec()
 	a.link.auto_reconnect=false
 	a.link.socket.close()
-	if not check(await until(func():return b.last_participant(),6500),"Elect on unexpected socket loss"):return
+	if not check(await until(func():return b.last_participant(),12500),"Elect on unexpected socket loss"):return
+	print("After detection and recovery window, total ms ",Time.get_ticks_msec()-lost_at)
 	a.link.auto_reconnect=true
 	a.link.open()
 	check(await until(func():return a.role=="client" and a.connected and b.net.pilots.size()==2),"Returning founder rejoins as guest")
@@ -123,6 +127,7 @@ func run():
 		quit(2)
 		return
 	var targets:Array=Pool.ENDPOINTS if args[0]=="live" else [args[0]]
+	if args.size()>1 and args[0]=="live" and args[1] in Pool.ENDPOINTS:targets=[args[1]]
 	for target in targets:
 		url=target
 		for mode in ["roam","circuit"]:

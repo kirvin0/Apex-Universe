@@ -567,6 +567,13 @@ class Room:
         self.until = 0.
         self.former = []
 
+    def migration_id(self):
+        # A domain-separated fingerprint proves continuity on a second relay.
+        # It is not a resume credential and changes on every leadership change.
+        if not self.managed or not self.resume:
+            return ""
+        return hashlib.sha256(b"apex-follow-v1:" + self.code.encode("utf-8", "replace") + self.resume).hexdigest()
+
     def seat_pilot(self, peer, data):
         # Only the authoritative host's targeted roster can admit a successor.
         slot = data.get("you")
@@ -694,11 +701,16 @@ class Registry:
         # network loss has no close frame and must not strand the other pilots
         # for the full phone timeout. Socket I/O stays outside the room lock.
         with cls.lock:
-            stale = [p for room in cls.rooms.values() if room.managed
-                     for p in (room.host, *room.clients.values())
-                     if p and p.alive and now - p.last_seen > 16.]
-        for peer in stale:
-            if now - peer.last_seen > 16.:
+            stale = []
+            for room in cls.rooms.values():
+                if not room.managed:
+                    continue
+                for peer in (room.host, *room.clients.values()):
+                    limit = 8. if peer is room.host and room.slots else 16.
+                    if peer and peer.alive and now - peer.last_seen > limit:
+                        stale.append((peer, limit))
+        for peer, limit in stale:
+            if now - peer.last_seen > limit:
                 cls.drop(peer)
                 peer.close(1001, "idle")
 
@@ -718,6 +730,9 @@ class Registry:
                     else:
                         # Give a reconnecting host a short chance to resume its lease.
                         r.until = time.monotonic() + 2.5
+                        for peer in r.clients.values():
+                            if peer.id in r.slots:
+                                peer.send({"t":"leader_wait", "room":r.code, "follow":r.migration_id()})
                     return
                 if not leaving and r.resume and r.terrain and r.terrain.version:
                     cls.expire_terrain(time.monotonic())
@@ -807,6 +822,8 @@ def handle_hello(conn, msg):
                 })
         elif room is None or room.host is None or not room.host.alive:
             error = "no host"
+        elif "follow" in msg and (not room.managed or msg["follow"] != room.migration_id()):
+            error = "no host"
         elif room.managed and not conn.successor:
             error = "update required"
         elif len(room.clients) >= ROOM_CAP:
@@ -817,6 +834,7 @@ def handle_hello(conn, msg):
             conn.room = code
             conn.send({
                 **room.admit(conn, msg, 0),
+                **({"follow": True} if "follow" in msg else {}),
                 "t": "welcome", "id": conn.id, "role": "client", "room": code,
                 "handoff": int(room.managed), "hasHost": True, "title": room.title, "players": len(room.clients), "cap": ROOM_CAP,
                 "server": int(time.time() * 1000),
@@ -827,6 +845,11 @@ def handle_hello(conn, msg):
     # refused join or reconnect delay forwarding in unrelated rooms.
     if error:
         conn.send({"t": "error", "why": error, "room": code})
+        if conn.successor:
+            # TLS reverse proxies can collapse the rejection and close frames.
+            # Give native clients a chance to read the reason before teardown.
+            # No room lock is held and successful admissions never wait.
+            time.sleep(.2)
         conn.close(1000, error)
     elif role == "host":
         log(f"+ хост '{room.title}' открыл комнату {code} ({conn.addr[0]})")
@@ -924,8 +947,7 @@ def serve_ws(conn):
             break
         conn.last_seen = time.time()
         if opcode == OP_CLOSE:
-            if payload[2:] == b"leave":
-                Registry.drop(conn, leaving=True)
+            Registry.drop(conn, leaving=payload[2:] == b"leave")
             conn.close()
             break
         if opcode == OP_PING:

@@ -114,6 +114,27 @@ class Recovery(unittest.TestCase):
         relay.route(guest, {"t":"leave"})
         self.assertFalse(relay.Registry.rooms)
 
+    def test_backup_checks_same_leader_before_admitting_followers(self):
+        host = connect("host", "a"*48, handoff=True)
+        guest = connect("client", "b"*48, handoff=True)
+        relay.route(host, {"t":"send", "to":guest.id, "d":{"k":"ros", "you":1001}})
+        relay.Registry.drop(host)
+        proof = guest.frames()[-1]["follow"]
+        self.assertNotEqual(proof, "a"*48)
+        hello = {"role":"client", "room":host.room, "handoff":1, "resume":"b"*48, "follow":proof}
+        relay.Registry.rooms.clear()  # a second, independent registry
+        impostor = connect("host", "c"*48, handoff=True)
+        wrong = Peer()
+        relay.handle_hello(wrong, hello)
+        self.assertEqual(wrong.frames()[-1]["why"], "no host")
+        self.assertFalse(relay.Registry.rooms[impostor.room].clients)
+        relay.route(impostor, {"t":"leave"})
+        actual = connect("host", "a"*48, handoff=True)
+        follower = Peer()
+        relay.handle_hello(follower, hello)
+        self.assertTrue(follower.frames()[0]["follow"])
+        self.assertIs(relay.Registry.rooms[actual.room].host, actual)
+
     def test_denial_cannot_hold_all_rooms_while_closing(self):
         connect("host")
         rejected = connect("host")

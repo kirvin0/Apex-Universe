@@ -89,6 +89,8 @@ func run():
 		quit(2)
 		return
 	if not live and args[2]=="circuit":
+		for mode in ["roam","circuit"]:
+			if await pair(mode):await split_route(mode)
 		if await pair("circuit"):
 			await cut_race()
 		finish()
@@ -130,6 +132,21 @@ func run():
 		host.step(.5)
 		check(host.link==null and host.status=="off","Cancelled probe stays cancelled")
 	finish()
+
+func split_route(mode:String):
+	var original:String=host.link.url
+	var code:=host.room
+	var alternate=urls[1-urls.find(original)]
+	# Only the host loses its route. Its guests still have a live socket.
+	# Following a new host by code alone could admit an unrelated room.
+	host.link.relays.erase(original)
+	host.link.socket.close()
+	var success=await until(func():return together() and host.link.url==alternate and (host.net.pilots.size()==2 if mode=="roam" else host.net.seats.size()==1),8500)
+	if check(success,"All pilots follow a unilateral transfer"):
+		check(host.room==code and guest.room==code and host.role=="host" and guest.role=="client","Keep leader on backup")
+		check(guest.link.relay_changes==1 and host.link.relay_changes==1,"Exactly one move")
+		if mode=="roam":check(guest.net.soil.token==host.net.soil.token and guest.net.launched,"Ground restored on backup")
+		else:check(guest.race.state in ["countdown","racing"],"Grid survives the move")
 
 func refusals():
 	third=Session.new(catalog)
