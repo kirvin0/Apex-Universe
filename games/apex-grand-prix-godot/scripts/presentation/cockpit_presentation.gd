@@ -31,6 +31,9 @@ var mirrors: Array=[]
 var owner_layers: Dictionary={}
 var cockpit_mirrors_active:=false
 var headlights: Array=[]
+var display_materials:Array[ShaderMaterial]=[]
+var last_display_gain:=Vector2.ZERO
+const DisplayTransfer=preload("res://scripts/presentation/display_transfer.gd")
 var dashboard
 var dashboard_view: SubViewport
 var auxiliary_view: SubViewport
@@ -217,7 +220,9 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		viewport.world_3d=get_world_3d()
 		viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		viewport.msaa_3d=Viewport.MSAA_2X
-		viewport.positional_shadow_atlas_size=0
+		# A zero-sized atlas drops receivers in GL when a shadowed spot
+		# overlaps a mesh seen in the rear frustum. Keep a small atlas.
+		viewport.positional_shadow_atlas_size=0 if preview else 512
 		add_child(viewport)
 		var camera:=Camera3D.new()
 		camera.near=.045
@@ -239,11 +244,18 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		var light:=SpotLight3D.new()
 		light.name="CockpitHeadlight"
 		light.layers=3
-		light.spot_range=42
-		light.spot_angle=36
-		light.light_energy=3.0
-		light.light_color=Color("fff2da")
-		light.shadow_enabled=false
+		light.spot_range=42. if preview else 56.
+		light.spot_angle=36. if preview else 20.5
+		light.light_energy=3. if preview else 12.6
+		light.light_color=Color("fff2da") if preview else Color("fff5e7")
+		if not preview:
+			light.spot_attenuation=.81
+			light.spot_angle_attenuation=.52
+			light.light_specular=.62
+			light.shadow_bias=.046
+			light.shadow_normal_bias=.58
+			light.shadow_blur=1.23
+		light.shadow_enabled=not preview and mirror_quality!="low"
 		light.visible=false
 		add_child(light)
 		headlights.append(light)
@@ -359,6 +371,15 @@ func _bind_texture(entry: Dictionary,texture: Texture2D,flip: bool,flip_vertical
 		mirror.set_shader_parameter("uv_offset",Vector2(1,1 if flip_vertical else 0))
 		face.layers=MIRROR_LAYER
 		entry.live_mirror_material=mirror
+		display_materials.append(mirror)
+		return
+	if not preview:
+		var gauge=ShaderMaterial.new()
+		gauge.shader=preload("res://scripts/presentation/gauge_glass.gdshader")
+		gauge.set_shader_parameter("readout",texture)
+		gauge.set_shader_parameter("invert_v",flip_vertical)
+		display_materials.append(gauge)
+		face.material_override=gauge
 		return
 	var material:=StandardMaterial3D.new()
 	material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -373,6 +394,7 @@ func configure_quality(level: String) -> void:
 	var selected: String=level if level in ["low","medium","high","cinematic"] else "medium"
 	if selected==mirror_quality:return
 	mirror_quality=selected
+	for beam in headlights:beam.shadow_enabled=not preview and selected!="low"
 	if trim and trim.bound: trim.material.set_shader_parameter("fine",selected in ["high","cinematic"])
 	mirror_refresh_hz=30.0 if selected in ["high","cinematic"] else (12.0 if selected=="low" else 15.0)
 	for entry in mirrors:
@@ -412,7 +434,17 @@ func _mirror_in_frustum(face: MeshInstance3D,planes: Array) -> bool:
 		if plane.distance_to(center)>extent:return false
 	return true
 
+func sync_displays(env:Environment)->void:
+	var gain:=DisplayTransfer.gain(env)
+	if last_display_gain.is_equal_approx(gain):return
+	last_display_gain=gain
+	for mat in display_materials:mat.set_shader_parameter("display_gain",gain)
+
 func _update_mirrors(delta: float) -> void:
+	if not preview and is_instance_valid(main_camera) and main_camera.is_inside_tree():
+		var env:=main_camera.environment
+		if not env:env=main_camera.get_world_3d().environment
+		sync_displays(env)
 	if mirrors.is_empty():return
 	if delta>0:mirror_frame_time=lerpf(mirror_frame_time,delta,1-exp(-2*delta))
 	var interval:=_mirror_interval()
@@ -619,8 +651,12 @@ func _update_lights() -> void:
 	for index in headlights.size():
 		var light: SpotLight3D=headlights[index]
 		var side: float=-1.0 if index==0 else 1.0
-		light.global_position=model.global_transform*Vector3(side*.54,.75,body_length*.5-.03)
-		light.look_at(model.global_transform*Vector3(side*.54,.6,body_length*.5+30),model.global_basis.y.normalized())
+		# Keep the emitter ahead of its fascia. Pitch down from the car's
+		# sprung frame so the upper fringe meets the road near the cutoff.
+		var lens=Vector3(side*.54,.75,body_length*.5+(.065 if not preview else -.03))
+		light.global_position=model.global_transform*lens
+		var aim=Vector3(side*.54,.6,body_length*.5+30) if preview else lens+Vector3(side*1.35,-8.7,30.)
+		light.look_at(model.global_transform*aim,model.global_basis.y.normalized())
 		light.visible=switches.lights
 	if is_instance_valid(cabin_light):
 		cabin_light.global_position=roles.cabin_lamp.node.global_position-model.global_basis.y*.025
@@ -762,6 +798,8 @@ func shutdown() -> void:
 	gauge_hits.clear()
 	for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	for child in get_children():child.queue_free()
+	display_materials.clear()
+	last_display_gain=Vector2.ZERO
 	viewports.clear();mirrors.clear();headlights.clear();roles.clear();modified_surfaces.clear()
 	window_surfaces.clear()
 	auxiliary_view=null;auxiliary_dashboard=null

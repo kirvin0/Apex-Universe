@@ -13,12 +13,14 @@ vec3 day_radiance(vec3 d,float spread){
 	vec2 broken=vec2(2458.59/4096.+turn,clamp(.5-beta/PI,edge,.5-edge)+.5);
 	vec3 sky=textureLod(sundome,clear,level).rgb;
 	vec3 bright=textureLod(sundome,broken,level).rgb*vec3(.923,.999,1.144);
-	float mu=clamp(dot(d,normalize(vec3(.691,.328,.645))),0.,1.);
+	float mu=clamp(dot(d,normalize(vec3(.690841,.328207,.644220))),0.,1.);
 	float falloff=pow(mu,39.);
 	float ratio=(.64-.32*falloff)*smoothstep(.0,.073,d.y);
 	vec3 c=mix(sky,bright,ratio);
-	float disc=smoothstep(.9999787,.9999982,mu);
-	c+=vec3(3.21,2.95,2.66)*disc*exp2(-level);
+	// Mask both photographed solar cores. Only the eye ray sees the
+	// physical 0.53 degree disc. IBL retains the surrounding aureole.
+	float hot=smoothstep(.994,.99965,mu);
+	c=mix(c,min(c,vec3(1.63,1.43,1.13)),hot);
 	vec3 hills=mix(vec3(.082,.099,.123),vec3(.37,.431,.505),smoothstep(-.10,.01,d.y));
 	c=mix(hills,min(c,vec3(9.)),smoothstep(-.008,.074,d.y));
 	return c;

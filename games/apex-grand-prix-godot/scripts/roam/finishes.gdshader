@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/roam/irradiance.gdshaderinc"
+#include "res://scripts/roam/volume_atlas.gdshaderinc"
 #include "res://scripts/roam/cladding.gdshaderinc"
 #include "res://scripts/roam/sunlight.gdshaderinc"
 #include "res://scripts/roam/skyline.gdshaderinc"
@@ -30,7 +32,7 @@ void fragment(){
 	if(abs(wall.y)>.69) st=local.xz;
 	vec2 coordinates=slot==8?st.yx:st;
 	SurfaceFrame casing=projection(VERTEX,normalize(NORMAL),coordinates);
-	vec3 shine=vec3(0.);
+	vec4 glazing=vec4(0.);
 	vec4 grain=texture(grains,st*.621);
 	vec4 scuff=texture(folds,st*.294+tint);
 	vec4 patina=texture(folds,st*vec2(.262,.031)+.39*tint);
@@ -77,11 +79,14 @@ void fragment(){
 			environment=mix(environment,ink*.86,smoothstep(.01,.17,-ray.y));
 		}
 		float mirror=clamp(.19+.45*glare+.081*scuff.r,.0,.61);
-		shine=environment*mirror;
-		hue*=1.-mirror;
+		vec3 incoming=OUTPUT_IS_SRGB?environment:pow(max(vec3(.0),environment),vec3(2.2));
+		if(grade>=2)incoming=box_environment(point,ray,2.4-detail,incoming,0.);
+		vec3 incident=OUTPUT_IS_SRGB?pow(max(vec3(.0),incoming),vec3(2.2)):incoming;
+		glazing=vec4(incident*(1.14+.62*mirror),.92);
+		hue*=1.-.67*mirror;
 	}else if(slot==4){
 		ground_ao=1.;
-		emission=1.35;
+		emission=1.08;
 		resistance=.19;
 	}else if(slot==5 || slot==9){
 		float ax=slot==5?st.x:st.y;
@@ -145,8 +150,19 @@ void fragment(){
 	float det=dot(dx,a);
 	vec3 slope=(dFdx(displacement)*a+dFdy(displacement)*b)*sign(det)/max(abs(det),.0000001);
 	NORMAL=normalize(n+tooth-clamp(slope,vec3(-.44),vec3(.44))*detail);
-	ALBEDO=max(vec3(.001),hue*ground_ao*(.50+tint.x));
+	vec3 world_normal=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+	IRRADIANCE=valley_fill(point,world_normal,irradiance_cell(point,length(VERTEX)),0.,0.);
+	AO=ground_ao;
+	AO_LIGHT_AFFECT=.16;
+	vec3 pigment_color=max(vec3(.001),hue*(.50+tint.x));
+	// Preserve seams in painted metal and bright aircraft skins. Retain
+	// hue and leave self-lit signs and navigation lights at their own level.
+	float peak=max(pigment_color.x,max(pigment_color.y,pigment_color.z));
+	float over=max(peak-.62,0.);
+	if(emission<.001) pigment_color*=1.-over*(1.-1./(1.+1.78*over))/max(.62,peak);
+	ALBEDO=OUTPUT_IS_SRGB?pigment_color:pow(pigment_color,vec3(2.2));
 	ROUGHNESS=resistance;
 	METALLIC=conductor;
-	EMISSION=ALBEDO*emission+(OUTPUT_IS_SRGB?shine:pow(shine,vec3(2.2)));
+	RADIANCE=glazing;
+	EMISSION=ALBEDO*emission;
 }

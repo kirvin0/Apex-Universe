@@ -239,12 +239,13 @@ static func car_paint(source: StandardMaterial3D, color: Color, venue: Texture2D
 		finish.set_shader_parameter("has_base_map", true)
 	return finish
 
-static func finish_wheels(root: Node3D, car_id: String = "") -> void:
+static func finish_wheels(root: Node3D, car_id: String = "", driving:bool=false) -> void:
 	var compound: ShaderMaterial
 	if car_id == "aurora":
 		compound = ShaderMaterial.new()
 		compound.resource_name = "Tyre rubber"
 		compound.shader = preload("res://scripts/presentation/aurora_tyre.gdshader")
+		compound.set_shader_parameter("driving",driving)
 		# In the car the coil is behind the liner. Keep the exposed
 		# workshop spring and the red brake caliper on their own materials.
 		for strut in root.find_children("*coil spring*motion", "Node3D", true, false):
@@ -275,11 +276,11 @@ static func finish_wheels(root: Node3D, car_id: String = "") -> void:
 					if not rubber and not machined: continue
 					var finish := source.duplicate() as StandardMaterial3D
 					if rubber:
-						finish.roughness = .73
-						finish.metallic_specular = .26
+						finish.roughness = .771 if driving else .73
+						finish.metallic_specular = .298 if driving else .26
 					else:
-						finish.roughness = maxf(.20, source.roughness * .77)
-						finish.metallic = minf(.95, source.metallic + .13)
+						finish.roughness = maxf(.263,source.roughness*.89) if driving else maxf(.20, source.roughness * .77)
+						finish.metallic = minf(.88, source.metallic + .079) if driving else minf(.95, source.metallic + .13)
 						if source.resource_name == "S1 forged satin silver":
 							finish.albedo_color = Color("c2c3c6")
 							finish.metallic = .85

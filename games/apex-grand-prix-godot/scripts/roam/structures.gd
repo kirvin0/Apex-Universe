@@ -15,6 +15,9 @@ func create_shader(key:String,ground:Ground) -> ShaderMaterial:
 	mat.shader=load("res://scripts/roam/"+key+".gdshader")
 	for slot in ["folds","grains","colour_map","grid_uv","relief_map"]:
 		mat.set_shader_parameter(slot,ground._textures[slot])
+	if key=="architecture" and ground._textures.has("diffuse_field"):
+		mat.set_shader_parameter("diffuse_field",ground._textures.diffuse_field)
+		mat.set_shader_parameter("local_fill",1.)
 	surfaces[key]=mat
 	return mat
 

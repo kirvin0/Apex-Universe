@@ -60,7 +60,7 @@ void sky() {
 		sky_color = mix(sky_color, lower, smoothstep(0.006, 0.23, -elevation));
 		float solar_alignment = max(0.0, dot(EYEDIR, sun_direction));
 		sky_color = mix(sky_color, vec3(1.0, 0.83, 0.63), pow(solar_alignment, 14.0) * 0.34);
-		sky_color += vec3(1.0, 0.84, 0.65) * (pow(solar_alignment, 230.0) * 0.38 + smoothstep(0.99988, 0.99996, solar_alignment) * 0.65);
+		sky_color += vec3(1.0, 0.84, 0.65) * (pow(solar_alignment, 230.0) * 0.38);
 		if (draw_clouds && elevation > 0.005) {
 			// Across the panorama seam the UV jumps by one whole repeat. Use
 			// the wrapped gradients to avoid choosing a blurred mip on that ray.
@@ -85,6 +85,12 @@ void sky() {
 	if (AT_CUBEMAP_PASS && captured_horizon) {
 		vec2 uv = vec2(atan(EYEDIR.z, EYEDIR.x) / TAU + 0.5, 0.5 - asin(clamp(elevation,-1.0,1.0)) / PI);
 		sky_color = mix(textureLod(surroundings, uv, 0.0).rgb, sky_color, smoothstep(0.04, 0.32, elevation));
+	}
+	if (!AT_CUBEMAP_PASS) {
+		float cosine=dot(normalize(EYEDIR),normalize(sun_direction));
+		float glow=.21*pow(max(0.,cosine),73.);
+		float disk=2.2*smoothstep(.999983,.999994,cosine);
+		sky_color+=vec3(1.,.876,.686)*(glow+disk);
 	}
 	COLOR = sky_color;
 }

@@ -24,7 +24,7 @@ func verify_blackstone() -> void:
 		check(table is Dictionary and not table.is_empty(),"Valley table "+label)
 	var kit:=load("res://assets/blackstone/works.glb") as PackedScene
 	check(kit!=null,"Pack includes the valley scenery kit")
-	var assets:PackedStringArray="aprons arete bank breeze cables civil contours copse daylight decals enamel fasteners fences fittings framework glyphs grains ground guides inlets lines massif needles penumbra plants posters rail ribbon roadkit rootwood rubber schist shelter silva spray strata survey tunnel_masonry undertray watershed weights".split(" ")
+	var assets:PackedStringArray="aprons arete bank breeze cables civil contours copse daylight decals enamel fasteners fences fittings framework glyphs grains ground guides inlets irradiance light_volumes lines massif needles penumbra plants posters rail ribbon roadkit rootwood rubber schist shelter silva spray strata survey tunnel_masonry undertray watershed weights".split(" ")
 	for item in scenery.LIBRARY:
 		for channel in ["c","n","m"]:
 			assets.append(item+"-"+channel)
@@ -36,6 +36,11 @@ func verify_blackstone() -> void:
 
 func _initialize() -> void:
 	verify_blackstone()
+	for layer in ["presentation","roam"]:
+		var panel=load("res://scripts/%s/panel_reflection.gdshader"%layer)
+		check(panel is Shader,"Panel reflection resolve for "+layer)
+		var lacquer=load("res://scripts/%s/vehicle_lacquer.gdshader"%layer)
+		check(lacquer is Shader,"Vehicle base and clearcoat for "+layer)
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with("--windows-main="): continue
 		var revision := arg.trim_prefix("--windows-main=")

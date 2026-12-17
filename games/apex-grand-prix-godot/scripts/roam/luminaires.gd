@@ -58,11 +58,38 @@ func build(root:Node3D,tubes:Array,grade:String)->bool:
 			lamp.shadow_enabled=false
 			lamp.distance_fade_enabled=true
 			lamp.visible=false
-			strengths.append(3.43+cos(i*3.108)*.12)
+			strengths.append(4.55+cos(i*3.108)*.16)
 			lamps.append(lamp)
 			root.add_child(lamp)
 	configure(grade)
 	return true
+
+# A pair of fixtures shares a downward pool. Coordinates and mounting
+# heights follow the Charge / warehouse modules in foundry.py.
+func site_lighting(root:Node3D,sites,quality:String):
+	for id in ["Charge","BlueHall","JetBay"]:
+		for record in sites.lots.get(id,[]):
+			var pose:Transform3D=sites.stamp(record)
+			var canopy:bool=id=="Charge"
+			var drop:=5.42 if canopy else 10.02 if id=="BlueHall" else 13.63
+			for i in (6 if canopy else 4):
+				var lamp=SpotLight3D.new()
+				var local:=Vector3(float([-13,0,13][i%3]),drop,-6.95 if i<3 else 6.95) if canopy else Vector3(0.,drop,-24.+14.*i)
+				lamp.position=pose*local
+				lamp.rotation.x=-PI*.5
+				lamp.spot_range=drop*1.72
+				lamp.spot_angle=54. if canopy else 42.
+				lamp.spot_angle_attenuation=1.65
+				lamp.spot_attenuation=.81
+				lamp.light_color=Color("e5f2ff") if canopy else Color("fff3db")
+				lamp.light_specular=.46
+				lamp.distance_fade_enabled=true
+				lamp.visible=false
+				lamp.name="RoofLight"
+				lamps.append(lamp)
+				strengths.append(2.42 if canopy else 4.77)
+				root.add_child(lamp,true)
+	configure(quality)
 
 func bind(mat:ShaderMaterial):
 	if guide.size()==CAPACITY:

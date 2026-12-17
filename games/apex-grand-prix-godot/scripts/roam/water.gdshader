@@ -8,6 +8,10 @@ uniform vec4 disturbance[20];
 varying float depth;
 varying float ripple;
 
+#include "res://scripts/roam/volume_atlas.gdshaderinc"
+#include "res://scripts/roam/irradiance.gdshaderinc"
+#include "res://scripts/presentation/display_transfer.gdshaderinc"
+uniform float screen_weight=1.;
 #include "res://scripts/roam/skyline.gdshaderinc"
 #include "res://scripts/roam/sunlight.gdshaderinc"
 uniform sampler2D colour_pass : hint_screen_texture, filter_linear,repeat_disable;
@@ -17,7 +21,8 @@ vec3 offscreen(vec3 origin,vec3 ray,float grain){
 	float spread=max(1.05,log2(max(1.,length(fwidth(ray))*336.)));
 	vec3 sky=pow(min(day_radiance(ray,spread),vec3(2.85)),vec3(.4545));
 	vec3 reflection=distant_land(origin,ray,grain,sky);
-	return OUTPUT_IS_SRGB?reflection:pow(reflection,vec3(2.2));
+	vec3 base=OUTPUT_IS_SRGB?reflection:pow(reflection,vec3(2.2));
+	return box_environment(origin,ray,spread,base,0.);
 }
 
 // March a reflected ray in camera space. Only accept hits obtained from
@@ -53,12 +58,19 @@ vec4 trace(vec3 origin,vec3 ray,mat4 camera,mat4 inv,mat4 world,float near_plane
 				if(delta>.0)high=q;
 				else low=q;
 			}
+			margin=min(uv,vec2(1.)-uv);
 			vec4 q=inv*vec4(uv*2.-1.,ndc,1.);
 			vec3 hit=(world*vec4(q.xyz/max(.000001,q.w),1.)).xyz;
 			float fade=smoothstep(.007,.076,min(margin.x,margin.y));
 			fade*=1.-smoothstep(.111+t*.086,.51+.24*t,abs(delta));
 			fade*=smoothstep(.019,.084,hit.y-near_plane);
-			result=vec4(textureLod(colour_pass,uv,0.).rgb,fade);
+			// Foreground discontinuities (wheel, bank, piling) must not
+			// count as intersections behind the reflecting point.
+			fade*=smoothstep(.0,.08+.005*reach,origin.z-scene_z);
+			fade*=1.-smoothstep(.018,.24,ray.z);
+			vec3 sample_light=textureLod(colour_pass,uv,0.).rgb;
+			if(OUTPUT_IS_SRGB)sample_light=recover_display(sample_light);
+			result=vec4(sample_light,fade);
 			break;
 		}
 		low=t;
@@ -131,7 +143,10 @@ void fragment() {
 	float pool=smoothstep(.004,.25,depth);
 	float marsh=clamp(mask.b*1.43,0.,1.);
 	float chop=(.013+.063*pool+.106*deep)*(1.-.52*marsh);
-	vec2 ripples=(swell-.5)*chop+(catspaw-.5)*chop*(.59+gust*.58)+(fleck-.5)*chop*.39;
+	float footprint=max(length(dFdx(xz)),length(dFdy(xz)));
+	float small=1.-smoothstep(.05,.4,footprint);
+	float broad=1.-.72*smoothstep(.32,1.8,footprint);
+	vec2 ripples=(swell-.5)*chop*broad+(catspaw-.5)*chop*(.59+gust*.58)*mix(.33,1.,small)+(fleck-.5)*chop*.39*small;
 	NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*vec3(ripples.x,.0,ripples.y));
 	float fresnel=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),4.);
 	vec2 spray=xz*.49+(.61*swell+.37*fleck-.5)*.443;
@@ -148,9 +163,9 @@ void fragment() {
 	vec3 water_n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 	vec3 sky_ray=reflect(-eye,water_n);
 	vec3 reflected=offscreen(place,sky_ray,catspaw.x+fleck.g*.31);
-	if(grade>=2 && reach<97. && sky_ray.y>.006 && quiet>.062) {
+	if(grade>=2 && screen_weight>0. && (uint(CAMERA_VISIBLE_LAYERS)&131072u)!=0u && reach<97. && sky_ray.y>.006 && quiet>.062) {
 		vec4 nearby=trace(VERTEX,reflect(-VIEW,NORMAL),PROJECTION_MATRIX,INV_PROJECTION_MATRIX,INV_VIEW_MATRIX,place.y,reach);
-		reflected=mix(reflected,nearby.rgb,nearby.a*(1.-smoothstep(54.,97.,reach)));
+		reflected=mix(reflected,nearby.rgb,nearby.a*screen_weight*(1.-smoothstep(48.,97.,reach))*(.74+.26*small));
 	}
 	float height_mask=1.-smoothstep(.59,1.43,abs(place.y-10.));
 	float shimmer=.82+.17*gust+.12*swell.g;
@@ -161,17 +176,48 @@ void fragment() {
 	// Depth-dependent extinction plus Schlick-style sky reflection. White
 	// foam survives in the wake and a narrow, broken line along the swash.
 	float ray=max(0.,dot(eye,water_n));
-	float ratio=min(.967,.081+.92*pow(1.-ray,3.07));
-	ratio=clamp(ratio+.04*deep+.067*marsh,.0,.978);
-	reflected*=1.+.27*marsh+.12*(1.-pool);
-	float optical=1.-exp(-depth*(2.68+marsh*2.35)/max(.17,ray));
-	float opacity=clamp(optical+ratio+.22+.26*foam,0.,1.);
-	float flash=pow(max(0.,dot(sky_ray,vec3(.691,.328,.645))),317.);
+	float ratio=.021+.956*pow(1.-ray,4.62);
+	ratio=clamp(ratio+.039*deep+.082*marsh+.046*(1.-pool),.0,.978);
+	reflected*=mix(1.,.83,marsh);
+	float optical=1.-exp(-depth*(1.97+marsh*3.86)/max(.14,ray));
+	float opacity=clamp(optical+ratio+.088+.31*foam,0.,1.);
+	float variance=min(.12,.48*dot(fwidth(NORMAL),fwidth(NORMAL)));
 	float imprint=contact_shadow(place);
 	ALBEDO=mix(colour*(1.-ratio),froth,foam)*mix(.39,1.,imprint);
-	EMISSION=(reflected*ratio+vec3(1.,.839,.566)*flash*.72)*(1.-foam)*mix(.26,1.,imprint);
-	SPECULAR=.074;
-	ROUGHNESS=.097+.078*deep+.42*foam+.038*gust+.049*smoothstep(18.,413.,reach);
+	// No painted sun path. GGX and the live shadow map supply the one
+	// direct lobe (including passing headlights). Bound unresolved slopes.
+	RADIANCE=vec4(0.,0.,0.,1.);
+	IRRADIANCE=valley_fill(place,water_n,irradiance_cell(place,reach),0.,0.);
+	float coverage=clamp(ratio/max(.045,opacity),0.,1.)*(1.-foam)*mix(.26,1.,imprint);
+	// Leave headroom for the direct solar lobe where sky and water meet.
+	vec3 radiance=OUTPUT_IS_SRGB?pow(max(reflected,vec3(0.)),vec3(2.2)):reflected;
+	float peak=max(radiance.r,max(radiance.g,radiance.b));
+	radiance*=coverage/(1.+(.68+.92*ratio)*max(0.,peak-.30));
+	EMISSION=OUTPUT_IS_SRGB?pow(radiance,vec3(1./2.2)):radiance;
+	SPECULAR=.36-.094*marsh;
+	float rough=.133+.053*deep+.39*foam+.038*gust+.121*(1.-small)+.061*marsh;
+	ROUGHNESS=sqrt(rough*rough+variance);
 	float bank=texture(grains,xz*.387).g;
 	ALPHA=opacity*smoothstep(.0012,.015,depth+(bank-.5)*.011);
+}
+
+// A finite solar source cannot form an unlimited GGX peak. Filter slopes
+// using the per-fragment variance above, then roll off the direct lobe
+// before it saturates the transparent framebuffer at grazing angles.
+void light(){
+	float nl=max(0.,dot(NORMAL,LIGHT));
+	vec3 incoming=LIGHT_COLOR*ATTENUATION*(nl/PI);
+	DIFFUSE_LIGHT+=incoming;
+	vec3 h=normalize(LIGHT+VIEW);
+	float nh=clamp(dot(NORMAL,h),0.,1.);
+	float nv=clamp(dot(NORMAL,VIEW),.012,1.);
+	float vh=clamp(dot(VIEW,h),0.,1.);
+	float a2=pow(max(.12,ROUGHNESS),4.);
+	float d=1.-nh*nh*(1.-a2);
+	float ggx=a2/max(.000001,d*d);
+	float fresnel=.020+.98*pow(1.-vh,5.);
+	float v=.5/max(.001,nl*sqrt(a2+(1.-a2)*nv*nv)+nv*sqrt(a2+(1.-a2)*nl*nl));
+	float direct=ggx*fresnel*v;
+	float weight=LIGHT_IS_DIRECTIONAL?2.15+1.45*pow(1.-nv,3.):1.75;
+	SPECULAR_LIGHT+=incoming*SPECULAR_AMOUNT*(direct/(1.+weight*direct));
 }

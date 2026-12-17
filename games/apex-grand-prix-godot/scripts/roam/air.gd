@@ -15,6 +15,21 @@ func _init()->void:
 	ignore_occlusion_culling=true
 	visible=false
 
+# Circuit skies already have their own aerial perspective. Reuse just
+# the near-field contact pass. No Blackstone lookup or second fog pass.
+func configure_circuit(quality:String,light:DirectionalLight3D):
+	var tier:=["low","medium","high","cinematic"].find(quality)
+	visible=tier>=2 and DisplayServer.get_name()!="headless"
+	if not visible:return
+	if not response:
+		response=ShaderMaterial.new()
+		response.shader=preload("res://scripts/roam/air.gdshader")
+		response.render_priority=-128
+		response.set_shader_parameter("scatter_strength",0.)
+		response.set_shader_parameter("local_shadows",.78)
+		material_override=response
+	response.set_shader_parameter("solar_axis",light.global_basis.z)
+	response.set_shader_parameter("grade",tier)
 func configure(quality:String)->void:
 	var tier:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	visible=tier>=2 and DisplayServer.get_name()!="headless"
@@ -30,4 +45,4 @@ func configure(quality:String)->void:
 		response.render_priority=-128
 		response.set_shader_parameter("solar",ImageTexture.create_from_image(raw))
 		material_override=response
-	response.set_shader_parameter("grade",tier)
+	response.set_shader_parameter("grade",4 if tier==3 and OS.get_cmdline_user_args().has("--max-lighting") else tier)

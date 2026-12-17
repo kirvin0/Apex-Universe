@@ -12,37 +12,42 @@ static func environment(library:Library,quality:String)->Environment:
 	sky.sky_material=atmosphere
 	env.sky=sky
 	env.background_mode=Environment.BG_SKY
-	env.background_energy_multiplier=1.03
+	env.background_energy_multiplier=.949
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution=.825
-	env.ambient_light_color=Color("cadbec")
-	env.ambient_light_energy=1.186
+	env.ambient_light_sky_contribution=.764
+	env.ambient_light_color=Color("d6dfe5")
+	env.ambient_light_energy=1.108
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=1.
-	env.tonemap_white=4.2
+	# GL writes a shadowed light and the base pass separately. Reserve
+	# headroom for their combined shoulder on white hangars and bodywork.
+	env.tonemap_white=6.9 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 5.15
 	env.fog_enabled=true
-	env.fog_density=.000119
-	env.fog_aerial_perspective=.136
-	env.fog_light_color=Color("9ab3cd")
-	env.fog_light_energy=.733
+	env.fog_density=.000151
+	env.fog_aerial_perspective=.21
+	env.fog_light_color=Color("a0b7ce")
+	env.fog_light_energy=.635
 	env.fog_sky_affect=.0
-	env.fog_sun_scatter=.047
+	env.fog_sun_scatter=.069
 	return env
 
 static func sun(light:DirectionalLight3D,quality:String):
 	light.rotation_degrees=Vector3(-19.16,47,0)
-	light.light_color=Color("ffe2b7")
-	light.light_energy=1.34
+	light.light_color=Color("ffe6c4")
+	light.light_energy=1.29 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.56
+	light.light_specular=.81
 	light.light_angular_distance=.53
 	light.shadow_enabled=quality!="low"
-	light.shadow_bias=.046
-	light.shadow_normal_bias=.93
+	light.shadow_bias=.028
+	light.shadow_normal_bias=.69
+	light.shadow_blur=1.18
+	light.directional_shadow_fade_start=.76
 	light.directional_shadow_max_distance=145. if quality=="cinematic" else 105. if quality=="high" else 63.
 	light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality in ["high","cinematic"] else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	light.directional_shadow_split_1=.073
-	light.directional_shadow_split_2=.201
-	light.directional_shadow_split_3=.49
+	light.directional_shadow_split_1=.081
+	light.directional_shadow_split_2=.234
+	light.directional_shadow_split_3=.53
 	light.directional_shadow_blend_splits=true
 
 # Adapt slowly to cover ahead. A change of viewing direction, one overhanging
@@ -76,10 +81,15 @@ func meter(camera:Camera3D,car,delta:float)->void:
 	road+=transmission(p+ahead*26.)*.24+transmission(p+ahead*49.)*.12
 	var dusk:=smoothstep(.056,.973,road)
 	var low:=smoothstep(.82,.99,eye.dot(Vector3(.691,.328,.645)))
-	var request:=dusk*.56-low*.068
-	if is_finite(car.track.structures.overhead(p)):request=.797
+	# A single car-space meter, unaffected by mirrors, dashboard and HUD.
+	var request:=dusk*.41-low*.11
+	if is_finite(car.track.structures.overhead(p)):
+		var far_inside:=is_finite(car.track.structures.overhead(p+ahead*37.))
+		var near_inside:=is_finite(car.track.structures.overhead(p+ahead*17.))
+		request=.43+.19*float(near_inside)+.13*float(far_inside)
+	request=clampf(request,-.11,.75)
 	if p.distance_squared_to(previous)>3600.:ev=request
-	else:ev=lerpf(ev,request,1.-exp(-delta*(2.37 if request>ev else 4.67)))
+	else:ev=lerpf(ev,request,1.-exp(-delta*(2.62 if request>ev else 5.34)))
 	previous=p
 	var gain:=pow(2.,ev)
 	if absf(camera.environment.tonemap_exposure-gain)>.001:

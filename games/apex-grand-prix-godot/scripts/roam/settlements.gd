@@ -7,6 +7,7 @@ const SOURCE="res://assets/blackstone/works.glb"
 var library:Dictionary={}
 var lots:Dictionary={}
 var paint:=ShaderMaterial.new()
+var volumes:RefCounted
 var reach:Array[float]=[]
 var tiles:Array[MultiMeshInstance3D]=[]
 var instances:=0
@@ -64,12 +65,16 @@ func build(terrain:Territory,quality:String)->bool:
 		library[String(instance.name)]=instance.mesh
 	yard.free()
 	paint.shader=preload("res://scripts/roam/finishes.gdshader")
+	volumes=terrain.volumes
 	terrain.library.bind(paint)
 	paint.set_shader_parameter("vista",terrain.water.get_shader_parameter("vista"))
 	paint.set_shader_parameter("sundome",terrain.library.daylight())
 	paint.set_shader_parameter("earth_tint",terrain._textures.colour_map)
 	for slot in ["folds","grains","relief_map","grid_uv"]:
 		paint.set_shader_parameter(slot,terrain._textures[slot])
+	if terrain._textures.has("diffuse_field"):
+		paint.set_shader_parameter("diffuse_field",terrain._textures.diffuse_field)
+		paint.set_shader_parameter("local_fill",1.)
 	lots=JSON.parse_string(FileAccess.get_file_as_string(SITES))
 	if lots.size()!=library.size():return false
 	for label:String in lots:
@@ -112,6 +117,7 @@ func build(terrain:Territory,quality:String)->bool:
 func configure(quality:String):
 	var grade:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	paint.set_shader_parameter("grade",grade)
+	if volumes:volumes.bind(paint,quality)
 	for i in tiles.size():
 		var tile:=tiles[i]
 		tile.visibility_range_end=reach[i]*[.45,.65,.83,1.][grade]

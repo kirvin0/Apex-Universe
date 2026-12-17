@@ -13,6 +13,7 @@ float rib(float radius, float centre, float width, float footprint) {
 	return 1.0 - smoothstep(width, width + footprint, abs(radius - centre));
 }
 
+uniform bool driving=false;
 void fragment() {
 	float r = length(radial.yz);
 	float shoulder = abs(radial.x);
@@ -30,5 +31,9 @@ void fragment() {
 	vec3 compound = rubber * mix(.91,side,flank);
 	ALBEDO = compound * (1.0 - .78 * shoulder_cut);
 	ROUGHNESS = .65 + shoulder_cut * .28 + .07 * (1.0 - flank) - .09 * mould;
-	SPECULAR = .31;
+	SPECULAR = driving?.284:.31;
+	if(driving){
+		ROUGHNESS+=.073*(1.-coverage)-.029*flank;
+		ALBEDO*=1.+.117*flank;
+	}
 }

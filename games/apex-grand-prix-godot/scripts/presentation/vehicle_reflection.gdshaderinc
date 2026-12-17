@@ -13,6 +13,18 @@ vec2 sector_uv(float index, vec2 uv, float lod) {
 	return (vec2(mod(index, GRID), floor(index / GRID)) + clamp(uv, guard, 1.0 - guard)) / GRID;
 }
 
+uniform vec3 sector_eyes[16];
+
+// The sky has no parallax. In the lower hemisphere allow the projected
+// ground and nearby architecture to slide as the eye passes each capture.
+// Bound the angular shift in long sectors with no trustworthy local depth.
+vec2 projected_cell(int index,vec3 p,vec3 ray){
+	vec3 delta=p-sector_eyes[index];
+	float d=dot(delta,delta);
+	float nearness=1.-smoothstep(.085,.67,ray.y);
+	vec3 dir=normalize(ray+delta*inversesqrt(680.+d*4.2)*nearness);
+	return vec2(.5+atan(dir.z,dir.x+.000001)/TAU,.5-asin(clamp(dir.y,-1.,1.))/PI);
+}
 vec3 reflected_venue(vec3 ray, vec3 position_world, float lod) {
 	if (studio) {
 		vec3 extent = mix(vec3(-9.4, 0.0, -14.0), vec3(14.0, 5.15, 6.86), step(vec3(0.0), ray));
@@ -33,10 +45,15 @@ vec3 reflected_venue(vec3 ray, vec3 position_world, float lod) {
 	float footprint_lod = 0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy))));
 	lod = max(lod, min(footprint_lod, 6.0));
 	if (sector_position >= 0.0) {
-		float index = floor(sector_position);
-		vec3 a = textureLod(venue_reflection, sector_uv(index, uv, lod), lod).rgb;
-		vec3 b = textureLod(venue_reflection, sector_uv(mod(index + 1.0, GRID * GRID), uv, lod), lod).rgb;
-		return mix(a, b, smoothstep(0.0, 1.0, fract(sector_position)));
+		int i=clamp(int(floor(sector_position)),0,15);
+		int j=(i+1)%16;
+		vec2 u=projected_cell(i,position_world,ray);
+		vec2 v=projected_cell(j,position_world,ray);
+		vec3 a=textureLod(venue_reflection,sector_uv(float(i),u,lod),lod).rgb;
+		vec3 b=textureLod(venue_reflection,sector_uv(float(j),v,lod),lod).rgb;
+		float t=smoothstep(0.,1.,fract(sector_position));
+		if(OUTPUT_IS_SRGB)return sqrt(mix(a*a,b*b,t));
+		return mix(a,b,t);
 	}
 	vec3 sample_color = textureLod(venue_reflection, uv, lod).rgb;
 	if (studio) {

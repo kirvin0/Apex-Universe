@@ -29,6 +29,14 @@ func run() -> void:
 		view.app = {"settings": {"quality": "low"}}
 		view._build_world({"id": id})
 		checks += 1
+		checks+=1
+		var aligned:bool=view.reflection_eyes.size()==view.REFLECTION_CELLS
+		for i in view.reflection_eyes.size():
+			var w=view.sim.track.at(view.reflection_origin+view.reflection_spacing*i)
+			aligned=aligned and view.reflection_eyes[i].is_equal_approx(Vector3(w.x,w.y+1.12,w.z))
+		if not aligned:
+			failures+=1
+			push_error("Bodywork must use the 16 authored sector viewpoints for "+id)
 		var wrapping: bool = view._reflection_step(view.reflection_origin) == 0
 		if id == "drag-strip":
 			wrapping = wrapping and view._reflection_step(0.0)==0 and view._reflection_step(525.0)==15*64

@@ -8,7 +8,7 @@ uniform sampler2D solar : filter_linear,repeat_disable;
 uniform int grade;
 uniform float local_shadows=1.;
 uniform float scatter_strength=1.;
-const vec3 SUN=vec3(.691,.328,.645);
+uniform vec3 solar_axis=vec3(.690841,.328207,.644220);
 
 void vertex() {
 	POSITION=vec4(VERTEX.xy,1.,1.);
@@ -41,7 +41,7 @@ float ambient_contact(vec3 p,vec3 n,vec2 uv,vec2 fov,vec2 pixel,vec4 undo,int co
 		occlusion+=hemi*(1.-smoothstep(.032,1.,r2/(radius*radius)));
 	}
 	vec2 edge=min(uv,vec2(1.)-uv);
-	return min(.72,occlusion*(2.08/float(count)))*smoothstep(.0,.052,min(edge.x,edge.y));
+	return min(.54,occlusion*(1.79/float(count)))*smoothstep(.0,.052,min(edge.x,edge.y));
 }
 
 // Integrate lit length along the actual sight line. The sun-height field
@@ -49,23 +49,30 @@ float ambient_contact(vec3 p,vec3 n,vec2 uv,vec2 fov,vec2 pixel,vec4 undo,int co
 // the upper silhouettes of the mountains, surveyed buildings and trees.
 // The last component carries local haze near wetland and working benches.
 vec2 shafts(vec3 camera,vec3 ray,float distance_m,float jitter,int count){
-	float length_m=min(146.,distance_m);
-	float extent=length_m/float(count);
+	float length_m=min(172.,distance_m);
 	vec2 total=vec2(0.);
-	vec3 dp=ray*extent;
-	vec3 pos=camera+dp*(.16+.68*jitter);
-	for(int i=0;i<16;i++) {
+	float t0=0.;
+	float step_inv=1./float(count);
+	for(int i=0;i<24;i++) {
 		if(i>=count)break;
+		// Stratify toward the vehicle. Stateless jitter has no history to
+		// drag through a mirror or a camera cut. Weight by segment length.
+		float x=(float(i)+1.)*step_inv;
+		float t1=length_m*x*(.57+.43*x);
+		float mid=mix(t0,t1,.20+.60*jitter);
+		vec3 pos=camera+ray*mid;
 		vec4 atlas=textureLod(solar,pos.xz*(1./4096.)+vec2(.5+.5/2048.),0.);
 		float ceiling=dot(atlas.rg,vec2(255./32.,65280./32.))-64.;
 		float clearance=pos.y-ceiling;
-		float hit=smoothstep(-1.26,.68,clearance);
+		float hit=smoothstep(-.78,.53,clearance);
 		float agl=max(.0,clearance+atlas.b*atlas.b*244.);
-		float density=(.27+1.32*atlas.a)*exp2(-agl*.032);
-		total+=vec2(hit,.81)*density;
-		pos+=dp;
+		float aerosol=smoothstep(.215,.71,atlas.a);
+		float density=(.17+1.58*aerosol)*exp2(-agl*.056);
+		float span=(t1-t0)*(1.-smoothstep(122.,172.,mid));
+		total+=vec2(hit*density,aerosol*exp2(-agl*.119))*span;
+		t0=t1;
 	}
-	return total*extent;
+	return total;
 }
 
 void fragment() {
@@ -77,30 +84,33 @@ void fragment() {
 	vec3 ray=mat3(INV_VIEW_MATRIX)*(p/max(.01,d));
 	vec3 n=cross(dFdx(p),dFdy(p));
 	n*=sign(dot(n,-p))*inversesqrt(max(1.e-16,dot(n,n)));
-	float cosine=clamp(dot(ray,SUN),.0,1.);
+	float cosine=clamp(dot(ray,solar_axis),-1.,1.);
 	float far_weight=smoothstep(23.,148.,d);
 	float ao=.0;
 	if(d<148. && grade>=2 && local_shadows>.01){
-		ao=ambient_contact(p,n,SCREEN_UV,fov,1./VIEWPORT_SIZE,undo,grade==3?16:9);
+		ao=ambient_contact(p,n,SCREEN_UV,fov,1./VIEWPORT_SIZE,undo,grade>=3?16:9);
 		ao*=local_shadows*(1.-.86*far_weight)*smoothstep(.13,.75,d);
 	}
 	float grain=fract(52.982*.9993*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
 	vec2 air=vec2(.0);
 	if(d>1.3 && scatter_strength>.01) {
-		air=shafts(CAMERA_POSITION_WORLD,ray,d,grain,grade==3?16:9);
+		air=shafts(CAMERA_POSITION_WORLD,ray,d,grain,grade>3?24:(grade==3?16:9));
 		air*=scatter_strength*smoothstep(1.3,5.,d);
 	}
 	// Warm in-scatter around the disc, cool diffuse fill in the tree line.
-	float phase=.192+.41*pow(cosine,4.)+1.36*pow(cosine,26.)+2.52*pow(cosine,224.);
+	// Normalised Henyey-Greenstein lobe plus a broad Mie shoulder.
+	float g=.69;
+	float u=inversesqrt(1.+g*g-2.*g*cosine);
+	float phase=.148+.61*(1.-g*g)*u*u*u;
 	// GL filmic has already been applied to the opaque target. Only
 	// integrate added light here. Sampling and replacing the target would
 	// tone map it twice, crushing shadow detail and clipping highlights.
-	float light=min(.422,air.x*.00126*phase);
-	float veil=min(.154,air.y*.000451);
-	float shade=ao*.622;
+	float light=min(.62,air.x*.00265*phase);
+	float veil=min(.092,air.y*.00043);
+	float shade=ao*.56;
 	float extinction=1.-exp(-light-veil-shade);
 	vec3 sky=vec3(.475,.65,.867);
-	vec3 direct=vec3(1.37,.987,.685);
+	vec3 direct=vec3(1.36,1.067,.758);
 	vec3 radiance=(direct*light+sky*veil)/(light+veil+shade+.00001);
 	ALBEDO=OUTPUT_IS_SRGB?radiance:pow(radiance,vec3(2.2));
 	ALPHA=extinction;

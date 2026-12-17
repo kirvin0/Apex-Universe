@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, world_vertex_coords, diffuse_burley, specular_schlick_ggx;
+#include "res://scripts/roam/irradiance.gdshaderinc"
 #include "res://scripts/roam/bore.gdshaderinc"
 #include "res://scripts/roam/contact_shadow.gdshaderinc"
 uniform sampler2D folds : filter_linear_mipmap,repeat_enable;
@@ -107,7 +108,14 @@ void fragment() {
 		colour*=contact_shadow(point);
 	}
 	colour*=ao;
-	if(slot!=13)colour*=liner_light(line_at(point),distance(CAMERA_POSITION_WORLD,point));
+	float range_m=distance(CAMERA_POSITION_WORLD,point);
+	Bore bay=line_at(point);
+	if(slot!=13)colour*=liner_light(bay,range_m);
+	float portal=1.-smoothstep(0.,24.,min(bay.ends.x,bay.ends.y));
+	IRRADIANCE=valley_fill(point,wn,irradiance_cell(point,range_m),bay.depth,portal);
+	float peak=max(colour.r,max(colour.g,colour.b));
+	float over=max(peak-.63,0.);
+	if(bloom<.001)colour*=1.-over*(1.-1./(1.+1.7*over))/max(.63,peak);
 	ALBEDO=OUTPUT_IS_SRGB?colour:pow(colour,vec3(2.2));
 	EMISSION=ALBEDO*bloom;
 	ROUGHNESS=rough;

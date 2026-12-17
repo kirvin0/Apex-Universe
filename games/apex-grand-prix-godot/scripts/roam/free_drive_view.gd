@@ -20,6 +20,8 @@ var guide:Guide
 var field:Grid
 var terrain:Landscape
 var exposure:=Day.new()
+const LightTransfer=preload("res://scripts/presentation/display_transfer.gd")
+var water_gain:=Vector2.ZERO
 var atmosphere:=preload("res://scripts/roam/air.gd").new()
 var city:City
 var village:Districts
@@ -159,6 +161,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		_failure("Не удалось загрузить здания")
 		return
 	await _loading_step("Загружаем лес и берега",72.)
+	city.lights.site_lighting(city,village,tone)
 	forest=Forest.new()
 	add_child(forest)
 	if not forest.build(terrain,tone):
@@ -215,6 +218,7 @@ func _prepare_car():
 	Shine.bind(wheel_nodes[player_index].landscape_finishes,terrain,camera.environment,quality_key)
 	for finish in wheel_nodes[player_index].landscape_finishes:
 		if finish and Shine.FINISHES.values().has(finish.shader):city.lights.bind(finish)
+	Panels.configure(wheel_nodes[player_index],quality_key,camera.environment)
 	grime=Film.new()
 	grime.attach(wheel_nodes[player_index],player_glazing,cockpit_presentation,speckles,sim.player.film,str(sim.player.spec.id))
 	if is_instance_valid(native_audio):
@@ -230,6 +234,15 @@ func _prepare_car():
 	did_position_camera=false
 
 func _prime():
+	# Prime both GL lighting variants while the existing loading card is up.
+	# Include a shadowed spot even at dry spawns miles from the first tunnel.
+	var lamp:=SpotLight3D.new()
+	lamp.rotation.x=-PI*.5
+	lamp.spot_range=23.
+	lamp.spot_angle=67.
+	lamp.light_energy=.018
+	lamp.position=sim.player.pos+Vector3.UP*7.
+	add_child(lamp)
 	var chosen:=camera_mode
 	for mode in ["chase","hood","tv","cockpit"]:
 		camera_mode=mode
@@ -247,6 +260,9 @@ func _prime():
 			else:
 				await RenderingServer.frame_post_draw
 			spray.reset_session()
+			if quality_key!="low":
+				lamp.shadow_enabled=true
+				await RenderingServer.frame_post_draw
 			grime.show_coating(sim.player.film.visible())
 		else:
 			if mode=="cockpit":terrain.prime_pass()
@@ -264,6 +280,8 @@ func _prime():
 						cabin.auxiliary_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 					cabin._update_mirrors(1./30.)
 					await RenderingServer.frame_post_draw
+	remove_child(lamp)
+	lamp.free()
 	camera_mode=chosen
 	did_position_camera=false
 
@@ -313,6 +331,13 @@ func _update_visuals(delta:float)->void:
 	if crew:crew.project(self)
 	grime.apply(player.film)
 	exposure.meter(camera,player,delta)
+	var transfer:=LightTransfer.gain(camera.environment)
+	if not water_gain.is_equal_approx(transfer):
+		terrain.water.set_shader_parameter("display_gain",transfer)
+		for paint:ShaderMaterial in wheel_nodes[player_index].shell_paints:
+			if paint.next_pass:paint.next_pass.set_shader_parameter("display_gain",transfer)
+		if is_instance_valid(cockpit_presentation):cockpit_presentation.sync_displays(camera.environment)
+		water_gain=transfer
 	city.lights.follow(camera.global_position)
 
 func _build_hud():
@@ -407,7 +432,12 @@ func apply_settings()->void:
 		village.configure(grade)
 		forest.configure(grade)
 		forest.follow(sim.player.pos)
-		Shine.bind(wheel_nodes[player_index].landscape_finishes,terrain,camera.environment,grade)
+		for binding:Dictionary in wheel_nodes:
+			if not binding.has("landscape_finishes"):continue
+			Shine.bind(binding.landscape_finishes,terrain,camera.environment,grade)
+			for paint:ShaderMaterial in binding.shell_paints:
+				paint.set_shader_parameter("detailed",grade in ["high","cinematic"])
+		Panels.configure(wheel_nodes[player_index],grade,camera.environment)
 		spray.configure(grade)
 		spray.sky(atmosphere)
 		tyre_marks.configure(grade)

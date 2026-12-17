@@ -1,7 +1,9 @@
+#include "res://scripts/presentation/clear_layer.gdshaderinc"
 uniform vec4 paint_color : source_color = vec4(1.0);
 uniform sampler2D base_map : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform bool has_base_map = false;
 uniform bool detailed = true;
+uniform float local_specular = 1.0;
 // Metallic base, clear coat roughness, shoulder curvature, belt height (m).
 uniform vec4 finish_profile = vec4(.48, .21, .14, .75);
 uniform vec4 ground_plane = vec4(0.0,1.0,0.0,0.0);
@@ -24,7 +26,8 @@ void fragment() {
 	float shoulder = smoothstep(.52, 1.08, panel);
 	float rocker = 1.0 - smoothstep(.14, .59, panel);
 	if (detailed) {
-		n = normalize(n + up * (shoulder - rocker * .77 - .25) * flank * finish_profile.z);
+		if(studio)n=normalize(n + up * (shoulder - rocker * .77 - .25) * flank * finish_profile.z);
+		else n=panel_normal(n,up,shoulder,rocker,finish_profile.z);
 	}
 	NORMAL = n;
 	float edge = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
@@ -32,15 +35,39 @@ void fragment() {
 	vec3 base = paint_color.rgb;
 	if (has_base_map) { base *= texture(base_map, UV).rgb; }
 	vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, n));
-	vec3 radiance = reflected_venue(ray, world_position, detailed ? .58 : 2.8);
+	float blur=studio?.58:mix(.51,1.32,smoothstep(.14,.29,finish_profile.y));
+	vec3 radiance=reflected_venue(ray,world_position,detailed?blur:2.8);
 	// The underside receives less sky light. Keep broad coloured metallic
 	// reflections separate from the sharp, colourless dielectric finish.
 	float occlusion = 1.0 - .44 * rocker - .16 * (1.0 - shoulder) * flank;
-	float bright = smoothstep(.34,.95,dot(radiance,vec3(.2126,.7152,.0722)));
-	radiance *= 1.0 + (studio ? .0 : .54) * bright;
-	ALBEDO = base * (1.0 - coat) * occlusion;
-	METALLIC = finish_profile.x;
-	ROUGHNESS = detailed ? finish_profile.y : .32;
-	SPECULAR = .46;
-	EMISSION = radiance * (coat + base * (.14 + .14 * shoulder)) * occlusion;
+	if (studio) {
+		ALBEDO = base * (1.0 - coat) * occlusion;
+		METALLIC = finish_profile.x;
+		ROUGHNESS = detailed ? finish_profile.y : .32;
+		SPECULAR = .46;
+		EMISSION = radiance * (coat + base * (.14 + .14 * shoulder)) * occlusion;
+	} else {
+		// Supply incident energy to the renderer's split-sum GGX evaluation.
+		// The dielectric topcoat shares its Fresnel between base and reflection.
+		float fresnel=.042+.958*edge*edge*edge*edge*edge;
+		float variance = min(.085,.29*dot(fwidth(n),fwidth(n)));
+		float width = detailed ? finish_profile.y : .32;
+		float clarity=clamp(1.-variance*5.2,.37,1.);
+		float pale=smoothstep(.36,.84,dot(to_scene(base),vec3(.2126,.7152,.0722)));
+		vec3 incident=coating_light(radiance,dot(n,up),pale);
+		RADIANCE=vec4(incident,local_specular*.965);
+		ALBEDO=from_scene(base_pigment(base,fresnel));
+		METALLIC=finish_profile.x*.79;
+		ROUGHNESS=sqrt(width*width+variance);
+		SPECULAR=.47;
+		CLEARCOAT=.66*clarity;
+		CLEARCOAT_ROUGHNESS=sqrt(.038+variance);
+		AO=occlusion;
+#ifdef LOCAL_BORE
+		vec4 cell=irradiance_cell(world_position,length(VERTEX));
+		Bore bay=line_at(world_position);
+		float opening=1.-smoothstep(.0,22.,min(bay.ends.x,bay.ends.y));
+		IRRADIANCE=valley_fill(world_position,mat3(INV_VIEW_MATRIX)*n,cell,bay.depth,opening);
+#endif
+	}
 }

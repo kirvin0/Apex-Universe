@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled;
 
+#include "res://scripts/presentation/display_transfer.gdshaderinc"
 uniform sampler2D rear_view : source_color, filter_linear, repeat_disable;
 uniform vec2 uv_scale = vec2(-1.0, 1.0);
 uniform vec2 uv_offset = vec2(1.0, 0.0);
@@ -19,5 +20,5 @@ void fragment() {
 	// slightly darker edge without obscuring corners of the aperture.
 	vec2 rim = abs(2.0 * uv - 1.0);
 	float silver = 1.0 - 0.13 * smoothstep(0.935, 1.0, max(rim.x, rim.y));
-	ALBEDO = scene * vec3(0.94, 0.98, 1.0) * silver;
+	ALBEDO = recover_display(scene * vec3(.971,.988,1.) * silver);
 }

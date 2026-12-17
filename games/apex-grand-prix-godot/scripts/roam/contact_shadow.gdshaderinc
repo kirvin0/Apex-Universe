@@ -13,7 +13,7 @@ float contact_shadow(vec3 p) {
 	float space=shadow_centre.z-shadow_pitch.x*at.x-shadow_pitch.y*at.y-p.y;
 	float reach=1.-smoothstep(.15,.83,space);
 	float depth=1.-smoothstep(.34,1.,-space);
-	float feather=.33+.43*clamp(space,0.,.9);
+	float feather=.135+.77*clamp(space,0.,.9);
 	vec2 edge=abs(at)-shadow_axes.zw;
 	float body=(1.-smoothstep(-.19,feather,edge.x))*(1.-smoothstep(-.296,feather+.06,edge.y));
 	float local=0.;
@@ -24,6 +24,6 @@ float contact_shadow(vec3 p) {
 		float falloff=dot(uv,uv);
 		local=max(local,heels[i].w*exp2(-2.2*falloff));
 	}
-	float base=1.-body*(.839-.121*smoothstep(.094,.19,shadow_centre.w))*reach;
-	return mix(1.,base*(1.-.91*local),depth);
+	float base=1.-body*(.637-.113*smoothstep(.094,.19,shadow_centre.w))*reach;
+	return mix(1.,min(base,1.-.824*local),depth);
 }
