@@ -15,7 +15,8 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = mix(vec3(0.19, 0.22, 0.23), vec3(0.39, 0.42, 0.43), coverage.x * 0.40 + coverage.y * 0.16);
-	ROUGHNESS = 0.76;
-	METALLIC = 0.14;
+	// The crossing wire catches a narrower highlight.
+	ROUGHNESS = .69 - .13 * coverage.x;
+	METALLIC = .26;
 	ALPHA = braid * visibility * 0.73;
 }

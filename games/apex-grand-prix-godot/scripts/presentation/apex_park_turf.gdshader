@@ -82,7 +82,24 @@ void fragment() {
 	palette = mix(palette, vec3(.285,.306,.214), scattered_dry * .33 * natural_ground * (1.0-wooded));
 	palette = mix(palette, vec3(.26,.253,.207), gully * .58 * natural_ground);
 	variation += distance_detail * (aggregate - .80) * .29;
-	palette = mix(palette, vec3(.22,.31,.33), distance_fade*.30);
+	float meadow = natural_ground * (1.0 - wooded) * (1.0 - exposed_slope);
+	// Broad bands of drier grass on exposed banks, cooler forest margins.
+	float clearing = smoothstep(.70,.94,mottles + swept*.068 - moisture*.07);
+	palette *= mix(vec3(1.0), mix(vec3(.79,.91,1.04), vec3(1.46,1.14,.72), clearing), meadow);
+	palette *= 1.0 - wooded * natural_ground * .14;
+	palette = mix(palette, vec3(.25,.34,.39), distance_fade*.34);
+	// Compact gravel forecourt connecting the wheel steps to the pit service lane.
+	if (field.x > 175.0 && field.x < 251.0 && field.y > 270.0 && field.y < 337.0) {
+		vec2 local = field - vec2(225.57,313.58);
+		vec2 deck = abs(vec2(dot(local,vec2(.606,-.796)),dot(local,vec2(.796,.606))));
+		float apron = max(deck.x-18.7,deck.y-10.0);
+		vec2 path = field - vec2(237.0,298.0);
+		vec2 segment = vec2(-52.0,-17.0);
+		float trail = length(path-segment*clamp(dot(path,segment)/dot(segment,segment),0.0,1.0))-1.75;
+		float fill = 1.0-smoothstep(-.26,.42,min(apron,trail)+(mottles-.8)*.72);
+		palette = mix(palette,gravel*.91,fill);
+		palette *= .49+.51*smoothstep(-4.4,.46,apron);
+	}
 	ALBEDO = palette * (1.0 + variation) * vec3(.90,.91,.94);
 	NORMAL = normalize((VIEW_MATRIX * vec4(ground_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;

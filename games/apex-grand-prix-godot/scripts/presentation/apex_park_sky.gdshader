@@ -14,6 +14,7 @@ uniform sampler2D surroundings : source_color, filter_linear_mipmap, repeat_enab
 uniform bool captured_horizon = false;
 uniform sampler2D visible_sky : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool use_baked = false;
+uniform sampler2D cirrus : filter_linear_mipmap, repeat_enable;
 uniform bool park_day_grade = false;
 uniform bool draw_clouds = true;
 uniform float cloud_cover = 1.0;
@@ -37,7 +38,15 @@ void sky() {
 			sky_color = mix(sky_color, vec3(luma*.97,luma*1.05,luma*1.14),air*.34);
 			// Retain the brightness of cloud tops above a deeper blue sky.
 			float cloud = smoothstep(.43, .95, luma);
-			sky_color *= mix(mix(vec3(.46,.69,.97),vec3(.77,.92,1.04),air),vec3(1.07,1.04,1.01),cloud);
+			sky_color *= mix(mix(vec3(.34,.62,.94),vec3(.84,.99,1.08),air),vec3(1.12,1.065,.97),cloud);
+			// High wind streaks in clear patches. Project on a horizontal
+			// plane so the layer stays continuous across the panorama seam.
+			vec2 cirrus_uv = EYEDIR.xz / max(.095,elevation) * vec2(.095,.12);
+			float silk = texture(cirrus,cirrus_uv).r;
+			float window = smoothstep(.09,.28,elevation)*(1.0-smoothstep(.64,.94,elevation));
+			float glare = pow(max(dot(EYEDIR,sun_direction),0.0),9.0);
+			sky_color = mix(sky_color,vec3(.91,.97,1.0),silk*window*(1.0-cloud)*.108);
+			sky_color += vec3(.14,.096,.047)*glare*air;
 		}
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 		// HDR textures are linear; the GL sky pass expects display-space color.

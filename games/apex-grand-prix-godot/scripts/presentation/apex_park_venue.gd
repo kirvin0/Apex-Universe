@@ -92,6 +92,13 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		upgraded.free()
 	var architecture := preload("res://scripts/presentation/apex_park_venue_finish.gd").architecture()
 	WHOLE_LAP.replace_architecture(meshes,architecture)
+	var summit := preload("res://assets/tracks/apex-park-summit.glb").instantiate()
+	for part: MeshInstance3D in summit.find_children("*","MeshInstance3D",true,false):
+		var model := part.mesh as ArrayMesh
+		var natural := part.name in [&"FirShelf", &"SpruceShelf", &"SawtoothRange"]
+		model.surface_set_material(0, finish if natural else architecture)
+		meshes[str(part.name)] = model
+	summit.free()
 	var venue := Node3D.new()
 	venue.name = "APEXParkVenue"
 	circuit.add_child(venue)
@@ -103,7 +110,36 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		_install_start_lights(venue, arch_pose)
 		old_arch.hide()
 
+	var roof := circuit.find_child("Mesh_036",true,false) as MeshInstance3D
+	if roof:
+		var panels := ShaderMaterial.new()
+		panels.shader = preload("res://scripts/presentation/apex_park_roof.gdshader")
+		panels.set_shader_parameter("coating",preload("res://assets/tracks/apex-park-sward.png"))
+		roof.material_override = panels
+		var gallery_roof := circuit.find_child("Mesh_038",true,false) as MeshInstance3D
+		if gallery_roof: gallery_roof.material_override = panels
+
+	var backdrop := _add_mesh(venue, "SawtoothRange", meshes.SawtoothRange, Transform3D.IDENTITY)
+	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var granite := ShaderMaterial.new()
+	granite.shader = preload("res://scripts/presentation/apex_park_range.gdshader")
+	granite.set_shader_parameter("strata",preload("res://assets/tracks/apex-park-sward.png"))
+	backdrop.material_override = granite
+	var fair := _roadside(track, 282.0, 55.0)
+	fair.origin.y = terrain.height_at(fair.origin.x, fair.origin.z)
+	if _clear_of_course(track,fair.origin,track.apron+26.0):
+		fair.basis = Basis(Vector3.UP,.92)
+		# Seat the boarding deck above the highest corner of the bank.
+		for dx in [-14.0,14.0]:
+			for dz in [-8.6,8.6]:
+				var foot := fair * Vector3(dx,0,dz)
+				fair.origin.y = maxf(fair.origin.y,terrain.height_at(foot.x,foot.z))
+		var wheel := _add_mesh(venue,"ParkWheel",meshes.ParkWheel,fair)
+		wheel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality in ["high","cinematic"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		wheel.visibility_range_end = 690.0
 	var batches: Dictionary = {}
+	if quality != "low":
+		_plant_shelves(track, terrain, batches)
 	_install_paddock(venue, circuit, meshes, batches)
 	var stands := _install_grandstands(venue, circuit, meshes, terrain, quality)
 	TECH_V2.attach(venue,track,quality,terrain)
@@ -120,6 +156,14 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		if _install_start_building(venue, track, terrain, start_building_meshes, int(entry[0]), pose): continue
 		if _clear_of_course(track, pose.origin, 16.0):
 			_queue(batches, entry[2], pose)
+	# Group banners at the spectator banks, outside the clear apron.
+	for s in [340, 438, 568, 687, 906, 1106, 1167, 1320, 1499, 1675, 1818, 2016, 2118, 2336, 2428, 2550]:
+		var lateral := -17.8 if s%3 == 0 else 17.8
+		if _near_landmark(s,lateral) or WHOLE_LAP.reserves_plot(s,lateral): continue
+		var mast := _roadside(track,s,lateral)
+		if not _clear_of_course(track,mast.origin,track.apron+5.0): continue
+		mast.origin.y = terrain.height_at(mast.origin.x,mast.origin.z)
+		_queue(batches,"RacePennants",mast)
 	# Flag groups punctuate the spectator areas and individual corner approaches.
 	for station: float in [3.0, 45.0, 306.0, 614.0, 740.0, 955.0, 1230.0, 1413.0, 1608.0, 1905.0, 2210.0, 2362.0, 2540.0]:
 		for i in range(3):
@@ -145,6 +189,17 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	facilities.district_signs = _install_district_signs(venue, track, terrain)
 	var garden_count := _dress_meadows(track, batches, terrain, quality)
 	_dress_trackside(track, batches, quality, terrain, venue, start_building_meshes)
+	if quality != "low":
+		var sward := preload("res://scripts/presentation/apex_park_sward.gd")
+		meshes["VergeSward"] = sward.mesh(quality)
+		meshes["VergeTuft"] = sward.mesh(quality,true)
+		var pieces := ceili(track.length / 2.0)
+		for index in pieces:
+			var station: float = index*track.length/pieces
+			for side: float in [-1.0,1.0]:
+				var grass_pose := _roadside(track,station,side*(track.half_width+3.38))
+				if side > 0.0: grass_pose.basis = grass_pose.basis.rotated(Vector3.UP,PI)
+				_queue(batches,"VergeSward",grass_pose)
 	var verge_accents := _dress_verge_accents(track, batches, quality)
 	_dress_woodland(track, batches, quality, terrain)
 	var count := 0
@@ -158,12 +213,16 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		else:
 			var lod_distance := 100.0 if name in ["Shrub", "Rock"] else 128.0 if quality == "medium" else 164.0
 			var near_limit := lod_distance if landscape else 165.0 if name == "FenceBracket" else 0.0
+			if name.ends_with("Shelf") or name == "RacePennants":
+				near_limit = 220.0 if quality == "medium" else 330.0
 			if name == "WoodlandFloor":
 				near_limit = 127.0
 			if name.begins_with("Verge"):
 				near_limit = 100.0 if quality == "medium" else 134.0
 			if name.begins_with("Flower"):
 				near_limit = 82.0 if quality == "medium" else 121.0
+			if name == "VergeSward":
+				near_limit = 56.0 if quality == "medium" else 71.0
 			var near := _add_instances(venue, key, meshes[name], poses, 0.0, near_limit)
 			if batch.casts and quality in ["high", "cinematic"]:
 				near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -175,6 +234,27 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		"equipment": facilities, "meadow_patches": garden_count, "verge_accents": verge_accents,
 		"arena_v2_modules": remaster_count, "technical_v2_nodes": technical.get_child_count() if technical else 0,
 		"biomes_v2_batches": biomes.get_child_count() if biomes else 0}
+
+
+# Group saplings on stable banks behind the barriers. Test the entire
+# cluster radius against all road samples including the next bend.
+static func _plant_shelves(track, terrain, batches: Dictionary) -> void:
+	for sector in [[390,655,-1], [700,970,1], [1020,1360,-1], [1430,1730,1], [1800,2300,-1], [2050,2460,1]]:
+		for s in range(sector[0], sector[1], 29):
+			var offset := float(sector[2]) * (28.0 + 8.0 * sin(s * .063))
+			if _near_landmark(s,offset) or WHOLE_LAP.reserves_plot(s,offset): continue
+			var pose := _roadside(track,s,offset,true)
+			var p := pose.origin
+			if not _clear_of_course(track,p,track.apron+9.0): continue
+			p.y = terrain.height_at(p.x,p.z)
+			var stable := true
+			for dx in [-4.0,4.0]:
+				for dz in [-4.0,4.0]:
+					if absf(terrain.height_at(p.x+dx,p.z+dz)-p.y) > 1.15: stable = false
+			if not stable: continue
+			pose.origin = p - Vector3.UP*.18
+			pose.basis = pose.basis.scaled_local(Vector3(1.0,.95+.24*sin(s*.39),1.0))
+			_queue(batches,"FirShelf" if s%2 else "SpruceShelf",pose)
 
 
 static func _install_district_signs(venue: Node3D, track, terrain) -> int:
@@ -359,6 +439,7 @@ static func _install_paddock(venue: Node3D, circuit: Node3D, meshes: Dictionary,
 		var pose := venue.global_transform.affine_inverse() * building.global_transform
 		for bay in 12:
 			var offset := Vector3(-8.48, 0, -67.1+bay*12.20)
+			_queue(batches,"PitCrown",pose*Transform3D(front,offset))
 			_queue(batches, "PitBayMedia" if bay == 7 and meshes.has("PitBayMedia") else "PitBay", pose*Transform3D(front, offset))
 		if meshes.has("PitNumberRail"):
 			var numbering := _add_mesh(venue,"PitNumberRail",meshes.PitNumberRail,pose*Transform3D(front,Vector3(-8.48,0,-67.1+5.5*12.20)))
@@ -383,6 +464,12 @@ static func _install_grandstands(venue: Node3D, circuit: Node3D, meshes: Diction
 		cluster.name = entry[1] + "Grandstands"
 		venue.add_child(cluster)
 		var tiers := int(entry[2])
+		if entry[1] == "Club":
+			var spars: Array[Transform3D] = []
+			for i in tiers:
+				spars.append(placement * Transform3D(Basis.IDENTITY, Vector3(0,0,(i-5)*12.0)))
+			_add_instances(cluster,"RoofSpars",meshes.ClubSpar,spars,0.0,370.0)
+			_add_instances(cluster,"ClubRoofCanvas",meshes.ClubSail,spars,0.0,430.0)
 		var foundation: float = terrain.height_at(placement.origin.x, placement.origin.z)
 		placement.origin.y = foundation-.15
 		# Visibility and LOD are per four-bay section, not one draw per
@@ -611,8 +698,9 @@ static func _dress_verge_accents(track, batches: Dictionary, quality: String) ->
 
 
 static func _dress_landmarks(venue: Node3D, track, batches: Dictionary, meshes: Dictionary, terrain) -> int:
+	var bridge_pose := _roadside(track, BRIDGE_STATION, 0.0)
+	_add_mesh(venue,"BridgePiers",meshes.BridgePiers,bridge_pose)
 	if not venue.has_node("APEXParkTechnicalV2/WoodlandCrossingV2"):
-		var bridge_pose := _roadside(track, BRIDGE_STATION, 0.0)
 		var bridge := _add_mesh(venue, "WoodlandBridge", meshes.WoodlandBridge, bridge_pose)
 		_install_bridge_identity(bridge)
 	var count := 1
@@ -833,7 +921,10 @@ static func _clear_of_course(track, position: Vector3, clearance: float) -> bool
 static func _queue(batches: Dictionary, name: String, pose: Transform3D, casts: bool = false) -> void:
 	var close_detail := name.begins_with("Verge") or name.begins_with("Flower")
 	var forest := name in TREE_SPECIES or (name.ends_with("Far") and name.trim_suffix("Far") in TREE_SPECIES)
+	# Keep the wheel foundation and cabin sweep clear of decorative trees.
+	if forest and absf(pose.origin.x-226.0)<34.0 and absf(pose.origin.z-314.0)<26.0: return
 	var cell_size := VERGE_CELL_METRES if close_detail else DISTANT_FOREST_CELL_METRES if forest and name.ends_with("Far") else FOREST_CELL_METRES if forest else CELL_METRES
+	if name == "VergeSward": cell_size = 34.0
 	var key := "%s_%d_%d%s" % [name, floori(pose.origin.x/cell_size), floori(pose.origin.z/cell_size), "_shadow" if casts else ""]
 	if not batches.has(key):
 		var poses: Array[Transform3D] = []

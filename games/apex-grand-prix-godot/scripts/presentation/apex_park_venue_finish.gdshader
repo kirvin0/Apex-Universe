@@ -38,6 +38,13 @@ void fragment() {
 		finish = .64 + .48*pattern.r + .25*pattern.b;
 	}
 	ALBEDO = pigment * finish;
+	if (!mineral_ground) {
+		// Cool sky sheen on vertical blue glazing, leaving white lettering intact.
+		float glass = blue * (1.0 - n.y);
+		float edge = 1.0 - abs(dot(VIEW, NORMAL));
+		ALBEDO = mix(ALBEDO, vec3(.48,.65,.76), glass * (.045 + .21 * edge * edge));
+		ALBEDO *= 1.0 + .045 * smoothstep(.6,.9,pigment.r) * (1.0 - dust);
+	}
 	ROUGHNESS = mineral_ground ? .96 : clamp(.84 - .47*blue - .17*graphite + .20*(grain-.5), .29, .96);
 	SPECULAR = .19 + .15*blue;
 	METALLIC = mineral_ground ? 0.0 : .18*graphite*(1.0-blue);

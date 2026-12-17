@@ -58,6 +58,12 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 	finish.vertex_color_is_srgb = false
 	finish.roughness = .88
 	finish.metallic_specular = .23
+	# One shared layer of cool skylight separates the outer ridge from the foothills.
+	var outer_ridge := finish.duplicate() as StandardMaterial3D
+	outer_ridge.albedo_color = Color("e1edf6")
+	outer_ridge.emission_enabled = true
+	outer_ridge.emission = Color("829eb6")
+	outer_ridge.emission_energy_multiplier = .14
 	var foliage := finish.duplicate() as StandardMaterial3D
 	foliage.resource_name = "Park v2 / shaded foliage"
 	foliage.emission_enabled = true
@@ -67,7 +73,10 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 		if item is MeshInstance3D:
 			var model := item.mesh as ArrayMesh
 			var green := str(item.name) in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","WoodlandCanopy","JuniperBed","HeatherBed"]
-			model.surface_set_material(0,foliage if green else finish)
+			var surface := foliage if green else finish
+			if str(item.name) in ["FarRidge", "WestRidge", "EastRidge"]:
+				surface = outer_ridge
+			model.surface_set_material(0, surface)
 			meshes[str(item.name)] = model
 	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
 	if meshes.size() < 17 or not meshes.has("WoodlandCanopy"):
@@ -181,9 +190,16 @@ static func _forests(groups: Dictionary, track, terrain, rng: RandomNumberGenera
 				var scale := rng.randf_range(.72,1.29)*(1.12 if row == 0 else 1.0)
 				if low and row == 0 and pick < .33: proto = "PineBelt"
 				var near := row == 0 and detailed and i%5 == 0
-				var tree_pose := _pose(ground,rng.randf_range(0,TAU),Vector3(scale*.93,scale*rng.randf_range(.90,1.10),scale))
+				# Change species by district without shifting the placement RNG.
+				if row < 2 and proto != "PineBelt":
+					if station < 850.0 and pick > .67: proto = "SunAspen"
+					elif station > 1740.0 and station < 2250.0 and pick < .53: proto = "BlueSpruce"
+				var tree_pose := _pose(ground,rng.randf_range(0,TAU),Vector3(scale*.99,scale*rng.randf_range(.90,1.10),scale))
 				if WholeLap.reserves_plot(station,offset):
 					continue
+				# Vary the aspect at the root before validating the full canopy footprint.
+				var aspect := sin(station*.39+offset*.23)
+				tree_pose.basis = tree_pose.basis.scaled_local(Vector3(1.05+.14*aspect,.94-.12*aspect,1.05+.12*aspect))
 				_queue(groups,proto,tree_pose,232.0,640.0 if proto == "WoodlandCanopy" else 350.0,near)
 				if row == 0 and i%3 == 0:
 					_queue(groups,"JuniperBed",_pose(ground+Vector3(1.7,.28,1.3),rng.randf_range(0,TAU),Vector3.ONE*rng.randf_range(1.3,2.1)),160.0,210.0)
@@ -205,7 +221,7 @@ static func _woodland_infill(groups: Dictionary, track, terrain, low: bool, deta
 			if rock: scree.append(p)
 			else: occupied.append(p)
 	var count := 0
-	var spacing := 14.0 if low else 9.5 if detailed else 11.6
+	var spacing := 14.0 if low else 7.6 if detailed else 10.0
 	for zone: Array in ZONES:
 		if zone[3] < .65: continue # leave open approaches and panoramas open
 		var extent: float = zone[1]-zone[0]

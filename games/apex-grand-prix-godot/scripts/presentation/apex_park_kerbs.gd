@@ -3,7 +3,7 @@ extends RefCounted
 ## The renderer and wheel presentation share the same four vertices in each row.
 
 const Road = preload("res://scripts/presentation/rendered_road.gd")
-const PAINT := preload("res://assets/tracks/apex-park-painted-kerb.png")
+const PAINT := preload("res://assets/tracks/apex-park-enamel.png")
 const COATING = preload("res://scripts/presentation/apex_park_v2_kerb_coating.gdshader")
 const SECTION_ROWS := 96
 const RAILS := [-.08, .19, 1.36, 1.59]

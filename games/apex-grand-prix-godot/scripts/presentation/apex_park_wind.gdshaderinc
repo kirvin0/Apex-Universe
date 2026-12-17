@@ -10,6 +10,10 @@ uniform vec3 bounce : source_color = vec3(.015,.024,.016);
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float height = VERTEX.y - root.y;
+	if (canopy) {
+		float variety = fract(dot(root.xz,vec2(.073,.131)));
+		COLOR.rgb *= mix(vec3(.71,.91,1.08),vec3(1.12,1.01,.74),variety);
+	}
 	branch = vec3(VERTEX.xz, height);
 	float flex = smoothstep(rooted_height, flexible_height, height);
 	// A broad travelling gust couples nearby plants. The second wave gives
@@ -33,8 +37,10 @@ void fragment() {
 		float leaf = texture(leaf_map, uv * .68).r;
 		float sunlit = smoothstep(.22, .82, clump * .56 + leaf * .44);
 		float crown = smoothstep(.75, 7.8, branch.z);
-		vec3 tint = mix(vec3(.33,.51,.49),vec3(1.08,1.04,.83),sunlit);
-		ALBEDO = COLOR.rgb * tint * (.57 + .44 * crown);
+		vec3 tint = mix(vec3(.57,.69,.74),vec3(1.18,1.11,.94),sunlit);
+		// Use the existing coarse clusters to separate spruce shadows and new growth.
+		tint *= mix(vec3(.81,.96,1.10), vec3(1.12,1.04,.85), smoothstep(.27,.75,clump));
+		ALBEDO = COLOR.rgb * tint * (.66 + .29 * crown);
 		EMISSION += COLOR.rgb * (.016 + .052 * crown) * sunlit;
 	}
 }

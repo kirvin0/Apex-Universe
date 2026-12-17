@@ -23,7 +23,10 @@ void park_course(vec2 road, vec2 datum, float distance_to_line, out vec3 color,
 	vec3 paving = texture(park_atlas, cross_axis).rgb;
 	float polish = exp(-.36 * distance_to_line * distance_to_line);
 	// Repeated passes polish a broad lane. Distinct tyre prints come from racing cars.
-	float rubber = polish * mix(.08, .15, datum.g);
+	// Feather paired wear bands into the broader racing line at distance.
+	float tread = 1.0 - smoothstep(.075, .38, abs(abs(distance_to_line) - .81));
+	tread *= (1.0 - smoothstep(.12, .48, fwidth(distance_to_line))) * mix(.25, 1.0, datum.g);
+	float rubber = polish * mix(.08, .15, datum.g) + tread * (.045 + .075 * smoothstep(.33, .61, paving.r));
 	float phase = TAU * road.y / lap_length;
 	float paving_lot = .040 * sin(phase * 3.0 - .65) + .065 * sin(phase * 7.0 + .84);
 	float f = smoothstep(4.4, 6.7, abs(road.x));
@@ -32,12 +35,16 @@ void park_course(vec2 road, vec2 datum, float distance_to_line, out vec3 color,
 	float seam_width = max(.035, fwidth(road.x));
 	float seam = 1.0 - smoothstep(seam_width, .095 + seam_width, abs(abs(road.x) - seam_x));
 	float repairs = smoothstep(.40, .52, paving.r);
-	float tone = .118 * clamp(1.0 + (mineral.r - .48) * 1.40
+	float tone = .118 * clamp(1.0 + (mineral.r - .48) * 1.63
 		+ (paving.r - .48) * .83 + paving_lot + shoulder - rubber - seam * repairs * .17, .50, 1.46);
 	// Cool mineral chips, warmer dust outside the wheel tracks.
 	vec3 tint = mix(vec3(.94, 1.0, 1.04), vec3(1.13, 1.02, .87), f * .62);
-	color = tint * tone;
-	roughness = clamp(.965 - .105 * polish + .13 * (mineral.r-.48), .79, .99);
+	// Directional, broken binder streaks using the existing packed atlas.
+	float dragged = texture(park_atlas, road * vec2(1.72,.046)).r - .48;
+	float edge_dust = smoothstep(6.65,7.4,abs(road.x)) * smoothstep(.36,.63,paving.r);
+	color = tint * tone * (1.0 + dragged * (.36 + .64 * polish));
+	color = mix(color, vec3(.24,.205,.157), edge_dust*.34);
+	roughness = clamp(.965 - .105 * polish - .045 * tread + .13 * (mineral.r-.48), .79, .99);
 	vec2 slope = mineral.gb * 2.0 - 1.0;
 	tangent_normal = vec3(mineral.gb, sqrt(max(.05, 1.0 - dot(slope, slope)))*.5+.5);
 }
@@ -100,6 +107,11 @@ void fragment() {
 	}
 	if (paint_edges) {
 		vec4 paint = road_edge(UV * 6.0, half_width);
+		if (dry_park_finish) {
+			// Keep the integrated stripe coverage, lift the clean paint only.
+			paint.rgb = min(paint.rgb * 1.09, vec3(.96));
+			SPECULAR = mix(SPECULAR, .21, paint.a);
+		}
 		ALBEDO = mix(ALBEDO, paint.rgb, paint.a);
 		ROUGHNESS = mix(ROUGHNESS, .9, paint.a);
 	}

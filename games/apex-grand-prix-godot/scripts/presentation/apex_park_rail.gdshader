@@ -32,12 +32,25 @@ void fragment() {
 		float rail_side = step(257.0,rail_position.y);
 		float u = fract(rail_position.x * mix(-.047,.047,rail_side) + .21);
 		vec3 vinyl = texture(arena_vinyl,vec2(1.0-u, clamp(1.0-fract(UV.y),.004,.996))).rgb;
-		float texture_wear = .78 + .26 * dot(painted,vec3(.2126,.7152,.0722));
+		float texture_wear = .88 + .18 * reflector_luma;
 		ALBEDO = vinyl * texture_wear;
 	}
+	// Enamel panels alternate with exposed steel in the hillside sectors.
+	float zone = max(districts.x, max(districts.y, districts.z));
+	float panel = fract(UV.x / 12.0);
+	float band = abs(fract(UV.y) - .5);
+	float fade = 1.0 - smoothstep(.008,.045,fwidth(UV.x / 12.0));
+	float enamel = smoothstep(.32,.68,zone) * (1.0-arena_area) * (1.0-safety_paint);
+	vec3 base = mix(vec3(.026,.106,.112), vec3(.092,.114,.166), districts.y);
+	vec3 stripe = mix(vec3(.92,.44,.095), vec3(.89,.155,.095), districts.z);
+	float graphic = 1.0-smoothstep(.04,.053,abs(panel-.46-.04*UV.y));
+	vec3 livery = mix(base, stripe, max(graphic*fade,1.0-smoothstep(.29,.335,abs(band-.39)*7.0)));
+	ALBEDO = mix(ALBEDO, livery*(.72+.65*reflector_luma),enamel*.86);
 	float flange = smoothstep(.68,.77,abs(fract(UV.y)-.5)*2.0);
-	ALBEDO *= 1.0 - .12*flange;
+	float steel = 1.0 - max(safety_paint, arena_area);
+	float lip = 4.0 * flange * (1.0 - flange);
+	ALBEDO *= 1.0 - .14*flange + .14*lip*steel;
 	METALLIC = mix(.40, .05, max(safety_paint,arena_area));
-	ROUGHNESS = mix(.62, .83, max(safety_paint,arena_area)) + .07*flange;
+	ROUGHNESS = mix(.56, .80, max(safety_paint,arena_area)) + .07*flange - .09*lip*steel;
 	SPECULAR = .21;
 }

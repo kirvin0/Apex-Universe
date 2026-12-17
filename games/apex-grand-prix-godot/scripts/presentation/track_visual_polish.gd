@@ -7,7 +7,7 @@ const PAVING = preload("res://assets/tracks/apex-park-paving.png")
 const PARK_AGGREGATE = preload("res://assets/tracks/apex-park-v3-aggregate.png")
 const PAVING_NORMAL = preload("res://assets/tracks/apex-park-paving-normal.png")
 const PAVING_ROUGH = preload("res://assets/tracks/apex-park-paving-rough.png")
-const KERB = preload("res://assets/tracks/apex-park-painted-kerb.png")
+const KERB = preload("res://assets/tracks/apex-park-enamel.png")
 const RAIL = preload("res://assets/tracks/apex-park-barrier-rail.png")
 const ARENA_RAIL = preload("res://assets/tracks/apex-park-arena-rail.svg")
 const TURF = preload("res://assets/tracks/apex-park-turf-detail.png")
@@ -31,6 +31,7 @@ const RUNOFFS := [[424, 478, 1], [653, 693, -1], [863, 910, 1], [1414, 1470, 1],
 static func sky_material() -> ShaderMaterial:
 	var sky := ShaderMaterial.new()
 	sky.shader = SKY_SHADER
+	sky.set_shader_parameter("cirrus",preload("res://assets/tracks/apex-park-cirrus.png"))
 	sky.set_shader_parameter("cloud_map", CLOUD)
 	sky.set_shader_parameter("sun_direction", Basis.from_euler(SUN_ROTATION*PI/180.0).z)
 	return sky
@@ -53,6 +54,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 	var verge := ShaderMaterial.new()
 	verge.shader = VERGE_SHADER
 	verge.set_shader_parameter("turf_detail", TURF)
+	verge.set_shader_parameter("sward", preload("res://assets/tracks/apex-park-sward.png"))
 	var rail := ShaderMaterial.new()
 	rail.shader = RAIL_SHADER
 	rail.set_shader_parameter("rail_atlas", RAIL)

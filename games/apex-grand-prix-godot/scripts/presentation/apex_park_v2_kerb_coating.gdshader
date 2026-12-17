@@ -1,27 +1,22 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
-
 uniform sampler2D finish_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
-float grit_mask(vec2 uv) {
-	float x = sin(uv.x*147.0 + sin(uv.y*483.0)*.71);
-	float y = sin(uv.y*163.8 - uv.x*74.0);
-	return mix(.5+.5*x*y, .0, smoothstep(.005,.022,fwidth(uv.y)));
-}
-
 void fragment() {
-	vec3 paint = texture(finish_map, UV).rgb;
-	// Mould joints stay crisp nearby and fade when smaller than a pixel.
-	float joints = smoothstep(.44, .49, abs(fract(UV.y * 4.0) - .5));
-	joints *= 1.0 - smoothstep(.11, .26, fwidth(UV.y * 4.0));
-	float shoulder = smoothstep(.59, 1.0, UV.x);
-	float scuffs = smoothstep(.61,.95,grit_mask(UV));
-	float trapped_rubber = (1.0 - smoothstep(.025,.10,abs(UV.x-.24))) * .14;
-	float grit = .5 + .5 * sin(UV.y * 57.23 + UV.x * 23.0) * sin(UV.y * 119.17 - UV.x * 79.0);
-	grit = mix(grit,.5,smoothstep(.02,.085,fwidth(UV.y)));
-	vec3 coating = paint * (1.01 - .22*joints - .22*shoulder - trapped_rubber + (grit-.5)*.14);
-	float paint_loss = (.13 + .21*shoulder + .17*joints) * scuffs * (.66+.34*grit);
-	ALBEDO = mix(coating, vec3(.43,.412,.373), paint_loss);
-	ROUGHNESS = clamp(.84 + .10*shoulder + .08*joints + .10*scuffs, .81, 1.0);
-	SPECULAR = .13;
+	vec3 paint = texture(finish_map,UV).rgb;
+	// Follow the two bevels of the existing 1.67 m section. Subpixel
+	// details fade to the mip-filtered paint instead of flickering.
+	float inner = 1.0-smoothstep(.145,.168,UV.x);
+	float outer = smoothstep(.842,.88,UV.x);
+	float scale = 1.0-smoothstep(.012,.065,fwidth(UV.x));
+	float lip = 1.0-smoothstep(.001,.016,abs(UV.x-.163));
+	float pad = fract(UV.y*4.0);
+	float seam = min(pad,1.0-pad);
+	float groove = (1.0-smoothstep(.003,.018,seam))*(1.0-smoothstep(.012,.11,fwidth(UV.y)*4.0));
+	float polish = 1.0-smoothstep(.035,.21,abs(UV.x-.25));
+	float exposed = smoothstep(.77,1.0,UV.x);
+	vec3 dust = vec3(.28,.225,.15);
+	ALBEDO = mix(paint,dust,.24*exposed)*(.99-.11*inner-.26*outer+.13*lip*scale-.23*groove);
+	ROUGHNESS = .87-.18*polish+.085*outer;
+	SPECULAR = .19+.08*polish;
 }
