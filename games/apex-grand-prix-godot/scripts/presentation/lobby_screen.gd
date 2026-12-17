@@ -291,6 +291,10 @@ func _start() -> void:
 	session.start()
 
 func _leave() -> void:
+	if app.has_method("request_room_exit"):app.request_room_exit(_finish_leave)
+	else:_finish_leave()
+
+func _finish_leave() -> void:
 	session.leave()
 	_render_status("off")
 	_render_roster({})
@@ -299,7 +303,7 @@ func _render_status(value: String) -> void:
 	if not is_instance_valid(status_label): return
 	var messages := {"off":"Создай комнату или введи код приглашения.","connecting":"Подключение к серверу…","joining":"Получаем состав участников…","waiting":"Ожидаем старт хоста.",
 		"countdown":"Стартовая последовательность…","racing":"Гонка идёт","paused":"Гонка на паузе","finished":"Заезд завершён","retry":"Связь прервана. Подключаемся снова…",
-		"waiting-for-host":"Ждём кадры от хоста…","host-gone":"Хост закрыл комнату.","room-full":"В комнате уже восемь пилотов.","drag-duel":"Драг-комната занята: в дуэли участвуют два пилота.",
+		"waiting-for-host":"Ждём кадры от хоста…","host-gone":"Восстанавливаем связь с комнатой…","room-full":"В комнате уже восемь пилотов.","drag-duel":"Драг-комната занята: в дуэли участвуют два пилота.",
 		"refused":"Сервер отклонил подключение. Проверь код комнаты.","bad-url":"Укажи адрес сервера ws:// или wss://.","closed":"Соединение закрыто.","invalid-room":"Введи код комнаты.","browse-failed":"Не удалось получить список комнат.","browse-timeout":"Сервер не ответил на запрос комнат.","missing-catalog":"Не удалось загрузить машины и трассы."}
 	messages["convoy-full"]="В долине уже четыре пилота."
 	messages["wrong-version"]="Проверь код комнаты и обнови игру у обоих пилотов."

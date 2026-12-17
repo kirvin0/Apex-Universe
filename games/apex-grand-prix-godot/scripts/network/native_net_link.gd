@@ -14,6 +14,7 @@ signal peer_changed(data: Dictionary)
 signal rooms_received(rooms: Array,meta: Dictionary)
 signal closed(info: Dictionary)
 signal host_gone
+signal leadership_changed(message:Dictionary)
 var url := ""
 var relays: Array = []
 var _pool: Pool
@@ -33,7 +34,8 @@ var loss := 0.0
 var attempt := 0
 var welcome: Dictionary = {}
 var host_retry_until:=-1.
-# Lives only for this host link. Older relays ignore the optional hello field.
+# The private lease is sent only to the relay, never to another pilot.
+var handoff:=false
 var _resume:=""
 var terrain_enabled:=false
 var status: Dictionary = {}
@@ -61,7 +63,8 @@ func _init(options: Dictionary = {}) -> void:
 	if url.is_empty() and not options.get("browse",false):
 		relays=options.get("relays",[]).duplicate()
 	role=str(options.get("role","client"))
-	if role=="host":_resume=Crypto.new().generate_random_bytes(24).hex_encode()
+	handoff=options.get("handoff",false)
+	if role=="host" or handoff:_resume=Crypto.new().generate_random_bytes(24).hex_encode()
 	room=str(options.get("room","")).to_upper().left(8)
 	name=str(options.get("name",name)).left(14)
 	title=str(options.get("title",title)).left(48)
@@ -79,7 +82,8 @@ static func room_code(length_value: int = 8) -> String:
 
 func _hello() -> Dictionary:
 	var hello:={"t":"hello","role":role,"room":room,"name":name,"title":title}
-	if role=="host" and not _resume.is_empty():hello.resume=_resume
+	if not _resume.is_empty():hello.resume=_resume
+	if handoff:hello.handoff=1
 	if terrain_enabled:hello.terrain=1
 	return hello
 
@@ -186,7 +190,11 @@ func poll(dt: float) -> void:
 	elif ready==WebSocketPeer.STATE_CLOSING and elapsed-last_in>1.5:
 		_down({"code":1001})
 	elif ready==WebSocketPeer.STATE_CLOSED:
-		if state!="off" and state!="down" and state!="dead": _down({"code":socket.get_close_code()})
+		if state!="off" and state!="down" and state!="dead":
+			var reason:=socket.get_close_reason()
+			if welcome.is_empty() and reason in ["leadership transferred","update required","room busy","no host","room full"]:
+				accept_message({"t":"error","why":reason})
+			_down({"code":socket.get_close_code()})
 
 func accept_message(message: Dictionary) -> void:
 	last_in=elapsed
@@ -197,6 +205,12 @@ func accept_message(message: Dictionary) -> void:
 			host_retry_until=-1.
 			attempt=0
 			welcome_received.emit(message)
+		"leader":
+			if role!="client" or welcome.get("handoff")!=1 or message.get("room")!=room:return
+			if message.get("role") not in ["host","client"]:return
+			role=message.role
+			welcome.role=role
+			leadership_changed.emit(message)
 		"terrain":
 			if terrain_enabled:terrain_received.emit(message)
 		"roomlist": rooms_received.emit(message.get("rooms",[]),message)
@@ -225,7 +239,7 @@ func accept_message(message: Dictionary) -> void:
 				loss=clampf(1.0-float(got_pongs)/maxi(1,sent_pings),0.0,1.0)
 		"error":
 			refusal=str(message.get("why","error"))
-			refusal_why=str({"room busy":"Комната уже занята","no host":"В этой комнате пока нет хоста","room full":"В комнате максимум игроков"}.get(refusal,"Сервер отклонил подключение"))
+			refusal_why=str({"room busy":"Комната уже занята","no host":"В этой комнате пока нет хоста","room full":"В комнате максимум игроков","update required":"Обновите игру через APEX Launcher, чтобы войти в комнату."}.get(refusal,"Сервер отклонил подключение"))
 		"status": status=message
 
 func _down(info: Dictionary) -> void:
@@ -237,6 +251,13 @@ func _down(info: Dictionary) -> void:
 	# A dropped host connection can remain registered briefly. A brand
 	# new room still refuses occupied codes immediately.
 	if role=="host" and not welcome.is_empty() and host_retry_until<0.:host_retry_until=elapsed+18.
+	if refusal=="leadership transferred" and role=="host" and handoff:
+		# The old leader cannot take the room back after the reconnect window.
+		role="client"
+		host_retry_until=-1.
+		refusal=""
+		refusal_why=""
+		leadership_changed.emit({"role":"client","returning":true})
 	var waiting_for_host := refusal=="no host" and role=="client"
 	var stale_host:=refusal=="room busy" and role=="host" and elapsed<host_retry_until
 	if closed_by_us or (not refusal.is_empty() and not waiting_for_host and not stale_host) or not auto_reconnect:
@@ -266,6 +287,10 @@ func close() -> void:
 	_cancel_pool()
 	closed_by_us=true
 	retry_at=-1.0
-	if socket!=null: socket.close()
+	if socket!=null:
+		if online and welcome.get("handoff")==1:
+			raw({"t":"leave"})
+			socket.close(1000,"leave")
+		else:socket.close()
 	socket=null
 	state="off"

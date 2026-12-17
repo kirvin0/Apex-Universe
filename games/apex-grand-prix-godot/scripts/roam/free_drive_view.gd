@@ -286,8 +286,15 @@ func _exit_tree():
 
 func _notification(what:int):
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and _owns_close:
-		if _save_service():get_tree().quit()
-		else:_pause()
+		if crew:app.request_room_exit(_quit_drive)
+		else:_quit_drive()
+
+func _quit_drive():
+	if not _save_service():
+		_pause()
+		return
+	if crew:crew.session.leave()
+	get_tree().quit()
 
 func _save_service()->bool:
 	return sim==null or sim.save_drive()
@@ -597,6 +604,10 @@ func change_car(id:String):
 	_resume()
 
 func leave(destination:String)->void:
+	if crew:app.request_room_exit(_leave_drive.bind(destination))
+	else:_leave_drive(destination)
+
+func _leave_drive(destination:String)->void:
 	if not _save_service():
 		pause_front()
 		return
@@ -610,4 +621,4 @@ func leave(destination:String)->void:
 	if destination=="workshop":
 		app.workshop_return="valley"
 		app.viewed_index=app.catalog.cars.find(app.car())
-	super(destination)
+	super.leave(destination)

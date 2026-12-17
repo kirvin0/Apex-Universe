@@ -209,15 +209,18 @@ func run() -> void:
 	# The reconnect must not create another car, even if the relay drains
 	# the guest's old socket later than the new connection.
 	for side in [pilot,leader]:
-		var old_id:int=pilot.link.id
+		var old_id:int=side.link.id
+		var other=pilot if side==leader else leader
+		var untouched:int=other.link.id
 		side.link.socket.close(1000,"Simulating a network interruption")
 		start=Time.get_ticks_msec()
 		while Time.get_ticks_msec()-start<5500:
 			leader.step(.016)
 			pilot.step(.016)
-			if pilot.link.id!=old_id and pilot.net.you==2 and leader.net.pilots.size()==2 and pilot.net.pilots.size()==2:break
+			if side.link.id!=old_id and pilot.net.you==2 and leader.net.pilots.size()==2 and pilot.net.pilots.size()==2:break
 			await create_timer(.01).timeout
-		check(pilot.link.id!=old_id and pilot.net.launched and pilot.net.you==2 and leader.net.pilots.size()==2,"Same guest slot after retry of "+side.role)
+		check(side.link.id!=old_id and pilot.net.launched and pilot.net.you==2 and leader.net.pilots.size()==2,"Same guest slot after retry of "+side.role)
+		check(other.connected and other.link.id==untouched,"Other driver stays connected during "+side.role+" retry")
 		check(pilot.net.pilots.get(1,{}).get("p")==5 and leader.net.pilots.get(2,{}).get("p")==1,"Paint retained after retry of "+side.role)
 	# Another session using the same display name cannot displace this host.
 	var stranger=Link.new({"url":relay_url,"room":leader.room,"role":"host","name":leader.link.name,"autoReconnect":false})
@@ -242,10 +245,10 @@ func run() -> void:
 		former.poll()
 		leader.step(.016)
 		pilot.step(.016)
-		if leader.connected and pilot.connected and pilot.link.id!=previous_pilot and pilot.net.you==2 and leader.net.pilots.size()==2:break
+		if leader.connected and pilot.connected and leader.link.id!=previous_id and pilot.net.you==2 and leader.net.pilots.size()==2:break
 		await create_timer(.01).timeout
 	check(leader.connected and leader.link.id!=previous_id and leader.net.pilots.size()==2,"Host can resume while the original socket is still open")
-	check(pilot.connected and pilot.net.launched and pilot.net.you==2 and pilot.net.pilots.size()==2,"Pilot returns after half-open host recovery")
+	check(pilot.connected and pilot.link.id==previous_pilot and pilot.net.launched and pilot.net.you==2 and pilot.net.pilots.size()==2,"Pilot stays connected throughout half-open host recovery")
 	check(pilot.net.pilots.get(1,{}).get("p")==5 and leader.net.pilots.get(2,{}).get("p")==1,"Two paints remain after half-open recovery")
 	former.close()
 	check(terrain_id!="" and terrain_id==leader.net.soil.token and terrain_id==pilot.net.soil.token,"Ground survives host and guest reconnection")

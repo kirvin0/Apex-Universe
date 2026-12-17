@@ -57,6 +57,35 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	link.host_gone.connect(_host_lost)
 	link.closed.connect(_lost)
 
+func take_over(peers:Array):
+	role="host"
+	you=1
+	me.i=1
+	feeds.clear()
+	_last_received.clear()
+	_last_change.clear()
+	_rejoin.clear()
+	sources.clear()
+	var next:={1:me}
+	for row in peers:
+		if not row is Array or row.size()!=2:continue
+		var slot:=int(row[1])
+		if slot<=1 or not pilots.has(slot):continue
+		sources[int(row[0])]=slot
+		next[slot]=pilots[slot]
+	pilots=next
+	_publish()
+
+func follow_leader(returning:bool):
+	role="client"
+	feeds.clear()
+	_last_received.clear()
+	if returning:
+		_handle=Crypto.new().generate_random_bytes(16).hex_encode()
+		me.i=0
+		you=0
+	else:_hello()
+
 func _welcome(message:Dictionary):
 	if role=="host":soil.welcome(message,_trip)
 	else:_terrain_welcome=message
@@ -127,6 +156,9 @@ func _publish():
 func _claim(data:Dictionary,source:int):
 	if data.get("v")!=1 or not ids.has(data.get("c")) or source<=0:return
 	if sources.has(source):
+		var recovered=data.get("re")
+		if not _rejoin.has(source) and recovered is String and recovered.length()==32 and recovered.is_valid_hex_number(false):
+			_rejoin[source]=recovered
 		_publish()
 		return
 	# The relay can deliver the new hello before the old leave. Rebind the
@@ -172,6 +204,7 @@ func _list(data:Dictionary):
 	if not _terrain_welcome.is_empty():
 		var trip=data.get("trip","")
 		if not trip is String or trip.length()!=32 or not trip.is_valid_hex_number(false):trip=""
+		_trip=trip
 		soil.welcome(_terrain_welcome,trip)
 		_terrain_welcome={}
 	you=int(data.you)

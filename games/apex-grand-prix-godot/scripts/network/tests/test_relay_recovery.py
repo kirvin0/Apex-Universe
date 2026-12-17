@@ -33,6 +33,7 @@ class Peer:
         self.id = relay.Registry.next_id()
         self.room = self.role = None
         self.alive = True
+        self.last_seen = relay.time.time()
         self.dropped = 0
         self.name = ""
         self.addr = ("127.0.0.1", self.id)
@@ -48,9 +49,11 @@ class Peer:
         return [json.loads(relay.read_frame(io.BytesIO(frame))[2]) for frame, _ in self.out.queue]
 
 
-def connect(role, key=None, code="V-QATEST"):
+def connect(role, key=None, code="V-QATEST", handoff=False):
     peer = Peer()
     hello = {"role": role, "name": "Пилот", "room": code}
+    if handoff:
+        hello["handoff"] = 1
     if key is not None:
         hello["resume"] = key
     relay.handle_hello(peer, hello)
@@ -60,6 +63,56 @@ def connect(role, key=None, code="V-QATEST"):
 class Recovery(unittest.TestCase):
     def setUp(self):
         relay.Registry.rooms.clear()
+
+    def test_authority_follows_admitted_pilots_only(self):
+        host = connect("host", "a"*48, handoff=True)
+        room = relay.Registry.rooms[host.room]
+        self.assertEqual(connect("client").frames()[0]["why"], "update required")
+        stranger = connect("client", "f"*48, handoff=True)
+        seat = {"k":"ros", "you":1001}
+        relay.route(stranger, {"t":"send", "to":stranger.id, "d":seat})
+        relay.route(host, {"t":"send", "to":stranger.id, "d":{"k":"ros", "you":True}})
+        self.assertFalse(room.slots)
+        first = connect("client", "b"*48, handoff=True)
+        other = connect("client", "c"*48, handoff=True)
+        relay.route(host, {"t":"send", "to":first.id, "d":seat})
+        relay.route(host, {"t":"send", "to":other.id, "d":{"k":"ros", "you":1002}})
+        relay.route(host, {"t":"leave"})
+        relay.Registry.drop(host)
+        self.assertIs(room.host, first)
+        self.assertEqual(first.frames()[-1]["peers"], [[other.id, 1002]])
+        self.assertNotIn("b"*48, repr((room.info(), first.frames(), stranger.frames())))
+        self.assertEqual(connect("host", "a"*48, handoff=True).frames()[0]["why"], "leadership transferred")
+        relay.route(first, {"t":"leave"})
+        self.assertIs(room.host, other)
+        relay.route(other, {"t":"leave"})
+        self.assertFalse(relay.Registry.rooms)
+        self.assertFalse(stranger.alive)
+
+    def test_grace_then_silent_host_timeout(self):
+        host = connect("host", "a"*48, handoff=True)
+        guest = connect("client", "b"*48, handoff=True)
+        room = relay.Registry.rooms[host.room]
+        relay.route(host, {"t":"send", "to":guest.id, "d":{"k":"ros", "you":1001}})
+        relay.Registry.drop(host)
+        relay.Registry.promote_due(room.until - .1)
+        self.assertIsNone(room.host)
+        self.assertEqual(connect("host", "c"*48, handoff=True).frames()[0]["why"], "room busy")
+        again = connect("host", "a"*48, handoff=True)
+        self.assertIs(room.host, again)
+        self.assertTrue(guest.alive)
+        self.assertTrue(guest.frames()[-1]["resumed"])
+        again.last_seen -= 20.
+        relay.Registry.expire_silent(relay.time.time())
+        self.assertFalse(again.closed_locked)
+        self.assertFalse(again.alive)
+        self.assertIsNone(room.host)
+        relay.Registry.promote_due(room.until + .1)
+        self.assertIs(room.host, guest)
+        relay.Registry.drop(again)
+        self.assertIs(room.host, guest)
+        relay.route(guest, {"t":"leave"})
+        self.assertFalse(relay.Registry.rooms)
 
     def test_denial_cannot_hold_all_rooms_while_closing(self):
         connect("host")

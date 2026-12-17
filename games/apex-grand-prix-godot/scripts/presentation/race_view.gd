@@ -1846,6 +1846,9 @@ func _restart(replenished := false) -> void:
 	_update_drift_goal()
 
 func _confirm_leave() -> void:
+	if network_session and network_session.last_participant():
+		leave("home")
+		return
 	if not is_instance_valid(pause_panel):
 		_pause()
 	var text := UI.label("Расход и износ сохранятся, результат заезда — нет." if sim.player.service else "Текущий заезд не будет засчитан.",22,UI.MUTED)
@@ -1891,13 +1894,13 @@ func _return_online_lobby() -> void:
 	app.call_deferred("_online")
 
 func leave(destination: String) -> void:
+	if network_session:app.request_room_exit(_leave_race.bind(destination))
+	else:_leave_race(destination)
+
+func _leave_race(destination:String) -> void:
 	if not _save_service(): return
 	set_process(false)
-	if network_session:
-		if network_session.role=="host":
-			network_session.net.menu()
-		else:
-			network_session.leave()
+	if network_session:network_session.leave()
 	app.race_view = null
 	queue_free()
 	app.show_screen(destination)

@@ -13,6 +13,7 @@ signal status_changed(status: String)
 signal roster_changed(roster: Dictionary)
 signal rooms_changed(rooms: Array)
 signal race_ready
+signal leader_changed(is_leader:bool)
 var catalog: Dictionary = {}
 var race
 var link
@@ -80,26 +81,43 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		return false
 	if valley:
 		config.car_id=car_spec.id
-		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"relays":relays,"terrain":true,"pongTimeout":12000})
+		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"relays":relays,"handoff":true,"terrain":true,"pongTimeout":12000})
 		net=Convoy.new(link,catalog,config)
 		net.status_changed.connect(_status)
 		net.roster_changed.connect(_roster_changed)
+		link.leadership_changed.connect(_leadership)
 		link.closed.connect(_closed)
 		_status("connecting")
 		return link.open()
 	var race_settings := {"mode":config.get("mode",track_data.get("mode","circuit")),"laps":config.get("laps",3),"opponents":config.get("opponents",0),
 		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок"),"opponent_specs":catalog.get("cars",[])}
 	race=Race.create(car_spec,track_data,race_settings)
-	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","APEX Grand Prix"),"relays":relays})
+	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","APEX Grand Prix"),"relays":relays,"handoff":true})
 	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"host_plays":config.get("host_plays",true)})
 	net.status_changed.connect(_status)
 	net.roster_changed.connect(_roster_changed)
+	link.leadership_changed.connect(_leadership)
 	link.welcome_received.connect(_welcome)
 	link.closed.connect(_closed)
 	race.state_changed.connect(_race_state_changed)
 	_announced_race=false
 	_status("connecting")
 	return link.open()
+
+func last_participant() -> bool:
+	# Spectators count. AI cars and empty grid positions do not.
+	if role!="host" or not connected or net==null:return false
+	return net.sources.is_empty() if valley else net.seats.is_empty()
+
+func _leadership(message: Dictionary) -> void:
+	role=message.role
+	if role=="host":
+		config.host_plays=true
+		net.take_over(message.get("peers",[]))
+		_status(("racing" if net.launched else "waiting") if valley else ("waiting" if race.state=="idle" else race.state))
+	else:
+		net.follow_leader(message.get("returning",false))
+	if not message.get("resumed",false):leader_changed.emit(role=="host")
 
 func _welcome(_message: Dictionary) -> void:
 	_status((race.state if race.state in ["racing","countdown","paused"] else "waiting") if role=="host" else "joining")

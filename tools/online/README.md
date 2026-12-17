@@ -11,8 +11,18 @@ never sends driving inputs to a second server in parallel.
   no host. A manual address pins the connection for local or custom servers.
 - Reconnects try the last good relay first. If unavailable, the host reopens
   the invitation on the other relay. Guests search again. Seats can return
-  for 18 seconds during racing. Cold starts can take longer. The host's
-  game must remain open. There is no live replication between providers.
+  for 18 seconds during racing. Cold starts can take longer. There is no
+  live replication between providers.
+- In a native 2.0.7 room, every pilot negotiates handoff on entry. Only a
+  pilot seated by the host is eligible. When the leader leaves, the relay
+  promotes the first connected eligible pilot in join order, keeping the
+  invite, the remaining sockets and the terrain bank. On an unexpected
+  disconnect the old leader has 2.5 seconds to reconnect after detection.
+  A former leader returning later rejoins as a guest.
+- Only the last human sees the deletion warning. Staying keeps the same
+  session. An explicit last departure removes the room immediately. All
+  pilots need to update and start a fresh room for these guarantees.
+  Legacy rooms keep their old protocol.
 - The Valley convoy ID is independent of the invite and of the private
   resume key. Only the same trip can carry over local terrain caches. The
   driver restores absolute samples they own near their current position
@@ -40,6 +50,8 @@ the imported `games/apex-grand-prix-godot` project.
 
 ```text
 python -B scripts/network/tests/test_dual_relay.py
+python -B scripts/network/tests/test_dual_relay.py ui
+godot --headless --path . --script res://scripts/network/tests/test_handoff.gd -- live
 python -B scripts/network/tests/test_relay_recovery.py
 python -B scripts/network/tests/test_relay.py
 godot --headless --path . --script res://scripts/network/tests/test_dual_relay.gd -- live

@@ -562,6 +562,46 @@ class Room:
         self.clients = {}
         self.title = ""
         self.terrain = None
+        self.managed = False
+        self.slots = {}
+        self.until = 0.
+        self.former = []
+
+    def seat_pilot(self, peer, data):
+        # Only the authoritative host's targeted roster can admit a successor.
+        slot = data.get("you")
+        if data.get("k") != ("valley-list" if self.terrain else "ros"):
+            return
+        lo, hi = (2, 4) if self.terrain else (1000, 1899)
+        if not valley_ground.integer(slot, lo, hi):
+            return
+        for cid, other in list(self.slots.items()):
+            if slot == other:
+                del self.slots[cid]
+        self.slots[peer.id] = slot
+
+    def elect(self):
+        # Called under Registry.lock. The new host keeps the original socket,
+        # bank, invitation and sequence of deliveries. No new public room.
+        peers = [p for p in self.clients.values() if p.alive and p.id in self.slots]
+        if not peers:
+            return False
+        leader = peers[0]
+        if self.resume:
+            self.former = self.former[-7:] + [self.resume]
+        self.host = leader
+        self.until = 0.
+        self.resume = leader.successor
+        leader.role = "host"
+        self.clients.pop(leader.id)
+        slot = self.slots.pop(leader.id)
+        if leader.terrain:
+            leader.terrain.slot = 1
+        members = [[p.id, self.slots[p.id]] for p in peers[1:]]
+        leader.send({"t":"leader", "role":"host", "room":self.code, "seat":slot, "peers":members})
+        for peer in self.clients.values():
+            peer.send({"t":"leader", "role":"client", "room":self.code})
+        return True
 
     def admit(self, peer, hello, seat):
         peer.terrain = None
@@ -639,7 +679,31 @@ class Registry:
         return r
 
     @classmethod
-    def drop(cls, conn):
+    def promote_due(cls, now):
+        with cls.lock:
+            for room in list(cls.rooms.values()):
+                if room.until and now >= room.until and room.host is None:
+                    if not room.elect():
+                        cls.rooms.pop(room.code, None)
+                        for peer in room.clients.values():
+                            peer.send({"t":"hostgone", "room":room.code})
+
+    @classmethod
+    def expire_silent(cls, now):
+        # Native peers send one ping per second even in the lobby. A silent
+        # network loss has no close frame and must not strand the other pilots
+        # for the full phone timeout. Socket I/O stays outside the room lock.
+        with cls.lock:
+            stale = [p for room in cls.rooms.values() if room.managed
+                     for p in (room.host, *room.clients.values())
+                     if p and p.alive and now - p.last_seen > 16.]
+        for peer in stale:
+            if now - peer.last_seen > 16.:
+                cls.drop(peer)
+                peer.close(1001, "idle")
+
+    @classmethod
+    def drop(cls, conn, leaving=False):
         """Remove a connection from its room and tell whoever needs to know."""
         departed_clients = []
         with cls.lock:
@@ -648,7 +712,14 @@ class Registry:
                 return
             if conn is r.host:
                 r.host = None
-                if r.resume and r.terrain and r.terrain.version:
+                if r.managed and any(p.alive and p.id in r.slots for p in r.clients.values()):
+                    if leaving:
+                        r.elect()
+                    else:
+                        # Give a reconnecting host a short chance to resume its lease.
+                        r.until = time.monotonic() + 2.5
+                    return
+                if not leaving and r.resume and r.terrain and r.terrain.version:
                     cls.expire_terrain(time.monotonic())
                     if len(cls.returning) >= 12:
                         del cls.returning[next(iter(cls.returning))]
@@ -662,6 +733,7 @@ class Registry:
                 del cls.rooms[r.code]
             elif conn.id in r.clients:
                 r.clients.pop(conn.id, None)
+                r.slots.pop(conn.id, None)
                 if r.host:
                     r.host.send({"t": "peer", "ev": "leave", "id": conn.id, "name": conn.name})
                 log(f"- {conn.name or conn.id} вышел из {r.code}")
@@ -688,8 +760,9 @@ def handle_hello(conn, msg):
     # This value never goes in a roster, handshake response, room list or log.
     key = msg.get("resume")
     resume = (hashlib.sha256(key.encode("ascii")).digest()
-              if role == "host" and isinstance(key, str) and re.fullmatch(r"[a-f0-9]{48}", key)
+              if isinstance(key, str) and re.fullmatch(r"[a-f0-9]{48}", key)
               else None)
+    conn.successor = resume if msg.get("handoff") == 1 else None
     replaced = None
     detached = []
     error = None
@@ -699,20 +772,29 @@ def handle_hello(conn, msg):
         room = Registry.room(code, create=role == "host")
         if role == "host":
             prior = room.host
-            if (prior is not None and prior.alive and
+            if ((room.until or (prior is not None and (room.managed or prior.alive))) and
                     (not resume or not room.resume or not hmac.compare_digest(resume, room.resume))):
-                error = "room busy"
+                error = "leadership transferred" if resume and resume in room.former else "room busy"
             else:
-                if prior is not None:
+                if prior is not None or room.until:
                     # Invalidate the old transport before accepting any new
                     # traffic. Clients will repeat the normal join handshake.
                     replaced = prior
-                    detached = list(room.clients.values())
-                    room.clients.clear()
-                    for peer in detached:
-                        peer.send({"t": "hostgone", "room": code})
+                    if room.managed and conn.successor:
+                        # Keep admitted peers on their sockets during a short
+                        # host outage. Their next hello rebinds the simulation.
+                        for peer in room.clients.values():
+                            peer.send({"t":"leader", "role":"client", "room":code, "resumed":True})
+                    else:
+                        detached = list(room.clients.values())
+                        room.clients.clear()
+                        room.slots.clear()
+                        for peer in detached:
+                            peer.send({"t": "hostgone", "room": code})
                 room.terrain = Registry.open_terrain(room, resume, msg)
                 room.host = conn
+                room.until = 0.
+                room.managed = bool(conn.successor)
                 room.resume = resume
                 room.title = str(msg.get("title") or "")[:40]
                 conn.role = "host"
@@ -720,10 +802,13 @@ def handle_hello(conn, msg):
                 conn.send({
                     **room.admit(conn, msg, 1),
                     "t": "welcome", "id": conn.id, "role": "host", "room": code,
+                    "handoff": int(room.managed),
                     "players": len(room.clients), "cap": ROOM_CAP, "server": int(time.time() * 1000),
                 })
         elif room is None or room.host is None or not room.host.alive:
             error = "no host"
+        elif room.managed and not conn.successor:
+            error = "update required"
         elif len(room.clients) >= ROOM_CAP:
             error = "room full"
         else:
@@ -733,7 +818,7 @@ def handle_hello(conn, msg):
             conn.send({
                 **room.admit(conn, msg, 0),
                 "t": "welcome", "id": conn.id, "role": "client", "room": code,
-                "hasHost": True, "title": room.title, "players": len(room.clients), "cap": ROOM_CAP,
+                "handoff": int(room.managed), "hasHost": True, "title": room.title, "players": len(room.clients), "cap": ROOM_CAP,
                 "server": int(time.time() * 1000),
             })
             room.host.send({"t": "peer", "ev": "join", "id": conn.id, "name": conn.name})
@@ -742,7 +827,7 @@ def handle_hello(conn, msg):
     # refused join or reconnect delay forwarding in unrelated rooms.
     if error:
         conn.send({"t": "error", "why": error, "room": code})
-        conn.close()
+        conn.close(1000, error)
     elif role == "host":
         log(f"+ хост '{room.title}' открыл комнату {code} ({conn.addr[0]})")
         for peer in detached:
@@ -756,6 +841,11 @@ def handle_hello(conn, msg):
 def route(conn, msg):
     """Only negotiated Valley rooms use seats and poses to scope deformation."""
     kind = msg.get("t")
+    if kind == "leave":
+        Registry.drop(conn, leaving=True)
+        conn.room = None
+        conn.close()
+        return
     if kind == "rooms":
         with Registry.lock:
             # Public tunnel rooms are joined by private invite link; do not publish codes globally.
@@ -802,6 +892,7 @@ def route(conn, msg):
                     conn.terrain.observe(d)
                 elif d.get("k") == "valley-leave":
                     conn.terrain.slot = 0
+                    room.slots.pop(conn.id, None)
             if room.host and room.host.alive:
                 room.host.send({"t": "recv", "from": conn.id, "name": conn.name, "d": d})
             return
@@ -816,6 +907,8 @@ def route(conn, msg):
         else:
             c = room.clients.get(target)
             if c:
+                if room.managed and isinstance(d, dict):
+                    room.seat_pilot(c, d)
                 if room.terrain and isinstance(d, dict) and d.get("k") == "valley-list":
                     room.seat(c, d)
                 c.send({"t": "recv", "from": "host", "to": target, "d": d})
@@ -831,6 +924,8 @@ def serve_ws(conn):
             break
         conn.last_seen = time.time()
         if opcode == OP_CLOSE:
+            if payload[2:] == b"leave":
+                Registry.drop(conn, leaving=True)
             conn.close()
             break
         if opcode == OP_PING:
@@ -866,8 +961,15 @@ def serve_ws(conn):
 def keepalive():
     """Ping idle peers so a phone that silently dropped off the Wi-Fi is noticed."""
     seen = {}
+    next_sweep = 0.
     while True:
-        time.sleep(20.0)
+        time.sleep(.5)
+        tick = time.monotonic()
+        Registry.promote_due(tick)
+        Registry.expire_silent(time.time())
+        if tick < next_sweep:
+            continue
+        next_sweep = tick + 20.
         now = time.time()
         with Registry.lock:
             Registry.expire_terrain(time.monotonic())

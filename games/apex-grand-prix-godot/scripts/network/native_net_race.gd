@@ -93,6 +93,76 @@ func _init(native_race,net_link,data_catalog: Dictionary,opts: Dictionary = {}) 
 		return_id=Crypto.new().generate_random_bytes(16).hex_encode()
 		if link.online: send_hello()
 
+func take_over(peers:Array) -> void:
+	# Promote the existing simulation. Keep the driver's car, race clock,
+	# order, tyres and lap history. Only the departed host loses a car.
+	role="host"
+	race.network_role=role
+	options.role=role
+	host_plays=true
+	host_down=false
+	awaiting_pose=false
+	ready_request=0
+	waiting_count=0
+	grid_waiters.clear()
+	seats.clear()
+	acknowledgments.clear()
+	prediction.reset()
+	pending_pulses=0
+	race.clock=maxf(race.clock,last_host_tick*.01)
+	var connections:Dictionary={}
+	for row in peers:
+		if row is Array and row.size()==2:connections[int(row[1])]=int(row[0])
+	for car in race.cars.duplicate():
+		if car==race.player:continue
+		if car.online_driver and not connections.has(car.nid):
+			race.cars.erase(car)
+			continue
+		if feeds.has(car.nid):
+			var state:Array=feeds[car.nid].sample(elapsed*1000.,0.)
+			if not state.is_empty():
+				Codec.apply_pose(car,state)
+				Codec.apply_book(car,state,race.track,race.settings.mode)
+		car.ghost=false
+		car.remote_parked=false
+		car.remote=car.online_driver
+		if car.remote:
+			var id:int=connections[car.nid]
+			seats[id]={"id":id,"nid":car.nid,"name":car.driver_name,"car":car.spec.id,"paint":car.paint_index,
+				"re":"","sync_grid":false,"wheel_physics":wheel_physics}
+			car.remote_age=0.
+			car.remote_input={"brake":1.}
+			car.manual=not car.powertrain.electric and race.settings.transmission=="manual"
+		else:
+			car.driver=Driver.new(car,race.track,{"tier":race.settings.difficulty,"seed":car.nid})
+			race.ai.append(car.driver)
+	feeds.clear()
+	for i in race.cars.size():race.cars[i].num=i+1
+	if race.state=="paused":race.resume()
+	race.resort_standings()
+	last_wheel_sync=-1.
+	publish()
+	broadcast()
+
+func follow_leader(returning:bool) -> void:
+	role="client"
+	race.network_role=role
+	options.role=role
+	last_host_tick=-1
+	last_snap=-1.
+	pending_pulses=0
+	ready_request=0
+	waiting_count=0
+	host_down=true
+	feeds.clear()
+	prediction.reset()
+	if returning:
+		return_id=Crypto.new().generate_random_bytes(16).hex_encode()
+		parked_seats.clear()
+		roster.clear()
+		awaiting_pose=true
+	else:send_hello()
+
 func _welcome(_message: Dictionary) -> void:
 	if role=="client": send_hello()
 	else: status_changed.emit("waiting")
@@ -107,8 +177,7 @@ func _link_closed(info: Dictionary) -> void:
 		prediction.reset()
 		awaiting_pose=true
 	else:
-		# Losing the host socket destroys the room on the relay. The
-		# returning peers will all have new IDs, without old leave events.
+		# Peers reconnect with new IDs after a host transport recovery.
 		for id in seats.keys():release(id,false)
 		publish()
 	status_changed.emit(str(info.get("reason","closed")))
@@ -144,6 +213,12 @@ func _track_by_id(id_value: String) -> Dictionary:
 func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 	if connection_id<=0: return {}
 	if seats.has(connection_id):
+		var assigned:Dictionary=seats[connection_id]
+		var recovered=meta.get("re")
+		if assigned.re.is_empty() and recovered is String and recovered.length()==32 and recovered.is_valid_hex_number(false):
+			assigned.re=recovered
+			assigned.sync_grid=meta.get("gr",0)==1
+			assigned.wheel_physics=meta.get("fv",1)==WHEEL_PHYSICS_VERSION
 		publish()
 		return seats[connection_id]
 	var token=meta.get("re")

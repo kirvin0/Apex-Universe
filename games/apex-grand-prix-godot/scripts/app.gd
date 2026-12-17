@@ -134,6 +134,7 @@ var garage_angles: Dictionary = {}
 var menu_pad=preload("res://scripts/presentation/menu_pad.gd").new()
 
 func _ready() -> void:
+	get_tree().auto_accept_quit=false
 	menu_pad.bind()
 	Input.joy_connection_changed.connect(_controller_changed)
 	catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
@@ -276,6 +277,8 @@ func _controller_changed(id:int,connected:bool) -> void:
 
 func _process(delta: float) -> void:
 	menu_pad.tick(self,delta)
+	if is_instance_valid(popup) and popup.has_meta("room_exit") and (not online_session or not online_session.last_participant()):
+		_resolve_room_exit(false)
 	if online_session and (screen!="race" or online_session.valley):
 		online_session.step(delta,{})
 		if online_session.valley and screen!="race" and online_session.net and online_session.net.launched:
@@ -1615,9 +1618,72 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	close.grab_focus()
 	return column
 
+func request_room_exit(proceed:Callable) -> void:
+	if is_instance_valid(popup) and popup.has_meta("room_exit"):return
+	if not online_session or not online_session.last_participant():
+		proceed.call()
+		return
+	# Keep the lobby and its focus alive underneath the question. Cancelling
+	# must not reopen a socket or lose the current invitation.
+	var saved:={"dialog":popup,"opener":dialog_opener,"focus":get_viewport().gui_get_focus_owner(),"proceed":proceed}
+	if is_instance_valid(popup):popup.hide()
+	popup=null
+	var content:=VBoxContainer.new()
+	content.add_theme_constant_override("separation",24)
+	var message:=UI.label("Ты последний участник. Если выйдешь, комната удалится и её код перестанет работать.",23,MIST)
+	message.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	message.custom_minimum_size=Vector2(650,86)
+	content.add_child(message)
+	var actions:=UI.row(content,18)
+	var stay:=UI.button("Остаться",_resolve_room_exit.bind(false),true)
+	var leave:=UI.button("Выйти и удалить комнату",_resolve_room_exit.bind(true))
+	stay.name="RoomExitCancel"
+	leave.name="RoomExitConfirm"
+	stay.custom_minimum_size=Vector2(257,59)
+	leave.custom_minimum_size=Vector2(408,59)
+	actions.add_child(stay)
+	actions.add_child(leave)
+	dialog("Выйти из комнаты?",content,Vector2(858,366))
+	popup.name="LastParticipantWarning"
+	popup.set_meta("room_exit",saved)
+	stay.grab_focus()
+
+func _resolve_room_exit(confirmed:bool) -> void:
+	if not is_instance_valid(popup) or not popup.has_meta("room_exit"):return
+	var saved:Dictionary=popup.get_meta("room_exit")
+	popup.hide()
+	popup.queue_free()
+	popup=saved.dialog if is_instance_valid(saved.dialog) else null
+	dialog_opener=saved.opener if is_instance_valid(saved.opener) else null
+	if popup:popup.show()
+	if is_instance_valid(saved.focus) and saved.focus.is_visible_in_tree():saved.focus.grab_focus()
+	if confirmed and saved.proceed.is_valid():saved.proceed.call()
+
+func _notification(what:int) -> void:
+	if what!=NOTIFICATION_WM_CLOSE_REQUEST or not is_inside_tree():return
+	# Free drive must save the service history before quitting.
+	if is_instance_valid(race_view) and race_view.has_method("_quit_drive") and race_view._owns_close:return
+	request_room_exit(_quit_online)
+
+func _quit_online() -> void:
+	if online_session:online_session.leave()
+	get_tree().quit()
+
+func _dismiss_room_lobby() -> void:
+	online_session.leave()
+	_dismiss_dialog()
+
 func _close_dialog() -> void:
-	if is_instance_valid(popup) and popup.has_meta("lobby_controller") and online_session and online_session.valley and (not online_session.net or not online_session.net.launched):
-		online_session.leave()
+	if is_instance_valid(popup) and popup.has_meta("room_exit"):
+		_resolve_room_exit(false)
+		return
+	if is_instance_valid(popup) and popup.has_meta("lobby_controller") and online_session:
+		if not online_session.valley or not online_session.net or not online_session.net.launched:
+			request_room_exit(_dismiss_room_lobby)
+			return
+	_dismiss_dialog()
+
+func _dismiss_dialog() -> void:
 	if is_instance_valid(popup):
 		popup.hide()
 		popup.queue_free()
@@ -1896,6 +1962,10 @@ func _online() -> void:
 	var Lobby = load("res://scripts/presentation/lobby_screen.gd")
 	if Lobby:
 		Lobby.build(self)
+		if not online_session.leader_changed.is_connected(_show_leader):online_session.leader_changed.connect(_show_leader)
+
+func _show_leader(is_leader:bool) -> void:
+	notify("Теперь ты ведущий комнаты" if is_leader else "В комнате новый ведущий")
 
 func _save_transfer() -> void:
 	if is_instance_valid(race_view):
