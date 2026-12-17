@@ -92,7 +92,15 @@ func run() -> void:
 	check(drive(),"Drive a clean lap through actual track timing")
 	var view: Node = app.race_view
 	var local_id: int = view.sim.player.nid
-	view.finish_button.pressed.emit()
+	var sim = view.sim
+	check(sim.state=="racing" and not view.results_shown,"A clean lap does not end qualifying while attempts remain")
+	sim.player.laps_done = sim.settings.sessionAttempts - 1
+	sim.player.last_s = sim.track.length - 1.0
+	sim.player.surface.s = 1.0
+	sim.player.gate_count = sim.track.gates - 1
+	sim.player.lap_invalid = true
+	sim.update_timing()
+	check(sim.player.finished and sim.cars.any(func(car):return not car.finished),"Final crossing ends qualifying with rivals still driving")
 	check(view.results_shown and not app.weekend.state.grid.is_empty(),"Finish the session and receive a grid")
 	var grid: Array = app.weekend.state.grid.get("rows",[])
 	var ids: Array = grid.map(func(row):return row.nid)

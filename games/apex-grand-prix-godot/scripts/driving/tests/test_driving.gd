@@ -118,10 +118,7 @@ func run() -> void:
 	qualifying.player.lap_invalid=true
 	qualifying.update_timing()
 	check(qualifying.player.finished and qualifying.player.best_lap==0.0,"An invalid qualifying attempt consumes its lap without awarding a best")
-	check(qualifying.state=="racing","Qualifying waits for the other cars or the time limit")
-	qualifying.cars[1].finished=true
-	qualifying.update_timing()
-	check(qualifying.state=="finished","Qualifying ends when every car uses its attempts")
+	check(qualifying.state=="finished" and not qualifying.cars[1].finished,"Local qualifying ends on the last player attempt even with an unfinished rival")
 	var timed_quali = Race.create(fixture_spec(),raw,{"session_kind":"qualifying","sessionAttempts":1,"opponents":0,"skip_countdown":true})
 	timed_quali.race_clock=95.0
 	timed_quali.player.started=true

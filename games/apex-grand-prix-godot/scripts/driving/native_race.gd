@@ -347,10 +347,12 @@ func update_timing() -> void:
 				else: car.gate_count=0
 			car.progress=car.laps_done*track.length+arc-(0.0 if car.started else track.length)
 	resort_standings()
-	if is_engineering_session() and cars.all(func(car):return car.finished):
-		finish_session()
+	if is_engineering_session():
+		var qualifying := str(settings.get("sessionKind",settings.get("session_kind","")))=="qualifying"
+		var local_finish: bool = qualifying and network_role.is_empty() and player!=null and player.is_player and player.finished
+		if local_finish or cars.all(func(car):return car.finished):
+			finish_session()
 		return
-	if is_engineering_session(): return
 	if network_role=="host":
 		var all_humans_finished := true
 		var human_count := 0
