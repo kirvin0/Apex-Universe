@@ -104,8 +104,18 @@ func _test_updates() -> void:
 	check(updates.state == "current","Standalone builds never offer an older release")
 	updates._on_release(0,200,PackedStringArray(),'{"tag_name":"v90.1.0"}'.to_utf8_buffer())
 	check(updates.state == "release" and button.text == "Открыть релизы","Newer standalone release is visible")
+	var prior_channel: bool = updates.apex_channel
+	updates.apex_channel = true
 	_report(box,"current")
 	updates.attach(box)
+	check(menu.version_line.text.contains("APEX  ·  02020202"),"Windows identifies the APEX update channel")
+	for phase in ["checking","offline","limited","pending","current"]:
+		_report(box,phase)
+		var status: String = menu.get_node("VersionStatus").text
+		check(not status.contains("GitHub") and not status.is_empty(),"Windows menu uses the server channel for "+phase)
+		if phase == "offline":
+			check(status.contains("APEX") and not button.disabled,"Offline server allows retry")
+	updates.apex_channel = prior_channel
 	check(updates.state == "current" and updates.running == "02020202","Launcher reports actual installed revision")
 	button.pressed.emit()
 	check(FileAccess.get_file_as_string(request) == "check" and button.disabled,"Check does not install")

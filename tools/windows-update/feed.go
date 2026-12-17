@@ -1,10 +1,12 @@
-// The game never executes a command or a URL supplied by the feed. Both
-// endpoints and the Windows asset name belong to the compiled application.
+// Both the embedded Windows worker and APEX Launcher consume the signed
+// APEX channel. Neither the manifest nor a redirect can supply a download URL.
 package main
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,43 +23,50 @@ import (
 )
 
 const (
-	repo      = "kirvin0/Apex-Universe"
-	api       = "https://api.github.com/repos/" + repo
-	assetName = "APEXGrandPrix.exe"
-	indexName = "APEXGrandPrix.blocks"
-	patchName = "APEXGrandPrix.delta"
-	channel   = "https://github.com/" + repo + "/releases/download/windows-main/"
-	assetURL  = channel + assetName
-	indexURL  = channel + indexName
+	origin     = "https://apex.138-124-99-171.sslip.io"
+	channelURL = origin + "/windows/channel.json"
+	// The launcher pins the same Ed25519 verification key.
+	channelKey = "LY6VkppHelaSWZb8T3zFemXq7U9tN82AEM5zQal6Vak="
+	assetName  = "APEXGrandPrix.exe"
+	indexName  = "APEXGrandPrix.blocks"
+	patchName  = "APEXGrandPrix.delta"
 )
 
 var (
 	revisionID   = regexp.MustCompile("^[a-f0-9]{40}$")
 	digestID     = regexp.MustCompile("^[a-f0-9]{64}$")
-	label        = regexp.MustCompile("^main ([a-f0-9]{40}) ([0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5})$")
-	errNetwork   = errors.New("github unavailable")
+	versionID    = regexp.MustCompile("^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$")
+	errNetwork   = errors.New("APEX update server unavailable")
 	errPending   = errors.New("windows build not published")
 	errIntegrity = errors.New("unexpected build or digest")
-	errLimited   = errors.New("github rate limit")
+	errLimited   = errors.New("APEX update rate limit")
 )
 
 type build struct {
 	Revision, Version, Digest string
-	Size, IndexSize           int64
+	Size                      int64
 	IndexDigest, PatchDigest  string
 	PatchSize                 int64
 }
 
-func allowedRedirect(req *http.Request, via []*http.Request) error {
-	host := req.URL.Hostname()
-	if len(via) > 6 || req.URL.Scheme != "https" || req.URL.User != nil ||
-		!(host == "github.com" || host == "api.github.com" || strings.HasSuffix(host, ".githubusercontent.com")) {
-		return errIntegrity
-	}
-	return nil
+// Immutable paths keep the index, full file and delta together across a publish.
+func (b build) asset(name string) string { return origin + "/windows/" + b.Digest + "/" + name }
+
+type feed struct {
+	client *http.Client
+	pub    ed25519.PublicKey
 }
 
-type feed struct{ client *http.Client }
+func productionFeed() feed {
+	key, err := base64.StdEncoding.DecodeString(channelKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		panic("invalid APEX channel key")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 12 * time.Second
+	return feed{client: &http.Client{Transport: transport, CheckRedirect: rejectRedirect}, pub: key}
+}
+func rejectRedirect(*http.Request, []*http.Request) error { return errIntegrity }
 
 func (f feed) get(ctx context.Context, url, interval string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -71,10 +81,7 @@ func (f feed) get(ctx context.Context, url, interval string) (*http.Response, er
 		req.Header.Set("Range", interval)
 		status = http.StatusPartialContent
 	}
-	// The first TLS exchange can time out on either GitHub or its asset
-	// redirect. Retry idempotent opens within the caller's deadline. Ranged
-	// pieces already have their own budget, and no response bytes have been
-	// applied yet. Never retry denied redirects, rate limits or invalid data.
+	// Retry transient opens only. Ranges have their own bounded retry policy.
 	var response *http.Response
 	for attempt := 0; ; attempt++ {
 		if ctx.Err() != nil {
@@ -109,110 +116,76 @@ func (f feed) get(ctx context.Context, url, interval string) (*http.Response, er
 		return nil, errIntegrity
 	case http.StatusNotFound:
 		return nil, errPending
-	case http.StatusForbidden, http.StatusTooManyRequests:
+	case http.StatusTooManyRequests:
 		return nil, errLimited
 	default:
 		return nil, errNetwork
 	}
 }
 
-func (f feed) metadata(ctx context.Context, endpoint string, out any) error {
-	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
+func (f feed) check(ctx context.Context) (build, error) {
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	r, err := f.get(ctx, api+endpoint, "")
+	r, err := f.get(ctx, channelURL, "")
 	if err != nil {
-		return err
-	}
-	defer r.Body.Close()
-	if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(out) != nil {
-		return errIntegrity
-	}
-	return nil
-}
-
-func (f feed) check(ctx context.Context, current string) (build, error) {
-	var ref struct{ Object struct{ SHA string } }
-	if err := f.metadata(ctx, "/git/ref/heads/main", &ref); err != nil {
 		return build{}, err
 	}
-	head := ref.Object.SHA
-	if !revisionID.MatchString(head) {
+	defer r.Body.Close()
+	const maxManifest = 8192
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxManifest+1))
+	if err != nil {
+		return build{}, errNetwork
+	}
+	var signed struct{ Payload, Signature []byte }
+	if len(raw) > maxManifest || json.Unmarshal(raw, &signed) != nil ||
+		len(f.pub) != ed25519.PublicKeySize || !ed25519.Verify(f.pub, signed.Payload, signed.Signature) {
 		return build{}, errIntegrity
 	}
-	b := build{Revision: head}
-	if current == head {
-		return b, nil
-	}
-	// Only a successful CI export for the exact main tip is eligible.
-	// A prerelease left over from the previous push must never be installed.
 	var release struct {
-		Draft, Prerelease bool
-		Assets            []struct {
-			Name, Label, State, Digest string
-			Size                       int64
+		Revision, Version, SHA, Index, Patch string
+		Size, PatchSize, Issued              int64
+	}
+	if json.Unmarshal(signed.Payload, &release) != nil || !revisionID.MatchString(release.Revision) ||
+		!versionID.MatchString(release.Version) || !digestID.MatchString(release.SHA) ||
+		!digestID.MatchString(release.Index) || release.Size < 1_000_000 || release.Size > delta.MaxSize ||
+		release.Issued <= 0 || release.PatchSize < 0 || release.PatchSize > delta.MaxSize ||
+		(release.PatchSize > 0 && !digestID.MatchString(release.Patch)) || (release.PatchSize == 0 && release.Patch != "") {
+		return build{}, errIntegrity
+	}
+	return build{Revision: release.Revision, Version: release.Version, Digest: release.SHA,
+		Size: release.Size, IndexDigest: release.Index, PatchDigest: release.Patch, PatchSize: release.PatchSize}, nil
+}
+
+// CI can start a new EXE before the channel has switched. Identical version
+// numbers with a different revision are valid hotfixes.
+func (b build) olderThan(installed string) bool {
+	if !versionID.MatchString(installed) {
+		return false
+	}
+	have, next := strings.Split(installed, "."), strings.Split(b.Version, ".")
+	for i, part := range next {
+		x, _ := strconv.Atoi(part)
+		y, _ := strconv.Atoi(have[i])
+		if x != y {
+			return x < y
 		}
 	}
-	if err := f.metadata(ctx, "/releases/tags/windows-main", &release); err != nil {
-		return b, err
-	}
-	if release.Draft || !release.Prerelease {
-		return b, errIntegrity
-	}
-	for _, a := range release.Assets {
-		if (a.Name != assetName && a.Name != indexName && a.Name != patchName) || a.State != "uploaded" {
-			continue
-		}
-		parts := label.FindStringSubmatch(a.Label)
-		if parts == nil {
-			return b, errIntegrity
-		}
-		if parts[1] != head && a.Name == patchName {
-			continue
-		}
-		if parts[1] != head {
-			return b, errPending
-		}
-		hash, ok := strings.CutPrefix(a.Digest, "sha256:")
-		if !ok || !digestID.MatchString(hash) || (b.Version != "" && b.Version != parts[2]) {
-			return b, errIntegrity
-		}
-		b.Version = parts[2]
-		if a.Name == patchName {
-			if a.Size <= 0 || a.Size > delta.MaxSize || b.PatchSize != 0 {
-				return b, errIntegrity
-			}
-			b.PatchSize, b.PatchDigest = a.Size, hash
-		} else if a.Name == assetName {
-			if a.Size < 1_000_000 || a.Size > delta.MaxSize || b.Size != 0 {
-				return b, errIntegrity
-			}
-			b.Size, b.Digest = a.Size, hash
-		} else {
-			if a.Size < 1 || a.Size > int64(delta.MaxIndex) || b.IndexSize != 0 {
-				return b, errIntegrity
-			}
-			b.IndexSize, b.IndexDigest = a.Size, hash
-		}
-	}
-	if b.Size == 0 || b.IndexSize == 0 {
-		return b, errPending
-	}
-	return b, nil
+	return false
 }
 
 func (f feed) plan(ctx context.Context, b build, game string) (*delta.Plan, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	r, err := f.get(ctx, indexURL, "")
+	r, err := f.get(ctx, b.asset(indexName), "")
 	if err != nil {
 		return nil, err
 	}
-	data, err := io.ReadAll(io.LimitReader(r.Body, b.IndexSize+1))
+	data, err := io.ReadAll(io.LimitReader(r.Body, int64(delta.MaxIndex)+1))
 	r.Body.Close()
 	if err != nil {
 		return nil, errNetwork
 	}
-	if int64(len(data)) != b.IndexSize || fmt.Sprintf("%x", sha256.Sum256(data)) != b.IndexDigest {
+	if int64(len(data)) > int64(delta.MaxIndex) || fmt.Sprintf("%x", sha256.Sum256(data)) != b.IndexDigest {
 		return nil, errIntegrity
 	}
 	target, err := delta.Decode(data)

@@ -17,6 +17,9 @@ var target := ""
 var state := "idle"
 var directory := ""
 var checked_at := 0
+# The Windows launcher supplies a session. A direct EXE owns its worker.
+# Both use the APEX channel, including when a launcher session is attached.
+var apex_channel := OS.get_name() == "Windows" and not OS.has_feature("editor")
 var windows_main := false
 var percent := 0
 var download_bytes := 0
@@ -41,7 +44,7 @@ func _ready() -> void:
 			for i in 4: base = base.get_base_dir()
 		attach(base.path_join(key))
 		if not directory.is_empty(): return
-	if OS.get_name() == "Windows" and not OS.has_feature("editor"):
+	if apex_channel:
 		windows_main = true
 		_start_windows()
 
@@ -79,7 +82,7 @@ func _start_windows() -> void:
 		return
 	var worker := _worker_path(base)
 	if not worker.is_empty():
-		_worker_pid = OS.create_process(worker,[key,revision],false)
+		_worker_pid = OS.create_process(worker,[key,revision,version],false)
 	if _worker_pid<=0:
 		DirAccess.remove_absolute(base.path_join(key))
 		_finish("failed")
@@ -159,6 +162,10 @@ func request() -> void:
 		_start_windows()
 		return
 	if directory.is_empty():
+		if apex_channel:
+			windows_main = true
+			_start_windows()
+			return
 		if state == "release":
 			if OS.shell_open(RELEASES) != OK: _finish("failed")
 			return
@@ -230,7 +237,7 @@ func _download_size() -> String:
 
 func description() -> String:
 	match state:
-		"checking": return "Проверяем обновления на GitHub"
+		"checking": return "Проверяем обновления на сервере APEX" if apex_channel else "Проверяем обновления на GitHub"
 		"scanning": return "Сравниваем файлы с версией %s" % target
 		"verifying": return "Проверяем целостность новой версии"
 		"downloading":
@@ -246,8 +253,8 @@ func description() -> String:
 			if download_bytes > 0: return "Версия %s   ·   Скачать %s" % [target,_download_size()]
 			if changed_files > 0: return "Версия %s   ·   Изменено файлов — %d" % [target,changed_files]
 			return "Доступна версия %s" % target
-		"pending": return "Windows-сборка для %s ещё не опубликована" % target
-		"limited": return "GitHub ограничил частоту проверок. Повторите позже"
+		"pending": return "Новая сборка ещё не опубликована" if apex_channel else "Windows-сборка для %s ещё не опубликована" % target
+		"limited": return "Слишком много проверок. Повторите позже"
 		"invalid": return "Файл не прошёл проверку. Обновление отменено"
 		"readonly": return "Нет доступа к папке. Перенесите игру в папку пользователя"
 		"activation_failed": return "Не удалось заменить EXE. Запущена предыдущая версия"
@@ -257,10 +264,10 @@ func description() -> String:
 		"release": return "Доступен новый релиз %s" % target
 		"blocked": return "Обновление остановлено. Проверьте правки и ветку main"
 		"failed": return "Не удалось обновить игру. Установленная версия доступна"
-		"offline": return "Нет связи с GitHub. Можно играть без сети"
+		"offline": return "Сервер APEX недоступен. Можно играть без сети" if apex_channel else "Нет связи с GitHub. Можно играть без сети"
 		"busy": return "Уже идёт другая проверка. Повторите позже"
 		"current":
 			var stamp := Time.get_datetime_dict_from_unix_time(checked_at+int(Time.get_time_zone_from_system().bias)*60)
 			var label := "Новых релизов нет" if directory.is_empty() else "Установлена последняя версия   ·   Автопроверка при запуске"
 			return "%s   ·   %02d:%02d" % [label,stamp.hour,stamp.minute]
-		_: return "Проверка опубликованных релизов GitHub"
+		_: return "Обновления APEX" if apex_channel else "Проверка опубликованных релизов GitHub"

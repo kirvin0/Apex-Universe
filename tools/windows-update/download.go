@@ -15,54 +15,49 @@ import (
 
 // Never accept a whole asset in response to a range request. In particular,
 // a CDN or proxy ignoring Range must not turn a small patch into a full download.
-func (f feed) piece(ctx context.Context, url string, run delta.Run, total int64, dst *os.File) (string, error) {
-	location, data, err := f.part(ctx, url, run, total)
+func (f feed) piece(ctx context.Context, url string, run delta.Run, total int64, dst *os.File) error {
+	data, err := f.part(ctx, url, run, total)
 	if err == nil {
 		_, err = dst.WriteAt(data, run.To)
 	}
-	return location, err
+	return err
 }
 
-func (f feed) part(ctx context.Context, url string, run delta.Run, total int64) (string, []byte, error) {
+func (f feed) part(ctx context.Context, url string, run delta.Run, total int64) ([]byte, error) {
 	for attempt := 0; ; attempt++ {
-		location, data, err := f.readRange(ctx, url, run, total)
+		data, err := f.readRange(ctx, url, run, total)
 		if err != errNetwork || attempt >= 2 {
-			return location, data, err
+			return data, err
 		}
 		select {
 		case <-ctx.Done():
-			return "", nil, ctx.Err()
+			return nil, ctx.Err()
 		case <-time.After(time.Duration(attempt+1) * 500 * time.Millisecond):
 		}
 	}
 }
 
-func (f feed) readRange(ctx context.Context, url string, run delta.Run, total int64) (string, []byte, error) {
+func (f feed) readRange(ctx context.Context, url string, run delta.Run, total int64) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	bounds := fmt.Sprintf("%d-%d", run.To, run.To+run.Size-1)
 	r, err := f.get(ctx, url, "bytes="+bounds)
 	if err != nil {
-		return "", nil, err
+		return nil, err
 	}
 	defer r.Body.Close()
 	if r.Header.Get("Content-Range") != fmt.Sprintf("bytes %s/%d", bounds, total) ||
 		(r.ContentLength >= 0 && r.ContentLength != run.Size) {
-		return "", nil, errIntegrity
+		return nil, errIntegrity
 	}
 	data, err := io.ReadAll(io.LimitReader(r.Body, run.Size+1))
 	if err != nil {
-		return "", nil, errNetwork
+		return nil, errNetwork
 	}
 	if int64(len(data)) != run.Size {
-		return "", nil, errIntegrity
+		return nil, errIntegrity
 	}
-	// Reuse GitHub's temporary redirect only inside this download. Never log
-	// or persist the signed URL or accept a URL from the index.
-	if r.Request != nil && allowedRedirect(r.Request, nil) == nil {
-		url = r.Request.URL.String()
-	}
-	return url, data, nil
+	return data, nil
 }
 
 func (s *session) assemble(ctx context.Context, dst *os.File) error {
@@ -118,7 +113,8 @@ func (s *session) fetchPieces(ctx context.Context, dst *os.File, runs []delta.Ru
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	total := s.offered.Size
-	url, err := s.feed.piece(ctx, assetURL, runs[0], total, dst)
+	url := s.offered.asset(assetName)
+	err := s.feed.piece(ctx, url, runs[0], total, dst)
 	if err != nil {
 		return err
 	}
@@ -137,7 +133,7 @@ func (s *session) fetchPieces(ctx context.Context, dst *os.File, runs []delta.Ru
 				if ctx.Err() != nil {
 					return
 				}
-				_, err := s.feed.piece(ctx, url, run, total, dst)
+				err := s.feed.piece(ctx, url, run, total, dst)
 				mu.Lock()
 				if err != nil {
 					if firstErr == nil {
@@ -234,7 +230,7 @@ func (pr *patchReader) Read(b []byte) (int, error) {
 			pr.wg.Add(1)
 			go func() {
 				defer pr.wg.Done()
-				_, part, err := pr.feed.part(pr.ctx, pr.url, r, pr.size)
+				part, err := pr.feed.part(pr.ctx, pr.url, r, pr.size)
 				c <- segment{body: part, err: err}
 			}()
 		}
@@ -258,7 +254,8 @@ func (s *session) fetchPatch(ctx context.Context, dst *os.File) error {
 	defer cancel()
 	idle := time.AfterFunc(90*time.Second, cancel)
 	defer idle.Stop()
-	r, err := s.feed.get(ctx, channel+patchName, "")
+	url := s.offered.asset(patchName)
+	r, err := s.feed.get(ctx, url, "")
 	if err != nil {
 		return err
 	}
@@ -278,10 +275,6 @@ func (s *session) fetchPatch(ctx context.Context, dst *os.File) error {
 	}}
 	var input io.Reader = r.Body
 	if size > 2*patchPart && r.Header.Get("Accept-Ranges") == "bytes" {
-		url := channel + patchName
-		if r.Request != nil && allowedRedirect(r.Request, nil) == nil {
-			url = r.Request.URL.String()
-		}
 		r.Body.Close()
 		stream, stop := context.WithCancel(ctx)
 		reader := &patchReader{ctx: stream, cancel: stop, feed: s.feed, url: url, size: size}

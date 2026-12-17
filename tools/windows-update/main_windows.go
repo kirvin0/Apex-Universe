@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,12 +85,6 @@ func launch(game string) error {
 	return nil
 }
 
-func updateFeed() feed {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ResponseHeaderTimeout = 25 * time.Second
-	return feed{client: &http.Client{Transport: transport, CheckRedirect: allowedRedirect}}
-}
-
 func lockGame(game string) syscall.Handle {
 	name, _ := syscall.UTF16PtrFromString(fmt.Sprintf("Local\\APEXMain-%x", sha256.Sum256([]byte(strings.ToLower(game)))))
 	lock, _, why := mutex.Call(0, 0, uintptr(unsafe.Pointer(name)))
@@ -103,7 +96,7 @@ func lockGame(game string) syscall.Handle {
 }
 
 func runWorker() {
-	if len(os.Args) != 3 || !sessionID.MatchString(os.Args[1]) || !revisionID.MatchString(os.Args[2]) {
+	if len(os.Args) != 4 || !sessionID.MatchString(os.Args[1]) || !revisionID.MatchString(os.Args[2]) {
 		return
 	}
 	exe, err := os.Executable()
@@ -111,7 +104,7 @@ func runWorker() {
 		return
 	}
 	s := &session{folder: filepath.Join(filepath.Dir(exe), os.Args[1]), current: os.Args[2],
-		feed: updateFeed()}
+		runningVersion: os.Args[3], feed: productionFeed()}
 	h, game := parent()
 	if h == 0 {
 		s.publish("failed", 0)

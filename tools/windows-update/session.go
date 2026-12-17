@@ -26,6 +26,7 @@ type report struct {
 type session struct {
 	feed                  feed
 	folder, game, current string
+	runningVersion        string
 	offered               build
 	plan                  *delta.Plan
 	candidate             string
@@ -111,7 +112,10 @@ func (s *session) stage(ctx context.Context) error {
 
 func (s *session) refresh(ctx context.Context, install bool) {
 	previous := s.offered
-	next, err := s.feed.check(ctx, s.current)
+	next, err := s.feed.check(ctx)
+	if err == nil && next.olderThan(s.runningVersion) {
+		err = errPending
+	}
 	if previous != next || err != nil {
 		s.plan = nil
 	}
@@ -134,7 +138,7 @@ func (s *session) refresh(ctx context.Context, install bool) {
 		}
 		install = false
 	}
-	// If main changed between the check and the click, request a new
+	// If the channel changed between the check and the click, request a new
 	// confirmation for the new bytes instead of silently changing builds.
 	if !install || previous != next {
 		s.publish("available", 0)

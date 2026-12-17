@@ -85,7 +85,7 @@ func main() {
 		return
 	}
 	defer os.RemoveAll(folder)
-	s := &session{current: revision, game: game, folder: folder, feed: updateFeed(), notify: migrationStatus}
+	s := &session{current: revision, game: game, folder: folder, feed: productionFeed(), notify: migrationStatus}
 	ctx := context.Background()
 	s.refresh(ctx, false)
 	if s.state != "available" {

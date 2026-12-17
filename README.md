@@ -14,7 +14,7 @@
 
 Обе системы получают игру из ветки `main`. Сохранения остаются на компьютере.
 
-**Windows x64.** Скачайте [установщик с ярлыком](https://github.com/kirvin0/Apex-Universe/releases/download/windows-main/APEX-Grand-Prix-Windows-x64-Setup.exe) или [отдельный APEXGrandPrix.exe](https://github.com/kirvin0/Apex-Universe/releases/download/windows-main/APEXGrandPrix.exe). С версии 1.5.19 игра при запуске проверяет `main`, показывает объём загрузки и по кнопке «Обновить» скачивает изменения. Для перехода с 1.5.17 или 1.5.18 без скачивания всей игры закройте её и один раз запустите [APEX-Update.exe](https://github.com/kirvin0/Apex-Universe/releases/download/windows-main/APEX-Update.exe). Для переносной версии положите его рядом с `APEXGrandPrix.exe`. Для игры не нужны Git, Godot и вход в GitHub.
+**Windows x64.** Скачайте [APEX Launcher](https://apex.138-124-99-171.sslip.io/APEX-Launcher.exe). Если игра уже установлена, закройте её и выберите папку с файлом `APEXGrandPrix.exe`. Лаунчер проверит файлы и скачает недостающие данные. С версии 2.0.9 при запуске напрямую игра получает обновления с того же сервера APEX. До установки она проверяет подпись списка файлов и контрольную сумму сборки. Если в прежней версии появилось предупреждение о лимите GitHub, откройте лаунчер и нажмите «Обновить».
 
 **macOS.** Запускайте игру через ярлык APEX Grand Prix или `Start-APEX-Grand-Prix.command` из локального клона. Для сборки нужны Git, Python 3.9+, Godot 4.7.2 и шаблон экспорта macOS. Git получает изменения из `main`. Меню показывает количество изменённых игровых файлов. Приложение собирается на самом Mac. Из корня репозитория командой `./Start-APEX-Grand-Prix.command --update-only` можно обновиться без запуска.
 

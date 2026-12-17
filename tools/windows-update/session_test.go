@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -27,7 +27,11 @@ const (
 )
 
 type fixture struct {
-	head, label, hash string
+	head, hash        string
+	key               ed25519.PrivateKey
+	version           string
+	issued            int64
+	checks            int
 	binary            []byte
 	downloads, status int
 	offline           bool
@@ -42,11 +46,15 @@ type fixture struct {
 func setup(t *testing.T) (*session, *fixture) {
 	t.Helper()
 	body := append([]byte("MZ"), bytes.Repeat([]byte("APEX"), 300000)...)
-	f := &fixture{head: newID, label: "main " + newID + " 1.5.16", status: 200}
+	pub, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{head: newID, key: key, version: "1.5.16", status: 200, issued: 1700000000}
 	f.setBuild(t, body)
 	root := t.TempDir()
 	s := &session{current: oldID, game: filepath.Join(root, "APEXGrandPrix.exe"), folder: filepath.Join(root, "session"),
-		feed: feed{client: &http.Client{Transport: f}}}
+		feed: feed{pub: pub, client: &http.Client{Transport: f, CheckRedirect: rejectRedirect}}}
 	if err := os.Mkdir(s.folder, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +72,11 @@ func (f *fixture) setBuild(t *testing.T, body []byte) {
 	}
 	f.index = idx.Encode()
 	f.binary = body
-	f.hash = fmt.Sprintf("sha256:%x", idx.Digest)
+	f.hash = fmt.Sprintf("%x", idx.Digest)
+}
+
+func (f *fixture) asset(name string) string {
+	return "https://apex.138-124-99-171.sslip.io/windows/" + f.hash + "/" + name
 }
 
 func (f *fixture) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -77,27 +89,50 @@ func (f *fixture) RoundTrip(r *http.Request) (*http.Response, error) {
 	headers := http.Header{}
 	status := f.status
 	switch r.URL.String() {
-	case api + "/git/ref/heads/main":
-		data = []byte(fmt.Sprintf(`{"object":{"sha":%q}}`, f.head))
-	case api + "/releases/tags/windows-main":
-		data = []byte(fmt.Sprintf(`{"prerelease":true,"assets":[{"state":"uploaded","label":%q,"name":"APEXGrandPrix.exe","digest":%q,"size":%d},{"state":"uploaded","label":%q,"name":"APEXGrandPrix.blocks","digest":"sha256:%x","size":%d}]}`, f.label, f.hash, len(f.binary), f.label, sha256.Sum256(f.index), len(f.index)))
+	case "https://apex.138-124-99-171.sslip.io/windows/channel.json":
+		f.checks++
+		info := map[string]any{"revision": f.head, "sha": f.hash, "version": f.version, "index": fmt.Sprintf("%x", sha256.Sum256(f.index)), "size": len(f.binary), "issued": f.issued}
 		if len(f.patch) > 0 {
-			meta := fmt.Sprintf(`,{"state":"uploaded","label":%q,"name":"APEXGrandPrix.delta","digest":"sha256:%x","size":%d}]}`, f.label, sha256.Sum256(f.patch), len(f.patch))
-			data = append(data[:len(data)-2], meta...)
+			info["patch"] = fmt.Sprintf("%x", sha256.Sum256(f.patch))
+			info["patchSize"] = len(f.patch)
 		}
-	case channel + patchName:
+		switch f.behavior {
+		case "bad index name":
+			info["index"] = "../file"
+		case "bad patch":
+			info["patchSize"] = 200
+		case "bad version":
+			info["version"] = "1.5.15/other"
+		case "bad revision":
+			info["revision"] = "not-hex"
+		}
+		raw, _ := json.Marshal(info)
+		sig := ed25519.Sign(f.key, raw)
+		if f.behavior == "forged" {
+			sig[0] ^= 1
+		}
+		data, _ = json.Marshal(map[string][]byte{"payload": raw, "signature": sig})
+		switch f.behavior {
+		case "oversize":
+			data = append(data, bytes.Repeat([]byte(" "), 8192)...)
+		case "trailing":
+			data = append(data, '{', '}')
+		case "unsigned":
+			data = raw
+		}
+	case f.asset(patchName):
 		f.patchRequests++
 		data = bytes.Clone(f.patch)
 		if f.behavior == "corrupt patch" {
 			data[len(data)-1]++
 		}
-	case indexURL:
+	case f.asset(indexName):
 		f.indexRequests++
 		data = bytes.Clone(f.index)
 		if f.behavior == "bad index" {
 			data[8]++
 		}
-	case assetURL:
+	case f.asset(assetName):
 		f.downloads++
 		if f.behavior == "transient" && f.downloads == 2 {
 			return nil, errors.New("connection interrupted")
@@ -147,10 +182,10 @@ func TestCheckNeverInstalls(t *testing.T) {
 	expect(t, s, "available")
 	f.head = otherID
 	s.refresh(ctx, true)
-	expect(t, s, "pending")
-	f.label = "main " + otherID + " 1.5.16"
-	s.refresh(ctx, false)
-	f.label = "main " + newID + " 1.5.16"
+	expect(t, s, "available")
+	if s.offered.Revision != otherID {
+		t.Fatal("old offer kept after channel changed")
+	}
 	f.head = newID
 	s.refresh(ctx, true)
 	expect(t, s, "available")
@@ -179,7 +214,7 @@ func TestRejectBrokenUpdate(t *testing.T) {
 				f.offline = true
 				want = "offline"
 			case "limited":
-				f.status = 403
+				f.status = 429
 				want = "limited"
 			case "no build":
 				f.status = 404
@@ -294,14 +329,57 @@ func TestMenuProtocol(t *testing.T) {
 	}
 }
 
+func TestSignedAPEXChannel(t *testing.T) {
+	for _, fault := range []string{"forged", "unsigned", "oversize", "trailing", "bad index name", "bad patch", "bad revision", "bad version", "bad timestamp"} {
+		t.Run(fault, func(t *testing.T) {
+			s, f := setup(t)
+			f.behavior = fault
+			if fault == "bad timestamp" {
+				f.issued = 0
+			}
+			s.refresh(context.Background(), false)
+			expect(t, s, "invalid")
+			if f.indexRequests != 0 || f.downloads != 0 || f.checks != 1 {
+				t.Fatal("untrusted manifest triggered a download or a second check")
+			}
+		})
+	}
+}
+
+func TestChannelCurrentAndOlder(t *testing.T) {
+	s, f := setup(t)
+	s.runningVersion = "2.0.10"
+	f.head = oldID
+	f.version = "2.0.10"
+	s.refresh(context.Background(), false)
+	expect(t, s, "current")
+	if f.checks != 1 || f.indexRequests != 0 {
+		t.Fatal("an up-to-date player only needs the signed manifest")
+	}
+	f.head = newID
+	f.version = "2.0.9"
+	s.refresh(context.Background(), true)
+	expect(t, s, "pending")
+	if f.indexRequests != 0 || f.downloads != 0 {
+		t.Fatal("offered a downgrade while the mirror catches up")
+	}
+	f.version = "2.0.10"
+	s.refresh(context.Background(), true)
+	expect(t, s, "available")
+	if s.candidate != "" {
+		t.Fatal("installed a changed revision without approval")
+	}
+}
+
 func TestRestrictRedirects(t *testing.T) {
-	for _, url := range []string{"https://github.com.evil.invalid/file", "http://github.com/file", "https://user@github.com/file", "https://release-assets.githubusercontent.com/file"} {
+	for _, url := range []string{"https://github.com/file", channelURL, "https://release-assets.githubusercontent.com/file"} {
 		req, _ := http.NewRequest("GET", url, nil)
-		if (allowedRedirect(req, nil) == nil) != strings.HasPrefix(url, "https://release-assets.") {
+		if !errors.Is(rejectRedirect(req, nil), errIntegrity) {
 			t.Error(url)
 		}
 	}
 }
+
 func TestOnlyMissingBytes(t *testing.T) {
 	for _, behavior := range []string{"success", "transient", "wrong range", "ignored range", "truncated", "bad index", "modified local", "no changes", "cancel"} {
 		t.Run(behavior, func(t *testing.T) {
@@ -442,8 +520,11 @@ func (rt *stopOnce) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestRecoverFeedBeforeDownload(t *testing.T) {
-	for _, path := range []string{api + "/git/ref/heads/main", api + "/releases/tags/windows-main", indexURL} {
+	for _, path := range []string{channelURL, "index"} {
 		s, f := setup(t)
+		if path == "index" {
+			path = f.asset(indexName)
+		}
 		rt := &stopOnce{RoundTripper: f, target: path, failures: 1}
 		s.feed.client.Transport = rt
 		s.refresh(context.Background(), false)
@@ -459,9 +540,9 @@ func TestLimitFeedRetries(t *testing.T) {
 		status int
 		want   string
 		calls  int
-	}{{404, "pending", 1}, {403, "limited", 1}, {429, "limited", 1}, {503, "offline", 3}} {
+	}{{404, "pending", 1}, {403, "offline", 1}, {429, "limited", 1}, {503, "offline", 3}} {
 		s, f := setup(t)
-		rt := &stopOnce{RoundTripper: f, target: api + "/git/ref/heads/main", failures: 5, status: test.status}
+		rt := &stopOnce{RoundTripper: f, target: channelURL, failures: 5, status: test.status}
 		s.feed.client.Transport = rt
 		s.refresh(context.Background(), false)
 		expect(t, s, test.want)
@@ -470,11 +551,11 @@ func TestLimitFeedRetries(t *testing.T) {
 		}
 	}
 	s, f := setup(t)
-	rt := &stopOnce{RoundTripper: f, target: indexURL, failures: 5}
+	rt := &stopOnce{RoundTripper: f, target: f.asset(indexName), failures: 5}
 	s.feed.client.Transport = rt
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if r, e := s.feed.get(ctx, indexURL, ""); e == nil || r != nil || rt.hits > 1 {
+	if r, e := s.feed.get(ctx, f.asset(indexName), ""); e == nil || r != nil || rt.hits > 1 {
 		t.Fatal("retried after cancellation")
 	}
 }
@@ -488,9 +569,9 @@ type partialCDN struct {
 }
 
 func (cdn *partialCDN) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.String() != channel+patchName || req.Header.Get("Range") == "" {
+	if req.URL.String() != cdn.asset(patchName) || req.Header.Get("Range") == "" {
 		resp, err := cdn.fixture.RoundTrip(req)
-		if err == nil && req.URL.String() == channel+patchName && cdn.fault != "legacy" {
+		if err == nil && req.URL.String() == cdn.asset(patchName) && cdn.fault != "legacy" {
 			resp.Header.Set("Accept-Ranges", "bytes")
 		}
 		return resp, err
@@ -540,7 +621,7 @@ func TestLargePatchTransport(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, f := setup(t)
 			f.binary = target
-			f.hash = fmt.Sprintf("sha256:%x", idx.Digest)
+			f.hash = fmt.Sprintf("%x", idx.Digest)
 			f.index = idx.Encode()
 			f.patch = packed.Bytes()
 			if err := os.WriteFile(s.game, src, 0600); err != nil {
