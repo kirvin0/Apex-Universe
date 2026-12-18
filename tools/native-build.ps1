@@ -63,7 +63,8 @@ function Native-Arguments {
     return @('--headless','--path',('"'+$projectRoot+'"'),'--script',$Script)
 }
 
-Invoke-Godot 'import' @('--headless','--editor','--path',('"'+$projectRoot+'"'),'--import','--quit') 300
+# Clean Windows runners can spend several minutes importing the full asset set.
+Invoke-Godot 'import' @('--headless','--editor','--path',('"'+$projectRoot+'"'),'--import','--quit') 600
 $relayProcess = $null
 try {
     if (-not $SkipChecks) {
