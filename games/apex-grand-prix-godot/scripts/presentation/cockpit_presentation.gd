@@ -129,6 +129,8 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	if spec.get("id","")=="tempest":glance_offset=Vector3(-.052,.075,.025)
 	elif spec.get("id","")=="apex-gt" and trim:glance_offset=Vector3(-.085,.00,.036)
 	elif spec.get("id","")=="stratos" and trim:glance_offset=Vector3(-.072,.009,.043)
+	elif spec.get("id","")=="pinnacle" and trim:glance_offset=Vector3(-.11,.082,.251)
+	elif spec.get("id","")=="volt" and trim:glance_offset=Vector3(-.055,.019,.016)
 	elif spec.get("id","")=="nord" and trim:glance_offset=Vector3(-.052,.007,.006)
 	elif roles.has("oil_gauge"): glance_offset = Vector3(-.062,.018,.052)
 	equipment.install(model,spec,roles)
@@ -197,7 +199,10 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			if trim and trim.bound:
 				dashboard.series=true
 				dashboard_view.size=Vector2i(512,160)
-		"volt": dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
+		"volt":
+			# Match the 308 x 122 mm glass so dials and glyphs are not stretched.
+			if roles.has("energy_graph"):dashboard_view.size=Vector2i(512,204)
+			dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
 		_: dashboard=Dashboard.new()
 	dashboard.configure(spec,wide_instruments)
 	dashboard_view.add_child(dashboard)
@@ -575,6 +580,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		if not roles.has(role):continue
 		_pose(role,roles[role].sweep,(.5-.5*cos(wiper_phase))*1.04,dt)
 	for key in ["lights","wipers","lamp","dim"]:
+		if equipment.ve_panel:continue # Spring contacts are animated by update_panel.
 		var angle: float=-.50 if switches[key] else .50
 		if key=="wipers" and switches.wipers==1: angle=0
 		if roles.has(key+"_cap"):
@@ -591,7 +597,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	if roles.has("hazard_cap"):
 		var cap: Dictionary=roles.hazard_cap
 		cap.node.position=cap.base.origin+Vector3.BACK*(.007 if button_time>0 else 0.0)
-	else:
+	elif not equipment.ve_panel:
 		_pose("hazard_switch",Vector3.RIGHT,-.21 if switches.hazards else 0.0,dt)
 	for side in ["left","right"]:
 		_pose("window_switch_"+side,Vector3.RIGHT,.22*switches["window_"+side],dt)
@@ -713,6 +719,7 @@ func activate(role: String,step: int=0) -> bool:
 		if role==DriverPanel.RESET:status_text="Возвращены настройки со старта"
 		if preview:status_text="В гараже   ·   "+status_text+"   ·   Только для проверки"
 		return true
+	if equipment.ve_panel:equipment.press(role)
 	match role:
 		"horn_switch":
 			if not is_instance_valid(horn):
@@ -761,11 +768,14 @@ func focus_controls(camera: Camera3D, up: Vector3, weight: float) -> void:
 	var center:=hub.lerp(console/3,.56 if separate else .43)
 	# Keep the instrument cluster below the position/lap card when looking
 	# down at the lower S1 shelf.
-	if separate: center += model.global_basis.y * .165
+	# On the V12, glance over the raised shift knob in the forward slots.
+	if separate: center += model.global_basis.y * (.198 if equipment.pv_panel else .165)
 	camera.global_position+=model.global_basis*glance_offset*weight
 	var target:=Basis.looking_at(center-camera.global_position,up)
 	camera.global_basis=camera.global_basis.orthonormalized().slerp(target,weight)
-	camera.fov=lerpf(camera.fov,49.0 if separate else 58.0,weight)
+	var glance_fov:=49.0 if separate else 58.0
+	if equipment.pv_panel:glance_fov=62.0
+	camera.fov=lerpf(camera.fov,glance_fov,weight)
 
 
 func pick(camera: Camera3D,position: Vector2) -> String:

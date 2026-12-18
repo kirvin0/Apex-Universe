@@ -225,6 +225,36 @@ func _legend(parent: Node3D, p: Vector3, text: String, height: float) -> Label3D
 	parent.add_child(label)
 	return label
 
+# Rounded switch mould, shared by the four switch caps. The last two
+# contours roll into a flat contact face looking towards the driver's seat.
+static func _thumb_mould() -> ArrayMesh:
+	var vertices:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var triangles:=PackedInt32Array()
+	var steps:=16
+	for row in 3:
+		for i in steps:
+			var corner: int=i>>2
+			var angle: float=(corner+(i%4)/3.)*PI/2.
+			var radial:=Vector3(cos(angle),sin(angle),0)
+			var p:=Vector3(.0076 if corner in [0,3] else -.0076,.009 if corner<2 else -.009,0)
+			vertices.append(p+radial*[.0038,.0038,.0023][row]+Vector3.FORWARD*[-.003,.003,.005][row])
+			normals.append(radial.lerp(Vector3.FORWARD,[.0,.25,1.][row]).normalized())
+			if row==0:continue
+			var a: int=(row-1)*steps+i
+			var b: int=(row-1)*steps+(i+1)%steps
+			triangles.append_array(PackedInt32Array([a,b,b+steps,a,b+steps,a+steps]))
+	for i in range(1,steps-1):
+		triangles.append_array(PackedInt32Array([2*steps,2*steps+i,2*steps+i+1]))
+	var arrays: Array=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_INDEX]=triangles
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
 func _wheel(model: Node3D, id: String) -> void:
 	var steering:=model.find_child("cockpit_steering",true,false) as Node3D
 	if not steering:return
@@ -239,11 +269,12 @@ func _wheel(model: Node3D, id: String) -> void:
 	steering.add_child(pods)
 	var mount: Vector3=PODS.get(id,Vector3(.095,-.008,-.014))
 	var compact := id == "aurora" or gt_panel or rs_panel or tx_panel or pv_panel or sr_panel or gtr_panel or kt_panel or cn_panel or ve_panel
+	var mould:=_thumb_mould() if ve_panel else null
 	if ve_panel: mount=Vector3(.101,0,-.021)
 	if cn_panel: mount=Vector3(.097,-.030,-.014)
 	if gtr_panel: mount=Vector3(.126,.003,-.024)
 	if sr_panel: mount=Vector3(.126,.012,-.007)
-	if pv_panel: mount=Vector3(.095,.007,-.017)
+	if pv_panel: mount=Vector3(.095,.005,-.015)
 	if tx_panel: mount=Vector3(.093,-.002,-.018)
 	if rs_panel: mount=Vector3(.102,0,-.015)
 	if gt_panel: mount=Vector3(.103,.030,-.019)
@@ -269,11 +300,16 @@ func _wheel(model: Node3D, id: String) -> void:
 			wheel_targets.append([key,button,AABB(-size*.5,size)])
 			var bezel:=_paint(key,WHEEL_LEDS[i],.23,.32,true)
 			bezel.emission_energy_multiplier=.45
-			_round(pods,p+Vector3.BACK*.002,.011 if compact else .014,.006,bezel)
-			_round(button,Vector3.FORWARD*.002,.0096 if compact else .012,.008,palette.grip)
-			faces[key]=_legend(button,Vector3.FORWARD*.0067,["ABS","MAP","PIT","RST"][i],.0078 if compact else .0092)
+			if ve_panel:
+				_mesh(button,mould,Vector3.ZERO,palette.grip)
+				_box(button,Vector3(0,.007,-.0052),Vector3(.012,.002,.0008),bezel)
+			else:
+				_round(pods,p+Vector3.BACK*.002,.011 if compact else .014,.006,bezel)
+				_round(button,Vector3.FORWARD*.002,.0096 if compact else .012,.008,palette.grip)
+			var label_at:=Vector3(0,-.0017,-.0055) if ve_panel else Vector3.FORWARD*.0067
+			faces[key]=_legend(button,label_at,["ABS","MAP","PIT","RST"][i],.0078 if compact else .0092)
 			if tx_panel or cn_panel or ve_panel or pv_panel or sr_panel or gtr_panel:
-				faces[key].pixel_size=.0063/48.0
+				faces[key].pixel_size=(.0076 if ve_panel else .0063)/48.0
 				faces[key].texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			pressed[key]=0.0
 
@@ -291,19 +327,39 @@ func _tempest_carrier(model: Node3D) -> void:
 
 func _instruments(model: Node3D,id: String) -> void:
 	if not roles.has(DriverPanel.BIAS):return
-	if ve_panel:
+	if ve_panel or pv_panel:
+		# The encoder rotates around fixed glass. Values remain level.
 		for i in 3:
 			var role: String=DriverPanel.DIALS[i]
 			var dial: Node3D=roles[role].node
-			var legend:=_legend(dial,Vector3(0,.006,-.021),["БАЛ.","ТЯГА","РЕКУП."][i],.006)
-			legend.modulate=Color("49e6dc")
-			dial_faces[role]=_legend(dial,Vector3(0,-.006,-.021),"",.009)
+			var face: float=-.0198 if ve_panel else -.0034
+			var title: String=["БАЛАНС","АНТИБУКС","РЕКУП." if ve_panel else "КРЫЛО"][i]
+			var legend:=_legend(dial,Vector3(0,.006,face),title,.0065 if ve_panel else .0052)
+			legend.modulate=Color("74e9df")
+			dial_faces[role]=_legend(dial,Vector3(0,-.005,face),"",.010 if ve_panel else .0082)
 			attached.append_array([legend,dial_faces[role]])
-		for i in 4:
-			var key: String=["lights","wipers","dim","lamp"][i]+"_switch"
-			var pos: Vector3=roles[key].node.position
-			_led(key,pos+Vector3(0,.011,-.010))
-			attached.append(_legend(roles[key].node,Vector3(0,-.007,-.009),["СВЕТ","СТЕК.","ЭКР.","САЛ."][i],.006))
+			if pv_panel:
+				_legend(frame,Vector3(-.168-.070*i,.563,.224),["OIL","H₂O","BRK"][i],.0068)
+		for i in 5:
+			var name: String=["lights","wipers","hazard","dim","lamp"][i]
+			var key:=name+"_switch"
+			var caption: String=["ФАРЫ","ЩЁТКИ","АВАР.","ЭКРАН","САЛОН"][i]
+			if pv_panel:
+				_led(key,Vector3(.042*(2-i),.597,.239))
+				_legend(frame,Vector3(.042*(2-i),.547,.239),caption,.0076)
+				continue
+			# One illuminated cap per switch. The moving mould, legend and
+			# light move together. The pick volume stays on the switch base.
+			var contact:=key if name=="hazard" else name+"_lever"
+			var cap: Node3D=roles[contact].node
+			pressed[contact]=0.0
+			var lens:=_paint("pilot_"+key,"ff331e" if name=="hazard" else "41e5d7",.06,.28,true)
+			indicators[key]=lens
+			if name=="hazard":
+				attached.append(_round(cap,Vector3(0,-.002,-.010),.002,.001,lens))
+			else:
+				attached.append(_box(cap,Vector3(0,.008,-.0093),Vector3(.014,.0024,.0008),lens))
+				attached.append(_legend(cap,Vector3(0,-.003,-.0096),caption,.0085))
 		return
 	if cn_panel or kt_panel:
 		for i in 3:
@@ -342,19 +398,6 @@ func _instruments(model: Node3D,id: String) -> void:
 		for i in 5:
 			var key: String=["lights","wipers","hazard","dim","lamp"][i]
 			_led(key+"_switch",Vector3(.039*(-2-i),.640,.384))
-		return
-	if pv_panel:
-		for i in 3:
-			var role: String=DriverPanel.DIALS[i]
-			var dial: Node3D=roles[role].node
-			var legend:=_legend(dial,Vector3(0,.006,-.003),["БАЛ.","ТЯГА","КРЫЛО"][i],.006)
-			legend.modulate=Color("4fd9cf")
-			dial_faces[role]=_legend(dial,Vector3(0,-.004,-.003),"",.008)
-			attached.append_array([legend,dial_faces[role]])
-			attached.append(_legend(frame,Vector3(-.168-.070*i,.563,.226),["OIL","H₂O","BRK"][i],.006))
-		for i in 5:
-			var key: String=["lights","wipers","hazard","dim","lamp"][i]
-			_led(key+"_switch",Vector3(.042*(2-i),.601,.242))
 		return
 	if tx_panel:
 		# Stationary dial glass inside each moving encoder. Anchor to the dial,
@@ -444,6 +487,8 @@ func _instruments(model: Node3D,id: String) -> void:
 		dial_faces[role]=label
 
 func press(role: String) -> void:
+	if ve_panel and role not in pressed:
+		role=role.replace("_switch","_lever")
 	if role in pressed: pressed[role]=.14
 
 func update_panel(panel: DriverPanel, dt: float) -> void:
@@ -483,12 +528,12 @@ func update_panel(panel: DriverPanel, dt: float) -> void:
 	for role in faces:
 		var lit: bool=(role==DriverPanel.ABS and panel.abs_mode>0) or (role==DriverPanel.PIT and panel.limited) or (role==DriverPanel.MAP and panel.map_mode>0)
 		var tint: Color=palette[role].albedo_color
-		if roles.has("oil_gauge"):
+		if ve_panel or roles.has("oil_gauge"):
 			tint = Color(WHEEL_LEDS[DriverPanel.BUTTONS.find(role)])
 		if role==DriverPanel.ABS and panel.abs_mode==2:tint=Color("ff5137")
 		if role==DriverPanel.MAP and panel.map_mode==2:tint=Color("62bdff")
 		palette[role].emission=tint
-		if roles.has("oil_gauge"):
+		if ve_panel or roles.has("oil_gauge"):
 			palette[role].albedo_color = Color("414349")
 			palette[role].emission_energy_multiplier = .87 if lit else .025
 		else:
@@ -503,6 +548,8 @@ func _window_controls(pos: Vector3,paired: bool) -> void:
 			p=Vector3(.646*s,.531,-.04)
 		elif gt_panel:
 			p=Vector3(.618,.603,.023+s*.034)
+		elif ve_panel:
+			p=pos+Vector3(.021*s,0,0)
 		elif paired:
 			p=pos+Vector3((s-1)*.025,0,0)
 			if s==1: _box(frame,p+Vector3(.026,0,0),Vector3(.159,.035,.126),palette.grip)
@@ -583,7 +630,7 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	elif cn_panel: _wipers([Vector3(.575,.884,.82),.633,.51])
 	elif kt_panel: _wipers([Vector3(.560,1.035,.867),.665,.556])
 	elif id in BLADES and not roles.has("wiper_left"): _wipers(BLADES[id])
-	if ve_panel: _window_controls(Vector3(.618,.611,.084),true)
+	if ve_panel: _window_controls(Vector3(.619,.612,.084),true)
 	if gtr_panel: _window_controls(Vector3(.571,.489,-.095),false)
 	if sr_panel: _window_controls(Vector3(.543,.480,-.13),false)
 	if cn_panel: _window_controls(Vector3(.608,.495,.085),false)
@@ -619,6 +666,8 @@ func update(state: Dictionary,blink: bool) -> void:
 	if lamp: lamp.emission_energy_multiplier=2.3 if state.lamp else .04
 	for role in indicators:
 		var active: bool=blink if role=="hazard_switch" else bool(state[role.trim_suffix("_switch")])
+		if (ve_panel or pv_panel) and role=="wipers_switch":
+			indicators[role].emission=Color("ffb849") if state.wipers==2 else Color("42e8da")
 		indicators[role].emission_energy_multiplier=2.6 if active else .01
 		indicators[role].albedo_color=indicators[role].emission if active else Color("4a4b4d")
 
@@ -636,6 +685,11 @@ func release() -> void:
 	attached.clear()
 	faces.clear()
 	dial_faces.clear()
+	# Preview can close during the 140 ms return stroke.
+	if ve_panel:
+		for key in pressed:
+			if roles.has(key) and is_instance_valid(roles[key].node):
+				roles[key].node.transform=roles[key].base
 	pressed.clear()
 	headlamp_meshes.clear()
 	wheel_targets.clear()

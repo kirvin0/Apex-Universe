@@ -233,8 +233,8 @@ func view(which: int) -> void:
 				camera.fov=51
 				camera.look_at_from_position(Vector3(-.242,.848,-.267),Vector3(0,.527,.109))
 			elif car.id=="pinnacle":
-				camera.fov=51
-				camera.look_at_from_position(Vector3(-.206,.785,-.221),Vector3(-.072,.540,.176))
+				camera.fov=49
+				camera.look_at_from_position(Vector3(-.234,.894,-.143),Vector3(-.080,.528,.163))
 			elif car.id=="tempest":
 				camera.fov=49
 				camera.look_at_from_position(Vector3(-.058,.946,-.237),Vector3(.0,.563,.315))

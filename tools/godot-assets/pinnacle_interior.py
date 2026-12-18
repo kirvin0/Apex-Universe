@@ -380,10 +380,16 @@ def fascia():
         p = V((84 - 42 * i, 573, 242))
         lathe("Switch base",T,10,p,-Z,[(-3,12),(1,12),(2,11),(3,9)],18)
         lathe("Switch nut",T,7,p,-Z,[(2,10),(5,10),(6,9)],6)
-        lathe("Lever collar",T,4,p,-Z,[(4,7),(7,6),(9,4)],14)
-        lathe("Toggle", key + "_lever", 8, p, -Z, [(3,4),(24,3),(29,5),(33,4)],14)
-        for y in (-21, 21):
-            rod("Toggle stop", T, 7, p + Y * y + Z * 6, p + Y * y - Z * 1, 3, 7)
+        lathe("Rubber bellows",T,4,p,-Z,[(4,7),(6,7),(7,5),(9,6),(10,4)],14)
+        lever=key+"_lever"
+        lathe("Toggle", lever, 8, p, -Z, [(2,3.8),(21,3),(24,5),(31,5),(33,4)],16)
+        lathe("Toggle grip",lever,11 if key=="hazard" else 10,p,-Z,
+              [(22,4),(24,5.6),(29,5.6),(30,5)],14,True)
+        if key=="hazard":
+            for side in (-1,1):
+                pipe("Safety hoop",T,11,[p+X*(14*side)+Y*h-Z*d for h,d in
+                     [(-18,0),(-15,13),(-8,24),(12,24),(17,13),(17,0)]],2.35,8)
+        box("Engraving strip",p-Y*26,39,12,4,19,3)
     for i, label in enumerate(["oil", "water", "brake"]):
         p = V((-168 - i * 70, 573, 246))
         lathe("Gauge housing",T,10,p,-Z,[(-10,31),(10,32),(13,31),(17,28)],40)
@@ -415,6 +421,9 @@ def fascia():
         lathe(
             "Detent ring", label + "_spindle", 7, p, Y, [(-11, 24), (1, 24), (3, 21), (3, 17), (-11, 17)], 24, True
         )
+        for j in range(24):
+            direction=X*sin(tau*j/24)+Z*cos(tau*j/24)
+            rod("Knurl",label+"_spindle",10,p+direction*24-Y*9,p+direction*24,.87,4)
         lathe("Encoder inset", T, 4, p, Y, [(-10, 16), (2, 16)], 20)
         box("Encoder base", (p.x, 467, p.z), 55, 5, 57, 4)
         rod("Encoder mark", label + "_spindle", 12, p + 3 * Y + 17 * Z, p + 3 * Y + 24 * Z, 1.35, 5)
@@ -561,6 +570,18 @@ def linkage():
     box("Gate recess",(0,468,40),137,15,168,19,7,1)
     ring("Shift gate bezel",T,10,(0,479,40),141,172,13,9,4,X,Z,4)
     plate("Shifter guide", T, 7, (0, 482, 40), arc(130, 159, 11, 4), 11, X, Z, 1.4, [gate])
+    # Engraved shift pattern on the steel gate, following the actual seven
+    # positions and reverse. The outer lanes end before the long central one.
+    strokes=[(-2,4,2,4),(2,4,2,0),(2,0,2,-4),(-2,-4,2,-4),(-2,0,-2,-4),
+             (-2,4,-2,0),(-2,0,2,0),(0,0,2,-4)]
+    for x,z,digits in [(32,51,"12"),(13,34,"34"),(-32,51,"56"),(0,66,"7R")]:
+        for side,digit in zip((1,-1),digits):
+            pos=V((x,487.8,40+side*z))
+            segments={"1":"12","2":"01643","3":"01623","4":"5612","5":"05623",
+                      "6":"056234","7":"012","R":"501647"}[digit]
+            for k in segments:
+                a,b,c,d=strokes[int(k)]
+                rod("Engraving",T,19,pos-X*a+Z*b,pos-X*c+Z*d,.64,4)
     p = V((0, 470, 40))
     lathe("Shifter shaft", "shifter", 8, p, Y, [(-8, 6), (26, 6), (33, 10), (87, 10), (92, 14), (97, 14)], 16)
     lathe("Lever collar", "shifter", 10, p, Y, [(75, 10), (78, 11), (82, 11), (85, 10)], 16)

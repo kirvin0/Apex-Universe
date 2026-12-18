@@ -74,11 +74,19 @@ void vertex() {
 		if (id == 2) tint=vec3(.175,.176,.198);
 	}
 	if (volt) {
-		if (id==3 || id==18) tint=vec3(.04,.81,.76);
-		if (id==5) { tint=vec3(.113,.128,.145); surface=vec4(.30,.26,.12,.028); }
-		if (id==12) tint=vec3(.053,.92,.89);
-		if (id==17) tint=vec3(.339,.351,.364);
-		if (id==2) tint=vec3(.185,.191,.213);
+		// 08/B: black nappa, matte microsuede, woven door inserts and
+		// perforated graphite seats. Keep belts distinct from light pipes.
+		if (id==1) { tint=vec3(.112,.124,.144); surface=vec4(.0,.57,.28,.09); }
+		if (id==2) { tint=vec3(.142,.153,.177); surface=vec4(.0,.82,.39,.34); }
+		if (id==3 || id==18) { tint=vec3(.023,.53,.515); surface=vec4(.0,.68,.26,.12); }
+		if (id==5) { tint=vec3(.099,.116,.135); surface=vec4(.32,.33,.09,.014); }
+		if (id==7) { tint=vec3(.53,.56,.59); surface=vec4(.78,.32,.046,0.); }
+		if (id==12) { tint=vec3(.045,.65,.63); surface=vec4(.09,.31,.06,.0); }
+		if (id==13) { tint=vec3(.154,.17,.19); surface=vec4(.36,.48,.12,.02); }
+		if (id==15) { tint=vec3(.152,.163,.182); surface=vec4(.03,.78,.22,.21); }
+		if (id==16) { tint=vec3(.094,.099,.115); surface=vec4(.0,.56,.27,.12); }
+		if (id==17) { tint=vec3(.211,.224,.247); surface=vec4(.0,.67,.23,.17); }
+		if (id==19) surface=vec4(.03,.30,.015,.0);
 	}
 	if (cinder) {
 		if (id==3 || id==18) tint=vec3(1.,.392,.044);
@@ -196,6 +204,26 @@ void fragment() {
 	vec2 bump = pattern.rg;
 	if (id==2 || id==17 || strap) bump = pattern.ba;
 	if (metal) bump = vec2(grain*.21,nap);
+	// One staggered acoustic pattern at two physical pitches. Remove the
+	// dimple normal before the holes drop below a pixel, preserving mean tone.
+	if (volt && (id==17 || id==16 || id==13) && fine) {
+		vec2 cell=uv*(id==17 ? 24.0 : 32.0);
+		float footprint=length(fwidth(cell));
+		float fade=1.-smoothstep(.26,.87,footprint);
+		cell.x+=.5*mod(floor(cell.y),2.);
+		vec2 offset=fract(cell)-.5;
+		float radius=id==13 ? .31 : .166;
+		float dist=length(offset);
+		float bevel=max(.036,.4*footprint);
+		float hole=1.-smoothstep(radius-bevel,radius+bevel,dist);
+		base*=1.-.84*mix(3.14159*radius*radius,hole,fade);
+		bump+=offset*8.*fade*(1.-smoothstep(.01,.085,abs(dist-radius)));
+	}
+	if (volt && id==15 && fine) {
+		vec2 plies=vec2(uv.x+uv.y,uv.x-uv.y)*31.;
+		float gain=1.-smoothstep(.22,.91,length(fwidth(plies)));
+		base*=1.+.21*gain*sin(6.283*plies.x)*cos(3.142*plies.y);
+	}
 	vec3 n = normalize(car_normal);
 	vec3 v = normalize(car_view);
 	vec3 reflected = reflect(-v,n);
@@ -235,6 +263,22 @@ void fragment() {
 	}
 	if (studio && metal) bounce *= .88;
 	if (id==20) bounce += vec3(.16);
-	if (volt && id==12) bounce+=vec3(.019,.63,.61);
+	if (volt) {
+		if (id==12) bounce+=vec3(.006,.278,.27)*visibility;
+		if (id==19 || id==13) bounce*=.48;
+		if (strap) bounce*=.62;
+	}
+	if (volt || (pinnacle && !stratos && !gtr)) {
+		// Brushed faces catch a narrow streak across the satin finish.
+		if (id==7) {
+			float line=1.-smoothstep(.0,.23,abs(reflected.y-.17));
+			bounce=bounce*vec3(.73,.765,.8)+line*.083*visibility;
+		}
+		if (id==5) {
+			CLEARCOAT=.44;
+			CLEARCOAT_ROUGHNESS=.19;
+			bounce+=reflectance*rim*.081*visibility;
+		}
+	}
 	EMISSION = OUTPUT_IS_SRGB ? bounce : bounce*bounce;
 }

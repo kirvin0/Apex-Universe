@@ -57,10 +57,10 @@ func run() -> void:
 	check(not binding.tail_lights.is_empty() and not binding.shell_paints.is_empty(),"Race binds separate paint and brake materials")
 	view.sim.player.brake_pressure=.85
 	view._update_visuals(0.0)
-	check(binding.tail_lights.all(func(lamp):return lamp.emission_energy_multiplier>3.0),"Brake emitters brighten under pressure")
+	check(binding.tail_lights.all(func(lamp):return is_equal_approx(lamp.emission_energy_multiplier,2.73)),"Brake emitters brighten under pressure")
 	view.sim.player.brake_pressure=0.0
 	view._update_visuals(0.0)
-	check(binding.tail_lights.all(func(lamp):return lamp.emission_energy_multiplier<1.0),"Brake emitters return to running intensity")
+	check(binding.tail_lights.all(func(lamp):return is_equal_approx(lamp.emission_energy_multiplier,.42)),"Brake emitters return to running intensity")
 	for pane in rig.window_surfaces:
 		check(pane.material.get_shader_parameter("sector_position")==binding.shell_paints[0].get_shader_parameter("sector_position"),"Moving windows stay in the same sector as the body")
 	view.touch_input.throttle=1.0

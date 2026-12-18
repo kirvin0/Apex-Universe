@@ -5,6 +5,8 @@ const EYE=Vector3(.348,1.215,-.422)
 const PACK = "res://assets/interiors/volt-trim.glb"
 const DAY = "res://assets/interiors/volt-daylight.png"
 const Interior = preload("res://scripts/presentation/aurora_trim.gd")
+# Matches the 08/B switch carrier in the baked model.
+const BANK_X:=-.068
 const DIALS = ["fan","temperature","distribution"]
 const BUTTONS = ["lights","wipers","dim","lamp","hazard"]
 const AXES = {
@@ -84,11 +86,11 @@ static func install(shell: Node3D, garage: bool) -> void:
 	for role in AXES:pivots[role]=_anchor(cockpit,role,AXES[role])
 	pivots.shifter.set_meta("selector_type","rotary")
 	for i in 3:
-		var dial:=_anchor(cockpit,DIALS[i]+"_dial",Vector3(.071*(1-i),.839,.246),Vector3(.060,.060,.048))
+		var dial:=_anchor(cockpit,DIALS[i]+"_dial",Vector3(BANK_X+.071*(1-i),.839,.246),Vector3(.060,.060,.048))
 		var spindle: String=DIALS[i]+"_spindle"
 		pivots[spindle]=_anchor(dial,spindle,Vector3.ZERO)
 	for i in 5:
-		var pos:=Vector3([.175,.130,-.130,-.175,0.][i],.945 if i==4 else .839,.245)
+		var pos:=Vector3(BANK_X+[.175,.130,-.130,-.175,0.][i],.935 if i==4 else .839,.245)
 		var button:=_anchor(cockpit,BUTTONS[i]+"_switch",pos,Vector3(.041,.040,.034))
 		var lever: String=BUTTONS[i]+"_lever"
 		pivots[lever]=button if BUTTONS[i]=="hazard" else _anchor(button,lever,Vector3.ZERO)

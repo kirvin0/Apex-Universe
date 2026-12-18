@@ -97,9 +97,9 @@ func test_display(model: Node3D) -> void:
 	var face:=tft(model,"cluster_screen")
 	var eye:=model.to_global(preload("res://scripts/presentation/volt_trim.gd").EYE)
 	var space:=model.get_world_3d().direct_space_state
-	for mark in [Vector2(133,17),Vector2(376,17),Vector2(127,75),Vector2(255,73),
-			Vector2(389,74),Vector2(70,103),Vector2(255,106),Vector2(432,97)]:
-		var target:=face.to_global(Vector3((mark.x/512.-.5)*.303,(.5-mark.y/128.)*.104,0))
+	for mark in [Vector2(132,27),Vector2(421,30),Vector2(90,116),Vector2(256,108),
+			Vector2(421,116),Vector2(62,147),Vector2(256,150),Vector2(430,147)]:
+		var target:=face.to_global(Vector3((mark.x/512.-.5)*.303,(.5-mark.y/204.)*.104,0))
 		var query:=PhysicsRayQueryParameters3D.create(eye,target,128)
 		var hit:=space.intersect_ray(query)
 		rays+=1
@@ -111,6 +111,21 @@ func test_display(model: Node3D) -> void:
 			var query:=PhysicsRayQueryParameters3D.create(eye,target,128)
 			rays+=1
 			check(space.intersect_ray(query).is_empty(),"Visible "+role)
+	# Hit testing alone ignores occlusion. Check the printed face from the
+	# driver's actual eye, including both ends of each legend beside the wheel.
+	for id in ["lights","wipers","hazard","dim","lamp"]:
+		var cap:=model.find_child("VE08"+id+"_lever",true,false) as MeshInstance3D
+		var front:=cap.get_aabb().get_center()
+		front.z=cap.get_aabb().position.z-.001
+		for dx in [-.012,0.,.012]:
+			var target:=cap.to_global(front+Vector3(dx,-.003,0.))
+			var hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,target,128))
+			rays+=1
+			check(hit.is_empty(),"Occluded switch %s at %s"%[id,hit.get("position","")])
+	for x in [.598,.640]:
+		var target:=model.to_global(Vector3(x,.644,.084))
+		rays+=1
+		check(space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,target,128)).is_empty(),"Window key clear of pull")
 	# The driver's eye must clear the mount and A-pillars, including when
 	# the driver glances across at the far mirror from a moving cockpit.
 	for suffix in ["left","centre","right"]:
@@ -200,7 +215,7 @@ func run() -> void:
 			break
 		for surface in ["detail","baked_light"]:
 			check(rig.trim.material.get_shader_parameter(surface) is Texture2D,"Loaded "+surface)
-		check(rig.dashboard_view.size==Vector2i(512,128),"Display ratio")
+		check(rig.dashboard_view.size==Vector2i(512,204),"Cluster matches the 308 x 122 mm glass")
 		check(rig.roles.shifter.node.get_meta("selector_type","")=="rotary","Drive selector")
 		check(not rig.roles.has("pedal_clutch") and rig.auxiliary_view.size.x==1024,"EV cockpit")
 		for id in ["shifter","pedal_brake","pedal_throttle",
@@ -211,6 +226,49 @@ func run() -> void:
 			check(skin.global_transform.is_equal_approx(model.global_transform),"Neutral "+id)
 		check(rig.equipment.dial_faces.size()==3,"Three stationary scales")
 		check(rig.roles.has("window_left") and rig.roles.has("window_right"),"Working window switches")
+		# The entire cap is a moving unit. The click target doesn't retreat
+		# into the console, even for the three-state wiper control.
+		for stem in ["lights","lamp","wipers","hazard","dim"]:
+			var key: String=stem+"_switch"
+			var contact: String=key if stem=="hazard" else stem+"_lever"
+			var cap: Node3D=rig.roles[contact].node
+			var neutral:=cap.transform
+			if stem!="hazard":
+				var printwork:=cap.find_children("*","Label3D",false,false)
+				check(printwork.size()==1 and printwork[0].position.z<-.009,"Printed on face "+key)
+			check(rig.activate(key),"Press "+key)
+			rig.tick(state,.03,true)
+			check(cap.basis.is_equal_approx(neutral.basis) and
+				cap.position.is_equal_approx(neutral.origin+Vector3.BACK*.003),"3 mm stroke "+key)
+			var held:=cap.transform
+			rig.tick(state,.08,true,true)
+			check(cap.transform.is_equal_approx(held),"Pause holds "+key)
+			for i in 4:rig.tick(state,.04,true)
+			check(cap.transform.is_equal_approx(neutral),"Contact returns "+key)
+			if stem!="hazard":
+				check(rig.equipment.indicators[key].emission_energy_multiplier>1.,"Latched indicator "+key)
+			if stem=="wipers":
+				var slow: Color=rig.equipment.indicators[key].emission
+				rig.activate(key)
+				rig.tick(state,.04,true)
+				check(slow!=rig.equipment.indicators[key].emission,"Two wiper speeds")
+			rig.activate(key)
+		for key in ["abs_switch","map_switch","pit_switch","base_switch"]:
+			var button: Node3D=rig.roles[key].node
+			var rest:=button.position
+			check(rig.activate(key),"Wheel key "+key)
+			rig.tick(state,.04,true)
+			check(button.position.z>rest.z and rig.equipment.faces[key].get_parent()==button,"Moving legend "+key)
+			for i in 4:rig.tick(state,.04,true)
+			check(button.position.is_equal_approx(rest),"Thumb key returns "+key)
+		var rotor:=rig.roles.distribution_spindle.node as Node3D
+		var text: Label3D=rig.equipment.dial_faces.distribution_dial
+		var pose:=text.global_transform
+		var start:=rotor.basis
+		rig.activate("distribution_dial",1)
+		for i in 6:rig.tick(state,.06,true)
+		check(not rotor.basis.is_equal_approx(start) and text.global_transform.is_equal_approx(pose),"Fixed regeneration scale")
+		check(text.text==rig.panel.reading("distribution_dial").replace(" %","%"),"Live regeneration value")
 		rig.switches.wipers=2
 		state.gear=1
 		state.gear_sel=1

@@ -221,6 +221,23 @@ func run() -> void:
 			check(skin.global_transform.is_equal_approx(model.global_transform),"Neutral "+id)
 		check(rig.equipment.dial_faces.size()==3,"Three stationary scales")
 		check(rig.roles.has("window_left") and rig.roles.has("window_right"),"Working window switches")
+		# Toggle labels sit on the fixed carbon carrier, independent of the levers.
+		var labels:=rig.equipment.frame.find_children("*","Label3D",false,false)
+		for i in 5:
+			var title: String=["ФАРЫ","ЩЁТКИ","АВАР.","ЭКРАН","САЛОН"][i]
+			var found:=false
+			for label in labels:
+				if label.text==title and is_equal_approx(label.position.x,.042*(2-i)):
+					found=true
+			check(found,"Aligned switch legend "+title)
+		var lever: Node3D=rig.roles.lights_lever.node
+		rig.tick(state,.08,true)
+		var rest:=lever.basis
+		rig.activate("lights_switch")
+		for i in 5:rig.tick(state,.04,true)
+		check(not lever.basis.is_equal_approx(rest),"Mechanical light toggle")
+		check(rig.equipment.indicators.lights_switch.emission_energy_multiplier>1.,"Live telltale")
+		rig.activate("lights_switch")
 		rig.switches.wipers=2
 		state.gear=2
 		state.gear_sel=2
