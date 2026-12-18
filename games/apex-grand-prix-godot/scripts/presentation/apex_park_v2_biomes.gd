@@ -31,6 +31,11 @@ const MEADOWS := [
 	[1132.0, 1326.0, 1.0], [1380.0, 1600.0, 1.0], [1750.0, 1925.0, -1.0],
 	[2280.0, 2450.0, 1.0], [2478.0, 2554.0, -1.0],
 ]
+const REQUIRED_PROTOTYPES := [
+	"AlpineGold", "BlueSpruce", "GlacialErratic", "GraniteTor", "HeatherBed",
+	"JuniperBed", "PineBelt", "RidgePine", "SilverFir", "SlateCut",
+	"SunAspen", "WhiteYarrow", "WoodlandCanopy",
+]
 
 # The old verge and distant cover remain. Replace the old near trees only
 # in deliberately composed v2 bands; otherwise preserve the complete artwork.
@@ -58,12 +63,6 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 	finish.vertex_color_is_srgb = false
 	finish.roughness = .88
 	finish.metallic_specular = .23
-	# One shared layer of cool skylight separates the outer ridge from the foothills.
-	var outer_ridge := finish.duplicate() as StandardMaterial3D
-	outer_ridge.albedo_color = Color("e1edf6")
-	outer_ridge.emission_enabled = true
-	outer_ridge.emission = Color("829eb6")
-	outer_ridge.emission_energy_multiplier = .14
 	var foliage := finish.duplicate() as StandardMaterial3D
 	foliage.resource_name = "Park v2 / shaded foliage"
 	foliage.emission_enabled = true
@@ -74,12 +73,13 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 			var model := item.mesh as ArrayMesh
 			var green := str(item.name) in ["SilverFir","RidgePine","BlueSpruce","SunAspen","PineBelt","WoodlandCanopy","JuniperBed","HeatherBed"]
 			var surface := foliage if green else finish
-			if str(item.name) in ["FarRidge", "WestRidge", "EastRidge"]:
-				surface = outer_ridge
 			model.surface_set_material(0, surface)
 			meshes[str(item.name)] = model
 	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
-	if meshes.size() < 17 or not meshes.has("WoodlandCanopy"):
+	var complete := true
+	for prototype: String in REQUIRED_PROTOTYPES:
+		if not meshes.has(prototype): complete = false
+	if not complete:
 		push_warning("APEX Park v2 biome atlas is incomplete")
 		catalog.free()
 		return
@@ -97,7 +97,6 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 	_rock_faces(groups,track,terrain,rng,low,detailed)
 	var infill := _woodland_infill(groups,track,terrain,low,detailed)
 	_meadows(groups,track,terrain,rng,low,detailed)
-	_horizon(palette,meshes,terrain)
 	var total := 0
 	var trees := 0
 	var rocks := 0
@@ -139,7 +138,6 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 	palette.set_meta("infill_candidates",infill)
 	palette.set_meta("rocks",rocks)
 	palette.set_meta("ground_cover",ground_cover)
-	palette.set_meta("ridge_meshes",10)
 	palette.set_meta("decorative_only",true)
 
 
@@ -294,28 +292,3 @@ static func _meadows(groups: Dictionary, track, terrain, rng: RandomNumberGenera
 				_queue(groups,proto,_pose(ground,rng.randf_range(0,TAU),Vector3(scale*1.65,scale,scale*1.28)),136.0,148.0)
 				if j==2 and chance > .79 and track.clear_of_samples(ground.x,ground.z,20.0):
 					_queue(groups,"GlacialErratic",_pose(ground-Vector3(0,.35,0),rng.randf_range(0,TAU),Vector3.ONE*rng.randf_range(.34,.66)),154.0,256.0)
-
-
-static func _horizon(parent: Node3D, meshes: Dictionary, terrain) -> void:
-	# Two connected ridges offset in depth. Broad overlapping skirts conceal
-	# seams below the crest without a ring of identical isolated pyramids.
-	var landmarks := [
-		["NearRidge",420,-934,4.35,1.30,2.1,0.12],
-		["NearRidge",-427,-974,4.16,1.26,2.5,-0.28],
-		["FarRidge",405,-1480,4.93,2.95,2.8,0.08],
-		["WestRidge",-540,-1475,5.08,3.01,2.8,-0.24],
-		["EastRidge",1333,-490,5.30,2.71,2.98,-1.19],
-		["EastRidge",1362,523,4.99,2.52,2.3,-1.66],
-		["WestRidge",-1340,-397,5.40,2.40,2.9,1.25],
-		["WestRidge",-1235,577,4.81,2.32,2.5,1.71],
-		["NearRidge",-482,1163,4.45,1.16,2.36,2.83],
-		["FarRidge",452,1450,4.83,2.29,2.5,2.95],
-	]
-	for e: Array in landmarks:
-		var node := MeshInstance3D.new()
-		node.name = e[0]
-		node.mesh = meshes[e[0]]
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var ground: float = terrain.height_at(e[1],e[2])
-		node.transform = _pose(Vector3(e[1],ground-14.0,e[2]),e[6],Vector3(e[3],e[4],e[5]))
-		parent.add_child(node,true)

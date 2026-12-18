@@ -50,6 +50,11 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 		alpine.set_shader_parameter("vertex_paint", true)
 		alpine.set_shader_parameter("snowline", 126.0)
 		finish = alpine
+	elif track_id == "apex-park":
+		var park := ShaderMaterial.new()
+		park.resource_name = "APEX Park / layered distant terrain"
+		park.shader = preload("res://scripts/presentation/apex_park_distant_terrain.gdshader")
+		finish = park
 	else:
 		var vertex_paint := StandardMaterial3D.new()
 		vertex_paint.resource_name = "Scenic horizon / atmospheric vertex paint"

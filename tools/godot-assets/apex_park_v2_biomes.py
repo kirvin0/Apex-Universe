@@ -292,126 +292,6 @@ def shrub(name,seed,tints,flower):
     return b.make(name)
 
 
-def ridge(name,seed,colors,snow=False):
-    """Opaque heightfield with one continuous spine plus offset ridges,
-    steep east-facing scarps and long eroded shoulders. All shading lives
-    in actual vertex pigments, no billboards or overlays."""
-    b=Builder(seed)
-    nx,nz=79,35
-    peaks = {
-        "NearRidge":[(.16,.27,.54),(.43,.20,.71),(.68,.25,.64),(.88,.16,.51)],
-        "FarRidge":[(.08,.19,.56),(.26,.177,.81),(.45,.17,.72),(.61,.15,.93),(.84,.24,.63)],
-        "WestRidge":[(.16,.221,.64),(.31,.17,.53),(.47,.19,.78),(.70,.17,.75),(.88,.19,.63)],
-        "EastRidge":[(.11,.20,.61),(.27,.16,.73),(.43,.12,.61),(.64,.218,.88),(.86,.153,.65)],
-    }[name]
-    verts=[]
-    hz=[]
-    for j in range(nz):
-        row=[]
-        coords=[]
-        depth=j/(nz-1)*155.-80.
-        for i in range(nx):
-            t=i/(nx-1)
-            x=t*235.-117.5
-            edge=math.sin(math.pi*t)**.49
-            spine=max(height*math.exp(-((t-at)/width)**2) for at,width,height in peaks)
-            crooked=math.sin(t*7.7+seed*.03)*8.5+math.sin(t*19.1-seed*.13)*3.3
-            dz=depth-crooked
-            cross=math.exp(-abs(dz/(20 if dz<0 else 32))**1.42)
-            # Tributary cuts widen as they leave the spine. Their different
-            # lean on the two faces makes each ridge read at grazing angles.
-            direction=-1. if dz<0. else 1.
-            run=abs(dz)
-            flow=x*(.16+.066*math.exp(-run/34.)) + direction*.143*run
-            flow+=.98*math.sin(x*.047+seed*.067)+.52*math.sin(run*.086)
-            gully=(.5+.5*math.cos(flow))**5
-            rib=(.5+.5*math.sin(flow+.71))**2.5
-            notch=math.cos(x*.078-depth*.12+seed*.07)*math.sin(x*.14+depth*.05)
-            ridge_at=math.exp(-((dz-33-10*math.cos(t*6.7+seed)) / 22.)**2)
-            north_spur=math.exp(-((dz+35.-14*math.sin(t*10.4))/24.)**2)
-            h=65.*edge*spine*(cross+.24*ridge_at+.13*north_spur)
-            sidewall=(1.-math.exp(-run/5.))*math.exp(-run/58.)
-            h+=edge*sidewall*(5.6*rib - 10.4*gully)*(.6+.4*spine)
-            crest=math.exp(-(dz/12.)**2)
-            h+=edge*crest*(3.25*math.sin(t*57+seed*.2)+1.35*math.cos(t*114+seed))
-            h+=edge*(1.55*notch+.9*math.sin(x*.27+dz*.18)*sidewall)-3.9
-            point=b.vert((x,h,depth))
-            row.append(point)
-            coords.append((h,dz,rib,gully))
-        verts.append(row)
-        hz.append(coords)
-    def mix(a,c,t):
-        return tuple(v*(1-t)+z*t for v,z in zip(a,c))
-    stone_low,stone_high=map(linear,colors)
-    sediment_low,sediment_high=map(linear,("76837F","A3A393"))
-    talus_low,talus_high=map(linear,("3F554E","718271"))
-    shade_blue=linear("4C6472")
-    snow_warm,snow_cold=map(linear,("D8E1E0","C4D0D4"))
-    for j in range(nz):
-        for i in range(nx):
-            h,dz,rib,gully=hz[j][i]
-            west=hz[j][max(0,i-1)][0]; east=hz[j][min(nx-1,i+1)][0]
-            prev=hz[max(0,j-1)][i][0]; post=hz[min(nz-1,j+1)][i][0]
-            dx=(east-west)*.166
-            dz_slope=(post-prev)*.110
-            slope=math.hypot(dx,dz_slope)
-            falloff=max(0.,min(1.,(29-h)/15))
-            outcrop=max(0.,min(1.,(slope-.16)*1.25))
-            strata=.50+.24*math.sin(h*.81+dz*.23)+.26*rib
-            stone=mix(stone_low,stone_high,strata)
-            sediment=mix(sediment_low,sediment_high,.18+.59*strata)
-            tone=mix(stone,sediment,outcrop*(.36+.44*rib))
-            talus=mix(talus_low,talus_high,.15+.63*rib)
-            tone=mix(tone,talus,falloff*(1.-.38*outcrop))
-            # Exposed faces are warmer; sheltered gullies keep a cooler tint.
-            illumination=max(-.37,min(.29,dx*.32-dz_slope*.23))
-            tone=tuple(v*(1.+illumination) for v in tone)
-            tone=mix(tone,shade_blue,gully*(.22+.24*(1.-falloff)))
-            if snow:
-                line=35.+4.8*math.sin(i*.27+seed)+1.9*math.cos(j*.46+i*.18)
-                snow_m=max(0.,min(1.,(h-line)/12.))
-                shade=1.-max(0.,min(1.,(slope-.81)*.90))
-                snow_m*=shade*(.31+.52*gully+.17*rib)
-                tone=mix(tone,(snow_warm if dz<0 else snow_cold),snow_m)
-            b.pigments[verts[j][i]]=tone
-    for j in range(nz-1):
-        for i in range(nx-1):
-            a,c=verts[j],verts[j+1]
-            if (i+j)%2:
-                b.face((a[i],a[i+1],c[i]),colors[0]); b.face((a[i+1],c[i+1],c[i]),colors[0])
-            else:
-                b.face((a[i],a[i+1],c[i+1]),colors[0]); b.face((a[i],c[i+1],c[i]),colors[0])
-    # Connect the complete perimeter to a buried, outward-flared foundation.
-    # A finite open heightfield floats on grazing camera rays when the native
-    # terrain mesh ends. A woodland/talus apron overlaps adjacent massifs,
-    # then the sealed base runs well below the native heightfield.
-    border=(verts[0]+[row[-1] for row in verts[1:]]
-            +verts[-1][-2::-1]+[row[0] for row in verts[-2:0:-1]])
-    woodland=linear("455852" if not snow else "52636A")
-    deep_base=linear("485753" if not snow else "4F6169")
-    previous=border
-    for level, expansion in enumerate((1.075,1.164,1.25)):
-        ring=[]
-        for i,k in enumerate(border):
-            x,negative_z,y=b.v[k]
-            z=-negative_z
-            angle=math.atan2(z/78.,x/117.5)
-            ripple=math.sin(angle*7+seed*.12)*.63+math.cos(angle*13-seed)*.37
-            depth=(y-8.5+ripple*4.4, -29.+ripple*8.9, -180.)[level]
-            v=b.vert((x*(expansion+ripple*.013),depth,z*(expansion+ripple*.013)))
-            shade=mix(woodland,deep_base,min(1.,level*.45+.09+.11*ripple))
-            b.pigments[v]=mix(b.pigments[k],shade,(.50,.86,1.)[level])
-            ring.append(v)
-        for i in range(len(ring)):
-            j=(i+1)%len(ring)
-            b.face((previous[j],previous[i],ring[i],ring[j]),colors[0])
-        previous=ring
-    b.face(tuple(reversed(previous)),colors[0])
-    # The heightfield is indexed clockwise from above in Godot coordinates.
-    # Reverse the complete shell so the imported glTF normals face outwards.
-    b.f = [tuple(reversed(f)) for f in b.f]
-    return b.make(name,smooth=True)
-
 for spec in [
     ("SilverFir",61,19.5,4.0,["385445","4C6652","6C8263","577363"]),
     ("RidgePine",73,16.9,3.39,["384934","507054","728361","58715A"]),
@@ -428,10 +308,6 @@ shrub("JuniperBed",92,["526D46","638351","7D9C66"],False)
 shrub("HeatherBed",58,["625E47","767B4B","AD8C8D"],False)
 shrub("AlpineGold",96,["C99839","E8C067","F1CE72"],True)
 shrub("WhiteYarrow",41,["C8C5AB","F5E9CF","E8E5C5"],True)
-ridge("NearRidge",55,["4F615F","69776F"])
-ridge("FarRidge",122,["5A6D79","7E8C94"],True)
-ridge("WestRidge",117,["596A71","839096"],True)
-ridge("EastRidge",206,["536473","798A91"],True)
 # Keep the Blend as an editable atlas with isolated meshes. Put mesh transforms
 # back at zero for export, so the Godot prototype nodes are direct and repeatable.
 bpy.ops.export_scene.gltf(filepath=str(EXPORT),export_format="GLB",export_animations=False)

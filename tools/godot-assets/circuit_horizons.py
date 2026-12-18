@@ -17,13 +17,18 @@ TAU = math.tau
 # Entries are azimuth, elevation gain above base, shoulder width.
 SCENERY = {
     "apex-park": {
-        "near": (1340, 27, [(12, 78, 20), (62, 115, 32), (107, 66, 22),
-                             (157, 89, 29), (230, 122, 33), (301, 115, 35), (339, 66, 20)]),
-        "far": (1930, 81, [(10, 145, 24), (72, 219, 31), (128, 138, 29),
-                              (171, 170, 21), (226, 214, 26), (290, 225, 28), (328, 168, 22)]),
-        "near_palette": ("65897d","92a592","537e78"),
-        "far_palette": ("95aabc","bec8d2","7a92a9"),
-        "rugged": 0.32,
+        "near": (1340, 21, [(4, 49, 18), (34, 76, 22), (66, 43, 16),
+                             (101, 69, 19), (139, 38, 15), (172, 82, 23),
+                             (208, 46, 18), (242, 71, 20), (276, 37, 16),
+                             (311, 87, 22), (344, 54, 17)]),
+        "middle": (1810, 23, [(1, 38, 19), (28, 61, 16), (59, 81, 19),
+                              (91, 47, 15), (122, 68, 20), (153, 94, 18),
+                              (188, 52, 16), (218, 77, 20), (251, 43, 15),
+                              (279, 91, 18), (311, 63, 17), (344, 42, 16)]),
+        "near_palette": ("557663","91a17d","3f6453"),
+        "middle_palette": ("526e60","87977d","40594e"),
+        "rugged": 0.25,
+        "middle_rugged": 0.46,
         "park_skyline": True,
         "snow": None,
         "seed": 815,
@@ -131,13 +136,16 @@ def original_park_ground():
 
 
 def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain=None):
-    # Seven depth bands, subdivided to allow atmospheric facets rather than a flat card.
-    slices = 192
+    # A full-depth radial skirt keeps the horizon continuous during free look.
+    # Apex Park uses finer angular sampling for three distinct scenic planes.
+    slices = 288 if settings.get("park_skyline") else 192
     bands = [(0.70,-0.36),(0.80,0.12),(0.86,0.34),(0.92,0.61),(0.98,0.82),
              (1.05,1.0),(1.24,0.46)]
     alp = settings["snow"] is not None
-    park_far = settings.get("park_skyline",False) and layer==1
-    subdivisions = 3 if alp else 2 if park_far else 1
+    park_mid = settings.get("park_skyline",False) and layer==1
+    park_far = settings.get("park_skyline",False) and layer==2
+    shape_rugged = settings.get("far_rugged",settings["rugged"]) if park_far else settings.get("middle_rugged",settings["rugged"]) if park_mid else settings["rugged"]
+    subdivisions = 3 if alp else 4 if park_far else 2 if park_mid else 1
     if subdivisions > 1:
         # Keep a deeper cross-section in the alpine profile so the summits
         # can carry real buttresses and couloirs instead of triangular cards.
@@ -149,7 +157,7 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
     for j in range(slices):
         a = j/slices*TAU
         offset = 1.0 + .045*math.sin(5*a+.6*layer)+.018*math.cos(13*a-.7)
-        height = hills(a,base,peaks,settings["rugged"],layer)
+        height = hills(a,base,peaks,shape_rugged,layer)
         windswept = (.5+.5*math.sin(22*a + layer))**1.4
         if settings.get("estuary") and layer==0:
             # Leave genuine open-water channels between headlands. Part of
@@ -162,7 +170,7 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
             zone = b/(len(bands)-1)
             phase = b/subdivisions
             r = radius * (rad*offset+.016*math.cos(a*17+2.7*phase))
-            h = max(14,height)*elev + math.sin(a*20+.7*phase)*settings["rugged"]*(0 if b in [0,5] else 15)
+            h = max(14,height)*elev + math.sin(a*20+.7*phase)*shape_rugged*(0 if b in [0,5] else 15)
             if settings.get("estuary") and layer==0:
                 h = min(h, -5.+max(0.,height)*max(0.,elev))
             ravine = .5+.5*math.sin(33*a + zone*5.7 + 1.15*math.cos(a*11+zone))
@@ -177,9 +185,16 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
                 if layer==0:
                     h *= .52
             if park_far:
-                mask=math.sin(math.pi*zone)**1.35
-                h+=mask*(13.*ribs-27.*ravine**3)
-                r+=mask*(-19.*ribs+25.*ravine**3)
+                # Cut real angular buttresses into the tall skyline. The
+                # cross-section follows several offset ridgelines, rather
+                # than turning each summit into a smooth radial cone.
+                mask=math.sin(math.pi*zone)**1.15
+                h+=mask*(52.*ribs-88.*ravine**3)
+                r+=mask*(-48.*ribs+69.*ravine**3)
+            elif park_mid:
+                mask=math.sin(math.pi*zone)**1.2
+                h+=mask*(7.*ribs-11.*ravine**3)
+                r+=mask*(-10.*ribs+13.*ravine**3)
             x,y=r*math.cos(a),r*math.sin(a)
             if terrain:
                 # Buried leading/trailing skirts. The grassy ramp uses the
@@ -206,7 +221,7 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
                 cold_face=hmix(dark,mid,.28+.60*facet)
                 sunlight=hmix(mid,bright,.34+.61*facet)
                 shade=hmix(cold_face,sunlight,.16+.55*ribs*(1.-.52*ravine))
-                frost=max(0.,min(1.,(h-238.+17.*math.sin(13*a))/41.))
+                frost=max(0.,min(1.,(h-316.+17.*math.sin(13*a))/48.))
                 shade=hmix(shade,bright,frost*(.33+.52*ravine))
                 shade=hmix(shade,mid,(1.-max(0.,elev))*.45)
             shades.append(shade)
@@ -217,8 +232,155 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
             faces += [(a,c,c+1),(a,c+1,a+1)] if (j+b)%2 else [(a,c,a+1),(a+1,c,c+1)]
     ob=mesh_colored(name,vertices,faces,shades,material)
     for face in ob.data.polygons:
-        face.use_smooth=True
+        face.use_smooth=not settings.get("park_skyline",False)
     return ob
+
+
+def conifer_horizon(terrain, settings, material):
+    """One irregular, low-poly forest rim behind the local park woodland."""
+    rng=np.random.default_rng(settings["seed"]+7741)
+    vertices, faces, shades = [], [], []
+    ground_palette=[color(s) for s in ("315744","3e684c","4c7354","587b59","354f48","688467")]
+    trunk_palette=[color(s) for s in ("594c38","69553b","4e4938")]
+    near_radius, near_base, near_peaks = settings["near"]
+    clusters=24
+    for row in range(2):
+        row_phase=rng.uniform(-.4,.4)*TAU/clusters + row*.5*TAU/clusters
+        for cluster in range(clusters):
+            center=(cluster+rng.uniform(-.28,.28))*TAU/clusters+row_phase
+            width=rng.uniform(.045,.075)
+            count=int(rng.integers(10,17) if row==0 else rng.integers(5,10))
+            for _ in range(count):
+                angle=(center+rng.normal(0,width))%TAU
+                radius=near_radius*(.83+row*.07)+rng.uniform(-23.0,23.0)
+                x,y=radius*math.cos(angle),radius*math.sin(angle)
+                ground=terrain(x,y)
+                profile=hills(angle,near_base,near_peaks,settings["rugged"],0)
+                lift=min(max(0.0,profile)*.46,max(0.0,94.0-ground)*.74)
+                radial=radius/near_radius
+                if radial < 1.05:
+                    ridge_factor=min(1.0,max(.25,(radial-.73)/.32))
+                else:
+                    ridge_factor=max(0.0,1.0-(radial-1.05)/.20)
+                z0=ground+lift*ridge_factor*.88
+                height=float(rng.uniform(22.0,38.0))
+                if rng.random()<.07:
+                    height+=rng.uniform(5.0,11.0)
+                spread=height*rng.uniform(.17,.24)
+                sides=int(rng.integers(5,8))
+                rotation=rng.uniform(0.0,TAU)
+                foliage=ground_palette[int(rng.integers(0,len(ground_palette)))]
+                trunk=trunk_palette[int(rng.integers(0,len(trunk_palette)))]
+
+                # Short, faceted trunks disappear naturally inside the crowns.
+                trunk_radius=height*.018
+                trunk_height=height*.21
+                lower=[]
+                upper=[]
+                trunk_sides=5
+                for side in range(trunk_sides):
+                    a=rotation+side/trunk_sides*TAU
+                    lower.append(len(vertices))
+                    vertices.append((x+trunk_radius*math.cos(a),y+trunk_radius*math.sin(a),z0))
+                    shades.append(trunk)
+                    upper.append(len(vertices))
+                    vertices.append((x+trunk_radius*.72*math.cos(a),y+trunk_radius*.72*math.sin(a),z0+trunk_height))
+                    shades.append(hmix(trunk,foliage,.16))
+                for side in range(trunk_sides):
+                    nxt=(side+1)%trunk_sides
+                    faces.extend([(lower[side],lower[nxt],upper[side]),
+                                  (lower[nxt],upper[nxt],upper[side])])
+
+                tiers=int(rng.integers(3,5))
+                for tier in range(tiers):
+                    start=height*(.10+tier*.17)
+                    tip=min(height,start+height*rng.uniform(.35,.43))
+                    tier_radius=spread*(1.0-tier*.19)*rng.uniform(.91,1.08)
+                    ring=[]
+                    for side in range(sides):
+                        a=rotation+side/sides*TAU
+                        ring.append(len(vertices))
+                        vertices.append((x+tier_radius*math.cos(a),y+tier_radius*math.sin(a),z0+start))
+                        tint=float(rng.uniform(.0,.18))
+                        shades.append(hmix(foliage,color("7b9270"),tint))
+                    apex=len(vertices)
+                    vertices.append((x+rng.uniform(-.025,.025)*spread,
+                                     y+rng.uniform(-.025,.025)*spread,z0+tip))
+                    shades.append(hmix(foliage,color("92a17b"),.16))
+                    for side in range(sides):
+                        faces.append((ring[side],ring[(side+1)%sides],apex))
+    if not faces:
+        return None
+    return mesh_colored("DistantConiferBelt",vertices,faces,shades,material)
+
+
+def mountain_horizon(settings, material):
+    """Eight individually sculpted, overlapping ridges encircle the venue."""
+    rng=np.random.default_rng(settings["seed"]+12091)
+    vertices, faces, shades = [], [], []
+    low, middle, high = [color(s) for s in ("425966","718492","a4b2b7")]
+    radius=2300.0
+    segments=8
+    nx,ny=67,31
+    width=2200.0
+    half_width=width*.5
+    half_depth=350.0
+    for segment in range(segments):
+        angle=(segment+rng.uniform(-.055,.055))*TAU/segments
+        center_radius=radius+rng.uniform(-35.0,35.0)
+        radial=np.array([math.cos(angle),math.sin(angle)])
+        tangent=np.array([-math.sin(angle),math.cos(angle)])
+        base=float(rng.uniform(24.0,37.0))
+        peak_count=int(rng.integers(3,6))
+        centers=np.sort(rng.uniform(-half_width*.82,half_width*.82,peak_count))
+        summits=[(float(center),float(rng.uniform(265.0,405.0)),
+                  float(rng.uniform(145.0,285.0))) for center in centers]
+        if segment in (1,4,6):
+            target=int(rng.integers(0,len(summits)))
+            c,h,w=summits[target]
+            summits[target]=(c,h+float(rng.uniform(55.0,95.0)),w*1.12)
+        crown_shift=float(rng.uniform(-45.0,45.0))
+        snowline=float(rng.uniform(382.0,416.0))
+        first=len(vertices)
+        for j in range(ny):
+            depth=lerp(-half_depth,half_depth,j/(ny-1))
+            for i in range(nx):
+                along=lerp(-half_width,half_width,i/(nx-1))
+                edge=max(0.0,math.sin(math.pi*i/(nx-1)))**.38
+                spine=max((height*math.exp(-((along-center)/spread)**2)
+                           for center,height,spread in summits),default=0.0)
+                spine=edge*(57.0+spine)
+                warp=34.0*math.sin(along*.008+segment*.73)+18.0*math.sin(along*.019-segment*.41)
+                delta=depth-(crown_shift+warp)
+                scale=158.0 if delta<0.0 else 218.0
+                crest=math.exp(-abs(delta/scale)**1.36)
+                back_ridge=.20*math.exp(-((delta-218.0-24.0*math.sin(along*.012+segment)) / 112.0)**2)
+                spur=.13*math.exp(-((delta+176.0-30.0*math.cos(along*.014-segment)) / 92.0)**2)
+                run=abs(delta)
+                flow=along*.018+math.copysign(run*.031,delta)+.8*math.sin(along*.035+segment*.91)
+                gully=(.5+.5*math.cos(flow))**5
+                rib=(.5+.5*math.sin(flow+.71+segment*.17))**2.5
+                sidewall=(1.0-math.exp(-run/36.0))*math.exp(-run/255.0)
+                relief=edge*sidewall*(24.0*rib-33.0*gully)
+                crest_cut=edge*math.exp(-(delta/52.0)**2)*(8.0*math.sin(along*.047+segment)+5.0*math.cos(along*.083-segment*.4))
+                height=base+spine*(crest+back_ridge+spur)+relief+crest_cut
+                wx=center_radius*radial[0]+along*tangent[0]+depth*radial[0]
+                wy=center_radius*radial[1]+along*tangent[1]+depth*radial[1]
+                vertices.append((float(wx),float(wy),height))
+                facet=.5+.28*math.sin(along*.013+segment*1.7)+.22*rib
+                shade=hmix(low,middle,.20+.67*facet)
+                shade=hmix(shade,high,max(0.0,min(.72,(height-322.0)/156.0))*(.30+.55*rib))
+                shade=hmix(shade,low,gully*.18)
+                snow=max(0.0,min(1.0,(height-snowline)/42.0))*(.56+.42*rib)
+                shade=hmix(shade,color("d3dedf"),snow)
+                shades.append(shade)
+        for j in range(ny-1):
+            for i in range(nx-1):
+                a=first+j*nx+i
+                b=a+nx
+                faces.extend([(a,b,b+1),(a,b+1,a+1)] if (i+j+segment)%2 else
+                             [(a,b,a+1),(a+1,b,b+1)])
+    return mesh_colored("FarMountainMassifs",vertices,faces,shades,material)
 
 
 def box(vertices, faces, shades, x, y, xw, yw, height, offset, c, rotation=0.0):
@@ -275,8 +437,19 @@ def landscape(key,settings):
     attribute.layer_name="ScenicColors"
     tree.links.new(attribute.outputs["Color"],bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value=1
-    near= ridge("NearLandscape",0,*settings["near"],settings["near_palette"],settings,material, original_park_ground() if key=="apex-park" else None)
-    far= ridge("FarLandscape",1,*settings["far"],settings["far_palette"],settings,material)
+    ground=original_park_ground() if key=="apex-park" else None
+    near=ridge("NearLandscape",0,*settings["near"],settings["near_palette"],settings,material,ground)
+    if "middle" in settings:
+        ridge("ForestFoothills",1,*settings["middle"],settings["middle_palette"],settings,material)
+        far_layer=2
+    else:
+        far_layer=1
+    if key=="apex-park":
+        mountain_horizon(settings,material)
+    else:
+        ridge("FarLandscape",far_layer,*settings["far"],settings["far_palette"],settings,material)
+    if ground is not None:
+        conifer_horizon(ground,settings,material)
     if key=="port-aurora":
         harbor_town(material)
     bpy.context.view_layer.objects.active=near

@@ -119,12 +119,6 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		var gallery_roof := circuit.find_child("Mesh_038",true,false) as MeshInstance3D
 		if gallery_roof: gallery_roof.material_override = panels
 
-	var backdrop := _add_mesh(venue, "SawtoothRange", meshes.SawtoothRange, Transform3D.IDENTITY)
-	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var granite := ShaderMaterial.new()
-	granite.shader = preload("res://scripts/presentation/apex_park_range.gdshader")
-	granite.set_shader_parameter("strata",preload("res://assets/tracks/apex-park-sward.png"))
-	backdrop.material_override = granite
 	var fair := _roadside(track, 282.0, 55.0)
 	fair.origin.y = terrain.height_at(fair.origin.x, fair.origin.z)
 	if _clear_of_course(track,fair.origin,track.apron+26.0):

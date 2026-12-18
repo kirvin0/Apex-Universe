@@ -20,10 +20,14 @@
 Доступны три редактируемых файла `art/tracks/apex-park/apex-park-v2-{arena,biomes,technical}.blend`, генераторы `tools/godot-assets/apex_park_v2_{arena,biomes,technical}.py` и импортируемые `games/apex-grand-prix-godot/assets/tracks/apex-park-v2-{arena,biomes,technical}.glb`.
 
 - Arena: 14 модулей (трибуны, лестницы, дальние версии, торцы, башня, пит-здания и экран).
-- Biomes: 14 прототипов (хвойные, осина, кусты и луговые растения, камни, ближний и дальний хребты).
+- Biomes: 13 прототипов (хвойные, осина, кусты и луговые растения, камни). Дальний фон хранится отдельно от ближайшей растительности.
 - Technical: мост и его отдельная геометрия надписи, пост маршала, вышка камеры и света.
 - Точки входа в Godot: `apex_park_venue.gd`, `apex_park_v2_biomes.gd`, `apex_park_v2_technical.gd`, `track_visual_polish.gd`. Материалы: `apex_park_pavement.gdshader`, `apex_park_rail.gdshader`, `apex_park_turf.gdshader`, `apex_park_v2_kerb_coating.gdshader`, `apex_park_kerbs.gd`; параметры среды APEX Park в `race_view.gd`.
 - Проверки и съёмка: `tests/track_visual_polish_test.gd`, `tests/apex_park_v2_capture.gd`. Технические файлы импорта `.import` и идентификаторы Godot `.uid` сохранены.
+
+## Дальний фон
+
+Фон собран отдельно от трассы в `art/tracks/apex-park/apex-park-distant-horizon.blend`; генератор — `tools/godot-assets/circuit_horizons.py`, экспорт — `games/apex-grand-prix-godot/assets/tracks/apex-park-distant-horizon.glb`. Меши `NearLandscape`, `ForestFoothills`, `FarMountainMassifs` и `DistantConiferBelt` дают склон от рельефа площадки, промежуточный лесистый гребень, восемь различных перекрывающихся горных секций и дальнюю линию хвойных. Горы начинаются за пределами исходной игровой площадки; фон не содержит коллизий и не отбрасывает динамические тени. `race_horizons.gd` подключает ресурс, а `apex_park_distant_terrain.gdshader` задаёт только его атмосферное затухание, не меняя общую среду и освещение других трасс.
 
 ## Контроль качества
 
