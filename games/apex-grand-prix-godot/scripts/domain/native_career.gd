@@ -29,7 +29,7 @@ const NATIVE_ROUNDS := [
 	{"id":"bronze-harbor","base":"apex-cup","trackId":"port-aurora","title":"Кубок доков","description":"Третий зачётный этап Bronze. На длинных прямых готовь обгон до зоны торможения.","firstWinBonus":{"credits":650,"xp":200}},
 	{"id":"silver-summit","base":"port-cup","trackId":"sierra-alta","title":"Горный кубок Silver","description":"Высотный этап Silver. На спуске берегись позднего торможения.","firstWinBonus":{"credits":980,"xp":260}},
 	{"id":"gold-harbor","base":"endurance","trackId":"port-aurora","title":"5 кругов Порт-Авроры","description":"Пять зачётных кругов в порту. Стабильный темп решает больше одного обгона.","firstWinBonus":{"credits":1400,"xp":340}},
-	{"id":"elite-summit","base":"elite-apex-cup","trackId":"sierra-alta","title":"Финал на Сьерра-Альта","description":"Финальный экзамен в горах: удержи темп и собери титул MOTERRAIN Elite.","firstWinBonus":{"credits":2200,"xp":460}},
+	{"id":"elite-summit","base":"elite-apex-cup","trackId":"sierra-alta","title":"Финал на Сьерра-Альта","description":"Финальный экзамен в горах: удержи темп и завоюй титул Бриллиантовой лиги.","firstWinBonus":{"credits":2200,"xp":460}},
 ]
 ## Optional one-time challenges add variety to each league stage without changing
 ## its championship scoring, entry rules, or promotion requirements.

@@ -2,15 +2,15 @@ extends RefCounted
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const TEAL := Color("85dfcf")
-const LEAGUE_NAMES := {"rookie":"Кубок дебютантов","bronze":"Клубный кубок","silver":"Спорт-серия","gold":"Гран-при Pro","apex-elite":"MOTERRAIN Мастерс"}
+const LEAGUE_NAMES := {"rookie":"Лига новичков","bronze":"Бронзовая лига","silver":"Серебряная лига","gold":"Золотая лига","apex-elite":"Бриллиантовая лига"}
 const LEAGUE_ACCENTS := {"rookie":Color("a8ceb9"),"bronze":Color("ce9b78"),"silver":Color("c3d0de"),"gold":Color("eac481"),"apex-elite":Color("acf0d6")}
 const LEAGUE_NUMBERS := ["I","II","III","IV","V"]
 const LEAGUE_STYLE := {
-	"rookie":"Заводские машины и короткие старты.",
-	"bronze":"Клубные гонки на трёх трассах.",
-	"silver":"Кубки для подготовленных машин и разные трассы.",
-	"gold":"Длинные дистанции и техника высших классов.",
-	"apex-elite":"Финальный сезон против сильнейших соперников.",
+	"rookie":"Стартовый уровень · заводские машины и короткие старты.",
+	"bronze":"Бронзовый уровень · клубные гонки на трёх трассах.",
+	"silver":"Серебряный уровень · подготовленные машины и разные трассы.",
+	"gold":"Золотой уровень · длинные дистанции и техника высших классов.",
+	"apex-elite":"Бриллиантовый уровень · финальный сезон против сильнейших соперников.",
 }
 const TABS := [
 	["season","Обзор","Чемпионат","Следующий этап и твой прогресс в лиге."],
@@ -213,7 +213,7 @@ static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
 		_trophy_status(app,card,trophy)
 	elif not progress.seasonComplete:
 		_divider(card)
-		var heading := "До титула MOTERRAIN Elite"
+		var heading := "До титула Бриллиантовой лиги"
 		if league_id != "apex-elite":
 			var order: Array = app.career.Programs.LEAGUES
 			heading = "Следующая: "+str(LEAGUE_NAMES[order[order.find(league_id)+1]])
@@ -225,7 +225,7 @@ static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
 		current.custom_minimum_size.y = 49
 		card.add_child(current)
 		if league_id != "apex-elite":
-			var preview := UI.button("Трофей MOTERRAIN Elite",_league_select.bind(app,"apex-elite"))
+			var preview := UI.button("Трофей Бриллиантовой лиги",_league_select.bind(app,"apex-elite"))
 			preview.name = "SeasonViewPrize"
 			preview.flat = true
 			preview.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -277,10 +277,10 @@ static func _leagues(app,parent: Node) -> void:
 		story.add_child(UI.label("Повышение получено",30,accent))
 		story.add_child(_description("Можешь вернуться к этим заездам за кредитами и опытом. Они не повышают рейтинг твоей текущей лиги."))
 	elif progress.seasonComplete:
-		story.add_child(UI.label("Титул MOTERRAIN Elite завоёван",30,accent))
+		story.add_child(UI.label("Титул Бриллиантовой лиги завоёван",30,accent))
 		story.add_child(_description("Все условия элитного сезона выполнены."))
 	else:
-		var caption := "До титула MOTERRAIN Elite" if selected == "apex-elite" else "Следующая: "+str(LEAGUE_NAMES[order[selected_index+1]])
+		var caption := "До титула Бриллиантовой лиги" if selected == "apex-elite" else "Следующая: "+str(LEAGUE_NAMES[order[selected_index+1]])
 		story.add_child(UI.label(caption,27,accent))
 		_league_rating(story,progress,accent,selected_index > current_index)
 		_objectives(app,story,progress,accent,true)
@@ -459,17 +459,17 @@ static func _trophy_status(app,parent: Node,trophy: Dictionary) -> void:
 		parent.add_child(UI.label("Трофей получен",23,TEAL))
 		return
 	if not trophy.unlocked:
-		parent.add_child(_description("Выполни все цели сезона MOTERRAIN Elite, чтобы открыть чемпионский трофей. MOTERRAIN GT покупается отдельно в гараже."))
+		parent.add_child(_description("Выполни все цели Бриллиантовой лиги, чтобы открыть чемпионский трофей. MOTERRAIN GT покупается отдельно в гараже."))
 		return
 	parent.add_child(_description("Титул завоёван. Отметь чемпионский трофей в карьере."))
-	var claim := UI.button("Забрать трофей MOTERRAIN Elite",_claim_trophy.bind(app),true)
+	var claim := UI.button("Забрать трофей Бриллиантовой лиги",_claim_trophy.bind(app),true)
 	claim.name = "ClaimChampionTrophy"
 	parent.add_child(claim)
 
 static func _claim_trophy(app) -> void:
 	if app.profile.transact(func():return app.career.claim_champion_trophy()):
 		app.show_screen("career")
-		app.notify("Трофей MOTERRAIN Elite отмечен в карьере")
+		app.notify("Трофей Бриллиантовой лиги отмечен в карьере")
 	else:
 		app.notify("Не удалось сохранить трофей. Попробуй ещё раз.")
 

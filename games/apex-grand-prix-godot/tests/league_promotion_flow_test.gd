@@ -72,7 +72,7 @@ func _run() -> void:
 	check(hero != null and is_equal_approx(hero.modulate.a,1.0),"Promotion is immediately readable with reduced motion")
 	var progress_panel := view.overlay.find_child("FinishProgress",true,false) as PanelContainer
 	check(hero != null and progress_panel != null and progress_panel.get_global_rect().encloses(hero.get_global_rect()),"The full promotion banner fits inside the visible results panel at 1280×720")
-	check(transition != null and transition.text == "Кубок дебютантов  →  Клубный кубок","The real results name both series")
+	check(transition != null and transition.text == "Лига новичков  →  Бронзовая лига","The real results name both series")
 	var series_offer := view.overlay.find_child("FinishPromotionSeriesOffer",true,false) as Label
 	check(series_offer != null and series_offer.text.contains("Кольцо C/B") and series_offer.text.contains("145 XP"),"The promotion card previews eligible classes and the next season prize")
 	check(rating != null and rating.text.contains("0 / 40") and rating.text.ends_with(": 40"),"The new league clearly states current and remaining rating")

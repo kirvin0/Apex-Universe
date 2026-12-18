@@ -16,12 +16,15 @@ const [{CAR_SPECS},{TRACKS,TrackData},career,tuning,engineering,programs,motorsp
  import('../../games/apex-grand-prix/src/motorsport.js'),import('../../games/apex-grand-prix/src/leagues.js'),
  import('../../games/apex-grand-prix/src/cockpit-layout.js')]);
 const constants=module=>Object.fromEntries(Object.entries(module).filter(([,value])=>typeof value!=='function'));
+const nativeLeagueNames={rookie:'Лига новичков',bronze:'Бронзовая лига',silver:'Серебряная лига',gold:'Золотая лига','apex-elite':'Бриллиантовая лига'};
+const nativeCareer=constants(career);
+nativeCareer.LEAGUES=nativeCareer.LEAGUES.map(league=>({...league,name:nativeLeagueNames[league.id]??league.name}));
 // Localize display names from the archived web catalog while keeping save IDs intact.
 const replacer=(_,value)=>typeof value==='string'?value.replace(/\b(?:APEX|Apex)\b/g,'MOTERRAIN'):ArrayBuffer.isView(value)?Array.from(value,n=>Number.isFinite(n)?n:1e9):typeof value==='number'&&!Number.isFinite(value)?1e9:value;
 const catalog={version:1,source_commit:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),cars:CAR_SPECS.map(spec=>{
  const setup=tuning.factorySetup(spec);
  return {...spec,setup,schema:tuning.parameterSchema(spec),hardware:tuning.hardware(spec),powertrain:tuning.drivetrain(spec,setup),forecast:tuning.forecast(spec,setup),thermal:engineering.createThermalState(spec),engineering:engineering.engineeringProfile(spec),cockpit:getCockpitLayout(spec),components:Object.fromEntries(engineering.COMPONENT_CATEGORIES.map(c=>[c.id,engineering.componentOptions(spec,c.id)])),upgradeCosts:Object.fromEntries(career.UPGRADE_PARTS.map(part=>[part.id,[0,1,2].map(level=>career.upgradeCost(part,level,spec.id))]))};
-}),tracks:TRACKS.map(info=>({...info,...new TrackData(info)})),career:constants(career),programs:constants(programs),regulations:motorsport.REGULATIONS,technical_classes:leagues.TECHNICAL_CLASSES,component_categories:engineering.COMPONENT_CATEGORIES,compounds:tuning.COMPOUNDS,default_profile:career.createCareer()};
+}),tracks:TRACKS.map(info=>({...info,...new TrackData(info)})),career:nativeCareer,programs:constants(programs),regulations:motorsport.REGULATIONS,technical_classes:leagues.TECHNICAL_CLASSES,component_categories:engineering.COMPONENT_CATEGORIES,compounds:tuning.COMPOUNDS,default_profile:career.createCareer()};
 const target=new URL('../../games/apex-grand-prix-godot/data/catalog.json',import.meta.url);
 await fs.mkdir(new URL('.',target),{recursive:true});
 await fs.writeFile(target,JSON.stringify(catalog,replacer));

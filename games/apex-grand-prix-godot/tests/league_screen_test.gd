@@ -27,7 +27,7 @@ func run() -> void:
 	var ladder: Node = app.body.find_child("LeagueLadder",true,false)
 	check(ladder != null and ladder.get_child_count() == 5,"All five divisions appear together")
 	var school := app.body.find_child("LeagueDetailTitle",true,false) as Label
-	check(school != null and school.text == "Кубок дебютантов" and app.career_detail_league.is_empty(),"First entrance defaults to the renamed current league")
+	check(school != null and school.text == "Лига новичков" and app.career_detail_league.is_empty(),"First entrance defaults to the renamed current league")
 	var rookie_classes := app.body.find_child("LeagueClassSummary",true,false) as Label
 	check(rookie_classes != null and rookie_classes.text == "Кольцо C   ·   Драг C","The Rookie overview shows its eligible competition classes")
 	var rookie_prize := app.body.find_child("LeagueSeasonPrize",true,false) as HBoxContainer
@@ -109,7 +109,7 @@ func run() -> void:
 	check(preview != null and not app.career.champion_trophy().unlocked,"The new driver can preview the locked final trophy")
 	if preview != null: preview.pressed.emit()
 	await process_frame
-	check(app.career_tab == "leagues" and app.career_detail_league == "apex-elite","The trophy preview opens MOTERRAIN Elite")
+	check(app.career_tab == "leagues" and app.career_detail_league == "apex-elite","The trophy preview opens the Diamond league")
 	check(app.profile.data.leagueProgress.unlockedLeague == "rookie" and not app.career.champion_trophy().unlocked,"Previewing the Elite trophy does not award it")
 	app.profile.data.leagueProgress.unlockedLeague = "bronze"
 	app.career_detail_league = "bronze"
