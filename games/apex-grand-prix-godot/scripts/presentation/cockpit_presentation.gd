@@ -242,6 +242,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		var seat: Dictionary=spec.get("cockpit",{}).get("eye",{})
 		if not seat.is_empty():
 			var eye:=preload("res://scripts/presentation/volt_trim.gd").EYE if roles.has("energy_graph") else Vector3(seat.x,seat.y,seat.z)
+			if spec.get("id","")=="pinnacle":eye=model.get_meta(&"pinnacle_eye",eye)
 			entry.optical_adjustment=_mirror_adjustment(face,eye,role)
 		mirrors.append(entry)
 		_configure_mirror_target(entry)

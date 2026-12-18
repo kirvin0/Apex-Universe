@@ -6,6 +6,22 @@ import numpy as np
 from aurora_trim_bake import bake, export
 
 
+def pack_pinnacle_lite(work, output, rays):
+    """The compact cockpit samples the incident light at the vertices only."""
+    from aurora_trim_bake import read_parts, visibility, rtcore_scene, TriangleMesh
+    groups, occluders, _, _ = read_parts(work / "lite.npz")
+    scene = rtcore_scene.EmbreeScene()
+    geometry = TriangleMesh(scene, occluders)
+    skins = {}
+    for key, triangles in groups.items():
+        data = triangles.reshape(-1, 7)
+        points, index = np.unique(data, axis=0, return_inverse=True)
+        light = visibility(scene, points[:, :6], min(64, max(24,rays)), .00065)
+        skins[key] = np.column_stack([data,light[index.reshape(-1)],np.zeros((len(data),2),"f")])
+    export(output / "pinnacle-lite.glb", skins, "PV")
+
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("work", type=Path)
@@ -64,6 +80,9 @@ def main():
 
     if a.only != "cabin":
         pack_shell("body")
+        if a.car == "pinnacle" and a.only is None:
+            pack_shell("grid")
+            pack_pinnacle_lite(a.work,a.output,a.rays)
         if a.car in ("cinder","volt") and (a.work / "grid.npz").exists():
             pack_shell("grid")
     if a.only != "body":

@@ -1,7 +1,9 @@
 extends RefCounted
 ## Sheet 05/B. The baked pieces share the body coordinate frame. Move them
 ## to the live pivots once, without scaling the movement of the controls.
+const EYE := Vector3(.248,.899,-.332)
 const PACK = "res://assets/interiors/pinnacle-trim.glb"
+const LITE = "res://assets/interiors/pinnacle-lite.glb"
 const DAY = "res://assets/interiors/pinnacle-daylight.png"
 const Interior = preload("res://scripts/presentation/aurora_trim.gd")
 const DIALS = ["fan","temperature","distribution"]
@@ -17,7 +19,7 @@ const AXES = {
 	"water_needle":Vector3(-.238,.573,.225),
 	"brake_needle":Vector3(-.308,.573,.225)
 }
-static var source: PackedScene
+static var sources := {}
 
 static func _anchor(parent: Node3D, role: String, p: Vector3, size: Vector3=Vector3.ZERO) -> Node3D:
 	var node:=Node3D.new()
@@ -35,7 +37,7 @@ static func _glass(face: MeshInstance3D, role: String, p: Vector3, size: Vector3
 	face.set_meta("native_display_surface",true)
 	face.set_meta("flip_vertical",true)
 
-static func install(shell: Node3D, garage: bool) -> void:
+static func install(shell: Node3D, garage: bool, compact: bool=false) -> void:
 	var cockpit:=shell.get_node_or_null("Cockpit") as Node3D
 	var rim:=shell.find_child("cockpit_steering",true,false) as Node3D
 	if not cockpit or not rim or cockpit.has_node("PV05Tub"):return
@@ -54,7 +56,9 @@ static func install(shell: Node3D, garage: bool) -> void:
 	names.append("hazard_lever")
 	for id in BUTTONS:
 		if id!="hazard":names.append(id+"_lever")
-	if not source:source=load(PACK) as PackedScene
+	var path:=LITE if compact else PACK
+	if not sources.has(path):sources[path]=load(path)
+	var source:=sources[path] as PackedScene
 	if not source:return
 	var parts:=source.instantiate()
 	for id in names:
@@ -102,6 +106,7 @@ static func install(shell: Node3D, garage: bool) -> void:
 		part.name="PV05"+id
 		part.transform=pivot.global_transform.affine_inverse()*shell.global_transform
 		part.material_override=finish
+		part.lod_bias=3.0 if not compact else 1.0
 		pivot.add_child(part)
 		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parts.free()

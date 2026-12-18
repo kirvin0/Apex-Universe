@@ -76,6 +76,91 @@ def bind_editable_cockpit(frames, tuples):
     bpy.data.objects["active_wing"].rotation_euler.x = radians(10)
 
 
+def light_variants(out):
+    """Make a low-setting body, cockpit and opponent silhouettes from the same master.
+
+    Do not merge the actuators, their local axes or tyre contact geometry.
+    Protect the border vertices where the roof, glass and wing skins meet.
+    """
+    from veloce_form import frames, tuples, save_parts, PIGMENTS
+    original = dict(frames)
+    parts = {g: tuples(g) for g in original}
+    simplified, copies = {}, []
+    visible = {"Continuous cabin floor", "Rear compartment", "Seat shell", "Head pad",
+               "Woven shoulder web", "Seat bolster", "Carbon instrument beam",
+               "Quilted backrest", "Door inner panel", "Leather crash pad"}
+    preserve = {"Gate recess", "Shifter guide", "Carbon console bridge", "Driver stop",
+                "Instrument recess", "Instrument ink", "Front footwell seal",
+                "Roof headliner", "Window reveal", "Canopy return", "Carbon door cartridge",
+                "Continuous cabin floor", "Door inner panel", "Rear compartment",
+                "Upper rear closeout", "Front footwell seal", "Rear bulkhead seal"}
+    skip = {"Grip stitch", "Harness slide", "Belt binding", "Seat twin stitch",
+            "Mat grooves", "Door seam", "Seat pleat", "Armrest welt",
+            "Pedal insert", "Paddle grip", "Bobbin", "Rotor drilling", "Grip seam",
+            "Tunnel fine welt", "Hand cross stitch", "Leather welt", "French topstitch",
+            "Knurled selector neck", "Countersunk cap", "Hex recess", "Socket"}
+    try:
+        for group, objects in parts.items():
+            body = group in PIGMENTS
+            for source in objects:
+                name = source.name.split(".")[0]
+                if name in skip and group != "Bright":
+                    continue
+                destinations = [group]
+                if group == "Tub" and name in visible:
+                    destinations.append("Harness" if name == "Woven shoulder web" else "Cabin")
+                for dst in destinations:
+                    if dst not in simplified:
+                        simplified[dst] = bpy.data.collections.new("Road / " + dst)
+                        bpy.context.scene.collection.children.link(simplified[dst])
+                    obj = source.copy()
+                    copies.append(obj)
+                    simplified[dst].objects.link(obj)
+                    if (len(obj.data.polygons) <= 8 or group in ("Caster", "Stop", "Pearl", "Leds")
+                            or (name in preserve and group==dst)):
+                        continue
+                    ratio = .34 if body else .53
+                    if dst in ("Cabin","Harness"):
+                        ratio = .17
+                    elif group.startswith(("Rim","Tyre")) and group!="Rim":
+                        ratio = .29
+                    elif group in ("Jade","Carbon","Clear","SideL","SideR"):
+                        ratio = .29
+                    elif name in ("Seat bolster","Anatomical suede grip"):
+                        ratio = .35 if name=="Seat bolster" else .62
+                    dec = obj.modifiers.new("Lightweight", "DECIMATE")
+                    dec.ratio=ratio
+                    dec.use_collapse_triangulate=True
+                    if name in ("Coachwork pontoon","Spine scuttle","Rolled arch","Panoramic windscreen",
+                                "Roof cap","Bodyside pane","Door and return","Wing cheek"):
+                        # DECIMATE has no boundary-lock flag. Mark the shared
+                        # boundaries as expensive to collapse using a vertex group.
+                        import bmesh
+                        obj.data=obj.data.copy()
+                        bm=bmesh.new()
+                        bm.from_mesh(obj.data)
+                        bm.verts.index_update()
+                        border=[v.index for v in bm.verts if v.is_boundary]
+                        bm.free()
+                        vg=obj.vertex_groups.new(name="Joint")
+                        vg.add(border,1.0,"REPLACE")
+                        dec.vertex_group=vg.name
+                        dec.invert_vertex_group=True
+                        dec.vertex_group_factor=100.
+        frames.update(simplified)
+        def external(group):
+            return group in PIGMENTS or group in ("Harness","Cabin")
+        save_parts(out / "grid.npz", [g for g in simplified if external(g)])
+        save_parts(out / "lite.npz", [g for g in simplified if not external(g)])
+    finally:
+        frames.clear()
+        frames.update(original)
+        for obj in copies:
+            bpy.data.objects.remove(obj, do_unlink=True)
+        for collection in simplified.values():
+            bpy.data.collections.remove(collection)
+
+
 def main():
     from veloce_form import frames, save_parts, tuples, PIGMENTS
     from pinnacle_coachwork import body
@@ -106,6 +191,8 @@ def main():
 
         interior()
         save_parts(out / "trim.npz", [k for k in frames if k not in PIGMENTS])
+    if args.only is None:
+        light_variants(out)
     if args.editable:
         target = out / "Pinnacle-V12-05.blend"
         if target.exists():
@@ -116,8 +203,6 @@ def main():
             keep = o.name.startswith("mirror-") or (
                 o.parent
                 and o.parent.name == "windscreen-wiper-pivot"
-                or o.active_material
-                and o.active_material.name == "Material_26"
             )
             if o.name in ("cockpit-instrument-display", "pinnacle-aero-display"):
                 main = o.name == "cockpit-instrument-display"
@@ -142,16 +227,18 @@ def main():
             if name in frames:
                 for ob in tuples(name):
                     ob.parent = bpy.data.objects[anchor]
-        for group, side in (("RimL", 1), ("RimR", -1), ("BrakeL", 1), ("BrakeR", -1)):
+        for group, side in (("RimL", 1), ("RimR", -1), ("TyreL",1), ("TyreR",-1), ("BrakeL", 1), ("BrakeR", -1)):
             if group not in frames:
                 continue
             for ob in tuples(group):
                 second = ob.copy()
                 frames[group].objects.link(second)
-                axle = "wheel_spin_" if group.startswith("Rim") else "wheel_"
+                axle = "wheel_spin_" if group.startswith(("Rim","Tyre")) else "wheel_"
                 suffix = "l" if side > 0 else "r"
                 ob.parent = bpy.data.objects[axle + "f" + suffix]
                 second.parent = bpy.data.objects[axle + "r" + suffix]
+                if group.startswith("Tyre"):
+                    second.scale.x=282/245
         from veloce_form import materials
 
         if "Rim" in frames:

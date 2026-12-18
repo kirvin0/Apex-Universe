@@ -183,8 +183,8 @@ func view(which: int) -> void:
 				camera.fov=55
 				camera.look_at_from_position(Vector3(0,1.307,-.716),Vector3(0,1.020,.39))
 			elif car.id=="pinnacle":
-				camera.fov=55
-				camera.look_at_from_position(Vector3(.002,.915,-.765),Vector3(0,.595,.34))
+				camera.fov=56
+				camera.look_at_from_position(Vector3(0,.912,-.713),Vector3(0,.607,.34))
 			elif car.id=="tempest":
 				camera.fov=57
 				camera.look_at_from_position(Vector3(.015,.988,-.76),Vector3(0,.65,.41))
@@ -219,7 +219,7 @@ func view(which: int) -> void:
 				camera.look_at_from_position(Vector3(-.288,1.258,-.422),Vector3(-.056,.812,.156))
 			elif car.id=="pinnacle":
 				camera.fov=51
-				camera.look_at_from_position(Vector3(-.244,.782,-.218),Vector3(-.104,.524,.179))
+				camera.look_at_from_position(Vector3(-.206,.785,-.221),Vector3(-.072,.540,.176))
 			elif car.id=="tempest":
 				camera.fov=49
 				camera.look_at_from_position(Vector3(-.058,.946,-.237),Vector3(.0,.563,.315))
@@ -247,7 +247,7 @@ func view(which: int) -> void:
 				camera.look_at_from_position(Vector3(0,1.22,.31),Vector3(0,.94,-.49))
 			elif car.id=="pinnacle":
 				camera.fov=68
-				camera.look_at_from_position(Vector3(-.043,.892,.259),Vector3(0,.562,-.566))
+				camera.look_at_from_position(Vector3(-.055,.851,.246),Vector3(0,.561,-.566))
 			elif car.id=="tempest":
 				camera.fov=66
 				camera.look_at_from_position(Vector3(-.06,.974,.255), Vector3(.0,.625,-.57))

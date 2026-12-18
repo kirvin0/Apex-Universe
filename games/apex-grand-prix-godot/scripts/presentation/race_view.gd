@@ -859,8 +859,8 @@ func _append_car(vehicle,index:int) -> void:
 		preload("res://scripts/presentation/volt_body.gd").install(visual,false,not detailed)
 	if id=="kerbside" and detailed:
 		preload("res://scripts/presentation/kerbside_body.gd").install(visual,false)
-	if id=="pinnacle" and detailed:
-		preload("res://scripts/presentation/pinnacle_body.gd").install(visual,false)
+	if id=="pinnacle":
+		preload("res://scripts/presentation/pinnacle_body.gd").install(visual,false,app.settings.get("quality","medium"),not detailed)
 	if id=="nord" and detailed:
 		preload("res://scripts/presentation/nord_body.gd").install(visual,false)
 	var reflection_texture := sector_atlas if sector_atlas else venue_reflection
@@ -1371,6 +1371,7 @@ func _update_visuals(delta: float) -> void:
 	transform = wheel_nodes[player_index].model.global_transform
 	var eye: Dictionary = source_car.get("cockpit",{}).get("eye",{"x":0.35,"y":1.15,"z":-0.32})
 	var local_eye:=Vector3(eye.x,eye.y,eye.z)if camera_mode!="hood"else Vector3(0,1.05,float(source_car.body.L)*.27)
+	if camera_mode=="cockpit" and source_car.id=="pinnacle":local_eye=wheel_nodes[player_index].model.get_meta(&"pinnacle_eye",local_eye)
 	if camera_mode=="cockpit" and source_car.id=="volt":local_eye=preload("res://scripts/presentation/volt_trim.gd").EYE
 	var visual_delta:=0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta
 	var frame: Dictionary=camera_motion.sample(camera_mode,car_nodes[player_index].global_transform,transform,local_eye,Vector3(player.vx,0,player.vz),player.speed_kmh/3.6,visual_delta,not did_position_camera,float(source_car.body.L))

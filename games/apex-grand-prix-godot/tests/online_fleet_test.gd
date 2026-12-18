@@ -64,6 +64,12 @@ func _run():
 			check(rival.find_child("CN07Harness",true,false)!=null and rival.find_child("CN07Tub",true,false)==null,"Compact Cinder in the AI grid")
 			check(part.find_child("CN07Tub",true,false)!=null and part.find_child("CN07Harness",true,false)==null,"Peer Cinder keeps the full interior")
 			check(not view.wheel_nodes[i+1].shell_paints.is_empty(),"Repaintable AI Cinder")
+		if spec.id=="pinnacle":
+			view._append_car(ai,i+1)
+			var rival=view.car_nodes[i+1].get_child(0)
+			check(rival.find_child("PV05Harness",true,false)!=null and rival.find_child("PV05Tub",true,false)==null,"Compact V12 in the AI grid")
+			check(part.find_child("PV05Tub",true,false)!=null and part.find_child("PV05Harness",true,false)==null,"Peer V12 keeps the full interior")
+			check(not view.wheel_nodes[i+1].shell_paints.is_empty(),"Repaintable AI V12")
 		if spec.id=="volt":
 			view._append_car(ai,i+1)
 			var rival=view.car_nodes[i+1].get_child(0)

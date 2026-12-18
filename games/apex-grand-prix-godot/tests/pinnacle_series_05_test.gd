@@ -50,7 +50,7 @@ func test_enclosure(tub: MeshInstance3D) -> void:
 			coverage(tub,Vector3(x,y,.62),Vector3(x,y,.96),"footwell")
 	shell.free()
 
-func test_display(model: Node3D, spec: Dictionary) -> void:
+func test_display(model: Node3D, _spec: Dictionary) -> void:
 	# Cast through the aperture from the real eye point. Check the speed,
 	# gear, shift lights and the trip computer on the live screen.
 	var blockers: Array[Node]=[]
@@ -65,8 +65,7 @@ func test_display(model: Node3D, spec: Dictionary) -> void:
 		blockers.append(body)
 	for i in 3: await physics_frame
 	var face:=model.find_child("batch_Cockpit_1_1",true,false) as Node3D
-	var origin: Dictionary=spec.cockpit.eye
-	var eye:=model.to_global(Vector3(origin.x,origin.y,origin.z))
+	var eye:=model.to_global(preload("res://scripts/presentation/pinnacle_trim.gd").EYE)
 	var space:=model.get_world_3d().direct_space_state
 	for mark in [Vector2(133,17),Vector2(376,17),Vector2(127,75),Vector2(255,73),
 			Vector2(389,74),Vector2(130,144),Vector2(293,144),Vector2(456,144)]:
@@ -110,6 +109,25 @@ func test_display(model: Node3D, spec: Dictionary) -> void:
 		check(space.intersect_ray(query).is_empty(),"Visible dial %d"%i)
 	for body in blockers:body.free()
 
+func budget(model: Node3D, label: String) -> void:
+	var exterior:=0
+	var cockpit:=0
+	var shell:=model.find_child("Shell",true,false)
+	var cabin:=shell.get_node_or_null("Cockpit")
+	for node: MeshInstance3D in model.find_children("PV05*","MeshInstance3D",true,false):
+		if node.name=="PV05Caster":continue
+		var tris:=node.mesh.get_faces().size()/3
+		if cabin and cabin.is_ancestor_of(node):cockpit+=tris
+		else:exterior+=tris
+	print("PV05 ",label," triangles: exterior ",exterior," cabin ",cockpit)
+	if label=="high":
+		check(exterior<90000 and cockpit<90000 and exterior+cockpit<172000,"Close-up body and trim budget")
+		check(model.find_child("PV05Jade",true,false).lod_bias>1.0,"Preserve crown curvature")
+	elif label=="low":
+		check(exterior+cockpit<90000,"Triangle budget, custom geometry")
+	else:
+		check(exterior<39000 and cockpit==0,"Opponent budget")
+
 func run() -> void:
 	var packed := load("res://assets/cars/pinnacle-player.glb") as PackedScene
 	var model := packed.instantiate() as Node3D
@@ -137,15 +155,33 @@ func run() -> void:
 		var spin:=hub.find_child("wheel_spin_"+tag,true,false)
 		check(spin.get_parent().has_node("PV05Brake"+suffix),"Caliper on hub "+tag)
 		check(spin.has_node("PV05Rim"+suffix),"Forged rim on spin "+tag)
-	var triangles:=0
-	for part: MeshInstance3D in model.find_children("PV05*","MeshInstance3D",true,false):
-		if part!=caster:triangles+=part.mesh.get_faces().size()/3
-	check(triangles<90000,"Triangle budget, custom geometry")
-	print("PV05 triangles (excluding reused rig, tyres and caster): ",triangles)
+		var tyre:=spin.get_node("PV05Tyre"+suffix) as MeshInstance3D
+		var envelope:=tyre.mesh.get_aabb().size*tyre.scale
+		var width:=.282 if tag.begins_with("r") else .245
+		check(absf(envelope.x-width)<.0005,"Axle-specific tyre width "+tag)
+		check(absf(envelope.y-.740)<.0005 and absf(envelope.z-.740)<.0005,"Rolling diameter "+tag)
+	budget(model,"high")
 	await test_enclosure(tub)
 	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var spec: Dictionary = catalog.cars.filter(func(c):return c.id=="pinnacle").front()
 	await test_display(model,spec)
+	var economy:=packed.instantiate() as Node3D
+	root.add_child(economy)
+	Assets.apply_source_visibility(economy)
+	Body.install(economy,false,"low")
+	budget(economy,"low")
+	check(economy.find_child("PV05Harness",true,false)==null,"No second interior in low cockpit")
+	await test_enclosure(economy.find_child("PV05Tub",true,false))
+	await test_display(economy,spec)
+	economy.free()
+	var grid:Node3D=load("res://assets/cars/pinnacle-race.glb").instantiate()
+	root.add_child(grid)
+	Assets.apply_source_visibility(grid)
+	Body.install(grid,false,"high",true)
+	check(grid.find_child("PV05Harness",true,false)!=null and grid.find_child("PV05Tub",true,false)==null,"Single lightweight cabin")
+	check(grid.find_child("active_wing",true,false).has_node("PV05Wing"),"AI wing pivot")
+	budget(grid,"grid")
+	grid.free()
 	var geometry=preload("res://scripts/presentation/vehicle_geometry.gd")
 	var binding:Dictionary=geometry.bind(other,spec)
 	var foil:=other.find_child("active_wing",true,false) as Node3D

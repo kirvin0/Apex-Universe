@@ -416,7 +416,7 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 	if current_id=="kerbside" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/kerbside_body.gd").install(current_model,true)
 	if current_id=="pinnacle" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/pinnacle_body.gd").install(current_model,true)
+		preload("res://scripts/presentation/pinnacle_body.gd").install(current_model,true,showroom_quality)
 	if current_id=="nord" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/nord_body.gd").install(current_model,true)
 	animated_nodes.clear()
@@ -555,6 +555,7 @@ func view(mode: String) -> void:
 			camera.v_offset = 0.0
 			camera.fov = SHOWROOM_FOV
 			camera.position = preload("res://scripts/presentation/volt_trim.gd").EYE if current_id=="volt" else Vector3(eye.x,eye.y,eye.z)
+			if current_id=="pinnacle" and current_model:camera.position=current_model.get_meta(&"pinnacle_eye",camera.position)
 			camera.look_at(camera.position+Vector3(0,-0.04,3))
 			return
 	_camera_pose()

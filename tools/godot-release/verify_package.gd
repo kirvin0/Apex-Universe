@@ -61,6 +61,8 @@ func _initialize() -> void:
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")
 	for id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt"]:
 		check(load("res://assets/assemblies/%s/bench-detail.glb" % id) is PackedScene, "Workshop kit " + id)
+	for suffix in ["grid","lite"]:
+		check(load("res://assets/interiors/pinnacle-%s.glb"%suffix) is PackedScene,"Pack loads V12 "+suffix)
 	check(load("res://assets/interiors/volt-grid.glb") is PackedScene,"Pack loads Volt grid model")
 	check(load("res://assets/interiors/cinder-grid.glb") is PackedScene,"Pack loads Cinder grid model")
 	check(load("res://assets/interiors/aurora-trim.glb") is PackedScene, "Pack loads Aurora close interior")

@@ -28,12 +28,21 @@ func run() -> void:
 	root.add_child(camera)
 	camera.current=true
 	var venue:=load("res://assets/reflections/apex-park-sectors.jpg") as Texture2D
-	for spec: Dictionary in catalog.cars:
+	var cars: Array=catalog.cars.duplicate()
+	# Also exercise both installed V12 cabins. The unmodified source has its own seat.
+	for quality in ["low","high"]:
+		var custom: Dictionary=catalog.cars.filter(func(c):return c.id=="pinnacle").front().duplicate()
+		custom["cabin_kit"]=quality
+		cars.append(custom)
+	for spec: Dictionary in cars:
 		check(Assets.PAINT_PROFILES.has(spec.id),spec.id+" has an assigned paint calibration")
 		var mirror:=Glazing.mirror_finish(venue,false)
 		var model: Node3D=load("res://assets/cars/%s-player.glb"%spec.id).instantiate()
 		root.add_child(model)
 		Assets.apply_source_visibility(model)
+		if spec.has("cabin_kit"):
+			preload("res://scripts/presentation/pinnacle_body.gd").install(model,false,spec.cabin_kit)
+			check(model.find_child("PV05Tub",true,false)!=null,"Pinnacle "+spec.cabin_kit+" kit installed")
 		Glazing.apply(model,false,venue,mirror)
 		var rig:=Rig.new()
 		root.add_child(rig)
@@ -42,6 +51,7 @@ func run() -> void:
 		rig.isolate_player_from_mirrors()
 		var e: Dictionary=spec.cockpit.eye
 		var seat:=Vector3(e.x,e.y,e.z)
+		if spec.has("cabin_kit"):seat=preload("res://scripts/presentation/pinnacle_trim.gd").EYE
 		check(rig.mirrors.size()==(2 if spec.id=="stratos" else 3),"%s retains its installed mirror hardware"%spec.id)
 		for preset in ["low","medium","high","cinematic"]:
 			rig.configure_quality(preset)
@@ -51,7 +61,7 @@ func run() -> void:
 				var center:=model.to_local(face.to_global(face.mesh.get_aabb().get_center()))
 				var lane:=0.0 if entry.role=="mirror_center" else 2.8*signf(center.x)
 				var target:=Vector3(lane,center.y,-24)
-				var label:="%s/%s/%s"%[spec.id,preset,entry.role]
+				var label:="%s/%s/%s"%[spec.id+"-"+spec.get("cabin_kit","source"),preset,entry.role]
 				for step in 2:
 					# Translate, bank, pitch and turn the car; the eye stays on its seat.
 					model.transform=Transform3D(Basis.from_euler(Vector3(.05,1.3,-.08)*step),Vector3(-81,6,137)*step)

@@ -239,14 +239,14 @@ func _wheel(model: Node3D, id: String) -> void:
 	var compact := id == "aurora" or gt_panel or rs_panel or tx_panel or pv_panel or kt_panel or cn_panel or ve_panel
 	if ve_panel: mount=Vector3(.101,0,-.021)
 	if cn_panel: mount=Vector3(.097,-.030,-.014)
-	if pv_panel: mount=Vector3(.095,.005,-.014)
+	if pv_panel: mount=Vector3(.095,.007,-.017)
 	if tx_panel: mount=Vector3(.093,-.002,-.018)
 	if rs_panel: mount=Vector3(.102,0,-.015)
 	if gt_panel: mount=Vector3(.103,.030,-.019)
 	for side in [1,-1]:
 		var center:=Vector3(mount.x*side,mount.y,mount.z)
 		# The Cinder has cast thumb tabs and switch carriers on its rim.
-		if compact and not cn_panel and not ve_panel:
+		if compact and not cn_panel and not ve_panel and not pv_panel:
 			_box(pods, center+Vector3(0,-.005,.007), Vector3(.055,.023,.013), palette.grip)
 		elif not compact:
 			_box(pods,center+Vector3.BACK*absf(mount.z)*.48,Vector3(.062,.029,absf(mount.z)+.004),palette.grip)
@@ -268,7 +268,7 @@ func _wheel(model: Node3D, id: String) -> void:
 			_round(pods,p+Vector3.BACK*.002,.011 if compact else .014,.006,bezel)
 			_round(button,Vector3.FORWARD*.002,.0096 if compact else .012,.008,palette.grip)
 			faces[key]=_legend(button,Vector3.FORWARD*.0067,["ABS","MAP","PIT","RST"][i],.0078 if compact else .0092)
-			if tx_panel or cn_panel or ve_panel:
+			if tx_panel or cn_panel or ve_panel or pv_panel:
 				faces[key].pixel_size=.0063/48.0
 				faces[key].texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			pressed[key]=0.0

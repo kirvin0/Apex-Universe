@@ -91,10 +91,13 @@ void vertex() {
 		if (id==2) tint=vec3(.165,.173,.183);
 	}
 	if (pinnacle) {
-		if (id==3 || id==18) tint=vec3(.044,.841,.815);
-		if (id==5) { tint=vec3(.148,.157,.18); surface=vec4(.47,.32,.16,.012); }
+		if (id==3 || id==18) { tint=vec3(.015,.63,.604); surface=vec4(.015,.67,.34,.19); }
+		if (id==5) { tint=vec3(.105,.113,.132); surface=vec4(.34,.36,.10,.018); }
 		if (id==12) tint=vec3(.028,.705,.695);
-		if (id==2) tint=vec3(.155,.164,.181);
+		if (id==2) { tint=vec3(.119,.122,.136); surface=vec4(.0,.84,.38,.49); }
+		if (id==1) { tint=vec3(.146,.15,.166); surface=vec4(.0,.68,.26,.12); }
+		if (id==7) { tint=vec3(.565,.578,.602); surface=vec4(.74,.32,.055,.0); }
+		if (id==8) { tint=vec3(.78,.789,.806); surface=vec4(.94,.157,.025,.0); }
 	}
 	if (tempest) {
 		if (id == 3 || id == 18) tint=vec3(.984,.691,.079);
@@ -155,10 +158,27 @@ void fragment() {
 	if (strap) tone = .23*thread+.27*nap;
 	if (id==5 || id==6 || id==20) tone *= .39;
 	vec3 base = pigment*(1.0+tone);
-	if ((tempest || pinnacle || kerbside || cinder || volt) && fine && id==5) {
+	if ((tempest || kerbside || cinder || volt) && fine && id==5) {
 		vec2 weave = vec2(uv.x+uv.y,uv.x-uv.y)*34.;
 		float gain=1.-smoothstep(.16,.56,length(fwidth(weave)));
 		base *= 1.+.23*gain*sin(6.283*weave.x)*sin(3.142*weave.y);
+	}
+	// Directional two-over-two twill. Fade to the resin tint before
+	// the bundle width drops below a pixel, including oblique angles.
+	if (pinnacle && fine && id==5) {
+		vec2 bundles=vec2(uv.x+uv.y,uv.x-uv.y)*21.0;
+		float fade=1.-smoothstep(.42,1.65,length(fwidth(bundles)));
+		vec2 fiber=fract(bundles);
+		float warp=step(2.,mod(floor(bundles.x)-floor(bundles.y),4.));
+		float strand=mix(fiber.x,fiber.y,warp);
+		float lobe=sin(strand*3.141593);
+		float twill=(warp-.5)*.49+(lobe-.64)*.42;
+		base *= 1.+fade*twill;
+		rough-=fade*twill*.15;
+	}
+	if (pinnacle && strap && fine) {
+		float band=sin(uv.x*201.1)*sin(uv.y*402.1);
+		base*=1.+.17*band*(1.-smoothstep(.004,.016,length(fwidth(uv))));
 	}
 	if (strap && studio) base *= vec3(.91,.855,.83);
 	vec2 bump = pattern.rg;
@@ -193,6 +213,13 @@ void fragment() {
 	if (id==5 || id==6) {
 		CLEARCOAT = .31;
 		CLEARCOAT_ROUGHNESS = .25;
+	}
+	if (pinnacle) {
+		if (id==5) bounce *= .57;
+		if (id==7) bounce *= vec3(.64,.665,.69);
+		if (id==8) bounce *= .86;
+		if (id==12) bounce+=vec3(.003,.128,.116)*visibility;
+		if (strap) bounce*=.69;
 	}
 	if (studio && metal) bounce *= .88;
 	if (id==20) bounce += vec3(.16);
