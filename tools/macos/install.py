@@ -31,16 +31,16 @@ def main():
         resources.mkdir(parents=True)
         (contents / "MacOS").mkdir()
         shutil.copyfile(icon, resources / "icon.icns")
-        shutil.copyfile(ROOT / "art/installer/launcher-aurora.png", resources / "Aurora.png")
+        shutil.copyfile(ROOT / "tools/macos/aurora-dusk.png", resources / "Aurora.png")
         shutil.copyfile(data["PROJECT"] / "assets/brand/logo.png", resources / "Wordmark.png")
         with (contents / "Info.plist").open("wb") as dst:
             plistlib.dump(dict(CFBundleName="MOTERRAIN Launcher", CFBundleIdentifier=ID,
-                               CFBundleVersion="1", CFBundleShortVersionString="1.0",
+                               CFBundleVersion="2", CFBundleShortVersionString="1.1",
                                CFBundlePackageType="APPL", CFBundleExecutable="Launcher",
                                CFBundleIconFile="icon.icns", NSHighResolutionCapable=True,
                                GameScript=str(SCRIPT), BuildStore=str(data["STORE"])), dst)
         subprocess.run(["/usr/bin/swiftc", "-O", ROOT / "tools/macos/Launcher.swift",
-                        "-o", contents / "MacOS/Launcher"], check=True)
+                        ROOT / "tools/macos/LauncherView.swift", "-o", contents / "MacOS/Launcher"], check=True)
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", app], check=True)
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", app], check=True)
         old = Path(tmp) / "previous.app"
