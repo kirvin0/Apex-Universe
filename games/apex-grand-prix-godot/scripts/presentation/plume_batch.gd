@@ -20,7 +20,8 @@ var occlusion:=true
 var detail:=true
 
 class Parcel:
-	var start:Vector3
+	var draw_pos:Vector3
+	var draw_velocity:Vector3
 	var pos:Vector3
 	var velocity:Vector3
 	var tint:Color
@@ -73,21 +74,24 @@ func rate(requested:float,vehicle_share:float)->float:
 
 # Diagonal is the immutable birth, lifespan and radius. The other six
 # components store world velocity, integration timestamp and contact bounds.
-# INSTANCE_CUSTOM is the ORIGINAL launch vector and optical / material tag.
+# INSTANCE_CUSTOM.xyz holds the swept contact span (m) for rubber smoke,
+# the launch velocity (m/s) for other materials. Transport stays in the basis.
 func _pose(j:int,x:Parcel):
 	var basis:=Basis.from_scale(Vector3(x.birth,x.life,x.radius))
+	var smoke:=mist and x.data.a<2.
 	if x.tracked:
-		basis.x=Vector3(x.birth,x.velocity.x,x.velocity.y)
-		basis.y=Vector3(x.velocity.z,x.life,x.stamp)
+		var motion:=x.draw_velocity if smoke else x.velocity
+		basis.x=Vector3(x.birth,motion.x,motion.y)
+		basis.y=Vector3(motion.z,x.life,x.stamp)
 		basis.z=Vector3(x.floor_y,x.ceiling,x.radius)
-	multimesh.set_instance_transform(j,Transform3D(basis,x.pos))
+	multimesh.set_instance_transform(j,Transform3D(basis,x.draw_pos if smoke else x.pos))
 
 func _put(j:int,x:Parcel):
 	_pose(j,x)
 	multimesh.set_instance_color(j,x.tint)
 	multimesh.set_instance_custom_data(j,x.data)
 
-func emit(at:Vector3,velocity:Vector3,birth:float,life:float,width:float,tint:Color,extra:float):
+func emit(at:Vector3,velocity:Vector3,birth:float,life:float,width:float,tint:Color,extra:float,span:=Vector3.ZERO):
 	var index:=count
 	var cap:=maxi(1,roundi(multimesh.instance_count*budget_scale))
 	if count>=cap:
@@ -98,7 +102,8 @@ func emit(at:Vector3,velocity:Vector3,birth:float,life:float,width:float,tint:Co
 		count+=1
 		multimesh.visible_instance_count=count
 	var x:=pool[index]
-	x.start=at
+	x.draw_pos=at
+	x.draw_velocity=velocity
 	x.pos=at
 	x.floor_y=at.y
 	x.ceiling=10000.
@@ -108,7 +113,8 @@ func emit(at:Vector3,velocity:Vector3,birth:float,life:float,width:float,tint:Co
 	x.life=life
 	x.radius=width
 	x.tint=tint
-	x.data=Color(velocity.x,velocity.y,velocity.z,extra)
+	var geometry:=span if mist and extra<2. else velocity
+	x.data=Color(geometry.x,geometry.y,geometry.z,extra)
 	x.bounces=0
 	x.buoyancy=velocity.y*(.36 if extra>=2. else .66)
 	x.tracked=mist or ((clumps or (chips and tint.a>.32 and tint.a<.85)) and width>=(.036 if detail else .049) and at.distance_squared_to(observer)<32.*32. and tracked<42)
@@ -197,10 +203,19 @@ func advance(air:Flow,now:float):
 			if mist and now-x.birth>.73:interval*=1.55
 			x.next=now+interval
 			var remain:=minf(.22,now-x.stamp)
+			var smoke:=mist and x.data.a<2.
+			var prior_hits:=collisions
+			if smoke:x.draw_pos+=x.draw_velocity*minf(.16,remain)
 			while remain>.00001:
 				var step:=minf(.102 if mist else .04,remain)
 				_move(x,air,now-remain+step,step,near)
 				remain-=step
+			if smoke:
+				# Match the previous GPU prediction and bleed its small error
+				# away over the next interval. Never smooth through a wall.
+				var offset:=(x.draw_pos-x.pos).limit_length(.082) if prior_hits==collisions else Vector3.ZERO
+				x.draw_pos=x.pos+offset
+				x.draw_velocity=x.velocity-offset/interval
 			_pose(i,x)
 		i+=1
 	if count!=initial:

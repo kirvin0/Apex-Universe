@@ -26,7 +26,9 @@ void vertex() {
 	float t = max(0.,sim_clock-MODEL_MATRIX[0].x);
 	float a = min(1.,t/max(.01,MODEL_MATRIX[1].y));
 	float size = MODEL_MATRIX[2].z;
-	vec3 velocity = INSTANCE_CUSTOM.xyz;
+	// Smoke stores the swept tyre path in metres. Dust still uses its
+	// original ejection velocity. Neither is the parcel's current motion.
+	vec3 span = INSTANCE_CUSTOM.xyz;
 	float seed = fract(INSTANCE_CUSTOM.w);
 	float dust = step(2.,INSTANCE_CUSTOM.w);
 	float skim = mod(floor(INSTANCE_CUSTOM.w),2.);
@@ -35,19 +37,28 @@ void vertex() {
 	float prediction = clamp(sim_clock-MODEL_MATRIX[1].z,0.,.16);
 	vec3 center = MODEL_MATRIX[3].xyz+transport*prediction;
 	clip_heights=MODEL_MATRIX[2].xy;
-	float height=center.y-clip_heights.x;
-	vec2 path = normalize(velocity.xz+vec2(.0001,0.));
-	mat3 frame = mat3(vec3(path.y,0.,-path.x), vec3(0.,1.,0.), vec3(path.x,0.,path.y));
+	vec3 tangent = vec3(span.x,span.y*(1.-dust),span.z);
+	vec3 axis = dot(tangent.xz,tangent.xz)>.000001 ? normalize(tangent) : vec3(0.,0.,1.);
+	vec3 side = normalize(vec3(axis.z,0.,-axis.x));
+	mat3 frame = mat3(side,cross(axis,side),axis);
 	float wave=dot(center.xz-air_velocity.xz*sim_clock,vec2(.621,.269))+seed*4.;
 	float billow=sin(wave+t*(1.34+.87*seed));
 	float grow=1.-exp(-2.87*t);
 	float w=size*(.108+.495*grow+.492*a);
 	float flatten=1.-smoothstep(.0,.79,clip_heights.y-center.y);
-	vec3 radius=vec3(w*(1.+.117*billow+.38*flatten),w*(.78-.13*dust-.27*skim)*(1.-.56*flatten),w+.055*length(velocity.xz)*exp(-4.2*t));
+	// Adjacent deposits overlap at the contact patch. Their longitudinal
+	// stretch decays as entrainment broadens the plume into free billows.
+	float stream = (1.-dust)*(1.-smoothstep(.15,.80,t));
+	float sweep = length(span)*1.14*stream;
+	float extent = sqrt(w*w+sweep*sweep)+dust*.055*length(span.xz)*exp(-4.2*t);
+	vec3 radius=vec3(w*(1.+.117*billow+.38*flatten),w*(.78-.13*dust-mix(.095,.27,dust)*skim)*(1.-.56*flatten),extent);
 	vec3 origin = INV_VIEW_MATRIX[3].xyz-center;
 	eye = (transpose(frame)*origin)/radius;
 	float range = max(1.001,length(eye));
 	vec3 view = eye/range;
+	// Conserve optical mass when a deposit is stretched. A side-on view
+	// intersects more segments than a view down the length of the wake.
+	float column = mix(1.,length(radius*view)/extent,stream);
 	vec3 across = normalize(cross(abs(view.y)<.98 ? vec3(0.,1.,0.) : vec3(0.,0.,1.),view));
 	vec3 screen = across*VERTEX.x+cross(view,across)*VERTEX.y;
 	// In unit sphere space, the tangent cone meets the front plane at
@@ -60,9 +71,9 @@ void vertex() {
 	float fade=smoothstep(.22,.91,length(origin));
 	float growth_loss=1./(1.+1.28*grow*grow+1.62*a*a);
 	float life=smoothstep(.0,.049,t+.021)*(1.-smoothstep(.49,1.,a));
-	tint=vec4(COLOR.rgb*mix(vec3(1.),sun_tint,.29),COLOR.a*fade*life*growth_loss*1.72);
+	tint=vec4(COLOR.rgb*mix(vec3(1.),sun_tint,.29),COLOR.a*fade*life*growth_loss*1.72*column);
 	float rot=(seed-.5)*5.7+(seed-.5)*.81*grow;
-	turn = vec4(cos(rot),sin(rot),height/radius.y,1.-smoothstep(19.,69.,length(origin)));
+	turn = vec4(cos(rot),sin(rot),stream,1.-smoothstep(19.,69.,length(origin)));
 	flow = vec4(seed,a,dust,skim);
 	sun.xyz = normalize((transpose(frame)*sun_vector)/radius);
 	sun.w = pow(max(0.,dot(-normalize(origin),sun_vector)),4.);
@@ -142,14 +153,25 @@ void fragment() {
 	along_p.z+=along_p.y*(.44+.56*flow.w);
 	vec3 span=along_p*vec3(.238,.222,.29);
 	vec2 loops=vec2(textureLod(eddies,uv-span,0.).r,textureLod(eddies,uv+span,0.).r)-.51;
-	float fibres=textureLod(eddies,q*vec3(.947,.747,1.31)+vec3(fine,large,curl)*.571+vec3(age*.133,.19*age,-.097*age),0.).r-.51;
+	// Reuse the fibre lookup for a rolling, wind-carried density field
+	// across adjoining smoke segments. A per-particle phase would cut the
+	// stream into short independent puffs as the wheel travels.
+	vec3 fibre_uv=q*vec3(.947,.747,1.31)+vec3(fine,large,curl)*.571+vec3(age*.133,.19*age,-.097*age);
+	vec3 swirls=world*vec3(.29,.384,.29)+vec3(.23,.41,-.29)*curl;
+	float fibres=textureLod(eddies,mix(swirls,fibre_uv,dust),0.).r-.51;
 	float wake=large*1.52+fine*.731*turn.w+fibres*.389*turn.w;
 	// The three lobes share a wind field, and maintain continuity
 	// where one advected ellipsoid ends and the next begins.
-	float plume=wake+1.08*curl+.16*(seed-.5);
+	// The fresh core is shared along the wake. Let turbulence pull
+	// strands off its edges first, then break up the older volume.
+	float stream=turn.z;
+	float plume=(wake+.16*(seed-.5))*(1.-.39*stream)+1.08*curl;
 	float near_core=smoothstep(.188,1.261,h2+plume*1.351);
 	vec2 margins=smoothstep(vec2(.234),vec2(1.075),vec2(.73*h2)+loops*1.62+vec2(fine*.31+curl*.754));
 	float shell=dot(margins,vec2(.224,.164))+.612*near_core;
+	float rolls=clamp(1.11*curl+fibres*.89*turn.w,-.62,.65);
+	float veil=h2*max(.26,.87+rolls*(1.46-.61*h2)+.18*large);
+	shell=mix(shell,veil,(1.-dust)*(.11+.42*stream));
 	float self_shade=exp(-max(.0,.303+facing*.97+large*.51)*depth*.664);
 	float rayleigh=.133*dot(p,sun.xyz)+.086*p.y;
 	float shine=pow(sun.w,1.42);
@@ -157,7 +179,6 @@ void fragment() {
 	shade=clamp(.65+.253*curl+.179*(large-facing)+rayleigh+phase*self_shade+.18*shine*(1.-shell),.37,1.59);
 	float mist_depth=depth*smoothstep(.0,.335,h2)*(.041+.959*shell);
 	float tau=tint.a*mist_depth*1.37;
-	float clearance=smoothstep(-.037,.18,p.y+turn.z);
 	// Beer-Lambert falloff keeps thin strands transparent even in
 	// successive smoke puffs, independent of the overlap count.
 	vec3 daylight=mix(vec3(.807,.867,.945),vec3(1.106,1.072,1.021),.59+.41*sun.w);
@@ -178,8 +199,8 @@ void fragment() {
 	// Erode the fringe before the hull. The core stays optically continuous
 	// when a wheel lays a long stream at motorway speeds.
 	float core = smoothstep(.15,1.14,h2+field*1.4);
+	core=mix(core,h2*(.90+.59*large),(1.-dust)*(.11+.42*turn.z));
 	float body = depth*smoothstep(0.,.34,h2)*(.054+core*.946);
-	float clearance = smoothstep(-.02,.19,p.y+turn.z);
 	float rim = .17*dot(p,sun.xyz)+.115*p.y+.17*sun.w;
 	float scattering = .96+rim+shade-.107*body;
 	ALBEDO = tint.rgb*scattering*mix(vec3(1.),vec3(1.035,.989,.94),dust*max(0.,-p.y));

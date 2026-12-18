@@ -208,6 +208,53 @@ func _parity(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
 	fx.reset_session()
 
 
+func _smoke_stream(fx: Spray, car: NativeVehicle) -> void:
+	# Reproduce the light inside tyre at 66 km/h in the industrial zone.
+	# A weaker contact should lose opacity, not leave isolated puffs.
+	var speed := 66./3.6
+	_place(car,120.,0.,speed)
+	for quality: String in ["low","cinematic"]:
+		fx.configure(quality)
+		for hz: int in [30,60,120]:
+			var dt := 1./hz
+			var dose := 0.
+			for power: float in [.19,.9]:
+				fx.reset_session()
+				var source := Spray.Source.new()
+				var patch := source.patches[3]
+				patch.input.axis=car.forward
+				var batch := fx.batches[0]
+				var at := car.pos
+				var previous_birth := -1.
+				var mass := 0.
+				var linked := true
+				var gap := 0.
+				for frame in hz/2:
+					at+=car.forward*speed*dt
+					fx.clock+=dt
+					fx._emit_patch(source,car,3,0,Spray.Ground.TARMAC,at,power,speed,1.,dt)
+				for i in batch.count:
+					var x := batch.pool[i]
+					var span := Vector3(x.data.r,x.data.g,x.data.b)
+					if i>0:
+						linked=linked and span.dot(car.forward)>0. and x.birth>previous_birth
+						gap=maxf(gap,speed*(x.birth-previous_birth))
+					else:
+						linked=linked and span==Vector3.ZERO
+					previous_birth=x.birth
+					mass+=x.tint.a
+				var tag := "%s %d Hz, %.2f slip work" % [quality,hz,power]
+				check(linked and batch.count>=7 and gap<(1.36 if quality=="low" else .89),tag+" continuous motion-aligned deposits")
+				if dose>0.:check(mass>dose*2.,tag+" higher work increases opacity")
+				dose=mass
+				var first := batch.count
+				fx.clock+=dt
+				fx._emit_patch(source,car,3,0,Spray.Ground.TARMAC,at+Vector3.RIGHT*50.,power,speed,1.,dt)
+				var fresh := batch.pool[first].data
+				check(Vector3(fresh.r,fresh.g,fresh.b)==Vector3.ZERO,tag+" no smoke bridge after correction")
+	fx.reset_session()
+
+
 func _crowd(fx: Spray, player: NativeVehicle, wheels: Dictionary) -> void:
 	fx.reset_session()
 	_place(player,80.,0.,34.)
@@ -377,6 +424,7 @@ func run() -> void:
 			_shapes(fx)
 			_lifecycle(fx,car,wheels)
 			_parity(fx,car,wheels)
+			_smoke_stream(fx,car)
 			_crowd(fx,car,wheels)
 		_surface_tests(fx,car,wheels)
 		fx.free()

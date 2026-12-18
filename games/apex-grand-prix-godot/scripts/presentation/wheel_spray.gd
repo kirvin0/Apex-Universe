@@ -50,6 +50,9 @@ class Patch:
 	var jets:=0.
 	var drops:=0.
 	var old_dir:=Vector3.ZERO
+	var last_lip:=Vector3.ZERO
+	var last_launch:=Vector3.ZERO
+	var last_birth:=-1.
 	var previous := Vector3.ZERO
 	var ground := -1
 	var vapor := 0.
@@ -494,29 +497,45 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 	var velocity := Vector3(car.vx,0.,car.vz)
 	var axis := velocity.normalized() if speed > .8 else car.forward
 	var mist_scale := sqrt(density*screen_load)*lod
-	var mist_rate := (13.+minf(speed,55.)*1.08)*sqrt(strength)*mist_scale
+	# On a moving tyre, lower work should thin the trail, not turn off
+	# alternate metres of it. Keep the time term for burnouts at rest.
+	var distance_rate := minf(speed,55.)*1.08
+	var work := sqrt(strength)
+	var original_rate := (13.+distance_rate)*work
+	var coverage_rate := 13.*work+distance_rate*lerpf(.78,1.,work) if rubber else original_rate
+	var mist_rate := coverage_rate*mist_scale
 	state.demand.x += mist_rate
 	var rate := batches[base].rate(mist_rate,state.share.x)
 	# Fractional births and interpolation avoid gaps at low fps. A reset or
 	# surface change starts a fresh segment, never a bridge across the road.
-	if kind != p.ground or at.distance_squared_to(p.previous) > pow(speed*dt*1.65+.95,2):
+	var restart := kind != p.ground or at.distance_squared_to(p.previous) > pow(speed*dt*1.65+.95,2)
+	if restart:
 		p.previous = at
 		p.ground = kind
-		p.vapor = rng.randf_range(.5,.98)
+		p.last_birth = -1.
+		p.old_dir = Vector3.ZERO
+		p.vapor = 0. if rubber else rng.randf_range(.5,.98)
 		p.fragments = rng.randf_range(.38,.93)
-	p.vapor += dt*rate
+	# There is no sweep before first contact, even if dt spans several
+	# emission intervals. Start once at the wheel and integrate from here.
+	if rubber and restart:
+		p.vapor = 1. if rate>0. else 0.
+	else:
+		p.vapor += dt*rate
 	var num := mini(6,int(p.vapor))
 	p.vapor -= num
 	var mist: Color = HAZE[kind]
 	if track.theme == "mountain" and kind == Ground.GRAVEL: mist = Color("b7afa4")
 	if linear: mist = mist.srgb_to_linear()
-	for index in num:
+	# Store adjacent samples in increasing simulation time, even at low FPS.
+	for j in num:
+		var index := num-1-j if rubber else j
 		var back := minf(dt,(index+p.vapor)/maxf(.001,rate))
 		var start := at.lerp(p.previous,back/dt)
 		# A broad suspended wake interleaved with shorter, denser ground wisps.
 		var low := rng.randf() < (.24 if rubber else .39)*scale
 		var strength_scale := lerpf(.76,1.28,strength)
-		var size := rng.randf_range(.97,1.46)*strength_scale*lerpf(1.34,1.,mist_scale)*(.73 if low else 1.)
+		var size := (rng.randf_range(1.10,1.33) if rubber else rng.randf_range(.97,1.46))*strength_scale*lerpf(1.34,1.,mist_scale)
 		var life := rng.randf_range(1.49,1.98) if rubber else rng.randf_range(.86,1.48)
 		if rubber:life+=1.17*smoothstep(1.,1.47,p.input.sustained)
 		var sweep:=p.input.throw_vector
@@ -532,7 +551,8 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 			drift+=outward*maxf(0.,.48-drift.dot(outward))
 			p.input.emitted+=1
 		drift.y = rng.randf_range(.78,1.86)*strength_scale
-		if low:
+		if low and not rubber:
+			size *= .73
 			drift.y *= .43
 			life *= .57
 		if not rubber:
@@ -542,9 +562,27 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 		if grass: life *= .79
 		if kind == Ground.CONCRETE: life *= .71
 		mist.a=minf(.96,(.145+strength*.47)*(.64 if grass else 1.)*minf(1.83,1./maxf(.24,mist_scale*state.share.x*batches[base].allowance))*lod)
+		var span := Vector3.ZERO
+		if rubber:
+			# One deposited segment per wheel. Subtract the displacement of
+			# the previous parcel so an accelerating car leaves a continuous
+			# trail without imparting its road speed to the released smoke.
+			var born := clock-back
+			var elapsed := born-p.last_birth
+			if p.last_birth>=0. and elapsed>0. and elapsed<.19:
+				drift=p.last_launch.lerp(drift,1.-exp(-elapsed/.093))
+				span=(start-p.last_lip-p.last_launch*elapsed).limit_length(1.65)
+			p.last_lip=start
+			p.last_launch=drift
+			p.last_birth=born
+			start-=span*.24
+			# A low wisp still carries part of the continuous stream.
+			# Its shape must not collapse for a single random sample.
+			if low:life*=.81
+			mist.a*=original_rate/coverage_rate
 		# Pack the layer in the integer part and keep the seed clear of half-float boundaries.
 		var layer := (0 if rubber else 2) + int(low)
-		batches[base].emit(start,drift,clock-back,life,size,mist,layer+rng.randf_range(.01,.99))
+		batches[base].emit(start,drift,clock-back,life,size,mist,layer+rng.randf_range(.01,.99),span)
 	if not rubber and kind != Ground.CONCRETE:
 		var chip_rate := (12.+minf(speed,55.)*1.32)*strength*scale
 		state.demand.y += chip_rate

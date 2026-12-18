@@ -148,8 +148,9 @@ func sample_car(car: NativeVehicle,wheels:Dictionary,_player:NativeVehicle,delta
 		p.intensity=signal_in.rubber
 		if p.intensity>.017:
 			_emit_patch(state,car,w.index,0,Ground.TARMAC,at,p.intensity,car.speed,lod,dt)
+		else:
+			p.ground=-1
 		if m.ground<=Soil.CONCRETE and w.water_film<.22 and w.loose_film<.17 and m.water<=.002 and signal_in.hard>.86:
-			if p.intensity<=.017:p.ground=-1
 			continue
 		# Separate fractional accumulators on mixed patches. A half-wet
 		# contact cannot reset or tint the rubber already in flight.
