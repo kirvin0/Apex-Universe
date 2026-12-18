@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Cloud = preload("res://scripts/presentation/cloud_dialog.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
 const Transfer = preload("res://scripts/presentation/save_transfer.gd")
 const Profile = preload("res://scripts/domain/native_profile.gd")
@@ -55,7 +56,7 @@ static func build(app) -> void:
 			arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT,Control.PRESET_MODE_KEEP_SIZE,20)
 		players.add_child(choice)
 	if slots.size() == 1:
-		var hint := UI.label("Гостевая карьера останется на этом устройстве даже после создания профиля.",18,UI.MUTED)
+		var hint := UI.label("Карьера гостя сохранится и после создания нового профиля.",18,UI.MUTED)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		players.add_child(hint)
 
@@ -88,6 +89,15 @@ static func build(app) -> void:
 			_create(app,nickname.text,carry_guest.button_pressed))
 	creation.add_child(create)
 
+	var cloud := _section(content)
+	var sync_row := UI.row(cloud,14)
+	var state := UI.label(app.pilot_cloud.status(),19,UI.MUTED)
+	state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	state.clip_text = true
+	Cloud.watch(app,state,func(): state.text = app.pilot_cloud.status())
+	sync_row.add_child(state)
+	sync_row.add_child(UI.button("Облако",func(): Cloud.open(app),true))
+	sync_row.add_child(UI.button("Подключить пилота",func(): Cloud.connect_pilot(app)))
 	var backup := _section(content)
 	var actions := UI.row(backup,14)
 	var heading := UI.label("Резервная копия",23)
@@ -96,7 +106,7 @@ static func build(app) -> void:
 	if not active.is_empty():
 		actions.add_child(UI.button("Сохранить копию",func(): Transfer._choose_export(app)))
 	actions.add_child(UI.button("Восстановить профиль",func(): _restore_dialog(app)))
-	app.dialog("Профили пилотов",content,Vector2(1164,654))
+	app.dialog("Профили пилотов",content,Vector2(1164,782))
 
 static func _section(parent: Node) -> VBoxContainer:
 	var panel := PanelContainer.new()

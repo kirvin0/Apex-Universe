@@ -17,8 +17,8 @@ using System.ComponentModel;
 
 [assembly: AssemblyTitle("APEX Launcher")]
 [assembly: AssemblyProduct("APEX Launcher")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 internal sealed class Launcher {
     private static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     private static readonly string Home=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -74,7 +74,7 @@ internal sealed class Launcher {
         T("Dir").Text=dir;T("Dir").ToolTip=dir;
     }
     public sealed class Data {
-        public string state {get;set;} public string revision {get;set;} public string version {get;set;}
+        public string running {get;set;} public string state {get;set;} public string revision {get;set;} public string version {get;set;}
         public long bytes {get;set;} public long full_bytes {get;set;} public long done {get;set;} public int percent {get;set;}
     }
     private const string Sand="#F4CE94", Mint="#78E4C0", Sky="#87C8FF", Orange="#FFAB71";
@@ -110,6 +110,9 @@ internal sealed class Launcher {
             E<Border>("Track").Visibility=Visibility.Visible;
             E<Border>("Fill").Width=Math.Max(0,Math.Min(665,665.0*d.percent/100));
             ShowState((File.Exists(Game)?"Загрузка обновления":"Загрузка игры")+"   "+d.percent+" %",info,"Пауза","\uE769","pause",Sky);break;
+        case "local_newer":
+            T("Build").Text="Локальная сборка";
+            ShowState("Установлена более новая версия","Откат заблокирован. Прогресс и файлы игры сохранены.","Играть","\uE768","play",Mint);break;
         case "current":
             ShowState("Игра готова","Установлена последняя версия","Играть","\uE768","play",Mint);break;
         case "playing":
@@ -170,7 +173,7 @@ internal sealed class Launcher {
         working=true;pausing=false;
         E<Border>("Panel").Visibility=Visibility.Collapsed;
         Display(new Data{state="checking"});
-        bool returned=false;
+        bool returned=false, automatic=false;
         try{
             if(cmd=="sync"||cmd=="repair")WriteLicenses();
             using(var p=Worker(cmd)){
@@ -179,6 +182,8 @@ internal sealed class Launcher {
                 while((line=await p.StandardOutput.ReadLineAsync())!=null){
                     if(closing)return;
                     Data d=json.Deserialize<Data>(line);
+                    // Only automatically replace an intact game previously verified by this launcher.
+                    automatic=cmd=="check" && d.state=="available" && !String.IsNullOrEmpty(d.running);
                     if(d.state=="playing"){
                         playing=true;working=false;
                         window.WindowState=WindowState.Minimized;
@@ -197,7 +202,8 @@ internal sealed class Launcher {
             if(playing && !closing)window.WindowState=WindowState.Normal;
             playing=false;Controls();
         }
-        if(returned&&!closing)Run("check");
+        if(automatic&&!closing)Run("sync");
+        else if(returned&&!closing)Run("check");
     }
     private void Pause(){
         if(active==null||playing||pausing)return;
@@ -233,6 +239,13 @@ internal sealed class Launcher {
         window.Width=1060*scale;window.Height=642*scale;
         Picture("Logo","Wordmark.png");Picture("Hero","Aurora.png");
         watch=new DispatcherTimer{Interval=TimeSpan.FromSeconds(6)};
+        var refresh=new DispatcherTimer{Interval=TimeSpan.FromMinutes(3)};
+        refresh.Tick+=delegate{
+            if(!working&&!playing&&!closing&&!selfBusy&&(phase=="current"||phase=="offline"||phase=="local_newer")&&E<Border>("Panel").Visibility!=Visibility.Visible){
+                Run("check");Self(false);
+            }
+        };
+        refresh.Start();
         watch.Tick+=delegate{if(!working&&!playing&&E<Border>("Panel").Visibility!=Visibility.Visible)Run("check");};
         try{if(File.Exists(Pref))dir=Clean(File.ReadAllText(Pref))??dir;}catch(Exception){}
         E<Border>("Drag").MouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e){if(e.LeftButton==MouseButtonState.Pressed)window.DragMove();};

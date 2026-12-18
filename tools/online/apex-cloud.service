@@ -1,0 +1,31 @@
+[Unit]
+Description=APEX pilot sync
+After=network.target
+
+[Service]
+DynamicUser=yes
+User=apexpilots
+StateDirectory=apex-pilots
+StateDirectoryMode=0700
+WorkingDirectory=/usr/local/lib/apex-cloud
+ExecStart=/usr/bin/python3 -I -B -u cloud.py
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+MemoryMax=360M
+TasksMax=24
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target

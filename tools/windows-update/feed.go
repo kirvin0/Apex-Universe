@@ -33,13 +33,14 @@ const (
 )
 
 var (
-	revisionID   = regexp.MustCompile("^[a-f0-9]{40}$")
-	digestID     = regexp.MustCompile("^[a-f0-9]{64}$")
-	versionID    = regexp.MustCompile("^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$")
-	errNetwork   = errors.New("APEX update server unavailable")
-	errPending   = errors.New("windows build not published")
-	errIntegrity = errors.New("unexpected build or digest")
-	errLimited   = errors.New("APEX update rate limit")
+	revisionID     = regexp.MustCompile("^[a-f0-9]{40}$")
+	digestID       = regexp.MustCompile("^[a-f0-9]{64}$")
+	localVersionID = regexp.MustCompile("^[0-9]{1,5}([.][0-9]{1,5}){2,3}$")
+	versionID      = regexp.MustCompile("^[0-9]{1,5}[.][0-9]{1,5}[.][0-9]{1,5}$")
+	errNetwork     = errors.New("APEX update server unavailable")
+	errPending     = errors.New("windows build not published")
+	errIntegrity   = errors.New("unexpected build or digest")
+	errLimited     = errors.New("APEX update rate limit")
 )
 
 type build struct {
@@ -159,10 +160,13 @@ func (f feed) check(ctx context.Context) (build, error) {
 // CI can start a new EXE before the channel has switched. Identical version
 // numbers with a different revision are valid hotfixes.
 func (b build) olderThan(installed string) bool {
-	if !versionID.MatchString(installed) {
+	if !localVersionID.MatchString(installed) {
 		return false
 	}
 	have, next := strings.Split(installed, "."), strings.Split(b.Version, ".")
+	if len(have) == 4 {
+		next = append(next, "0")
+	}
 	for i, part := range next {
 		x, _ := strconv.Atoi(part)
 		y, _ := strconv.Atoi(have[i])

@@ -46,7 +46,7 @@ func select(id: String) -> Dictionary:
 	next.active = id
 	return _commit(next,[])
 
-func create_player(player_name: String, career: Dictionary, preferences: Dictionary, practice: Dictionary, restore_id: String = "") -> Dictionary:
+func create_player(player_name: String, career: Dictionary, preferences: Dictionary, practice: Dictionary, restore_id: String = "", cloud_link: Dictionary = {}) -> Dictionary:
 	player_name = player_name.strip_edges()
 	if not valid_name(player_name): return {"ok":false,"message":"Введи имя пилота длиной до 28 символов."}
 	var id := restore_id if not restore_id.is_empty() else Crypto.new().generate_random_bytes(16).hex_encode()
@@ -59,10 +59,13 @@ func create_player(player_name: String, career: Dictionary, preferences: Diction
 	next.players[id] = player_name
 	next.active = id
 	var directory := directory_for(id)
-	return _commit(next,[
+	var writes := [
 		{"path":directory.path_join("profile.json"),"payload":JSON.stringify(career)},
 		{"path":directory.path_join("settings.json"),"payload":JSON.stringify(preferences)},
-		{"path":directory.path_join("practice-history.json"),"payload":JSON.stringify(practice)}])
+		{"path":directory.path_join("practice-history.json"),"payload":JSON.stringify(practice)}]
+	if not cloud_link.is_empty():
+		writes.append({"path":directory.path_join("pilot-cloud.json"),"payload":JSON.stringify(cloud_link)})
+	return _commit(next,writes)
 
 func _commit(next: Dictionary, writes: Array) -> Dictionary:
 	if not readable: return {"ok":false,"message":"Не удалось прочитать список профилей."}

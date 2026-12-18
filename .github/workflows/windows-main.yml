@@ -9,6 +9,9 @@ concurrency:
   group: apex-windows-main
   cancel-in-progress: false
 
+env:
+  PYTHONUTF8: "1"
+
 permissions:
   contents: read
 
@@ -39,6 +42,13 @@ jobs:
           if ($LASTEXITCODE) { throw "Migration checks failed" }
           go vet -tags migration ./...
 
+      - name: Test pilot isolation and concurrent saves
+        run: |
+          python -B tools/online/test_cloud.py
+          if ($LASTEXITCODE) { throw 'Save tests failed' }
+          python -B games/apex-grand-prix-godot/scripts/network/tests/test_relay_recovery.py
+          if ($LASTEXITCODE) { throw 'Relay tests failed' }
+
       - name: Prepare verified Godot 4.7.2 and Windows templates
         run: ./tools/godot-release/ci-godot-windows.ps1
 
@@ -51,7 +61,23 @@ jobs:
       - name: Build the user-level installer
         run: ./tools/build-installer.ps1
 
+      - name: Test both native clients and package the relay, save API and launcher
+        run: |
+          python -B tools/online/run_cloud_test.py "$env:GODOT_BIN"
+          if ($LASTEXITCODE) { throw 'Native sync failed' }
+          $env:APEX_LAUNCHER_BUILD = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()
+          Push-Location
+          try { ./tools/windows-update/launcher/build.ps1 } finally { Pop-Location }
+          if ($LASTEXITCODE) { throw 'Launcher build failed' }
+          python -B tools/online/package_services.py
+          if ($LASTEXITCODE) { throw 'Service packaging failed' }
+
       - name: Publish verified files for the current main commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./tools/godot-release/publish-windows-main.ps1
+
+      - name: Verify the two relays, profiles and signed Windows feeds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B tools/online/check_release.py

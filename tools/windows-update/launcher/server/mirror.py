@@ -11,6 +11,10 @@ API = 'https://api.github.com/repos/' + REPO + '/releases/tags/windows-main'
 EXE, INDEX, PATCH = ('APEXGrandPrix.' + s for s in ('exe', 'blocks', 'delta'))
 MAX = {EXE: 2 << 30, INDEX: 10 << 20, PATCH: 2 << 30}
 RESERVE = 2200 << 20
+BUNDLE = "APEX-services.zip"
+STACK = os.environ.get("APEX_STACK") == "1"
+if STACK:
+    MAX[BUNDLE] = 40 << 20
 HASH = re.compile(r'[a-f0-9]{64}')
 
 def fetch(url, limit, dest=None):
@@ -33,6 +37,8 @@ def release():
         raise ValueError('invalid revision label')
     if PATCH in assets and assets[PATCH]['label'] != exe['label']:
         del assets[PATCH]
+    if STACK and BUNDLE not in assets and tuple(map(int,label[2].split("."))) >= (2,0,11):
+        raise ValueError("companion package missing")
     if INDEX not in assets:
         raise ValueError('no index')
     for name, a in assets.items():
@@ -101,6 +107,40 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         publish()
 
+def companions(assets, meta):
+    if not STACK or BUNDLE not in assets:
+        return True
+    # The unprivileged mirror only downloads and signs. A separate local
+    # activation step checks both relays and the save endpoint before promotion.
+    import zipfile
+    a = assets[BUNDLE]
+    bundle = STATE / "services.zip"
+    if not bundle.exists() or digest(bundle) != a["sha"]:
+        tmp = STATE / "services.part"
+        download(BUNDLE,a,tmp)
+        os.replace(tmp,bundle)
+    with zipfile.ZipFile(bundle) as z:
+        if z.getinfo("release.json").file_size > 4096 or z.getinfo("APEX-Launcher.exe").file_size > 32 << 20:
+            raise ValueError("invalid bundle")
+        descriptor = json.loads(z.read("release.json"))
+        if descriptor["revision"] != meta["revision"] or not HASH.fullmatch(descriptor["launcher"]):
+            raise ValueError("wrong bundle")
+        installer = z.read("APEX-Launcher.exe")
+        if not installer.startswith(b"MZ") or not 1 <= descriptor["build"] <= 2**31-1:
+            raise ValueError("invalid setup")
+    payload = dict(revision=meta["revision"],bundle=a["sha"],issued=meta["issued"],
+                   launcher=descriptor["launcher"],build=descriptor["build"],
+                   sha=hashlib.sha256(installer).hexdigest(),size=len(installer))
+    tmp = STATE / "desired.tmp"
+    tmp.write_bytes(signed(payload))
+    os.replace(tmp, STATE / "desired.json")
+    active = Path("/var/lib/apex-rollout/active.json")
+    if not active.exists() or json.loads(active.read_bytes()).get("bundle") != a["sha"]:
+        print("Awaiting online checks", meta["revision"])
+        return False
+    return True
+
+
 def publish():
     # Discard only our own interrupted staging trees, never the active release.
     for p in ROOT.glob('incoming-*'):
@@ -113,8 +153,12 @@ def publish():
     assets, meta = release()
     if old and meta['issued'] < old['issued']:
         raise ValueError('refusing older upstream release')
+    if old and tuple(map(int,meta['version'].split('.'))) < tuple(map(int,old['version'].split('.'))):
+        raise ValueError('refusing game version downgrade')
     target = ROOT / meta['sha']
     if old == meta and (target/EXE).exists() and (target/INDEX).exists() and (not meta['patch'] or (target/PATCH).exists()):
+        return
+    if not companions(assets,meta):
         return
     keep = {meta['sha'],old['sha'] if old else None}
     # Leave the preceding version online during promotion and interrupted downloads.

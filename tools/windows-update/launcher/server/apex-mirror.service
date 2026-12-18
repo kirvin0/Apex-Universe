@@ -6,8 +6,10 @@ After=network-online.target
 Type=oneshot
 User=apexmirror
 Group=apexmirror
+Environment=APEX_STACK=1
 Environment=APEX_WINDOWS=/var/lib/apex-mirror/out
 ExecStart=/usr/bin/python3 -B /opt/apex-delivery/mirror.py
+ExecStartPost=+/usr/bin/python3 -I -B /opt/apex-delivery/activate.py
 Nice=15
 IOSchedulingClass=idle
 MemoryMax=360M
@@ -21,5 +23,5 @@ ProtectKernelTunables=true
 ProtectControlGroups=true
 ReadWritePaths=/var/lib/apex-mirror
 # Set the source of this bind to the Windows directory in the actual HTTPS web root.
-BindPaths=/srv/apex/windows:/var/lib/apex-mirror/out
+BindPaths=/home/caspian2/edge-gateway/html/apex/windows:/var/lib/apex-mirror/out
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

@@ -79,7 +79,7 @@ try {
 }
 go -C tools/windows-update build -tags migration -trimpath -buildvcs=false -ldflags '-s -w' -o $migration .
 if ($LASTEXITCODE) { throw 'Could not build the one-time Windows updater.' }
-$files += @($index, $game, 'build/installer/APEX-Grand-Prix-Windows-x64-Setup.exe', $migration)
+$files += @($index, $game, 'build/installer/APEX-Grand-Prix-Windows-x64-Setup.exe', $migration, 'build/APEX-services.zip')
 $staged = @()
 $number = "$($env:GITHUB_RUN_ID)-$($env:GITHUB_RUN_ATTEMPT)"
 foreach ($path in $files) {

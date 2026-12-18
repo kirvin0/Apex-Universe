@@ -40,6 +40,17 @@ import qr as qrlib           # the stdlib encoder that ships with the game; see 
 
 PORT = int(os.environ.get("PORT") or (sys.argv[1] if len(sys.argv) > 1 else 8123))
 ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def protocol_build():
+    h = hashlib.sha256()
+    for name in ("server.py", "qr.py", "valley_ground.py"):
+        with open(os.path.join(ROOT, name), "rb") as source:
+            h.update(source.read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()
+
+
+PROTOCOL_BUILD = protocol_build()
 INSTANCE_KEY = hashlib.sha256(os.path.normcase(ROOT).encode("utf-8")).hexdigest()[:16]
 INSTANCE_LOCK_FILE = os.path.join(tempfile.gettempdir(), f"apex-grand-prix-{INSTANCE_KEY}.lock")
 APP_STATE_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir(), "APEX Grand Prix")
@@ -1104,6 +1115,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Location", f"/?room={code}&qr=1")
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if request_path == "/online/health":
+            self.send_blob("application/json", json.dumps({"ok": True, "protocol": "apex-v1",
+                           "build": PROTOCOL_BUILD, "revision": os.getenv("RENDER_GIT_COMMIT", "")}).encode())
             return
         if request_path == "/healthz":
             body = b"ok"

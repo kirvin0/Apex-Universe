@@ -1,9 +1,9 @@
 ﻿[Setup]
 AppId={{BB6B214F-996B-4A8B-84E5-B85018F14767}
 AppName=APEX Launcher
-AppVersion=1.0.0
+AppVersion=1.0.1
 AppPublisher=APEX
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.0.1.0
 VersionInfoDescription=APEX Launcher
 DefaultDirName={localappdata}\Programs\APEX Launcher
 DefaultGroupName=APEX Launcher

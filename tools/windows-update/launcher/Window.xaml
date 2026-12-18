@@ -123,7 +123,7 @@
     </DockPanel>
     <DockPanel Margin="0,29,0,0">
      <Button Name="Check" DockPanel.Dock="Right" Content="Проверить обновления" BorderThickness="1"/>
-     <TextBlock Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="APEX Launcher   /   1.0.0    ·    Windows x64"/>
+     <TextBlock Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="APEX Launcher   /   1.0.1    ·    Windows x64"/>
     </DockPanel>
    </StackPanel>
   </Border>

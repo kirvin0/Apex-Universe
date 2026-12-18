@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delta"
 )
 
-const appBuild = 100
+var releaseBuild = "101"
+var appBuild, _ = strconv.Atoi(releaseBuild)
 
 type status struct {
 	State     string `json:"state"`
@@ -127,7 +129,17 @@ func (a *app) plan(ctx context.Context, force bool) (*delta.Plan, plan, error) {
 	}
 	a.rel = r
 	rec := a.cached()
-	if rec.Issued > r.Issued {
+	if a.old != nil {
+		installed := fileVersion(a.game)
+		if installed == "" && rec.Mod == a.old.ModTime().UnixNano() && rec.Size == a.old.Size() {
+			installed = rec.Version
+		}
+		if older(r.Version, installed) || rec.Issued > r.Issued {
+			a.emit("local_newer", 0, 0)
+			return nil, plan{}, nil
+		}
+	}
+	if a.old == nil && rec.Issued > r.Issued {
 		return nil, plan{}, invalid
 	}
 	idx, err := a.local(force)

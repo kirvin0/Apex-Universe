@@ -73,6 +73,7 @@ class MenuIcon extends Control:
 var catalog: Dictionary
 var _menu_audio: Node
 var profile
+var pilot_cloud := preload("res://scripts/domain/pilot_cloud.gd").new()
 var accounts = preload("res://scripts/domain/native_accounts.gd").new()
 var career
 var tuning
@@ -165,6 +166,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout)
 	get_window().focus_exited.connect(func(): orbit_button = MOUSE_BUTTON_NONE)
 	_layout()
+	add_child(pilot_cloud)
+	pilot_cloud.setup(self)
 	add_child(updates)
 	updates.changed.connect(_update_notice)
 	if "--garage" in OS.get_cmdline_user_args():

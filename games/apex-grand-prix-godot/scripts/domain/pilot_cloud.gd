@@ -1,0 +1,308 @@
+extends Node
+## A high entropy recovery key identifies one save. It never appears in an
+## exported save, URL, command line, log or public player identifier.
+signal changed
+const Transfer = preload("res://scripts/presentation/save_transfer.gd")
+const Accounts = preload("res://scripts/domain/native_accounts.gd")
+const URL := "https://apex.138-124-99-171.sslip.io/pilot/v1/save"
+const MAX_BYTES := 4194304
+const EMPTY := '{"version":1,"records":[]}'
+var app
+var endpoint := URL
+var links := {}
+var statuses := {}
+var conflicts := {}
+var due := {}
+var checks := {}
+var stamps := {}
+var errors := {}
+var http: HTTPRequest
+var clock := 0.0
+var job := {}
+var join_error := ""
+
+func setup(owner) -> void:
+	app = owner
+	http = HTTPRequest.new()
+	http.use_threads = true
+	http.timeout = 28
+	http.max_redirects = 0
+	http.body_size_limit = MAX_BYTES
+	add_child(http)
+	http.request_completed.connect(_complete)
+	for id in [""] + app.accounts.state.players.keys():
+		var file := _path(id, "pilot-cloud.json")
+		if not FileAccess.file_exists(file): continue
+		var link = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if link is Dictionary and valid_key(link.get("key","")) and link.get("revision") is float and link.revision >= 0 and link.get("hash") is String:
+			links[id] = link
+			statuses[id] = "Проверяем сохранение…"
+		else:
+			statuses[id] = "Не удалось прочитать ключ на этом ПК."
+
+static func valid_key(key) -> bool:
+	return key is String and key.length() == 64 and key == key.to_lower() and key.is_valid_hex_number(false) and not key.begins_with("+") and not key.begins_with("-")
+
+func _path(id: String, name: String) -> String:
+	return app.accounts.directory_for(id).path_join(name)
+
+func _status(id: String, text: String) -> void:
+	if statuses.get(id) == text: return
+	statuses[id] = text
+	changed.emit()
+
+func status() -> String:
+	return statuses.get(app.accounts.state.active, "Только на этом компьютере")
+
+func _store(id: String, link: Dictionary) -> bool:
+	var result := Transfer.transact_files([{"path":_path(id,"pilot-cloud.json"),"payload":JSON.stringify(link)}])
+	if not result.ok:
+		_status(id,"Не удалось записать связь с облаком. Проверь место на диске.")
+		return false
+	links[id] = link
+	return true
+
+func enable() -> bool:
+	var id: String = app.accounts.state.active
+	if links.has(id) or FileAccess.file_exists(_path(id,"pilot-cloud.json")) or not app.save_readable or not app._save_player(): return false
+	var key := Crypto.new().generate_random_bytes(32).hex_encode()
+	if not valid_key(key) or not _store(id, {"key":key,"revision":0,"hash":""}): return false
+	retry(id)
+	return true
+
+func retry(id: String) -> void:
+	due[id] = 0
+	checks[id] = 0
+	stamps.erase(id)
+	clock = 0.0
+	_status(id, "Проверяем сохранение…")
+
+func _signature(id: String) -> String:
+	var stamps_out := ""
+	for name in ["profile.json","practice-history.json"]:
+		var path := _path(id,name)
+		if not FileAccess.file_exists(path):
+			stamps_out += "-;"
+			continue
+		var f := FileAccess.open(path,FileAccess.READ)
+		if not f: return ""
+		stamps_out += "%s/%s;" % [FileAccess.get_modified_time(path), f.get_length()]
+	return stamps_out
+
+func _snapshot(id: String) -> String:
+	var profile := _path(id,"profile.json")
+	var practice := _path(id,"practice-history.json")
+	if not FileAccess.file_exists(profile): return ""
+	var raw = JSON.parse_string(FileAccess.get_file_as_string(profile))
+	if not Transfer._career_valid(raw,app.catalog): return ""
+	var history := FileAccess.get_file_as_string(practice) if FileAccess.file_exists(practice) else EMPTY
+	if history.is_empty() or history.length() > MAX_BYTES: return ""
+	return '{"format":"apex-save","version":1,"career":'+JSON.stringify(raw)+',"practice":'+history+'}'
+
+func _process(delta: float) -> void:
+	if not app or not job.is_empty() or not app.accounts.readable: return
+	clock -= delta
+	if clock > 0.0: return
+	clock = 2.5
+	var now := Time.get_ticks_msec()
+	for id in links:
+		if conflicts.has(id) or now < due.get(id,0): continue
+		if id == app.accounts.state.active and not app.save_readable: continue
+		var stamp := _signature(id)
+		if stamp == stamps.get(id) and now < checks.get(id,0): continue
+		if app.screen == "race": continue
+		_sync(id, "auto")
+		return
+
+func _safe(id: String) -> bool:
+	if id != app.accounts.state.active: return true
+	return app.screen in ["start","home"] and not app.online_session and not is_instance_valid(app.popup) and app.active_event.is_empty()
+
+func _sync(id: String, mode: String) -> void:
+	if not job.is_empty() or not links.has(id): return
+	var snapshot := _snapshot(id)
+	if snapshot.is_empty() or snapshot.to_utf8_buffer().size() > MAX_BYTES:
+		due[id] = Time.get_ticks_msec()+30000
+		_status(id,"Проверь локальное сохранение. Отправка остановлена.")
+		return
+	var link: Dictionary = links[id]
+	var hash := snapshot.sha256_text()
+	var put: bool = mode == "local" or (mode == "auto" and hash != link.hash)
+	var rev := int(link.revision)
+	if mode == "local": rev = conflicts[id]
+	if mode == "server": rev = 0
+	_request({"id":id,"mode":mode,"hash":hash,"put":put,"rev":rev,"current":int(link.revision),"stamp":_signature(id)},link.key,snapshot if put else "")
+
+func _request(info: Dictionary, key: String, content: String) -> void:
+	job = info
+	var headers := PackedStringArray(["Authorization: Bearer "+key,"X-Save-Revision: "+str(job.rev),"Content-Type: application/json"])
+	var method := HTTPClient.METHOD_PUT if job.put else HTTPClient.METHOD_GET
+	if job.mode != "join" and job.put: _status(job.id,"Сохраняем в облаке…")
+	if http.request(endpoint,headers,method,content) != OK: _failed("Сервер недоступен.")
+	changed.emit()
+
+func _failed(text: String) -> void:
+	var j := job
+	job = {}
+	if j.mode == "join":
+		join_error = text
+		changed.emit()
+		return
+	var id: String = j.id
+	errors[id] = mini(5,errors.get(id,0)+1)
+	due[id] = Time.get_ticks_msec()+mini(90000,3000*(1<<errors[id]))
+	_status(id,text+" Данные на ПК сохранены. Повторим автоматически.")
+
+func _complete(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
+	if job.is_empty(): return
+	var j := job
+	var id: String = j.id
+	var head := {}
+	for line in headers:
+		var colon := line.find(":")
+		if colon>0: head[line.left(colon).to_lower()] = line.substr(colon+1).strip_edges()
+	var rev := int(head.get("x-save-revision","0"))
+	var digest: String = head.get("x-save-sha256","")
+	if result != HTTPRequest.RESULT_SUCCESS:
+		_failed("Нет связи с облаком.")
+		return
+	if code == 409 and j.put and rev > j.current:
+		job = {}
+		conflicts[id] = rev
+		_status(id,"Есть изменения на двух ПК. Выбери версию в профиле.")
+		if id == app.accounts.state.active and app.screen in ["home","start"]: app.notify("Профиль обновили на другом ПК. Выбери сохранение в разделе «Облако».")
+		return
+	if code not in [200,304] or rev <= 0 or digest.length() != 64:
+		_failed("Такой код не найден." if code == 404 else ("Сохранение не прошло проверку." if code == 422 else "Облако временно недоступно."))
+		return
+	if j.mode == "join":
+		if code!=200 or digest != _digest(body):
+			_failed("Не удалось проверить сохранение.")
+			return
+		_joined(j,rev,body)
+		return
+	if not links.has(id) or int(links[id].revision) != j.current or rev < j.current:
+		_failed("Версия изменилась.")
+		return
+	if j.put or code == 304:
+		if (j.put and digest != j.hash) or (code == 304 and (j.put or rev!=j.current or digest != links[id].get("remote",j.hash))):
+			_failed("Сохранение не совпадает с отправленным.")
+			return
+		_accept(j,rev,j.hash)
+		return
+	if digest != _digest(body):
+		_failed("Ошибка проверки сохранения.")
+		return
+	if j.mode == "server" and int(conflicts.get(id,-1)) != rev:
+		job = {}
+		conflicts[id] = rev
+		_status(id,"На сервере уже другая версия. Повтори выбор.")
+		return
+	if not _safe(id):
+		job = {}
+		due[id] = Time.get_ticks_msec()+8000
+		_status(id,"Новая версия загрузится в главном меню.")
+		return
+	if _snapshot(id).sha256_text() != j.hash:
+		job = {}
+		conflicts[id] = rev
+		_status(id,"Сохранение изменилось на двух ПК. Выбери версию.")
+		return
+	var checked := _decode(body)
+	if not checked.ok:
+		_failed("Полученная карьера несовместима.")
+		return
+	var saved := _write_slot(id,checked,rev,links[id].key,digest)
+	if not saved:
+		_failed("Не удалось записать сохранение.")
+		return
+	if id == app.accounts.state.active:
+		app._load_player()
+		app._after_player_change()
+		app.notify("Прогресс загружен из облака")
+	_done(id)
+
+func _digest(bytes: PackedByteArray) -> String:
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(bytes)
+	return hash.finish().hex_encode()
+
+func _decode(bytes: PackedByteArray) -> Dictionary:
+	var raw = JSON.parse_string(bytes.get_string_from_utf8())
+	if not raw is Dictionary or raw.get("format") != "apex-save" or raw.has("settings") or not raw.has("practice"): return {"ok":false}
+	return Transfer.validate_payload(raw,app.catalog)
+
+func _write_slot(id: String, payload: Dictionary, rev: int, key: String, remote: String) -> bool:
+	# Same filesystem transaction for the remote save, cursor and recoverable local copy.
+	var previous := _snapshot(id)
+	var career := JSON.stringify(payload.career)
+	var practice := JSON.stringify(payload.practice)
+	var text := '{"format":"apex-save","version":1,"career":'+career+',"practice":'+practice+'}'
+	var link := {"key":key,"revision":rev,"hash":text.sha256_text(),"remote":remote}
+	var writes := [{"path":_path(id,"profile.json"),"payload":career},{"path":_path(id,"practice-history.json"),"payload":practice},{"path":_path(id,"pilot-cloud.json"),"payload":JSON.stringify(link)}]
+	if not previous.is_empty(): writes.append({"path":_path(id,"before-cloud.json"),"payload":previous})
+	if not Transfer.transact_files(writes).ok: return false
+	links[id] = link
+	return true
+
+func _accept(j: Dictionary, rev: int, hash: String) -> void:
+	var id: String = j.id
+	if rev!=j.current and not _store(id,{"key":links[id].key,"revision":rev,"hash":hash}):
+		_failed("Не удалось сохранить номер версии.")
+		return
+	_done(id)
+	if j.stamp != _signature(id): retry(id)
+
+func _done(id: String) -> void:
+	job = {}
+	errors.erase(id)
+	conflicts.erase(id)
+	stamps[id] = _signature(id)
+	checks[id] = Time.get_ticks_msec()+25000
+	due[id] = 0
+	_status(id,"Синхронизировано · версия %d" % int(links[id].revision))
+	changed.emit()
+
+func resolve(local: bool) -> void:
+	var id: String = app.accounts.state.active
+	if not conflicts.has(id) or not job.is_empty(): return
+	if not local: app._close_dialog()
+	_sync(id, "local" if local else "server")
+
+func join(key: String, pilot: String) -> void:
+	if not job.is_empty(): return
+	join_error = ""
+	if not valid_key(key) or not Accounts.valid_name(pilot) or pilot.nocasecmp_to("Гость")==0:
+		join_error = "Укажи новое имя пилота и полный код доступа."
+		changed.emit()
+		return
+	for link in links.values():
+		if key == link.key:
+			join_error = "Этот профиль уже подключён на этом ПК."
+			changed.emit()
+			return
+	_request({"id":app.accounts.state.active,"mode":"join","put":false,"rev":0,"key":key,"pilot":pilot,"panel":app.popup},""+key,"")
+
+func _joined(j: Dictionary, rev: int, bytes: PackedByteArray) -> void:
+	job = {}
+	if not is_instance_valid(j.panel) or app.popup!=j.panel or app.accounts.state.active!=j.id: return
+	var checked := _decode(bytes)
+	if not checked.ok or not app._before_player_change():
+		join_error = "Не удалось проверить данные профиля."
+		changed.emit()
+		return
+	var id := Crypto.new().generate_random_bytes(16).hex_encode()
+	var hash := ('{"format":"apex-save","version":1,"career":'+JSON.stringify(checked.career)+',"practice":'+JSON.stringify(checked.practice)+'}').sha256_text()
+	var link := {"key":j.key,"revision":rev,"hash":hash,"remote":_digest(bytes)}
+	var result: Dictionary = app.accounts.create_player(j.pilot,checked.career,app.settings,checked.practice,id,link)
+	if not result.ok:
+		join_error = result.message
+		changed.emit()
+		return
+	links[id] = link
+	app._close_dialog()
+	app._load_player()
+	app._after_player_change()
+	_done(id)
+	app.notify("Пилот подключён. Прогресс загружен из облака.")

@@ -3,6 +3,7 @@
 Package alongside server.py, valley_ground.py and qr.py from games/apex-grand-prix.
 Do not start the desktop game, tunnel controller or a directory server here.
 """
+import json
 import os
 import sys
 import threading
@@ -24,7 +25,7 @@ class Handler(server.Handler):
 
     def do_GET(self):
         if self.path == "/online/health":
-            self.send_blob("application/json", b'{"ok":true,"protocol":"apex-v1"}')
+            self.send_blob("application/json", json.dumps({"ok": True, "protocol": "apex-v1", "build": server.PROTOCOL_BUILD}).encode())
             return
         if self.path != "/ws" or self.headers.get("Upgrade", "").lower() != "websocket":
             self.send_error(404)

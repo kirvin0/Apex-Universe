@@ -2,12 +2,17 @@
 param(
     [string]$GameDirectory,
     [string]$OutputDirectory,
-    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version = '2.0.10',
+    [ValidatePattern('^\d+\.\d+\.\d+(\.\d+)?$')][string]$Version,
     [string]$Compiler
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $Version) {
+    $project = Join-Path $root 'games/apex-grand-prix-godot/project.godot'
+    $Version = (Select-String -Path $project -Pattern '^config/version="(\d+\.\d+\.\d+)"').Matches[0].Groups[1].Value
+    if (-not $Version) { throw 'Missing game version' }
+}
 if (-not $GameDirectory) { $GameDirectory = Join-Path $root 'games\apex-grand-prix-godot\build' }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'build\installer' }
 
