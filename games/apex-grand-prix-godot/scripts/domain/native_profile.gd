@@ -142,6 +142,7 @@ func _replace(raw) -> bool:
 			if saved.is_empty(): continue
 			var entry = {}
 			for key in ["starts","wins","bestPosition","bestDragMs"]: entry[key] = Programs.integer(saved.get(key), 16 if key == "bestPosition" else 86400000 if key == "bestDragMs" else 1000000000000)
+			if NativeCareer.LEAGUE_MISSIONS.has(event.id) and saved.get("leagueMissionClaimed",false) == true: entry.leagueMissionClaimed = true
 			normalized.eventStats[event.id] = entry
 		var progress = _dict(raw.get("leagueProgress"))
 		if progress.get("unlockedLeague") in Programs.LEAGUES: normalized.leagueProgress.unlockedLeague = progress.unlockedLeague

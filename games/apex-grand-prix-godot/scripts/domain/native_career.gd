@@ -31,6 +31,31 @@ const NATIVE_ROUNDS := [
 	{"id":"gold-harbor","base":"endurance","trackId":"port-aurora","title":"5 кругов Порт-Авроры","description":"Пять зачётных кругов в порту. Стабильный темп решает больше одного обгона.","firstWinBonus":{"credits":1400,"xp":340}},
 	{"id":"elite-summit","base":"elite-apex-cup","trackId":"sierra-alta","title":"Финал на Сьерра-Альта","description":"Финальный экзамен в горах: удержи темп и собери титул APEX Elite.","firstWinBonus":{"credits":2200,"xp":460}},
 ]
+## Optional one-time challenges add variety to each league stage without changing
+## its championship scoring, entry rules, or promotion requirements.
+const LEAGUE_MISSIONS := {
+	"club-sprint":{"title":"Чистый поток","description":"Финишируй чисто и разгонись свыше 165 км/ч.","kind":"clean-speed","target":165.0,"rewardCredits":80,"rewardXp":20},
+	"drift-invitational":{"title":"Держи угол","description":"Набери не меньше 24 секунд в заносе за этап.","kind":"drift","target":24.0,"rewardCredits":90,"rewardXp":22},
+	"drag-open-night":{"title":"Ночная четверть мили","description":"Пройди 402 м без фальстарта за 17 с или быстрее.","kind":"drag-time","target":17000,"rewardCredits":85,"rewardXp":20},
+	"rookie-harbor":{"title":"Подиум на набережной","description":"Финишируй в первой тройке на улицах порта.","kind":"podium","rewardCredits":90,"rewardXp":22},
+	"rookie-sierra":{"title":"Без кнопки возврата","description":"Пройди горный этап без возврата машины на трассу.","kind":"no-reset","rewardCredits":90,"rewardXp":22},
+	"apex-cup":{"title":"Новый эталон APEX Park","description":"Улучши свой лучший круг на этой машине.","kind":"personal-best","rewardCredits":110,"rewardXp":24},
+	"sierra-climb":{"title":"Подъём без касаний","description":"Закончи гонку без столкновений с соперниками и барьерами.","kind":"no-contact","rewardCredits":115,"rewardXp":26},
+	"drag-city-cup":{"title":"Четверть мили быстрее","description":"Поставь личный рекорд на дистанции 402 метра.","kind":"drag-record","rewardCredits":115,"rewardXp":26},
+	"bronze-harbor":{"title":"Поймай поток","description":"Разгонись на портовой прямой минимум до 175 км/ч.","kind":"speed","target":175.0,"rewardCredits":115,"rewardXp":26},
+	"port-cup":{"title":"Портовый подиум без касаний","description":"Финишируй в первой тройке чисто, без столкновений и сброса.","kind":"clean-podium","rewardCredits":140,"rewardXp":30},
+	"drag-sponsor-trial":{"title":"Закрой контракт первым","description":"Выиграй дуэль без фальстарта.","kind":"drag-win","rewardCredits":145,"rewardXp":30},
+	"silver-aurora-cup":{"title":"Заводской темп","description":"Обнови личный круговой рекорд на APEX Park.","kind":"personal-best","rewardCredits":145,"rewardXp":30},
+	"silver-summit":{"title":"Скорость на перевале","description":"Достигни 165 км/ч и финишируй в горном этапе.","kind":"speed","target":165.0,"rewardCredits":150,"rewardXp":32},
+	"endurance":{"title":"Дистанция без ошибок","description":"Закончи все пять кругов без столкновений, сброса и долгих выездов.","kind":"long-clean","rewardCredits":180,"rewardXp":38},
+	"gold-aero-cup":{"title":"Горный рекорд","description":"Улучши свой лучший круг на Сьерра-Альта.","kind":"personal-best","rewardCredits":185,"rewardXp":40},
+	"drag-gold-cup":{"title":"Золото на 402 метрах","description":"Установи новый личный рекорд на драг-стрипе.","kind":"drag-record","rewardCredits":185,"rewardXp":40},
+	"gold-harbor":{"title":"Подъём в таблице","description":"Финишируй в верхней половине участников.","kind":"top-half","rewardCredits":185,"rewardXp":40},
+	"drag-apex-final":{"title":"Финальная реакция","description":"Выиграй финальный заезд без фальстарта.","kind":"drag-win","rewardCredits":225,"rewardXp":48},
+	"elite-apex-cup":{"title":"Безупречная победа","description":"Выиграй шестикруговой чемпионат чисто.","kind":"clean-win","rewardCredits":240,"rewardXp":50},
+	"elite-aurora-cup":{"title":"Подиум без ошибок","description":"Финишируй в первой тройке без столкновений и сброса.","kind":"clean-podium","rewardCredits":235,"rewardXp":50},
+	"elite-summit":{"title":"Чистый горный рекорд","description":"Поставь личный рекорд круга без столкновений и сброса.","kind":"clean-record","rewardCredits":245,"rewardXp":52},
+}
 var catalog: Dictionary
 var profile: Dictionary
 var _calendar: Array
@@ -102,6 +127,12 @@ func league_rules(id: String) -> Dictionary:
 		"xp": maxi(0, int(prize.get("xp", 0))),
 		"podiumCredits": maxi(0, int(config.get("podiumPrizeCredits", 0))),
 	}
+
+func league_mission(event_id: String) -> Dictionary:
+	if not LEAGUE_MISSIONS.has(event_id): return {}
+	var mission: Dictionary = LEAGUE_MISSIONS[event_id].duplicate(true)
+	mission["claimed"] = bool(profile.eventStats.get(event_id,{}).get("leagueMissionClaimed",false))
+	return mission
 
 func league_class_summary(id: String) -> String:
 	var circuit: Array[String] = []
@@ -777,6 +808,9 @@ func record_race(raw: Dictionary) -> Dictionary:
 		if drag and result.dragTimeMs > 0 and not result.falseStart:
 			stat.bestDragMs = mini(stat.get("bestDragMs",result.dragTimeMs),result.dragTimeMs) if stat.get("bestDragMs",0) else result.dragTimeMs
 	var league_award = _record_league(item,result,clean,goal_met) if valid_event else {}
+	var league_mission_award := _record_league_mission(item,result,clean,personal_best,new_drag) if valid_event else {}
+	bonus_credits += int(league_mission_award.get("awardedCredits",0))
+	bonus_xp += int(league_mission_award.get("awardedXp",0))
 	var feedback = league_award if not league_award.is_empty() else {"eventId":event_id,"leagueId":item.get("leagueId",""),"eligible":false,"reason":entry_reason if not entry_reason.is_empty() else "free-race","pointsAdded":0,"ratingAdded":0}
 	var class_bonus := int(league_award.get("podiumCredits",0))
 	var season: Dictionary = league_award.get("seasonPrize",{})
@@ -787,12 +821,47 @@ func record_race(raw: Dictionary) -> Dictionary:
 	bonus_xp += program_reward.xp
 	profile.credits += race_credits + bonus_credits
 	profile.xp += pilot_xp + bonus_xp
-	var reward := {"credits":race_credits+bonus_credits,"raceCredits":race_credits,"bonusCredits":bonus_credits,"xp":pilot_xp+bonus_xp,"raceXp":pilot_xp,"bonusXp":bonus_xp,"recordBonusCredits":record_credits,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
+	var reward := {"credits":race_credits+bonus_credits,"raceCredits":race_credits,"bonusCredits":bonus_credits,"xp":pilot_xp+bonus_xp,"raceXp":pilot_xp,"bonusXp":bonus_xp,"recordBonusCredits":record_credits,"programAwards":program_reward.awards,"clean":clean,"newPersonalBest":personal_best and not drag,"claimedContracts":claimed,"masteryRewards":mastery_rewards,"masteryLevel":current_mastery,"previousLevel":previous_level,"level":level(profile.xp),"eventId":event_id,"eventGoalMet":goal_met,"eventFirstClear":first_clear,"leagueAward":league_award if not league_award.is_empty() else null,"leagueFeedback":feedback,"leaguePromotion":league_award.get("promotion"),"leagueMission":league_mission_award,"newDragRecord":new_drag,"dragRecordMs":profile.dragRecords.get(id,0)}
 	if repeat_event_xp:
 		reward.repeatPilotXp = true
 	if purse.repeatCustom:
 		reward.repeatCustom = true
 	return reward
+
+func _record_league_mission(item: Dictionary,result: Dictionary,clean: bool,personal_best: bool,new_drag: bool) -> Dictionary:
+	var mission := league_mission(str(item.get("id","")))
+	if mission.is_empty(): return {}
+	mission["completed"] = false
+	mission["alreadyCompleted"] = bool(mission.get("claimed",false))
+	mission["awardedCredits"] = 0
+	mission["awardedXp"] = 0
+	if mission.alreadyCompleted: return mission
+	var done := false
+	match str(mission.get("kind","")):
+		"clean-speed": done = clean and float(result.get("topSpeedKmh",0.0)) > float(mission.get("target",0.0))
+		"drift": done = bool(result.get("hasCleanTelemetry",false)) and float(result.get("driftSeconds",0.0)) >= float(mission.get("target",0.0))
+		"drag-time": done = result.get("mode","") == "drag" and not bool(result.get("falseStart",false)) and int(result.get("dragTimeMs",0)) > 0 and int(result.get("dragTimeMs",0)) <= int(mission.get("target",0))
+		"podium": done = int(result.get("participants",0)) > 1 and int(result.get("position",16)) <= 3
+		"no-reset": done = bool(result.get("hasCleanTelemetry",false)) and int(result.get("resets",0)) == 0
+		"personal-best": done = personal_best and result.get("mode","") == "circuit"
+		"no-contact": done = bool(result.get("hasCleanTelemetry",false)) and int(result.get("collisions",0)) == 0 and not bool(result.get("falseStart",false))
+		"drag-record": done = new_drag
+		"speed": done = bool(result.get("hasCleanTelemetry",false)) and float(result.get("topSpeedKmh",0.0)) >= float(mission.get("target",0.0))
+		"clean-podium": done = clean and int(result.get("participants",0)) > 1 and int(result.get("position",16)) <= 3
+		"drag-win": done = result.get("mode","") == "drag" and int(result.get("participants",0)) > 1 and int(result.get("position",16)) == 1 and not bool(result.get("falseStart",false))
+		"long-clean": done = clean and result.get("mode","") == "circuit" and int(result.get("laps",0)) >= 5
+		"top-half": done = int(result.get("participants",0)) > 1 and int(result.get("position",16)) <= ceili(float(result.get("participants",1))/2.0)
+		"clean-win": done = clean and int(result.get("participants",0)) > 1 and int(result.get("position",16)) == 1
+		"clean-record": done = clean and personal_best and result.get("mode","") == "circuit"
+	mission["completed"] = done
+	if not done: return mission
+	mission["claimed"] = true
+	mission["awardedCredits"] = int(mission.get("rewardCredits",0))
+	mission["awardedXp"] = int(mission.get("rewardXp",0))
+	var stat: Dictionary = profile.eventStats.get(str(item.id),{})
+	stat["leagueMissionClaimed"] = true
+	profile.eventStats[str(item.id)] = stat
+	return mission
 
 func _record_league(item: Dictionary, result: Dictionary, clean: bool, goal_met: bool) -> Dictionary:
 	var p = profile.leagueProgress

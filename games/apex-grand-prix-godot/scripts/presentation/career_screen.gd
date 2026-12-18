@@ -14,7 +14,7 @@ const LEAGUE_STYLE := {
 }
 const TABS := [
 	["season","Обзор","Чемпионат","Следующий этап и твой прогресс в лиге."],
-	["events","Календарь","Календарь заездов","На зачётных этапах в рейтинг идёт лучший результат. Незачётные заезды приносят кредиты и опыт."],
+	["events","Календарь","Календарь заездов","Рейтинговые очки ведут к повышению. На каждом этапе считается лучший финиш; чистый заезд может дать +1."],
 	["leagues","Лиги и призы","Лиги APEX","Выбери лигу, посмотри условия и выйди на зачётный этап."],
 	["contracts","Контракты","Задания и спонсоры","Задания и спонсоры дают кредиты и опыт во время обычных гонок."],
 	["venues","Медали трасс","Медали трасс","Гоняйся с соперниками на одной трассе. Каждая новая медаль приносит кредиты и опыт."],
@@ -293,8 +293,8 @@ static func _league_rating(parent: Node, progress: Dictionary, accent: Color, pr
 	var text := UI.column(row,1)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var remaining := int(progress.remainingPoints)
-	var progress_title := "Цель: %d рейтинга" % int(progress.league.promotionPoints) if preview else (
-		"Осталось рейтинга: %d" % remaining if remaining > 0 else "Рейтинг набран")
+	var progress_title := "Для повышения нужно %d очков рейтинга" % int(progress.league.promotionPoints) if preview else (
+		"До повышения осталось %d очков рейтинга" % remaining if remaining > 0 else "Порог рейтинга набран")
 	var label := UI.label(progress_title,30,accent)
 	label.name = "LeagueRatingRemaining"
 	text.add_child(label)
@@ -312,6 +312,9 @@ static func _league_rating(parent: Node, progress: Dictionary, accent: Color, pr
 	bar.show_percentage = false
 	bar.add_theme_stylebox_override("fill",UI.rail(accent))
 	parent.add_child(bar)
+	var explanation := UI.label("К повышению идёт лучший финиш каждого этапа; чистый заезд может добавить +1.",15,UI.MUTED)
+	explanation.name = "LeagueRatingExplanation"
+	parent.add_child(explanation)
 
 static func _league_next_action(app,parent: Node,selected: String,current: String,locked: bool,accent: Color,progress: Dictionary) -> void:
 	var card := _league_panel(parent,accent,1.0)
@@ -322,9 +325,17 @@ static func _league_next_action(app,parent: Node,selected: String,current: Strin
 		var words := _caption(stage,54)
 		words.add_child(UI.label("СЛЕДУЮЩИЙ ШАГ",17,accent))
 		words.add_child(UI.label(str(event.title),32))
-		var goal := _description(str(choice.goal),24)
+		var goal := _description("Цель лиги · "+str(choice.goal),24)
 		goal.name = "LeagueNextGoal"
 		card.add_child(goal)
+		var mission: Dictionary = app.career.league_mission(str(event.get("id","")))
+		if not mission.is_empty():
+			var mission_text := "МИССИЯ · %s — %s" % [str(mission.title),str(mission.description)]
+			mission_text += " · уже выполнена" if mission.claimed else " · награда %s + %d XP" % [UI.money(mission.rewardCredits),int(mission.rewardXp)]
+			var mission_label := _description(mission_text,16)
+			mission_label.name = "LeagueNextMission"
+			mission_label.add_theme_color_override("font_color",TEAL if mission.claimed else UI.GOLD)
+			card.add_child(mission_label)
 		card.add_child(_description(_format(app,event),17))
 		if int(choice.wins) == 0 and event.has("firstWinBonus"):
 			card.add_child(UI.label("Первая победа  +%s  ·  +%d XP" % [UI.money(event.firstWinBonus.credits),int(event.firstWinBonus.xp)],16,UI.GOLD))
@@ -527,12 +538,24 @@ static func _events(app,parent: Node) -> void:
 				var bonus_label := UI.label(bonus_text,15,UI.MUTED if won_before else UI.GOLD)
 				bonus_label.name = "LeagueStageFirstWin_" + str(event.id)
 				description.add_child(bonus_label)
+			var best := int(app.profile.data.leagueProgress.bestPositionByEvent.get(event.id,0))
 			var stage: Dictionary = event_progress.get(event.id,{})
 			if not stage.is_empty():
 				var scoring := bool(stage.get("countsForPromotion",true))
-				var tag := "ЗАЧЁТ · %d очков рейтинга" % int(stage.get("bestRating",0)) if scoring else "ВНЕ ЗАЧЁТА · КРЕДИТЫ И ОПЫТ"
-				description.add_child(UI.label(tag,15,TEAL if scoring else UI.MUTED))
-			var best := int(app.profile.data.leagueProgress.bestPositionByEvent.get(event.id,0))
+				var best_rating := int(stage.get("bestRating",0))
+				var tag := "К ПОВЫШЕНИЮ · ЛУЧШИЙ ФИНИШ: %d ОЧКОВ РЕЙТИНГА" % best_rating if scoring and best > 0 else "ЗАЧЁТНЫЙ ЭТАП · ОЧКИ ЗА ФИНИШ" if scoring else "НЕ ВЛИЯЕТ НА ПОВЫШЕНИЕ · НАГРАДА ЗА ГОНКУ"
+				var rating_label := UI.label(tag,14,TEAL if scoring else UI.MUTED)
+				rating_label.tooltip_text = "Это вклад этапа в прогресс повышения. Повторный заезд заменяет личный результат только если он лучше." if scoring else "Этот формат приносит кредиты и опыт, но не очки для перехода в следующую лигу."
+				rating_label.name = "LeagueStageRating_" + str(event.id)
+				description.add_child(rating_label)
+			var mission: Dictionary = app.career.league_mission(str(event.id))
+			if not mission.is_empty():
+				var mission_text := "МИССИЯ · %s — %s" % [str(mission.title),str(mission.description)]
+				mission_text += " · уже выполнена" if mission.claimed else " · %s + %d XP" % [UI.money(mission.rewardCredits),int(mission.rewardXp)]
+				var mission_label := _description(mission_text,14)
+				mission_label.name = "LeagueStageMission_" + str(event.id)
+				mission_label.add_theme_color_override("font_color",TEAL if mission.claimed else UI.GOLD)
+				description.add_child(mission_label)
 			if best: description.add_child(_description("Лучшее место · %d" % best,17))
 			if event.has("driftTargetSeconds"):
 				description.add_child(_description("Для зачёта · в заносе от %d с" % event.driftTargetSeconds,17))

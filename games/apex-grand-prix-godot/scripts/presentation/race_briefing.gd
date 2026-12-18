@@ -60,10 +60,10 @@ static func build(app) -> void:
 	app._menu_text(body,"За финиш · без отдельных бонусов",Rect2(1149,299,675,38),22,UI.MUTED,570)
 	var base: Label = app._menu_text(body,app._finish_payout_estimate(quote),Rect2(1148,347,676,58),36,UI.GOLD,650)
 	base.name = "BriefingPayout"
-	var rating_text := "Этап не влияет на рейтинг лиги"
+	var rating_text := "Этап не влияет на повышение"
 	if quote.championship:
-		rating_text = "До +%d рейтинга · за улучшение результата" % quote.rating if quote.rating > 0 else "Максимум рейтинга этого этапа уже получен"
-	var rating: Label = app._menu_text(body,rating_text,Rect2(1149,451,675,43),23,UI.WHITE,580)
+		rating_text = "До +%d очков к повышению за лучший финиш" % quote.rating if quote.rating > 0 else "Лучший результат на этапе уже даёт максимум очков"
+	var rating: Label = app._menu_text(body,rating_text,Rect2(1149,451,675,43),20,UI.WHITE,580)
 	rating.name = "BriefingRating"
 	if not quote.firstWin.is_empty():
 		var bonus: Label = app._menu_text(body,"Первая победа: ещё +%s и +%d XP" % [UI.money(quote.firstWin.credits),quote.firstWin.xp],Rect2(1149,507,675,42),21,UI.WHITE,550)
@@ -72,7 +72,16 @@ static func build(app) -> void:
 	if event.has("driftTargetSeconds"):
 		detail = "Для зачёта этапа: не менее %d с в заносе. Верхняя граница — за чистую победу с выполненной целью." % int(event.driftTargetSeconds)
 	_wrap(app,detail,Rect2(1149,568,675,87),20,UI.MUTED)
-	UI.rule(body,Rect2(1149,688,675,1),EDGE)
+	var mission: Dictionary = app.career.league_mission(str(event.get("id","")))
+	var rule_y := 688.0
+	if not mission.is_empty():
+		var mission_text := "%s · %s — %s" % ["МИССИЯ ВЫПОЛНЕНА" if mission.claimed else "МИССИЯ ЭТАПА",str(mission.title),str(mission.description)]
+		mission_text += "\nУже получена" if mission.claimed else "\nНаграда: %s + %d XP" % [UI.money(mission.rewardCredits),int(mission.rewardXp)]
+		var mission_label: Label = app._menu_text(body,mission_text,Rect2(1149,656,675,47),16,UI.GOLD if not mission.claimed else CareerScreen.TEAL,540)
+		mission_label.name = "BriefingLeagueMission"
+		mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rule_y = 710.0
+	UI.rule(body,Rect2(1149,rule_y,675,1),EDGE)
 
 	var action_text := "На старт  →"
 	var hint := "Допуск получен. Настройки машины применятся на старте."

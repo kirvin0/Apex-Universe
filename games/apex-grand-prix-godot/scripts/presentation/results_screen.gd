@@ -147,12 +147,27 @@ static func build(view,rows: Array) -> void:
 	var rating := int(feedback.get("ratingAdded",0))
 	var counts := bool(feedback.get("eligible",false)) and bool(feedback.get("countsForPromotion",false))
 	if career_result and receipt.get("ok",false):
-		var rating_label := "Рейтинг лиги +%d" % rating if counts else "Заезд вне рейтинга"
+		var rating_label := "К повышению: +%d очков рейтинга" % rating if counts and rating > 0 else "Очки к повышению не изменились" if counts else "Заезд вне зачёта повышения"
 		if not promotion.is_empty():
-			rating_label = "Рейтинг завершённой лиги +%d" % rating
+			rating_label = "Порог лиги достигнут · +%d очков рейтинга" % rating
 		var reading := UI.label(rating_label,22,ACCENT if rating>0 else UI.MUTED)
 		reading.name = "FinishLeagueRatingAward"
+		reading.tooltip_text = "В зачёт идёт лучший результат этапа; чистый финиш добавляет 1 очко." if counts else "Этот формат приносит кредиты и опыт, но не очки рейтинга для повышения."
 		column.add_child(reading)
+		var mission_result: Dictionary = reward.get("leagueMission",{})
+		if not mission_result.is_empty():
+			var mission_text := "Испытание не выполнено: %s" % str(mission_result.get("title",""))
+			var mission_color := UI.MUTED
+			if mission_result.get("completed",false):
+				mission_text = "Испытание выполнено: %s · +%s CR / +%d XP" % [str(mission_result.get("title","")),UI.money(mission_result.get("awardedCredits",0)),int(mission_result.get("awardedXp",0))]
+				mission_color = ACCENT
+			elif mission_result.get("alreadyCompleted",false):
+				mission_text = "Испытание уже выполнено: %s" % str(mission_result.get("title",""))
+				mission_color = UI.WHITE
+			var mission_label := UI.label(mission_text,18,mission_color)
+			mission_label.name = "FinishLeagueMission"
+			mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			column.add_child(mission_label)
 		var drift_target: float = float(view.event.get("driftTargetSeconds",0.0))
 		if drift_target > 0.0:
 			var goal_met: bool = reward.get("eventGoalMet",false)
