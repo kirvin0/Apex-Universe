@@ -18,6 +18,16 @@ final class Backdrop: NSView {
         NSGraphicsContext.saveGraphicsState()
         scene.clip()
         hero?.draw(in: NSRect(x: 181, y: 57, width: 790, height: 444))
+        // Fit the supplied wordmark to the plate on the original studio render.
+        NSGraphicsContext.saveGraphicsState()
+        let plate = NSAffineTransform()
+        plate.translateX(by: 357.7, yBy: 224.7)
+        plate.rotate(byDegrees: -5.8)
+        plate.concat()
+        color(0x191e24).setFill()
+        NSRect(x: -17, y: -7, width: 34, height: 14).fill()
+        wordmark?.draw(in: NSRect(x: -16, y: -2.13, width: 32, height: 4.26))
+        NSGraphicsContext.restoreGraphicsState()
         NSGradient(colors: [color(0x0a0e14), color(0x0a0e14, alpha: 0)])?
             .draw(in: NSRect(x: 176, y: 90, width: 280, height: 421), angle: 0)
         NSGradient(colors: [color(0x0a0e14), color(0x0a0e14, alpha: 0)])?
@@ -63,10 +73,18 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.layer?.cornerRadius = 10
         item.layer?.backgroundColor = color(primary ? 0xfad361 : 0x232933).cgColor
         let ink = primary ? color(0x101318) : NSColor.white
-        item.attributedTitle = NSAttributedString(string:"  " + text, attributes:[
-            .foregroundColor: ink, .font: NSFont.systemFont(ofSize:primary ? 18 : 14,weight:.semibold)])
-        item.image = NSImage(systemSymbolName:symbol,accessibilityDescription:nil)
-        item.imagePosition = .imageLeading
+        let title = NSMutableAttributedString()
+        if let icon = NSImage(systemSymbolName:symbol, accessibilityDescription:nil) {
+            let attachment = NSTextAttachment()
+            let size: CGFloat = primary ? 16 : 14
+            attachment.image = icon
+            attachment.bounds = NSRect(x:0, y:-2, width:size, height:size)
+            title.append(NSAttributedString(attachment:attachment))
+        }
+        title.append(NSAttributedString(string:"  " + text, attributes:[
+            .font: NSFont.systemFont(ofSize:primary ? 18 : 14,weight:.semibold)]))
+        title.addAttribute(.foregroundColor, value:ink, range:NSRange(location:0,length:title.length))
+        item.attributedTitle = title
         item.contentTintColor = ink
         item.setAccessibilityLabel(text)
         view.addSubview(item)

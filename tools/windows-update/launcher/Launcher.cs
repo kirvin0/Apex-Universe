@@ -243,7 +243,7 @@ internal sealed class Launcher {
         using(var stream=Resource("Window.xaml"))window=(Window)XamlReader.Load(stream);
         double scale=Math.Min(1,Math.Min((SystemParameters.WorkArea.Width-18)/1060,(SystemParameters.WorkArea.Height-20)/642));
         window.Width=1060*scale;window.Height=642*scale;
-        Picture("Logo","Wordmark.png");Picture("GameTitle","Wordmark.png");Picture("Hero","Aurora.png");
+        Picture("Logo","Wordmark.png");Picture("GameTitle","Wordmark.png");Picture("Hero","Aurora.png");Picture("Plate","Wordmark.png");
         watch=new DispatcherTimer{Interval=TimeSpan.FromSeconds(6)};
         var refresh=new DispatcherTimer{Interval=TimeSpan.FromMinutes(3)};
         refresh.Tick+=delegate{
