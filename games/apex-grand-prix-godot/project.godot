@@ -4,8 +4,8 @@ config_version=5
 config/name="MOTERRAIN"
 ; Preserve the existing local pilots and cloud links across the rename.
 config/use_custom_user_dir=true
-config/custom_user_dir="Godot/app_userdata/APEX Grand Prix"
-config/custom_user_dir.linux="godot/app_userdata/APEX Grand Prix"
+config/custom_user_dir_name="Godot/app_userdata/APEX Grand Prix"
+config/custom_user_dir_name.linux="godot/app_userdata/APEX Grand Prix"
 config/version="2.0.13"
 config/icon="res://assets/brand/icon.png"
 boot_splash/bg_color=Color(0.0824, 0.102, 0.1294, 1)

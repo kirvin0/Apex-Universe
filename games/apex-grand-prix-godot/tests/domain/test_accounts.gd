@@ -23,6 +23,9 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func run() -> void:
+	if OS.get_name() in ["macOS", "Windows", "Linux"]:
+		var suffix := "godot/app_userdata/APEX Grand Prix" if OS.get_name() == "Linux" else "Godot/app_userdata/APEX Grand Prix"
+		check(OS.get_user_data_dir().replace("\\", "/").ends_with("/" + suffix), "Rebranding preserves the original pilot directory")
 	var app = load("res://main.tscn").instantiate()
 	var directory := "user://tests/accounts-" + Crypto.new().generate_random_bytes(8).hex_encode()
 	app.accounts = Accounts.new(directory)
