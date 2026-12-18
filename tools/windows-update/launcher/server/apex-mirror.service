@@ -1,0 +1,25 @@
+[Unit]
+Description=APEX Windows verified release mirror
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=apexmirror
+Group=apexmirror
+Environment=APEX_WINDOWS=/var/lib/apex-mirror/out
+ExecStart=/usr/bin/python3 -B /opt/apex-delivery/mirror.py
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=360M
+CPUQuota=50%
+TimeoutStartSec=35min
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/apex-mirror
+# Set the source of this bind to the Windows directory in the actual HTTPS web root.
+BindPaths=/srv/apex/windows:/var/lib/apex-mirror/out
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

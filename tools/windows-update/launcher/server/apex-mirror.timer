@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for completed APEX Windows packages
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=125s
+AccuracySec=5s
+Unit=apex-mirror.service
+
+[Install]
+WantedBy=timers.target
