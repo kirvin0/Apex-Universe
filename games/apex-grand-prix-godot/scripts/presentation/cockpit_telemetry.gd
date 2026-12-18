@@ -58,7 +58,7 @@ func set_readings(vehicle) -> void:
 		"oil":Dashboard.number(thermal,"oil",NAN) if thermal is Dictionary else NAN,
 		"front":float(values.get("frontSplit",50)),"km":maxf(0,Dashboard.number(vehicle,"progress"))/1000,
 		"wing":Dashboard.number(vehicle,"wing_angle"),"over_rev":bool(vehicle.get("over_rev")),"off_track":Dashboard.number(vehicle,"off_track"),
-		"charge":100*Dashboard.number(electric,"soc")if electric is Dictionary else 0,
+		"charge":Dashboard.Energy.charge_percent(Dashboard.Energy.charge_fraction(vehicle)) if electric is Dictionary and not electric.is_empty() else 0,
 		"pack":Dashboard.number(electric,"packC",NAN)if electric is Dictionary else NAN,
 		"draw":Dashboard.number(electric,"driveKw")if electric is Dictionary else 0,
 		"limit":Dashboard.number(electric,"limitKw")if electric is Dictionary else 0,

@@ -1,6 +1,7 @@
 extends Node2D
 ## One512x256 instrument canvas. No geometry/text rebuilding in the race loop.
 const UI=preload("res://scripts/presentation/ui.gd")
+const Energy=preload("res://scripts/engineering/race_energy.gd")
 var readings := {"speed":0,"rpm":0,"redline":7200.0,"gear":"N","coolant":NAN,"oil":NAN,"electric":false,"lights":false,"hazard":false}
 var fuel_fraction := -1.0
 var litres := 0.0
@@ -42,7 +43,7 @@ func set_readings(vehicle,lights: bool=false,hazard: bool=false) -> void:
 	readings.inverter=number(thermal,"inverter",NAN) if thermal is Dictionary else NAN
 	readings.electric=bool(powertrain.get("electric",false)) if powertrain is Dictionary else false
 	var electric=vehicle.get("electric")
-	readings.battery=roundi(100.0*number(electric,"soc")) if electric is Dictionary else 0
+	readings.battery=Energy.charge_percent(Energy.charge_fraction(vehicle)) if readings.electric else 0
 	readings.pack=number(electric,"packC",NAN) if electric is Dictionary else NAN
 	readings.drive_kw=number(electric,"driveKw") if electric is Dictionary else 0.0
 	readings.regen_kw=number(electric,"regenKw") if electric is Dictionary else 0.0

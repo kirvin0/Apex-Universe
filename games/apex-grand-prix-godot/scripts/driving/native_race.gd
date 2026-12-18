@@ -268,6 +268,8 @@ func _fixed_step(dt: float,controls: Dictionary) -> void:
 				input=car.driver.update(dt,cars,driving_context)
 		if car.service: car.consuming = state=="racing" and not car.finished
 		car.step(dt,input)
+		if car.online_charge and car==player and car.is_player and state=="racing" and not car.finished:
+			car.online_charge.step(car,dt,car.speed,true)
 	resolve_collisions()
 	if state=="racing":
 		if player!=null and player.is_player and not player.finished:

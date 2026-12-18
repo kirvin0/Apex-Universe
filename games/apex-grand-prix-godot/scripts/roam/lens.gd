@@ -58,7 +58,8 @@ func adjust(frame:Dictionary,mode:String,car,delta:float,reset:bool):
 	previous=mode
 	if mode=="hood" or mode=="cockpit":return
 	var grid:Grid=car.track
-	var centre:Vector3=car.pos
+	var centre:Vector3=frame.get("pivot",car.pos) if mode=="chase" else car.pos
+	reset=reset or frame.get("reset",false)
 	var body:float=car.ride_y
 	var subject:=centre+Vector3.UP*minf(1.37,float(car.spec.body.H) if car.spec.body.has("H") else 1.23)
 	if mode=="tv":
@@ -81,12 +82,13 @@ func adjust(frame:Dictionary,mode:String,car,delta:float,reset:bool):
 	var limit:=_cut(grid,subject,rear,body,true)
 	if reset:shoulder=1.
 	shoulder=minf(limit,lerpf(shoulder,1.,1.-exp(-3.9*delta)))
-	if shoulder<.47:
-		var partial:=subject.lerp(rear,shoulder)
+	var partial:=subject.lerp(rear,shoulder)
+	# Ease between the normal angle and the overhead clearance pose.
+	# Switching abruptly at a single distance shook the view beside walls.
+	var tight:=1.-smoothstep(.47,.72,shoulder)
+	if tight>0.:
 		var space:=_ceiling(grid,Vector2(partial.x,partial.z),body)-.67
-		partial.y=minf(space,maxf(body+3.15,partial.y))
-		frame.position=partial
-		frame.target=centre+car.forward*1.35+Vector3.UP*.54
-	else:
-		frame.position=subject.lerp(rear,shoulder)
-		frame.target=look
+		partial.y=minf(space,lerpf(partial.y,maxf(body+3.15,partial.y),tight))
+		look=look.lerp(centre+car.forward*1.35+Vector3.UP*.54,tight)
+	frame.position=partial
+	frame.target=look

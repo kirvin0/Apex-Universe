@@ -1,6 +1,7 @@
 extends Node3D
 const UI = preload("res://scripts/presentation/ui.gd")
 const Simulation = preload("res://scripts/driving/native_race.gd")
+const Energy = preload("res://scripts/engineering/race_energy.gd")
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
 const Assets = preload("res://assets/native_assets.gd")
 const Panels=preload("res://scripts/presentation/panel_reflection.gd")
@@ -367,8 +368,25 @@ static func opponent_roster(owner_app,race_event: Dictionary) -> Array:
 	return owner_app.catalog.cars.filter(func(spec):return owner_app.tuning.classification(spec,owner_app.tuning.factory_setup(spec)).classId in race_event.allowedClasses)
 
 var service_owner
+var online_charge: Energy
+var next_charge_retry_ms:=0
+
+func _attach_online_charge() -> void:
+	if not online_charge or not sim.player or not sim.player.is_player: return
+	if sim.player.spec.id==online_charge.id:
+		sim.player.online_charge=online_charge
 
 func _save_service() -> bool:
+	if online_charge:
+		if online_charge.used==0.: return true
+		if not service_owner.transact(func():return online_charge.store_trip(service_owner.data)):
+			app.notify("Не удалось сохранить заряд. Проверь профиль и место на диске.")
+			return false
+		# Rebase after a successful write so results, rematch and exit cannot
+		# bill the same interval twice. A failed write retains the old meter.
+		online_charge=Energy.new(online_charge.id,service_owner.data)
+		_attach_online_charge()
+		return true
 	if service_owner==null or network_session or sim==null or sim.player==null or not sim.player.service: return true
 	if sim.player.service.save_run(service_owner): return true
 	app.notify("Не удалось сохранить расход и износ. Проверь место на диске.")
@@ -380,9 +398,12 @@ func _new_recorder() -> void:
 		if panel and is_instance_valid(cockpit_presentation):
 			cockpit_presentation.panel = panel
 			cockpit_presentation.equipment.last_revision = -1
-	if not network_session and app.get("profile")!=null:
+	if network_session and sim.player and sim.player.is_player and source_car.id=="volt" and app.get("profile")!=null and source_car.id in app.profile.data.ownedCars:
+		service_owner=app.profile
+		online_charge=Energy.new(source_car.id,service_owner.data)
+		_attach_online_charge()
+	elif not network_session and app.get("profile")!=null:
 		service_owner = app.profile
-		var Energy = preload("res://scripts/engineering/race_energy.gd")
 		if Energy.FLEET.has(source_car.id):
 			var trip = Energy.new(source_car.id,service_owner.data)
 			trip.plan(source_track,sim.laps,sim.player.powertrain.ecu,not session_kind.is_empty())
@@ -793,6 +814,8 @@ func _exit_tree() -> void:
 	orbit.cancel()
 	frame_budget.restore_pacing()
 	if is_instance_valid(app): _save_service()
+	if online_charge and sim and sim.player and sim.player.online_charge==online_charge:
+		sim.player.online_charge=null
 	_restore_sierra_viewport()
 	_restore_port_viewport()
 
@@ -1004,6 +1027,7 @@ func _sync_grid_models() -> void:
 	visual_roster_signature=_roster_signature()
 
 func _roster_changed(_roster: Dictionary) -> void:
+	_attach_online_charge()
 	if _roster_signature()!=visual_roster_signature:
 		_sync_grid_models()
 		if is_instance_valid(minimap):
@@ -1349,6 +1373,9 @@ func _update_visuals(delta: float) -> void:
 	var laying: bool = moving and sim.state == "racing"
 	if spray and moving:
 		spray.advance(delta, frame_budget.level)
+	var phase:=0.0
+	if moving and camera_mode=="chase" and sim is NativeRace and sim.state=="racing":
+		phase=clampf(sim.accumulator,0.,NativeRace.FIXED_STEP)
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]
 		var node: Node3D = car_nodes[index]
@@ -1361,7 +1388,7 @@ func _update_visuals(delta: float) -> void:
 				for finish: ShaderMaterial in wheels.reflection_finishes:
 					finish.set_shader_parameter("sector_position", float(step) / REFLECTION_STEPS)
 					if finish.next_pass:finish.next_pass.set_shader_parameter("sector_position",float(step)/REFLECTION_STEPS)
-		VehicleGeometry.ground_carrier(node,wheels,vehicle,sim.track)
+		VehicleGeometry.ground_carrier(node,wheels,vehicle,sim.track,phase)
 		if index==player_index and wheels.get("placement_changed",false):
 			camera_motion=CameraMotion.new()
 			did_position_camera=false
@@ -1393,7 +1420,7 @@ func _update_visuals(delta: float) -> void:
 	var looking:=Vector2.ZERO
 	if visual_delta>0. and device>=0:looking=orbit.stick(device)
 	if camera_mode=="chase":
-		orbit.orbit(frame,player.pos,visual_delta,looking,device>=0 and Input.is_joy_button_pressed(device,JOY_BUTTON_RIGHT_STICK))
+		orbit.orbit(frame,camera_motion.anchor,visual_delta,looking,device>=0 and Input.is_joy_button_pressed(device,JOY_BUTTON_RIGHT_STICK))
 	if terrain_lens:terrain_lens.adjust(frame,camera_mode,player,visual_delta,not did_position_camera)
 	var target: Vector3=frame.target
 	camera_position=frame.position
@@ -1439,7 +1466,7 @@ static func sensor_text(vehicle) -> String:
 	var thermal: Dictionary=vehicle.thermal
 	if bool(vehicle.powertrain.get("electric",false)):
 		var electric: Dictionary=vehicle.electric
-		return "МОТОР  %.0f°C   ЭЛЕКТРОНИКА  %.0f°C\nБАТАРЕЯ  %.0f°C   ЗАРЯД  %.0f%%\nКПП  %.0f°C   ТОРМОЗА  %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.motor,thermal.inverter,electric.get("packC",25.0),100*electric.get("soc",0.0),thermal.gearbox,thermal.brakes,thermal.powerFactor*100]
+		return "МОТОР  %.0f°C   ЭЛЕКТРОНИКА  %.0f°C\nБАТАРЕЯ  %.0f°C   ЗАРЯД  %d%%\nКПП  %.0f°C   ТОРМОЗА  %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.motor,thermal.inverter,electric.get("packC",25.0),Energy.charge_percent(Energy.charge_fraction(vehicle)),thermal.gearbox,thermal.brakes,thermal.powerFactor*100]
 	return "ОХЛАЖДЕНИЕ  %.0f°C   МАСЛО  %.0f°C\nКПП  %.0f°C   ТОРМОЗА  %.0f°C\nШИНЫ  %.0f / %.0f°C   МОЩНОСТЬ  %.0f%%"%[thermal.coolant,thermal.oil,thermal.gearbox,thermal.brakes,vehicle.tyre_temp[0],vehicle.tyre_temp[1],thermal.powerFactor*100]
 
 static func tyre_sensor_text(sample: Dictionary) -> String:
@@ -1775,8 +1802,8 @@ func _pause() -> void:
 	route.configure(source_track,sim.cars,sim.player,sim.drag_distance_m)
 	UI.place(_angled_label(source_track.name,27,UI.WHITE,630),panel,Rect2(621,480,575,51))
 	UI.place(UI.label(source_car.name,19,UI.MUTED),panel,Rect2(621,540,575,40))
-	if sim.player.service and sim.player.service.tank:
-		var trip = sim.player.service.tank
+	var trip = Energy.meter(sim.player)
+	if trip:
 		var stock: String = ("Заряд   " if trip.electric else "В баке   ")+trip.display()
 		var avg := "Ø  %.1f %s/100 км"%[trip.average,trip.unit] if trip.distance>=.1 else "Ø  —"
 		var actual := "%.1f %s/100 км"%[trip.instant,trip.unit] if sim.player.speed_kmh>=10 else "%.1f кВт"%trip.flow if trip.electric else "%.1f л/ч"%trip.flow
@@ -1893,6 +1920,7 @@ func _reset_visual_motion() -> void:
 func _restart(replenished := false) -> void:
 	if network_session:
 		if network_session.role=="host":
+			if not _save_service():return
 			_resume()
 			network_session.start()
 		else:
@@ -1956,6 +1984,12 @@ func _restart_online_view() -> void:
 		native_audio.configure(source_car,app.settings)
 
 func _return_online_lobby() -> void:
+	# Idle is polled every frame. Back off on an I/O failure and keep the
+	# unsaved meter alive until the profile can be written again.
+	if Time.get_ticks_msec()<next_charge_retry_ms:return
+	if not _save_service():
+		next_charge_retry_ms=Time.get_ticks_msec()+5000
+		return
 	set_process(false)
 	app.race_view = null
 	queue_free()

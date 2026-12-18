@@ -1,6 +1,7 @@
 extends Control
 
 const UI = preload("res://scripts/presentation/ui.gd")
+const Energy = preload("res://scripts/engineering/race_energy.gd")
 const GLASS = preload("res://scripts/presentation/race_hud_surface.gdshader")
 const SIZE := Vector2(822,298)
 const ACCENT := Color("ffe1b9")
@@ -74,11 +75,10 @@ func show_readings(vehicle) -> void:
 	var new_transmission := "EV" if powertrain.electric else "MT" if vehicle.manual else "AT"
 	var panel=vehicle.get("driver_panel")
 	var limited: bool=panel!=null and panel.limited
-	var service = vehicle.get("service")
-	var tank = service.tank if service else null
+	var tank = Energy.meter(vehicle)
 	var next_fuel := -1
 	if tank:
-		next_fuel = roundi(100*tank.fraction()) if tank.electric else roundi(10*tank.left)
+		next_fuel = Energy.charge_percent(tank.fraction()) if tank.electric else roundi(10*tank.left)
 		electric = tank.electric
 		reserve = tank.fraction()<.13
 		if not electric and tank.left<=tank.EMPTY: new_rpm=0

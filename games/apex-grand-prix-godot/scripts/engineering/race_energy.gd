@@ -86,8 +86,24 @@ func _init(car: String, data: Dictionary) -> void:
 func fraction() -> float:
 	return left/capacity
 
+static func meter(vehicle):
+	var service=vehicle.get("service")
+	return service.tank if service else vehicle.get("online_charge")
+
+static func charge_fraction(vehicle) -> float:
+	var trip=meter(vehicle)
+	if trip and trip.electric: return trip.fraction()
+	var ev=vehicle.get("electric")
+	return _value(ev.get("soc"),0.,1.) if ev is Dictionary else 0.
+
+static func charge_percent(soc:float) -> int:
+	# Don't report a full battery when a short run has used less than 0.5%.
+	if soc>=1.-.0000001: return 100
+	if soc<=.0000001: return 0
+	return clampi(roundi(100.*soc),1,99)
+
 func display() -> String:
-	return "%d %%"%roundi(100*fraction()) if electric else "%.1f л"%left
+	return "%d %%"%charge_percent(fraction()) if electric else "%.1f л"%left
 
 func plan(track: Dictionary, laps: int, ecu: float, practice := false) -> void:
 	route = track.id
@@ -147,12 +163,16 @@ func _mass(m: Dictionary) -> void:
 
 # The game computes delivered torque after the map, cut, clutch, boost and
 # heat limits. Approximate fuel from shaft work plus pumping and idle losses.
-func step(car, dt: float, speed: float) -> void:
+func step(car, dt: float, speed: float, shared_grid:bool=false) -> void:
 	distance += speed*dt*.001
 	var per_hour := 0.0
 	if electric:
-		left = clampf(car.electric.energyJ/3600000.0,0,capacity)
 		per_hour = car.electric.driveKw-car.electric.regenKw
+		# Network cars start with identical physics on all peers. Meter only
+		# the local pilot's measured net kW over this active simulation tick.
+		# A new grid resets the shared pack, never the pilot's stored kWh.
+		var remaining:float=left-per_hour*dt/3600.0 if shared_grid else car.electric.energyJ/3600000.0
+		left = clampf(remaining,0,capacity)
 	elif left>0:
 		var m: Dictionary = car.powertrain
 		var revs := clampf(car.rev_frac,0,1.05)

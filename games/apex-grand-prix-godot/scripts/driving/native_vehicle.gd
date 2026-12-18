@@ -59,6 +59,8 @@ var manual := false
 var shift_flash := 0.0
 const Wear = preload("res://scripts/engineering/part_wear.gd")
 var service: Wear
+# A driver's personal battery meter does not participate in network physics.
+var online_charge: Wear.Energy
 var consuming := true
 var gear_time := 0.0
 var shift_from_rpm := 0.0

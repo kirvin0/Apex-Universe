@@ -315,7 +315,7 @@ static func reset_visual_pose(state:Dictionary)->void:
 		corner.travel=0.0
 		corner.get("road_cache",{}).clear()
 
-static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track)->void:
+static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track,phase:float=0.)->void:
 	if not is_instance_valid(carrier):return
 	state.placement_changed=false
 	if vehicle is Object:
@@ -327,6 +327,15 @@ static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track)->void:
 	var position=vehicle.get("pos")
 	if not position is Vector3:return
 	var yaw:=_number(vehicle,"yaw")
+	# Resolve the same sub-tick pose for the visible car, wheel contacts and
+	# chase rig. Ghosts already have a pose interpolated by the network feed.
+	# Do this before sampling the road, without writing into the simulation.
+	if phase>0. and vehicle is NativeVehicle and not vehicle.ghost and not state.placement_changed:
+		position.x+=vehicle.vx*phase
+		position.z+=vehicle.vz*phase
+		yaw+=vehicle.omega*phase
+		if track is NativeTrack and track.mode=="roam":
+			position.y+=vehicle.ride_velocity*phase
 	carrier.global_transform=Transform3D(Basis.from_euler(Vector3(_number(vehicle,"g_pitch"),-yaw,_number(vehicle,"g_roll"))),position)
 	if track==null:return
 	# In the valley the sprung pose also includes jumps and contact with

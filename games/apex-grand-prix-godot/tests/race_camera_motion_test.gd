@@ -37,13 +37,62 @@ func check_chase_look() -> void:
 				check(movement.dot(direction)>.03,"%s looks towards %s at yaw %.2f"%[device,direction,yaw])
 				rig.cancel()
 
+func check_subticks() -> void:
+	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var spec: Dictionary=catalog.cars.filter(func(c):return c.id=="volt")[0]
+	var view:=View.new()
+	root.add_child(view)
+	view.set_process(false)
+	view.sim=NativeRace.create(spec,catalog.tracks[0],{"opponents":0,"skip_countdown":true})
+	view.source_car=spec
+	view.camera=Camera3D.new()
+	view.add_child(view.camera)
+	var carrier:=Node3D.new()
+	view.add_child(carrier)
+	var model:=Node3D.new()
+	carrier.add_child(model)
+	view.car_nodes=[carrier]
+	view.wheel_nodes=[Geometry.bind(model,spec)]
+	var car=view.sim.player
+	# Constant motion on a 60 Hz simulation. At 105 Hz some pairs of frames
+	# have no physics step, and at 50 Hz some frames have two.
+	car.vx=0.
+	car.vz=42.
+	car.omega=0.
+	car.yaw=0.
+	car.pos=Vector3.ZERO
+	car.refresh_frames()
+	for timings in [[1./105.],[.020],[.016,.019,.016,.018,.020,.013,.024]]:
+		var elapsed:=0.
+		var max_gap:=0.
+		var max_drift:=0.
+		var changed:=false
+		view.did_position_camera=false
+		for i in 200:
+			var dt:float=timings[i%timings.size()]
+			elapsed+=dt
+			var steps:=floori(elapsed/NativeRace.FIXED_STEP+1.e-9)
+			view.sim.accumulator=elapsed-steps*NativeRace.FIXED_STEP
+			var physical:=Vector3(0,0,42.*steps*NativeRace.FIXED_STEP)
+			car.pos=physical
+			view._update_visuals(dt)
+			max_gap=maxf(max_gap,absf(carrier.position.z-42.*elapsed))
+			max_drift=maxf(max_drift,absf(view.camera_motion.anchor.z-carrier.position.z))
+			changed=changed or car.pos!=physical
+		check(max_gap<.001 and max_drift<.001 and not changed,"Body and chase share one sub-tick position without touching physics "+str(timings))
+	view.camera_mode="hood"
+	view._update_visuals(.016)
+	check(carrier.position.z==car.pos.z,"Hood restores the unprojected carrier")
+	view.queue_free()
+
 func run() -> void:
 	check_chase_look()
+	check_subticks()
 	for rate in [30,60,120]:
 		var view:=View.new();root.add_child(view);view.set_process(false)
 		var carrier:=Node3D.new();view.add_child(carrier)
 		var model:=Node3D.new();carrier.add_child(model)
-		var spec:={"body":{"L":4.115,"wheelR":.33,"track":1.545},"phys":{"wb":2.5,"steer":49},"cockpit":{"eye":{"x":.35,"y":1.15,"z":-.32}}}
+		var spec:={"id":"aurora","body":{"L":4.115,"wheelR":.33,"track":1.545},"phys":{"wb":2.5,"steer":49},"cockpit":{"eye":{"x":.35,"y":1.15,"z":-.32}}}
 		var car:={"pos":Vector3.ZERO,"yaw":0.0,"g_pitch":0.0,"g_roll":0.0,"pitch":0.0,"roll":0.0,"body_drop":0.0,"steer":0.0,"forward_speed":200.0/3.6,"speed_kmh":200.0,"vx":0.0,"vz":200.0/3.6}
 		view.source_car=spec;view.camera=Camera3D.new();view.add_child(view.camera)
 		view.car_nodes=[carrier];view.wheel_nodes=[Geometry.bind(model,spec)]
