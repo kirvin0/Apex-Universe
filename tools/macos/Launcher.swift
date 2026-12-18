@@ -6,7 +6,8 @@ final class Launcher: NSObject, NSApplicationDelegate {
     private let window = NSWindow(contentRect: NSRect(origin: .zero, size: LauncherView.size),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-    private let view = LauncherView(hero: NSImage(named: "Aurora")!, wordmark: NSImage(named: "Wordmark")!)
+    private let view = LauncherView(fleet: Bundle.main.resourceURL!.appendingPathComponent("Fleet"),
+                                    wordmark: NSImage(named: "Wordmark")!)
     private let store = URL(fileURLWithPath: Bundle.main.infoDictionary!["BuildStore"] as! String)
     private let script = Bundle.main.infoDictionary!["GameScript"] as! String
     private var running: Process?

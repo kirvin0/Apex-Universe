@@ -9,13 +9,12 @@ New-Item -ItemType Directory -Force -Path build\licenses | Out-Null
 Copy-Item "$src\fonts\GolosText-OFL.txt" build\licenses
 Copy-Item "$src\fonts\OFL.txt" build\licenses\Inter-OFL.txt
 Copy-Item ..\..\godot-release\Godot-LICENSE.txt build\licenses
-if (Test-Path "$art\launcher-aurora.png") {
-    Copy-Item "$art\launcher-aurora.png" build\Aurora.png
-} else {
-    & $FFmpeg -v error -threads 1 -y -i "$src\brand\paddock-aurora.webp" -frames:v 1 -threads 1 build\Aurora.png
-    if ($LASTEXITCODE) {throw 'WebP decoder failed'}
+$photos = @("/resource:$art\fleet\cars.json,Fleet.json")
+foreach ($car in (Get-Content "$art\fleet\cars.json" -Raw -Encoding UTF8 | ConvertFrom-Json)) {
+    $file = "$($car.id).jpg"
+    $photos += "/resource:$art\fleet\$file,$file"
 }
-& "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:build\APEXLauncher.exe "/win32icon:$art\apex.ico" /resource:Window.xaml,Window.xaml /resource:build\Aurora.png,Aurora.png "/resource:$src\brand\boot-wordmark.png,Wordmark.png" /r:"$fw\WPF\PresentationFramework.dll" /r:"$fw\WPF\PresentationCore.dll" /r:"$fw\WPF\WindowsBase.dll" /r:System.Xaml.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll Launcher.cs
+& "$fw\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /codepage:65001 /out:build\APEXLauncher.exe "/win32icon:$art\apex.ico" /resource:Window.xaml,Window.xaml @photos "/resource:$src\brand\boot-wordmark.png,Wordmark.png" /r:"$fw\WPF\PresentationFramework.dll" /r:"$fw\WPF\PresentationCore.dll" /r:"$fw\WPF\WindowsBase.dll" /r:System.Xaml.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll Launcher.cs
 if ($LASTEXITCODE) {throw 'Launcher build failed'}
 $flags = '-s -w'
 if ($env:APEX_LAUNCHER_BUILD) {

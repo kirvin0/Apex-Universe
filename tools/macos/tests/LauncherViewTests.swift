@@ -12,8 +12,17 @@ struct LauncherViewTests {
         window.appearance = NSAppearance(named: .darkAqua)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        let view = LauncherView(hero: NSImage(contentsOfFile: "tools/macos/aurora-dusk.png")!,
-                                wordmark: NSImage(contentsOfFile: "games/apex-grand-prix-godot/assets/brand/logo.png")!)
+        let suite = "LauncherViewTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let fleet = URL(fileURLWithPath: "art/installer/fleet")
+        let wordmark = NSImage(contentsOfFile: "games/apex-grand-prix-godot/assets/brand/logo.png")!
+        var seen = Set<String>()
+        for _ in 0..<10 {
+            _ = LauncherView(fleet: fleet, wordmark: wordmark, defaults: defaults)
+            precondition(seen.insert(defaults.string(forKey: "lastShowcaseCar")!).inserted)
+        }
+        let view = LauncherView(fleet: fleet, wordmark: wordmark, defaults: defaults)
         window.contentView = view
         let states: [(LauncherView.Phase, Bool, Bool, Bool)] = [
             (.checking, true, false, false), (.upToDate, true, true, true),

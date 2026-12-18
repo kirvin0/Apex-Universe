@@ -76,6 +76,8 @@ func _build(owner_app) -> void:
 		if pilots and not pilots.state.active.is_empty():
 			app.online_session.config["name"] = pilots.display_name().left(14)
 	session = app.online_session
+	if session.role.is_empty() and session.config.get("server_url","").is_empty() and Session.Pool.ENDPOINTS[1] in session.relays:
+		Session.Pool.backup_status()
 	if app.get("social") and app.social.registered() and session.role.is_empty() and session.config.get("name","") in ["","Пилот",app.accounts.display_name().left(14)]:
 		session.config["name"]=str(app.social.info.self.name).left(14)
 

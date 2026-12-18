@@ -95,6 +95,15 @@ func run():
 			await cut_race()
 		finish()
 		return
+	if not live:
+		# A cold endpoint must not block or receive an admission request.
+		var ok_body:='{"ok":true,"protocol":"apex-v1"}'.to_utf8_buffer()
+		Pool._probe_complete(HTTPRequest.RESULT_SUCCESS,503,PackedStringArray(),ok_body)
+		check(Pool.backup_status()==Pool.UNAVAILABLE,"HTTP 503 backs off without a WebSocket handshake")
+		Pool._probe_complete(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),"<html>Starting...</html>".to_utf8_buffer())
+		check(Pool.backup_status()==Pool.UNAVAILABLE,"Warm-up page is not a game server")
+		Pool._probe_complete(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),ok_body)
+		check(Pool.backup_status()==Pool.AVAILABLE,"Ready backup eligible again")
 	await pair("circuit",urls[1])
 	await pair("roam",urls[0])
 	if live:

@@ -116,13 +116,13 @@ static func _progress(parent: Node,value: float,maximum: float) -> void:
 	bar.show_percentage = false
 	parent.add_child(bar)
 
-static func _photo(parent: Control,path: String,height: float) -> Control:
+static func _photo(app,parent: Control,track: String,height: float) -> Control:
 	var stage := Control.new()
 	stage.custom_minimum_size.y = height
 	stage.clip_contents = true
 	parent.add_child(stage)
 	var picture := TextureRect.new()
-	picture.texture = load(path)
+	preload("res://scripts/presentation/race_photo.gd").bind(picture,app,track)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -163,7 +163,7 @@ static func _season(app,parent: Node) -> void:
 		empty.add_child(UI.button("Выбрать заезд",_tab.bind(app,"events"),true))
 	else:
 		var event: Dictionary = choice.event
-		var stage := _photo(race,"res://assets/venues/%s.webp" % event.trackId,371)
+		var stage := _photo(app,race,event.trackId,371)
 		var words := _caption(stage,252)
 		words.add_child(UI.label(str(app.track(event.trackId).name).to_upper(),18,UI.GOLD))
 		words.add_child(UI.title(event.title,44))
@@ -321,7 +321,7 @@ static func _league_next_action(app,parent: Node,selected: String,current: Strin
 	var choice: Dictionary = app.career.next_season_event(app.selected_car) if selected == current and not progress.seasonComplete else {}
 	if not choice.is_empty():
 		var event: Dictionary = choice.event
-		var stage := _photo(card,"res://assets/venues/%s.webp" % event.trackId,138)
+		var stage := _photo(app,card,event.trackId,138)
 		var words := _caption(stage,54)
 		words.add_child(UI.label("СЛЕДУЮЩИЙ ШАГ",17,accent))
 		words.add_child(UI.label(str(event.title),32))
@@ -513,7 +513,7 @@ static func _events(app,parent: Node) -> void:
 			var status: Dictionary = app.career.event_status(event.id,car_id)
 			var row := UI.row(table,26)
 			var photo := TextureRect.new()
-			photo.texture = load("res://assets/venues/%s.webp" % event.trackId)
+			preload("res://scripts/presentation/race_photo.gd").bind(photo,app,event.trackId)
 			photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			photo.custom_minimum_size = Vector2(184,99)
@@ -675,7 +675,7 @@ static func _venues(app,parent: Node) -> void:
 		var card := _card(grid)
 		var header := UI.row(card,20)
 		var picture := TextureRect.new()
-		picture.texture = load("res://assets/venues/%s.webp" % venue.id)
+		preload("res://scripts/presentation/race_photo.gd").bind(picture,app,venue.id)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		picture.custom_minimum_size = Vector2(176,108)

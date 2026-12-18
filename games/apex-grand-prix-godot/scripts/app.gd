@@ -470,6 +470,14 @@ func _picture(parent: Control, path: String, rect: Rect2, cover: bool = false) -
 	UI.place(image,parent,rect)
 	return image
 
+func _venue_picture(parent: Control, venue: String, rect: Rect2) -> void:
+	var image := TextureRect.new()
+	preload("res://scripts/presentation/race_photo.gd").bind(image,self,venue)
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(image,parent,rect)
+
 func _menu_icon(parent: Control, kind: String, origin: Vector2, tint: Color = PAPER, factor: float = 1.0) -> void:
 	var icon := MenuIcon.new()
 	icon.kind = kind
@@ -690,7 +698,7 @@ func _career_ticket(event: Dictionary, entry_car: String, first: bool) -> void:
 	action.name = "HomeFirstRace" if first else "HomeResumeCareer"
 	action.accessibility_name = "Первый заезд: "+str(event.get("title","")) if first else "Продолжить карьеру"
 	UI.place(action,body,Rect2(56,815,1034,204))
-	_picture(action,"res://assets/venues/%s.webp" % venue.id,Rect2(11,11,308,182),true)
+	_venue_picture(action,venue.id,Rect2(11,11,308,182))
 	_photo_shade(action,Rect2(11,11,308,182))
 	_menu_text(action,venue.name,Rect2(29,142,276,40),23,PAPER,690)
 	_menu_text(action,"ПЕРВЫЙ ЗАЕЗД" if first else "КАРЬЕРА",Rect2(353,29,395,28),17,UI.ACCENT,750)
@@ -1240,7 +1248,7 @@ func _races() -> void:
 	_menu_text(body,"ГОНКИ",Rect2(56,107,420,32),18,UI.GOLD,620)
 	_menu_text(body,"Свободный заезд",Rect2(53,135,1251,81),62,PAPER,720)
 	var photo := Rect2(56,232,1242,460)
-	_picture(body,"res://assets/venues/%s.webp" % venue.id,photo,true)
+	_venue_picture(body,venue.id,photo)
 	_photo_shade(body,photo)
 	_menu_text(body,_track_mode(venue).to_upper()+"   /   "+_track_length(venue),Rect2(85,521,785,37),20,UI.GOLD,650)
 	_menu_text(body,venue.name,Rect2(80,555,816,82),69,PAPER,725)
@@ -1261,7 +1269,7 @@ func _races() -> void:
 		var width: float = (1242.0-12.0*(catalog.tracks.size()-1))/catalog.tracks.size()
 		UI.place(tile,body,Rect2(56+index*(width+12),777,width,158))
 		var preview := Rect2(4,4,width-8,150)
-		_picture(tile,"res://assets/venues/%s.webp"%entry.id,preview,true)
+		_venue_picture(tile,entry.id,preview)
 		UI.rule(tile,preview,Color("11162283") if current else Color("070d18ac"))
 		_photo_shade(tile,preview)
 		_track_outline(tile,entry,Rect2(21,19,108,58),UI.ACCENT if current else PAPER,3.3)
@@ -1543,7 +1551,8 @@ func paint_color(id: String, swatch: int = -1) -> Color:
 	return Color.hex((int(PAINTS[index]) if index>0 else int(car(id).get("color",0x67A8E8)))*256+255)
 
 func _apply_paint(id: String) -> void:
-	world.paint(paint_color(id))
+	var swatch := paint_index(id)
+	world.paint(paint_color(id,swatch),swatch)
 
 func set_paint(index: int) -> void:
 	if not settings.get("paints") is Dictionary:

@@ -161,6 +161,14 @@ func open() -> bool:
 		_pool=Pool.new()
 		_pool.begin(relays,_hello(),_preferred)
 		return true
+	if browse and url==Pool.ENDPOINTS[1]:
+		match Pool.backup_status():
+			Pool.WARMING:
+				retry_at=elapsed+.15
+				return true
+			Pool.UNAVAILABLE:
+				_down({"code":1006})
+				return false
 	socket=Pool.make_peer()
 	var error := socket.connect_to_url(url)
 	if error!=OK:

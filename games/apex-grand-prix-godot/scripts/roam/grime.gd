@@ -4,10 +4,11 @@ extends RefCounted
 const Grid=preload("res://scripts/roam/heightfield.gd")
 const Film=preload("res://scripts/roam/coating.gd")
 const Geometry=preload("res://scripts/presentation/vehicle_geometry.gd")
-var wipers:=preload('res://scripts/roam/beam.gd').new()
+const BladeRig=preload('res://scripts/roam/beam.gd')
+var wipers:BladeRig
 var overlays:Array[ShaderMaterial]=[]
-var anchors:Array[Node3D]=[]
 var faces:Array[MeshInstance3D]=[]
+var rest_frames:Array[Transform3D]=[]
 var coatings:Array[ShaderMaterial]=[]
 var panes:Array=[]
 var source:Texture2D
@@ -18,7 +19,7 @@ static func texture() -> ImageTexture:
 	im.generate_mipmaps()
 	return ImageTexture.create_from_image(im)
 
-func _finish(anchor:Node3D,index:int,base:Vector3) -> ShaderMaterial:
+func _finish(index:int,base:Vector3) -> ShaderMaterial:
 	var mat:=ShaderMaterial.new()
 	mat.shader=preload("res://scripts/roam/dirt.gdshader")
 	mat.set_shader_parameter("casing",index)
@@ -28,14 +29,22 @@ func _finish(anchor:Node3D,index:int,base:Vector3) -> ShaderMaterial:
 	# spray and the view through the windscreen must composite over it.
 	mat.render_priority=-8
 	overlays.append(mat)
-	anchors.append(anchor)
 	return mat
+
+# Store the mesh-to-shell (or mesh-to-wheel) transform before the first
+# animation tick. Instanced rows allow one shared finish across many parts
+# without mixing a physics pose with the interpolated rendering pose.
+static func _bind_frame(part:MeshInstance3D,rest:Transform3D)->void:
+	var rows:=rest.basis.transposed()
+	part.set_instance_shader_parameter(&"deposit_x",Vector4(rows.x.x,rows.x.y,rows.x.z,rest.origin.x))
+	part.set_instance_shader_parameter(&"deposit_y",Vector4(rows.y.x,rows.y.y,rows.y.z,rest.origin.y))
+	part.set_instance_shader_parameter(&"deposit_z",Vector4(rows.z.x,rows.z.y,rows.z.z,rest.origin.z))
 
 func attach(rig:Dictionary,glazing:Array,cabin,noise:Texture2D,film:Film,id:="") -> void:
 	source=noise
 	var root:Node3D=rig.model
 	var axle:Vector3=rig.corners.fl.model_base.origin
-	var coating:=_finish(root,-1,axle)
+	var coating:=_finish(-1,axle)
 	var shell:=root.find_child("Shell",true,false)
 	var interior:=root.find_child("Cockpit",true,false)
 	if shell:
@@ -52,40 +61,53 @@ func attach(rig:Dictionary,glazing:Array,cabin,noise:Texture2D,film:Film,id:="")
 					sealed=true
 					break
 			if sealed:continue
-			var box:AABB=Geometry._relative(m,root)*m.get_aabb()
+			var rest:=Geometry._relative(m,root)
+			var box:AABB=rest*m.get_aabb()
 			if box.position.y>.8 or box.size.length()<.52 or box.size.y<.024:continue
 			if box.end.x<.69*axle.x and box.position.x>-.69*axle.x and maxf(absf(box.position.z),absf(box.end.z))<axle.z:continue
 			if "glass" in str(m.get_parent().name).to_lower():continue
 			faces.append(m)
+			rest_frames.append(rest)
 			coatings.append(coating)
 	for i in 4:
 		var wheel:Node3D=rig.corners[Geometry.TAGS[i]].spin
 		if not wheel:continue
-		var splash:=_finish(wheel,i,axle)
+		var splash:=_finish(i,axle)
 		for m:MeshInstance3D in wheel.find_children("*","MeshInstance3D",true,false):
 			if not m.mesh or not m.is_visible_in_tree() or m.material_overlay:continue
-			var box:AABB=Geometry._relative(m,wheel)*m.get_aabb()
+			var rest:=Geometry._relative(m,wheel)
+			var box:AABB=rest*m.get_aabb()
 			if maxf(box.size.z,box.size.y)<axle.y*.78:continue
 			faces.append(m)
+			rest_frames.append(rest)
 			coatings.append(splash)
 	panes=glazing
+	for part:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
+		if not part.mesh:continue
+		for surface in part.mesh.get_surface_count():
+			var finish:=part.get_active_material(surface)
+			if finish is ShaderMaterial and finish in panes:
+				_bind_frame(part,Geometry._relative(part,root))
+				break
 	if not id:id=root.scene_file_path.get_file().trim_suffix("-player.glb")
-	wipers.install(id,root,glazing,cabin,film)
+	if cabin:
+		wipers=cabin.fit_wipers(id,root,glazing)
+		if wipers:wipers.bind_film(film,glazing)
 	for pane in panes:pane.set_shader_parameter("valley_grime",source)
 
 func show_coating(visible:bool) -> void:
 	if visible!=active:
 		active=visible
-		for i in faces.size():faces[i].material_overlay=coatings[i] if active else null
+		for i in faces.size():
+			faces[i].material_overlay=coatings[i] if active else null
+			if active:_bind_frame(faces[i],rest_frames[i])
 		for pane in panes:pane.set_shader_parameter("valley_film",active)
 
 func apply(film:Film) -> void:
 	show_coating(film.visible())
-	wipers.sweep(film,active)
+	if wipers:wipers.sweep(film,active)
 	if not active:return
-	for i in overlays.size():
-		var mat:=overlays[i]
-		mat.set_shader_parameter("from_world",anchors[i].global_transform.affine_inverse())
+	for mat in overlays:
 		mat.set_shader_parameter("mud",film.soil)
 		mat.set_shader_parameter("damp",film.damp)
 		mat.set_shader_parameter("sand",film.grit)
@@ -93,5 +115,4 @@ func apply(film:Film) -> void:
 		mat.set_shader_parameter("collar",film.lift)
 	var mist:=Vector4(film.screen,film.dew,film.soil.length()*.42,film.damp.length()*.42)
 	for pane in panes:
-		pane.set_shader_parameter("car_inverse",anchors[0].global_transform.affine_inverse())
 		pane.set_shader_parameter("mist",mist)

@@ -92,6 +92,10 @@ final class LauncherView: NSView {
     private static let footer: CGFloat = 104
     private static let margin: CGFloat = 34
     private let hero: NSImage
+    private let caption: String
+    private struct Car: Decodable {
+        let id, name, klass: String
+    }
     private let wordmark: NSImage
     let website = LauncherButton("Сайт игры", "arrow.up.right", style: .link, width: 117)
     let journal = LauncherButton("Журнал", "doc.text", style: .link, width: 101)
@@ -102,8 +106,22 @@ final class LauncherView: NSView {
     private let indicator = NSImageView()
     private let spinner = NSProgressIndicator()
 
-    init(hero: NSImage, wordmark: NSImage) {
-        self.hero = hero
+    init(fleet: URL, wordmark: NSImage, defaults: UserDefaults = .standard) {
+        let previous = defaults.string(forKey: "lastShowcaseCar")
+        let cars = (try? JSONDecoder().decode([Car].self, from: Data(contentsOf: fleet.appendingPathComponent("cars.json")))) ?? []
+        let start = cars.firstIndex(where: { $0.id == previous }).map { $0 + 1 } ?? cars.indices.randomElement() ?? 0
+        var photo: NSImage?
+        var label = ""
+        for offset in cars.indices {
+            let car = cars[(start + offset) % cars.count]
+            guard let image = NSImage(contentsOf: fleet.appendingPathComponent(car.id + ".jpg")) else { continue }
+            photo = image
+            label = (car.name + "   /   " + car.klass).uppercased()
+            defaults.set(car.id, forKey: "lastShowcaseCar")
+            break
+        }
+        self.hero = photo ?? NSImage(size: Self.size)
+        self.caption = label
         self.wordmark = wordmark
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         let links = NSStackView(views: [website, journal])
@@ -184,7 +202,11 @@ final class LauncherView: NSView {
         color(0x0F1217).setFill()
         bounds.fill()
         NSGraphicsContext.current?.imageInterpolation = .high
-        hero.draw(in: scene)
+        let scale = max(scene.width / hero.size.width, scene.height / hero.size.height)
+        let crop = NSRect(x: (hero.size.width - scene.width / scale) / 2,
+                          y: (hero.size.height - scene.height / scale) / 2,
+                          width: scene.width / scale, height: scene.height / scale)
+        hero.draw(in: scene, from: crop, operation: .sourceOver, fraction: 1)
         let shade = color(0x070C14)
         NSGradient(starting: shade.withAlphaComponent(0.64), ending: shade.withAlphaComponent(0))?
             .draw(in: NSRect(x: 0, y: scene.minY, width: scene.width * 0.5, height: scene.height), angle: 0)
@@ -192,7 +214,7 @@ final class LauncherView: NSView {
             .draw(in: NSRect(x: 0, y: scene.minY, width: scene.width, height: 72), angle: 90)
         NSGradient(starting: shade.withAlphaComponent(0.37), ending: shade.withAlphaComponent(0))?
             .draw(in: NSRect(x: 0, y: scene.maxY - 86, width: scene.width, height: 86), angle: -90)
-        let width: CGFloat = 396
+        let width: CGFloat = 298
         wordmark.draw(in: NSRect(x: Self.margin - 5, y: scene.maxY - 177,
                                  width: width, height: width * wordmark.size.height / wordmark.size.width))
         let y = scene.minY + 29
@@ -207,7 +229,7 @@ final class LauncherView: NSView {
             stripe.close()
             stripe.fill()
         }
-        NSAttributedString(string: "AURORA S1   /   STREET", attributes: [
+        NSAttributedString(string: caption, attributes: [
             .font: NSFont.systemFont(ofSize: 11, weight: .bold), .kern: 1.35, .foregroundColor: color(0xE1E7EF)
         ]).draw(at: NSPoint(x: Self.margin + 33, y: y - 1))
         color(0xFFFFFF, 0.10).setFill()

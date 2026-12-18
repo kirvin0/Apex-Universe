@@ -20,6 +20,8 @@ var preview := false
 var glance_offset := Vector3.ZERO
 var pit_badge: Label
 var button_time:=0.0
+const BladeRig=preload("res://scripts/roam/beam.gd")
+var blades:BladeRig
 var wiper_phase:=0.0
 var controls: Array=[]
 var gauge_hits: Array = []
@@ -367,8 +369,6 @@ func _update_windows() -> void:
 		var displacement: Vector3=entry.mesh.global_basis.inverse()*model.global_basis.x*(entry.track*drop)
 		var point: Vector3=model.global_transform*Vector3(0,entry.belt,0)
 		entry.material.set_shader_parameter("track_offset",displacement)
-		if entry.material.get_shader_parameter("valley_film"):
-			entry.material.set_shader_parameter("pane_slide",Vector3(entry.track*drop,-drop,0.))
 		entry.material.set_shader_parameter("cassette_plane",Vector4(up.x,up.y,up.z,-up.dot(point)))
 
 func _mirror_uv_rises(face: MeshInstance3D) -> bool:
@@ -509,6 +509,32 @@ func _pose(role: String,axis: Vector3,target: float,delta: float,response: float
 	entry.value=lerpf(float(entry.value),target,1-exp(-response*delta))
 	entry.node.transform=entry.base.rotated_local(axis,float(entry.value))
 
+func fit_wipers(id:String,rig:Node3D,panes:Array)->BladeRig:
+	if not blades:
+		var candidate:=BladeRig.new()
+		if candidate.install(id,rig,panes,self):blades=candidate
+	return blades
+
+func _drive_wipers(dt:float)->void:
+	if dt<=0. or (not switches.wipers and wiper_phase==0.):return
+	var previous:=wiper_phase
+	# Complete the return stroke on switch-off, without snapping or
+	# smoothing the tip short of the end stops at high speed.
+	if not switches.wipers and wiper_phase<PI:wiper_phase=TAU-wiper_phase
+	wiper_phase+=dt*(7. if switches.wipers==2 else 4.5)
+	var stroke:=.5-.5*cos(wiper_phase)
+	if wiper_phase>=TAU:
+		wiper_phase=fmod(wiper_phase,TAU) if switches.wipers else 0.
+		stroke=0.
+	elif switches.wipers and previous<PI and wiper_phase>=PI:
+		stroke=1.
+	if blades:blades.drive(stroke)
+	for role in ["wiper_left","wiper_right"]:
+		if not roles.has(role):continue
+		var arm:Dictionary=roles[role]
+		arm.value=stroke*1.04
+		arm.node.transform=arm.base.rotated_local(arm.sweep,arm.value)
+
 func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void:
 	if disposed or roles.is_empty():return
 	if not is_instance_valid(model):shutdown();return
@@ -572,13 +598,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		for entry in window_surfaces:
 			entry.material.set_shader_parameter("cabin_view",cockpit_visible)
 	_update_windows()
-	if switches.wipers:
-		wiper_phase=fmod(wiper_phase+dt*(4.5 if switches.wipers==1 else 7.0),TAU)
-	else:
-		wiper_phase=0.0
-	for role in ["wiper_left","wiper_right"]:
-		if not roles.has(role):continue
-		_pose(role,roles[role].sweep,(.5-.5*cos(wiper_phase))*1.04,dt)
+	_drive_wipers(dt)
 	for key in ["lights","wipers","lamp","dim"]:
 		if equipment.ve_panel:continue # Spring contacts are animated by update_panel.
 		var angle: float=-.50 if switches[key] else .50
@@ -820,6 +840,9 @@ func hint(camera: Camera3D,position: Vector2,settings: Dictionary) -> String:
 func shutdown() -> void:
 	if disposed:return
 	disposed=true
+	if blades:
+		blades.release()
+		blades=null
 	linkage=null
 	for geometry in owner_layers:
 		if is_instance_valid(geometry):geometry.layers=owner_layers[geometry]

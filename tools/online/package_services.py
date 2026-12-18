@@ -18,7 +18,8 @@ def bundle(path, sha, build):
     files = [game / name for name in ("server.py", "qr.py", "valley_ground.py")] + [online/"relay.py", online/"cloud.py"]
     sources = [*launcher.glob("*.go"), *launcher.glob("*.cs"), *launcher.glob("*.iss"),
                *launcher.glob("*.xaml"), *launcher.glob("build.ps1"),
-               *launcher.parent.glob("internal/delta/*.go"), *launcher.parent.glob("internal/delivery/*.go"), base/"art/installer/launcher-aurora.png"]
+               *launcher.parent.glob("internal/delta/*.go"), *launcher.parent.glob("internal/delivery/*.go"),
+               base/"art/installer/fleet/cars.json", *(base/"art/installer/fleet").glob("*.jpg")]
     fingerprint = hashlib.sha256()
     for item in sorted(sources):
         if not item.name.endswith("_test.go"):

@@ -3,7 +3,7 @@ shader_type spatial;
 // material, including carbon, metal flakes, liveries and probe reflections.
 render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
 uniform sampler2D spatters : filter_linear_mipmap,repeat_enable;
-uniform mat4 from_world;
+#include "res://scripts/roam/deposit.gdshaderinc"
 uniform vec3 wheelbase;
 uniform vec4 mud;
 uniform vec4 damp;
@@ -14,9 +14,8 @@ uniform int casing = -1;
 varying vec3 local;
 varying vec3 local_n;
 void vertex() {
-	mat4 relative=from_world*MODEL_MATRIX;
-	local=(relative*vec4(VERTEX,1.)).xyz;
-	local_n=normalize(mat3(relative)*NORMAL);
+	local=deposit_frame(VERTEX,1.);
+	local_n=normalize(deposit_frame(NORMAL,0.));
 	// A submillimetre offset prevents equal-Z rejection on packed wheels.
 	VERTEX+=NORMAL*.00029;
 }

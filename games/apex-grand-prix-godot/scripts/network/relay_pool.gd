@@ -14,6 +14,41 @@ const PING_MS := 2100
 const HELLO_MS := 3600
 const PRIMARY_MARGIN := 9.0
 
+# Only on demand. A sleeping web service can return an HTTP error page
+# instead of upgrading a WebSocket. One anonymous probe covers simultaneous
+# connects and room searches. It never contains a room id or a pilot key.
+const WARMING := 0
+const AVAILABLE := 1
+const UNAVAILABLE := -1
+static var _probe_until := 0
+static var _probe_result := WARMING
+static var _request: HTTPRequest
+
+static func backup_status() -> int:
+	if Time.get_ticks_msec() < _probe_until:return _probe_result
+	if is_instance_valid(_request):return WARMING
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:return AVAILABLE
+	_request=HTTPRequest.new()
+	_request.use_threads=true
+	_request.max_redirects=0
+	_request.body_size_limit=4096
+	_request.timeout=48.
+	_request.request_completed.connect(_probe_complete,CONNECT_ONE_SHOT)
+	tree.root.add_child.call_deferred(_request)
+	_request.request.call_deferred(ENDPOINTS[1].replace("wss://","https://").trim_suffix("/ws")+"/online/health")
+	return WARMING
+
+static func _probe_complete(result:int, code:int, _headers:PackedStringArray, body:PackedByteArray):
+	if is_instance_valid(_request):_request.queue_free()
+	_request=null
+	_probe_result=UNAVAILABLE
+	if result==HTTPRequest.RESULT_SUCCESS and code==200:
+		var json:=JSON.new()
+		if json.parse(body.get_string_from_utf8())==OK and json.data is Dictionary and json.data.get("ok")==true and json.data.get("protocol")=="apex-v1":
+			_probe_result=AVAILABLE
+	_probe_until=Time.get_ticks_msec()+(60000 if _probe_result==AVAILABLE else 6000)
+
 class Route:
 	var url: String
 	var socket: WebSocketPeer
@@ -54,16 +89,20 @@ func begin(urls: Array,hello: Dictionary,preferred: String) -> void:
 		var route:=Route.new()
 		route.url=endpoint
 		if _primary.is_empty():_primary=endpoint
+		if endpoint==ENDPOINTS[1] and backup_status()!=AVAILABLE:
+			_routes.append(route)
+			continue
 		route.socket=make_peer()
 		if route.socket.connect_to_url(endpoint)==OK:
 			_routes.append(route)
 
 func _drop(route: Route) -> void:
-	route.socket.close()
+	if route.socket:route.socket.close()
 	_routes.erase(route)
 
 func close() -> void:
-	for route in _routes:route.socket.close()
+	for route in _routes:
+		if route.socket:route.socket.close()
 	_routes.clear()
 	_hello={}
 
@@ -83,6 +122,16 @@ func _rejected(why: String) -> Dictionary:
 	return {"error":why}
 
 func _advance(route: Route,now: int) -> Dictionary:
+	if route.socket==null:
+		match backup_status():
+			WARMING:return {}
+			UNAVAILABLE:
+				_drop(route)
+				return {}
+		route.socket=make_peer()
+		if route.socket.connect_to_url(route.url)!=OK:
+			_drop(route)
+			return {}
 	var peer:=route.socket
 	peer.poll()
 	match peer.get_ready_state():
@@ -148,7 +197,8 @@ func poll() -> Dictionary:
 	for route in _routes:
 		if route.admitting:return {}
 		if not route.ready:
-			pending=true
+			# Never delay a warm server just to wait for an HTTP wake-up.
+			if route.socket!=null or route.url==_preferred:pending=true
 			continue
 		if route.url==_preferred:
 			best=route

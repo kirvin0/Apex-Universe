@@ -3,8 +3,13 @@ uniform vec3 track_offset = vec3(0.0);
 uniform vec4 cassette_plane = vec4(0.0,1.0,0.0,0.0);
 #include "res://scripts/roam/windshield.gdshaderinc"
 varying vec3 glass_world;
+varying vec3 grime_point;
+varying vec3 grime_normal;
 
 void vertex() {
+	// Film rides with the actual pane, even while the side glass slides.
+	grime_point=deposit_frame(VERTEX,1.);
+	grime_normal=normalize(deposit_frame(NORMAL,0.));
 	VERTEX += track_offset;
 	glass_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -41,9 +46,7 @@ void fragment() {
 	ALPHA = cabin_view ? .014 + .055 * fresnel : tint_strength + .17 + .53 * edge * edge;
 	if (!studio) ALPHA=cabin_view?.011+.032*fresnel:clamp(tint_strength+.19+.61*fresnel+.088*edge,0.,.94);
 	if (valley_film) {
-		vec3 n=mat3(car_inverse)*mat3(INV_VIEW_MATRIX)*normal;
-		vec3 p=(car_inverse*vec4(glass_world,1.)).xyz;
-		vec2 deposition=film_on(p,n);
+		vec2 deposition=film_on(grime_point,normalize(grime_normal));
 		NORMAL=layer_normal(VERTEX,normal,.00083*deposition.y+.00042*deposition.x);
 		float catchlight=pow(clamp(1.-dot(NORMAL,view),0.,1.),2.);
 		ALBEDO=mix(ALBEDO,vec3(.174,.119,.067),deposition.x);

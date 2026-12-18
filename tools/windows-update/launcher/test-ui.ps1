@@ -10,11 +10,14 @@ $flags=[Reflection.BindingFlags]'Instance,NonPublic'
 function Invoke-UI ([string]$Name,[object[]]$Params=@()) { $type.GetMethod($Name,$flags).Invoke($ui,$Params) }
 function Read-UI([string]$Name) { $type.GetField($Name,$flags).GetValue($ui) }
 function Set-UI([string]$Name, $Value) { $type.GetField($Name,$flags).SetValue($ui,$Value) }
+New-Item $Dest -ItemType Directory -Force | Out-Null
+$rotation = Join-Path (Resolve-Path $Dest).Path 'last-car.txt'
+Set-UI 'galleryState' $rotation
+Set-Content -LiteralPath $rotation -Value 'apex-gt' -NoNewline -Encoding ascii
 Invoke-UI 'Build'
 $win=Read-UI 'window'
 $win.Width=1060; $win.Height=642
 $root=$win.Content
-New-Item $Dest -ItemType Directory -Force | Out-Null
 function Save-Screen([string]$name) {
     $root.Measure([Windows.Size]::new(1060,642))
     $root.Arrange([Windows.Rect]::new(0,0,1060,642))
@@ -45,6 +48,20 @@ if($Live){
     Save-Screen 'live'
     return
 }
+$fleet=Get-Content "$PSScriptRoot\..\..\..\art\installer\fleet\cars.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$pictures=@{}
+foreach($car in $fleet){
+    if ($pictures.Count -gt 0){Invoke-UI 'ShowCar'}
+    $current=Get-Content -LiteralPath $rotation -Raw
+    $label=$win.FindName('CarName').Text.Replace(' ','')
+    if($current -ne $car.id -or $label -ne $car.name.Replace(' ','') -or $win.FindName('CarClass').Text -ne $car.klass){throw "Wrong showcase caption for $current"}
+    $image=$win.FindName('Hero').Source
+    if($image.PixelWidth -lt 1500 -or $image.PixelHeight -lt 600 -or $pictures.ContainsKey($current)){throw 'Invalid or repeated photo'}
+    $pictures[$current]=$true
+    Save-Screen "car-$current"
+}
+Invoke-UI 'ShowCar'
+if((Get-Content -LiteralPath $rotation -Raw) -ne $fleet[0].id){throw 'Showcase did not wrap'}
 foreach($s in 'current','install','downloading','available','invalid','paused','busy','offline'){
  $d=[Activator]::CreateInstance($asm.GetType('Launcher+Data'))
  $d.state=$s; $d.version='2.0.5'; $d.revision='ea327762'; $d.bytes=1528722624; $d.done=865622009; $d.percent=56; $d.full_bytes=1528722624
@@ -57,4 +74,5 @@ if($win.FindName('Panel').Visibility -ne 'Visible'){throw 'Settings did not open
 Save-Screen 'settings'
 Invoke-Button 'Back'
 if($win.FindName('Panel').Visibility -ne 'Collapsed'){throw 'Settings did not close'}
+if((Get-Content -LiteralPath $rotation -Raw) -ne $fleet[0].id){throw 'Status updates changed the photo'}
 $win.Close()

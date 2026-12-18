@@ -22,7 +22,7 @@ static func build(app) -> void:
 	var league := str(CareerScreen.LEAGUE_NAMES.get(event.leagueId,"Лига MOTERRAIN"))
 	app._menu_text(body,"Карьера  /  "+league,Rect2(56,115,1430,37),22,UI.GOLD,560)
 	var photo := Rect2(56,180,1038,465)
-	app._picture(body,"res://assets/venues/%s.webp" % venue.id,photo,true)
+	app._venue_picture(body,venue.id,photo)
 	app._photo_shade(body,photo)
 	var format := "Драг · 402 м" if event.mode == "drag" else ("1 круг" if int(event.laps) == 1 else "%d %s" % [event.laps,"круга" if int(event.laps) in [2,3,4] else "кругов"])
 	app._menu_text(body,venue.name,Rect2(86,437,650,40),25,UI.WHITE,530)

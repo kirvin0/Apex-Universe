@@ -27,6 +27,64 @@ func expect(ok:bool,what:String):
 
 func _initialize():
 	call_deferred("_main")
+
+# A CPU copy of the clean sectors alone cannot catch world-space texture
+# drift. Render just the panes against a solid colour, then move the car AND
+# eye between two coating updates. Only rasterisation rounding may change.
+func _check_projection(id:String,eye:Vector3,panes:Array,film)->void:
+	const MASK=1<<17
+	var saved={}
+	for part:MeshInstance3D in rig.model.find_children("*","MeshInstance3D",true,false):
+		if not part.is_visible_in_tree() or not part.mesh:continue
+		for i in part.mesh.get_surface_count():
+			var material=part.get_active_material(i)
+			if material is ShaderMaterial and material in panes:
+				saved[part]=part.layers
+				part.layers=MASK
+				break
+	var viewport=SubViewport.new()
+	viewport.size=Vector2i(640,360)
+	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var camera=Camera3D.new()
+	camera.near=.04
+	camera.fov=52.
+	camera.cull_mask=MASK
+	camera.environment=Environment.new()
+	camera.environment.background_mode=Environment.BG_COLOR
+	camera.environment.background_color=Color(.84,.86,.90)
+	viewport.add_child(camera)
+	CarGlass.set_cabin(panes,true)
+	grime.wipers.drive(.61)
+	grime.apply(film)
+	grime.wipers.drive(0.)
+	grime.apply(film)
+	var rest=body.transform
+	var view=Transform3D(Basis(Vector3.UP,PI),eye)
+	camera.global_transform=rig.model.global_transform*view
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var first=viewport.get_texture().get_image()
+	body.transform=Transform3D(Basis(Vector3.UP,.055),Vector3(.013,0,.026))*rest
+	camera.global_transform=rig.model.global_transform*view
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var second=viewport.get_texture().get_image()
+	var error:=0.
+	var low:=1.
+	var high:=0.
+	for y in range(0,360,4):
+		for x in range(0,640,4):
+			var value=first.get_pixel(x,y).r
+			low=minf(low,value)
+			high=maxf(high,value)
+			error+=absf(value-second.get_pixel(x,y).r)
+	expect(high-low>.10 and error/(160*90)<.003,id+" visible film remains on the pane during turn")
+	body.transform=rest
+	for part in saved:part.layers=saved[part]
+	CarGlass.set_cabin(panes,false)
+	viewport.queue_free()
+
 func _main():
 	for car_spec in cars:
 		var c=car_spec.id
@@ -40,10 +98,34 @@ func _main():
 		root.add_child(cabin)
 		var panes=CarGlass.apply(body)
 		cabin.setup(rig.model,car_spec)
+		for window in cabin.window_surfaces:panes.append(window.material)
 		await process_frame
 		sim.open(Rig.new(),car_spec,Vector3.ZERO)
+		# The circuit path has no film or valley view to drive the blades.
+		var dry=cabin.fit_wipers(c,rig.model,panes)
+		expect(dry!=null and dry.wash==null,c+" dry motor, no film allocation")
+		if not dry:continue
+		for source in dry.sources:expect(not source.node.visible,c+" decorative arm hidden")
+		cabin.activate("wipers_switch")
+		for speed in [1,2]:
+			var peak=0.
+			for i in (84 if speed==1 else 54):
+				cabin.tick(sim.player,DT,false)
+				peak=maxf(peak,dry.controls.x)
+			expect(peak==1. and dry.controls.x==0.,c+" full stroke at speed "+str(speed))
+			if speed==1:cabin.activate("wipers_switch")
+		for i in 12:cabin.tick(sim.player,DT,false)
+		var paused=dry.controls
+		cabin.tick(sim.player,.1,true,true)
+		expect(paused==dry.controls and paused.x>.2,c+" pause mid stroke")
+		cabin.activate("wipers_switch")
+		cabin.tick(sim.player,DT,true)
+		expect(dry.controls.x>0. and dry.controls.x<paused.x,c+" switch off returns smoothly")
+		for i in 48:cabin.tick(sim.player,DT,true)
+		expect(dry.controls==Vector2.ZERO and cabin.wiper_phase==0.,c+" motors parked")
 		grime=Grime.new()
 		grime.attach(rig,panes,cabin,Grime.texture(),sim.player.film,c)
+		expect(grime.wipers==dry and dry.wash!=null and body.find_children("*BladeRig*","",true,false).size()==1,c+" same geometry with film")
 		for mat in grime.overlays:
 			expect(mat.render_priority<Terrain.WATER_ORDER,c+" dirt stays below waterline")
 		var tool=grime.wipers
@@ -137,6 +219,8 @@ func _main():
 		film.dew=.28
 		grime.apply(film)
 		expect(grime.active and tool.bands[70]>.99,c+" front glass unswept")
+		if DisplayServer.get_name()!="headless":
+			await _check_projection(c,eye,panes,film)
 		cabin.activate("wipers_switch")
 		for i in 86:
 			cabin.tick(sim.player,DT,true)
@@ -148,6 +232,12 @@ func _main():
 		grime.apply(film)
 		expect(tool.bands[120]<.05 and tool.bands[120+2*tool.BINS]>.28,c+" clear water leaves the old dirt off")
 		expect(film.sweep_history[120]<.05,c+" wiped path retained with the car")
+		var cleaned=tool.bands.duplicate()
+		var parked=body.transform
+		body.transform=Transform3D(Basis(Vector3.UP,1.51),Vector3(-1378.,26.,1820.))
+		grime.apply(film)
+		expect(cleaned==tool.bands,c+" changing heading never repaints the wiped path")
+		body.transform=parked
 		film.deposits+=.56
 		grime.apply(film)
 		expect(tool.bands[120]>.08,c+" fresh spray")

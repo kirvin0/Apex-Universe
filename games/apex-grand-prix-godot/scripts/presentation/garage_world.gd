@@ -31,6 +31,7 @@ var rim_light: SpotLight3D
 var workshop_light: OmniLight3D
 var contact_shadow: MeshInstance3D
 var stage_floor: ShaderMaterial
+var race_display: ShaderMaterial
 var reflection_surface: SubViewport
 var reflection_camera: Camera3D
 var reflection_geometry_dirty := true
@@ -249,10 +250,9 @@ func _build_architecture() -> void:
 	_box(garage_root,Vector3(0.22,6,23),Vector3(-9.4,2.9,-3),wall_panels)
 	_box(garage_root,Vector3(25,0.19,23),Vector3(0,5.15,-3),frame)
 
-	var glazing := ShaderMaterial.new()
-	glazing.shader = preload("res://scripts/presentation/showroom_glazing.gdshader")
-	glazing.set_shader_parameter("venue",load("res://assets/venues/apex-park.webp"))
-	_quad(Vector2(14.4,4.0),Vector3(-0.5,2.55,6.87),glazing)
+	race_display = ShaderMaterial.new()
+	race_display.shader = preload("res://scripts/presentation/showroom_glazing.gdshader")
+	_quad(Vector2(14.4,4.0),Vector3(-0.5,2.55,6.87),race_display).name = "RaceWindow"
 	for x in range(-8,8,2):
 		_box(garage_root,Vector3(0.13,4.18,0.27),Vector3(x,2.55,6.76),frame)
 	for y in [0.53,1.13,4.57]:
@@ -260,7 +260,8 @@ func _build_architecture() -> void:
 	var display_housing := _material(Color("163344"),0.57,0.16)
 	_box(garage_root,Vector3(0.17,1.65,4.28),Vector3(-9.24,2.62,3.49),display_housing)
 	_box(garage_root,Vector3(0.17,1.65,2.5),Vector3(-9.24,2.62,-0.12),display_housing)
-	var display := _quad(Vector2(2.34,1.46),Vector3(-9.13,2.62,-0.12),glazing)
+	var display := _quad(Vector2(2.34,1.46),Vector3(-9.13,2.62,-0.12),race_display)
+	display.name = "RaceMonitor"
 	display.rotation.y = PI*0.5
 	var tick_material := _material(Color("3b5e74"),0.8)
 	tick_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -320,12 +321,21 @@ func _build_contact_shadow() -> void:
 	shadow.material_override = preload("res://assets/native_assets.gd").contact_material()
 	garage_root.add_child(shadow)
 
+func _display_race(id: String) -> void:
+	if current_id == id:
+		return
+	# Both screens share one resident atlas. Never fall back to another car.
+	var atlas := preload("res://scripts/presentation/race_photo.gd").atlas("apex-park",id)
+	race_display.set_shader_parameter("venue",atlas)
+	race_display.set_shader_parameter("swatch",0)
+
 func show_car(id: String) -> void:
 	detail_orbit = false
 	camera_target = CAR_FOCUS
 	workshop_light.visible = false
 	if current_id == id and assembly_section.is_empty():
 		return
+	_display_race(id)
 	current_id = id
 	assembly_section = ""
 	stage_floor.set_shader_parameter("workbench",false)
@@ -342,6 +352,7 @@ func show_assembly(id: String, section: String, prepared: Node3D = null) -> void
 	detail_orbit = false
 	camera_target = Vector3(0,0.5,0)
 	workshop_light.visible = true
+	_display_race(id)
 	current_id = id
 	assembly_section = section
 	stage_floor.set_shader_parameter("workbench",true)
@@ -511,7 +522,8 @@ func _bind_paint() -> void:
 					materials[original] = copy
 				node.set_surface_override_material(index,materials[original])
 
-func paint(color: Color) -> void:
+func paint(color: Color, swatch: int = 0) -> void:
+	race_display.set_shader_parameter("swatch",clampi(swatch,0,9))
 	for finish in showroom_paints:
 		finish.set_shader_parameter("paint_color", color)
 	reflection_geometry_dirty = true

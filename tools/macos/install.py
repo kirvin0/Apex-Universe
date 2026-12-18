@@ -31,11 +31,11 @@ def main():
         resources.mkdir(parents=True)
         (contents / "MacOS").mkdir()
         shutil.copyfile(icon, resources / "icon.icns")
-        shutil.copyfile(ROOT / "tools/macos/aurora-dusk.png", resources / "Aurora.png")
+        shutil.copytree(ROOT / "art/installer/fleet", resources / "Fleet")
         shutil.copyfile(data["PROJECT"] / "assets/brand/logo.png", resources / "Wordmark.png")
         with (contents / "Info.plist").open("wb") as dst:
             plistlib.dump(dict(CFBundleName="MOTERRAIN Launcher", CFBundleIdentifier=ID,
-                               CFBundleVersion="2", CFBundleShortVersionString="1.1",
+                               CFBundleVersion="3", CFBundleShortVersionString="1.2",
                                CFBundlePackageType="APPL", CFBundleExecutable="Launcher",
                                CFBundleIconFile="icon.icns", NSHighResolutionCapable=True,
                                GameScript=str(SCRIPT), BuildStore=str(data["STORE"])), dst)

@@ -6,14 +6,19 @@ uniform vec2 drive_phase;
 varying float metal;
 
 void vertex(){
-	bool passenger=UV.x>.76;
+	bool passenger=UV.x>.875;
 	vec4 track=passenger?arc1:arc0;
 	vec4 link=passenger?link1:link0;
 	float theta=mix(track.z,track.w,passenger?drive_phase.y:drive_phase.x);
 	float additional=extension(link,theta);
 	float stage=fract(UV.x);
-	float travel=step(.12,stage)*mix(smoothstep(link.y*.425,link.y*.575,VERTEX.x),1.,step(.38,stage));
+	float travel=step(.12,stage)*mix(smoothstep(link.y*.08,link.y*.505,VERTEX.x),1.,step(.38,stage));
 	vec2 dir=vec2(-cos(theta),sin(theta));
+	if(stage>.625){
+		// Seat descends into the cowl, independent of angle and extension.
+		dir=vec2(0.,-1.);
+		travel=0.;
+	}
 	vec2 perp=vec2(-dir.y,dir.x);
 	vec2 at=track.xy+dir*(VERTEX.x+additional*travel)+perp*VERTEX.y;
 	vec3 normal=vec3(0.,-slope.z,slope.y);

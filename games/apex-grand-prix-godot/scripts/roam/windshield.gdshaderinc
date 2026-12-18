@@ -1,7 +1,6 @@
 // Blade masks store the remaining film for each angular bin, never screen-space
 // pixels. Rows 0-1 carry sediment. The lower two rows carry clean water.
 uniform bool valley_film = false;
-uniform mat4 car_inverse;
 uniform sampler2D valley_grime : filter_linear_mipmap,repeat_enable;
 uniform sampler2D wash : filter_linear,repeat_disable;
 #include "res://scripts/roam/driveglass.gdshaderinc"
@@ -18,10 +17,8 @@ vec2 wiped(vec3 p,vec4 arc,vec4 link,float row) {
 	return mix(vec2(1.),vec2(texture(wash,vec2(t,row)).r,texture(wash,vec2(t,row+.5)).r),k);
 }
 #include "res://scripts/roam/deposit.gdshaderinc"
-uniform vec3 pane_slide;
 vec2 film_on(vec3 p,vec3 n) {
-	p-=pane_slide;
-	bool front=p.z>-.102 && abs(n.z)>.22 && abs(n.x)<.66;
+	bool front=!moving_window && p.z>-.102 && abs(n.z)>.22 && abs(n.x)<.66;
 	vec2 uv=front?vec2(p.x,dot(p-sill,slope)):vec2(mix(p.x,p.z,smoothstep(.53,.87,abs(n.x))),p.y+.36*p.z*(1.-abs(n.x)));
 	float side=step(.0,p.x);
 	if(abs(n.x)>.72) uv+=vec2(.34,-.14)*side;

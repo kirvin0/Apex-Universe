@@ -17,13 +17,14 @@ using System.ComponentModel;
 
 [assembly: AssemblyTitle("MOTERRAIN Launcher")]
 [assembly: AssemblyProduct("MOTERRAIN Launcher")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
 internal sealed class Launcher {
     private static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     private static readonly string Home=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static readonly string Config=Path.Combine(Home,"APEX Launcher");
     private static readonly string Pref=Path.Combine(Config,"location.txt");
+    private string galleryState=Path.Combine(Config,"last-car.txt");
     // Adopt a pre-rename installation when no explicit preference exists.
     private string dir=DefaultDirectory();
     private static string DefaultDirectory(){
@@ -50,6 +51,39 @@ internal sealed class Launcher {
             img.BeginInit();img.CacheOption=BitmapCacheOption.OnLoad;img.StreamSource=stream;img.EndInit();img.Freeze();
             E<Image>(name).Source=img;
         }
+    }
+    public sealed class Car {
+        public string id { get; set; }
+        public string name { get; set; }
+        public string klass { get; set; }
+    }
+    // Keep only the last ID, independent of the installed game and pilot.
+    // Serialize simultaneous launches and never rotate on a status refresh.
+    private Car NextCar(Car[] cars){
+        int next=new Random().Next(cars.Length);
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(galleryState));
+            using(var state=new FileStream(galleryState,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+                if(state.Length<=128){
+                    var bytes=new byte[state.Length];
+                    string last=System.Text.Encoding.UTF8.GetString(bytes,0,state.Read(bytes,0,bytes.Length)).Trim();
+                    int previous=Array.FindIndex(cars,c=>c.id==last);
+                    if(previous>=0)next=(previous+1)%cars.Length;
+                }
+                var id=System.Text.Encoding.UTF8.GetBytes(cars[next].id);
+                state.Position=0;state.Write(id,0,id.Length);state.SetLength(id.Length);
+            }
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        return cars[next];
+    }
+    private void ShowCar(){
+        Car car;
+        using(var reader=new StreamReader(Resource("Fleet.json"))){
+            car=NextCar(json.Deserialize<Car[]>(reader.ReadToEnd()));
+        }
+        Picture("Hero",car.id+".jpg");
+        T("CarName").Text=String.Join(" ",car.name.ToUpperInvariant().ToCharArray());
+        T("CarClass").Text=car.klass.ToUpperInvariant();
     }
     private static string Size(long bytes){
         return bytes>=1000000000 ? (bytes/1000000000.0).ToString("0.00")+" ГБ" :
@@ -243,7 +277,7 @@ internal sealed class Launcher {
         using(var stream=Resource("Window.xaml"))window=(Window)XamlReader.Load(stream);
         double scale=Math.Min(1,Math.Min((SystemParameters.WorkArea.Width-18)/1060,(SystemParameters.WorkArea.Height-20)/642));
         window.Width=1060*scale;window.Height=642*scale;
-        Picture("Logo","Wordmark.png");Picture("GameTitle","Wordmark.png");Picture("Hero","Aurora.png");Picture("Plate","Wordmark.png");
+        Picture("Logo","Wordmark.png");Picture("GameTitle","Wordmark.png");ShowCar();
         watch=new DispatcherTimer{Interval=TimeSpan.FromSeconds(6)};
         var refresh=new DispatcherTimer{Interval=TimeSpan.FromMinutes(3)};
         refresh.Tick+=delegate{

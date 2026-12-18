@@ -74,8 +74,10 @@ func picture(app,label:String):
 
 func room(a,b,valley:bool):
 	for app in [a,b]:
-		app._online()
+		if not app.online_session:
+			app.online_session=preload("res://scripts/network/native_online_session.gd").new(app.catalog)
 		app.online_session.relays=[relay]
+		app._online()
 		press(app,"LobbyFriends")
 	a.popup.get_meta("friends_screen")._switch("friends")
 	press(a,"Invite")

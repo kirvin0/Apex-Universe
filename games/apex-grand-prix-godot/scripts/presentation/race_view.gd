@@ -955,6 +955,8 @@ func _append_car(vehicle,index:int) -> void:
 					paints[original] = finish
 				mesh.set_surface_override_material(surface, paints[original])
 	var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
+	if vehicle.is_player and is_instance_valid(cockpit_presentation):
+		cockpit_presentation.fit_wipers(id,binding.model,glass)
 	Assets.finish_wheels(visual, id, true)
 	if contact_finish:
 		binding.contact_finish=contact_finish

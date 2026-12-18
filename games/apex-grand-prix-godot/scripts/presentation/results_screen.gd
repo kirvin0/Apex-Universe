@@ -384,10 +384,9 @@ static func _result_row(table: VBoxContainer,values: Array,player: bool,heading 
 
 static func _title(view,eyebrow: String,heading: String) -> void:
 	# The photograph belongs to the circuit just driven, including the drag strip.
-	var venue_path := "res://assets/venues/%s.webp" % view.source_track.id
-	if ResourceLoader.exists(venue_path):
-		var photo := TextureRect.new()
-		photo.texture = load(venue_path)
+	var photo := TextureRect.new()
+	preload("res://scripts/presentation/race_photo.gd").bind(photo,view.app,view.source_track.id,view.source_car.id)
+	if photo.texture:
 		photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -402,6 +401,8 @@ static func _title(view,eyebrow: String,heading: String) -> void:
 		overlay.texture = fade
 		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		UI.place(overlay,view.overlay,Rect2(0,0,1920,256))
+	else:
+		photo.free()
 	UI.rule(view.overlay,Rect2(72,69,32,3),ACCENT)
 	UI.place(UI.label(eyebrow,17,ACCENT),view.overlay,Rect2(120,51,718,36))
 	var title := UI.title(heading,60)

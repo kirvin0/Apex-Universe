@@ -1,0 +1,52 @@
+[
+  {
+    "id": "aurora",
+    "klass": "Street Hatch",
+    "name": "Aurora S1"
+  },
+  {
+    "id": "veloce",
+    "klass": "Grand Tourer",
+    "name": "Veloce GT"
+  },
+  {
+    "id": "nord",
+    "klass": "Sport Sedan",
+    "name": "Nord RS"
+  },
+  {
+    "id": "tempest",
+    "klass": "Supercar",
+    "name": "Tempest X"
+  },
+  {
+    "id": "pinnacle",
+    "klass": "Hypercar",
+    "name": "Pinnacle V12"
+  },
+  {
+    "id": "kerbside",
+    "klass": "Rally Spec",
+    "name": "Kerbside Turbo"
+  },
+  {
+    "id": "cinder",
+    "klass": "Muscle Coupe",
+    "name": "Cinder V8"
+  },
+  {
+    "id": "volt",
+    "klass": "Electric AWD",
+    "name": "Volt E-RS"
+  },
+  {
+    "id": "stratos",
+    "klass": "Mid-engine Club Sport",
+    "name": "Stratos R"
+  },
+  {
+    "id": "apex-gt",
+    "klass": "Aero Track Special",
+    "name": "MOTERRAIN GT-R"
+  }
+]
