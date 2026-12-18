@@ -9,6 +9,8 @@ import json
 import queue
 import sys
 import unittest
+from unittest.mock import patch
+import time
 
 source = Path(__file__).resolve().parents[4] / "apex-grand-prix"
 sys.path.insert(0, str(source))
@@ -277,11 +279,13 @@ class SharedGround(unittest.TestCase):
         relay.route(peer, self.packet(q, data, base))
         reply = peer.frames()[-1]
         self.assertEqual((reply["t"], reply["q"]), ("terrain", q))
+        self.assertFalse(reply.get("retry"), "relay rejected this terrain packet")
         raw = zlib.decompress(base64.b64decode(reply["d"])) if reply["n"] else b""
         self.assertEqual(len(raw), reply["n"])
         return reply, {v[:2]:v[2:] for v in struct.iter_unpack("<hhhh8BH", raw)}
 
     def test_driver_to_server_to_others_including_absent_driver(self):
+        self.assertEqual(self.pilot.frames()[0]["terrainHistory"], "room")
         self.assertEqual(self.pilot.frames()[0]["terrain"], self.host.frames()[0]["terrain"])
         self.assertNotIn("terrain", self.join("client", version=0).frames()[0])
         mark = self.cell(-33, 2, -1234, age=750)
@@ -353,6 +357,48 @@ class SharedGround(unittest.TestCase):
         relay.Registry.expire_terrain(float("inf"))
         self.host = self.join("host", key="b"*48)
         self.assertFalse(self.transfer(self.host, 1)[1])
+
+    def test_session_outlives_65536_distinct_tiles(self):
+        # Exercise the actual compressed store, not just the hot dictionary.
+        # Cover negative tiles and cross both chunk boundaries and the old cap.
+        bank = self.bank
+        driver = self.pilot
+        cell = self.cell(0, 0, -1170)[4:-2]
+        old_time = time.monotonic() - 12 * 3600.
+        for x in range(-128, 128):
+            for z in range(-128, 128, 16):
+                pages = {(x, k): {(32*x, 32*k): (cell, 0)} for k in range(z, z+16)}
+                bank._merge(driver.terrain, driver.id, bank.version, pages, old_time)
+        self.assertNotIn((-128, -128), bank.hot)
+        self.assertEqual(len(bank.revisions), 16*16)
+        self.assertLessEqual(len(bank.hot), bank.hot_limit)
+        relay.Registry.drop(driver)
+        # A different pilot keeps driving into completely new ground.
+        x, z = 21000, -21000
+        reply, _ = self.transfer(self.host, 1, self.cell(x, z, -2130), x=x, z=z)
+        self.assertNotIn("retry", reply)
+        late = self.join("client")
+        self.seat(late)
+        _, recent = self.transfer(late, 1, x=x, z=z)
+        self.assertEqual(recent[x,z][0], -2130)
+        _, old = self.transfer(late, 2, x=-4096, z=-4096)
+        self.assertEqual(old[-4096,-4096][0], -1170)
+        self.assertEqual(old[-4096,-4096][-1], 65535)
+        self.assertLessEqual(len(bank.hot), bank.hot_limit)
+
+    def test_low_disk_preserves_previous_tracks_and_retry_recovers(self):
+        self.bank.hot_limit = 1
+        self.transfer(self.host, 1, self.cell(-1, -1, -970))
+        # Simulate the free-space guard, without filling a developer's drive.
+        with patch.object(relay.valley_ground.shutil, "disk_usage") as usage:
+            usage.return_value.free = 0
+            self.pose(self.host)
+            relay.route(self.host, self.packet(2, self.cell(1, 1, -450)))
+            self.assertTrue(self.host.frames()[-1].get("retry"))
+            self.assertIn((-1, -1), self.bank.dirty)
+        self.transfer(self.host, 3, self.cell(1, 1, -450))
+        _, values = self.transfer(self.pilot, 1)
+        self.assertEqual({k:v[0] for k,v in values.items()}, {(-1,-1):-970, (1,1):-450})
 
     def test_cold_pages_bounded_packets_and_slow_receiver(self):
         self.bank.hot_limit = 1

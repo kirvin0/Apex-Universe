@@ -27,6 +27,14 @@ never sends driving inputs to a second server in parallel.
   session. An explicit last departure removes the room immediately. All
   pilots need to update and start a fresh room for these guarantees.
   Legacy rooms keep their old protocol.
+- In Blackstone Valley the room keeps the current ground for every pilot
+  (including drivers who left), without an age or distance cutoff. A welcome
+  with `terrainHistory: "room"` signals the paged room history. Each client
+  receives nearby cells on demand. Driving away only moves the visible
+  window. Repeated tyre passes still change the ground. The room keeps a
+  compact index, 24 decoded pages and a compressed temporary SQLite file.
+  On disk pressure the relay requests retries instead of erasing old ruts.
+  Leave at least 512 MiB of free space for other services.
 - The Valley convoy ID is independent of the invite and of the private
   resume key. Only the same trip can carry over local terrain caches. The
   driver restores absolute samples they own near their current position

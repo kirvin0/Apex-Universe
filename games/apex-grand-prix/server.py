@@ -614,7 +614,7 @@ class Room:
         peer.terrain = None
         if self.terrain and hello.get("terrain") == 1:
             peer.terrain = valley_ground.Cursor(seat)
-            return {"terrain": self.terrain.token}
+            return {"terrain": self.terrain.token, "terrainHistory": "room"}
         return {}
 
     def seat(self, peer, data):

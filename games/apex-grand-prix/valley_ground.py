@@ -7,10 +7,13 @@ as long as this room (including its short leader reconnect grace period).
 """
 
 import base64
+from array import array
 from collections import OrderedDict, deque
 import secrets
+import shutil
 import sqlite3
 import struct
+import tempfile
 import threading
 import time
 import zlib
@@ -23,7 +26,13 @@ STORED = struct.Struct("<hh12sIId")
 MAX_IN = 1792
 MAX_OUT = 3072
 RADIUS = 13  # 41.6 m, larger than the 25.6 m visible deformation atlas
-MAX_HISTORY = 65536
+# A room lives until its last pilot leaves. Track touched pages in lazy
+# 16 x 16 blocks of uint32 revisions, rather than one Python object per
+# 3.2 m tile. All possible positions together need less than 7 MiB of
+# counters. Only decoded tyre impressions compete for the hot cache.
+BLOCK = 16
+MIN_FREE = 512 * 1024 * 1024
+CHECK_EVERY = 32
 # Up to 410 mm at a material layer scale of 255/160 in the map.
 MIN_HEIGHT = -6535
 MAX_WIRE = 44000
@@ -98,23 +107,66 @@ class Bank:
         self.dirty = set()
         self.hot_limit = 24
         self.db = None
+        self.spills_until_check = 0
+
+    def _revision(self, key):
+        x, z = key
+        block = self.revisions.get((x // BLOCK, z // BLOCK))
+        return 0 if block is None else block[(x % BLOCK)*BLOCK + z % BLOCK]
+
+    def _touch(self, key):
+        x, z = key
+        region = x // BLOCK, z // BLOCK
+        block = self.revisions.get(region)
+        if block is None:
+            block = self.revisions[region] = array("I", [0]) * (BLOCK * BLOCK)
+        block[(x % BLOCK)*BLOCK + z % BLOCK] = self.version
+
+    def _nearby(self, cx, cz, seen):
+        # Skip unvisited regions. Do not query SQLite for the whole route
+        # or scan the session history on each driver's position update.
+        x0, x1 = cx-RADIUS, cx+RADIUS
+        z0, z1 = cz-RADIUS, cz+RADIUS
+        for bx in range(x0 // BLOCK, x1 // BLOCK + 1):
+            for bz in range(z0 // BLOCK, z1 // BLOCK + 1):
+                block = self.revisions.get((bx, bz))
+                if block is None:
+                    continue
+                left, top = bx * BLOCK, bz * BLOCK
+                for x in range(max(x0, left), min(x1+1, left+BLOCK)):
+                    row = (x-left) * BLOCK - top
+                    for z in range(max(z0, top), min(z1+1, top+BLOCK)):
+                        rev = block[row+z]
+                        if rev and rev > seen.get((x,z), 0):
+                            yield (x-cx)**2+(z-cz)**2, (x,z), rev
 
     def _spill(self):
         key = next(iter(self.hot))
         if key not in self.dirty:
             del self.hot[key]
             return
+        # A fixed SQLite page limit used to stop even an otherwise empty
+        # server at 128 MiB. Check actual free space in batches instead.
+        # On pressure keep the dirty page and ask the driver to retry.
+        if self.spills_until_check == 0:
+            try:
+                free = shutil.disk_usage(tempfile.gettempdir()).free
+            except OSError as exc:
+                raise sqlite3.OperationalError("temporary storage unavailable") from exc
+            if free < MIN_FREE:
+                raise sqlite3.OperationalError("temporary storage reserve")
+            self.spills_until_check = CHECK_EVERY
         if self.db is None:
             # Empty name => disposable private file, never a player's save.
             db = sqlite3.connect("", isolation_level=None, check_same_thread=False)
             db.execute("PRAGMA cache_size=-512")
             db.execute("PRAGMA synchronous=OFF")
-            db.execute("PRAGMA max_page_count=32768")
             db.execute("CREATE TABLE pages (id INTEGER PRIMARY KEY, cells BLOB)")
             self.db = db
         data = b"".join(STORED.pack(x, z, *row) for (x,z), row in self.hot[key].items())
         self.db.execute("INSERT OR REPLACE INTO pages VALUES(?,?)",
                         (key[0]*2048+key[1], zlib.compress(data, 1)))
+        self.spills_until_check -= 1
         self.dirty.remove(key)
         del self.hot[key]
 
@@ -125,7 +177,7 @@ class Bank:
         if len(self.hot) >= self.hot_limit:
             self._spill()
         page = {}
-        if key in self.revisions:
+        if self._revision(key):
             blob, = self.db.execute("SELECT cells FROM pages WHERE id=?",
                                     (key[0]*2048+key[1],)).fetchone()
             for x,z,data,rev,owner,stamp in STORED.iter_unpack(zlib.decompress(blob)):
@@ -136,8 +188,6 @@ class Bank:
     def _merge(self, cursor, owner, base, pages, now):
         if not pages:
             return
-        if len(self.revisions) + sum(k not in self.revisions for k in pages) > MAX_HISTORY:
-            raise ValueError("room capacity")
         self.version += 1
         for key, entries in pages.items():
             page = self._page(key)
@@ -155,7 +205,7 @@ class Bank:
                         continue
                 page[xy] = values, self.version, owner, now-age*.001
             self.dirty.add(key)
-            self.revisions[key] = self.version
+            self._touch(key)
 
     def _read(self, cursor, now, owner):
         x,z = cursor.positions[-1]
@@ -164,16 +214,11 @@ class Bank:
         for key in list(seen):
             if abs(key[0]-cx)>RADIUS or abs(key[1]-cz)>RADIUS:
                 del seen[key]
-        todo = []
-        for tx in range(cx-RADIUS, cx+RADIUS+1):
-            for tz in range(cz-RADIUS, cz+RADIUS+1):
-                key = tx,tz
-                if self.revisions.get(key, 0) > seen.get(key, 0):
-                    todo.append(((tx-cx)**2+(tz-cz)**2, key))
+        todo = sorted(self._nearby(cx, cz, seen))
         data = bytearray()
         sent = {}
         # A page is atomic. Never advance the cursor past unsent cells.
-        for _,key in sorted(todo)[:32]:
+        for _,key,revision in todo[:32]:
             since = seen.get(key, 0)
             # A driver's own absolute samples are already in their high
             # precision cache. Only corrections and other tyres cost traffic.
@@ -183,7 +228,7 @@ class Bank:
                 break
             for (px,pz),d,t in rows:
                 data.extend(ROW.pack(px, pz, d, min(65535, max(0, round((now-t)*1000)))))
-            sent[key] = self.revisions[key]
+            sent[key] = revision
         return data, sent, len(sent) < len(todo)
 
     def exchange(self, peer, cursor, msg):
