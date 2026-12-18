@@ -164,8 +164,21 @@ class Handler(BaseHTTPRequestHandler):
             n = self.headers.get("Content-Length", "")
             if not re.fullmatch("[0-9]{1,8}", n) or not 1 <= int(n) <= MAX:
                 return self.reply(413)
+            encoding = self.headers.get("Content-Encoding","identity").strip().lower()
+            if encoding not in ("gzip", "identity"):
+                return self.reply(415)
             raw = self.rfile.read(int(n))
-            if len(raw) != int(n) or not valid(raw):
+            if len(raw) != int(n):
+                return self.reply(422)
+            if encoding == "gzip":
+                try:
+                    stream = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                    raw = stream.decompress(raw, MAX + 1)
+                    if len(raw) > MAX or not stream.eof or stream.unused_data:
+                        return self.reply(422)
+                except zlib.error:
+                    return self.reply(422)
+            if not valid(raw):
                 return self.reply(422)
         try:
             self.reply(*self.server.slots.access(pilot, int(revision), raw))

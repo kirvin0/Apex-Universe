@@ -22,7 +22,9 @@ the secret access code to link a new local pilot on another device. Keep this
 code private. Names are local aliases. The code is a bearer credential and is not
 part of file exports. Device settings stay local. The active save remains usable
 offline. Local saves are compared on a short timer, remote revisions are polled
-every 25 seconds. Race sessions defer sync until leaving the race. A remote
+every 25 seconds. During a race, saved changes are sent in the background at most once every
+45 seconds. The client compresses them off the main thread. In-memory race
+state is never uploaded. The menu sends remaining changes normally. A remote
 career is applied at home or in the main menu, never to an active race. Concurrent
 edits require a choice. The last replaced local save is before-cloud.json in that
 pilot's directory. The VPS keeps three recent revisions in a private SQLite

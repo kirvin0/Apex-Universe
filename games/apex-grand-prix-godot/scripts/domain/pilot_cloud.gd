@@ -19,10 +19,16 @@ var errors := {}
 var http: HTTPRequest
 var clock := 0.0
 var job := {}
+# Checkpoint a long drive without ever applying another PC's save on the track.
+const DRIVE_INTERVAL_MS := 45000
+var drive_due := {}
+var prepare := Thread.new()
+var validation_catalog := {}
 var join_error := ""
 
 func setup(owner) -> void:
 	app = owner
+	validation_catalog = {"cars":app.catalog.cars.duplicate(true)}
 	http = HTTPRequest.new()
 	http.use_threads = true
 	http.timeout = 28
@@ -90,16 +96,65 @@ func _signature(id: String) -> String:
 	return stamps_out
 
 func _snapshot(id: String) -> String:
-	var profile := _path(id,"profile.json")
-	var practice := _path(id,"practice-history.json")
+	return _read_save(_path(id,"profile.json"),_path(id,"practice-history.json"),app.catalog)
+
+static func _read_save(profile: String, practice: String, catalog: Dictionary) -> String:
 	if not FileAccess.file_exists(profile): return ""
 	var raw = JSON.parse_string(FileAccess.get_file_as_string(profile))
-	if not Transfer._career_valid(raw,app.catalog): return ""
+	if not Transfer._career_valid(raw,catalog): return ""
 	var history := FileAccess.get_file_as_string(practice) if FileAccess.file_exists(practice) else EMPTY
 	if history.is_empty() or history.length() > MAX_BYTES: return ""
 	return '{"format":"apex-save","version":1,"career":'+JSON.stringify(raw)+',"practice":'+history+'}'
 
+# The worker reads only complete files and a separate, read-only catalog.
+# The large practice history is compressed off the rendering thread.
+static func _drive_bytes(profile: String, practice: String, catalog: Dictionary, known: String) -> Dictionary:
+	var snapshot := _read_save(profile,practice,catalog)
+	var raw := snapshot.to_utf8_buffer()
+	if raw.is_empty() or raw.size() > MAX_BYTES: return {}
+	var digest := snapshot.sha256_text()
+	if digest == known: return {"hash":digest}
+	var packed := raw.compress(FileAccess.COMPRESSION_GZIP)
+	if packed.is_empty() or packed.size() >= raw.size():
+		return {"hash":digest,"body":raw,"compressed":false}
+	return {"hash":digest,"body":packed,"compressed":true}
+
+func _exit_tree() -> void:
+	if prepare.is_started(): prepare.wait_to_finish()
+
+func _checkpoint(id: String, stamp: String, now: int) -> void:
+	var link: Dictionary = links[id]
+	drive_due[id] = now + DRIVE_INTERVAL_MS
+	var task := _drive_bytes.bind(_path(id,"profile.json"),_path(id,"practice-history.json"),validation_catalog,link.hash)
+	if prepare.start(task,Thread.PRIORITY_LOW) != OK: return
+	var rev := int(link.revision)
+	job = {"id":id,"mode":"drive","put":true,"stamp":stamp,"current":rev,"rev":rev}
+	changed.emit()
+
+func _prepared() -> void:
+	var data: Dictionary = prepare.wait_to_finish()
+	var j := job
+	var id: String = j.id
+	job = {}
+	if not links.has(id) or int(links[id].revision) != j.current or j.stamp != _signature(id):
+		drive_due.erase(id)
+		changed.emit()
+		return
+	if data.is_empty():
+		_status(id,"Не удалось подготовить сохранение. Проверь профиль после заезда.")
+		changed.emit()
+		return
+	if not data.has("body"):
+		stamps[id] = j.stamp
+		changed.emit()
+		return
+	j.hash = data.hash
+	_request(j,links[id].key,"",data.body,data.compressed)
+
 func _process(delta: float) -> void:
+	if prepare.is_started():
+		if not prepare.is_alive(): _prepared()
+		return
 	if not app or not job.is_empty() or not app.accounts.readable: return
 	clock -= delta
 	if clock > 0.0: return
@@ -110,7 +165,10 @@ func _process(delta: float) -> void:
 		if id == app.accounts.state.active and not app.save_readable: continue
 		var stamp := _signature(id)
 		if stamp == stamps.get(id) and now < checks.get(id,0): continue
-		if app.screen == "race": continue
+		if app.screen == "race":
+			if id != app.accounts.state.active or now < drive_due.get(id,0) or stamp.is_empty() or stamp == stamps.get(id): continue
+			_checkpoint(id,stamp,now)
+			return
 		_sync(id, "auto")
 		return
 
@@ -133,12 +191,14 @@ func _sync(id: String, mode: String) -> void:
 	if mode == "server": rev = 0
 	_request({"id":id,"mode":mode,"hash":hash,"put":put,"rev":rev,"current":int(link.revision),"stamp":_signature(id)},link.key,snapshot if put else "")
 
-func _request(info: Dictionary, key: String, content: String) -> void:
+func _request(info: Dictionary, key: String, content: String, prepared := PackedByteArray(), compressed := false) -> void:
 	job = info
 	var headers := PackedStringArray(["Authorization: Bearer "+key,"X-Save-Revision: "+str(job.rev),"Content-Type: application/json"])
 	var method := HTTPClient.METHOD_PUT if job.put else HTTPClient.METHOD_GET
 	if job.mode != "join" and job.put: _status(job.id,"Сохраняем в облаке…")
-	if http.request(endpoint,headers,method,content) != OK: _failed("Сервер недоступен.")
+	if compressed: headers.append("Content-Encoding: gzip")
+	var bytes := content.to_utf8_buffer() if prepared.is_empty() else prepared
+	if http.request_raw(endpoint,headers,method,bytes) != OK: _failed("Сервер недоступен.")
 	changed.emit()
 
 func _failed(text: String) -> void:
