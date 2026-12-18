@@ -35,6 +35,14 @@ void vertex() {
 	if (skip>0.) dy = skip*(up*restitution-.5*g*skip);
 	center.xz += velocity.xz*dist;
 	center.y += grade*dist+max(0.,dy);
+	if (MODEL_MATRIX[1].z>.0) {
+		float dt=clamp(sim_clock-MODEL_MATRIX[1].z,.0,.064);
+		vec3 v=vec3(MODEL_MATRIX[0].yz,MODEL_MATRIX[1].x);
+		center=MODEL_MATRIX[3].xyz+dt*v;
+		center.y=max(center.y,MODEL_MATRIX[2].x+.45*width);
+		dy=.02;
+		travel=min(t,.63);
+	}
 	float spin = seed*31.4+travel*(13.+seed*25.);
 	vec2 axis = vec2(cos(spin),sin(spin));
 	center.xz += blade*.105*axis*min(1.,t*5.);

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform;
+uniform vec3 wind=vec3(.0);
 uniform float sim_clock = 1.;
 uniform vec3 sun_vector = vec3(.6,.7,.35);
 varying vec2 coord;
@@ -15,7 +16,7 @@ void vertex(){
 	vec3 velocity=INSTANCE_CUSTOM.xyz;
 	float damping=1.5+clamp(.015/max(.002,size),.0,2.);
 	float travel=(1.-exp(-damping*t))/damping;
-	vec3 p=start+velocity*travel;
+	vec3 p=start+velocity*travel+wind*(t-travel)*(.76-46.*size);
 	float dy=velocity.y*travel-4.905*t*t;
 	p.y=start.y+dy+INSTANCE_CUSTOM.w*travel;
 	vec3 view=(VIEW_MATRIX*vec4(p,1.)).xyz;

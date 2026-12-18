@@ -221,6 +221,8 @@ func apply_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
 	_source_spec.setup=new_setup.duplicate(true)
 	_source_spec.powertrain=new_powertrain.duplicate(true)
 
+signal contacts_sampled(dt:float)
+
 func step(dt: float,controls: Dictionary = {}) -> void:
 	if state=="paused" or state=="idle" or not is_finite(dt) or dt<=0.0: return
 	for pulse in ["reset","shift_up","shift_down"]:
@@ -229,7 +231,9 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 	accumulator=minf(accumulator+minf(dt,0.1),FIXED_STEP*6.0)
 	var count := 0
 	while accumulator+0.000000001>=FIXED_STEP and count<6:
+		var running:=state=="racing"
 		_fixed_step(FIXED_STEP,controls)
+		if running and state=="racing":contacts_sampled.emit(FIXED_STEP)
 		accumulator-=FIXED_STEP
 		count+=1
 

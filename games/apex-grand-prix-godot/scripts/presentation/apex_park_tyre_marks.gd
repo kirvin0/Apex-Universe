@@ -76,7 +76,8 @@ func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, 
 	var history: Dictionary = contacts.get(id, {})
 	# In the valley even a free-rolling wheel can print the water or fines
 	# carried out of the last contact. Select these below, per corner.
-	if not valley and history.is_empty() and maxf(slip.x, slip.y) <= .20:
+	var fx=binding.get("contact_fx")
+	if not fx and not valley and history.is_empty() and maxf(slip.x, slip.y) <= .20:
 		return
 	var hint := int(car.surface.index)
 	var radius := float(binding.geometry.wheel_radius)
@@ -94,6 +95,11 @@ func deposit(car: NativeVehicle, binding: Dictionary, player_position: Vector3, 
 		var longitudinal:=smoothstep(.125,.56,absf(local.x))
 		var patch_slip:=maxf(lateral,longitudinal)
 		var pressure := smoothstep(.16, 1.0, lerpf(slip[axle],patch_slip,.62)) * clampf(load_ratio, 0.0, 1.5)
+		if fx:
+			# The same post-solver work gate as smoke. Film transfer below
+			# remains independent of rubber breakaway.
+			var signal_value:float=fx.patches[i].input.mark
+			pressure=minf(1.,signal_value*(.86+.14*pressure))
 		var hot:=smoothstep(42.,135.,car.wheel_tyre_temp[i])
 		var opacity := minf(.70, pressure*(.48+.18*hot))
 		# Water and fine sediment carried from the previous patch leave

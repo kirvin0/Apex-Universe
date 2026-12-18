@@ -323,7 +323,8 @@ func _update_visuals(delta:float)->void:
 		_last_reset=sim.resets
 		did_position_camera=false
 		tyre_marks.contacts.clear()
-		spray.reset_session()
+		# Break the source segment, keep detached particles in world space.
+		spray.sources.erase(player.get_instance_id())
 	terrain.follow(player)
 	forest.follow(player.pos)
 	forest.press(player,sim.clock,sim.resets)

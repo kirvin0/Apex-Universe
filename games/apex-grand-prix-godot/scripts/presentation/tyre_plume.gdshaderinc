@@ -1,6 +1,11 @@
 // A particle is an advected ellipsoid. Render its projected silhouette and
 // integrate the chord seen by this eye, including reflections in the mirrors.
 uniform float sim_clock = 1.;
+uniform vec4 cabin = vec4(0.);
+uniform vec3 nose = vec3(0.,0.,1.);
+uniform bool direct_light=true;
+uniform vec3 air_velocity = vec3(.783,.0,1.062);
+varying flat vec2 clip_heights;
 uniform vec3 sun_vector = vec3(.6,.7,.35);
 uniform vec3 sun_tint : source_color = vec3(1.);
 uniform sampler3D eddies : filter_linear, repeat_enable;
@@ -25,21 +30,20 @@ void vertex() {
 	float seed = fract(INSTANCE_CUSTOM.w);
 	float dust = step(2.,INSTANCE_CUSTOM.w);
 	float skim = mod(floor(INSTANCE_CUSTOM.w),2.);
-	vec3 center = MODEL_MATRIX[3].xyz;
-	float drift = (1.-exp(-3.9*t))*.2564;
+	// Only predict to the next parcel update. No extra vehicle velocity.
+	vec3 transport = vec3(MODEL_MATRIX[0].yz, MODEL_MATRIX[1].x);
+	float prediction = clamp(sim_clock-MODEL_MATRIX[1].z,0.,.16);
+	vec3 center = MODEL_MATRIX[3].xyz+transport*prediction;
+	clip_heights=MODEL_MATRIX[2].xy;
+	float height=center.y-clip_heights.x;
 	vec2 path = normalize(velocity.xz+vec2(.0001,0.));
 	mat3 frame = mat3(vec3(path.y,0.,-path.x), vec3(0.,1.,0.), vec3(path.x,0.,path.y));
-	float wave = dot(center.xz,vec2(.62,.27))+seed*1.6;
-	float billow = sin(wave+t*4.4);
-	center.xz += velocity.xz*drift + (vec2(.57,-.29) + frame[0].xz*.78*billow)*(t-drift);
-	float rise = t*(.55-.33*dust) + drift*(.69+.38*dust);
-	float settling = step(4.,INSTANCE_CUSTOM.w);
-	float height = .064 + velocity.y*rise*(1.+.21*billow);
-	height -= settling*t*t*(.18+.13*seed);
-	center.y += height;
-	float grow = 1.-exp(-4.1*t);
-	float w = size*(.181+.55*grow+.49*a);
-	vec3 radius = vec3(w*(1.+.13*billow), w*(.76-.12*dust-.27*skim), w+.07*length(velocity.xz)*exp(-3.*t));
+	float wave=dot(center.xz-air_velocity.xz*sim_clock,vec2(.621,.269))+seed*4.;
+	float billow=sin(wave+t*(1.34+.87*seed));
+	float grow=1.-exp(-2.87*t);
+	float w=size*(.108+.495*grow+.492*a);
+	float flatten=1.-smoothstep(.0,.79,clip_heights.y-center.y);
+	vec3 radius=vec3(w*(1.+.117*billow+.38*flatten),w*(.78-.13*dust-.27*skim)*(1.-.56*flatten),w+.055*length(velocity.xz)*exp(-4.2*t));
 	vec3 origin = INV_VIEW_MATRIX[3].xyz-center;
 	eye = (transpose(frame)*origin)/radius;
 	float range = max(1.001,length(eye));
@@ -53,10 +57,11 @@ void vertex() {
 #else
 	cap = view/range + screen*sqrt(1.-1./(range*range));
 #endif
-	float fade = smoothstep(1.04,1.76,range)*smoothstep(.58,1.46,length(origin));
-	float life = smoothstep(0.,.047,t+.013)*(1.-smoothstep(.09,1.,a));
-	tint = vec4(COLOR.rgb*mix(vec3(1.),sun_tint,.29),COLOR.a*fade*life);
-	float rot = (seed-.5)*5.7+t*(seed-.5)*2.5;
+	float fade=smoothstep(.22,.91,length(origin));
+	float growth_loss=1./(1.+1.28*grow*grow+1.62*a*a);
+	float life=smoothstep(.0,.049,t+.021)*(1.-smoothstep(.49,1.,a));
+	tint=vec4(COLOR.rgb*mix(vec3(1.),sun_tint,.29),COLOR.a*fade*life*growth_loss*1.72);
+	float rot=(seed-.5)*5.7+(seed-.5)*.81*grow;
 	turn = vec4(cos(rot),sin(rot),height/radius.y,1.-smoothstep(19.,69.,length(origin)));
 	flow = vec4(seed,a,dust,skim);
 	sun.xyz = normalize((transpose(frame)*sun_vector)/radius);
@@ -81,7 +86,27 @@ void fragment() {
 	end = min(h,along+length(ray)*(opaque/max(.001,-VERTEX.z)-1.));
 	if (end<=-h) discard;
 #endif
-	float depth = .5*(end+h);
+	vec3 world_ray=mat3(INV_VIEW_MATRIX)*VERTEX;
+	vec3 dir_w=normalize(world_ray);
+	float first=-h;
+	if (cabin.w>.0) {
+		// Intersect the actual viewing ray with the closed cabin box.
+		// Count only the chord beyond the glass, including in the mirrors.
+		vec3 rel=INV_VIEW_MATRIX[3].xyz-cabin.xyz;
+		vec3 right=cross(nose,vec3(0.,1.,0.));
+		vec3 eye_local=vec3(dot(rel,right),rel.y-.83,dot(rel,nose));
+		vec3 shell=vec3(cabin.w,.812,1.41);
+		if (all(lessThan(abs(eye_local),shell))) {
+			vec3 wd=vec3(dot(dir_w,right),dir_w.y,dot(dir_w,nose));
+			vec3 limits=(shell-sign(wd)*eye_local)/max(abs(wd),vec3(.00001));
+			float exit_m=min(limits.x,min(limits.y,limits.z));
+			first=max(first,along+length(ray)*(exit_m/max(.0001,length(world_ray))-1.));
+		}
+	}
+	if(end<=first)discard;
+	float depth=.5*(end-first);
+	vec3 matter=INV_VIEW_MATRIX[3].xyz + world_ray*(1.+(end-depth-along)/length(ray));
+	float boundary=smoothstep(-.032,.106,matter.y-clip_heights.x)*smoothstep(.0,.22,clip_heights.y-matter.y);
 	vec3 p = closest+dir*(end-depth);
 	float seed = flow.x;
 	float age = flow.y;
@@ -106,8 +131,7 @@ void fragment() {
 	float facing = textureLod(eddies,uv + light*.066,0.).r-.51;
 	// A second, wind-advected field is shared between neighbouring volumes.
 	// Its coordinates are in track space, continuous even where trails cross.
-	vec3 world = INV_VIEW_MATRIX[3].xyz + mat3(INV_VIEW_MATRIX)*VERTEX*(1.+(end-depth-along)/length(ray));
-	world -= vec3(.55,.53,-.30)*sim_clock;
+	vec3 world=matter-vec3(air_velocity.x,.44,air_velocity.z)*sim_clock;
 	float curl = textureLod(eddies,world*vec3(.118,.17,.118),0.).r-.51;
 	// Simpson-style chord integration. Forward and back fibres shift
 	// along the sight line as the driver moves through the plume.
@@ -122,7 +146,7 @@ void fragment() {
 	float wake=large*1.52+fine*.731*turn.w+fibres*.389*turn.w;
 	// The three lobes share a wind field, and maintain continuity
 	// where one advected ellipsoid ends and the next begins.
-	float plume=wake+.95*curl;
+	float plume=wake+1.08*curl+.16*(seed-.5);
 	float near_core=smoothstep(.188,1.261,h2+plume*1.351);
 	vec2 margins=smoothstep(vec2(.234),vec2(1.075),vec2(.73*h2)+loops*1.62+vec2(fine*.31+curl*.754));
 	float shell=dot(margins,vec2(.224,.164))+.612*near_core;
@@ -132,21 +156,24 @@ void fragment() {
 	float phase=.158+.54*shine+.48*pow(shine,5.);
 	shade=clamp(.65+.253*curl+.179*(large-facing)+rayleigh+phase*self_shade+.18*shine*(1.-shell),.37,1.59);
 	float mist_depth=depth*smoothstep(.0,.335,h2)*(.041+.959*shell);
-	float tau=tint.a*mist_depth*1.134;
+	float tau=tint.a*mist_depth*1.37;
 	float clearance=smoothstep(-.037,.18,p.y+turn.z);
 	// Beer-Lambert falloff keeps thin strands transparent even in
 	// successive smoke puffs, independent of the overlap count.
 	vec3 daylight=mix(vec3(.807,.867,.945),vec3(1.106,1.072,1.021),.59+.41*sun.w);
-	if(has_solar) {
-		vec3 sample_world=world+vec3(.55,.53,-.30)*sim_clock;
+	if(has_solar && direct_light) {
+		vec3 sample_world=matter;
 		vec4 atlas=textureLod(solar,sample_world.xz*(1./4096.)+vec2(.5+.5/2048.),0.);
 		float ceiling=dot(atlas.rg,vec2(255./32.,65280./32.))-64.;
 		float beam=smoothstep(-1.3,.73,sample_world.y-ceiling);
 		daylight=mix(vec3(.581,.697,.838),vec3(1.15,1.087,1.009),beam);
 		shade*=mix(.66,1.,beam)+beam*.32*shine*(1.-shell);
 	}
+	float fringe=smoothstep(.12,.77,1.-shell)*(1.-smoothstep(.78,1.,1.-shell));
+	shade+=.19*shine*fringe*self_shade;
+	if(!direct_light){shade=.88;daylight=vec3(1.);}
 	ALBEDO=tint.rgb*daylight*shade*mix(vec3(1.),vec3(1.032,.985,.935),dust*max(0.,-p.y));
-	ALPHA=(1.-exp(-tau))*clearance;
+	ALPHA=(1.-exp(-tau))*boundary;
 #else
 	// Erode the fringe before the hull. The core stays optically continuous
 	// when a wheel lays a long stream at motorway speeds.
@@ -156,6 +183,6 @@ void fragment() {
 	float rim = .17*dot(p,sun.xyz)+.115*p.y+.17*sun.w;
 	float scattering = .96+rim+shade-.107*body;
 	ALBEDO = tint.rgb*scattering*mix(vec3(1.),vec3(1.035,.989,.94),dust*max(0.,-p.y));
-	ALPHA = tint.a*body*clearance;
+	ALPHA = (1.-exp(-1.04*tint.a*body))*boundary;
 #endif
 }

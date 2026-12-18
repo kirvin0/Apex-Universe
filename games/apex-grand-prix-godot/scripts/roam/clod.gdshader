@@ -28,6 +28,13 @@ void vertex() {
 	float height=.467*width+v.y*t-4.905*t*t;
 	centre.xz+=v.xz*distance_m;
 	centre.y+=grade*distance_m+max(-width,height);
+	if(MODEL_MATRIX[1].z>.0) {
+		float dt=clamp(sim_clock-MODEL_MATRIX[1].z,.0,.064);
+		vec3 ballistic=vec3(MODEL_MATRIX[0].yz,MODEL_MATRIX[1].x);
+		centre=MODEL_MATRIX[3].xyz+ballistic*dt+eject*separate*.031;
+		centre.y=max(centre.y,MODEL_MATRIX[2].x+.45*width);
+		height=.02;
+	}
 	float alive=1.-smoothstep(.85,1.,t/life);
 	alive*=smoothstep(-1.3*width,.21*width,height);
 	float size=.51*width*mix(1.,.165+.226*second,fracture);

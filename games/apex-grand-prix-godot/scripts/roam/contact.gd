@@ -43,6 +43,7 @@ var alpha := 0.
 var fx := 0. # longitudinal, transverse contact force / total mass
 var fy := 0.
 var tyre_work := 0.
+var ejected_m3:=0. # Observed share of the existing bank, never redeposited.
 var deflection := 0.
 var rut_loss := 0.
 var sunk := 0.

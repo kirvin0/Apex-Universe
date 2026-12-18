@@ -1,6 +1,6 @@
 extends Node3D
 ## Wheel-local contact sources. The tyre model owns the forces, slip and heat.
-## Only births reach the CPU. The four bounded batches evolve in world space.
+## CPU parcels carry optical mass. Per-view shading and fine fragments run on the GPU.
 
 const Road = preload("res://scripts/presentation/rendered_road.gd")
 const Park = preload("res://scripts/presentation/track_visual_polish.gd")
@@ -22,59 +22,34 @@ const CAP := [72, 112, 160, 208]
 const REACTION := [1., .86, .7, .52]
 static var turbulence: ImageTexture3D
 
-class Batch extends MultiMeshInstance3D:
-	var cursor := 0
-	var last_expiry := 0.
-	var requested_rate := 0.
-	var allowance := 1.
-
-	func _init(title: String, finish: ShaderMaterial, capacity: int, shape: Mesh) -> void:
-		name = title
-		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		multimesh = MultiMesh.new()
-		multimesh.transform_format = MultiMesh.TRANSFORM_3D
-		multimesh.use_custom_data = true
-		multimesh.use_colors = true
-		multimesh.mesh = shape
-		material_override = finish
-		multimesh.instance_count = capacity
-		clear()
-
-	func clear() -> void:
-		hide()
-		multimesh.visible_instance_count = 0
-		last_expiry = 0.
-		requested_rate = 0.
-		allowance = 1.
-		cursor = 0
-
-	# Use the last frame's aggregate demand, not the order of the grid.
-	# Constrain births before the ring overwrites still-opaque particles.
-	func budget(dt: float, horizon: float) -> void:
-		var limit := float(multimesh.instance_count) / horizon
-		var share := limit / maxf(limit,requested_rate)
-		allowance = minf(share, allowance+dt*1.6)
-		requested_rate = 0.
-
-	func rate(requested: float, vehicle_share: float) -> float:
-		requested_rate += requested
-		return requested*minf(allowance,vehicle_share)
-
-	func emit(at: Vector3, velocity: Vector3, birth: float, life: float, width: float, tint: Color, extra: float) -> void:
-		# Use the full precision transform diagonal even on Compatibility.
-		# Each view reconstructs its own volume or fragment from the same stamp.
-		var stamp := Basis.from_scale(Vector3(birth, life, width))
-		multimesh.set_instance_transform(cursor, Transform3D(stamp, at))
-		multimesh.set_instance_color(cursor, tint)
-		multimesh.set_instance_custom_data(cursor, Color(velocity.x,velocity.y,velocity.z,extra))
-		cursor = (cursor+1) % multimesh.instance_count
-		if multimesh.visible_instance_count < multimesh.instance_count:
-			multimesh.visible_instance_count += 1
-		last_expiry = maxf(last_expiry, birth+life)
-		if not visible: show()
-
+const Batch=preload("res://scripts/presentation/plume_batch.gd")
+const Air=preload("res://scripts/presentation/wake_field.gd")
+const Contact=preload("res://scripts/presentation/tyre_source.gd")
+var air:Air
+var fixed_sampling:=false
+var profile:=false
+var tick_us:=PackedInt64Array([0,0,0,0,0])
+var peak_drawn:=0
+var steps:=0
+var emitted_total:=0.
+var diagnostics:=false
+var no_transport:=false
+var no_shading:=false
+var no_lighting:=false
+var no_blockers:=false
+var hidden_batches:=false
+var overlay:Label
+var probes:Array[Vector3]=[]
+var debug_rows:Array=[]
+var observer:=Vector3.ZERO
+var screen_load:=1.
 
 class Patch:
+	var input:=Contact.new()
+	var runoff:=0.
+	var jets:=0.
+	var drops:=0.
+	var old_dir:=Vector3.ZERO
 	var previous := Vector3.ZERO
 	var ground := -1
 	var vapor := 0.
@@ -85,6 +60,9 @@ class Patch:
 
 
 class Source:
+	var loose:Array[Patch]=[Patch.new(),Patch.new(),Patch.new(),Patch.new()]
+	var seen:=0
+	var placement:=-1
 	var patches: Array[Patch] = [Patch.new(), Patch.new(), Patch.new(), Patch.new()]
 	var impact := 0.
 	# An isolated rival must get the same cap as the driver, even if the
@@ -149,6 +127,7 @@ static func _chip_hull() -> ArrayMesh:
 func _init(venue: NativeTrack, sun: DirectionalLight3D = null) -> void:
 	name = "WheelSpray"
 	track = venue
+	air=Air.new(track)
 	linear = RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	if not turbulence and DisplayServer.get_name() != "headless":
 		var noise := FastNoiseLite.new()
@@ -197,15 +176,23 @@ func configure(quality: String) -> void:
 	# still share two fixed buffers and the same aggregate rate limiter.
 	for i in batches.size():
 		var batch := batches[i]
-		batch.clear()
-		batch.multimesh.instance_count = CAP[tier] * (RIVAL_SLOTS if i >= 2 else 1)
-		batch.multimesh.visible_instance_count = 0
+		batch.detail=tier>=2
+		batch.budget_scale=float(CAP[tier])/CAP.back()
+		if batch.multimesh.instance_count<CAP.back()* (RIVAL_SLOTS if i>=2 else 1):
+			batch.multimesh.instance_count=CAP.back()*RIVAL_SLOTS
+			batch.multimesh.visible_instance_count=0
 	density = DENSITY[tier]
 	reach = RANGE[tier]
 
 
 func reset_session() -> void:
 	sources.clear()
+	air.reset()
+	peak_drawn=0
+	steps=0
+	emitted_total=0.
+	tick_us.fill(0)
+	screen_load=1.
 	for batch in batches: batch.clear()
 	rng.seed = 624178
 	clock = 1.
@@ -224,24 +211,144 @@ func prime(camera: Camera3D) -> void:
 		batches[i].emit(at, Vector3.ZERO, clock-.02, .25, .16, Color.WHITE, .52)
 
 
+func continuity(car:NativeVehicle,state:Source)->Source:
+	var revision:=int(car.get_meta("visual_placement",0))
+	if state.placement!=-1 and state.placement!=revision:
+		for p in state.patches+state.loose:
+			p.ground=-1
+			p.old_dir=Vector3.ZERO
+			p.input=Contact.new()
+	state.placement=revision
+	state.seen=steps
+	return state
+
+func fixed_tick(dt:float,cars:Array,rigs:Array,player:NativeVehicle,pressure:int):
+	if dt<=0.:return
+	fixed_sampling=true
+	observer=player.pos
+	steps+=1
+	var stamp:=Time.get_ticks_usec() if profile else 0
+	air.begin(dt)
+	for car in cars:
+		if car.remote_parked or (car.ghost and not car.remote):continue
+		if car.pos.distance_squared_to(observer)<(reach+18.)*(reach+18.):air.register(car)
+	if profile:
+		tick_us[1]+=Time.get_ticks_usec()-stamp
+		stamp=Time.get_ticks_usec()
+	advance(dt,pressure)
+	if profile:
+		tick_us[2]+=Time.get_ticks_usec()-stamp
+		stamp=Time.get_ticks_usec()
+	for i in mini(cars.size(),rigs.size()):
+		sample_car(cars[i],rigs[i],player,dt)
+		rigs[i].contact_fx=sources.get(cars[i].get_instance_id())
+	if profile:tick_us[0]+=Time.get_ticks_usec()-stamp
+	if steps%30==0:
+		for id in sources.keys():
+			if steps-sources[id].seen>=30:sources.erase(id)
+	if diagnostics and steps%6==0:inspect_sources(player)
+	fixed_sampling=false
+
+func inspect_sources(player):
+	debug_rows.clear()
+	var src:Source=sources.get(player.get_instance_id())
+	if src:
+		for i in 4:
+			var p:Contact=src.patches[i].input
+			debug_rows.append([TAGS[i],p.load_n,p.slip_v.x,p.slip_v.y,p.material,p.watts,p.rubber,p.emitted])
+	var counts:={}
+	for b in batches:counts[b.name]=b.count
+	debug_rows.append(counts)
+	if not is_instance_valid(overlay):return
+	var road_names:=["Асфальт","Поребрик","Трава","Гравий","Грунт","Бетон"]
+	var out:=PackedStringArray(["  ШИНА    Н      СКОЛЬЖЕНИЕ X/Y м/с        кВт       ДЫМ     ПОКРЫТИЕ"])
+	for row in debug_rows:
+		if row is Dictionary:break
+		var names:Array=preload("res://scripts/roam/ground.gd").NAME if track.mode=="roam" else road_names
+		out.append("  %s    %4d         %+5.1f / %+5.1f           %5.1f       %3d%%     %s"%[row[0].to_upper(),row[1],row[2],row[3],row[5]*.001,row[6]*100,names[row[4]] if row[4]>=0 else "—"])
+	var totals:=PackedStringArray()
+	for key in counts:totals.append(str(key)+" "+str(counts[key]))
+	out.append("  "+"    ".join(totals))
+	if probes.is_empty():
+		for i in 3:probes.append(player.pos+player.right*3.*float(i-1)+Vector3.UP*.65)
+	for i in probes.size():
+		var flow:=air.velocity(probes[i])
+		out.append("  %s    X %+4.1f   Y %+4.1f   Z %+4.1f      %.1f м/с"%[["A","B","C"][i],flow.x,flow.y,flow.z,flow.length()])
+	overlay.text="\n".join(out)
+
+func debug_view(parent:Node,enable:bool):
+	diagnostics=enable
+	if enable and not is_instance_valid(overlay):
+		overlay=Label.new()
+		overlay.position=Vector2(22,144)
+		overlay.add_theme_font_size_override("font_size",14)
+		overlay.add_theme_constant_override("outline_size",3)
+		var box:=StyleBoxFlat.new()
+		box.bg_color=Color(.012,.024,.044,.83)
+		box.set_content_margin_all(9.)
+		overlay.add_theme_stylebox_override("normal",box)
+		overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		parent.add_child(overlay)
+	probes.clear()
+	if is_instance_valid(overlay):overlay.visible=enable
+
+func present(player:NativeVehicle,cabin:bool,phase:float):
+	if no_shading!=hidden_batches:
+		hidden_batches=no_shading
+		for b in batches:b.set_layer_mask_value(1,not no_shading)
+	if clock==1. and not batches[0].visible and not batches[2].visible:return
+	var t:=clock+clampf(phase,0.,1./60.)
+	clouds.set_shader_parameter("sim_clock",t)
+	clouds.set_shader_parameter("air_velocity",air.background)
+	var width:=float(player.spec.body.get("W",player.spec.body.track+.23))
+	clouds.set_shader_parameter("cabin",Vector4(player.pos.x,player.pos.y,player.pos.z,width*.46 if cabin else 0.))
+	clouds.set_shader_parameter("nose",player.forward)
+	clouds.set_shader_parameter("direct_light",not no_lighting)
+
 func advance(delta: float, pressure := 0) -> void:
-	if delta <= 0.: return
-	var factor: float = REACTION[clampi(pressure,0,3)]
-	density = DENSITY[tier] * factor
-	reach = RANGE[tier] * sqrt(factor)
-	var active := false
-	var next := clock + delta
+	if delta <= 0.:return
+	if not fixed_sampling:air.begin(delta)
+	var factor:float=REACTION[clampi(pressure,0,3)]
+	density=DENSITY[tier]*factor
+	reach=RANGE[tier]*sqrt(factor)
+	var occupied:=0
+	var projected:=0.
+	clock+=delta
 	for i in batches.size():
-		var batch := batches[i]
-		batch.budget(delta,HORIZON[i%2])
-		if not batch.visible: continue
-		if next >= batch.last_expiry: batch.clear()
-		else: active = true
-	# Keep time values small for long races. No material updates on clean laps.
-	if not active and clock == 1.: return
-	clock = next if active else 1.
+		var b:=batches[i]
+		b.budget(delta,HORIZON[i%2])
+		b.observer=observer
+		b.profile=profile
+		b.occlusion=not no_blockers
+		if not b.visible:continue
+		if not no_transport:b.advance(air,clock)
+		else:
+			if clock>=b.last_expiry:b.clear()
+		occupied+=b.count
+		if b.mist:
+			# Sparse solid-angle estimate limits new overlapping layers.
+			for j in range(0,b.count,7):
+				var x:=b.pool[j]
+				projected+=7.*x.radius*x.radius/maxf(6.,x.pos.distance_squared_to(observer))
+		if profile:tick_us[3]+=b.collision_us
+	peak_drawn=maxi(peak_drawn,occupied)
+	screen_load=lerpf(screen_load,1.-.49*smoothstep(2.4,8.,projected),1.-exp(-delta*5.2))
+	if occupied==0:
+		if clock<1.01:return
+		clock=1.
 	_set_clock()
 
+func weighted_center()->Vector4:
+	var sum:=Vector4.ZERO
+	for b in batches:
+		if not b.mist:continue
+		for i in b.count:
+			var x:=b.pool[i]
+			var a:=clampf((clock-x.birth)/x.life,0.,1.)
+			var mass:=x.tint.a*x.radius*x.radius*(1.-smoothstep(.15,1.,a))
+			sum+=Vector4(x.pos.x,x.pos.y,x.pos.z,1.)*mass
+	if sum.w>.00001:return Vector4(sum.x/sum.w,sum.y/sum.w,sum.z/sum.w,sum.w)
+	return sum
 
 func _ground(road: Dictionary) -> int:
 	match road.surface_kind:
@@ -269,7 +376,7 @@ static func scrub(kappa: float, angle: float, speed: float, throttle: float) -> 
 	var slide := smoothstep(.083,.267,absf(angle))
 	var moving := smoothstep(1.3,9.,speed)
 	# At launch the tyre can be turning while the hub is nearly stationary.
-	var burnout := smoothstep(.23,.82,kappa)*throttle
+	var burnout := smoothstep(.21,.82,kappa)*(.45+.55*throttle)
 	return maxf(maxf(spin,slide)*moving,burnout)
 
 
@@ -288,7 +395,7 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 	var edge := absf(car.surface.lateral) > track.half_width-2.7
 	var state: Source = sources.get(id)
 	if not state:
-		if maxf(front,rear) == 0. and car.wall_impact < .16:
+		if maxf(front,rear) == 0. and car.wall_impact < .16 and not (local and diagnostics):
 			if not edge or speed < 1.6: return
 			var index := int(car.surface.index)
 			var sideways := absf(car.forward.x*track.rx[index]+car.forward.z*track.rz[index])
@@ -296,6 +403,7 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 			if absf(car.surface.lateral)+extent < track.half_width-.32: return
 		state = Source.new()
 		sources[id] = state
+	state=continuity(car,state)
 	state.budget(dt,CAP[tier])
 	var base := 0 if local else 2
 	var lod := 1.-smoothstep(reach*.55,reach,distance)
@@ -309,7 +417,9 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 		var slip:=car.patch_slip(i)
 		var grip_loss:=scrub(slip.x,slip.y,speed,car.throttle)
 		var load_ratio := car.wheel_load_ratio[i]*float(car.contact[i/2])
-		if load_ratio < .12 or car.contact[i/2] < .16 or (grip_loss == 0. and (speed < 1.6 or (not edge and patch.pickup <= .01))):
+		if load_ratio<=.001 or car.contact[i/2]<=.001 or (not local and grip_loss == 0. and (speed < 1.6 or (not edge and patch.pickup <= .01))):
+			patch.input.release(dt)
+			patch.input.load_n=0.
 			patch.ground = -1
 			patch.intensity = 0.
 			continue
@@ -317,10 +427,13 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 		var hub: Node3D = corner.pivot
 		if not is_instance_valid(hub): continue
 		var center := hub.global_position
-		if edge and grip_loss == 0. and patch.pickup <= .01:
+		if fixed_sampling:
+			center=car.pos+car.forward*float(wheels.geometry.axles_z[i/2])+car.right*(float(wheels.geometry.track)*(.5 if i%2 else -.5))
+		if not local and edge and grip_loss == 0. and patch.pickup <= .01:
 			var j := int(car.surface.index)
 			var lateral := float(car.surface.lateral)+(center.x-car.pos.x)*track.rx[j]+(center.z-car.pos.z)*track.rz[j]
 			if absf(lateral) < track.half_width-.32:
+				patch.input.release(dt)
 				patch.ground = -1
 				patch.intensity = 0.
 				continue
@@ -332,14 +445,20 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 			height = road.y
 		else:
 			height = Road.height(track,center.x,center.z,car.surface.index,corner.road_cache)
-		if center.y-radius > height+.055:
+		if not fixed_sampling and center.y-radius > height+.055:
+			patch.input.release(dt)
 			patch.ground = -1
 			patch.intensity = 0.
 			continue
 		var at := Vector3(center.x,height,center.z)
 		var load_factor := minf(1.3,sqrt(load_ratio))
-		var heat := smoothstep(45.,137.,car.wheel_tyre_temp[i])
-		var smoke := grip_loss*(.78+.38*heat)
+		var obs:=patch.input
+		obs.material=kind
+		obs.hard=0. if kind in [Ground.TURF,Ground.DIRT,Ground.GRAVEL] else 1.
+		var n:Vector3=(Vector3.UP-car.forward*car.g_pitch-car.right*car.g_roll).normalized()
+		obs.road(car,i,at,n,radius,load_ratio,slip,dt)
+		emitted_total+=obs.rubber*dt
+		var smoke:=obs.rubber
 		var speed_mix := smoothstep(1.6,27.,speed)
 		var loose := kind in [Ground.TURF, Ground.DIRT, Ground.GRAVEL]
 		var mix := smoke
@@ -350,19 +469,20 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 		else:
 			patch.pickup *= exp(-dt*(3.7+.058*speed))
 			if kind == Ground.KERB: mix *= .53
-			if kind == Ground.CONCRETE and mix < .24: mix = .24*speed_mix
+			if kind == Ground.CONCRETE and mix < .24: mix = speed_mix*(.034+.206*exp(-patch.runoff*3.1))
+			if kind == Ground.CONCRETE:patch.runoff+=dt
 			elif patch.pickup*.52*speed_mix > mix:
 				mix = patch.pickup*.52*speed_mix
 				kind = patch.soil
 			else: kind = Ground.TARMAC
-		var strength := minf(1.,mix*load_factor)
+		var strength := minf(1.,mix*(load_factor if loose or kind!=Ground.TARMAC else 1.))
 		patch.intensity = strength
 		if strength < .025:
 			patch.ground = -1
 			continue
 		idle = false
 		_emit_patch(state,car,i,base,kind,at,strength,speed,lod,dt)
-	if idle: sources.erase(id)
+	if idle and not (local and diagnostics) and state.patches.all(func(p):return p.input.surface_heat<1. and p.pickup<=.01):sources.erase(id)
 
 
 func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int, at: Vector3, strength: float, speed: float, lod: float, dt: float) -> void:
@@ -373,7 +493,7 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 	var outward := car.right*(-1. if i%2 == 0 else 1.)
 	var velocity := Vector3(car.vx,0.,car.vz)
 	var axis := velocity.normalized() if speed > .8 else car.forward
-	var mist_scale := sqrt(density)*lod
+	var mist_scale := sqrt(density*screen_load)*lod
 	var mist_rate := (13.+minf(speed,55.)*1.08)*sqrt(strength)*mist_scale
 	state.demand.x += mist_rate
 	var rate := batches[base].rate(mist_rate,state.share.x)
@@ -391,14 +511,26 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 	if track.theme == "mountain" and kind == Ground.GRAVEL: mist = Color("b7afa4")
 	if linear: mist = mist.srgb_to_linear()
 	for index in num:
-		var back := minf(dt,(index+p.vapor)/rate)
+		var back := minf(dt,(index+p.vapor)/maxf(.001,rate))
 		var start := at.lerp(p.previous,back/dt)
 		# A broad suspended wake interleaved with shorter, denser ground wisps.
 		var low := rng.randf() < (.24 if rubber else .39)*scale
 		var strength_scale := lerpf(.76,1.28,strength)
 		var size := rng.randf_range(.97,1.46)*strength_scale*lerpf(1.34,1.,mist_scale)*(.73 if low else 1.)
-		var life := rng.randf_range(1.05,1.63) if rubber else rng.randf_range(.86,1.48)
-		var drift := velocity*rng.randf_range(.11,.29) + outward*rng.randf_range(-.62,2.38)
+		var life := rng.randf_range(1.49,1.98) if rubber else rng.randf_range(.86,1.48)
+		if rubber:life+=1.17*smoothstep(1.,1.47,p.input.sustained)
+		var sweep:=p.input.throw_vector
+		if p.old_dir!=Vector3.ZERO:sweep=sweep.lerp(p.old_dir,back/dt)
+		var drift := velocity*rng.randf_range(.045,.15)+outward*rng.randf_range(.61,1.77)
+		if rubber:
+			var rolling:=p.input.axis*signf(p.input.rpm_rad)
+			# The arch redirects an inward jet out through the trailing lip.
+			var lip:=maxf(.0,-sweep.dot(outward))
+			var outflow:=outward*(.081+.033*minf(4.,lip))-rolling*.092
+			start+=outflow+p.input.normal*.038
+			drift+=sweep.limit_length(19.)*.27-rolling*(.44+minf(2.1,lip*.24))
+			drift+=outward*maxf(0.,.48-drift.dot(outward))
+			p.input.emitted+=1
 		drift.y = rng.randf_range(.78,1.86)*strength_scale
 		if low:
 			drift.y *= .43
@@ -409,7 +541,7 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 			if not low: drift.y *= 1.26
 		if grass: life *= .79
 		if kind == Ground.CONCRETE: life *= .71
-		mist.a = (.115+strength*.345)*(.64 if grass else 1.)
+		mist.a=minf(.96,(.145+strength*.47)*(.64 if grass else 1.)*minf(1.83,1./maxf(.24,mist_scale*state.share.x*batches[base].allowance))*lod)
 		# Pack the layer in the integer part and keep the seed clear of half-float boundaries.
 		var layer := (0 if rubber else 2) + int(low)
 		batches[base].emit(start,drift,clock-back,life,size,mist,layer+rng.randf_range(.01,.99))
@@ -423,7 +555,7 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 		var j := int(car.surface.index)
 		var grade := (track.py[(j+1)%track.n]-track.py[posmod(j-1,track.n)])/(2.*track.ds)
 		for index in num:
-			var back := minf(dt,(index+p.fragments)/grit)
+			var back := minf(dt,(index+p.fragments)/maxf(.001,grit))
 			var start := at.lerp(p.previous,back/dt)
 			var fling := outward*rng.randf_range(-1.65,4.3)-axis*rng.randf_range(.45,4.4)
 			fling.y = rng.randf_range(1.1,3.5)*(.5+.65*strength)
@@ -443,6 +575,7 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 			var height_rate := grade*(fling.x*track.tx[j]+fling.z*track.tz[j])
 			batches[base+1].emit(start,fling,clock-back,.9 if pebble else .74,width,bit,height_rate)
 	p.previous = at
+	p.old_dir=p.input.throw_vector
 
 
 func _impact_origin(car: NativeVehicle, inward: Vector3) -> Vector3:

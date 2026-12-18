@@ -377,6 +377,7 @@ func _bank(key:Vector2,w:Wheel,offer:float,world,thrown:bool)->float:
 	return fresh
 
 func imprint(w:Wheel,dt:float,world=null) -> void:
+	w.ejected_m3=0.
 	var m:=w.patch
 	if m.depth<.002 or w.load_n<45.:return
 	var start:=w.previous
@@ -509,7 +510,8 @@ func imprint(w:Wheel,dt:float,world=null) -> void:
 	if shear>.035 and m.sand+m.clay>.05:
 		var landing:=finish+throw_dir.normalized()*minf(1.38,.35+slip*.046)
 		var carried:=_bank((landing*INV).round(),w,available*shear*(.09+.085*m.clay),world,true)
-		ejected_m3+=carried*STEP*STEP
+		w.ejected_m3=carried*STEP*STEP
+		ejected_m3+=w.ejected_m3
 		available-=carried
 	for k in _keys.size():
 		if total<=.000001:break
