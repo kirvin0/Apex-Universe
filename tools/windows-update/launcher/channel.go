@@ -53,7 +53,7 @@ func production() channel {
 	t.MaxIdleConnsPerHost = 8
 	t.DisableCompression = true
 	t.ResponseHeaderTimeout = 12 * time.Second
-	return channel{site, key, &http.Client{Transport: delivery.Transport{Primary: t}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return channel{site, key, &http.Client{Transport: delivery.New(t), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 func sum(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 func (c channel) signed(ctx context.Context, path string, out any) error {

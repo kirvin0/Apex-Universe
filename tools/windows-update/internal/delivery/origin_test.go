@@ -1,9 +1,11 @@
 package delivery
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 )
 
 type attempt func(*http.Request) (*http.Response, error)
@@ -45,5 +47,54 @@ func TestTransition(t *testing.T) {
 		} else if count != 1 {
 			t.Fatal(kind)
 		}
+	}
+}
+
+func TestSlowDNSDoesNotConsumeSignedDeadline(t *testing.T) {
+	lookups, calls := 0, 0
+	tr := New(attempt(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Host != legacy || r.Host != legacy || r.Context().Err() != nil {
+			t.Fatal("wrong fallback or expired request")
+		}
+		return &http.Response{StatusCode: 200}, nil
+	}))
+	tr.timeout = 20 * time.Millisecond
+	done := make(chan struct{})
+	tr.lookup = func(ctx context.Context, _ string) ([]string, error) {
+		lookups++
+		defer close(done)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	for _, path := range []string{"/launcher.json", "/windows/channel.json", "/windows/chunk"} {
+		r, _ := http.NewRequestWithContext(ctx, "GET", Origin+path, nil)
+		if _, err := tr.RoundTrip(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	<-done
+	if lookups != 1 || calls != 3 {
+		t.Fatal(lookups, calls)
+	}
+	cancel()
+	r, _ := http.NewRequestWithContext(ctx, "GET", Origin+"/launcher.json", nil)
+	if _, err := tr.RoundTrip(r); err == nil || calls != 3 {
+		t.Fatal("cancelled request retried")
+	}
+}
+func TestReachablePrimaryKeepsOrigin(t *testing.T) {
+	tr := New(attempt(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host != Host {
+			t.Fatal("unexpected fallback")
+		}
+		return &http.Response{StatusCode: 404}, nil
+	}))
+	tr.lookup = func(context.Context, string) ([]string, error) { return []string{"127.0.0.1"}, nil }
+	r, _ := http.NewRequest("GET", Origin+"/launcher.json", nil)
+	if res, err := tr.RoundTrip(r); err != nil || res.StatusCode != 404 {
+		t.Fatal("unexpected response")
 	}
 }

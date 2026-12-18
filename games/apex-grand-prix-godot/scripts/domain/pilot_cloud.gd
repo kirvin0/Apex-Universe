@@ -10,6 +10,7 @@ const MAX_BYTES := 4194304
 const EMPTY := '{"version":1,"records":[]}'
 var app
 var endpoint := URL
+var primary_ready := false
 var links := {}
 var statuses := {}
 var conflicts := {}
@@ -37,6 +38,9 @@ func setup(owner) -> void:
 	http.body_size_limit = MAX_BYTES
 	add_child(http)
 	http.request_completed.connect(_complete)
+	# On Windows a cold DNS lookup can block for 11s. Use the existing HTTPS
+	# gateway immediately; only promote the new name after an anonymous probe.
+	get_tree().create_timer(1.0).timeout.connect(_probe_primary)
 	for id in [""] + app.accounts.state.players.keys():
 		var file := _path(id, "pilot-cloud.json")
 		if not FileAccess.file_exists(file): continue
@@ -46,6 +50,21 @@ func setup(owner) -> void:
 			statuses[id] = "Проверяем сохранение…"
 		else:
 			statuses[id] = "Не удалось прочитать ключ на этом ПК."
+
+func _probe_primary() -> void:
+	if endpoint != URL or not is_inside_tree(): return
+	var probe := HTTPRequest.new()
+	probe.use_threads = true
+	probe.timeout = 16
+	probe.max_redirects = 0
+	probe.body_size_limit = 2048
+	add_child(probe)
+	probe.request_completed.connect(func(result, code, _headers, bytes):
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			var health = JSON.parse_string(bytes.get_string_from_utf8())
+			primary_ready = health is Dictionary and health.get("api") == 1 and health.get("ok") == true
+		probe.queue_free(),CONNECT_ONE_SHOT)
+	if probe.request(URL.trim_suffix("/save")+"/health") != OK: probe.queue_free()
 
 static func valid_key(key) -> bool:
 	return key is String and key.length() == 64 and key == key.to_lower() and key.is_valid_hex_number(false) and not key.begins_with("+") and not key.begins_with("-")
@@ -199,7 +218,8 @@ func _request(info: Dictionary, key: String, content: String, prepared := Packed
 	if job.mode != "join" and job.put: _status(job.id,"Сохраняем в облаке…")
 	if compressed: headers.append("Content-Encoding: gzip")
 	var bytes := content.to_utf8_buffer() if prepared.is_empty() else prepared
-	if http.request_raw(endpoint,headers,method,bytes) != OK: _failed("Сервер недоступен.")
+	job.target = LEGACY_URL if endpoint == URL and not primary_ready else endpoint
+	if http.request_raw(job.target,headers,method,bytes) != OK: _failed("Сервер недоступен.")
 	changed.emit()
 
 func _failed(text: String) -> void:
@@ -226,7 +246,7 @@ func _complete(result: int, code: int, headers: PackedStringArray, body: PackedB
 	var digest: String = head.get("x-save-sha256","")
 	if result != HTTPRequest.RESULT_SUCCESS:
 		# Only retry on the original host when no HTTP request could have reached the server.
-		if endpoint == URL and result in [HTTPRequest.RESULT_CANT_RESOLVE, HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR]:
+		if j.get("target","") == URL and result in [HTTPRequest.RESULT_CANT_RESOLVE, HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR]:
 			endpoint = LEGACY_URL
 			if j.mode == "join":
 				_request(j,j.key,"")

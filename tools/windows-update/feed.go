@@ -66,7 +66,7 @@ func productionFeed() feed {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 12 * time.Second
-	return feed{client: &http.Client{Transport: delivery.Transport{Primary: transport}, CheckRedirect: rejectRedirect}, pub: key}
+	return feed{client: &http.Client{Transport: delivery.New(transport), CheckRedirect: rejectRedirect}, pub: key}
 }
 func rejectRedirect(*http.Request, []*http.Request) error { return errIntegrity }
 
