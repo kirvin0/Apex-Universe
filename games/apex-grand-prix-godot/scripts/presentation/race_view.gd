@@ -855,6 +855,8 @@ func _append_car(vehicle,index:int) -> void:
 		preload("res://scripts/presentation/tempest_body.gd").install(visual,false)
 	if id=="cinder":
 		preload("res://scripts/presentation/cinder_body.gd").install(visual,false,not detailed)
+	if id=="volt":
+		preload("res://scripts/presentation/volt_body.gd").install(visual,false,not detailed)
 	if id=="kerbside" and detailed:
 		preload("res://scripts/presentation/kerbside_body.gd").install(visual,false)
 	if id=="pinnacle" and detailed:
@@ -942,7 +944,7 @@ func _append_car(vehicle,index:int) -> void:
 	binding.render_batch={} if arriving or "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 	if vehicle.is_player and is_instance_valid(cockpit_presentation):
 		cockpit_presentation.isolate_player_from_mirrors()
-	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder"] and is_instance_valid(cockpit_presentation))
+	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt"] and is_instance_valid(cockpit_presentation))
 	wheel_nodes.append(binding)
 	if vehicle.is_player and sim.track.mode!="roam":
 		Panels.configure(binding,app.settings.quality,get_world_3d().environment)
@@ -1369,6 +1371,7 @@ func _update_visuals(delta: float) -> void:
 	transform = wheel_nodes[player_index].model.global_transform
 	var eye: Dictionary = source_car.get("cockpit",{}).get("eye",{"x":0.35,"y":1.15,"z":-0.32})
 	var local_eye:=Vector3(eye.x,eye.y,eye.z)if camera_mode!="hood"else Vector3(0,1.05,float(source_car.body.L)*.27)
+	if camera_mode=="cockpit" and source_car.id=="volt":local_eye=preload("res://scripts/presentation/volt_trim.gd").EYE
 	var visual_delta:=0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta
 	var frame: Dictionary=camera_motion.sample(camera_mode,car_nodes[player_index].global_transform,transform,local_eye,Vector3(player.vx,0,player.vz),player.speed_kmh/3.6,visual_delta,not did_position_camera,float(source_car.body.L))
 	var device:=_primary_gamepad()

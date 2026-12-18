@@ -13,6 +13,8 @@ const LEGACY={
 	"stratos":[Vector3(-.107,.766,.422),Vector2(.202,.065)],
 	"apex-gt":[Vector3(-.084,.755,.426),Vector2(.196,.076)]}
 var car_id:=""
+const VoltScreens=preload("res://scripts/presentation/volt_screens.gd")
+var volt_screens: VoltScreens
 var screen_size:=Vector2(512,192)
 var readings: Dictionary={}
 
@@ -40,7 +42,10 @@ static func source_face(model: Node3D,id: String) -> MeshInstance3D:
 		candidates.append(mesh)
 	return candidates[0]if candidates.size()==1 else null
 
-func configure(id: String,size: Vector2i) -> void:car_id=id;screen_size=Vector2(size)
+func configure(id: String,size: Vector2i) -> void:
+	car_id=id
+	screen_size=Vector2(size)
+	if id=="volt" and size.x>512:volt_screens=VoltScreens.new()
 func set_readings(vehicle) -> void:
 	var thermal=vehicle.get("thermal");var electric=vehicle.get("electric");var setup=vehicle.get("setup")
 	var values: Dictionary=setup.get("values",{})if setup is Dictionary else {}
@@ -58,6 +63,7 @@ func set_readings(vehicle) -> void:
 		"draw":Dashboard.number(electric,"driveKw")if electric is Dictionary else 0,
 		"limit":Dashboard.number(electric,"limitKw")if electric is Dictionary else 0,
 		"regen":Dashboard.number(electric,"regenKw")if electric is Dictionary else 0}
+	if volt_screens:volt_screens.sample(readings,thermal)
 	queue_redraw()
 func text(value: String,y: float,size: int=17,color: Color=Color("e3e8ec")) -> void:
 	draw_string(UI.font(500),Vector2(14,y),value,HORIZONTAL_ALIGNMENT_LEFT,-1,size,color)
@@ -87,7 +93,9 @@ func _draw() -> void:
 	if readings.is_empty():return
 	draw_rect(Rect2(Vector2.ZERO,screen_size),Color("080b0e"))
 	var h:=screen_size.y
-	if car_id=="volt":
+	if volt_screens:
+		volt_screens.paint(self,readings)
+	elif car_id=="volt":
 		text("БАТАРЕЯ  %.0f%%   %s"%[readings.charge,Dashboard.temperature(readings.pack)],h*.19,20,Color("e7614e")if readings.pack>=53 else Color("d1e5d8"))
 		text("РАСХОД  %.0f / %.0f кВт"%[readings.draw,readings.limit],h*.45,19)
 		text("В БАТАРЕЮ ПРИ ТОРМОЖЕНИИ  %.0f кВт"%readings.regen,h*.71,17)

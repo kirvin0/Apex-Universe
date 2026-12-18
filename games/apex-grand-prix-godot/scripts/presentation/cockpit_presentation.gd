@@ -111,8 +111,8 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
 		linkage=Linkage.new()
 		linkage.bind(roles.shift_boot.node,roles.shifter.node)
-	if spec.get("id","") in ["tempest","pinnacle","kerbside","cinder"]:
-		var tub:=model.find_child("CN07Tub" if spec.id=="cinder" else "KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
+	if spec.get("id","") in ["tempest","pinnacle","kerbside","cinder","volt"]:
+		var tub:=model.find_child("VE08Tub" if spec.id=="volt" else "CN07Tub" if spec.id=="cinder" else "KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
 		if tub:
 			trim=Trim.new()
 			trim.material=tub.material_override as ShaderMaterial
@@ -241,7 +241,8 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		var entry:={"role":role,"viewport":viewport,"camera":camera,"size":size,"clock":0.0,"visible":false,"render_requests":0}
 		var seat: Dictionary=spec.get("cockpit",{}).get("eye",{})
 		if not seat.is_empty():
-			entry.optical_adjustment=_mirror_adjustment(face,Vector3(seat.x,seat.y,seat.z),role)
+			var eye:=preload("res://scripts/presentation/volt_trim.gd").EYE if roles.has("energy_graph") else Vector3(seat.x,seat.y,seat.z)
+			entry.optical_adjustment=_mirror_adjustment(face,eye,role)
 		mirrors.append(entry)
 		_configure_mirror_target(entry)
 		_bind_texture(roles[role],viewport.get_texture(),true,_mirror_uv_rises(face))
@@ -305,11 +306,12 @@ func _bind_auxiliary(spec: Dictionary) -> void:
 	roles.telemetry_screen={"node":face,"base":face.transform,"value":0.0,"face":face}
 	var dimensions: Vector2=Telemetry.LEGACY[id][1]
 	auxiliary_view=SubViewport.new();auxiliary_view.name="CockpitAuxiliary"
-	auxiliary_view.size=Vector2i(512,roundi(512*dimensions.y/dimensions.x))
+	auxiliary_view.size=Vector2i(1024 if roles.has("energy_graph") else 512,roundi(512*dimensions.y/dimensions.x))
 	auxiliary_view.disable_3d=true;auxiliary_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(auxiliary_view);viewports.append(auxiliary_view)
 	auxiliary_dashboard=Telemetry.new();auxiliary_dashboard.configure(id,auxiliary_view.size);auxiliary_view.add_child(auxiliary_dashboard)
 	_bind_texture(roles.telemetry_screen,auxiliary_view.get_texture(),false,true)
+	if roles.has("energy_graph"):_bind_texture(roles.energy_graph,auxiliary_view.get_texture(),false,true)
 
 func _bind_windows() -> void:
 	for role in ["window_left","window_right"]:
@@ -530,6 +532,8 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 			target=Vector3(stroke,0,0)
 		elif data(entry.node,"selector_type","")=="sequential":
 			target = Vector3(-.14 if Dashboard.number(vehicle,"shift_flash") > .001 else 0.0,0,0)
+		elif data(entry.node,"selector_type","")=="rotary":
+			target=Vector3(0,.58 if reverse else -.58 if gear>0 else 0.,0)
 		elif data(entry.node,"selector_type","")=="dct":
 			# A DCT selector stays in Drive while the clutches change ratios.
 			target=Vector3(-.15 if reverse else .12 if gear>0 else 0.0,0,0)

@@ -49,6 +49,18 @@ func setup(owner_app,spec: Dictionary) -> void:
 	parked={"driver_panel":rig.panel,"gear":0,"over_rev":false,"handbrake":true,"rpm":0.0,"speed_kmh":0.0,
 		"powertrain":spec.get("powertrain",{}).duplicate()}
 	parked.powertrain.idle=0
+	if spec.id=="volt":
+		var thermal=preload("res://scripts/driving/native_thermal.gd")
+		var setup: Dictionary=app.career.active_setup(spec.id)
+		var tuning=preload("res://scripts/domain/native_tuning.gd")
+		parked.powertrain=tuning.drivetrain(tuning.tuned_car(spec,setup.installed),setup)
+		parked.electric=thermal.electric_state(spec.batteryKwh)
+		parked.thermal=spec.thermal.duplicate()
+		if spec.id in app.profile.data.ownedCars:
+			var pack=preload("res://scripts/engineering/race_energy.gd").new(spec.id,app.profile.data)
+			parked.electric.soc=pack.fraction()
+			parked.electric.energyJ=parked.electric.capacityJ*parked.electric.soc
+		thermal.electric_demand(parked.electric,parked.powertrain,0.,0.,0.,setup.values,false)
 	# A hydraulic rally lever has a return spring, not a parking ratchet.
 	if spec.id=="kerbside":parked.handbrake=false
 	if spec.id in ["tempest","pinnacle","kerbside","cinder"] and spec.id in app.profile.data.ownedCars:
@@ -57,7 +69,7 @@ func setup(owner_app,spec: Dictionary) -> void:
 	# No extra shadow maps or additional lights in the race renderer.
 	key_light=_light(Vector3(.54,spec.cockpit.eye.y+.10,-.27),Color("ffede0"),.41)
 	fill_light=_light(Vector3(-.45,spec.cockpit.eye.y-.02,-.31),Color("d4e5ff"),.23)
-	if spec.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder"]:
+	if spec.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt"]:
 		if app.settings.quality in ["high","cinematic"] and DisplayServer.get_name() != "headless":
 			# One garage-only optical pass. Keep the real paddock outside and
 			# the entire instrument panel in focus, including during free look.
@@ -119,7 +131,7 @@ func view(which: int) -> void:
 		if rig.roles.has(key): center+=rig.roles[key].node.global_position
 	center*=.25
 	# Keep the panorama through the S1 glazing on the dashboard and seat views.
-	var showroom: bool = which==0 or car.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder"]
+	var showroom: bool = which==0 or car.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt"]
 	camera.cull_mask=(camera_mask if showroom else 2)|Rig.MIRROR_LAYER
 	camera.environment=original_environment if showroom else studio
 	if focus:
@@ -133,6 +145,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.rotate_object_local(Vector3.RIGHT, .068)
 				camera.fov=76
+			elif car.id=="volt":
+				camera.fov=71
+				camera.rotate_object_local(Vector3.RIGHT,.063)
 			elif car.id=="cinder":
 				camera.fov=71
 				camera.rotate_object_local(Vector3.RIGHT,.064)
@@ -158,6 +173,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.look_at_from_position(Vector3(.154,1.24,-.754), Vector3(.042,.881,.45))
 				camera.fov=61
+			elif car.id=="volt":
+				camera.fov=58
+				camera.look_at_from_position(Vector3(.000,1.200,-.727),Vector3(0,.970,.31))
 			elif car.id=="cinder":
 				camera.fov=54
 				camera.look_at_from_position(Vector3(.000,1.083,-.738),Vector3(0,.808,.392))
@@ -190,6 +208,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.fov=46
 				camera.look_at_from_position(Vector3(.064,.983,-.046), Vector3(0,.698,.375))
+			elif car.id=="volt":
+				camera.fov=47
+				camera.look_at_from_position(Vector3(-.171,1.134,-.293),Vector3(0,.765,.172))
 			elif car.id=="cinder":
 				camera.fov=50
 				camera.look_at_from_position(Vector3(-.220,1.097,-.390),Vector3(-.014,.643,.15))
@@ -215,6 +236,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.fov=71
 				camera.look_at_from_position(Vector3(-.065,1.026,.218),Vector3(.022,.805,-.67))
+			elif car.id=="volt":
+				camera.fov=67
+				camera.look_at_from_position(Vector3(-.075,1.261,.214),Vector3(0,.798,-.61))
 			elif car.id=="cinder":
 				camera.fov=68
 				camera.look_at_from_position(Vector3(-.06,1.146,.288),Vector3(0,.748,-.532))

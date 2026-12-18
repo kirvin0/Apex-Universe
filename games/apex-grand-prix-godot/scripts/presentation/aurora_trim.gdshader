@@ -12,6 +12,7 @@ uniform bool nord = false;
 uniform bool tempest = false;
 uniform bool kerbside = false;
 uniform bool cinder = false;
+uniform bool volt = false;
 uniform bool pinnacle = false;
 uniform bool studio = false;
 uniform bool fine = true;
@@ -69,6 +70,13 @@ void vertex() {
 		if (id == 6) tint=vec3(.92,.983,.024);
 		if (id == 12) tint=vec3(.592,.601,.615);
 		if (id == 2) tint=vec3(.175,.176,.198);
+	}
+	if (volt) {
+		if (id==3 || id==18) tint=vec3(.04,.81,.76);
+		if (id==5) { tint=vec3(.113,.128,.145); surface=vec4(.30,.26,.12,.028); }
+		if (id==12) tint=vec3(.053,.92,.89);
+		if (id==17) tint=vec3(.339,.351,.364);
+		if (id==2) tint=vec3(.185,.191,.213);
 	}
 	if (cinder) {
 		if (id==3 || id==18) tint=vec3(1.,.392,.044);
@@ -147,7 +155,7 @@ void fragment() {
 	if (strap) tone = .23*thread+.27*nap;
 	if (id==5 || id==6 || id==20) tone *= .39;
 	vec3 base = pigment*(1.0+tone);
-	if ((tempest || pinnacle || kerbside || cinder) && fine && id==5) {
+	if ((tempest || pinnacle || kerbside || cinder || volt) && fine && id==5) {
 		vec2 weave = vec2(uv.x+uv.y,uv.x-uv.y)*34.;
 		float gain=1.-smoothstep(.16,.56,length(fwidth(weave)));
 		base *= 1.+.23*gain*sin(6.283*weave.x)*sin(3.142*weave.y);
@@ -188,5 +196,6 @@ void fragment() {
 	}
 	if (studio && metal) bounce *= .88;
 	if (id==20) bounce += vec3(.16);
+	if (volt && id==12) bounce+=vec3(.019,.63,.61);
 	EMISSION = OUTPUT_IS_SRGB ? bounce : bounce*bounce;
 }

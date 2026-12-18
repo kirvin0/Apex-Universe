@@ -252,7 +252,7 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 	if (spec.get("activeAero",false) or spec.get("id") in ["kerbside","cinder"]) and state.shell:
 		var wing := state.shell.get_node_or_null("active_wing") as Node3D
 		if wing and (wing.has_node("PV05Wing") or wing.has_node("KT06Wing") or wing.has_node("CN07Wing")):state.active_wing=wing
-	var coils: String={"cinder":"CN07Coil_","kerbside":"KT06Coil_"}.get(spec.get("id",""),"")
+	var coils: String={"volt":"VE08Coil_","cinder":"CN07Coil_","kerbside":"KT06Coil_"}.get(spec.get("id",""),"")
 	if not coils.is_empty() and state.shell and state.shell.has_node(coils+"fl"):
 		state.coils={}
 		for tag in TAGS:state.coils[tag]=state.shell.get_node(coils+tag)

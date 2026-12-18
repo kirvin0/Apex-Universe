@@ -68,6 +68,10 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 	var frame := {"manual":true,"rpm":4000,"outputRpm":1820,"speedKmh":61,"brake":1.0,
 		"throttle":.81,"roadLoad":.8,"wheel_travel":{"fl":.032,"fr":-.027,"rl":-.025,"rr":.029},
 		"steer":.046,"gear":2,"thermal":{"oil":171,"coolant":145,"gearbox":172,"clutch":250,"brakes":940,"damperF":151,"damperR":156}}
+	if spec.id=="volt":
+		frame.gear=1
+		frame.thermal.motor=184.
+		frame.thermal.inverter=160.
 	for i in 4: motion.apply(.032,frame,true,false,true,false,true)
 	var heated := false
 	for entry in motion.entries:
@@ -87,10 +91,30 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			check(not hub.spin.basis.is_equal_approx(hub.spin_base.basis),name+"rotating hub")
 			var axle := "F" if tag.begins_with("f") else "R"
 			check(hub.spin.has_node("SweptTrack"+axle) and hub.pivot.has_node("Monobloc"+axle),name+"fixed clamp")
-		if spec.id in ["nord","tempest","pinnacle","kerbside","cinder"] and section!="brakes":
+		if spec.id in ["nord","tempest","pinnacle","kerbside","cinder","volt"] and section!="brakes":
 			check(binding.steering_reachable and absf(binding.rack_travel)>.0001,name+"live steering")
 			check(model.find_children("Helix*","MeshInstance3D",true,false).size()==4,name+"one spring per corner")
-			check(model.find_children("CV*","MeshInstance3D",true,false).size()==(8 if spec.id=="kerbside" else 4),name+"sliding half shafts")
+			check(model.find_children("CV*","MeshInstance3D",true,false).size()==(8 if spec.id in ["kerbside","volt"] else 4),name+"sliding half shafts")
+	elif spec.id=="volt" and section=="gearing":
+		var pairs:=model.find_children("VEReduction*","MeshInstance3D",true,false)
+		check(pairs.size()==4 and not motion.fitted,name+"single fixed reduction")
+		var ratio: float=1.
+		for stage in 2:
+			var driver:=model.get_node("VEReduction%d0"%stage)
+			var driven:=model.get_node("VEReduction%d1"%stage)
+			var a:float=driver.get_meta("tooth_count")
+			var b:float=driven.get_meta("tooth_count")
+			check(absf(driver.rotation.z*a+driven.rotation.z*b)<.0001,name+"meshed teeth")
+			check(absf(driver.position.distance_to(driven.position)-.002*(a+b))<.00001,name+"pitch circles")
+			ratio*=b/a
+		check(absf(ratio-spec.hardware.finalDrive)<.0001,name+"catalogue reduction")
+		check(model.has_node("VEOilRail"+str(level)),name+"gear package")
+	elif spec.id=="volt" and section=="engine":
+		for axle in ["VEFront","VERear"]:
+			var rotor:=model.get_node(axle+"Rotor")
+			check(is_equal_approx(rotor.rotation.x,motion.phase),name+"rotor follows motor speed")
+			check(model.get_node(axle+"Windings0").rotation.is_zero_approx(),name+"stationary stator")
+		check(model.has_node("VEBridge"+str(level)) and model.has_node("VEFan"+str(level)),name+"motor package")
 	elif section=="gearing":
 		var gears:int=spec.hardware.gears
 		check(motion.fitted and motion.source_gear_ratios.size()==gears,name+"all pairs")

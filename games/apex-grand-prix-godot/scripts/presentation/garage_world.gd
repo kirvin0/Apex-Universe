@@ -375,7 +375,7 @@ func _fit_dyno_vehicle(model: Node3D) -> void:
 func _replace_model(path: String, prepared: Node3D = null) -> void:
 	# Leave the broad strips in the lacquer. A hard pin light clipped
 	# both S1 stripes to white at the bonnet and hatch inspection angles.
-	var touring := current_id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder"] and assembly_section.is_empty()
+	var touring := current_id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt"] and assembly_section.is_empty()
 	key_light.light_specular = .11 if touring else .82
 	rim_light.light_specular = .065 if touring else .75
 	reflection_geometry_dirty = true
@@ -401,7 +401,7 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		# stand owns this mount. Only its child shell, wheels and drums move.
 		for parked: VehicleBody3D in current_model.find_children("dyno-parked","VehicleBody3D",true,false):
 			parked.freeze = true
-		if current_id in ["kerbside","cinder","stratos","apex-gt","veloce","nord","tempest","pinnacle"]:
+		if current_id in ["kerbside","cinder","volt","stratos","apex-gt","veloce","nord","tempest","pinnacle"]:
 			_fit_dyno_vehicle(current_model)
 	vehicle_root.add_child(current_model)
 	load("res://assets/native_assets.gd").apply_source_visibility(current_model)
@@ -411,6 +411,8 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		preload("res://scripts/presentation/tempest_body.gd").install(current_model,true)
 	if current_id=="cinder" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/cinder_body.gd").install(current_model,true)
+	if current_id=="volt" and assembly_section in ["","vehicle"]:
+		preload("res://scripts/presentation/volt_body.gd").install(current_model,true)
 	if current_id=="kerbside" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/kerbside_body.gd").install(current_model,true)
 	if current_id=="pinnacle" and assembly_section in ["","vehicle"]:
@@ -552,7 +554,7 @@ func view(mode: String) -> void:
 			camera.h_offset = 0.0
 			camera.v_offset = 0.0
 			camera.fov = SHOWROOM_FOV
-			camera.position = Vector3(eye.x,eye.y,eye.z)
+			camera.position = preload("res://scripts/presentation/volt_trim.gd").EYE if current_id=="volt" else Vector3(eye.x,eye.y,eye.z)
 			camera.look_at(camera.position+Vector3(0,-0.04,3))
 			return
 	_camera_pose()

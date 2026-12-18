@@ -5,7 +5,7 @@ const Models=preload("res://scripts/roam/convoy_models.gd")
 const View=preload("res://scripts/presentation/race_view.gd")
 const Race=preload("res://scripts/driving/native_race.gd")
 const Car=preload("res://scripts/driving/native_vehicle.gd")
-const ExtraRims={"nord":"NR03RimL","veloce":"GT02RimL","tempest":"TX04RimL","pinnacle":"PV05RimL","kerbside":"KT06RimL","cinder":"CN07RimL"}
+const ExtraRims={"nord":"NR03RimL","veloce":"GT02RimL","tempest":"TX04RimL","pinnacle":"PV05RimL","kerbside":"KT06RimL","cinder":"CN07RimL","volt":"VE08RimL"}
 
 var checks:=0
 var failures:=0
@@ -64,6 +64,12 @@ func _run():
 			check(rival.find_child("CN07Harness",true,false)!=null and rival.find_child("CN07Tub",true,false)==null,"Compact Cinder in the AI grid")
 			check(part.find_child("CN07Tub",true,false)!=null and part.find_child("CN07Harness",true,false)==null,"Peer Cinder keeps the full interior")
 			check(not view.wheel_nodes[i+1].shell_paints.is_empty(),"Repaintable AI Cinder")
+		if spec.id=="volt":
+			view._append_car(ai,i+1)
+			var rival=view.car_nodes[i+1].get_child(0)
+			check(rival.find_child("VE08Harness",true,false)!=null and rival.find_child("VE08Tub",true,false)==null,"Compact Volt in the AI grid")
+			check(part.find_child("VE08Tub",true,false)!=null and part.find_child("VE08Harness",true,false)==null,"Peer Volt keeps the full interior")
+			check(not view.wheel_nodes[i+1].shell_paints.is_empty(),"Repaintable AI Volt")
 		if spec.id=="nord":
 			var peer=Car.new(spec,view.sim.track)
 			peer.online_driver=true
