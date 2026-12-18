@@ -127,7 +127,17 @@ func _initialize() -> void:
 			continue
 		var horizon := scenery.instantiate()
 		var layers := horizon.find_children("*","MeshInstance3D",true,false)
-		check(layers.size() == (3 if circuit_id == "port-aurora" else 2), "Pack preserves Blender horizon layers for "+circuit_id)
+		var expected: Array = {
+			"apex-park": ["DistantConiferBelt", "FarMountainMassifs", "ForestFoothills", "NearLandscape"],
+			"sierra-alta": ["FarLandscape", "NearLandscape"],
+			"port-aurora": ["AcrossEstuaryTown", "FarLandscape", "NearLandscape"],
+		}[circuit_id]
+		var names := []
+		for layer in layers:
+			if layer.mesh != null:
+				names.append(str(layer.name))
+		names.sort()
+		check(names == expected and layers.size() == expected.size(), "Pack preserves Blender horizon layers for "+circuit_id)
 		horizon.free()
 	var catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var manifest = JSON.parse_string(FileAccess.get_file_as_string("res://assets/manifest.json"))
