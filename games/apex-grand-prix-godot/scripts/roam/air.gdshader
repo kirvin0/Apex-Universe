@@ -102,6 +102,21 @@ void fragment() {
 	float g=.69;
 	float u=inversesqrt(1.+g*g-2.*g*cosine);
 	float phase=.148+.61*(1.-g*g)*u*u*u;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// This blend happens in linear HDR, before Filmic. Integrate the two
+	// sources separately: raising a pre-mixed display colour to 2.2 also
+	// changes the extinction with every nearby contact shadow.
+	float beam=air.x*.00265*phase;
+	float mist=air.y*.00043;
+	// Soft roll-off keeps the forest visible when looking along the sun.
+	// Keep the low, cool wetland veil independent of the solar phase.
+	float light=.24*beam/(1.+2.*beam);
+	float veil=.40*mist/(1.+8.*mist);
+	float depth=light+veil+ao*1.15;
+	vec3 inscatter=vec3(1.19,.87,.524)*light+vec3(.27,.46,.74)*veil;
+	ALBEDO=inscatter/max(.00001,depth);
+	ALPHA=1.-exp(-depth);
+#else
 	// GL filmic has already been applied to the opaque target. Only
 	// integrate added light here. Sampling and replacing the target would
 	// tone map it twice, crushing shadow detail and clipping highlights.
@@ -114,4 +129,5 @@ void fragment() {
 	vec3 radiance=(direct*light+sky*veil)/(light+veil+shade+.00001);
 	ALBEDO=OUTPUT_IS_SRGB?radiance:pow(radiance,vec3(2.2));
 	ALPHA=extinction;
+#endif
 }

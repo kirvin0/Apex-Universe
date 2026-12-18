@@ -7,6 +7,11 @@ void sky() {
 	if (!AT_CUBEMAP_PASS) {
 		float mu=dot(d,normalize(vec3(.690841,.328207,.644220)));
 		float disc=smoothstep(.999983,.999994,mu);
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		// The atlas masks out the photographed sun for reflections. Blend the
+		// visible sky into a warm aureole so the mask cannot form a dark ring.
+		c=mix(c,vec3(3.86,3.13,2.13),smoothstep(.988,.99998,mu));
+#endif
 		c+=vec3(5.1,4.14,3.04)*disc;
 	}
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY

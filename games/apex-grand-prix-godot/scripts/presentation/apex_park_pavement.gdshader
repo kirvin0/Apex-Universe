@@ -61,7 +61,11 @@ void fragment() {
 		float roughness;
 		vec3 tangent_normal;
 		park_course(path, datum, distance_to_line, color, roughness, tangent_normal);
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		ALBEDO = color;
+#else
 		ALBEDO = color * surface_tint.rgb;
+#endif
 		ROUGHNESS = roughness;
 		SPECULAR = .155;
 		if (use_bump) {
@@ -105,6 +109,15 @@ void fragment() {
 		road_finish(path, half_width, distance_to_line, datum.g, grazing, !dry_park_finish,
 			ALBEDO, ROUGHNESS, SPECULAR);
 	}
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// The aggregate and rubber masks were authored as display contrast.
+	// Restore their modulation around the asphalt midtone in linear light.
+	// Paint is applied below, with its own coverage and roughness.
+	if (dry_park_finish) {
+		float grain = dot(ALBEDO, vec3(.2126,.7152,.0722));
+		ALBEDO *= surface_tint.rgb * clamp(grain / .135, .48, 1.5);
+	}
+#endif
 	if (paint_edges) {
 		vec4 paint = road_edge(UV * 6.0, half_width);
 		if (dry_park_finish) {

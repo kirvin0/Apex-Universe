@@ -19,6 +19,14 @@ class BenchmarkApp extends Node:
 		for entry in catalog.cars:
 			if entry.id==id: return entry
 		return catalog.cars[0]
+	# Match the race HUD's logo draw even in an isolated benchmark app.
+	func _picture(parent: Control, path: String, rect: Rect2) -> void:
+		var image := TextureRect.new()
+		image.texture = load(path)
+		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		UI.place(image,parent,rect)
 	func _save_settings() -> void: pass
 	func _controls() -> void: pass
 	func notify(_text: String) -> void: pass

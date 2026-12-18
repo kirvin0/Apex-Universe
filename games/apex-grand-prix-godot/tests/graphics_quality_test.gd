@@ -111,7 +111,16 @@ func run() -> void:
 					correct_sky = correct_sky and horizon == null
 				elif horizon != null:
 					var mountains := horizon.find_children("*", "MeshInstance3D", true, false)
-					correct_sky = correct_sky and mountains.size() == (3 if id == "port-aurora" else 2)
+					var layers := PackedStringArray()
+					for mesh in mountains:
+						layers.append(mesh.name)
+					layers.sort()
+					var expected := PackedStringArray(["FarLandscape", "NearLandscape"])
+					if id == "apex-park":
+						expected = PackedStringArray(["DistantConiferBelt", "FarMountainMassifs", "ForestFoothills", "NearLandscape"])
+					elif id == "port-aurora":
+						expected.insert(0,"AcrossEstuaryTown")
+					correct_sky = correct_sky and layers == expected
 					for backdrop: MeshInstance3D in mountains:
 						correct_sky = (correct_sky and backdrop.layers == 1
 							and backdrop.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -119,8 +128,11 @@ func run() -> void:
 								and backdrop.material_override.shader == preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
 								or (id == "port-aurora" and backdrop.name == "AcrossEstuaryTown" and backdrop.material_override is ShaderMaterial
 									and backdrop.material_override.shader == preload("res://scripts/presentation/port_aurora_skyline.gdshader"))
-								or backdrop.material_override is StandardMaterial3D and backdrop.material_override.vertex_color_use_as_albedo
-								or (id == "apex-park" and backdrop.name == "NearLandscape" and backdrop.material_override is ShaderMaterial))
+								or (id == "port-aurora" and backdrop.name != "AcrossEstuaryTown"
+									and backdrop.material_override is StandardMaterial3D and backdrop.material_override.vertex_color_use_as_albedo)
+								or (id == "apex-park" and backdrop.material_override is ShaderMaterial
+									and (backdrop.name == "NearLandscape"
+										or backdrop.material_override.shader == preload("res://scripts/presentation/apex_park_distant_terrain.gdshader"))))
 							and backdrop.mesh.get_surface_count() == 1
 							and not backdrop.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR].is_empty())
 				else:

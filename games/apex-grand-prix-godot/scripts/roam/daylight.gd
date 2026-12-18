@@ -16,7 +16,8 @@ static func environment(library:Library,quality:String)->Environment:
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution=.764
 	env.ambient_light_color=Color("d6dfe5")
-	env.ambient_light_energy=1.108
+	# Retain a cooler shaded side in HDR. Exposure is still shared with mirrors.
+	env.ambient_light_energy=.79 if RenderingServer.get_current_rendering_method()=="forward_plus" else 1.108
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=1.
@@ -35,7 +36,10 @@ static func environment(library:Library,quality:String)->Environment:
 static func sun(light:DirectionalLight3D,quality:String):
 	light.rotation_degrees=Vector3(-19.16,47,0)
 	light.light_color=Color("ffe6c4")
-	light.light_energy=1.29 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.56
+	match RenderingServer.get_current_rendering_method():
+		"gl_compatibility": light.light_energy=1.29
+		"forward_plus": light.light_energy=2.24
+		_: light.light_energy=1.56
 	light.light_specular=.81
 	light.light_angular_distance=.53
 	light.shadow_enabled=quality!="low"

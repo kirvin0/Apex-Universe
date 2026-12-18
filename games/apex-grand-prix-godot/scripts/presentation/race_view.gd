@@ -403,7 +403,9 @@ func _reflection_step(station: float) -> int:
 	return posmod(step, REFLECTION_CELLS * REFLECTION_STEPS)
 
 func _build_world(track_data: Dictionary) -> void:
+	var renderer := RenderingServer.get_current_rendering_method()
 	var is_apex_park := str(track_data.get("id", "")) == "apex-park"
+	var hdr_park := is_apex_park and renderer == "forward_plus"
 	var is_port_aurora := str(track_data.get("id", "")) == "port-aurora"
 	var is_drag_strip := str(track_data.get("id", "")) == "drag-strip"
 	var environment := WorldEnvironment.new()
@@ -478,7 +480,7 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_energy = .38
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	config.tonemap_white=5.8 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 4.65
+	config.tonemap_white = 5.8 if renderer == "gl_compatibility" else 4.65
 	config.tonemap_exposure = 1.014 if is_apex_park else .991
 	config.fog_enabled = true
 	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a7bdd3")
@@ -504,7 +506,14 @@ func _build_world(track_data: Dictionary) -> void:
 	# now supplies the upward bounce instead of a uniform flat ambient.
 	config.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 	config.ambient_light_sky_contribution=.32 if is_port_aurora or is_drag_strip else .43
-	config.ambient_light_energy*=1.24
+	# Forward+ sums sky and sun in HDR. Keep the sky from filling in the
+	# shadow under the car without darkening the whole picture.
+	config.ambient_light_energy *= .646 if hdr_park else 1.24
+	if hdr_park:
+		config.adjustment_enabled = true
+		config.adjustment_contrast = 1.14
+		config.adjustment_brightness = 1.04
+		config.adjustment_saturation = 1.04
 	config.fog_aerial_perspective=.164
 	config.fog_sun_scatter=.11
 	environment.environment = config
@@ -537,7 +546,10 @@ func _build_world(track_data: Dictionary) -> void:
 	sun.shadow_bias=.027
 	sun.shadow_normal_bias=.71
 	sun.directional_shadow_fade_start=.76
-	sun.light_energy*=.986 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 1.082
+	if hdr_park:
+		sun.light_energy *= 1.672
+	else:
+		sun.light_energy *= .986 if renderer == "gl_compatibility" else 1.082
 	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
@@ -587,8 +599,9 @@ func _build_world(track_data: Dictionary) -> void:
 					road_finish = ParkArt._pavement(sim.track,str(app.settings.quality),is_apex_park)
 			var tint := Color("eceff1") if track_data.id == "sierra-alta" else Color.WHITE
 			# Procedural asphalt luminance was authored in the GL display space.
-			# Metal shades in linear light. Leave stripes and normal maps intact.
-			if RenderingServer.get_current_rendering_method() != "gl_compatibility": tint *= Color("899299")
+			# Adjust only the aggregate. Edge markings retain their own colour.
+			if renderer != "gl_compatibility":
+				tint *= Color("606569") if hdr_park else Color("899299")
 			road_finish.set_shader_parameter("road_grain", ParkArt.PARK_AGGREGATE)
 			road_finish.set_shader_parameter("surface_tint", tint)
 			road_finish.set_shader_parameter("matte_track_finish", track_data.id in ["port-aurora", "sierra-alta"])
