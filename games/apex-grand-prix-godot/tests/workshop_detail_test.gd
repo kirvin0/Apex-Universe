@@ -49,7 +49,7 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 	Finish.apply(model,section,Color.WHITE)
 	var motion := Motion.new()
 	var setup := {"values":{"gear2":2.1} if level==2 else {}}
-	if spec.id=="pinnacle" and section=="gearing" and level==2:setup.values.gear7=.81
+	if spec.id in ["pinnacle","apex-gt"] and section=="gearing" and level==2:setup.values.gear7=.81
 	motion.configure(model,spec,setup)
 	motion.apply(0.0,{},false,false,false,false,false)
 	check(Geometry.bounds(model).has_volume(),name+"visible assembly")
@@ -91,10 +91,24 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			check(not hub.spin.basis.is_equal_approx(hub.spin_base.basis),name+"rotating hub")
 			var axle := "F" if tag.begins_with("f") else "R"
 			check(hub.spin.has_node("SweptTrack"+axle) and hub.pivot.has_node("Monobloc"+axle),name+"fixed clamp")
-		if spec.id in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos"] and section!="brakes":
+		if spec.id in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"] and section!="brakes":
 			check(binding.steering_reachable and absf(binding.rack_travel)>.0001,name+"live steering")
 			check(model.find_children("Helix*","MeshInstance3D",true,false).size()==4,name+"one spring per corner")
 			check(model.find_children("CV*","MeshInstance3D",true,false).size()==(8 if spec.id in ["kerbside","volt"] else 4),name+"sliding half shafts")
+			if spec.id=="apex-gt":
+				check(model.has_node("GRFinalDrive") and not model.has_node("GRFrontDrive"),name+"RWD")
+				for tag in Geometry.TAGS:
+					var rocker: Node3D=model.get_node("GRRocker"+tag)
+					var link: Node3D=model.get_node(("GRPush" if tag.begins_with("f") else "GRPull")+tag)
+					check(absf(rocker.rotation.z)>.03,name+"rocker travel "+tag)
+					check(float(link.get_meta("native_constraint_residual",1.))<.00002,name+"rod length "+tag)
+					var solve: Dictionary=binding.links.filter(func(e):return e.node==rocker)[0]
+					var link_pose: Dictionary=binding.links.filter(func(e):return e.node==link)[0]
+					var point: Vector3=solve.data.lever_joint
+					var joint: Vector3=rocker.transform*solve.base.affine_inverse()*point
+					check(joint.distance_to(link.transform*link_pose.base.affine_inverse()*point)<.00002,name+"rocker pin "+tag)
+					var spring: Node3D=model.get_node("Helix"+str(level)+tag)
+					check((spring.basis.determinant()-1.)*float(frame.wheel_travel[tag])<0,name+"inboard spring "+tag)
 			if spec.id=="stratos":
 				check(model.has_node("SRFinalDrive") and model.get_node("SRFinalDrive").position.z<0,name+"rear differential")
 				for shaft in model.find_children("CV*","MeshInstance3D",true,false):
@@ -125,7 +139,7 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 		if spec.id!="aurora":
 			check(absf(motion.dct_ratios[1]-(2.1 if level==2 else float(spec.hardware.ratios[1])))<.0001,name+"ratio calibration")
 			check(model.find_children("MeshG*","MeshInstance3D",true,false).size()==gears*2,name+"input and output wheels")
-			if spec.id=="pinnacle":
+			if spec.id in ["pinnacle","apex-gt"]:
 				check(gears==7 and motion.dct_ratios.size()==7,name+"seven speeds")
 				if level==2:check(is_equal_approx(motion.source_gear_ratios[6],1./.81),name+"seventh gear refit")
 				for role in ["manual_disc","manual_pressure","manual_flywheel"]:
@@ -138,9 +152,9 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			for gear in range(1,gears+1):
 				frame.gear=gear
 				motion.apply(.021,frame,true,false,true,false,true)
-				if spec.id in ["kerbside","stratos"]:
-					var drum:Node3D=model.get_node("KTSelectorDrum" if spec.id=="kerbside" else "SRSelectorDrum")
-					check(drum.basis.is_equal_approx(Basis(Vector3.BACK,-(gear-1)*TAU/6.)),name+"selector drum "+str(gear))
+				if spec.id in ["kerbside","stratos","apex-gt"]:
+					var drum:Node3D=model.get_node({"kerbside":"KT","stratos":"SR","apex-gt":"GR"}[spec.id]+"SelectorDrum")
+					check(drum.basis.is_equal_approx(Basis(Vector3.BACK,-(gear-1)*TAU/gears)),name+"selector drum "+str(gear))
 				var active := 0
 				for fork in model.find_children("Synchrofork*","MeshInstance3D",true,false):
 					var pitch:=.060 if gears==7 else .078
@@ -154,6 +168,18 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			motion.apply(.03,frame,true,false,false,false,true)
 			check(absf(model.get_node("Synchrofork4").position.z-(.005 if gears==7 else .086))<.00001,name+"unloaded fork")
 	elif spec.id!="aurora":
+		if spec.id=="apex-gt":
+			var turbos:=motion.entries.filter(func(e):return e.data.get("motion")=="turbo")
+			check(turbos.size()==2,name+"one compressor per bank")
+			for e in turbos:
+				check(not e.node.basis.is_equal_approx(e.base.basis),name+"spinning turbine")
+			check(motion.entries.filter(func(e):return e.data.get("motion")=="butterfly").size()==2,name+"throttles")
+			check(motion.entries.filter(func(e):return e.data.get("motion")=="valve").size()==16,name+"32 valves on paired followers")
+			for i in 4:
+				var a:Node3D=model.get_node("GRWrist"+str(i)+"L")
+				var b:Node3D=model.get_node("GRWrist"+str(i)+"R")
+				check(absf(a.get_meta("extras").crank_radius-.043)<.00001,name+"86 mm stroke")
+				check(is_equal_approx(float(b.get_meta("extras").phase)-float(a.get_meta("extras").phase),PI/2),name+"shared pin")
 		if spec.id=="stratos":
 			var blades:=motion.entries.filter(func(e):return e.data.get("motion")=="butterfly")
 			check(blades.size()==6 and blades.all(func(e):return not e.base.basis.is_equal_approx(e.node.basis)),name+"six throttles under load")

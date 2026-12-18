@@ -63,13 +63,13 @@ func setup(owner_app,spec: Dictionary) -> void:
 		thermal.electric_demand(parked.electric,parked.powertrain,0.,0.,0.,setup.values,false)
 	# A hydraulic rally lever has a return spring, not a parking ratchet.
 	if spec.id=="kerbside":parked.handbrake=false
-	if spec.id in ["tempest","pinnacle","kerbside","cinder","stratos"] and spec.id in app.profile.data.ownedCars:
+	if spec.id in ["tempest","pinnacle","kerbside","cinder","stratos","apex-gt"] and spec.id in app.profile.data.ownedCars:
 		parked.service={"tank":preload("res://scripts/engineering/race_energy.gd").new(spec.id,app.profile.data)}
 	# A broad daylight fill through the open driver's side of the showroom.
 	# No extra shadow maps or additional lights in the race renderer.
 	key_light=_light(Vector3(.54,spec.cockpit.eye.y+.10,-.27),Color("ffede0"),.41)
 	fill_light=_light(Vector3(-.45,spec.cockpit.eye.y-.02,-.31),Color("d4e5ff"),.23)
-	if spec.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos"]:
+	if spec.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"]:
 		if app.settings.quality in ["high","cinematic"] and DisplayServer.get_name() != "headless":
 			# One garage-only optical pass. Keep the real paddock outside and
 			# the entire instrument panel in focus, including during free look.
@@ -131,7 +131,7 @@ func view(which: int) -> void:
 		if rig.roles.has(key): center+=rig.roles[key].node.global_position
 	center*=.25
 	# Keep the panorama through the S1 glazing on the dashboard and seat views.
-	var showroom: bool = which==0 or car.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos"]
+	var showroom: bool = which==0 or car.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"]
 	camera.cull_mask=(camera_mask if showroom else 2)|Rig.MIRROR_LAYER
 	camera.environment=original_environment if showroom else studio
 	if focus:
@@ -154,7 +154,7 @@ func view(which: int) -> void:
 			elif car.id=="kerbside":
 				camera.fov=74
 				camera.rotate_object_local(Vector3.RIGHT,.07)
-			elif car.id=="stratos":
+			elif car.id in ["stratos","apex-gt"]:
 				camera.fov=71
 				camera.rotate_object_local(Vector3.RIGHT,.063)
 			elif car.id=="pinnacle":
@@ -185,6 +185,9 @@ func view(which: int) -> void:
 			elif car.id=="kerbside":
 				camera.fov=55
 				camera.look_at_from_position(Vector3(0,1.307,-.716),Vector3(0,1.020,.39))
+			elif car.id=="apex-gt":
+				camera.fov=58
+				camera.look_at_from_position(Vector3(.026,.993,-.71),Vector3(-.052,.604,.365))
 			elif car.id=="stratos":
 				camera.fov=58
 				camera.look_at_from_position(Vector3(0,1.016,-.71),Vector3(0,.605,.352))
@@ -223,6 +226,9 @@ func view(which: int) -> void:
 			elif car.id=="kerbside":
 				camera.fov=52
 				camera.look_at_from_position(Vector3(-.288,1.258,-.422),Vector3(-.056,.812,.156))
+			elif car.id=="apex-gt":
+				camera.fov=47
+				camera.look_at_from_position(Vector3(-.258,.822,-.255),Vector3(.028,.595,.229))
 			elif car.id=="stratos":
 				camera.fov=51
 				camera.look_at_from_position(Vector3(-.242,.848,-.267),Vector3(0,.527,.109))
@@ -254,7 +260,7 @@ func view(which: int) -> void:
 			elif car.id=="kerbside":
 				camera.fov=67
 				camera.look_at_from_position(Vector3(0,1.22,.31),Vector3(0,.94,-.49))
-			elif car.id=="stratos":
+			elif car.id in ["stratos","apex-gt"]:
 				camera.fov=68
 				camera.look_at_from_position(Vector3(-.062,.971,.29),Vector3(0,.644,-.581))
 			elif car.id=="pinnacle":

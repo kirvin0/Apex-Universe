@@ -5,7 +5,7 @@ extends RefCounted
 const VisualChassis=preload("res://scripts/presentation/visual_chassis.gd")
 const RenderedRoad=preload("res://scripts/presentation/rendered_road.gd")
 const TAGS := ["fl","fr","rl","rr"]
-const POINT_FIELDS := ["hub","ball_joint","arm_front_mount","arm_rear_mount","strut_top","strut_bottom","inner","outer","wheel_mount","chassis_mount","bar_pivot","bar_joint","rest_start","rest_end"]
+const POINT_FIELDS := ["hub","ball_joint","arm_front_mount","arm_rear_mount","strut_top","strut_bottom","inner","outer","wheel_mount","chassis_mount","bar_pivot","bar_joint","lever_axis","lever_joint","lever_hub","lever_eye","rest_start","rest_end"]
 
 static func _contract(model: Node3D) -> Dictionary:
 	var node := _contract_node(model)
@@ -249,10 +249,10 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 		state.corners[tag]={"pivot":pivot,"spin":spin,"base":pivot.transform if pivot else Transform3D.IDENTITY,"model_base":model_base,"model_base_inverse":model_base.affine_inverse(),"parent_frame":_parent_frame(pivot,model,parent_frames) if pivot else {},"spin_base":spin.transform if spin else Transform3D.IDENTITY,"phase":0.0,"travel":0.0,"road_cache":{}}
 	# The rally blade and fastback lip follow the setup angle. Only active-aero
 	# vehicles vary wing_angle dynamically in the driving simulation.
-	if (spec.get("activeAero",false) or spec.get("id") in ["kerbside","cinder","stratos"]) and state.shell:
+	if (spec.get("activeAero",false) or spec.get("id") in ["kerbside","cinder","stratos","apex-gt"]) and state.shell:
 		var wing := state.shell.get_node_or_null("active_wing") as Node3D
-		if wing and (wing.has_node("PV05Wing") or wing.has_node("KT06Wing") or wing.has_node("CN07Wing") or wing.has_node("SR09Wing")):state.active_wing=wing
-	var coils: String={"stratos":"SR09Coil_","volt":"VE08Coil_","cinder":"CN07Coil_","kerbside":"KT06Coil_"}.get(spec.get("id",""),"")
+		if wing and (wing.has_node("PV05Wing") or wing.has_node("KT06Wing") or wing.has_node("CN07Wing") or wing.has_node("SR09Wing") or wing.has_node("GT10Wing")):state.active_wing=wing
+	var coils: String={"apex-gt":"GT10Coil_","stratos":"SR09Coil_","volt":"VE08Coil_","cinder":"CN07Coil_","kerbside":"KT06Coil_"}.get(spec.get("id",""),"")
 	if not coils.is_empty() and state.shell and state.shell.has_node(coils+"fl"):
 		state.coils={}
 		for tag in TAGS:state.coils[tag]=state.shell.get_node(coils+tag)
@@ -594,6 +594,20 @@ static func anti_roll_joint(pivot: Vector3, rest_joint: Vector3, upper: Vector3,
 	var two := center-Vector3(0.0,-unit.y*height,unit.x*height)
 	return {"reachable":true,"joint":one if one.distance_squared_to(rest_joint)<two.distance_squared_to(rest_joint) else two}
 
+# Front pushrods and rear pullrods swing about Z. Reuse the two-circle
+# solution in the transverse plane and cache one rigid pose per corner.
+static func _rocker_pose(d: Dictionary, travel: Vector3) -> Transform3D:
+	var pivot: Vector3=d.lever_axis
+	var joint: Vector3=d.lever_joint
+	var pickup: Vector3=d.lever_hub
+	var target:=pickup+travel
+	var ans:=anti_roll_joint(Vector3(pivot.z,pivot.x,pivot.y),Vector3(joint.z,joint.x,joint.y),
+		Vector3(target.z,target.x,target.y),joint.distance_to(pickup))
+	if not ans.reachable: return Transform3D.IDENTITY
+	var end:=Vector3(ans.joint.y,ans.joint.z,ans.joint.x)
+	var rotation:=Basis(Quaternion((joint-pivot).normalized(),(end-pivot).normalized()))
+	return Transform3D(rotation,pivot-rotation*pivot)
+
 static func _steering_sample(points: Dictionary, hubs: Dictionary, rack: float, center_angle: float):
 	var left=_knuckle_angle(hubs.fl,points.fl,rack)
 	var right=_knuckle_angle(hubs.fr,points.fr,rack)
@@ -721,7 +735,21 @@ static func _apply_links(state: Dictionary) -> void:
 				var rest_wheel: Vector3=data.wheel_mount
 				var motion_ratio: float=float(data.get("wheel_motion_ratio",1.0))
 				var wheel: Vector3=wheel_frame*rest_wheel if bool(data.get("steer_follows",false)) else rest_wheel+(current.origin-corner.model_base.origin)*motion_ratio
-				if not data.has("wheel_motion_ratio") and (tag.begins_with("f") or data.get("strut_gaiter",false)) and role in ["spring","spring_seat_lower","spring_seat_upper"]:
+				if data.has("lever_part"):
+					var frame: Dictionary=wheel_frames[tag]
+					if not frame.has("rocker"):
+						frame.rocker=_rocker_pose(data,current.origin-corner.model_base.origin)
+					var pose: Transform3D=frame.rocker
+					match data.lever_part:
+						"arm": wheel=pose*rest_wheel
+						"rod": chassis=pose*rest_chassis
+						"damper":
+							var eye: Vector3=data.lever_eye
+							var moved: Vector3=pose*eye
+							var rest_dir: Vector3=(rest_chassis-eye).normalized()
+							var line: Vector3=(rest_chassis-moved).normalized()
+							wheel=moved+line*(rest_wheel-eye).dot(rest_dir)
+				elif not data.has("wheel_motion_ratio") and (tag.begins_with("f") or data.get("strut_gaiter",false)) and role in ["spring","spring_seat_lower","spring_seat_upper"]:
 					var hardpoints: Dictionary=state.geometry.get("corners",{}).get(tag,{})
 					if hardpoints.has("strut_top") and hardpoints.has("strut_bottom"):
 						var strut_top := _vector(hardpoints.strut_top)

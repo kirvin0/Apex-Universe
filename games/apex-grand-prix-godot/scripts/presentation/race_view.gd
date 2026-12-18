@@ -859,6 +859,8 @@ func _append_car(vehicle,index:int) -> void:
 		preload("res://scripts/presentation/volt_body.gd").install(visual,false,not detailed)
 	if id=="kerbside" and detailed:
 		preload("res://scripts/presentation/kerbside_body.gd").install(visual,false)
+	if id=="apex-gt":
+		preload("res://scripts/presentation/gtr_body.gd").install(visual,false,app.settings.get("quality","medium"),not detailed)
 	if id=="stratos":
 		preload("res://scripts/presentation/stratos_body.gd").install(visual,false,app.settings.get("quality","medium"),not detailed)
 	if id=="pinnacle":
@@ -946,7 +948,7 @@ func _append_car(vehicle,index:int) -> void:
 	binding.render_batch={} if arriving or "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 	if vehicle.is_player and is_instance_valid(cockpit_presentation):
 		cockpit_presentation.isolate_player_from_mirrors()
-	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos"] and is_instance_valid(cockpit_presentation))
+	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"] and is_instance_valid(cockpit_presentation))
 	wheel_nodes.append(binding)
 	if vehicle.is_player and sim.track.mode!="roam":
 		Panels.configure(binding,app.settings.quality,get_world_3d().environment)
@@ -1373,6 +1375,7 @@ func _update_visuals(delta: float) -> void:
 	transform = wheel_nodes[player_index].model.global_transform
 	var eye: Dictionary = source_car.get("cockpit",{}).get("eye",{"x":0.35,"y":1.15,"z":-0.32})
 	var local_eye:=Vector3(eye.x,eye.y,eye.z)if camera_mode!="hood"else Vector3(0,1.05,float(source_car.body.L)*.27)
+	if camera_mode=="cockpit" and source_car.id=="apex-gt":local_eye=wheel_nodes[player_index].model.get_meta(&"gtr_eye",local_eye)
 	if camera_mode=="cockpit" and source_car.id=="stratos":local_eye=wheel_nodes[player_index].model.get_meta(&"stratos_eye",local_eye)
 	if camera_mode=="cockpit" and source_car.id=="pinnacle":local_eye=wheel_nodes[player_index].model.get_meta(&"pinnacle_eye",local_eye)
 	if camera_mode=="cockpit" and source_car.id=="volt":local_eye=preload("res://scripts/presentation/volt_trim.gd").EYE
@@ -1395,7 +1398,7 @@ func _update_visuals(delta: float) -> void:
 	# track markings and guard rails more depth precision in Compatibility.
 	var near_plane := .06 if cabin_view else .32
 	# Keep the driver's headrest out of the side view in the short roadster.
-	if camera_mode=="cockpit" and source_car.get("id","")=="stratos": near_plane=.055
+	if camera_mode=="cockpit" and source_car.get("id","") in ["apex-gt","stratos"]: near_plane=.055
 	if not is_equal_approx(camera.near, near_plane): camera.near = near_plane
 	camera.position = camera_position
 	camera.fov=frame.fov

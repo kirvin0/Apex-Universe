@@ -5,7 +5,7 @@ const Models=preload("res://scripts/roam/convoy_models.gd")
 const View=preload("res://scripts/presentation/race_view.gd")
 const Race=preload("res://scripts/driving/native_race.gd")
 const Car=preload("res://scripts/driving/native_vehicle.gd")
-const ExtraRims={"nord":"NR03RimL","veloce":"GT02RimL","tempest":"TX04RimL","pinnacle":"PV05RimL","kerbside":"KT06RimL","cinder":"CN07RimL","volt":"VE08RimL","stratos":"SR09RimL"}
+const ExtraRims={"nord":"NR03RimL","veloce":"GT02RimL","tempest":"TX04RimL","pinnacle":"PV05RimL","kerbside":"KT06RimL","cinder":"CN07RimL","volt":"VE08RimL","stratos":"SR09RimL","apex-gt":"GT10RimL"}
 
 var checks:=0
 var failures:=0
@@ -76,6 +76,12 @@ func _run():
 			check(rival.find_child("SR09Harness",true,false)!=null and rival.find_child("SR09Tub",true,false)==null,"Compact Stratos in the AI grid")
 			check(part.find_child("SR09Tub",true,false)!=null and part.find_child("SR09Harness",true,false)==null,"Peer Stratos has the player interior")
 			check(not view.wheel_nodes[i+1].shell_paints.is_empty(),"Repaintable AI Stratos")
+		if spec.id=="apex-gt":
+			view._append_car(ai,i+1)
+			var rival=view.car_nodes[i+1].get_child(0)
+			check(rival.find_child("GT10Harness",true,false)!=null and rival.find_child("GT10Tub",true,false)==null,"Compact GT-R in the AI grid")
+			check(part.find_child("GT10Tub",true,false)!=null and part.find_child("GT10Harness",true,false)==null,"Peer GT-R has the player interior")
+			check(not view.wheel_nodes[i+1].shell_paints.is_empty(),"Repaintable AI GT-R")
 		if spec.id=="volt":
 			view._append_car(ai,i+1)
 			var rival=view.car_nodes[i+1].get_child(0)

@@ -107,10 +107,11 @@ func _draw() -> void:
 		text("AWD   %.0f / %.0f %%"%[readings.front,100-readings.front],h*.26,39,lime)
 		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.58,38,lime)
 		text("ОХЛ.        "+Dashboard.temperature(readings.coolant),h*.90,38,lime)
-	elif car_id=="stratos":
+	elif car_id in ["stratos","apex-gt"]:
 		for i in 3:
 			var value:float=readings[["oil","coolant","brakes"][i]]
-			var ink:=Color("ffc042") if value>[131,115,720][i] else Color("cbb7fd")
+			var hot:bool=value>([142,118,620] if car_id=="apex-gt" else [131,115,720])[i]
+			var ink:=Color("ff513a") if hot else Color("e2e934" if car_id=="apex-gt" else "cbb7fd")
 			var x:=10+i*167
 			var y:=h*.67
 			draw_string(UI.font(500),Vector2(x,h*.29),["МАСЛО","ОХЛАЖД.","ТОРМОЗА"][i],HORIZONTAL_ALIGNMENT_CENTER,156,22,Color("d4d7e1"))
@@ -118,7 +119,7 @@ func _draw() -> void:
 			var ratio:=clampf(value/[150.,130.,850.][i],0.,1.) if is_finite(value) else 0.
 			draw_rect(Rect2(x+8,h*.80,140,7),Color("30333d"))
 			draw_rect(Rect2(x+8,h*.80,140*ratio,7),ink)
-	elif car_id in ["cinder","apex-gt"]:
+	elif car_id=="cinder":
 		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.24,23)
 		text("ОХЛАЖДЕНИЕ   "+Dashboard.temperature(readings.coolant),h*.54,23)
 		text("ТОРМОЗА   "+Dashboard.temperature(readings.brakes),h*.84,23)

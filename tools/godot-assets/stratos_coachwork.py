@@ -3,7 +3,7 @@ Station rows interpolate width, spine, cowl, crown and shoulder in car axes.
 Glass, livery, box sections and the lamp returns follow the same surface.
 """
 from functools import lru_cache
-from pinnacle_surface import fair, through, envelope, smoothstep
+from pinnacle_surface import fair, through, envelope, smoothstep, section_values
 from math import sin, cos, pi, tau, sqrt
 from veloce_form import V, X, Y, Z, SIDES, PIGMENTS, COLORS, grid, pipe, lathe, rod, rounded, plate, arc, ring, add
 
@@ -23,26 +23,7 @@ STATIONS = [
 
 @lru_cache(maxsize=2048)
 def curve(z):
-    """Slope limited cubic, preserving the extrema at both crowns."""
-    i = next((i for i in range(len(STATIONS) - 1) if z <= STATIONS[i + 1][0]), len(STATIONS) - 2)
-    a, b = STATIONS[i : i + 2]
-    dz = b[0] - a[0]
-    t = min(1.0, max(0.0, (z - a[0]) / dz))
-
-    def slope(k, j):
-        if k == 0 or k == len(STATIONS) - 1:
-            return (b[j] - a[j]) / dz
-        l, m, r = STATIONS[k - 1 : k + 2]
-        u = (m[j] - l[j]) / (m[0] - l[0])
-        v = (r[j] - m[j]) / (r[0] - m[0])
-        return 2 * u * v / (u + v) if u * v > 0 else 0
-
-    return [
-        a[j]
-        + (b[j] - a[j]) * t * t * (3 - 2 * t)
-        + dz * t * (1 - t) * ((1 - t) * slope(i, j) - t * slope(i + 1, j))
-        for j in range(1, 7)
-    ]
+    return section_values(STATIONS, z)
 
 
 def arch(z):

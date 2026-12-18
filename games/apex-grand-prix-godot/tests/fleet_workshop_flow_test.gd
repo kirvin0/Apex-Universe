@@ -45,7 +45,7 @@ func run() -> void:
 			await process_frame
 			var assembly: Node3D = app.world.current_model
 			var expected := "res://assets/assemblies/%s/%s.glb" % [id, section]
-			var built := (id in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
+			var built := (id in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
 			if built:
 				# A kit-only section is assembled on demand. Check the actual
 				# source mesh rather than the path of a discarded legacy root.
@@ -54,6 +54,7 @@ func run() -> void:
 				if id=="stratos" and section=="engine":marker="SRThrows"
 				if id=="volt":marker={"engine":"VEFrontRotor","gearing":"VEReduction11","suspension":"Lower1fl","chassis":"VEColdPlate"}.get(section,marker)
 				if id=="cinder":marker={"engine":"CNThrows","suspension":"Lower1fl"}.get(section,marker)
+				if id=="apex-gt":marker={"engine":"GRThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
 				if id=="pinnacle":marker={"engine":"PVThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
 				if id=="tempest":marker={"engine":"TXThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
 				var piece := assembly.find_child(marker,true,false) as MeshInstance3D
@@ -77,6 +78,7 @@ func run() -> void:
 				"kerbside": ["KT06Tub","KT06Purple",.415],
 				"cinder": ["CN07Tub","CN07Copper",.405],
 				"volt": ["VE08Tub","VE08Mint",.385],
+				"apex-gt": ["GT10Tub","GT10Jade",.395],
 				"stratos": ["SR09Tub","SR09Jade",.375],
 			}
 			if id in ROLLERS:

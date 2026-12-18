@@ -4,6 +4,7 @@ var style: String
 var accent: Color
 var shift_at := INF
 var sr_cluster := false
+var gtr_cluster := false
 
 func configure(spec: Dictionary, wide: bool = true) -> void:
 	super.configure(spec, wide)
@@ -50,7 +51,44 @@ func _stratos_panel() -> void:
 	if readings.hazard:text("△",Vector2(455,224),26,RED)
 	if readings.rpm>=shift_at:draw_rect(Rect2(1,1,510,238),RED,false,5)
 
+func _gtr_panel() -> void:
+	draw_rect(Rect2(0,0,512,240), Color("08090a"))
+	var amber:=Color("ffd126")
+	var ceiling:float=readings.get("scale_max",9000.)
+	var hub:=Vector2(256,165)
+	# Scale the shift strip to the installed transmission's shift point.
+	for i in 11:
+		var tint:=Color("a7ff39") if i<4 else amber if i<8 else RED
+		var point:=Vector2(121+27*i,17)
+		var lit:bool=readings.rpm>=shift_at*(.61+.039*i)
+		if lit:draw_circle(point,13,Color(tint,.21),true,-1,true)
+		draw_circle(point,8.5,tint if lit else tint.darkened(.84),true,-1,true)
+	for j in 81:
+		var t:=j/80.
+		var dir:=Vector2.from_angle(PI+.11+(PI-.22)*t)
+		var ink:=RED if t*ceiling>=shift_at else amber
+		if t*ceiling>readings.rpm:ink=ink.darkened(.59)
+		draw_line(hub+dir*Vector2(137,113),hub+dir*Vector2(123,99),ink,4.7,true)
+	for i in range(1,int(ceiling/1000.)+1):
+		var dir:=Vector2.from_angle(PI+.11+(PI-.22)*(1000.*i/ceiling))
+		text(str(i),hub+Vector2(107,85)*dir+Vector2(0,6),17,SILVER)
+	text(readings.gear,Vector2(256,179),100,RED if readings.rpm>=shift_at else IVORY)
+	text(str(readings.speed),Vector2(62,107),43,IVORY)
+	text("КМ/Ч",Vector2(62,132),18,amber)
+	text("%d"%readings.rpm,Vector2(452,106),34,IVORY)
+	text("ОБ/МИН",Vector2(452,132),17,amber)
+	draw_line(Vector2(24,192),Vector2(488,192),Color("494532"),2.)
+	if fuel_fraction>=0:
+		text(fuel_level(),Vector2(71,222),23,fuel_tint(IVORY))
+		fuel_bar(135,207,166,amber,11.)
+	if readings.lights:text("СВЕТ",Vector2(368,222),19,accent)
+	if readings.hazard:text("△",Vector2(455,224),26,RED)
+	if readings.rpm>=shift_at:draw_rect(Rect2(1,1,510,238),RED,false,5)
+
 func _draw() -> void:
+	if gtr_cluster:
+		_gtr_panel()
+		return
 	if sr_cluster:
 		_stratos_panel()
 		return

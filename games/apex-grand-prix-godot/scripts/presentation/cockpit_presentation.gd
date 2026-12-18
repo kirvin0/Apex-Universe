@@ -111,8 +111,10 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
 		linkage=Linkage.new()
 		linkage.bind(roles.shift_boot.node,roles.shifter.node)
-	if spec.get("id","") in ["tempest","pinnacle","kerbside","cinder","volt","stratos"]:
-		var tub:=model.find_child("SR09Tub" if spec.id=="stratos" else "VE08Tub" if spec.id=="volt" else "CN07Tub" if spec.id=="cinder" else "KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
+	if spec.get("id","") in ["tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"]:
+		var tub_name: String = {"apex-gt":"GT10Tub","stratos":"SR09Tub","volt":"VE08Tub","cinder":"CN07Tub",
+			"kerbside":"KT06Tub","pinnacle":"PV05Tub","tempest":"TX04Tub"}[spec.id]
+		var tub:=model.find_child(tub_name,true,false) as MeshInstance3D
 		if tub:
 			trim=Trim.new()
 			trim.material=tub.material_override as ShaderMaterial
@@ -125,6 +127,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	# Lean past the tall selector when looking down in the Tempest.
 	glance_offset = Vector3.ZERO
 	if spec.get("id","")=="tempest":glance_offset=Vector3(-.052,.075,.025)
+	elif spec.get("id","")=="apex-gt" and trim:glance_offset=Vector3(-.085,.00,.036)
 	elif spec.get("id","")=="stratos" and trim:glance_offset=Vector3(-.072,.009,.043)
 	elif spec.get("id","")=="nord" and trim:glance_offset=Vector3(-.052,.007,.006)
 	elif roles.has("oil_gauge"): glance_offset = Vector3(-.062,.018,.052)
@@ -169,6 +172,10 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	add_child(dashboard_view)
 	viewports.append(dashboard_view)
 	match spec.get("id"):
+		"apex-gt" when trim and trim.bound:
+			dashboard_view.size=Vector2i(512,240)
+			dashboard=preload("res://scripts/presentation/fleet_dashboard.gd").new()
+			dashboard.gtr_cluster=true
 		"stratos" when trim and trim.bound:
 			dashboard_view.size=Vector2i(512,240)
 			dashboard=preload("res://scripts/presentation/fleet_dashboard.gd").new()
@@ -247,6 +254,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		var seat: Dictionary=spec.get("cockpit",{}).get("eye",{})
 		if not seat.is_empty():
 			var eye:=preload("res://scripts/presentation/volt_trim.gd").EYE if roles.has("energy_graph") else Vector3(seat.x,seat.y,seat.z)
+			if spec.get("id","")=="apex-gt":eye=model.get_meta(&"gtr_eye",eye)
 			if spec.get("id","")=="stratos":eye=model.get_meta(&"stratos_eye",eye)
 			if spec.get("id","")=="pinnacle":eye=model.get_meta(&"pinnacle_eye",eye)
 			entry.optical_adjustment=_mirror_adjustment(face,eye,role)
@@ -489,11 +497,11 @@ func _update_mirrors(delta: float) -> void:
 		mirror_render_requests+=1
 		break # One extra 3D view per main frame.
 
-func _pose(role: String,axis: Vector3,target: float,delta: float) -> void:
+func _pose(role: String,axis: Vector3,target: float,delta: float,response: float=14.) -> void:
 	if not roles.has(role):return
 	var entry: Dictionary=roles[role]
 	if not is_instance_valid(entry.node):return
-	entry.value=lerpf(float(entry.value),target,1-exp(-14*delta))
+	entry.value=lerpf(float(entry.value),target,1-exp(-response*delta))
 	entry.node.transform=entry.base.rotated_local(axis,float(entry.value))
 
 func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void:
@@ -517,7 +525,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 			paddle_pulse=.14
 		last_paddle_gear=gear
 		for paddle in ["paddle_up","paddle_down"]:
-			_pose(paddle,Vector3.RIGHT,-.18 if paddle==active_paddle and paddle_pulse>0.0 else 0.0,dt)
+			_pose(paddle,Vector3.RIGHT,-.18 if paddle==active_paddle and paddle_pulse>0.0 else 0.0,dt,32.)
 		paddle_pulse=maxf(0.0,paddle_pulse-dt)
 	if linkage:
 		if roles.has("shift_boot"):

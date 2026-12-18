@@ -181,7 +181,7 @@ func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = 
 					materials.append([own, own.albedo_color])
 		var entry := {"node":node,"base":node.transform,"data":data,"materials":materials}
 		entry.accessory = engine != null and node.get_parent() == engine and not data.get("s1_core",false)
-		if node is MeshInstance3D and car.get("id") in ["nord","veloce","tempest","pinnacle","kerbside","cinder","volt","stratos"] and model.has_node("BenchDatum") and model.name=="engine":
+		if node is MeshInstance3D and car.get("id") in ["nord","veloce","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"] and model.has_node("BenchDatum") and model.name=="engine":
 			entry.accessory = data.get("componentCategory")!="internals" and data.get("motion")!="shaft"
 			if car.id=="volt" and data.get("sensor")=="inverter":entry.accessory=true
 		entries.append(entry)
@@ -296,7 +296,7 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 				var slot:=float(gear)
 				if telemetry.get("shifting",false):
 					slot=lerpf(float(telemetry.get("shiftFrom",gear)),float(telemetry.get("targetGear",gear)),smoothstep(.15,.83,float(telemetry.get("shiftProgress",.5))))
-				_spin(node,entry.base,Vector3.BACK,-(slot-1.0)*TAU/6.)
+				_spin(node,entry.base,Vector3.BACK,-(slot-1.0)*TAU/float(data.get("selector_steps",6)))
 			"manual_pair":
 				# Single input shaft. Free wheels remain meshed at their own
 				# ratios. Only the locked dog transmits torque to the output.

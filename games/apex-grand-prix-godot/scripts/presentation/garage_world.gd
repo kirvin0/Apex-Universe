@@ -375,10 +375,10 @@ func _fit_dyno_vehicle(model: Node3D) -> void:
 func _replace_model(path: String, prepared: Node3D = null) -> void:
 	# Leave the broad strips in the lacquer. A hard pin light clipped
 	# both S1 stripes to white at the bonnet and hatch inspection angles.
-	var touring := current_id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos"] and assembly_section.is_empty()
+	var touring := current_id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"] and assembly_section.is_empty()
 	# Avoid grazing self-shadow bands on the compound front wings.
 	# Restore the normal studio bias for other models and loose assemblies.
-	var curved_shell := current_id in ["pinnacle","stratos"] and assembly_section in ["","vehicle"]
+	var curved_shell := current_id in ["pinnacle","stratos","apex-gt"] and assembly_section in ["","vehicle"]
 	key_light.shadow_bias = .20 if curved_shell else .08
 	key_light.shadow_normal_bias = .20 if curved_shell else 1.0
 	key_light.light_specular = .11 if touring else .82
@@ -420,6 +420,8 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		preload("res://scripts/presentation/volt_body.gd").install(current_model,true)
 	if current_id=="kerbside" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/kerbside_body.gd").install(current_model,true)
+	if current_id=="apex-gt" and assembly_section in ["","vehicle"]:
+		preload("res://scripts/presentation/gtr_body.gd").install(current_model,true,showroom_quality)
 	if current_id=="stratos" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/stratos_body.gd").install(current_model,true,showroom_quality)
 	if current_id=="pinnacle" and assembly_section in ["","vehicle"]:
@@ -562,6 +564,7 @@ func view(mode: String) -> void:
 			camera.v_offset = 0.0
 			camera.fov = SHOWROOM_FOV
 			camera.position = preload("res://scripts/presentation/volt_trim.gd").EYE if current_id=="volt" else Vector3(eye.x,eye.y,eye.z)
+			if current_id=="apex-gt" and current_model:camera.position=current_model.get_meta(&"gtr_eye",camera.position)
 			if current_id=="stratos" and current_model:camera.position=current_model.get_meta(&"stratos_eye",camera.position)
 			if current_id=="pinnacle" and current_model:camera.position=current_model.get_meta(&"pinnacle_eye",camera.position)
 			camera.look_at(camera.position+Vector3(0,-0.04,3))

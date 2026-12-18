@@ -26,12 +26,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("work", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--car", choices=["veloce", "nord", "tempest", "pinnacle", "kerbside", "cinder", "volt", "stratos"], default="veloce")
+    p.add_argument("--car", choices=["veloce", "nord", "tempest", "pinnacle", "kerbside", "cinder", "volt", "stratos", "apex-gt"], default="veloce")
     p.add_argument("--only", choices=["body", "cabin"])
     p.add_argument("--rays", type=int, default=88)
     p.add_argument("--resolution", type=int, default=2048)
     a = p.parse_args()
-    series = {"veloce":"GT","nord":"RS","tempest":"TX","pinnacle":"PV","kerbside":"KT","cinder":"CN","volt":"VE","stratos":"SR"}[a.car]
+    series = {"veloce":"GT","nord":"RS","tempest":"TX","pinnacle":"PV","kerbside":"KT","cinder":"CN","volt":"VE","stratos":"SR","apex-gt":"GR"}[a.car]
     a.output.mkdir(exist_ok=True, parents=True)
     def pack_shell(section):
         src = np.load(a.work / f"{section}.npz")
@@ -50,7 +50,10 @@ def main():
             if g in ("RimL", "RimR"):
                 data[pos[:, 6] == 19, 7:10] = 0.01
                 data[pos[:, 6] == 8, 7:10] = 0.64
-                if a.car == "stratos":
+                if a.car == "apex-gt":
+                    for tag, value in ((3,[.96,1.,.017]),(7,.47),(8,1.),(10,.12)):
+                        data[pos[:, 6] == tag, 7:10] = value
+                elif a.car == "stratos":
                     for tag,value in ((3,[1., .49, .067]), (7,.55), (8,.995), (10,.15)):
                         data[pos[:, 6] == tag, 7:10] = value
                 elif a.car == "volt":
@@ -83,7 +86,7 @@ def main():
 
     if a.only != "cabin":
         pack_shell("body")
-        if a.car in ("pinnacle","stratos") and a.only is None:
+        if a.car in ("pinnacle","stratos","apex-gt") and a.only is None:
             pack_shell("grid")
             pack_lite(a.work,a.output,a.rays,a.car,series)
         if a.car in ("cinder","volt") and (a.work / "grid.npz").exists():

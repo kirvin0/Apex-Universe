@@ -6,6 +6,7 @@ const Motion = preload("res://scripts/presentation/assembly_motion.gd")
 const WHEELBASE := {
 	"aurora": [2.50,1.545,1.545,.330],
 	"veloce": [2.70,1.580,1.560,.350],
+	"apex-gt": [2.68,1.76,1.76,.360],
 	"stratos": [2.48,1.42,1.43,.340],
 	"volt": [2.78,1.64,1.64,.350],
 	"cinder": [2.84,1.58,1.56,.370],
@@ -67,7 +68,7 @@ func build(car: String, section: String, components: Dictionary, sample := "") -
 	if section not in ["engine","gearing","suspension","chassis","brakes"]: return null
 	_load_kit(car)
 	if slots.is_empty(): return null
-	var supplement := (section in ["engine","suspension","chassis"] and car not in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos"]) or (section=="gearing" and car=="aurora")
+	var supplement := (section in ["engine","suspension","chassis"] and car not in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"]) or (section=="gearing" and car=="aurora")
 	var model: Node3D
 	if supplement:
 		var original := load("res://assets/assemblies/%s/%s.glb" % [car,section]) as PackedScene
@@ -126,7 +127,7 @@ func build(car: String, section: String, components: Dictionary, sample := "") -
 static func _fixture(car: String) -> Dictionary:
 	var d: Array = WHEELBASE[car]
 	var rig := {"wheelbase":d[0],"track":d[1],"rear_track":d[2],"wheel_center_y":d[3],"wheel_radius":d[3],"axles_z":[d[0]*.5,-d[0]*.5]}
-	if car in ["tempest","pinnacle","cinder","volt"]:
+	if car in ["tempest","pinnacle","cinder","volt","apex-gt"]:
 		# Match bench_art.wishbone_axle, including unequal front/rear track.
 		rig.corners={}
 		rig.steering_hardpoints={}
@@ -155,7 +156,7 @@ static func _fixture(car: String) -> Dictionary:
 static func details(car: String,section: String,original: Dictionary) -> Array:
 	if car not in WHEELBASE: return []
 	if section=="brakes":
-		var k:float={"aurora":.153,"veloce":.167,"nord":.156,"volt":.161,"cinder":.161,"kerbside":.136,"stratos":.147,"tempest":.18,"pinnacle":.181}[car]
+		var k:float={"aurora":.153,"veloce":.167,"nord":.156,"volt":.161,"cinder":.161,"kerbside":.136,"stratos":.147,"apex-gt":.158,"tempest":.18,"pinnacle":.181}[car]
 		return [
 			["Передний суппорт","wheel_fl",Vector3(.028,.006,-k),Vector3(.95,.43,-.64),.59,false],
 			["Диск и ступица","wheel_fl",Vector3(.03,0,0),Vector3(1,.27,.54),1.18,false],
@@ -176,6 +177,14 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 				["Выходной вал","BenchDatum",Vector3(.150,.38,.102),Vector3(.44,.48,1),.83,false]]
 	if car=="aurora":return original.get(section,[])
 	if section=="engine":
+		if car=="apex-gt":
+			return [
+				["Поршни и коленвал V8","BenchDatum",Vector3(0,.485,0),Vector3(-.84,.64,-.32),1.55,true],
+				["Две турбины","BenchDatum",Vector3(0,.424,-.48),Vector3(-.15,.66,-1),2.18,false,true],
+				["Крыльчатка компрессора","BenchDatum",Vector3(.488,.365,-.445),Vector3(.34,-.16,1),.54,false,true],
+				["Охлаждение наддува","BenchDatum",Vector3(.35,.642,-.23),Vector3(1,.71,.12),1.28,false],
+				["Распредвалы и клапаны","BenchDatum",Vector3(.19,.616,0),Vector3(.59,.8,.23),1.1,true],
+				["Радиатор","BenchDatum",Vector3(0,.44,.47),Vector3(.24,.22,1),1.41,false]]
 		if car=="cinder":
 			return [
 				["Коленвал и поршни V8","BenchDatum",Vector3(0,.485,0),Vector3(-.9,.68,-.34),1.58,true],
@@ -220,7 +229,7 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 			["Правая турбина","V6-30TT",Vector3(-.4,.47,1.435),Vector3(-1,.35,.32),.58,false],
 			["Привод ГРМ","V6-30TT",Vector3(0,.553,1.635),Vector3(.46,.51,1),1.41,true]]
 	if section=="gearing":
-		if car=="stratos":
+		if car in ["stratos","apex-gt"]:
 			return [
 				["Шестерни","BenchDatum",Vector3(0,.37,-.07),Vector3(-.42,1,-.28),1.32,true],
 				["Сцепление","BenchDatum",Vector3(-.052,.37,.271),Vector3(.81,.51,.51),.94,false],
@@ -233,11 +242,15 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 		var views := [
 			["Передняя стойка","wheel_fl",Vector3(-.19,.158,0),Vector3(.32,.43,-1),1.77,false],
 			["Задние рычаги","wheel_rl",Vector3(-.22,.065,0),Vector3(-.42,.66,1),1.51,false]]
-		if car in ["tempest","pinnacle","kerbside","cinder","volt","stratos"]: views.append(["Задние полуоси","wheel_rl",Vector3(-.69,0,0),Vector3(.39,.52,-1),1.78,false])
+		if car in ["tempest","pinnacle","kerbside","cinder","volt","stratos","apex-gt"]: views.append(["Задние полуоси","wheel_rl",Vector3(-.69,0,0),Vector3(.39,.52,-1),1.78,false])
 		if car=="volt":
 			views.append(["Передний привод","wheel_fl",Vector3(-.65,.042,0),Vector3(.33,.80,1),1.8,false])
 			if section=="chassis":views.append(["Батарея и шины питания","BenchDatum",Vector3(0,.28,0),Vector3(-.16,1,.22),3.12,false])
-		if car=="stratos": views.append(["Рулевая рейка","wheel_fl",Vector3(-.52,0,-.116),Vector3(-.09,.64,-1),1.65,false])
+		if car=="apex-gt":
+			views[0]=["Передний толкатель","wheel_fl",Vector3(-.374,.129,0),Vector3(-.14,.48,1),1.57,false]
+			views[1]=["Задняя тяга","wheel_rl",Vector3(-.414,-.077,.082),Vector3(-.33,-.46,1),1.57,false]
+			views.append(["Амортизаторы","wheel_fl",Vector3(-.88,.251,0),Vector3(-.13,1,.42),2.16,false])
+		if car in ["stratos","apex-gt"]: views.append(["Рулевая рейка","wheel_fl",Vector3(-.52,0,-.116),Vector3(-.09,.64,-1),1.65,false])
 		if car in ["nord","kerbside"]: views.append(["Привод и рейка","wheel_fl",Vector3(-.52,0,-.06),Vector3(-.09,.64,-1),1.72,false])
 		return views
 	return []
