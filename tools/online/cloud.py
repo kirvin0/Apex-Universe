@@ -4,6 +4,7 @@ import json
 import math
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import threading
@@ -74,16 +75,262 @@ class Slots:
             return 200, rev+1, digest
 
 
+# Account ids, friend tags and room invites are separate namespaces. Only
+# hashes of save credentials can be associated with the durable friend graph.
+SOCIAL = "/pilot/v1/social"
+PAIR = "/pilot/v1/pair"
+ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+TAG = re.compile(r"[A-HJ-NP-Z2-9]{8}")
+ROOM = re.compile(r"(?:V-[A-HJ-NP-Z2-9]{6}|[A-HJ-NP-Z2-9]{8})")
+PRESENCE_TTL = 36
+INVITE_TTL = 180
+PAIR_TTL = 180
+LIMIT = 80
+
+
+def identifier(length):
+    return "".join(secrets.choice(ALPHABET) for _ in range(length))
+
+
+def safe_name(name):
+    if not isinstance(name, str):
+        return ""
+    name = " ".join(name.split())
+    return name if 1 <= len(name) <= 28 and name.isprintable() else ""
+
+
+class SocialError(Exception):
+    pass
+
+
+class Social:
+    """Short lived presence, pairing and invites. Durable mutual consent in SQLite."""
+    def __init__(self, path):
+        self.path = path
+        self.lock = threading.Lock()
+        self.sessions = {}
+        self.invites = {}
+        self.pairs = {}
+        self.cooldown = {}
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS friends_pilots(
+                  pilot BLOB PRIMARY KEY, tag TEXT UNIQUE NOT NULL, nickname TEXT NOT NULL, folded TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS friends_names ON friends_pilots(folded);
+                CREATE TABLE IF NOT EXISTS friends_edges(
+                  a TEXT NOT NULL, b TEXT NOT NULL, asker TEXT NOT NULL, accepted INTEGER NOT NULL,
+                  PRIMARY KEY(a,b), CHECK (a<b));
+                CREATE INDEX IF NOT EXISTS friends_reverse ON friends_edges(b);
+                CREATE TABLE IF NOT EXISTS friends_blocks(
+                  owner TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY(owner,target));
+            """)
+
+    def expire(self, now):
+        for store in (self.sessions, self.invites, self.pairs, self.cooldown):
+            for key, entry in list(store.items()):
+                if entry[0] <= now:
+                    del store[key]
+        for pair, (_, _, device, room, _) in list(self.invites.items()):
+            if self.sessions.get((pair[0], device), (0, ""))[1] != room:
+                del self.invites[pair]
+
+    def redeem(self, value):
+        with self.lock:
+            self.expire(time.monotonic())
+            if not isinstance(value, str) or not re.fullmatch(r"[A-HJ-NP-Z2-9]{12}", value):
+                raise SocialError("expired_code")
+            entry = self.pairs.pop(value, None)
+            if entry is None:
+                raise SocialError("expired_code")
+            return {"key": entry[2], "name": entry[3]}
+
+    def call(self, pilot, token, data):
+        action = data.get("action")
+        device = data.get("device")
+        if not isinstance(action, str) or not isinstance(device, str) or not re.fullmatch("[0-9a-f]{32}", device):
+            raise SocialError("invalid")
+        with self.lock, closing(sqlite3.connect(self.path, timeout=3)) as db, db:
+            now = time.monotonic()
+            self.expire(now)
+            if not db.execute("SELECT 1 FROM saves WHERE pilot=? LIMIT 1", (pilot,)).fetchone():
+                raise SocialError("missing")
+            row = db.execute("SELECT tag,nickname FROM friends_pilots WHERE pilot=?", (pilot,)).fetchone()
+            if action == "pair":
+                # Never store a save token in SQLite. A new code invalidates
+                # all previous ones, even on a second PC. Consumption is atomic.
+                if len(self.pairs) >= 512:
+                    raise SocialError("busy")
+                for code, entry in list(self.pairs.items()):
+                    if entry[1] == pilot:
+                        del self.pairs[code]
+                code = identifier(12)
+                while code in self.pairs:
+                    code = identifier(12)
+                name = row[1] if row else safe_name(data.get("name")) or "Пилот"
+                self.pairs[code] = (now+PAIR_TTL, pilot, token, name, device)
+                return {"code": code, "ttl": PAIR_TTL}
+            if action == "cancel_pair":
+                for code, entry in list(self.pairs.items()):
+                    if entry[1] == pilot:
+                        del self.pairs[code]
+                return {}
+            if action == "enroll":
+                name = safe_name(data.get("name"))
+                if not name:
+                    raise SocialError("bad_name")
+                if not row:
+                    tag = identifier(8)
+                    while db.execute("SELECT 1 FROM friends_pilots WHERE tag=?", (tag,)).fetchone():
+                        tag = identifier(8)
+                    db.execute("INSERT INTO friends_pilots VALUES(?,?,?,?)", (pilot,tag,name,name.casefold()))
+                    row = tag, name
+            # Only the issuing device needs to hide a redeemed/replaced code.
+            pairing = {}
+            if action == "poll" and data.get("checking_pair") is True:
+                pairing["pair_active"] = any(entry[1] == pilot and entry[4] == device
+                                              for entry in self.pairs.values())
+            if not row:
+                if action not in ("poll", "offline"):
+                    raise SocialError("register")
+                return {"registered": False, **pairing}
+            me, name = row
+            if action == "offline":
+                self.sessions.pop((me,device),None)
+                self.expire(now)
+                return {}
+            room, track = data.get("room",""), data.get("track","")
+            if not isinstance(room,str) or not isinstance(track,str) or (room and not ROOM.fullmatch(room)):
+                raise SocialError("invalid")
+            if not re.fullmatch(r"[a-z0-9-]{0,40}", track):
+                raise SocialError("invalid")
+            if len(self.sessions) >= 8192 and (me,device) not in self.sessions:
+                raise SocialError("busy")
+            self.sessions[me,device] = (now+PRESENCE_TTL,room)
+            self.expire(now)
+            extra = pairing
+            if action == "search":
+                term = safe_name(data.get("query"))
+                if not term:
+                    raise SocialError("bad_name")
+                code = term.upper().replace("-","").replace(" ","")
+                if len(code)==10 and code.startswith("MT"):
+                    code=code[2:]
+                matches = db.execute("""SELECT tag,nickname FROM friends_pilots p
+                    WHERE (tag=? OR folded=?) AND tag<>? AND NOT EXISTS
+                    (SELECT 1 FROM friends_blocks WHERE (owner=? AND target=p.tag)
+                    OR (target=? AND owner=p.tag)) ORDER BY tag<>?,tag LIMIT 8""",
+                    (code,term.casefold(),me,me,me,code))
+                extra["matches"] = [{"id":t,"name":n} for t,n in matches]
+            elif action == "rename":
+                name = safe_name(data.get("name"))
+                if not name:
+                    raise SocialError("bad_name")
+                db.execute("UPDATE friends_pilots SET nickname=?,folded=? WHERE tag=?",(name,name.casefold(),me))
+            elif action not in ("enroll","poll"):
+                other = data.get("target")
+                if not isinstance(other,str) or not TAG.fullmatch(other) or other == me or not db.execute(
+                        "SELECT 1 FROM friends_pilots WHERE tag=?", (other,)).fetchone():
+                    raise SocialError("not_found")
+                edge = tuple(sorted((me,other)))
+                row = db.execute("SELECT asker,accepted FROM friends_edges WHERE a=? AND b=?",edge).fetchone()
+                blocked = db.execute("SELECT 1 FROM friends_blocks WHERE (owner=? AND target=?) OR (owner=? AND target=?)",
+                                     (me,other,other,me)).fetchone()
+                if blocked and action not in ("block","unblock"):
+                    raise SocialError("not_found")
+                if action == "request":
+                    if not row:
+                        for who in edge:
+                            if db.execute("SELECT COUNT(*) FROM friends_edges WHERE a=? OR b=?",(who,who)).fetchone()[0] >= LIMIT:
+                                raise SocialError("limit")
+                        if (me,other,"ask") in self.cooldown:
+                            raise SocialError("slow")
+                        db.execute("INSERT INTO friends_edges VALUES(?,?,?,0)",(*edge,me))
+                        self.cooldown[me,other,"ask"] = (now+30,)
+                    elif row == (other,0):
+                        db.execute("UPDATE friends_edges SET accepted=1 WHERE a=? AND b=?",edge)
+                elif action == "accept":
+                    if row != (other,0):
+                        raise SocialError("stale")
+                    db.execute("UPDATE friends_edges SET accepted=1 WHERE a=? AND b=?",edge)
+                elif action in ("decline","cancel","remove","block"):
+                    if action == "block":
+                        if db.execute("SELECT COUNT(*) FROM friends_blocks WHERE owner=?",(me,)).fetchone()[0] >= LIMIT:
+                            raise SocialError("limit")
+                        db.execute("INSERT OR IGNORE INTO friends_blocks VALUES(?,?)",(me,other))
+                    elif (action == "remove" and (not row or not row[1])) or (action == "decline" and row != (other,0)) or (action == "cancel" and row != (me,0)):
+                        raise SocialError("stale")
+                    db.execute("DELETE FROM friends_edges WHERE a=? AND b=?",edge)
+                    self.invites.pop((me,other),None)
+                    self.invites.pop((other,me),None)
+                elif action == "unblock":
+                    db.execute("DELETE FROM friends_blocks WHERE owner=? AND target=?", (me,other))
+                elif not row or not row[1]:
+                    raise SocialError("not_friends")
+                elif action == "invite":
+                    if not room:
+                        raise SocialError("no_room")
+                    if (me,other,"invite",room) in self.cooldown:
+                        raise SocialError("slow")
+                    self.invites[me,other] = (now+INVITE_TTL, secrets.token_hex(10),device,room,track)
+                    self.cooldown[me,other,"invite",room] = (now+10,)
+                elif action in ("join","dismiss","withdraw"):
+                    pair = (me,other) if action=="withdraw" else (other,me)
+                    invite = self.invites.get(pair)
+                    if not invite or invite[1] != data.get("invite"):
+                        raise SocialError("expired_invite")
+                    if action=="join":
+                        if room:
+                            raise SocialError("leave_first")
+                        extra["join"] = {"room":invite[3],"track":invite[4]}
+                    del self.invites[pair]
+                else:
+                    raise SocialError("invalid")
+            result = {"registered":True, "self":{"id":me,"name":name}, "friends":[], "incoming":[],
+                      "outgoing":[], "invites":[], "blocked":[], **extra}
+            online = {tag for tag,_ in self.sessions}
+            rows = db.execute("""SELECT p.tag,p.nickname,e.asker,e.accepted FROM friends_edges e
+                JOIN friends_pilots p ON p.tag=CASE WHEN e.a=? THEN e.b ELSE e.a END
+                WHERE e.a=? OR e.b=? ORDER BY p.folded,p.tag""",(me,me,me))
+            for t,n,asker,accepted in rows:
+                item = {"id":t,"name":n}
+                if not accepted:
+                    result["outgoing" if asker==me else "incoming"].append(item)
+                    continue
+                item["online"] = t in online
+                if (me,t) in self.invites:
+                    item["sent"] = self.invites[me,t][1]
+                result["friends"].append(item)
+                if (t,me) in self.invites:
+                    until, iid, _, rid, loc = self.invites[t,me]
+                    result["invites"].append({"id":t,"name":n,"invite":iid,"track":loc,
+                        "valley":rid.startswith("V-"),"seconds":math.ceil(until-now)})
+            result["friends"].sort(key=lambda obj:not obj["online"])
+            result["blocked"] = [{"id":t,"name":n} for t,n in db.execute(
+                "SELECT tag,nickname FROM friends_blocks JOIN friends_pilots ON tag=target WHERE owner=?",(me,))]
+            return result
+
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 32
 
     def __init__(self, path, port=0):
         self.slots = Slots(path)
+        self.social = Social(self.slots.path)
         self.workers = threading.BoundedSemaphore(12)
         self.lock = threading.Lock()
         self.requests = defaultdict(deque)
+        self.expire_at = time.monotonic() + 5
         super().__init__(("127.0.0.1", port), Handler)
+
+    def service_actions(self):
+        # Also retire unused, sensitive codes when the server is idle.
+        now = time.monotonic()
+        if now >= self.expire_at:
+            with self.social.lock:
+                self.social.expire(now)
+            self.expire_at = now + 5
 
     def limited(self, key, quota):
         now = time.monotonic()
@@ -136,11 +383,49 @@ class Handler(BaseHTTPRequestHandler):
         if body:
             self.wfile.write(body)
 
+    def do_POST(self):
+        if self.path not in (SOCIAL, PAIR):
+            return self.reply(404)
+        ip = self.headers.get("X-Apex-IP", self.client_address[0])
+        if self.server.limited("friends:"+ip, 240):
+            return self.reply(429)
+        if self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers:
+            return self.reply(415)
+        length = self.headers.get("Content-Length", "")
+        if not re.fullmatch("[0-9]{1,4}",length) or not 1 <= int(length) <= 1024:
+            return self.reply(413)
+        try:
+            data = json.loads(self.rfile.read(int(length)).decode("utf8"))
+            if not isinstance(data, dict):
+                return self.reply(400)
+            if self.path == PAIR:
+                if self.server.limited("redeem:"+ip, 8) or self.server.limited("redeem:all", 160):
+                    return self.reply(429)
+                result = self.server.social.redeem(data.get("code"))
+            else:
+                auth = self.headers.get("Authorization", "")
+                if not auth.startswith("Bearer ") or not HEX.fullmatch(auth[7:]):
+                    return self.reply(401)
+                pilot = hashlib.sha256(bytes.fromhex(auth[7:])).digest()
+                action = data.get("action")
+                if action not in ("poll","offline") and self.server.limited(pilot, 42):
+                    return self.reply(429)
+                if action == "pair" and self.server.limited(("pair",pilot), 5):
+                    return self.reply(429)
+                result = self.server.social.call(pilot,auth[7:],data)
+            self.reply(200,body=json.dumps(result,ensure_ascii=False,separators=(",",":")).encode())
+        except SocialError as error:
+            self.reply(409,body=json.dumps({"error":str(error)}).encode())
+        except (ValueError,TypeError,RecursionError):
+            self.reply(400)
+        except (sqlite3.Error,OSError):
+            self.reply(503)
+
     def do_GET(self):
         if self.path == "/pilot/v1/health" and self.command == "GET":
             with closing(sqlite3.connect(self.server.slots.path)) as db:
                 db.execute("SELECT rev FROM saves LIMIT 1").fetchone()
-            return self.reply(200, body=json.dumps({"ok": True, "api": 1, "build": _version}).encode())
+            return self.reply(200, body=json.dumps({"ok": True, "api": 1, "social": 1, "build": _version}).encode())
         if self.path != PATH:
             return self.reply(404)
         ip = self.headers.get("X-Apex-IP", self.client_address[0])

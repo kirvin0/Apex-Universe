@@ -74,6 +74,7 @@ var catalog: Dictionary
 var _menu_audio: Node
 var profile
 var pilot_cloud := preload("res://scripts/domain/pilot_cloud.gd").new()
+var social := preload("res://scripts/domain/pilot_social.gd").new()
 var accounts = preload("res://scripts/domain/native_accounts.gd").new()
 var career
 var tuning
@@ -168,6 +169,8 @@ func _ready() -> void:
 	_layout()
 	add_child(pilot_cloud)
 	pilot_cloud.setup(self)
+	add_child(social)
+	social.setup(self)
 	add_child(updates)
 	updates.changed.connect(_update_notice)
 	if "--garage" in OS.get_cmdline_user_args():
@@ -247,6 +250,7 @@ func _before_player_change() -> bool:
 	return _save_player()
 
 func _after_player_change() -> void:
+	social.switch_pilot()
 	if online_session: online_session.leave()
 	online_session = null
 	if weekend: weekend.cancel()
@@ -671,6 +675,13 @@ func _home() -> void:
 		action.accessibility_name = "С друзьями" if i==0 else "Управление"
 		UI.glyph(action,"friends" if i==0 else "controls",Rect2(26,31,30,30),UI.ACCENT if i==0 else MIST)
 		_menu_text(action,action.accessibility_name,Rect2(78,28,222,39),23,PAPER,610)
+		if i==0:
+			var badge:=_menu_text(action,"",Rect2(253,26,54,42),18,UI.ACCENT,640)
+			var refresh_badge:=func():badge.text=("+%d" % social.count()) if social.count() else ""
+			refresh_badge.call()
+			social.changed.connect(refresh_badge)
+			badge.tree_exiting.connect(func():
+				if is_instance_valid(social) and social.changed.is_connected(refresh_badge):social.changed.disconnect(refresh_badge),CONNECT_ONE_SHOT)
 		UI.place(action,body,Rect2(1546,815+i*110,318,94))
 
 func _career_ticket(event: Dictionary, entry_car: String, first: bool) -> void:
@@ -1668,6 +1679,9 @@ func _dismiss_room_lobby() -> void:
 	_dismiss_dialog()
 
 func _close_dialog() -> void:
+	if is_instance_valid(popup) and popup.has_meta("friends_lobby"):
+		_online()
+		return
 	if is_instance_valid(popup) and popup.has_meta("room_exit"):
 		_resolve_room_exit(false)
 		return
@@ -1951,6 +1965,19 @@ func _workshop() -> void:
 		workshop = WorkshopScreen.new()
 		body.add_child(workshop)
 		workshop.build(self)
+
+func _friends(tab: String = "") -> void:
+	preload("res://scripts/presentation/friends_screen.gd").open(self,tab)
+
+func _join_friend(invite: Dictionary, pilot: String) -> void:
+	if pilot!=accounts.state.active or screen=="race" or (online_session and not online_session.role.is_empty()):
+		notify("Заверши текущий заезд перед подключением.")
+		return
+	var room: String = invite.get("room","")
+	if room.length()!=8 or not is_instance_valid(popup) or not popup.has_meta("friends_screen"): return
+	_online()
+	var controller = popup.get_meta("lobby_controller")
+	controller.join_invite(room,invite.get("track",""))
 
 func _online() -> void:
 	var Lobby = load("res://scripts/presentation/lobby_screen.gd")

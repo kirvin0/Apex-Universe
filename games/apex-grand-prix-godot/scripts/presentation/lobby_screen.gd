@@ -28,6 +28,16 @@ var copy_button: Button
 var invite_entry: VBoxContainer
 var browser_section: VBoxContainer
 var room_actions: HBoxContainer
+var planned_friend: Dictionary = {}
+
+func invite_on_create(person: Dictionary):
+	planned_friend=person
+	server_edit.clear()
+	create_button.text="Создать и пригласить"
+	var note:=UI.label("Пригласить   ·   "+str(person.name),19,UI.ACCENT)
+	note.clip_text=true
+	note.name="PlannedFriend"
+	create_button.get_parent().add_child(note)
 
 static func build(owner_app):
 	var controller = new()
@@ -66,6 +76,8 @@ func _build(owner_app) -> void:
 		if pilots and not pilots.state.active.is_empty():
 			app.online_session.config["name"] = pilots.display_name().left(14)
 	session = app.online_session
+	if app.get("social") and app.social.registered() and session.role.is_empty() and session.config.get("name","") in ["","Пилот",app.accounts.display_name().left(14)]:
+		session.config["name"]=str(app.social.info.self.name).left(14)
 
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(1050,534)
@@ -141,6 +153,18 @@ func _build(owner_app) -> void:
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.custom_minimum_size.y = 46
 	room.add_child(status_label)
+	if app.has_method("_friends"):
+		var friends := UI.button("Друзья",func():app._friends())
+		friends.name="LobbyFriends"
+		room.add_child(friends)
+		var update := func():
+			var total: int = app.social.count()
+			friends.text="Друзья   ·   %d в сети" % app.social.online() if app.social.registered() else "Друзья и приглашения"
+			if total: friends.text+="     •     Новых  %d" % total
+		app.social.changed.connect(update)
+		friends.tree_exiting.connect(func():
+			if is_instance_valid(app.social) and app.social.changed.is_connected(update):app.social.changed.disconnect(update),CONNECT_ONE_SHOT)
+		update.call()
 	roster_list = ItemList.new()
 	roster_list.name = "OnlineRoster"
 	roster_list.accessibility_name = "Участники комнаты"
@@ -266,11 +290,27 @@ func _config() -> Dictionary:
 
 func _create() -> void:
 	var options := _config()
+	if not planned_friend.is_empty() and not options.server_url.is_empty():
+		app.notify("Для приглашения друга оставь автоматический выбор сервера.")
+		return
 	# Creating always picks a fresh invite code; joining uses the entered code.
 	options.room=""
-	session.host(options)
+	if session.host(options) and not planned_friend.is_empty():
+		app.social.schedule_invite(session,planned_friend)
+		planned_friend={}
+		create_button.text="Создать комнату"
+		create_button.get_parent().get_node("PlannedFriend").queue_free()
 	room_edit.text=session.room
 	_render_status(session.status)
+
+func join_invite(code:String, venue:String) -> void:
+	# Invitations carry a room id, never a remote URL. Both trusted relays
+	# remain eligible, including after a handoff to another host.
+	server_edit.clear()
+	_choose_map("blackstone-valley" if code.begins_with("V-") else venue)
+	_cars()
+	room_edit.text=code
+	_join()
 
 func _join() -> void:
 	var invite:=room_edit.text.strip_edges().to_upper()
@@ -316,7 +356,7 @@ func _render_status(value: String) -> void:
 	status_label.text=str(messages.get(value,value))
 	if value in ["refused","bad-url"] and not session.error_text.is_empty(): status_label.text=session.error_text
 	if value=="waiting" and session.role=="host": status_label.text="Комната открыта. Пригласи пилотов и начни гонку."
-	if mode_valley and value=="waiting" and session.role=="host":status_label.text="Передай код другу. Он сможет присоединиться и после выезда."
+	if mode_valley and value=="waiting" and session.role=="host":status_label.text="Приглашай друзей. К поездке можно присоединиться и после выезда."
 	if mode_valley and value=="waiting" and session.role=="client" and not session.connected:status_label.text="Комната пока недоступна. Проверь код. Повторяем подключение…"
 	var has_room: bool = not session.role.is_empty() and (session.connected or value in ["connecting","joining","waiting","retry","waiting-for-host","countdown","racing","paused","finished"])
 	room_label.text = "Комната "+session.room if has_room and not session.room.is_empty() else "Войти в комнату"

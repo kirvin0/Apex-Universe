@@ -96,8 +96,9 @@ static func build(app) -> void:
 	state.clip_text = true
 	Cloud.watch(app,state,func(): state.text = app.pilot_cloud.status())
 	sync_row.add_child(state)
-	sync_row.add_child(UI.button("Облако",func(): Cloud.open(app),true))
-	sync_row.add_child(UI.button("Подключить пилота",func(): Cloud.connect_pilot(app)))
+	sync_row.add_child(UI.button("Друзья",func(): app._friends()))
+	sync_row.add_child(UI.button("Моё облако",func(): Cloud.open(app),true))
+	sync_row.add_child(UI.button("Войти по коду",func(): Cloud.connect_pilot(app)))
 	var backup := _section(content)
 	var actions := UI.row(backup,14)
 	var heading := UI.label("Резервная копия",23)

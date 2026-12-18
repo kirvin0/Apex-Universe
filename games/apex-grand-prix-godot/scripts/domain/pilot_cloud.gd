@@ -176,6 +176,9 @@ func _process(delta: float) -> void:
 		if not prepare.is_alive(): _prepared()
 		return
 	if not app or not job.is_empty() or not app.accounts.readable: return
+	# Don't let a background revision check take the HTTP slot in the
+	# middle of consuming a single-use login code.
+	if app.get("social") and app.social.signing_in(): return
 	clock -= delta
 	if clock > 0.0: return
 	clock = 2.5
@@ -194,7 +197,7 @@ func _process(delta: float) -> void:
 
 func _safe(id: String) -> bool:
 	if id != app.accounts.state.active: return true
-	return app.screen in ["start","home"] and not app.online_session and not is_instance_valid(app.popup) and app.active_event.is_empty()
+	return app.screen in ["start","home"] and (not app.online_session or app.online_session.role.is_empty()) and not is_instance_valid(app.popup) and app.active_event.is_empty()
 
 func _sync(id: String, mode: String) -> void:
 	if not job.is_empty() or not links.has(id): return
@@ -211,6 +214,9 @@ func _sync(id: String, mode: String) -> void:
 	if mode == "server": rev = 0
 	_request({"id":id,"mode":mode,"hash":hash,"put":put,"rev":rev,"current":int(link.revision),"stamp":_signature(id)},link.key,snapshot if put else "")
 
+func gateway() -> String:
+	return LEGACY_URL if endpoint == URL and not primary_ready else endpoint
+
 func _request(info: Dictionary, key: String, content: String, prepared := PackedByteArray(), compressed := false) -> void:
 	job = info
 	var headers := PackedStringArray(["Authorization: Bearer "+key,"X-Save-Revision: "+str(job.rev),"Content-Type: application/json"])
@@ -218,7 +224,7 @@ func _request(info: Dictionary, key: String, content: String, prepared := Packed
 	if job.mode != "join" and job.put: _status(job.id,"Сохраняем в облаке…")
 	if compressed: headers.append("Content-Encoding: gzip")
 	var bytes := content.to_utf8_buffer() if prepared.is_empty() else prepared
-	job.target = LEGACY_URL if endpoint == URL and not primary_ready else endpoint
+	job.target = gateway()
 	if http.request_raw(job.target,headers,method,bytes) != OK: _failed("Сервер недоступен.")
 	changed.emit()
 
@@ -359,6 +365,18 @@ func resolve(local: bool) -> void:
 	if not conflicts.has(id) or not job.is_empty(): return
 	if not local: app._close_dialog()
 	_sync(id, "local" if local else "server")
+
+func free_alias(preferred: String) -> String:
+	var base := preferred.strip_edges()
+	if not Accounts.valid_name(base) or base.nocasecmp_to("Гость")==0: base="Пилот"
+	var used := {}
+	for name in app.accounts.state.players.values(): used[str(name).to_lower()]=true
+	var candidate := base
+	var suffix := 2
+	while used.has(candidate.to_lower()):
+		candidate=base.left(22)+" "+str(suffix)
+		suffix+=1
+	return candidate
 
 func join(key: String, pilot: String) -> void:
 	if not job.is_empty(): return

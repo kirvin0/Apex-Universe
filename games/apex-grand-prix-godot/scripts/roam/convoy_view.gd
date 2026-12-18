@@ -163,8 +163,9 @@ func project(view):
 func panel(view,parent:Control):
 	var box:=UI.plate(parent,Rect2(1256,611,606,238),Color("0a141deb"),Color("cbe4f02b"),15)
 	Page.label(box,"Вместе в долине    "+session.room,Rect2(32,14,541,52),26,Color("91e7ff"),710)
-	var copy:=Page.button(box,view.app,"CopyInvite","Скопировать код",func():DisplayServer.clipboard_set(session.room),Rect2(32,139,262,64))
-	copy.pressed.connect(func():copy.text="Код скопирован")
+	var copy:=Page.button(box,view.app,"CopyInvite","Код",func():DisplayServer.clipboard_set(session.room),Rect2(32,139,104,64))
+	copy.pressed.connect(func():view.app.notify("Код скопирован"))
+	Page.button(box,view.app,"ConvoyFriends","Друзья",func():view.app._friends("friends"),Rect2(146,139,154,64))
 	var detail:=Page.label(box,"",Rect2(32,69,542,53),21,UI.WHITE,535)
 	var friend:=Page.button(box,view.app,"MeetFriend","К другу",_meet.bind(view),Rect2(309,139,264,64),true)
 	friend.disabled=view.guide.friends.is_empty() or view._depleted() or view.sim.journey.jobs.id!=""
