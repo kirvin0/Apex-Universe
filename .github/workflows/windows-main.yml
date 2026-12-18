@@ -33,6 +33,7 @@ jobs:
       - name: Test the Windows updater and native file replacement
         working-directory: tools/windows-update
         run: |
+          & ../godot-release/test-release-order.ps1
           go version
           go test -v ./...
           if ($LASTEXITCODE) { throw "Updater tests failed" }

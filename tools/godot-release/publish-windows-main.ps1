@@ -19,11 +19,22 @@ function Invoke-GitHub {
 function Read-Release {
     return Invoke-GitHub api "repos/$repo/releases/tags/$tag" | ConvertFrom-Json
 }
+. "$PSScriptRoot/windows-release-order.ps1"
 function Test-Main {
+    param($Channel)
     $remote = Invoke-GitHub api "repos/$repo/git/ref/heads/main" --jq '.object.sha'
-    if ($remote -eq $sha) { return $true }
-    Write-Host 'A newer main build supersedes this run.'
-    return $false
+    $asset = $Channel.assets | Where-Object name -eq 'APEXGrandPrix.exe'
+    if ($asset -and -not $asset.label) { throw 'The live Windows build has no source label.' }
+    $allowed = Test-WindowsReleaseOrder $sha $remote $version $asset.label {
+        param($baseId,$newId)
+        $relation = Invoke-GitHub api "repos/$repo/compare/$baseId...$($newId)?per_page=1" --jq '.status'
+        return $relation -eq 'ahead'
+    }
+    if (-not $allowed) {
+        if ($remote -eq $sha) { throw 'Refusing a Windows release that would roll back the channel.' }
+        Write-Host 'Skipping a superseded or unrelated build.'
+    }
+    return $allowed
 }
 function Rename-Asset($asset, $name, $newLabel) {
     return Invoke-GitHub api --method PATCH "repos/$repo/releases/assets/$($asset.id)" -f "name=$name" -f "label=$newLabel" | ConvertFrom-Json
@@ -31,13 +42,13 @@ function Rename-Asset($asset, $name, $newLabel) {
 function Remove-Asset($asset) {
     Invoke-GitHub api --method DELETE "repos/$repo/releases/assets/$($asset.id)" | Out-Null
 }
-if (-not (Test-Main)) { return }
 $existing = Invoke-GitHub api "repos/$repo/releases?per_page=100" --jq '.[] | select(.tag_name=="windows-main") | .id'
 if (-not $existing) {
     Invoke-GitHub release create $tag --repo $repo --target $sha --prerelease --latest=false --title 'APEX Grand Prix · Windows main' --notes 'Continuous Windows x64 builds from main. Open APEXGrandPrix.exe directly or use Setup for a desktop shortcut. The asset label identifies its exact source revision.' | Out-Null
 }
 $release = Read-Release
 if (-not $release.prerelease -or $release.draft) { throw 'Unexpected Windows channel configuration.' }
+if (-not (Test-Main $release)) { return }
 
 # Only the immediately preceding build needs a compressed patch. Older
 # versions can fetch missing ranges directly using the same target index.
@@ -95,7 +106,7 @@ foreach ($path in $files) {
     }
     $staged += @{ new = $asset; name = $source.Name; old = ($release.assets | Where-Object name -eq $source.Name) }
 }
-if (-not (Test-Main)) {
+if (-not (Test-Main (Read-Release))) {
     foreach ($entry in $staged) { Remove-Asset $entry.new }
     return
 }

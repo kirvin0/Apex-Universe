@@ -1,6 +1,9 @@
 # Release 2.0.11 and later
 
-Submit tested changes to main. The Windows workflow builds the game, launcher and
+Submit tested changes to main. One Windows job runs at a time. If both developers
+push while a build is running, the verified build may still ship, followed by
+the newest queued commit. The publishing job checks Git ancestry before upload
+and again before promotion, rejecting downgrades and unrelated branches. The Windows workflow builds the game, launcher and
 an allowlisted service archive at the same commit. Render follows main. The VPS
 timer verifies the archive against the published asset digest and signs a local
 deployment request. The installed controller checks the code fingerprint and a
