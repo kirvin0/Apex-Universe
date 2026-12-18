@@ -421,7 +421,7 @@ def station():
         stripe(0,6.17,k*11.54,44.22,.81,.26,CHERRY,.077)
         stripe(0,5.772,k*11.52,44.03,.065,.37,LIGHT,.016)
         stripe(0,6.18,k*11.722,14.4,.91,.16,SIGN,.043)
-        text('APEX  /  ENERGY',0,6.14,11.817*k,1.06,13.9,FONT,k<0)
+        text('MOTERRAIN  /  ENERGY',0,6.14,11.817*k,1.06,13.9,FONT,k<0)
         stripe(22.*k,6.13,0,.25,.79,22.94,CHERRY)
         for j in (-16,-10,-4.,4.,10.,16.):
             lamp(j,5.557,k*6.95,2.14)
@@ -489,7 +489,7 @@ def station():
     stripe(0,5.98,0,2.98,12.23,.87,CHERRY,.21)
     box("Sign face",(0,8.711,0),(4.85,6.15,1.29),SIGN,.24)
     for s in (-1.,1.):
-        text('APEX',0,10.64,.69*s,1.38,3.92,FONT,s<0)
+        text('MOTERRAIN',0,10.64,.69*s,1.38,3.92,FONT,s<0)
         text('ENERGY',0,9.59,.67*s,.77,4.37,FONT,s<0)
         stripe(0,8.766,s*.65,4.3,.174,.059,CHERRY)
         for i,k in enumerate(['95','98','EV']):
@@ -991,7 +991,7 @@ def circuit():
     stripe(-2.,11.49,-1.,31.92,.56,15.79,INK)
     rails(.0,8.105,9.227,42.)
     stripe(-1.,12.48,5.8,21.,2.33,.32,SIGN)
-    text('APEX  /  SLIDE CLUB',-1.,12.49,5.985,1.96,19.71)
+    text('MOTERRAIN  /  SLIDE CLUB',-1.,12.49,5.985,1.96,19.71)
     module("Bleachers")
     for i in range(7):
         y=.36+i*.51
@@ -1019,7 +1019,7 @@ def circuit():
     box("Ledger",(0.,9.18,0.),(30.57,2.49,2.27),SIGN,.14)
     for k in (-1,1):
         stripe(.0,8.17,k*1.15,29.88,.19,.075,CHERRY)
-        text('APEX   /   BLACKSTONE VALLEY',0.,9.38,1.165*k,2.088,27.87,FONT,k<0)
+        text('MOTERRAIN   /   BLACKSTONE VALLEY',0.,9.38,1.165*k,2.088,27.87,FONT,k<0)
     for x in (-12.,-8.,-4.,0.,4.,8.,12.):
         lamp(x,7.89,0.,1.63)
 
@@ -1205,7 +1205,7 @@ def roadside():
               [(0,1,2,3),(7,6,5,4),(1,5,6,2),(0,4,5,1),(3,2,6,7),(0,3,7,4)],WHITE)
         stripe(0.,3.438,5.43*s,12.72,.82,.162,SIGN)
         stripe(0.,3.17,5.52*s,12.72,.11,.08,CHERRY)
-        for x in (-4.82,4.82):text('APEX',x,3.54,5.548*s,.61,2.83,FONT,s<0)
+        for x in (-4.82,4.82):text('MOTERRAIN',x,3.54,5.548*s,.61,2.83,FONT,s<0)
         stripe(6.32*s,3.442,0.,.122,.52,10.8,SIGN)
         for z in (-5.35,.0,5.35):
             stripe(6.25*s,1.468,z,.171,4.108,.171,ALLOY)
@@ -1387,7 +1387,7 @@ def build():
     pigment=kit.paint.node_tree.nodes.new("ShaderNodeVertexColor")
     pigment.layer_name="Finish"
     kit.paint.node_tree.links.new(pigment.outputs['Color'],shader.inputs['Base Color'])
-    warehouse("BlueHall",31.,54.,10.7,COBALT,SHEET,True,"APEX   /   03")
+    warehouse("BlueHall",31.,54.,10.7,COBALT,SHEET,True,"MOTERRAIN   /   03")
     warehouse("Northlight",27.,47.,9.5,COPPER,IRON,False,"NORTH  WORKS")
     warehouse("ColdStore",19.,38.,8.23,SHEET,GALV,False)
     warehouse("JetBay",59.,55.,14.32,SHEET,GALV,True,"BLACKSTONE   /   AERO")

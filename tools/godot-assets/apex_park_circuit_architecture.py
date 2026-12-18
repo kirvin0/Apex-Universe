@@ -71,7 +71,7 @@ def arena():
         x=-5.16+i*1.25
         beam("Sun visor brackets",(x,4.93,-.61),(x,5.38,-2.94),.11,.105,DARK)
     rib_roof([(-6.19,5.61),(-3.04,6.13),(2.63,6.29),(6.16,5.54)],-3.54,3.54,"777C79",LIME)
-    sign("APEX  /  MEDIA",-.02,3.11,-3.14,.28,7.8,LIME)
+    sign("MOTERRAIN  /  MEDIA",-.02,3.11,-3.14,.28,7.8,LIME)
 
 def ranger():
     module("WoodlandRangerStation")
@@ -147,7 +147,7 @@ def sector_board():
     box("Rounded slate sign plate",(0,1.62,0),(6.64,1.67,.20),DARK,.055)
     box("Copper lower spine",(0,.81,-.105),(6.27,.13,.08),RUST,.02)
     box("Raised circuit stamp area",(2.29,1.61,-.12),(1.13,1.24,.08),"4a645e",.03)
-    sign("APEX PARK",-0.65,1.80,-.13,.54,4.35,LIME)
+    sign("MOTERRAIN PARK",-0.65,1.80,-.13,.54,4.35,LIME)
     sign("CIRCUIT",-0.66,1.27,-.13,.25,3.52,"A0B1A2")
     sign("AP",2.32,1.61,-.177,.43,.80,LIME)
 

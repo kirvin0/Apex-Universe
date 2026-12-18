@@ -431,7 +431,7 @@ def tower():
         box("Low tinted guard",((i-4.5)*1.5,11.43,-7.92),(1.44,.95,.072),LIGHT_GLASS)
     box("Championship name band",(0,14.53,-7.18),(16.74,.61,.27),INK,.035)
     box("Name band pinstripe",(0,14.25,-7.34),(16.74,.09,.04),RED)
-    label("APEX   /   RACE CONTROL",0,14.53,-7.34,.44,14.58,PEARL,rear=True)
+    label("MOTERRAIN   /   RACE CONTROL",0,14.53,-7.34,.44,14.58,PEARL,rear=True)
     # Tapered timing crown: keep the original tower pivot but give it a
     # chamfered top silhouette and a genuine wraparound glazed viewing room.
     def ring(w, d, cut, y):
@@ -460,8 +460,8 @@ def tower():
     band("Scarlet racing crown",ring(10.27,6.72,1.75,23.23),ring(10.43,6.80,1.75,23.45),RED)
     roof = ring(10.43,6.80,1.75,23.45)
     solid("Crown weatherproof roof",roof,[(7,6,5,4,3,2,1,0)],SLATE)
-    label("APEX",0,22.82,-6.774,.80,8.0,PEARL,rear=True)
-    label("APEX",0,22.82,6.774,.80,8.0,PEARL)
+    label("MOTERRAIN",0,22.82,-6.774,.80,8.0,PEARL,rear=True)
+    label("MOTERRAIN",0,22.82,6.774,.80,8.0,PEARL)
     for x,height in [(-6.9,3.8),(.72,2.4),(6.9,3.3)]:
         box("Crown signal pole",(x,23.45+height*.5,-.4),(.105,height,.105),ALLOY,.012)
     box("Crown red team banner",(-5.65,25.30,-.45),(2.42,1.37,.074),RED,.03)
@@ -496,7 +496,7 @@ def pit():
         beam("Tapered sunbreak rib",(x,8.64,-2.18),(x+.25,10.67,-2.02),.168,.14,"A88968")
     roof_strip("Copper edge of club canopy",[(-6.02,10.83),(0.,11.19),(6.02,10.83)],1.26,.105,"8B9288","A65440")
     box("Pit level enamel band",(0,5.19,-1.38),(10.75,.45,.21),RED,.037)
-    label("APEX     /     GARAGES",1.20,5.18,-1.51,.33,7.36,WHITE,rear=True)
+    label("MOTERRAIN     /     GARAGES",1.20,5.18,-1.51,.33,7.36,WHITE,rear=True)
     glazing("Team suite glass",11.21,5.62,7.59,-1.47,1.89)
     glazing("Hospitality glazing",11.21,8.03,10.57,-1.46,1.89)
     for x in (-5.52,5.52):
@@ -526,7 +526,7 @@ def pit():
     solid("Crimson sweep",
           [(-4.84,7.23,-3.00),(-4.84,7.94,-3.00),(3.8,10.22,-3.00),(4.83,10.22,-3.00),(4.83,9.73,-3.00),(-3.12,7.23,-3.00)],
           [(5,4,3,2,1,0)],"542744")
-    label("APEX",.03,9.09,-3.03,1.30,8.15,PEARL,rear=True)
+    label("MOTERRAIN",.03,9.09,-3.03,1.30,8.15,PEARL,rear=True)
     label("G R A N D   P R I X",.00,7.91,-3.04,.49,8.85,"9bb5c0",rear=True)
     for x in (-5.05,5.05):
         beam("Jumbotron lower brace",(x,6.53,-2.43),(x,6.01,-1.49),.17,.23,ALLOY)
@@ -599,12 +599,8 @@ def gantry():
                         box("Blunted chequer emboss",
                             (sign*9.15+(i-.5)*.51,10.83+row*.43,z+side*.076),
                             (.46,.36,.025),PEARL,.023)
-        regular = kit.font
-        kit.font = wordmark_font
-        wordmark = label("APEX Park",0,11.31,z+side*.080,2.39,17.1,WHITE,rear=side<0)
-        wordmark.scale.x *= 1.44
-        kit.font = regular
-        label("G R A N D   P R I X",0,10.24,z+side*.081,.395,12.6,"cbbfb3",rear=side<0)
+        label("MOTERRAIN",0,11.31,z+side*.080,1.52,14.5,WHITE,rear=side<0)
+        label("M O T E R R A I N   P A R K",0,10.24,z+side*.081,.395,12.6,"cbbfb3",rear=side<0)
         for index in range(5):
             x=-1.60+index*.8
             box("Inactive lamp lens backing", (x,9.34,side*.682),(.51,.28,.085),"572434",.051)
@@ -612,7 +608,6 @@ def gantry():
 
 
 def main():
-    global wordmark_font
     bpy.ops.wm.read_factory_settings(use_empty=True)
     kit.paint = bpy.data.materials.new("APEX Arena / Baked architectural finishes")
     kit.paint.use_nodes = True
@@ -648,14 +643,12 @@ def main():
     links.new(multiply.outputs[0],b.inputs["Base Color"])
     font_file = Path("C:/Windows/Fonts/arialbd.ttf")
     kit.font = bpy.data.fonts.load(str(font_file)) if font_file.exists() else bpy.data.fonts.get("Bfont")
-    italic = font_file.with_name("arialbi.ttf")
-    wordmark_font = bpy.data.fonts.load(str(italic)) if italic.exists() else kit.font
     for club, group in [(True, "Club"),(False, "Ridge")]:
         for aisle, name in [(True,"Stairs"),(False,"Grandstand")]:
             seating(group+name,club,aisle,True)
             seating(group+name+"Far",club,aisle,False)
-    stand_end("ClubEnd",12.17,6.93,"APEX  /  GRANDSTAND A")
-    stand_end("RidgeEnd",8.54,4.96,"APEX  /  RIDGE TERRACE")
+    stand_end("ClubEnd",12.17,6.93,"MOTERRAIN  /  GRANDSTAND A")
+    stand_end("RidgeEnd",8.54,4.96,"MOTERRAIN  /  RIDGE TERRACE")
     tower()
     pit()
     gantry()

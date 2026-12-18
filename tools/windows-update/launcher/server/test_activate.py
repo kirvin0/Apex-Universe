@@ -57,6 +57,8 @@ class Rollout(unittest.TestCase):
         self.assertTrue(a.LIVE.exists())
         self.assertTrue(all(f.read_bytes()==self.new[f.name] for f in self.files))
         self.assertEqual((self.before/"launcher.json").read_bytes(),b"signed")
+        for name in ("APEX-Launcher.exe", "MOTERRAIN-Launcher.exe"):
+            self.assertEqual((self.before/(name+".sha256")).read_text(), "123  "+name+"\n")
 
 if __name__=="__main__":
     unittest.main()

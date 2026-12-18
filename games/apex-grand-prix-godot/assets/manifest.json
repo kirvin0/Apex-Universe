@@ -335,7 +335,7 @@
         }
       },
       "path": "res://assets/cars/veloce.glb",
-      "bytes": 6406016,
+      "bytes": 6399940,
       "meshes": 560,
       "instances": 560,
       "triangles": 93758,
@@ -598,17 +598,17 @@
       "exported_meshes": 560,
       "exported_triangles": 141206,
       "exported_textures": 13,
-      "file_sha256": "55ba48cf1e415b4dcb1510c492896d231287fb4925e19f5ae876ba02985a65ba",
+      "file_sha256": "157b4255265c74d7f51ffc4c4154e4132cc53e542cbb103cb06aab75743b14f6",
       "art_revision": 2,
       "art_source_sha256": "5c6d47ec8f76f691ac03f4ff451d228242985a91844c7802aded985716e3e9e0",
       "race_path": "res://assets/cars/veloce-race.glb",
       "race_meshes": 67,
       "race_surfaces": 67,
-      "race_bytes": 3254076,
+      "race_bytes": 3248000,
       "player_path": "res://assets/cars/veloce-player.glb",
       "player_meshes": 158,
       "player_surfaces": 158,
-      "player_bytes": 6397224
+      "player_bytes": 6391148
     },
     {
       "id": "nord",
@@ -711,7 +711,7 @@
         }
       },
       "path": "res://assets/cars/nord.glb",
-      "bytes": 6341012,
+      "bytes": 6336032,
       "meshes": 252,
       "instances": 252,
       "triangles": 53234,
@@ -734,15 +734,15 @@
       "exported_meshes": 426,
       "exported_triangles": 101277,
       "exported_textures": 10,
-      "file_sha256": "7a6662cc34d5d9bb488f8104e537c66010ea16c84f5a028896506d6dfac521a1",
+      "file_sha256": "861793c9eba872d1fcb46c877b7a81a4d1bebd92915d34f766bcb02ca0493f0b",
       "race_path": "res://assets/cars/nord-race.glb",
       "race_meshes": 58,
       "race_surfaces": 58,
-      "race_bytes": 3049004,
+      "race_bytes": 3044640,
       "player_path": "res://assets/cars/nord-player.glb",
       "player_meshes": 108,
       "player_surfaces": 111,
-      "player_bytes": 6234808,
+      "player_bytes": 6229828,
       "exported_unique_meshes": 374,
       "art_revision": 2,
       "art_source_sha256": "5d29996a4ab055ac47fb0c85044bd011bd787fb192d956d31c99231c8d550189",
@@ -982,7 +982,7 @@
         }
       },
       "path": "res://assets/cars/tempest.glb",
-      "bytes": 2666112,
+      "bytes": 2658952,
       "meshes": 345,
       "instances": 345,
       "triangles": 29272,
@@ -1141,17 +1141,17 @@
       "exported_meshes": 345,
       "exported_triangles": 53928,
       "exported_textures": 20,
-      "file_sha256": "b07d6a3f7e452de8e2d724bb914560712c926cf429adaed3c139223d6f513c52",
+      "file_sha256": "f4de09fb32d0a6fc3cb7d5c8e98570d244b0c98e7dec79fb6eac3fbfccdf639f",
       "art_revision": 2,
       "art_source_sha256": "aedcb00be08825ffd628d6af4dd60e7917c3092da8dbd0696a7d3d385ec0069b",
       "race_path": "res://assets/cars/tempest-race.glb",
       "race_meshes": 54,
       "race_surfaces": 54,
-      "race_bytes": 1747016,
+      "race_bytes": 1740472,
       "player_path": "res://assets/cars/tempest-player.glb",
       "player_meshes": 108,
       "player_surfaces": 108,
-      "player_bytes": 2677524
+      "player_bytes": 2670360
     },
     {
       "id": "pinnacle",
@@ -1251,7 +1251,7 @@
         }
       },
       "path": "res://assets/cars/pinnacle.glb",
-      "bytes": 3226284,
+      "bytes": 3217372,
       "meshes": 524,
       "instances": 524,
       "triangles": 45882,
@@ -1417,17 +1417,17 @@
       "exported_meshes": 524,
       "exported_triangles": 63888,
       "exported_textures": 12,
-      "file_sha256": "4a34bed5e927cd059846267edf1e80d8d135d2513989f646e17c1530c1b3c541",
+      "file_sha256": "4185ec65fce07084415aa66d7b96e6680d15ff46e16573627c1746ef9058ed67",
       "art_revision": 2,
       "art_source_sha256": "1b105b2c822a89e25856cf92d41ec6f0e28c27655aa957fa761ad0434c21c837",
       "race_path": "res://assets/cars/pinnacle-race.glb",
       "race_meshes": 55,
       "race_surfaces": 55,
-      "race_bytes": 1372100,
+      "race_bytes": 1367220,
       "player_path": "res://assets/cars/pinnacle-player.glb",
       "player_meshes": 100,
       "player_surfaces": 100,
-      "player_bytes": 3074604
+      "player_bytes": 3065688
     },
     {
       "id": "volt",
@@ -1806,7 +1806,7 @@
         }
       },
       "path": "res://assets/cars/kerbside.glb",
-      "bytes": 3190616,
+      "bytes": 3186156,
       "meshes": 399,
       "instances": 399,
       "triangles": 36928,
@@ -2001,17 +2001,17 @@
       "exported_meshes": 415,
       "exported_triangles": 64864,
       "exported_textures": 8,
-      "file_sha256": "6acd968ce4686363d9f0f3001619b2de810893d54f4ff1a24c801a188940b4ee",
+      "file_sha256": "16d0b523c387ddbc6c890e659a29228dcc2e0ecdb058df52c29fcc70317d46d6",
       "art_revision": 2,
       "art_source_sha256": "8bb9f8b5bd99859e3fcc0cefbdbf99f436f397a355489dedd6109e38a503d206",
       "race_path": "res://assets/cars/kerbside-race.glb",
       "race_meshes": 55,
       "race_surfaces": 55,
-      "race_bytes": 2538720,
+      "race_bytes": 2534876,
       "player_path": "res://assets/cars/kerbside-player.glb",
       "player_meshes": 82,
       "player_surfaces": 82,
-      "player_bytes": 3297576
+      "player_bytes": 3293112
     },
     {
       "id": "cinder",
@@ -2368,7 +2368,7 @@
         }
       },
       "path": "res://assets/cars/stratos.glb",
-      "bytes": 1642436,
+      "bytes": 1634912,
       "meshes": 217,
       "instances": 217,
       "triangles": 16622,
@@ -2473,17 +2473,17 @@
       "exported_meshes": 233,
       "exported_triangles": 28590,
       "exported_textures": 9,
-      "file_sha256": "4a0b2dfd407f98e80fc4b4a120dc8412830e5025e09cc8e6d6bddd0b1598f780",
+      "file_sha256": "2060d3b88e2648feef0275fff4e9ded903b63d3d98c7b18b1dd580cb17ef1a8f",
       "art_revision": 2,
       "art_source_sha256": "86910e27a80365360f11dbffaef9a962d390656b86efc1f76818a09f2883ef35",
       "race_path": "res://assets/cars/stratos-race.glb",
       "race_meshes": 56,
       "race_surfaces": 56,
-      "race_bytes": 1243884,
+      "race_bytes": 1236976,
       "player_path": "res://assets/cars/stratos-player.glb",
       "player_meshes": 83,
       "player_surfaces": 83,
-      "player_bytes": 1717604
+      "player_bytes": 1710080
     },
     {
       "id": "apex-gt",
@@ -2593,7 +2593,7 @@
         }
       },
       "path": "res://assets/cars/apex-gt.glb",
-      "bytes": 1893324,
+      "bytes": 1887264,
       "meshes": 273,
       "instances": 273,
       "triangles": 13734,
@@ -2740,17 +2740,17 @@
       "exported_meshes": 289,
       "exported_triangles": 32006,
       "exported_textures": 12,
-      "file_sha256": "4d8c34b08baf6157a9efcbd8f632c3f8a1b2f2581ca438e105261613683dbb54",
+      "file_sha256": "6a971638a5370b812e11e862b5ec5fa33b54dc19e51dbf32918d92e53d403313",
       "art_revision": 2,
       "art_source_sha256": "fe172899f795aac7fc9e1436767eb020ddce9a200452bc9dbd0ef8959365c512",
       "race_path": "res://assets/cars/apex-gt-race.glb",
       "race_meshes": 59,
       "race_surfaces": 59,
-      "race_bytes": 1336980,
+      "race_bytes": 1331504,
       "player_path": "res://assets/cars/apex-gt-player.glb",
       "player_meshes": 86,
       "player_surfaces": 86,
-      "player_bytes": 1901828
+      "player_bytes": 1895772
     }
   ],
   "tracks": [
@@ -24374,7 +24374,7 @@
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/veloce/vehicle.glb",
-      "bytes": 7277404,
+      "bytes": 7270968,
       "meshes": 400,
       "instances": 400,
       "triangles": 101922,
@@ -24541,14 +24541,14 @@
       "exported_meshes": 400,
       "exported_triangles": 160954,
       "exported_textures": 7,
-      "file_sha256": "9cb563b7efd5d11b1cc9f363edcbb0bb319074acb5259ef2e4c014ff58201659"
+      "file_sha256": "bba51a74466fd956cba58f02630f8d9f44db0667f87a9d77aa8fde4918ea9034"
     },
     {
       "id": "veloce",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/veloce/vehicle-tier1.glb",
-      "bytes": 7277404,
+      "bytes": 7270968,
       "meshes": 400,
       "instances": 400,
       "triangles": 101922,
@@ -24715,14 +24715,14 @@
       "exported_meshes": 400,
       "exported_triangles": 160954,
       "exported_textures": 7,
-      "file_sha256": "f534c6d2956f3d886f0867e38eda349cc3bd98b5163c3b6a66237019cf57056c"
+      "file_sha256": "419cc88e7c9908db8f4761215bebd7ae079435fa00d56708ce55975998b2060c"
     },
     {
       "id": "veloce",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/veloce/vehicle-tier2.glb",
-      "bytes": 7277404,
+      "bytes": 7270968,
       "meshes": 400,
       "instances": 400,
       "triangles": 101922,
@@ -24889,14 +24889,14 @@
       "exported_meshes": 400,
       "exported_triangles": 160954,
       "exported_textures": 7,
-      "file_sha256": "f8d159fa9c33a778b8894687a1a0f35f9627aa49a0a321f15a7117297b233f6e"
+      "file_sha256": "fed1b2e867cff8b6c4811354eb13b51f7838393ccf61206923c7ae4c159975e4"
     },
     {
       "id": "nord",
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/nord/vehicle.glb",
-      "bytes": 3774772,
+      "bytes": 3768940,
       "meshes": 391,
       "instances": 391,
       "triangles": 61398,
@@ -25070,14 +25070,14 @@
       "exported_meshes": 391,
       "exported_triangles": 92326,
       "exported_textures": 7,
-      "file_sha256": "0a4a45c971f5b44ea64861b78b21b9217dae123e597751197e58ddee50201a58"
+      "file_sha256": "0d36f0d3df511e744c299e8cac5d6102220c1325250efcae9262ed055905010e"
     },
     {
       "id": "nord",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/nord/vehicle-tier1.glb",
-      "bytes": 3774772,
+      "bytes": 3768940,
       "meshes": 391,
       "instances": 391,
       "triangles": 61398,
@@ -25251,14 +25251,14 @@
       "exported_meshes": 391,
       "exported_triangles": 92326,
       "exported_textures": 7,
-      "file_sha256": "ee612fe8294c5fc35f15731c5566fe82f1206001a4d559d03df9ce25bfbd8301"
+      "file_sha256": "9919ff3b0828587f074f13bf9ee9363b70d277a6784d48b3e3c0d1b47768c617"
     },
     {
       "id": "nord",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/nord/vehicle-tier2.glb",
-      "bytes": 3774772,
+      "bytes": 3768940,
       "meshes": 391,
       "instances": 391,
       "triangles": 61398,
@@ -25432,14 +25432,14 @@
       "exported_meshes": 391,
       "exported_triangles": 92326,
       "exported_textures": 7,
-      "file_sha256": "d825eb60d10b2cdadf3d3f367f4c46bb7356efd36ef555d88c141f9eea12e630"
+      "file_sha256": "bea4f16061df15f3bfae85e74a7b71dd3ad2c70120fc310553d034c6f833a9a6"
     },
     {
       "id": "tempest",
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/tempest/vehicle.glb",
-      "bytes": 2946112,
+      "bytes": 2938624,
       "meshes": 299,
       "instances": 299,
       "triangles": 35378,
@@ -25548,14 +25548,14 @@
       "exported_meshes": 299,
       "exported_triangles": 65762,
       "exported_textures": 7,
-      "file_sha256": "b980b3c90653b19374c855bf4019080f0eeece4f0a49892f50523ea350d88da5"
+      "file_sha256": "385d1d136b7ccee82c9665dc685e2232d142e1f779c70c327c23b6a6297729ee"
     },
     {
       "id": "tempest",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/tempest/vehicle-tier1.glb",
-      "bytes": 2946112,
+      "bytes": 2938624,
       "meshes": 299,
       "instances": 299,
       "triangles": 35378,
@@ -25664,14 +25664,14 @@
       "exported_meshes": 299,
       "exported_triangles": 65762,
       "exported_textures": 7,
-      "file_sha256": "bbe49f1e8c0acad7ef0ae42016f3a2e4b2118f12ecb8a52c328dae4fdbdd12a5"
+      "file_sha256": "dfda87059cdf81658d866f2d91170b626bbd4aa29294fd83c6dc7df1e9b498a0"
     },
     {
       "id": "tempest",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/tempest/vehicle-tier2.glb",
-      "bytes": 2946112,
+      "bytes": 2938624,
       "meshes": 299,
       "instances": 299,
       "triangles": 35378,
@@ -25780,14 +25780,14 @@
       "exported_meshes": 299,
       "exported_triangles": 65762,
       "exported_textures": 7,
-      "file_sha256": "ae65bda08022359b7662dc50d6983bab24dd11836f9dcf17d911981681614ca2"
+      "file_sha256": "689ed3f53b52d496cc79eac697847cf769d9e3196518da60caf36f0d8d2e46e8"
     },
     {
       "id": "pinnacle",
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/pinnacle/vehicle.glb",
-      "bytes": 2302632,
+      "bytes": 2296812,
       "meshes": 290,
       "instances": 290,
       "triangles": 24542,
@@ -25886,14 +25886,14 @@
       "exported_meshes": 290,
       "exported_triangles": 46398,
       "exported_textures": 6,
-      "file_sha256": "7b632ee97cf14a014969e2e7c68b437751902854f271d0512e3295207bb49bfa"
+      "file_sha256": "dedb068de6e6f4226cdb166e55c331d989a3ee2d0e5cff5fad7d6c8c45c480ab"
     },
     {
       "id": "pinnacle",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/pinnacle/vehicle-tier1.glb",
-      "bytes": 2302632,
+      "bytes": 2296812,
       "meshes": 290,
       "instances": 290,
       "triangles": 24542,
@@ -25992,14 +25992,14 @@
       "exported_meshes": 290,
       "exported_triangles": 46398,
       "exported_textures": 6,
-      "file_sha256": "087ad14240e6efa06826553499e3dc591aa6f7a18d9435d32d8b2f27a442f553"
+      "file_sha256": "d39e7b8f2af37830d208f5d8fa3a5e4d382dbb84f8772635b16cb86bb4d9d1f1"
     },
     {
       "id": "pinnacle",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/pinnacle/vehicle-tier2.glb",
-      "bytes": 2302632,
+      "bytes": 2296812,
       "meshes": 290,
       "instances": 290,
       "triangles": 24542,
@@ -26098,14 +26098,14 @@
       "exported_meshes": 290,
       "exported_triangles": 46398,
       "exported_textures": 6,
-      "file_sha256": "0431a03afe08f192193935e5767c5d68433842911e1f53ec0a8f13b60a44426e"
+      "file_sha256": "f5092141a418fd197ded0094ac54d82fcaf00cf6adf57753c64864b86ed446f2"
     },
     {
       "id": "kerbside",
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/kerbside/vehicle.glb",
-      "bytes": 4146840,
+      "bytes": 4141916,
       "meshes": 331,
       "instances": 331,
       "triangles": 44336,
@@ -26242,14 +26242,14 @@
       "exported_meshes": 331,
       "exported_triangles": 89376,
       "exported_textures": 6,
-      "file_sha256": "a68dfb714e65572ffc07b460d65d9fbf91d7b4fdf84adec88b7065ac66c23433"
+      "file_sha256": "9e130354e1288138758e2632a62d24a64260a5902c67395268a8b8b3ca471206"
     },
     {
       "id": "kerbside",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/kerbside/vehicle-tier1.glb",
-      "bytes": 4146840,
+      "bytes": 4141916,
       "meshes": 331,
       "instances": 331,
       "triangles": 44336,
@@ -26386,14 +26386,14 @@
       "exported_meshes": 331,
       "exported_triangles": 89376,
       "exported_textures": 6,
-      "file_sha256": "ea6aa112172752444443602f6f623c8295e7d9b14496bb055e7fc24b8f4ec660"
+      "file_sha256": "4a004d5fc339074c70f2bc9c92ca8565a19714eb9aabd4d4451eb1e59e0d3d3c"
     },
     {
       "id": "kerbside",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/kerbside/vehicle-tier2.glb",
-      "bytes": 4146840,
+      "bytes": 4141916,
       "meshes": 331,
       "instances": 331,
       "triangles": 44336,
@@ -26530,7 +26530,7 @@
       "exported_meshes": 331,
       "exported_triangles": 89376,
       "exported_textures": 6,
-      "file_sha256": "2ea903a52c5c449d2947e35b61e3fea8aec1d80263da916cffd65224969600ee"
+      "file_sha256": "c3e91c0a30e74fa6a7dfc5da100f9254a397fcc19ca9e4f573ea552eebafe3de"
     },
     {
       "id": "cinder",
@@ -27218,7 +27218,7 @@
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/stratos/vehicle.glb",
-      "bytes": 2444124,
+      "bytes": 2436004,
       "meshes": 297,
       "instances": 297,
       "triangles": 24434,
@@ -27321,14 +27321,14 @@
       "exported_meshes": 297,
       "exported_triangles": 47474,
       "exported_textures": 7,
-      "file_sha256": "ee149274d53be8c7b03cbd70b66ec568686b6fb62daf20460c92503374afec73"
+      "file_sha256": "baef2cbd49454d325f7c27edc123d5e04355ae64e3ea43cf54f9043b52735d1d"
     },
     {
       "id": "stratos",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/stratos/vehicle-tier1.glb",
-      "bytes": 2444124,
+      "bytes": 2436004,
       "meshes": 297,
       "instances": 297,
       "triangles": 24434,
@@ -27431,14 +27431,14 @@
       "exported_meshes": 297,
       "exported_triangles": 47474,
       "exported_textures": 7,
-      "file_sha256": "d6d6d7a43014250c98897d0f067cb8d9bf83832f9e5b5ac53297893a240215d4"
+      "file_sha256": "757fbee4b4272c52b8010ec55c3688a9dccc4e6825f7547ccebeeadea2d848e4"
     },
     {
       "id": "stratos",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/stratos/vehicle-tier2.glb",
-      "bytes": 2444124,
+      "bytes": 2436004,
       "meshes": 297,
       "instances": 297,
       "triangles": 24434,
@@ -27541,14 +27541,14 @@
       "exported_meshes": 297,
       "exported_triangles": 47474,
       "exported_textures": 7,
-      "file_sha256": "3d7325cc5c57d69519df605ce0abf8e3760b732e77dc8b34de1c50c517febed7"
+      "file_sha256": "d98e5b5e48d56197a602d57fafafeea821a8ea1c6327f02e8a1b6b755757358b"
     },
     {
       "id": "apex-gt",
       "section": "vehicle",
       "tier": 0,
       "path": "res://assets/assemblies/apex-gt/vehicle.glb",
-      "bytes": 2591136,
+      "bytes": 2584552,
       "meshes": 327,
       "instances": 327,
       "triangles": 21546,
@@ -27656,14 +27656,14 @@
       "exported_meshes": 327,
       "exported_triangles": 49642,
       "exported_textures": 8,
-      "file_sha256": "e4dbe0e99f4fc468ef954feb089878ea2b867d49bf86acf8a29dfabddf17acc0"
+      "file_sha256": "ea72b3b5d2c1cb1e101464a452d82526745729c7554a6333c720d4533801ac13"
     },
     {
       "id": "apex-gt",
       "section": "vehicle",
       "tier": 1,
       "path": "res://assets/assemblies/apex-gt/vehicle-tier1.glb",
-      "bytes": 2591136,
+      "bytes": 2584552,
       "meshes": 327,
       "instances": 327,
       "triangles": 21546,
@@ -27771,14 +27771,14 @@
       "exported_meshes": 327,
       "exported_triangles": 49642,
       "exported_textures": 8,
-      "file_sha256": "c70ce427a422d0474683b13476079eddebfa4db445ee0a092862c6b21b63783c"
+      "file_sha256": "a9a3c2d76cc403981f6f4fb780a67f5f16921e9ced80934788f2bcb972c3528f"
     },
     {
       "id": "apex-gt",
       "section": "vehicle",
       "tier": 2,
       "path": "res://assets/assemblies/apex-gt/vehicle-tier2.glb",
-      "bytes": 2591136,
+      "bytes": 2584552,
       "meshes": 327,
       "instances": 327,
       "triangles": 21546,
@@ -27886,7 +27886,7 @@
       "exported_meshes": 327,
       "exported_triangles": 49642,
       "exported_textures": 8,
-      "file_sha256": "f985a690f4b61244756702ce9ab01dd74f9957f3732f3c39e472477013c82d32"
+      "file_sha256": "8c591bd5cda023cb2c9b928342ea44f8592cb5dbfcb6831d29f58b7df473ccaa"
     }
   ],
   "source_revision": "27fbf01e051d616ae3c24441f74ccd5585494533",

@@ -230,7 +230,7 @@ class Decals:
             self.cut('power'+str(i),x,128,256,128,'#1c2933')
             self.draw.rectangle((x+5,134,x+250,148),col)
             self.ink(k,x+129,189,208,76)
-            self.ink("ТОПЛИВО" if i<2 else "APEX   //   EV",x+129,235,216,21,col,'ExtraBold')
+            self.ink("ТОПЛИВО" if i<2 else "MOTERRAIN   //   EV",x+129,235,216,21,col,'ExtraBold')
         for i,k in enumerate(['БЕНЗИН','ЗАРЯДКА']):
             x=1024+512*i
             self.cut('lcd'+str(i),x,128,512,128,'#142223')
@@ -260,7 +260,7 @@ class Decals:
             x=1280+i*256
             self.cut("hint"+str(i),x,256,256,128,'#192024')
             self.ink(k,x+68,320,107,82,"#81ead1" if i==0 else "#fdc555")
-            self.ink("APEX",x+187,302,100,36)
+            self.ink("MOTERRAIN",x+187,302,100,36)
             self.ink("ENERGY",x+187,345,103,23)
 
     def pumps(self,sites):

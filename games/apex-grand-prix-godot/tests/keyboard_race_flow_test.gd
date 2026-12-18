@@ -63,9 +63,9 @@ func run() -> void:
 	if app.screen!="races":
 		await finish()
 		return
-	check(await tab_to("APEX Drag Strip"),"Tab reaches the Drag Strip venue")
+	check(await tab_to("MOTERRAIN Drag Strip"),"Tab reaches the Drag Strip venue")
 	await key(KEY_ENTER)
-	check(app.track_id=="drag-strip" and focus_text()=="APEX Drag Strip","Venue selection retains visible keyboard focus after rebuilding")
+	check(app.track_id=="drag-strip" and focus_text()=="MOTERRAIN Drag Strip","Venue selection retains visible keyboard focus after rebuilding")
 	var vehicle := app.body.get_node("FreeRaceVehicle") as Button
 	vehicle.grab_focus()
 	await key(KEY_ENTER)

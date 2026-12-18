@@ -69,8 +69,8 @@ MARKERS=[
     ("outfall",861,989,1,["|Аэродром","-Шоссе"]),
     ("return-west",318,1001,-1,["|Шоссе","-Дрифт-парк"]),
 ]
-BANNERS=["APEX","BLACKSTONE","DRIFT  PARK","1 5   /   3 3","VALLEY   /   01","CLEAR  AIR","APEX  TYRES",
-         "APEX   //   STAGE","BLACKSTONE   RALLY","APEX    ENERGY"]
+BANNERS=["MOTERRAIN","BLACKSTONE","DRIFT  PARK","1 5   /   3 3","VALLEY   /   01","CLEAR  AIR","MOTERRAIN  TYRES",
+         "MOTERRAIN   //   STAGE","BLACKSTONE   RALLY","MOTERRAIN    ENERGY"]
 STEEL=paint("8c9798",12)
 COLD=paint("616a6f",12)
 SUN=paint("edf4f3",13)

@@ -31,6 +31,7 @@ CONCRETE = (.292, .279, .235)
 SHADOW = (.027, .031, .029)
 ORANGE = (.68, .214, .03)
 letters = {
+    "M": ("101","111","111","101","101"),
     "A": ("010","101","111","101","101"), "L": ("100","100","100","100","111"),
     "P": ("110","101","110","100","100"), "T": ("111","010","010","010","010"),
     "V": ("101","101","101","101","010"), "0": ("111","101","101","101","111"),
@@ -366,7 +367,7 @@ def container(name, pigment, serial, accent):
                 m.box(x*1.06,y,z,.17,.19,.17,STEEL)
         # Factory markings and a small serial panel are geometry, not a flat decal.
         m.box(x*1.055,-3.66,1.79,.035,1.69,.55,IRON)
-        container_side_badge(m,"APEX",x*1.071,-3.66,1.88,.112,WHITE)
+        container_side_badge(m,"MOTERRAIN",x*1.071,-3.66,1.88,.049,WHITE)
         container_side_badge(m,serial,x*1.071,-3.66,1.60,.064,accent)
         m.box(x*1.055,-.85,.29,.035,1.36,.14,accent)
     # Shallow, wide roof ribs catch light without tessellating the whole roof.
@@ -386,7 +387,7 @@ def container(name, pigment, serial, accent):
         m.box(0,y,2.31,2.68,.09,.13,light)
         m.box(0,y,.24,2.68,.09,.13,light)
         m.box(0,y,1.91,1.22,.035,.45,IRON)
-        badge(m,"APEX",y*1.015,1.98,.104,WHITE)
+        badge(m,"MOTERRAIN",y*1.015,1.98,.045,WHITE)
         badge(m,serial,y*1.015,1.59,.069,accent)
     equipment(name,m,objs)
 
@@ -484,7 +485,7 @@ def container_crane_detail():
     m.box(-4.4,-5.1,9.4,3.5,2.0,2.3,TEAL)
     m.box(-4.4,-6.16,9.55,2.8,.12,1.35,GLASS)
     m.box(-4.4,-5.1,10.65,3.9,2.3,.28,AMBER)
-    m.sign("APEX",-6.25,8.65,.31,WHITE,x=-4.4)
+    m.sign("MOTERRAIN",-6.25,8.65,.14,WHITE,x=-4.4)
     equipment("HarborRailCraneDetail",m,objs)
 
 

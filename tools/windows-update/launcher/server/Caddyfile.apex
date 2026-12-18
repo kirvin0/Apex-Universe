@@ -10,11 +10,21 @@ moterrain.ru, apex.138-124-99-171.sslip.io {
 		header Cache-Control "public, max-age=86400, immutable"
 		file_server
 	}
-	@public path / /index.html /apex.png /aurora.webp /APEX-Launcher.exe /APEX-Launcher.exe.sha256 /windows/channel.json /launcher.json
+    handle /MOTERRAIN-Launcher.exe {
+        header Cache-Control "no-cache, must-revalidate"
+        header Content-Disposition "attachment; filename=MOTERRAIN-Launcher.exe"
+        rewrite * /APEX-Launcher.exe
+        file_server
+    }
+    @public path /MOTERRAIN-Launcher.exe.sha256 / /index.html /apex.png /aurora.webp /APEX-Launcher.exe /APEX-Launcher.exe.sha256 /windows/channel.json /launcher.json
 	handle @public {
 		header Cache-Control "no-cache, must-revalidate"
 		header /APEX-Launcher.exe Content-Disposition "attachment; filename=APEX-Launcher.exe"
 		file_server
 	}
 	respond 404
+}
+
+www.moterrain.ru {
+    redir https://moterrain.ru{uri} 308
 }

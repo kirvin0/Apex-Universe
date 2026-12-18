@@ -164,10 +164,14 @@ def promote(meta, signed, code, exe):
             restart(unit)
         health(protocol, cloud)
         if launcher_changed:
-            for name,data in [("APEX-Launcher.exe",exe),("APEX-Launcher.exe.sha256",(meta["sha"]+"  APEX-Launcher.exe\n").encode()),("launcher.json",signed)]:
+            downloads = [("APEX-Launcher.exe", exe)]
+            for filename in ("APEX-Launcher.exe", "MOTERRAIN-Launcher.exe"):
+                downloads.append((filename+".sha256", (meta["sha"]+"  "+filename+"\n").encode()))
+            for name,data in downloads + [("launcher.json", signed)]:
                 path=SITE/name
-                old=path.read_bytes()
-                write(STATE/("previous-"+name),old,0o600)
+                old=None if name=="MOTERRAIN-Launcher.exe.sha256" and not path.exists() else path.read_bytes()
+                if old is not None:
+                    write(STATE/("previous-"+name),old,0o600)
                 touched.append((path,old))
                 write(path,data)
         write(LIVE,json.dumps(dict(bundle=meta["bundle"],revision=meta["revision"],
@@ -175,7 +179,10 @@ def promote(meta, signed, code, exe):
         print("Healthy",meta["revision"],"restarted",replaced,"launcher",launcher_changed)
     except Exception:
         for path,previous in reversed(touched):
-            write(path,previous)
+            if previous is None:
+                path.unlink(missing_ok=True)
+            else:
+                write(path,previous)
         for unit in reversed(replaced):
             restart(unit)
         raise

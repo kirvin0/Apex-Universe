@@ -45,10 +45,11 @@ if (kind === 'all' || kind === 'cars') for (const spec of CAR_SPECS.filter(s => 
   const root = buildCarModel(spec, 1, { detail: 'full', authoring: ['veloce', 'tempest', 'pinnacle', 'volt', 'kerbside', 'cinder', 'stratos', 'apex-gt'].includes(spec.id) });
   nameCarNodes(root);
   expandInstances(root);
-  await record('cars', await save(root, `cars/${spec.id}.glb`, { id: spec.id, name: spec.name, eye: root.userData.eye, cockpit_layout: root.userData.cockpitLayout }));
+  await record('cars', await save(root, `cars/${spec.id}.glb`, { id: spec.id, name: spec.name.replace(/^Apex /i, 'MOTERRAIN '), eye: root.userData.eye, cockpit_layout: root.userData.cockpitLayout }));
 }
 if (kind === 'all' || kind === 'tracks') for (const definition of TRACKS.filter(s => selected === 'all' || selected === s.id)) {
   const track = new TrackData(definition);
+  track.name = track.name.replace(/^APEX /, 'MOTERRAIN ');
   const root = buildTrack(track, 'high', false, false);
   setStaticInstancesEnabled(root, false);
   // Removing compaction proxies is essential: source instances are restored in full above.

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
@@ -10,7 +11,11 @@ let installed = false;
 
 export async function installCanvasDOM() {
   if (installed) return;
-  const { createCanvas, ImageData, loadImage } = await import('@napi-rs/canvas');
+  const { createCanvas, ImageData, loadImage, Path2D } = await import('@napi-rs/canvas');
+  // Native exports reuse the original drawing routines. Keep each badge within
+  // its original UV island, including mirrored liveries and narrow calipers.
+  const svg = await readFile(new URL('../../shared/brand/moterrain-mark.svg', import.meta.url), 'utf8');
+  const mark = new Path2D(svg.match(/<path d="([^"]+)"/)[1]);
   globalThis.ImageData = ImageData;
   globalThis.document = {
     hidden: false,
@@ -21,6 +26,24 @@ export async function installCanvasDOM() {
       // by Three's exporter. Authored canvases must go through drawImage().
       Object.defineProperty(canvas, 'data', { value: undefined, configurable: true });
       canvas.style = {};
+      const ctx = canvas.getContext('2d');
+      const print = ctx.fillText.bind(ctx);
+      ctx.fillText = (label, x, y, maxWidth) => {
+        if (!/\bAPEX\b/i.test(label)) return print(label, x, y, maxWidth);
+        const metrics = ctx.measureText(label);
+        const width = Math.min(maxWidth ?? Infinity, metrics.width);
+        if (String(label).toUpperCase() !== 'APEX') {
+          return print(label.replace(/\bAPEX\b/gi, 'MOTERRAIN'), x, y, width);
+        }
+        const left = x - (ctx.textAlign === 'center' ? width / 2 : ['end','right'].includes(ctx.textAlign) ? width : 0);
+        const mid = y + (metrics.actualBoundingBoxDescent - metrics.actualBoundingBoxAscent) / 2;
+        ctx.save();
+        ctx.translate(left + width / 2, mid);
+        ctx.scale(width / 200, width / 200);
+        ctx.translate(-123, -140);
+        ctx.fill(mark);
+        ctx.restore();
+      };
       canvas.toBlob = (callback, mime = 'image/png') => callback(new Blob([canvas.toBuffer(mime)], { type: mime }));
       return canvas;
     },

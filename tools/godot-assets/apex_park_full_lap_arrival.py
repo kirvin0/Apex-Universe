@@ -1,4 +1,4 @@
-"""APEX Park whole-lap arrival landmarks, in metres; local -Z faces the track.
+"""MOTERRAIN Park whole-lap arrival landmarks, in metres; local -Z faces the track.
 
 blender -b --python tools/godot-assets/apex_park_full_lap_arrival.py
 The editable .blend has named parts. Each exported node is one opaque mesh.
@@ -117,8 +117,8 @@ def media_center():
     box("Stair tower cap",(4.11,6.9,.45),(2.66,.19,5.43),INK,.04)
     for y in (1.13,1.43,1.73):
         box("Stair smoke outlet",(4.15,y,-2.407),(1.07,.062,.033),INK)
-    for i, char in enumerate("APEX"):
-        facade_label(char,4.15,5.93-i*.69,-2.448,.69,1.02)
+    for i, char in enumerate("MOTERRAIN"):
+        facade_label(char,4.15,6.08-i*.29,-2.448,.30,1.02)
     box("Observation canopy underside",(-1.10,5.49,-.315),(10.13,.14,6.65),INK)
     seam_roof("Tapered cantilever roof", [(-6.43,5.86),(2.94,5.66)],
               -3.72,3.04,PEARL,INK,[-3.4,-2.55,-1.7,-.85,0,.85,1.7,2.55])
@@ -126,7 +126,7 @@ def media_center():
         beam("Exposed underside stiffener",(x,5.41,-.65),(x,5.54,-3.59),
              .11,.15,ALLOY)
     box("Commentary level enamel fascia",(-1.14,5.25,-2.746),(7.94,.37,.088),INK,.021)
-    facade_label("APEX   /   MEDIA CENTER",-1.13,5.25,-2.797,.34,6.8)
+    facade_label("MOTERRAIN   /   MEDIA CENTER",-1.13,5.25,-2.797,.34,6.8)
     box("Lobby wayfinding panel",(1.85,1.72,-2.64),(.59,.60,.09),RED,.03)
     facade_label("01",1.85,1.72,-2.697,.40,.48)
 
@@ -192,7 +192,7 @@ def service_pavilion():
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    kit.paint = bpy.data.materials.new("APEX Park / architectural vertex finishes")
+    kit.paint = bpy.data.materials.new("MOTERRAIN Park / architectural vertex finishes")
     kit.paint.use_nodes = True
     b = kit.paint.node_tree.nodes.get("Principled BSDF")
     b.inputs["Roughness"].default_value = .73

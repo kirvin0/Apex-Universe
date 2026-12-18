@@ -121,9 +121,9 @@ def landmark():
         box("Lower formed drip flange",(0,side*2.603,7.43),(26.38,.075,.09),alloy,.022)
         box("Upper cap seam",(0,side*2.625,9.24),(26.20,.04,.058),alloy)
         orientation = -1 if side==1 else 1
-        for offset in (-4.2,3.8):
+        for offset in (-5.9,5.5):
             livery("Canted APEX bridge livery",orientation*offset,side*2.646,8.38,1.24,1.60)
-        text3d("APEX",1.58,(0,side*2.666,8.61),side,white).name="Bridge Letter Crest"
+        text3d("MOTERRAIN",1.39,(0,side*2.666,8.61),side,white).name="Bridge Letter Crest"
         text3d("WOODLAND CROSSING",.49,(0,side*2.666,7.86),side,white).name="Bridge Letter Location"
         rng=Random(1701+side)
         for i in range(24):
@@ -180,7 +180,7 @@ def marshal():
     box("Upper rear blue-grey window",(0,1.39,3.01),(3.86,.049,.46),glass,.027)
     box("Charcoal timing board",(0,-1.69,1.70),(4.91,.11,1.15),carbon,.035)
     livery("Timing station accent",.60,-1.752,1.70,.57,1.05)
-    text3d("APEX",.39,(1.72,-1.757,1.76),-1,white)
+    text3d("MOTERRAIN",.20,(1.72,-1.757,1.76),-1,white)
     for x in (-2.32,2.32):
         for y in (-1.51,1.39):
             beam("Structural galvanized column",(x,y,1.15),(x*.95,y,4.23),.16,.16,alloy)
@@ -190,7 +190,7 @@ def marshal():
     shell("Cantilever marshal canopy",[(-2.81,3.77),(2.69,3.89),(2.62,4.30),(-2.72,4.24)],3.94,carbon,y=-.14)
     box("Canopy front fairing",(0,-2.14,4.02),(5.39,.14,.41),carbon,.034)
     livery("Canopy livery", -1.98,-2.221,4.02,.58,.36)
-    text3d("APEX",.43,(0,-2.221,4.0),-1,white)
+    text3d("MOTERRAIN",.22,(0,-2.221,4.0),-1,white)
     for x in (-1.67,1.72):
         box("Soffit utility box",(x,-1.50,3.75),(.60,.28,.12),alloy,.024)
     marshal_figure(.77,-.42,1.15)
@@ -211,7 +211,7 @@ def tyres():
     box("Bound jersey fascia",(0,-.53,.61),(5.03,.22,1.04),carbon,.038)
     livery("Red left jersey graphic",-1.92,-.656,.61,.49,.98)
     livery("Red right jersey graphic",1.20,-.656,.61,.49,.98)
-    text3d("APEX",.61,(-.13,-.667,.62),-1,white)
+    text3d("MOTERRAIN",.31,(-.13,-.667,.62),-1,white)
     for x in (-2.19,2.19):
         box("Stack binding strap",(x,0,1.11),(.094,1.18,.023),alloy)
         box("Binding front clasp",(x,-.655,.89),(.094,.021,.18),alloy)
@@ -220,7 +220,7 @@ def camera_jersey():
     box("Camera foundation",(0,0,.18),(4.74,2.90,1.15),concrete,.085)
     box("Raked front jersey",(0,-1.12,.84),(4.82,.34,1.58),carbon,.060)
     livery("Broadcast paint", -1.48,-1.304,.84,.62,1.23)
-    text3d("APEX LIVE",.46,(.46,-1.323,.83),-1,white)
+    text3d("MOTERRAIN LIVE",.28,(.46,-1.323,.83),-1,white)
     box("Camera deck",(0,0,1.58),(4.70,2.65,.21),alloy,.041)
     for x in (-2.09,2.09):
         beam("Operator rail",(x,-.91,2.43),(x,1.15,2.43),.085,.085,alloy)
@@ -248,7 +248,7 @@ def broadcast():
         for y in (-1.08,.04,1.08):
             beam("Deck post",(x,y,5.97),(x,y,6.84),.076,.076,alloy)
     box("Scarlet service fairing",(0,-1.20,6.19),(2.72,.13,.48),red,.035)
-    text3d("APEX LIVE",.35,(0,-1.272,6.19),-1,white)
+    text3d("MOTERRAIN LIVE",.22,(0,-1.272,6.19),-1,white)
     box("Camera yoke",(0,-.36,6.27),(.40,.38,.73),carbon)
     box("Broadcast camera body",(0,-.58,6.66),(.69,1.05,.46),white,.065)
     box("Matte lens hood",(0,-1.22,6.68),(.68,.31,.50),carbon,.044)

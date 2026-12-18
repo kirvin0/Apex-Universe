@@ -95,14 +95,69 @@ def beam(name, start, end, width, depth, color):
     return obj
 
 
+def _wordmark(width, height):
+    """Build a single painted mesh from the supplied logo, including the counters.
+
+    The master SVG has absolute M/L/H/V/Q commands and one repeated R.
+    Sampling the quadratic corners avoids an SVG importer dependency in Blender.
+    """
+    import re
+    import xml.etree.ElementTree as ET
+
+    svg = ET.parse(ROOT / "shared/brand/moterrain-white.svg").getroot()
+    curve = bpy.data.curves.new("MOTERRAIN", "CURVE")
+    curve.dimensions = "2D"
+    curve.fill_mode = "BOTH"
+    paths = {p.get("id"): p for p in svg if p.get("id")}
+    scale = min(width / 586, height / 69)
+
+    def contour(points, offset):
+        spline = curve.splines.new("POLY")
+        spline.points.add(len(points) - 1)
+        for pt, (x, y) in zip(spline.points, points):
+            pt.co = ((x + offset - 317)*scale, (133 - y)*scale, 0, 1)
+        spline.use_cyclic_u = True
+
+    for path in svg.iter():
+        if path.get("id"):
+            paths[path.get("id")] = path
+        offset = float(path.get("x", 0))
+        href = path.get("{http://www.w3.org/1999/xlink}href")
+        if href:
+            path = paths[href[1:]]
+        if not path.get("d"):
+            continue
+        tokens = iter(re.findall(r"[A-Za-z]|-?[0-9.]+", path.get("d")))
+        for cmd in tokens:
+            if cmd == "M":
+                points = [(float(next(tokens)), float(next(tokens)))]
+            elif cmd == "Z":
+                contour(points, offset)
+            elif cmd == "H":
+                points.append((float(next(tokens)), points[-1][1]))
+            elif cmd == "V":
+                points.append((points[-1][0], float(next(tokens))))
+            elif cmd == "Q":
+                a = Vector(points[-1])
+                b = Vector((float(next(tokens)), float(next(tokens))))
+                c = Vector((float(next(tokens)), float(next(tokens))))
+                points.extend(tuple(a.lerp(b, t).lerp(b.lerp(c, t), t)) for t in (.25, .5, .75, 1))
+            else:
+                points.append((float(next(tokens) if cmd == "L" else cmd), float(next(tokens))))
+    return curve
+
+
 def label(text, x, y, z, height, width, color=WHITE, rear=False):
-    curve = bpy.data.curves.new(text, "FONT")
-    curve.body = text
-    curve.font = font
-    curve.align_x = "CENTER"
-    curve.align_y = "CENTER"
-    curve.size = height
-    curve.resolution_u = 3
+    if text == "MOTERRAIN":
+        curve = _wordmark(width, height)
+    else:
+        curve = bpy.data.curves.new(text, "FONT")
+        curve.body = text
+        curve.font = font
+        curve.align_x = "CENTER"
+        curve.align_y = "CENTER"
+        curve.size = height
+        curve.resolution_u = 3
     obj = bpy.data.objects.new(text, curve)
     collection.objects.link(obj)
     obj.location = xyz((x, y, z))
@@ -148,9 +203,9 @@ def gantry():
         box("Recessed display panel", (0, 11.13, z), (27.4, 2.37, .12), BLACK, .045)
         for i in range(3):
             chevron(direction*(-12.0 + i*.48), 10.72, z+direction*.075, .25, 1.17, YELLOW, rear)
-        label("APEX", -7.1*direction, 11.38, z+direction*.075, 2.45, 6.9, rear=rear)
+        label("MOTERRAIN", -7.1*direction, 11.38, z+direction*.075, 2.45, 6.9, rear=rear)
         label("G R A N D   P R I X", 3.75*direction, 11.45, z+direction*.075, 1.03, 11.1, rear=rear)
-        label("APEX PARK     /     START - FINISH", 3.75*direction, 10.52, z+direction*.075, .43, 11.1, "c0cad0", rear=rear)
+        label("MOTERRAIN PARK     /     START - FINISH", 3.75*direction, 10.52, z+direction*.075, .43, 11.1, "c0cad0", rear=rear)
         box("Painted reveal", (0, 10.10, z+direction*.07), (26.8, .085, .02), ORANGE)
         for i in range(5):
             x = -1.6+i*.8
@@ -195,7 +250,7 @@ def hospitality():
         j = (i+1)%4
         solid("Tensioned canopy", points, [(i, i+4, j+4, j), (i+4, 8, j+4)], WHITE if i < 2 else "d6e2e8")
     box("Hospitality valance", (0, 3.25, -3.55), (7.24, .44, .07), BLACK)
-    label("APEX  PADDOCK", 0, 3.27, -3.592, .34, 4.4, rear=True)
+    label("MOTERRAIN  PADDOCK", 0, 3.27, -3.592, .34, 4.4, rear=True)
     box("Service counter", (0, .91, .86), (4.8, 1.08, 1), STEEL, .06)
     box("Counter top", (0, 1.46, .86), (4.95, .14, 1.14), ALLOY, .035)
 
@@ -212,8 +267,8 @@ def banner():
           [tuple(reversed(poly)) for poly in faces], BLACK)
     for rear in (True, False):
         z = -.21 if rear else .21
-        for i, char in enumerate("APEX"):
-            label(char, .02, 4.44-i*.62, z, .50, .65, rear=rear)
+        for i, char in enumerate("MOTERRAIN"):
+            label(char, .02, 4.49-i*.25, z, .265, .65, rear=rear)
         box("Flag accent", (.02, 1.98, z*.64), (.62, .14, .035), ORANGE)
 
 
@@ -225,7 +280,7 @@ def sponsor():
         box("Sign leg", (x, .49, .05), (.12, 1, .14), ALLOY)
     for i in range(3):
         chevron(2.32-i*.33, 1.27, -.129, .18, .79, YELLOW, True)
-    label("APEX PARK", -.41, 1.83, -.128, .62, 4.54, rear=True)
+    label("MOTERRAIN PARK", -.41, 1.83, -.128, .62, 4.54, rear=True)
     label("GRAND PRIX CIRCUIT", -.41, 1.31, -.128, .30, 4.55, "c2c8cd", rear=True)
     box("Accent rail", (0, .92, -.13), (6.47, .074, .03), ORANGE)
 
@@ -248,7 +303,7 @@ def pit_bay():
         box("Corner protection", (x, .60, -.35), (.36, 1.16, .16), ORANGE, .028)
     box("Fascia", (0, 5.13, -.27), (11.5, 1.18, .32), BLACK, .08)
     box("Painted edge", (0, 4.60, -.435), (11.25, .12, .025), ORANGE)
-    label("APEX  /  PIT SERVICES", -.26, 5.21, -.437, .56, 9.49, rear=True)
+    label("MOTERRAIN  /  PIT SERVICES", -.26, 5.21, -.437, .56, 9.49, rear=True)
     for x in (-3.5, 3.5):
         box("Workshop light", (x, 4.49, -.96), (1.2, .13, .35), WHITE, .035)
     box("Service door reveal", (0,2.19,-.10), (10.8,4.30,.30), "454d51", .09)
@@ -308,7 +363,7 @@ def paddock_architecture():
             box("Side glazing joint", (x+math.copysign(.05,x),12.92,z-1.24), (.079,3.99,.065), STEEL)
     box("Command deck fascia", (0,10.40,-6.96), (17.88,.64,.64), BLACK, .09)
     box("Safety orange strip", (0,10.17,-7.315), (17.63,.083,.062), ORANGE)
-    label("APEX PARK   /   RACE CONTROL",0,10.45,-7.33,.49,15.92,rear=True)
+    label("MOTERRAIN PARK   /   RACE CONTROL",0,10.45,-7.33,.49,15.92,rear=True)
     box("Command wing roof", (0,15.38,-.21), (18.15,.64,14.32), "4b585e", .16)
     box("Floating roof visor", (0,15.72,-2.16), (20.45,.39,13.21), "e7e8df", .13)
     box("Track-facing white frame", (0,12.82,-7.31), (18.64,4.46,.27), "d9ddd6", .11)
@@ -352,7 +407,7 @@ def paddock_architecture():
     solid("Fabric hip awning", [(-3.21,3.11,-3.54),(3.21,3.11,-3.54),(3.21,3.11,3.54),(-3.21,3.11,3.54),
                                 (0,4.04,-2.4),(0,4.04,2.4)],[(0,1,4),(1,2,5,4),(2,3,5),(3,0,4,5)], "d1d4c6")
     box("Awning badge band", (0,2.96,-3.55), (6.43,.25,.088), BLACK)
-    label("APEX   /   TEAM PADDOCK",0,2.97,-3.608,.19,5.85,rear=True)
+    label("MOTERRAIN   /   TEAM PADDOCK",0,2.97,-3.608,.19,5.85,rear=True)
     for x in (-2.02,1.8):
         box("Low tool cabinet", (x,.58,.42), (1.3,1.11,1.25), "3c4546", .048)
         box("Toolbox panel", (x,.78,-.228), (1.13,.27,.065), ORANGE, .02)
@@ -435,7 +490,7 @@ def grandstands():
             for z in (-5.4, 5.4):
                 box("Terrace access post", (back_x+1.63, top+.70, z), (.21, 1.77, .19), ORANGE)
         if aisle:
-            label("APEX CLUB" if covered else "RIDGE", 0, 1.13, -.115, .35, 1.65, rear=True).rotation_euler.z += math.pi/2
+            label("MOTERRAIN CLUB" if covered else "RIDGE", 0, 1.13, -.115, .35, 1.65, rear=True).rotation_euler.z += math.pi/2
 
         module(name+"Far")
         for row in range(rows):
@@ -452,8 +507,8 @@ def grandstands():
             box("Raised canopy span", (4.48,top+3.67,0), (9.40,.24,width), "3c4a52")
             box("Rear load-bearing blade", (back_x+1.61,top*.65,0), (.30,top+3.0,width), "3f484d")
 
-    for name, run, top, text in (("ClubEnd", 12.17, 6.65, "APEX  /  CLUB GRANDSTAND"),
-                                 ("RidgeEnd", 8.54, 4.61, "APEX  /  RIDGE TERRACE")):
+    for name, run, top, text in (("ClubEnd", 12.17, 6.65, "MOTERRAIN  /  CLUB GRANDSTAND"),
+                                 ("RidgeEnd", 8.54, 4.61, "MOTERRAIN  /  RIDGE TERRACE")):
         module(name)
         outline = [(0.02,-.70), (run,-.70), (run,top), (run-1.7,top), (.02,1.01)]
         panels = [(x,y,z) for z in (-.135, .075) for x,y in outline]
@@ -492,7 +547,7 @@ def trackside():
     for i in range(3):
         chevron(2.00-i*.26, -.23, -.080, .14, .44, YELLOW, True)
         chevron(-1.78-i*.23, -.24, -.080, .12, .48, ORANGE, True)
-    label("APEX", .16, .04, -.086, .58, 2.02, rear=True)
+    label("MOTERRAIN", .16, .04, -.086, .58, 2.02, rear=True)
     for x in (-2.41, 2.41):
         box("Rivet", (x, .25, -.080), (.044, .046, .020), ALLOY)
 
@@ -534,7 +589,7 @@ def trackside():
     for j in range(4):
         solid("Canopy panel", tents, [(j, 4, (j+1)%4)], ORANGE if j%2 else WHITE)
     box("Trackside counter", (0, 1.05, .33), (3.35, 1.0, .75), BLACK, .055)
-    label("APEX  CLUB", 0, 1.15, -.05, .46, 2.7, rear=True)
+    label("MOTERRAIN  CLUB", 0, 1.15, -.05, .46, 2.7, rear=True)
 
     rng = random.Random(121926)
     for name in ("VergeTuft", "VergeFlowers"):
@@ -592,7 +647,7 @@ def park_landmarks():
                 beam("Bridge truss brace",(x,6.75,z),(x+3,8.83,z),.115,.11,"73877f")
         box("Painted fascia", (0,8.55,side*2.08), (18.6,.67,.095), BLACK)
         box("Canopy color stripe", (0,8.89,side*2.23), (37.52,.075,.045), ORANGE)
-        label("APEX PARK    /    WOODLAND BRIDGE",0,8.54,side*2.142,.47,14.8, rear=side<0)
+        label("MOTERRAIN PARK    /    WOODLAND BRIDGE",0,8.54,side*2.142,.47,14.8, rear=side<0)
 
     module("FanSquare")
     box("Event plaza foundation", (0,-.31,0), (12.7,.76,9.5), "a09682", .10)
@@ -610,7 +665,7 @@ def park_landmarks():
                 box("Picnic table leg", (x+sx,.45,z), (.15,.86,.65), "655746")
             for offset in (-.65,.65):
                 box("Bench plank", (x,.46,z+offset), (2.18,.11,.28), "9d815c")
-        label("APEX FAN ZONE",x,2.62,2.867,.235,4.65)
+        label("MOTERRAIN FAN ZONE",x,2.62,2.867,.235,4.65)
     box("Plaza recycling station", (5.36,.58,3.95), (1.06,1.21,.62), "407253", .06)
 
     module("ForestDeck")
@@ -652,7 +707,7 @@ def park_landmarks():
     for x in (-5.65,5.65):
         box("Painted service bollard",(x,.64,3.64),(.19,1.23,.19),"daa438",.03)
     box("Recovery sign",(2.7,3.43,1.92),(4.87,.49,.066),BLACK,.04)
-    label("APEX   /   TRACK SERVICES",2.7,3.44,1.968,.32,4.5)
+    label("MOTERRAIN   /   TRACK SERVICES",2.7,3.44,1.968,.32,4.5)
 
     module("MeadowBanks")
     rng = random.Random(164)
@@ -700,7 +755,7 @@ def park_landmarks():
     box("Floating asymmetric roof",(0,5.06,-.26),(19.22,.54,9.34),"39484b",.11)
     box("Canopy white leading edge",(0,4.88,-4.99),(19.04,.20,.23),"e9e9de")
     box("Club fascia",(0,4.31,-4.12),(17.76,.60,.15),BLACK,.04)
-    label("APEX  /  WOODLAND CLUB",0,4.31,-4.23,.45,13.6,rear=True)
+    label("MOTERRAIN  /  WOODLAND CLUB",0,4.31,-4.23,.45,13.6,rear=True)
     for x in (-7.8,-5.2,-2.6,0,2.6,5.2,7.8):
         box("Terrace guard screen",(x,1.22,-5.01),(2.46,1.22,.07),"718d96")
     box("Terrace guard top",(0,1.86,-5.01),(18.0,.075,.10),"e4e2d3")
@@ -796,7 +851,7 @@ def circuit_equipment():
         beam("Raked rear strut", (x,-.11,.94), (x,4.38,.11), .19,.23, STEEL)
     box("Vented screen enclosure", (0,4.72,-.07), (6.70,2.62,.62), BLACK,.11)
     box("Display pixels background", (0,4.72,-.41), (6.20,2.17,.064), "273a3e",.045)
-    label("APEX PARK",0,5.17,-.458,.62,5.4,WHITE,True)
+    label("MOTERRAIN PARK",0,5.17,-.458,.62,5.4,WHITE,True)
     label("RACE CONTROL",0,4.39,-.458,.36,5.22,"beccba",True)
     box("Display yellow keyline", (0,4.82,-.459), (5.26,.052,.032), YELLOW)
     box("Equipment service case", (2.82,.60,.64), (.44,1.19,.96), "576361",.085)
@@ -845,7 +900,7 @@ def woodland_terrace():
         box("Terrace name fascia", (-.71,5.75,0), (.14,.49,30.95), BLACK,.042)
         box("Terrace orange line", (-.79,5.53,0), (.06,.10,30.6), ORANGE)
         for z in (-9.0,0,9.0):
-            obj=label("APEX  /  WOODLAND TERRACE",0,5.83,z,.37,8.15,rear=True)
+            obj=label("MOTERRAIN  /  WOODLAND TERRACE",0,5.83,z,.37,8.15,rear=True)
             # This facade faces across the circuit, along the model's -X axis.
             obj.location = xyz((-.79,5.83,z))
             obj.rotation_euler.z += math.pi/2

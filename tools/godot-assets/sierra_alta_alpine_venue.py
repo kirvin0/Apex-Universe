@@ -129,8 +129,8 @@ def race_house():
         sign(str(int((x+6)/3.7)+1).zfill(2),x+.91,2.59,-4.41,.25,.49)
     box("Stair turret",(6.43,3.91,.56),(2.74,5.26,7.25),INK,.08)
     box("Branded enamel stair shaft",(6.87,4.04,-3.13),(1.24,4.49,.22),RED,.05)
-    for i,c in enumerate("APEX"):
-        sign(c,6.87,5.25-i*.70,-3.259,.62,.86)
+    for i,c in enumerate("MOTERRAIN"):
+        sign(c,6.87,5.4-i*.29,-3.259,.30,.86)
     for i in range(5):
         box("Flashed stair slit",(5.95,2.7+i*.62,-3.117),(.22,.32,.13),GLASS[1])
     path=[(-8.97,5.43),(-3.80,6.28),(-1.86,7.15),(5.07,5.56)]
