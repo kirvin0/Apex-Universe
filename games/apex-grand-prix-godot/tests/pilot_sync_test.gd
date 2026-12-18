@@ -26,6 +26,7 @@ func game(folder):
 func wait_for(sync):
 	var stop := Time.get_ticks_msec()+36000
 	while not sync.job.is_empty() and Time.get_ticks_msec()<stop:
+		if sync.prepare.is_started(): sync._process(0.0)
 		await process_frame
 	if not sync.job.is_empty():
 		push_error("Cloud request timed out")
@@ -113,6 +114,33 @@ func _go():
 	await process_frame
 	var c=game("second")
 	expect(c.pilot_cloud.links.has(id) and c.profile.data.xp==477,"restart with saved link")
+	# A long race can produce many disk checkpoints before the user visits a menu.
+	var previous_screen=a.screen
+	a.screen="race"
+	a.profile.data.xp=480
+	a.profile.save()
+	await tick(ca)
+	await tick(c.pilot_cloud)
+	expect(c.profile.data.xp==480 and not ca.drive_due.is_empty(),"drive writes reach second PC without going to menu")
+	a.profile.data.xp=481
+	a.profile.save()
+	await tick(ca)
+	await tick(c.pilot_cloud)
+	expect(c.profile.data.xp==480,"rapid drive changes coalesce")
+	a.screen=previous_screen
+	await tick(ca)
+	await tick(c.pilot_cloud)
+	expect(c.profile.data.xp==481,"leaving race flushes recent progress")
+	a.screen="race"
+	c.profile.data.xp=530
+	c.profile.save()
+	await tick(c.pilot_cloud)
+	ca.drive_due.clear()
+	await tick(ca)
+	expect(a.profile.data.xp==481 and not ca.conflicts.has(""),"no remote changes to an ongoing race")
+	a.screen=previous_screen
+	await tick(ca)
+	expect(a.profile.data.xp==530,"remote changes resume in menu")
 	c.queue_free()
 	a.queue_free()
 	await process_frame
