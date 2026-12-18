@@ -46,6 +46,24 @@ python tools/godot-assets/veloce_bake.py $out games/apex-grand-prix-godot/assets
 
 Перенесите проверенные файлы Blender из `$out` в папку модели. В игре кузов и кокпит крепятся к штатным узлам, колёса используют исходные шины. В гараже крыло стоит под углом 10°, на стенде угол задаёт настройка машины, на трассе его определяет физика. У коробки один первичный вал, семь пар шестерён и одно сцепление. Коленвал синхронизирован с двумя рядами по шесть цилиндров. Двенадцать дросселей открываются при нажатии газа, каждый из 24 толкателей двигает пару клапанов.
 
+## Kerbside Turbo · лист 06
+
+В `art/vehicles/kerbside` храните исходную сцену `Kerbside-Turbo.blend`, сборку кузова с салоном `Kerbside-Turbo-06.blend` и детали стенда `kerbside-workshop.blend`. При каждой сборке указывайте новую папку вывода. Переносите новые сцены после проверки.
+
+```powershell
+$out = Join-Path $env:TEMP ("kerbside-" + [guid]::NewGuid())
+& $Blender --background --factory-startup --threads 4 --python-exit-code 1 --python tools/godot-assets/kerbside_series_06.py -- --out $out --editable
+python tools/godot-assets/veloce_bake.py $out games/apex-grand-prix-godot/assets/interiors --car kerbside --rays 96 --resolution 2048
+& $Blender --background --factory-startup --threads 4 --python-exit-code 1 --python tools/godot-assets/bench_art.py -- --car kerbside --out $out
+& $Godot --headless --path games/apex-grand-prix-godot --import
+& $Godot --headless --path games/apex-grand-prix-godot --script res://tests/kerbside_series_06_test.gd
+& $Godot --headless --path games/apex-grand-prix-godot --script res://tests/workshop_detail_test.gd
+```
+
+В игре шины и диски вращаются на осях, суппорты остаются на ступицах. Угол крыла задаётся в настройках. Кузов использует краску выбранного игрока. Приборы показывают обороты, скорость, передачу, топливо, распределение тяги, температуры масла и охлаждающей жидкости. Рычаг секвентальной коробки после переключения возвращается в центр.
+
+На стенде у четырёхцилиндрового оппозитного мотора индивидуальные шейки коленвала и четыре распредвала. Барабан переключения делает один шаг на передачу. У коробки один первичный вал, шесть пар шестерён и одно сцепление. Для полного привода на обеих осях есть дифференциалы и подвижные полуоси. Передняя колея 1520 мм, задняя 1540 мм, радиус шины 380 мм. Размеры задаются в `bench_art.py` и `workshop_detail.gd`.
+
 ## Подключение следующей машины
 
 1. Сверьте архитектуру двигателя, тип коробки, ведущую ось и подвеску с каталогом. Задайте размеры и точки креплений в миллиметрах, ось Y направлена вверх, Z вперёд. В экспортируемых координатах Godot используются метры.

@@ -87,10 +87,10 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			check(not hub.spin.basis.is_equal_approx(hub.spin_base.basis),name+"rotating hub")
 			var axle := "F" if tag.begins_with("f") else "R"
 			check(hub.spin.has_node("SweptTrack"+axle) and hub.pivot.has_node("Monobloc"+axle),name+"fixed clamp")
-		if spec.id in ["nord","tempest","pinnacle"] and section!="brakes":
+		if spec.id in ["nord","tempest","pinnacle","kerbside"] and section!="brakes":
 			check(binding.steering_reachable and absf(binding.rack_travel)>.0001,name+"live steering")
 			check(model.find_children("Helix*","MeshInstance3D",true,false).size()==4,name+"one spring per corner")
-			check(model.find_children("CV*","MeshInstance3D",true,false).size()==4,name+"two sliding half shafts")
+			check(model.find_children("CV*","MeshInstance3D",true,false).size()==(8 if spec.id=="kerbside" else 4),name+"sliding half shafts")
 	elif section=="gearing":
 		var gears:int=spec.hardware.gears
 		check(motion.fitted and motion.source_gear_ratios.size()==gears,name+"all pairs")
@@ -103,9 +103,16 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 				for role in ["manual_disc","manual_pressure","manual_flywheel"]:
 					check(motion.entries.filter(func(e):return e.data.get("motion")==role).size()==1,name+role)
 				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_pair" and e.data.has("tooth_count")).size()==14,name+"seven meshing pairs")
+			if spec.id=="kerbside":
+				check(gears==6 and motion.dct_ratios.size()==6,name+"six speeds")
+				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_pair" and e.data.has("tooth_count")).size()==12,name+"six gear pairs")
+				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_disc").size()==1,name+"single driven plate")
 			for gear in range(1,gears+1):
 				frame.gear=gear
 				motion.apply(.021,frame,true,false,true,false,true)
+				if spec.id=="kerbside":
+					var drum:Node3D=model.get_node("KTSelectorDrum")
+					check(drum.basis.is_equal_approx(Basis(Vector3.BACK,-(gear-1)*TAU/6.)),name+"selector drum "+str(gear))
 				var active := 0
 				for fork in model.find_children("Synchrofork*","MeshInstance3D",true,false):
 					var pitch:=.060 if gears==7 else .078
@@ -119,6 +126,12 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			motion.apply(.03,frame,true,false,false,false,true)
 			check(absf(model.get_node("Synchrofork4").position.z-(.005 if gears==7 else .086))<.00001,name+"unloaded fork")
 	elif spec.id!="aurora":
+		if spec.id=="kerbside":
+			check(motion.entries.filter(func(e):return e.data.get("motion")=="turbo").size()==1,name+"one turbo")
+			check(motion.entries.filter(func(e):return e.data.get("motion")=="valve").size()==8,name+"16 valves")
+			for e in motion.entries:
+				if e.data.get("motion")=="piston":
+					check(absf(e.node.position.y-e.base.origin.y)<.00001,name+"flat cylinder")
 		if spec.id=="pinnacle":
 			var butterflies:=motion.entries.filter(func(e):return e.data.get("motion")=="butterfly")
 			var followers:=motion.entries.filter(func(e):return e.data.has("cam_event") and e.data.get("motion")=="valve")

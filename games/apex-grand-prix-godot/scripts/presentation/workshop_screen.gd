@@ -752,8 +752,10 @@ func _focus_detail(index: int) -> void:
 	var preset: Array = views[index-FIRST_DETAIL]
 	motion.core_only = bool(preset[5])
 	if motion.core_only or world.assembly_section in ["engine","gearing"]:
-		working_view = true
-		display_buttons[0].set_pressed_no_signal(true)
+		# A close-up of an external attachment must restore its housing even
+		# when the previous preset isolated the crank and valve train.
+		working_view = not (preset.size()>6 and bool(preset[6]))
+		display_buttons[0].set_pressed_no_signal(working_view)
 		if exploded: _toggle_explosion()
 	pose_dirty = true
 	_aim_detail(preset)

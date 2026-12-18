@@ -111,8 +111,8 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
 		linkage=Linkage.new()
 		linkage.bind(roles.shift_boot.node,roles.shifter.node)
-	if spec.get("id","") in ["tempest","pinnacle"]:
-		var tub:=model.find_child("PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
+	if spec.get("id","") in ["tempest","pinnacle","kerbside"]:
+		var tub:=model.find_child("KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
 		if tub:
 			trim=Trim.new()
 			trim.material=tub.material_override as ShaderMaterial
@@ -499,7 +499,8 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	_pose("handbrake",Vector3.RIGHT,-.5 if handbrake else 0.0,dt)
 	var gear:=int(Dashboard.number(vehicle,"gear"))
 	var reverse:=Dashboard.number(vehicle,"forward_speed")<-.3
-	if roles.has("paddle_up") or roles.has("paddle_down"):
+	var sequential: bool=roles.has("shifter") and roles.shifter.node.get_meta("spring_return",false)
+	if roles.has("paddle_up") or roles.has("paddle_down") or sequential:
 		if last_paddle_gear>=1 and gear>=1 and gear!=last_paddle_gear:
 			active_paddle="paddle_up" if gear>last_paddle_gear else "paddle_down"
 			paddle_pulse=.14
@@ -521,7 +522,11 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		var lateral:= -.040 if reverse else (.020 if gear in [1,2] else -.020 if gear in [5,6] else 0.0)
 		var longitudinal:= -.025 if reverse or gear in [2,4,6] else .025 if gear>0 else 0.0
 		var target:=Vector3(longitudinal/.155,0,-lateral/.155)
-		if data(entry.node,"selector_type","")=="sequential":
+		if sequential:
+			# Pull for an upshift, push for a downshift. The pawl springs back to centre.
+			var stroke:=(-.14 if active_paddle=="paddle_up" else .14) if paddle_pulse>0.0 else 0.0
+			target=Vector3(stroke,0,0)
+		elif data(entry.node,"selector_type","")=="sequential":
 			target = Vector3(-.14 if Dashboard.number(vehicle,"shift_flash") > .001 else 0.0,0,0)
 		elif data(entry.node,"selector_type","")=="dct":
 			# A DCT selector stays in Drive while the clutches change ratios.

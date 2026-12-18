@@ -27,19 +27,34 @@ func _draw() -> void:
 		text(str(readings.speed),Vector2(100,78),48,IVORY)
 		text("КМ/Ч",Vector2(100,100),14,SILVER)
 		text(readings.gear,Vector2(413,83),54,accent)
+	elif style == "kerbside":
+		var centre:=Vector2(256,113)
+		for i in 53:
+			var f:=i/52.0
+			var v:=Vector2.from_angle(PI+.06+(PI-.12)*f)
+			var col:=RED if f*ceiling>=shift_at else accent
+			if f*ceiling>readings.rpm:col=col.darkened(.72)
+			draw_line(centre+v*88,centre+v*103,col,4.0,true)
+		for i in range(1,int(ceiling/1000)+1):
+			var dir:=Vector2.from_angle(PI+.06+(PI-.12)*i*1000./ceiling)
+			text(str(i),centre+dir*75+Vector2(0,5),14,IVORY)
+		text(readings.gear,Vector2(256,110),63,IVORY)
+		text(str(readings.speed),Vector2(70,80),52,IVORY)
+		text("КМ/Ч",Vector2(70,105),15,SILVER)
+		text(str(int(readings.rpm)),Vector2(437,54),31,accent)
+		text("ОБ/МИН",Vector2(437,72),13,SILVER)
 	else:
-		var rally := style == "kerbside"
-		var slots := 18 if rally else 32
+		var slots:=32
 		for i in slots:
 			var threshold := ceiling*(i+.5)/slots
 			var color := Color("343b3e")
 			if readings.rpm >= threshold:
 				color = RED if threshold >= shift_at else accent
 			draw_rect(Rect2(14+i*484.0/slots,8,484.0/slots-2,10),color)
-		text(readings.gear,Vector2(77 if rally else 420,97),70,accent)
-		text(str(readings.speed),Vector2(280 if rally else 154,94),65,IVORY)
-		text("КМ/Ч",Vector2(280 if rally else 154,117),14,SILVER)
-		text("%d об/мин"%readings.rpm,Vector2(432 if rally else 299,65),16,SILVER)
+		text(readings.gear,Vector2(420,97),70,accent)
+		text(str(readings.speed),Vector2(154,94),65,IVORY)
+		text("КМ/Ч",Vector2(154,117),14,SILVER)
+		text("%d об/мин"%readings.rpm,Vector2(299,65),16,SILVER)
 	match style:
 		"cinder": small_tank(251,114,accent)
 		"stratos": small_tank(413,109,accent)

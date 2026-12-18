@@ -247,9 +247,14 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 		if spin: _preserve_tyre_lod(spin, float(state.geometry.wheel_radius))
 		var model_base := _relative(pivot,model) if pivot else Transform3D.IDENTITY
 		state.corners[tag]={"pivot":pivot,"spin":spin,"base":pivot.transform if pivot else Transform3D.IDENTITY,"model_base":model_base,"model_base_inverse":model_base.affine_inverse(),"parent_frame":_parent_frame(pivot,model,parent_frames) if pivot else {},"spin_base":spin.transform if spin else Transform3D.IDENTITY,"phase":0.0,"travel":0.0,"road_cache":{}}
-	if spec.get("activeAero",false) and state.shell:
+	# The static rally blade follows the setup angle. Only active-aero
+	# vehicles vary wing_angle dynamically in the driving simulation.
+	if (spec.get("activeAero",false) or spec.get("id")=="kerbside") and state.shell:
 		var wing := state.shell.get_node_or_null("active_wing") as Node3D
-		if wing and wing.has_node("PV05Wing"):state.active_wing=wing
+		if wing and (wing.has_node("PV05Wing") or wing.has_node("KT06Wing")):state.active_wing=wing
+	if spec.get("id")=="kerbside" and state.shell and state.shell.has_node("KT06Coil_fl"):
+		state.coils={}
+		for tag in TAGS:state.coils[tag]=state.shell.get_node("KT06Coil_"+tag)
 	if state.steering: state.steering_base=state.steering.transform
 	for node in model.find_children("*","Node3D",true,false):
 		var extras=node.get_meta("extras",{})
@@ -489,7 +494,13 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 		if is_instance_valid(pad.node):
 			pad.node.transform=pad.base
 			pad.node.position.x+=float(pad.side)*clampf(_number(vehicle,"brake"),0.0,1.0)*float(pad.stroke)
+	if state.has("coils"): _compress_coils(state)
 	if geometry.authored and solve_links: _apply_links(state)
+
+static func _compress_coils(state: Dictionary) -> void:
+	# Helices hang from the tower. The lower seat travels with the hub.
+	for tag in TAGS:
+		state.coils[tag].scale.y=maxf(.1,1.0-float(state.corners[tag].travel)/.120)
 
 static func _vector(value) -> Vector3:
 	if value is Vector3: return value
@@ -519,6 +530,7 @@ static func fixture_pose(state: Dictionary, telemetry: Dictionary, delta: float,
 			corner.pivot.set_meta("native_travel",corner.travel)
 	_apply_corner_kinematics(state,steer)
 	_apply_links(state)
+	if state.has("coils"): _compress_coils(state)
 	state.model.set_meta("native_pose_source","controlled_bench_road_input")
 
 static func lower_arm_hub(geometry: Dictionary, tag: String, travel: float) -> Dictionary:

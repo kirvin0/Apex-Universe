@@ -95,9 +95,10 @@ func _draw() -> void:
 	elif car_id=="tempest":
 		_tempest()
 	elif car_id=="kerbside":
-		text("НАСТРОЙКА AWD  ПЕРЕД %.0f%% / ЗАД %.0f%%"%[readings.front,100-readings.front],h*.22,18)
-		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.50,20)
-		text("ОХЛАЖДЕНИЕ   "+Dashboard.temperature(readings.coolant),h*.79,20)
+		var lime:=Color("bdff61")
+		text("AWD   %.0f / %.0f %%"%[readings.front,100-readings.front],h*.26,39,lime)
+		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.58,38,lime)
+		text("ОХЛ.        "+Dashboard.temperature(readings.coolant),h*.90,38,lime)
 	elif car_id in ["cinder","stratos","apex-gt"]:
 		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.24,23)
 		text("ОХЛАЖДЕНИЕ   "+Dashboard.temperature(readings.coolant),h*.54,23)
