@@ -376,6 +376,11 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 	# Leave the broad strips in the lacquer. A hard pin light clipped
 	# both S1 stripes to white at the bonnet and hatch inspection angles.
 	var touring := current_id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder","volt"] and assembly_section.is_empty()
+	# Avoid grazing self-shadow bands on the V12's deep compound wings.
+	# Restore the normal studio bias for other models and loose assemblies.
+	var v12_shell := current_id=="pinnacle" and assembly_section in ["","vehicle"]
+	key_light.shadow_bias = .20 if v12_shell else .08
+	key_light.shadow_normal_bias = .20 if v12_shell else 1.0
 	key_light.light_specular = .11 if touring else .82
 	rim_light.light_specular = .065 if touring else .75
 	reflection_geometry_dirty = true

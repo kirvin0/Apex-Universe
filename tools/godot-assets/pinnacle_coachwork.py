@@ -298,7 +298,13 @@ def patches(s):
             7,
         )
     for z, p in (door[0], door[-1]):
-        grid("Sill endcap", "Back", 19, [[(s * x, t, z) for x in (560, abs(p.x))] for t in (95, p.y - 12)])
+        # A horizontal closure pierced the valley at the wing root. Follow
+        # the same section as the fender and keep the closure inside its skin.
+        xs=[560]+[x for x,_ in deck(z) if x>560]
+        top=[min(p.y-12,height(x,z)-5) for x in xs]
+        assert all(y>95 for y in top)
+        grid("Sill endcap", "Back", 19,
+             [[(s*x,95,z) for x in xs],[(s*x,y,z) for x,y in zip(xs,top)]])
     grid(
         "Floating sideblade",
         "Carbon",
