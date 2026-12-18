@@ -7,6 +7,7 @@ const WHEELBASE := {
 	"aurora": [2.50,1.545,1.545,.330],
 	"veloce": [2.70,1.580,1.560,.350],
 	"nord": [2.72,1.580,1.580,.340],
+	"pinnacle": [2.62,1.680,1.670,.370],
 	"tempest": [2.55,1.760,1.780,.360],
 }
 var slots := {}
@@ -62,7 +63,7 @@ func build(car: String, section: String, components: Dictionary, sample := "") -
 	if section not in ["engine","gearing","suspension","chassis","brakes"]: return null
 	_load_kit(car)
 	if slots.is_empty(): return null
-	var supplement := (section in ["engine","suspension","chassis"] and car not in ["nord","tempest"]) or (section=="gearing" and car=="aurora")
+	var supplement := (section in ["engine","suspension","chassis"] and car not in ["nord","tempest","pinnacle"]) or (section=="gearing" and car=="aurora")
 	var model: Node3D
 	if supplement:
 		var original := load("res://assets/assemblies/%s/%s.glb" % [car,section]) as PackedScene
@@ -121,17 +122,17 @@ func build(car: String, section: String, components: Dictionary, sample := "") -
 static func _fixture(car: String) -> Dictionary:
 	var d: Array = WHEELBASE[car]
 	var rig := {"wheelbase":d[0],"track":d[1],"rear_track":d[2],"wheel_center_y":d[3],"wheel_radius":d[3],"axles_z":[d[0]*.5,-d[0]*.5]}
-	if car=="tempest":
-		# Match the double wishbones and steering rack in tempest_axle.
+	if car in ["tempest","pinnacle"]:
+		# Match bench_art.wishbone_axle, including unequal front/rear track.
 		rig.corners={}
 		rig.steering_hardpoints={}
 		for tag in Geometry.TAGS:
 			var s:=1.0 if tag.ends_with("l") else -1.0
-			var z:=1.275 if tag.begins_with("f") else -1.275
-			var x: float=(.786 if z>0 else .796)*s
+			var z:float=d[0]*(.5 if tag.begins_with("f") else -.5)
+			var x:float=(float(d[1 if z>0 else 2])*.5-.094)*s
 			rig.corners[tag]={"ball_joint":[x,.27,z],"arm_front_mount":[.38*s,.27,z+.16],"arm_rear_mount":[.38*s,.27,z-.16]}
 			if z>0:
-				rig.steering_hardpoints[tag]={"hub":[.88*s,.36,z],"inner":[.353*s,.364,z-.119],"outer":[x,.364,z-.119],"length":.433}
+				rig.steering_hardpoints[tag]={"hub":[d[1]*.5*s,d[3],z],"inner":[.353*s,d[3]+.004,z-.119],"outer":[x,d[3]+.004,z-.119],"length":absf(x)-.353}
 		return rig
 	if car!="nord": return rig
 	# Coordinates in metres, matching the pickups in bench_art.nord_axle.
@@ -148,7 +149,7 @@ static func _fixture(car: String) -> Dictionary:
 static func details(car: String,section: String,original: Dictionary) -> Array:
 	if car not in WHEELBASE: return []
 	if section=="brakes":
-		var k:float={"aurora":.153,"veloce":.167,"nord":.156,"tempest":.18}[car]
+		var k:float={"aurora":.153,"veloce":.167,"nord":.156,"tempest":.18,"pinnacle":.181}[car]
 		return [
 			["Передний суппорт","wheel_fl",Vector3(.028,.006,-k),Vector3(.95,.43,-.64),.59,false],
 			["Диск и ступица","wheel_fl",Vector3(.03,0,0),Vector3(1,.27,.54),1.18,false],
@@ -156,6 +157,13 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 			["Воздуховод","wheel_fl",Vector3(-.06,.02,.127),Vector3(-.51,.49,1),.68,false]]
 	if car=="aurora":return original.get(section,[])
 	if section=="engine":
+		if car=="pinnacle":
+			return [
+				["Коленвал и поршни","BenchDatum",Vector3(0,.485,0),Vector3(-1,.35,-.32),1.83,true],
+				["12 дросселей","BenchDatum",Vector3(0,.735,0),Vector3(-.69,1.24,-.31),1.43,false],
+				["Распредвалы и клапаны","BenchDatum",Vector3(.145,.65,0),Vector3(.46,.93,.28),1.33,true],
+				["Выпускной коллектор","BenchDatum",Vector3(.354,.47,-.16),Vector3(1,.51,-.63),1.54,false],
+				["Радиатор","BenchDatum",Vector3(0,.44,.47),Vector3(.24,.22,1),1.41,false]]
 		if car=="tempest":
 			return [
 				["Коленвал и поршни","BenchDatum",Vector3(0,.485,0),Vector3(-1,.34,-.38),1.69,true],
@@ -174,13 +182,13 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 	if section=="gearing":
 		return [
 			["Шестерни","BenchDatum",Vector3(0,.37,-.07),Vector3(-.42,1,-.28),1.32,false],
-			["Двойное сцепление","BenchDatum",Vector3(-.052,.37,.271),Vector3(.81,.51,.51),.94,false],
+			["Сцепление" if car=="pinnacle" else "Двойное сцепление","BenchDatum",Vector3(-.052,.37,.271),Vector3(.81,.51,.51),.94,false],
 			["Вилки переключения","BenchDatum",Vector3(.053,.413,-.07),Vector3(.81,.52,-.22),.78,false]]
 	if section in ["suspension","chassis"]:
 		var views := [
 			["Передняя стойка","wheel_fl",Vector3(-.19,.158,0),Vector3(.32,.43,-1),1.77,false],
 			["Задние рычаги","wheel_rl",Vector3(-.22,.065,0),Vector3(-.42,.66,1),1.51,false]]
-		if car=="tempest": views.append(["Задние полуоси","wheel_rl",Vector3(-.69,0,0),Vector3(.39,.52,-1),1.78,false])
+		if car in ["tempest","pinnacle"]: views.append(["Задние полуоси","wheel_rl",Vector3(-.69,0,0),Vector3(.39,.52,-1),1.78,false])
 		if car=="nord": views.append(["Привод и рейка","wheel_fl",Vector3(-.52,0,-.06),Vector3(-.09,.64,-1),1.72,false])
 		return views
 	return []

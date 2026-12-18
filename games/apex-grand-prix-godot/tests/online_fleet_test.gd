@@ -5,7 +5,7 @@ const Models=preload("res://scripts/roam/convoy_models.gd")
 const View=preload("res://scripts/presentation/race_view.gd")
 const Race=preload("res://scripts/driving/native_race.gd")
 const Car=preload("res://scripts/driving/native_vehicle.gd")
-const ExtraRims={"nord":"NR03RimL","veloce":"GT02RimL","tempest":"TX04RimL"}
+const ExtraRims={"nord":"NR03RimL","veloce":"GT02RimL","tempest":"TX04RimL","pinnacle":"PV05RimL"}
 
 var checks:=0
 var failures:=0

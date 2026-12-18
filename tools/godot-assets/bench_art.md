@@ -30,6 +30,22 @@ python tools/godot-assets/veloce_bake.py $out games/apex-grand-prix-godot/assets
 
 Новая копия `Tempest-X-04.blend` останется в `$out`. При переносе зеркала меняйте вместе точки крепления в модели и положение отражающей поверхности в `tempest_body.gd` или `tempest_trim.gd`. Проверка обзора учитывает смещение головы пилота и передние стойки.
 
+## Pinnacle V12, лист 05
+
+Две редактируемые сборки находятся в `art/vehicles/pinnacle`. Для кузова и салона откройте `Pinnacle-V12-05.blend`, для стенда — `pinnacle-workshop.blend`. В исходном `Pinnacle-V12.blend` хранится базовый каркас. Единицы размеров, оси и зависимости те же, что у Tempest.
+
+```powershell
+$out = Join-Path $env:TEMP ("pinnacle-" + [guid]::NewGuid())
+& $Blender --background --factory-startup --threads 4 --python-exit-code 1 --python tools/godot-assets/pinnacle_series_05.py -- --out $out --editable
+python tools/godot-assets/veloce_bake.py $out games/apex-grand-prix-godot/assets/interiors --car pinnacle --rays 96 --resolution 2048
+& $Blender --background --factory-startup --threads 4 --python-exit-code 1 --python tools/godot-assets/bench_art.py -- --car pinnacle --out $out
+& $Godot --headless --path games/apex-grand-prix-godot --import
+& $Godot --headless --path games/apex-grand-prix-godot --script res://tests/pinnacle_series_05_test.gd
+& $Godot --headless --path games/apex-grand-prix-godot --script res://tests/workshop_detail_test.gd
+```
+
+Перенесите проверенные файлы Blender из `$out` в папку модели. В игре кузов и кокпит крепятся к штатным узлам, колёса используют исходные шины. В гараже крыло стоит под углом 10°, на стенде угол задаёт настройка машины, на трассе его определяет физика. У коробки один первичный вал, семь пар шестерён и одно сцепление. Коленвал синхронизирован с двумя рядами по шесть цилиндров. Двенадцать дросселей открываются при нажатии газа, каждый из 24 толкателей двигает пару клапанов.
+
 ## Подключение следующей машины
 
 1. Сверьте архитектуру двигателя, тип коробки, ведущую ось и подвеску с каталогом. Задайте размеры и точки креплений в миллиметрах, ось Y направлена вверх, Z вперёд. В экспортируемых координатах Godot используются метры.

@@ -6,6 +6,7 @@ const Assets=preload("res://assets/native_assets.gd")
 const Extras={
 	"nord":[preload("res://scripts/presentation/nord_body.gd"),preload("res://scripts/presentation/nord_trim.gd")],
 	"tempest":[preload("res://scripts/presentation/tempest_body.gd"),preload("res://scripts/presentation/tempest_trim.gd")],
+	"pinnacle":[preload("res://scripts/presentation/pinnacle_body.gd"),preload("res://scripts/presentation/pinnacle_trim.gd")],
 	"veloce":[preload("res://scripts/presentation/veloce_body.gd"),preload("res://scripts/presentation/veloce_trim.gd")],
 }
 var held:Array[Resource]=[]

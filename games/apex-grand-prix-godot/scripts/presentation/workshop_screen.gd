@@ -1084,11 +1084,12 @@ func _accept_committed(previous: Dictionary, remember: bool) -> void:
 	if is_instance_valid(app.wallet): app.wallet.text=UI.money(app.profile.data.credits)
 	_update_forecast()
 	if not running: _reset_bench()
+	if section=="vehicle": motion.set_wing(setup.values)
 	var ratios_changed := false
 	if service_panel and section=="gearing":
-		for n in range(1,7):
+		for n in range(1,spec.get("hardware",{}).get("ratios",[]).size()+1):
 			var key := "gear%d"%n
-			if previous.values[key]!=setup.values[key]: ratios_changed = true
+			if previous.values.get(key)!=setup.values.get(key): ratios_changed = true
 	if tab!="parts" and (previous.components!=setup.components or previous.installed!=setup.installed or ratios_changed): _show_model()
 
 

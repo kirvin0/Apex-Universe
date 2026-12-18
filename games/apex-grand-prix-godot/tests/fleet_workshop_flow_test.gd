@@ -45,11 +45,12 @@ func run() -> void:
 			await process_frame
 			var assembly: Node3D = app.world.current_model
 			var expected := "res://assets/assemblies/%s/%s.glb" % [id, section]
-			var built := (id in ["nord","tempest"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
+			var built := (id in ["nord","tempest","pinnacle"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
 			if built:
 				# A kit-only section is assembled on demand. Check the actual
 				# source mesh rather than the path of a discarded legacy root.
 				var marker: String = {"engine":"R5Crank","gearing":"MeshG6Driven","suspension":"Wishbone1fl","chassis":"Spaceframe","brakes":"SweptTrackF"}[section]
+				if id=="pinnacle":marker={"engine":"PVThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
 				if id=="tempest":marker={"engine":"TXThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
 				var piece := assembly.find_child(marker,true,false) as MeshInstance3D
 				var source := "res://assets/assemblies/%s/bench-detail.glb::" % id
@@ -66,6 +67,15 @@ func run() -> void:
 				var start := parked.position
 				for frame in 6: await physics_frame
 				check(parked.freeze and start.is_equal_approx(parked.position),"Fixed roller support: "+id)
+			if id == "pinnacle":
+				var shell := model.find_child("Shell",true,false) as Node3D
+				var tub := model.find_child("PV05Tub",true,false) as Node3D
+				check(shell and tub and shell.global_position.is_equal_approx(tub.global_position) and
+						shell.has_node("PV05Jade"), "Pinnacle body and cabin share the roller rig")
+				for corner in ["fl","fr","rl","rr"]:
+					var spin := model.find_child("wheel_spin_"+corner,true,false) as Node3D
+					check(spin and absf(model.to_local(spin.global_position).y-.405)<.001,
+							"Pinnacle tyre rests on the rollers: "+corner)
 			if id == "tempest":
 				var shell := model.find_child("Shell",true,false) as Node3D
 				var tub := model.find_child("TX04Tub",true,false) as Node3D

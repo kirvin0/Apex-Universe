@@ -247,6 +247,9 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 		if spin: _preserve_tyre_lod(spin, float(state.geometry.wheel_radius))
 		var model_base := _relative(pivot,model) if pivot else Transform3D.IDENTITY
 		state.corners[tag]={"pivot":pivot,"spin":spin,"base":pivot.transform if pivot else Transform3D.IDENTITY,"model_base":model_base,"model_base_inverse":model_base.affine_inverse(),"parent_frame":_parent_frame(pivot,model,parent_frames) if pivot else {},"spin_base":spin.transform if spin else Transform3D.IDENTITY,"phase":0.0,"travel":0.0,"road_cache":{}}
+	if spec.get("activeAero",false) and state.shell:
+		var wing := state.shell.get_node_or_null("active_wing") as Node3D
+		if wing and wing.has_node("PV05Wing"):state.active_wing=wing
 	if state.steering: state.steering_base=state.steering.transform
 	for node in model.find_children("*","Node3D",true,false):
 		var extras=node.get_meta("extras",{})
@@ -477,6 +480,8 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 			spin.transform=corner.spin_base
 			spin.basis=Basis(Vector3.RIGHT,float(corner.phase))*corner.spin_base.basis
 	if geometry.authored: _apply_corner_kinematics(state,steer)
+	if state.has("active_wing") and vehicle.get("wing_angle")!=null:
+		state.active_wing.rotation.x=deg_to_rad(clampf(_number(vehicle,"wing_angle",10.0),0.,20.))
 	if is_instance_valid(state.steering):
 		state.steering.transform=state.steering_base
 		state.steering.rotation.z=state.steering_base.basis.get_euler().z+steer*1.4

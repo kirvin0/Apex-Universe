@@ -853,6 +853,8 @@ func _append_car(vehicle,index:int) -> void:
 		preload("res://scripts/presentation/veloce_body.gd").install(visual,false)
 	if id=="tempest" and detailed:
 		preload("res://scripts/presentation/tempest_body.gd").install(visual,false)
+	if id=="pinnacle" and detailed:
+		preload("res://scripts/presentation/pinnacle_body.gd").install(visual,false)
 	if id=="nord" and detailed:
 		preload("res://scripts/presentation/nord_body.gd").install(visual,false)
 	var reflection_texture := sector_atlas if sector_atlas else venue_reflection
@@ -936,7 +938,7 @@ func _append_car(vehicle,index:int) -> void:
 	binding.render_batch={} if arriving or "--no-rig-batching" in OS.get_cmdline_user_args() else VehicleRenderBatch.create(binding)
 	if vehicle.is_player and is_instance_valid(cockpit_presentation):
 		cockpit_presentation.isolate_player_from_mirrors()
-	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest"] and is_instance_valid(cockpit_presentation))
+	VehicleRenderBatch.prepare_race(binding,vehicle.is_player and id in ["aurora","veloce","nord","tempest","pinnacle"] and is_instance_valid(cockpit_presentation))
 	wheel_nodes.append(binding)
 	if vehicle.is_player and sim.track.mode!="roam":
 		Panels.configure(binding,app.settings.quality,get_world_3d().environment)

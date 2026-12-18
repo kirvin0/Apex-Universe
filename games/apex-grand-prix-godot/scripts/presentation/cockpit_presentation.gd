@@ -111,8 +111,8 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
 		linkage=Linkage.new()
 		linkage.bind(roles.shift_boot.node,roles.shifter.node)
-	if spec.get("id","")=="tempest":
-		var tub:=model.find_child("TX04Tub",true,false) as MeshInstance3D
+	if spec.get("id","") in ["tempest","pinnacle"]:
+		var tub:=model.find_child("PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
 		if tub:
 			trim=Trim.new()
 			trim.material=tub.material_override as ShaderMaterial
@@ -178,7 +178,11 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			if trim and trim.bound:
 				dashboard_view.size=Vector2i(512,178)
 				dashboard.series=true
-		"pinnacle": dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
+		"pinnacle":
+			dashboard=preload("res://scripts/presentation/pinnacle_dashboard.gd").new()
+			if trim and trim.bound:
+				dashboard.series=true
+				dashboard_view.size=Vector2i(512,160)
 		"volt": dashboard=preload("res://scripts/presentation/volt_dashboard.gd").new()
 		_: dashboard=Dashboard.new()
 	dashboard.configure(spec,wide_instruments)
@@ -510,7 +514,9 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		if dt > 0.0 and state is Dictionary: linkage.readings = state
 		for role in Linkage.SENSORS:
 			_pose(role, Vector3.BACK, Linkage.pointer(Linkage.SENSORS[role], state), dt)
-	if roles.has("shifter") and not (linkage and roles.has("shift_boot")):
+	if roles.has("shifter") and data(roles.shifter.node,"selector_type","")=="open_gate":
+		preload("res://scripts/presentation/pinnacle_trim.gd").select_gear(roles.shifter,gear,reverse,dt)
+	elif roles.has("shifter") and not (linkage and roles.has("shift_boot")):
 		var entry: Dictionary=roles.shifter
 		var lateral:= -.040 if reverse else (.020 if gear in [1,2] else -.020 if gear in [5,6] else 0.0)
 		var longitudinal:= -.025 if reverse or gear in [2,4,6] else .025 if gear>0 else 0.0

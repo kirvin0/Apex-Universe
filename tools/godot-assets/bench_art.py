@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CARS = {
     "aurora": ("499ad0", "d5301d", 1250, 772.5, 772.5, 330, 182, 159),
     "veloce": ("318ada", "f64325", 1350, 790, 780, 350, 196, 177),
+    "pinnacle": ("0bc4bd", "b3b0a7", 1310, 840, 835, 370, 211, 195),
     "tempest": ("ffb814", "e5b748", 1275, 880, 890, 360, 209, 195),
     "nord": ("bdd513", "bbd709", 1360, 790, 790, 340, 185, 159),
 }
@@ -300,12 +301,12 @@ def brakes(car):
         box(jaws, BRAKE, (62, 0, -k), 38, height - 22, 6, 4, 1, -Z, Y)
         mark(
             jaws,
-            {"aurora": "APEX", "veloce": "VELOCE", "nord": "NORD  RS", "tempest": "TEMPEST"}[car],
+            {"aurora": "APEX", "veloce": "VELOCE", "nord": "NORD  RS", "tempest": "TEMPEST", "pinnacle": "V12"}[car],
             (65.3, 0, -k),
             Y,
             Z,
             22,
-            DARK if car in ("tempest","nord") else WHITE,
+            DARK if car in ("tempest","nord","pinnacle") else WHITE,
         )
         screw(jaws, (41, height * 0.5, -k), Y, 7, GOLD)
         wire(
@@ -424,10 +425,19 @@ def poppets(cam, label, n, origin, phase, side, spacing):
         flex(valve, c - n * 18, c - n * 38, 8, 7, BRONZE)
 
 
-def vee_core(ten=False):
+def vee_core(ten=False, twelve=False):
     journals = [-240,-120,0,120,240] if ten else [-335,-170,-5]
     prefix = "TX" if ten else "GT"
+    if twelve:
+        journals = list(range(-300,301,120))
+        prefix = "PV"
+    bearings = range(-360,361,120) if twelve else range(-300,301,120)
+
     def timing(i, side):
+        if twelve:
+            # 60 degree V, six common pins. Opposite rods share the same
+            # radial vector; the extra 360 degrees chooses the cam stroke.
+            return ((0,8,4,10,2,6)[i] + int(side < 0)) * tau / 6
         if ten:
             return ((0,6,2,8,4)[i] + int(side > 0)) * tau / 5
         return (2*i+int(side > 0))*tau / 3
@@ -491,7 +501,7 @@ def vee_core(ten=False):
             box(rodpart, ALLOY, c + n * 78, 21, 130, 12, 4, 2, n.cross(Z), n)
             for d in (-1, 1):
                 bar(rodpart, BRIGHT, c + n * 16 + n.cross(Z) * d * 10, c + n * 144 + n.cross(Z) * d * 8, 5)
-    for z1, z2 in ([(z-16,z+16) for z in range(-300,301,120)] if ten else [(-447, -375), (-296, -208), (-131, -44), (34, 126)]):
+    for z1, z2 in ([(z-16,z+16) for z in bearings] if ten or twelve else [(-447, -375), (-296, -208), (-131, -44), (34, 126)]):
         bar(crank, ALLOY, origin + Z * z1, origin + Z * z2, 21, 24, 1)
     for s in [-1, 1]:
         n = axial(Y, -s * bank_angle)
@@ -501,7 +511,7 @@ def vee_core(ten=False):
             cam = motor(
                 prefix + "Cam" + key, p=c, motion="shaft", ratio=0.5, revealAt="working", explosion=meters(n * 315)
             )
-            bar(cam, ALLOY, c - Z * (305 if ten else 410), c + Z * (315 if ten else 103), 12, 18)
+            bar(cam, ALLOY, c - Z * (365 if twelve else 305 if ten else 410), c + Z * (375 if twelve else 315 if ten else 103), 12, 18)
             for i, z0 in enumerate(journals):
                 poppets(
                     cam,
@@ -512,16 +522,16 @@ def vee_core(ten=False):
                     side,
                     17,
                 )
-            bead(cam, c + Z * (316 if ten else 100), Z, 32, 14, STEEL)
-            flange(cam, c + Z * (323 if ten else 107), Z, 21, 6)
+            bead(cam, c + Z * (376 if twelve else 316 if ten else 100), Z, 32, 14, STEEL)
+            flange(cam, c + Z * (383 if twelve else 323 if ten else 107), Z, 21, 6)
     for tier in range(3):
         q = motor(prefix + "MainCaps" + str(tier), shop_tier=tier, revealAt="working", explosion=[0, -0.115, 0])
-        for z in (range(-300,301,120) if ten else [-413, -252, -88, 68]):
+        for z in (bearings if ten or twelve else [-413, -252, -88, 68]):
             loop(q, [CAST, BRIGHT, GOLD][tier], origin + Z * z, Z, 36 + tier * 2, 21, 19 + 3 * tier)
             box(q, GRAPH, origin + Z * z - Y * 36, 116, 18, 21, 4, 1)
             for s in [-1, 1]:
                 screw(q, origin + Z * z - Y * 45 + X * 46 * s, -Y, 6 + tier)
-    if ten:
+    if twelve or ten:
         return
     p = motor("GTCastings", cutawayOpacity=0.11, explosion=[0, 0.03, -0.163])
     for s in (-1, 1):
@@ -546,7 +556,7 @@ def vee_core(ten=False):
 
 def rear_plate(car):
     # The starter flange and register are fixed. The flywheel turns with the crank.
-    x, y, z = {"aurora": (-31, 440, -437), "veloce": (0, 415, -431), "nord": (0, 384, -277), "tempest": (0,415,-320)}[car]
+    x, y, z = {"aurora": (-31, 440, -437), "veloce": (0, 415, -431), "nord": (0, 384, -277), "tempest": (0,415,-320), "pinnacle": (0,415,-374)}[car]
     c = V((x, y, z))
     p = motor("RearRegister", cutawayOpacity=0.15, explosion=[0, 0, -0.176])
     turn(
@@ -1145,6 +1155,81 @@ def tempest_v10():
         radiator(tier,"TX","T E M P E S T")
 
 
+def pinnacle_v12():
+    vee_core(twelve=True)
+    crank = V((0,415,0))
+    block = motor("PV12DrySump", cutawayOpacity=.11, explosion=[0,-.183,0])
+    box(block,CAST,crank,248,122,723,28,5)
+    box(block,GRAPH,(0,333,0),214,64,701,19,4)
+    for z in range(-324,325,54):
+        box(block,ALLOY,(0,303,z),211,14,9,4,1)
+    for s in (-1,1):
+        n = axial(Y,-s*pi/6)
+        outward = n.cross(Z)*s
+        head = crank+n*265+Z*s*26
+        bank = motor("PV12Bank"+str(s),cutawayOpacity=.12,explosion=meters(n*219))
+        for mat,off,w,h,length in [(CAST,-101,137,198,704),(STEEL,-25,163,10,702),
+                                    (ALLOY,6,154,54,705),(GRAPH,45,156,33,710)]:
+            box(bank,mat,head+n*off,length,w,h,13,3,Z,outward)
+        box(bank,PAINT,head+n*63+outward*46,677,51,9,11,2,Z,outward)
+        mark(bank,"P I N N A C L E      /      V 1 2",head+n*68+outward*46,Z*s,outward*s,24,DARK)
+        for t in [-1,1]:
+            bar(bank,STEEL,head+outward*t*75+n*48-Z*341,head+outward*t*75+n*48+Z*341,5)
+        fuel = head+n*78+outward*6
+        bar(bank,BRONZE,fuel-Z*315,fuel+Z*315,8)
+        header = motor("PV12Header"+str(s),"engine","oil",explosion=[.28*s,0,0])
+        for i,z in enumerate(range(-300,301,120)):
+            base = head+Z*z
+            # The ignition harness runs down the outboard edge, beside the cam cover.
+            ignition(bank,base+n*61-outward*18,n,-outward,ALLOY)
+            for t in (-1,1):
+                screw(bank,base+n*62+outward*t*68,n)
+            port = base+outward*77
+            bead(header,port,outward,26,12,STEEL)
+            # Two three-into-one collectors on each bank.
+            group = i//3
+            j = i%3
+            end = V((s*(345+91*group+19*cos(j*tau/3)),408+19*sin(j*tau/3),-392))
+            wire(header,BRONZE,[port,port+outward*51,port+outward*83-Z*16,
+                                 (s*(304+group*87+j*21),460+j*28,port.z-43),
+                                 end+Z*54,end],16,12)
+        for x in [345,436]:
+            v = V((x*s,408,-423))
+            loop(header,STEEL,v,Z,40,33,65)
+            wire(header,ALLOY,[v-Z*21,v-Z*42,(s*391,408,-555)],29)
+        loop(header,BRIGHT,(s*391,408,-568),Z,47,37,42)
+        flange(header,(s*391,408,-592),-Z,42)
+        for tier in range(3):
+            runner=motor("PVIntake"+str(s)+"T"+str(tier),"induction",shop_tier=tier,
+                         cutawayOpacity=.14,explosion=[s*.1,.23,0])
+            r=32+3*tier
+            for i,z in enumerate(range(-300,301,120)):
+                base=head+Z*z-outward*75
+                bell=V((s*57,744+9*tier,base.z))
+                wire(runner,ALLOY,[base,base-outward*22,bell-Y*38,bell],r,14)
+                turn(runner,[STEEL,PAINT,GOLD][tier],bell,Y,
+                     [(0,r+2),(20,r),(33,r+3),(43,r+10),(46,r+8),(44,r+5),
+                      (35,r-2),(20,r-5),(0,r-6)],24,True)
+                bead(runner,bell+Y*8,Y,r-4,2,DARK)
+                loop(runner,BRIGHT,bell+Y*4,Y,r+5,r,4)
+                throttle=motor("PVThrottle"+str(s)+"x"+str(i)+"T"+str(tier),"induction",
+                               shop_tier=tier,p=bell+Y*16,motion="butterfly",revealAt="working",
+                               explosion=[s*.1,.23,0])
+                bead(throttle,bell+Y*16,Y,r-6,2,BRONZE)
+                bar(throttle,STEEL,bell+Y*16-Z*r,bell+Y*16+Z*r,3)
+    for x,y,r,ratio in [(0,415,35,1),(-107,495,31,1.12),(107,495,31,1.12)]:
+        c=V((x,y,383))
+        q=motor("PVDrive"+str(x),p=c,motion="shaft",ratio=ratio)
+        bead(q,c-Z*24,Z,r*.54,57,STEEL)
+        for z in (-6,0,6):bead(q,c+Z*z,Z,r,5,ALLOY)
+        flange(q,c+Z*9,Z,r*.66,6)
+    drive=motor("PVDriveBelt",cutawayOpacity=.14,explosion=[0,0,.125])
+    wire(drive,RUBBER,[(x,y,383) for x,y in [(-107,528),(107,528),(134,514),(140,492),
+         (126,469),(17,383),(-17,383),(-126,469),(-140,492),(-134,514),(-107,528)]],6)
+    for tier in range(3):
+        radiator(tier,"PV","P I N N A C L E")
+
+
 def engine(car):
     rear_plate(car)
     if car == "aurora":
@@ -1153,6 +1238,8 @@ def engine(car):
         v6()
     elif car == "tempest":
         tempest_v10()
+    elif car == "pinnacle":
+        pinnacle_v12()
     else:
         five_cylinder()
         breathing()
@@ -1216,12 +1303,13 @@ def gearbox(car):
         loop(tail, BRIGHT, (105, 440, -435), Z, 32, 21, 5)
         return
     nord = car == "nord"
-    seven = car == "tempest"
+    gated = car == "pinnacle"
+    seven = car == "tempest" or gated
     c = V((-52, 370, 0))
     y = c.y
-    shell = transmission("DCTCasing", cutawayOpacity=0.15, explosion=[-0.32, 0, -0.04])
+    shell = transmission(("PVCasing" if gated else "DCTCasing"), cutawayOpacity=0.15, explosion=[-0.32, 0, -0.04])
     box(shell, CAST, (0, y, -71), 301, 219, 479, 54, 10)
-    ribs(0, y, -71, 301, 219, 464, PAINT if nord or seven else GRAPH, "TX   /   7 DCT" if seven else "RS   /   DCT" if nord else "GT   /   DCT")
+    ribs(0, y, -71, 301, 219, 464, PAINT if nord or seven else GRAPH, "V12   /   7 MT" if gated else "TX   /   7 DCT" if seven else "RS   /   DCT" if nord else "GT   /   DCT")
     for z in [-305, 153]:
         box(shell, ALLOY, (0, y, z), 312, 235, 17, 48, 3)
         for s in (-1, 1):
@@ -1231,7 +1319,7 @@ def gearbox(car):
         turn(shell, STEEL, (x, y, -312), -Z, [(0, 50), (5, 47), (12, 44), (23, 33), (28, 31)], 32)
         flange(shell, (x, y, -324), -Z, 36, 6)
     clutch = Part(
-        "DCTBell",
+        ("PVBell" if gated else "DCTBell"),
         "Box",
         componentCategory="clutch",
         sensor="clutch",
@@ -1264,7 +1352,7 @@ def gearbox(car):
         bar(clutch, ALLOY, c + Z * 176 + d * 123, c + Z * 302 + d * 165, 6)
     for tier in range(3):
         case = transmission(
-            "DCTOilCircuit" + str(tier), shop_tier=tier, cutawayOpacity=0.14, explosion=[0, -0.135, 0]
+            ("PVOilCircuit" if gated else "DCTOilCircuit") + str(tier), shop_tier=tier, cutawayOpacity=0.14, explosion=[0, -0.135, 0]
         )
         box(case, GRAPH, (0, y - 125, -71), 174, 45, 326, 13, 5)
         for j in range(8 + 4 * tier):
@@ -1278,6 +1366,25 @@ def gearbox(car):
                 5,
                 2,
             )
+        if gated:
+            # One input shaft. Driven plate, pressure plate, diaphragm and flywheel.
+            disc=Part("PVDisc"+str(tier),"Box",c,componentCategory="clutch",sensor="clutch",
+                      shop_tier=tier,motion="manual_disc",explosion=[0,0,.176])
+            loop(disc,[BRONZE,GOLD,GRAPH][tier],c+Z*257,Z,121,68,11+tier*2,48)
+            loop(disc,STEEL,c+Z*257,Z,73,18,8,36)
+            bead(disc,c+Z*257,Z,28,34,ALLOY)
+            flange(disc,c+Z*262,Z,47,8,STEEL)
+            plate=Part("PVPressure"+str(tier),"Box",c,componentCategory="clutch",sensor="clutch",
+                       shop_tier=tier,motion="manual_pressure",explosion=[0,0,.104])
+            loop(plate,CAST,c+Z*238,Z,126,56,22,44)
+            for j in range(16):
+                radial=Y*cos(j*tau/16)+X*sin(j*tau/16)
+                bar(plate,BRIGHT,c+radial*37+Z*208,c+radial*91+Z*232,6)
+            fly=Part("PVFlywheel"+str(tier),"Box",c,componentCategory="clutch",sensor="clutch",
+                     shop_tier=tier,motion="manual_flywheel",explosion=[0,0,.29])
+            loop(fly,ALLOY,c+Z*(281-tier),Z,141,25,32-tier*2,56)
+            flange(fly,c+Z*(297-2*tier),Z,65,10)
+            continue
         for lane in range(2):
             cpack = Part(
                 "WetPack" + str(lane) + "T" + str(tier),
@@ -1310,9 +1417,9 @@ def gearbox(car):
                     5,
                     8,
                 )
-    for i, start in enumerate((-320, -59 if seven else -74)):
+    for i, start in enumerate((-320,) if gated else (-320, -59 if seven else -74)):
         q = transmission(
-            "Primary" + str(i), p=c, motion="dct", dct_lane=i, revealAt="working", explosion=[-0.075, 0, 0]
+            "Primary" + str(i), p=c, motion="manual_pair" if gated else "dct", dct_lane=i, revealAt="working", explosion=[-0.075, 0, 0]
         )
         turn(q, [BRIGHT, STEEL][i], c, Z, [(start, 9 + 3 * i), (255 + 70 * i, 9 + 3 * i)], 28)
     output = transmission(
@@ -1327,7 +1434,7 @@ def gearbox(car):
             loop(rails, STEEL, center, Z, 31, 12, 19)
             loop(rails, BRIGHT, center - Z * 10, Z, 24, 17, 2)
     # Odd gears on the solid shaft, even gears on the hollow outer shaft.
-    order = (1, 3, 5, 7, 2, 4, 6) if seven else (1, 3, 5, 2, 4, 6)
+    order = tuple(range(1,8)) if gated else (1, 3, 5, 7, 2, 4, 6) if seven else (1, 3, 5, 2, 4, 6)
     catalog = json.loads((ROOT / "games/apex-grand-prix-godot/data/catalog.json").read_text(encoding="utf-8"))
     ratios = next(m["hardware"]["ratios"] for m in catalog["cars"] if m["id"] == car)
     pairs = gear_pairs(ratios)
@@ -1340,7 +1447,7 @@ def gearbox(car):
             wheel = transmission(
                 "MeshG" + str(number) + ("Driven" if drive else "Input"),
                 p=center,
-                motion="dct",
+                motion="manual_pair" if gated else "dct",
                 dct_lane=(number - 1) % 2,
                 driven=bool(drive),
                 gear=number,
@@ -1361,7 +1468,7 @@ def gearbox(car):
             hub = transmission(
                 "DogRing" + str(number) + str(drive),
                 p=center,
-                motion="dct",
+                motion="manual_pair" if gated else "dct",
                 dct_lane=(number - 1) % 2,
                 driven=bool(drive),
                 gear_number=number,
@@ -1439,6 +1546,8 @@ def mount(car, f, s):
         return V((590 * s, 892, 1250 * f - 15))
     if car == "veloce":
         return V((484 * s, 651, 1350 * f))
+    if car=="pinnacle":
+        return V((437*s,659,1310*f))
     if car=="tempest":
         return V((472*s,711,1275*f))
     return V((590 * s, 780, 1360 * f))
@@ -1597,31 +1706,34 @@ def nord_axle(p, f):
             pickup(toe, hub, Y, 16)
 
 
-def tempest_axle(p,f):
+def wishbone_axle(p,f,car):
     # Both A-arms pivot independently. Only the rear axle carries plunge shafts.
     front=f>0
-    z=f*1275
-    width=880 if front else 890
+    _,_,base,fw,rw,center,_,_=CARS[car]
+    z=f*base
+    width=fw if front else rw
+    code="PV" if car=="pinnacle" else "TX"
+    rack_y=center+4
     for d in (-1,1):
         box(p,GRAPH,(0,270,z+d*160),791,54,61,17,5)
     if front:
         rack=Part("SteeringRack","Ride",wheel_tag="fl",native_motion="steering_rack")
-        bar(rack,ALLOY,(-353,364,z-119),(353,364,z-119),19)
+        bar(rack,ALLOY,(-353,rack_y,z-119),(353,rack_y,z-119),19)
         for s in (-1,1):
-            flex(rack,(s*261,364,z-119),(s*353,364,z-119),26,8)
-            bar(p,GRAPH,(s*211,364,z-119),(s*211,270,z-160),20)
+            flex(rack,(s*261,rack_y,z-119),(s*353,rack_y,z-119),26,8)
+            bar(p,GRAPH,(s*211,rack_y,z-119),(s*211,270,z-160),20)
     else:
-        diff=Part("TXFinalDrive","Ride",(0,360,z),motion="differential",sensor="gearbox")
-        turn(diff,CAST,(0,360,z),X,[(-156,35),(-116,46),(-71,85),(58,86),(96,66),(156,38)],40)
-        flange(diff,(62,360,z),X,79,12)
+        diff=Part(code+"FinalDrive","Ride",(0,center,z),motion="differential",sensor="gearbox")
+        turn(diff,CAST,(0,center,z),X,[(-156,35),(-116,46),(-71,85),(58,86),(96,66),(156,38)],40)
+        flange(diff,(62,center,z),X,79,12)
         for d in (-1,1):
-            bar(p,STEEL,(0,360,z),(0,270,z+d*160),22)
+            bar(p,STEEL,(0,center,z),(0,270,z+d*160),22)
     for s in (-1,1):
         tag=("f" if front else "r")+("l" if s>0 else "r")
-        top=mount("tempest",f,s)
+        top=mount(car,f,s)
         side=X*s
-        knuckle=Part("TXBearing"+tag,"Hub"+tag)
-        bar(knuckle,CAST,(-94*s,-90,0),(-94*s,111,0),19)
+        knuckle=Part(code+"Bearing"+tag,"Hub"+tag)
+        bar(knuckle,CAST,(-94*s,270-center,0),(-94*s,471-center,0),19)
         bar(knuckle,STEEL,(-94*s,0,0),(-48*s,0,0),27)
         for d in (-1,1):
             a=V((s*380,270,z+d*160))
@@ -1635,16 +1747,16 @@ def tempest_axle(p,f):
                 bar(arm,GRAPH,start.lerp(end,.13),start.lerp(end,.73),r+2)
                 pickup(arm,start,Z,22)
                 if d==1:pickup(arm,end,Y,19)
-        strut(tag,top,V((s*(width-94),352,z)))
+        strut(tag,top,V((s*(width-94),center-8,z)))
         if front:
             bar(knuckle,CAST,(-94*s,0,0),(-94*s,4,-119),15)
-            a,b=V((s*353,364,z-119)),V((s*(width-94),364,z-119))
+            a,b=V((s*353,rack_y,z-119)),V((s*(width-94),rack_y,z-119))
             link=connector("TieRod",tag,a,b,steer_follows=True)
             bar(link,BRIGHT,a,b,10)
             bead(link,a.lerp(b,.68),side,14,39,GOLD)
             pickup(link,b,Y,16)
         else:
-            a,b=V((s*144,360,z)),V((s*(width-67),360,z))
+            a,b=V((s*144,center,z)),V((s*(width-67),center,z))
             for d in (-1,1):
                 role="plunge_shaft_inner" if d<0 else "plunge_shaft_outer"
                 q=connector("CV"+str(d),tag,a,b,role)
@@ -1664,8 +1776,8 @@ def running_gear(car):
         center = mount(car, f, 1)
         if car == "nord":
             nord_axle(p, f)
-        elif car=="tempest":
-            tempest_axle(p,f)
+        elif car in ("pinnacle","tempest"):
+            wishbone_axle(p,f,car)
         for s in (-1, 1):
             top = mount(car, f, s)
             bead(p, top, Y, 68, 31, GRAPH)
@@ -1676,7 +1788,7 @@ def running_gear(car):
             stub = top - X * s * 74
             for d in (-1, 1):
                 bar(p, STEEL, top + Z * d * 37, stub, 9)
-                if car not in ("nord","tempest"):
+                if car not in ("nord","tempest","pinnacle"):
                     foot = V((s * (360 if car == "veloce" else 347), 265, top.z + d * 145))
                     bar(p, GRAPH, top - X * s * 22, foot, 19, 12)
                     pickup(p, foot, Z, 19)
@@ -1721,7 +1833,7 @@ def running_gear(car):
         bar(p, GRAPH, (-center.x + 54, center.y, center.z), (center.x - 54, center.y, center.z), 17, 20)
         for s in (-1, 1):
             bead(p, (s * (center.x - 85), center.y, center.z), X, 21, 42, PAINT)
-        if car in ("nord","tempest"):
+        if car in ("nord","tempest","pinnacle"):
             wire(
                 platform,
                 STEEL,
@@ -1750,11 +1862,21 @@ def running_gear(car):
             box(platform, GRAPH, plate, 82, 36, 52, 10, 3)
             for d in (-1, 1):
                 screw(platform, plate + Y * 19 + X * d * 29, Y, 5)
-        if car in ("nord","tempest"):
+        if car in ("nord","tempest","pinnacle"):
             box(platform, GRAPH, (s * 326, 168, 0), 612, 47, 1813, 21, 6)
             box(platform, STEEL, (s * 589, 206, 0), 77, 103, 1816, 22, 5)
             for x in range(80, 490, 82):
                 box(platform, STEEL, (x * s, 192, 0), 27, 18, 1547, 7, 3)
+            if car=="pinnacle":
+                # Low carbon cell with braced subframes; no tall sedan roll hoop.
+                wire(platform,GRAPH,[(s*551,228,820),(s*534,568,606),(s*401,956,0),
+                     (s*385,977,-489),(s*407,892,-661),(s*554,256,-927)],24,12)
+                bar(platform,STEEL,(s*407,892,-661),(-s*533,240,-886),17)
+                box(platform,GRAPH,(s*533,324,-108),107,189,1551,34,7)
+                for f in (-1,1):
+                    bar(platform,PAINT,(s*527,377,846*f),mount(car,f,s),19)
+                    bar(platform,GRAPH,(s*531,252,798*f),(s*374,273,1150*f),32)
+                continue
             wire(
                 platform,
                 GRAPH,
@@ -1771,7 +1893,11 @@ def running_gear(car):
             )
             bar(platform, STEEL, (s * 549, 1140, -599), (-s * 549, 248, -774), 22)
             bar(platform, STEEL, (s * 549, 1140, -599), (s * 549, 216, -636), 24)
-    if car in ("nord","tempest"):
+    if car=="pinnacle":
+        for z,h,w in [(0,956,401),(-489,977,385)]:
+            bar(platform,GRAPH,(-w,h,z),(w,h,z),21)
+        box(platform,GRAPH,(0,315,-108),194,158,1560,33,6)
+    elif car in ("nord","tempest"):
         for z in [99, -599]:
             bar(platform, GRAPH, (-549, 1140, z), (549, 1140, z), 29)
 
@@ -1784,7 +1910,7 @@ def samples(car):
         tint = (STEEL, PAINT, BRIGHT, GOLD)[tier]
         tire = Part("Compound" + str(tier), "Tyre", componentCategory="tyres", package_tier=tier)
         c = V((0, r, 0))
-        w = {"aurora": 114, "nord": 122, "veloce": 132, "tempest": 138}[car] + tier * 3
+        w = {"aurora": 114, "nord": 122, "veloce": 132, "tempest": 138, "pinnacle": 123}[car] + tier * 3
         profile = [
             (-w + 26, r - 99),
             (-w + 6, r - 91),
@@ -1859,8 +1985,8 @@ def samples(car):
                     u * 0.936 - X * s * 0.352,
                 )
         aero = Part("Wing" + str(tier), "Wing", componentCategory="aero", package_tier=tier)
-        h = {"aurora": 381, "veloce": 274, "nord": 336, "tempest": 399}[car]
-        length = 1021 if car == "tempest" else track * 0.96
+        h = {"aurora": 381, "veloce": 274, "nord": 336, "tempest": 399, "pinnacle": 373}[car]
+        length = 942 if car=="pinnacle" else 1021 if car == "tempest" else track * 0.96
         for line in range(2 if tier >= 2 else 1):
             rows = []
             for j in range(25):
@@ -1915,7 +2041,7 @@ def samples(car):
                 cutawayOpacity=0.15,
                 explosion=[0.112, 0.16, -0.035],
             )
-            c = V({"nord": (0, 727, -285), "aurora": (-30, 802, -413), "veloce": (0, 641, -345), "tempest": (0,615,-311)}[car])
+            c = V({"nord": (0, 727, -285), "aurora": (-30, 802, -413), "veloce": (0, 641, -345), "tempest": (0,615,-311), "pinnacle": (0,626,-370)}[car])
             box(p, GRAPH, c, 128, 65, 41, 9, 3)
             for s in (-1, 1):
                 screw(p, c + X * s * 53 - Z * 21, -Z, 5)

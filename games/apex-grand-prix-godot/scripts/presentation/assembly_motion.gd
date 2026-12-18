@@ -131,6 +131,10 @@ static func _inside_component(node: Node, variant: Node, category: String) -> bo
 		parent = parent.get_parent()
 	return false
 
+func set_wing(values: Dictionary) -> void:
+	if native_binding.has("active_wing"):
+		native_binding.active_wing.rotation.x=deg_to_rad(clampf(float(values.get("wing",10.0)),0.,20.))
+
 func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = {}) -> void:
 	root = model
 	spec = car
@@ -177,7 +181,7 @@ func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = 
 					materials.append([own, own.albedo_color])
 		var entry := {"node":node,"base":node.transform,"data":data,"materials":materials}
 		entry.accessory = engine != null and node.get_parent() == engine and not data.get("s1_core",false)
-		if node is MeshInstance3D and car.get("id") in ["nord","veloce","tempest"] and model.has_node("BenchDatum") and model.name=="engine":
+		if node is MeshInstance3D and car.get("id") in ["nord","veloce","tempest","pinnacle"] and model.has_node("BenchDatum") and model.name=="engine":
 			entry.accessory = data.get("componentCategory")!="internals" and data.get("motion")!="shaft"
 		entries.append(entry)
 		if data.has("motion") or data.has("sensor") or data.has("explosion") or data.has("revealAt") or data.has("cutawayOpacity"):
@@ -185,7 +189,8 @@ func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = 
 		elif data.has("source_visible"):
 			node.visible = bool(data.source_visible)
 	var binding := VehicleGeometry.bind(model,car)
-	if binding.geometry.authored: native_binding=binding
+	if binding.geometry.authored or binding.has("active_wing"): native_binding=binding
+	set_wing(configuration.get("values",{}))
 	for shaft in 2:
 		var gears: Array=entries.filter(func(entry):return entry.data.has("tooth_count") and int(entry.data.get("gear_shaft_index",-1))==shaft)
 		gears.sort_custom(func(a,b):return VehicleGeometry._relative(a.node,model).origin.z<VehicleGeometry._relative(b.node,model).origin.z)
@@ -284,6 +289,22 @@ func apply(delta: float, telemetry: Dictionary = {}, running: bool = false, expl
 			"sleeve","fork":
 				node.position.z += Gearset.stroke(data.pair,telemetry)
 				if role=="sleeve": _spin(node,entry.base,Vector3.BACK,-output_phase)
+			"butterfly":
+				_spin(node,entry.base,Vector3.BACK,throttle*PI*.485)
+			"manual_pair":
+				# Single input shaft. Free wheels remain meshed at their own
+				# ratios. Only the locked dog transmits torque to the output.
+				var spin:=phase
+				if data.get("driven",false):
+					var number:=int(data.get("gear",data.get("gear_number",1)))
+					spin=-phase*source_gear_ratios[number-1]
+				_spin(node,entry.base,axis,spin)
+			"manual_disc":
+				_spin(node,entry.base,axis,phase)
+			"manual_pressure","manual_flywheel":
+				_spin(node,entry.base,axis,clutch_phase)
+				if role=="manual_pressure" and telemetry.get("shifting",false):
+					node.position.z-=.006*sin(PI*float(telemetry.get("shiftProgress",.5)))
 			"dct": _dual_clutch_pose(entry,gear,telemetry)
 			"dct_output": _spin(node,entry.base,axis,-output_phase)
 			"gearshaft":

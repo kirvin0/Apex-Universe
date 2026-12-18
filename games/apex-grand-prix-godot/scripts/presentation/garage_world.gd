@@ -375,7 +375,7 @@ func _fit_dyno_vehicle(model: Node3D) -> void:
 func _replace_model(path: String, prepared: Node3D = null) -> void:
 	# Leave the broad strips in the lacquer. A hard pin light clipped
 	# both S1 stripes to white at the bonnet and hatch inspection angles.
-	var touring := current_id in ["aurora","veloce","nord","tempest"] and assembly_section.is_empty()
+	var touring := current_id in ["aurora","veloce","nord","tempest","pinnacle"] and assembly_section.is_empty()
 	key_light.light_specular = .11 if touring else .82
 	rim_light.light_specular = .065 if touring else .75
 	reflection_geometry_dirty = true
@@ -401,7 +401,7 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		# stand owns this mount. Only its child shell, wheels and drums move.
 		for parked: VehicleBody3D in current_model.find_children("dyno-parked","VehicleBody3D",true,false):
 			parked.freeze = true
-		if current_id in ["kerbside","cinder","stratos","apex-gt","veloce","nord","tempest"]:
+		if current_id in ["kerbside","cinder","stratos","apex-gt","veloce","nord","tempest","pinnacle"]:
 			_fit_dyno_vehicle(current_model)
 	vehicle_root.add_child(current_model)
 	load("res://assets/native_assets.gd").apply_source_visibility(current_model)
@@ -409,6 +409,8 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		preload("res://scripts/presentation/veloce_body.gd").install(current_model,true)
 	if current_id=="tempest" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/tempest_body.gd").install(current_model,true)
+	if current_id=="pinnacle" and assembly_section in ["","vehicle"]:
+		preload("res://scripts/presentation/pinnacle_body.gd").install(current_model,true)
 	if current_id=="nord" and assembly_section in ["","vehicle"]:
 		preload("res://scripts/presentation/nord_body.gd").install(current_model,true)
 	animated_nodes.clear()
