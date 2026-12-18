@@ -195,7 +195,7 @@ func _emit(w:Wheel,at:Vector3,level:float,doppler:float,dt:float,mono:bool,cabin
 	var turn:=minf(1.,tread/38.)
 	var velocity:=clampf(pow(maxf(0.,v-.12)/27.,.74),0.,1.3)
 	var cut:=smoothstep(.006,.185,w.sunk+.32*s.rut)
-	var flood:=smoothstep(.001,.12,s.water)
+	var flood:=smoothstep(.001,.12,s.water)*sqrt(s.coverage)
 	var loading:=level*sqrt(force)
 	var rate:=(.727+.36*turn+.174*smoothstep(0.,45.,v)-.041*(force-1.)-.126*cut+.021*w.index)*doppler
 	var rolling:=velocity*loading*(1.-flood*.64)*(1.+.42*cut-.145*s.packed)
@@ -205,7 +205,7 @@ func _emit(w:Wheel,at:Vector3,level:float,doppler:float,dt:float,mono:bool,cabin
 		var share:=1.-b if j==0 else b
 		if share<=.001:continue
 		_layer(w.index,id,rolling*GAINS[id]*sqrt(share),rate*PITCH[id])
-	var spray_power:=maxf(velocity,minf(1.,tread/29.)*.66)
+	var spray_power:=maxf(velocity,minf(1.,tread/29.)*.66)*(1.+minf(.15,s.flow.length()*.072))
 	if s.water>.0003:
 		_layer(w.index,Ground.WATER,GAINS[Ground.WATER]*loading*spray_power*pow(flood,.39),rate*(.92+.19*turn))
 	# A tyre can be almost stationary in world space with the rear axle

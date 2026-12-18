@@ -34,8 +34,9 @@ func advance(wheels:Array[Wheel],speed:float,clearance:float,dt:float) -> void:
 		# muddy surface retains more; wet sand sticks as a separate paste.
 		var dry_sand:=m.sand*(1.-smoothstep(.12,.42,m.wet))
 		deposit*=1.-dry_sand*.60*(1.-.78*damp[i])
-		var water:=flow*pool
-		var wash:=water*(1.-m.clay)*(.14+.72*spray)
+		var water:=flow*pool*sqrt(m.coverage)
+		var wash:=water*(1.-m.clay)*(.14+.72*spray+.19*minf(1.,m.flow.length()))*(1.-.7*m.suspended)
+		deposit+=water*m.suspended*.18
 		deposit*=1.-.94*pool*(1.-m.clay)
 		var shake:=.0018+.014*wind+.005*minf(3.,absf(w.damping))
 		var shed:=shake*(1.-damp[i])*(.78+grit[i]+dry_sand*1.76)

@@ -26,6 +26,13 @@ var support := 0.
 var previous := Vector2.ZERO
 var direction := Vector2.UP
 var initialized := false
+var previous_axis := Vector2.UP
+var ends:=[Ground.Patch.new(),Ground.Patch.new(),Ground.Patch.new(),Ground.Patch.new()]
+var contact_share:=1.
+var edge_blend:=false
+var shear_vector:=Vector2.ZERO
+var elastic:=.0
+var per_wheel_drag:=.0
 var spinning := false
 var rolling_speed := 0. # signed tread speed at effective rolling radius
 var hub_speed := 0.
@@ -68,9 +75,12 @@ func locate(car, dt:float) -> void:
 	var point:Vector3=car.pos+car.forward*z+car.right*x
 	previous=patch.at
 	car.track.sample(Vector2(point.x,point.z),patch)
+	previous_axis=direction
 	direction=Vector2(-sin(car.yaw+(car.steer if front else 0.)),cos(car.yaw+(car.steer if front else 0.)))
+	if not initialized:previous_axis=direction
+	_footprint(car.track)
 	var span:=envelope(car.track.ruts,patch.at,patch.dh)
-	footprint_y=patch.height+span.x
+	footprint_y=patch.height+span.x-minf(elastic,maxf(0.,patch.height-patch.foundation))
 	reach=span.y
 	if not initialized:
 		previous=patch.at
@@ -86,6 +96,62 @@ func locate(car, dt:float) -> void:
 		trail_kind=patch.ground
 		loose_film=minf(1.,loose_film+dt*(absf(slip_speed)+speed)*(.12+patch.clay*.3))
 	loose_film=maxf(0.,loose_film-dt*(.018+speed*.009+touch*1.9))
+
+# Tensor-product quadrature on the loaded tread. The centre remains
+# authoritative for elevation; grip, wetted fraction and wash integrate
+# the whole patch. A wheel straddling a bank is not a submerged wheel.
+func _footprint(world)->void:
+	var across:=Vector2(direction.y,-direction.x)*width*.326
+	var reach_axis:=direction*clampf(contact_length*.30,.024,.126)
+	var cover:=.0
+	var water:=.0
+	var shoulder:=.0
+	var yield_fraction:=.0
+	var grip_mean:=Vector2.ZERO
+	var rolling_mean:=.0
+	var soft:Ground.Patch
+	var thickness:=0.
+	var wet_mean:=0.
+	edge_blend=false
+	for j in 4:
+		var s:Ground.Patch=ends[j]
+		var side:=1. if j&1 else -1.
+		s.at=patch.at+across*side+reach_axis*(1. if j>1 else -1.)
+		world.base_material(s.at,s)
+		if s.water>0. or patch.water>0. or patch.pore_water>.01:
+			world.ruts.read(s)
+			if world.water_field:world.water_field.sample(s)
+		cover+=smoothstep(.0005,.007,s.water)
+		water+=s.water
+		shoulder+=side*s.water
+		rolling_mean+=s.rolling
+		grip_mean+=s.grip
+		wet_mean+=s.wet
+		yield_fraction+=s.yielding
+		thickness+=s.depth
+		if s.depth>.001:soft=s
+		if absf(s.yielding-patch.yielding)>.05 or s.ground!=patch.ground:edge_blend=true
+	patch.coverage=.2*(cover+smoothstep(.0005,.007,patch.water))
+	patch.lateral_wet=shoulder/maxf(.001,water)
+	if patch.coverage<.999:patch.water=(water+patch.water)*.2
+	patch.wet=(wet_mean+patch.wet)*.2
+	patch.kind=Ground.WATER if patch.water>.012 else patch.ground
+	contact_share=.2*(yield_fraction+patch.yielding)
+	if not edge_blend:return
+	patch.grip=(grip_mean+patch.grip)*.2
+	patch.rolling=(rolling_mean+patch.rolling)*.2
+	if patch.depth<.001 and soft:
+		patch.kc=soft.kc
+		patch.kphi=soft.kphi
+		patch.janosi=soft.janosi
+		patch.exponent=soft.exponent
+		patch.cohesion=soft.cohesion
+		patch.friction=soft.friction
+		patch.clay=soft.clay*contact_share
+		patch.sand=soft.sand*contact_share
+		patch.slump=soft.slump
+	patch.yielding=contact_share
+	patch.depth=minf(maxf(patch.depth,.25*thickness),(thickness+patch.depth)*.2)
 
 func envelope(ruts,centre:Vector2,depth:float)->Vector2:
 	# A rolling circle can touch the lip before it reaches the centre of a
@@ -137,12 +203,21 @@ func capacity(mass: float, base_grip: float, flotation: float, speed: float, dt:
 		trench=0.
 		wedge=0.
 		shear=0.
+		shear_vector=Vector2.ZERO
+		elastic=.0
 	# Hydrodynamic drag scales with submerged frontal area times v².
+	per_wheel_drag=0.
 	if patch.water>0.:
 		var ratio:=clampf(patch.water/radius,0.,1.5)
-		resistance+=minf(1.7,500.*width*patch.water*(.36+.44*ratio)*speed*speed/maxf(200.,load_n))
+		per_wheel_drag=minf(1.7,500.*width*patch.water*(.36+.44*ratio)*pow(maxf(.0,speed-patch.flow.dot(direction)*signf(hub_speed)),2.)/maxf(200.,load_n))
+		resistance+=per_wheel_drag
 
 func _yielding_ground(flotation: float, speed: float, dt: float) -> void:
+	var talus:=patch.sand*smoothstep(.04,.31,1.-patch.normal.y)*(1.-patch.saturated)
+	var broken:=smoothstep(.0,.038,patch.rut)*patch.crust
+	patch.slump=clampf(patch.slump+.26*talus+.28*broken,.01,1.)
+	patch.kphi*=1.-.21*talus-.24*broken
+	patch.janosi*=1.+.13*talus+.15*broken
 	var stiffness := (patch.kc/width+patch.kphi)*(1.+patch.packed*1.35-patch.churn*.42)
 	stiffness/=maxf(.045,patch.yielding)
 	stiffness*=clampf(1.+(.5-patch.wet)*.47,.56,1.3)*(.83+.31*flotation)
@@ -167,6 +242,9 @@ func _yielding_ground(flotation: float, speed: float, dt: float) -> void:
 	trench=minf(trench,residual)
 	var digging:=minf(residual,slip_total*dt*(.008+.017*patch.clay+.009*patch.sand)*dynamic)
 	sunk=minf(patch.depth,maxf(patch.rut,trench+patch.rut*.32)+digging)
+	# Only the recoverable fraction acts below the current surface.
+	# rut is already in patch.height, never subtract it again.
+	elastic=minf(.007,.065*maxf(0.,trench-patch.rut))
 	var soft := patch.yielding*smoothstep(.001,.029,patch.depth)
 	var disturbed:=1.-.36*patch.churn+.18*patch.packed
 	var limit:=(patch.cohesion/maxf(bearing,.1)+patch.friction)*disturbed*(.87+.28*flotation)

@@ -51,7 +51,22 @@ static func survey() -> Dictionary:
 # Wheels use the upper envelope of those same triangles, including at the
 # lowest visual setting and while no graphics device is present.
 func visible_bed() -> PackedByteArray:
-	return unpack("altitude",size*size*4)
+	var visible:=unpack("altitude",size*size*4).to_float32_array()
+	_drift(visible)
+	return visible.to_byte_array()
+
+func _drift(bed:PackedFloat32Array)->bool:
+	# The same sparse mm increments go into the rendered and load-bearing
+	# surfaces. Stone cuts are applied only after the two bases agree.
+	var packed:=FileAccess.get_file_as_bytes(ASSETS+"drift.bsv")
+	if packed.size()<5:return false
+	var length:=packed.decode_u32(0)
+	if length<4 or length>size*size*4:return false
+	var deltas:=packed.slice(4).decompress(length,FileAccess.COMPRESSION_ZSTD).to_int32_array()
+	if deltas.is_empty():return false
+	for encoded in deltas:
+		bed[encoded>>8]+=float((encoded&255)-128)*.001
+	return true
 
 func _apply_cuts()->bool:
 	var samples:=obstacles.bytes("escarpment").to_int32_array()
@@ -77,9 +92,10 @@ func open(load_art:=true) -> bool:
 	if heights.size()!=size*size or strata.size()!=length_bytes or (load_art and (colour.size()!=length_bytes or splat.size()!=length_bytes)):
 		load_error="Не удалось прочитать рельеф долины"
 		return false
-	if not obstacles.load_data() or not _apply_cuts() or not _read_roots():
+	if not _drift(heights) or not obstacles.load_data() or not _apply_cuts() or not _read_roots():
 		load_error="Не удалось загрузить границы сооружений"
 		return false
+	water_field=preload("res://scripts/roam/shallow_water.gd").new()
 	launch_sites.clear()
 	routes.clear()
 	structures=Corridors.new()

@@ -103,8 +103,12 @@ func _test():
 	audio.update_vehicle(coast.player,[],DT)
 	expect(fx.slots.count(-1)==Foley.ARCH*4 and fx.gains.count(0.)==fx.gains.size(),"Road bus mute frees emitters")
 	audio.stop_all()
-	audio.free()
-	listener.free()
+	audio.queue_free()
+	listener.queue_free()
+	await process_frame
+	# Let the mixer retire stopped Ogg, PCM and generator playbacks. The
+	# headless driver can still own the last block after the nodes are freed.
+	await create_timer(.5).timeout
 	print("VALLEY SOUND %d checks, %d failures"%[count,failures])
 	quit(1 if failures>0 else 0)
 

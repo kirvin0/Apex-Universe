@@ -38,9 +38,9 @@ var _generation:=0
 var next_relax:=0.
 var _resolution:=0
 var _rings:Dictionary={}
-var _events:=PackedVector4Array()
-var _event_cursor:=0
-var _prev_wake:=[Vector2.INF,Vector2.INF,Vector2.INF,Vector2.INF]
+const WaterField=preload("res://scripts/roam/shallow_water.gd")
+var _wake:ImageTexture
+var _wake_revision:=-1
 var _textures:Dictionary={}
 var _water_bounds:Array[Rect2]=[]
 var _dry_hole:=PackedFloat32Array()
@@ -85,8 +85,8 @@ func build(grid:Grid, quality:String) -> void:
 	blank_stamp=Image.create(Ruts.SIZE,Ruts.SIZE,false,Image.FORMAT_RGBA8)
 	stamp_gpu=ImageTexture.create_from_image(stamps)
 	gpu=ImageTexture.create_from_image(atlas)
-	_events.resize(20)
-	_events.fill(Vector4(0.,0.,-100.,0.))
+	_wake=ImageTexture.create_from_image(Image.create(WaterField.N,WaterField.N,false,Image.FORMAT_RGBAF))
+	for shader in [ground,water]:shader.set_shader_parameter("tide",_wake)
 	var n:=field.size
 	var ids:=Image.create_from_data(n,n,false,Image.FORMAT_RGBA8,field.strata)
 	ids.convert(Image.FORMAT_RG8)
@@ -373,16 +373,14 @@ func follow(car) -> void:
 	position=Vector3(p.x,0.,p.y)
 	_update_tiles(p,field.seconds)
 	_water_window(p)
-	var change:=false
-	for w in car.wheels:
-		var contact=w.patch
-		if contact.water>.004 and w.load_n>45 and car.speed>.12:
-			if _prev_wake[w.index].distance_to(contact.at)>maxf(.38,car.speed*.085):
-				_prev_wake[w.index]=contact.at
-				var energy:=smoothstep(.0,.1,contact.water)*clampf((car.speed+absf(w.slip_speed))*.17,.08,1.3)
-				_events[_event_cursor]=Vector4(contact.at.x,contact.at.y,field.seconds,energy)
-				_event_cursor=(_event_cursor+1)%_events.size()
-				change=true
+	var basin:WaterField=field.water_field
+	if basin and basin.revision!=_wake_revision:
+		_wake_revision=basin.revision
+		if basin.active:
+			_wake.update(Image.create_from_data(basin.N,basin.N,false,Image.FORMAT_RGBAF,basin.pixels.to_byte_array()))
+		var origin:=Vector2(basin.start)*basin.PITCH
+		var grid:=Vector4(origin.x,origin.y,1./basin.PITCH,basin.N if basin.active else 0)
+		for material in [ground,water]:material.set_shader_parameter("tide_rect",grid)
 	for material in [ground,water]:material.set_shader_parameter("focus",p)
 	var centre:=Vector4(p.x,p.y,car.ride_y,car.clearance)
 	var axes:=Vector4(car.forward.x,car.forward.z,car.spec.body.W*.5,car.spec.body.L*.5)
@@ -398,5 +396,4 @@ func follow(car) -> void:
 		shader.set_shader_parameter("shadow_axes",axes)
 		shader.set_shader_parameter("shadow_pitch",tilt)
 		shader.set_shader_parameter("heels",contacts)
-	if change:water.set_shader_parameter("disturbance",_events)
 	water.set_shader_parameter("sim_time",field.seconds)

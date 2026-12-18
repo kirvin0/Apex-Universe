@@ -134,7 +134,7 @@ func sample_car(car: NativeVehicle,wheels:Dictionary,_player:NativeVehicle,delta
 		var at:=Vector3(m.at.x,m.height,m.at.y)
 		var loss:=scrub(w.kappa,w.alpha,car.speed,car.throttle)
 		var stress:=sqrt(clampf(w.normal/w.rest,0.,1.65))
-		var wet:=smoothstep(.002,.105,m.water)
+		var wet:=smoothstep(.002,.105,m.water)*sqrt(m.coverage)
 		if w.normal<.06 or (car.speed+absf(w.slip_speed)<.3):
 			p.ground=-1
 			continue
@@ -155,7 +155,8 @@ func sample_car(car: NativeVehicle,wheels:Dictionary,_player:NativeVehicle,delta
 
 func _soil(car:NativeVehicle,w:Wheel,p:Patch,at:Vector3,stress:float,wet:float,dt:float) -> void:
 	var m:=w.patch
-	var speed:=car.speed
+	var stream:=Vector3(m.flow.x,0.,m.flow.y)
+	var speed:=(Vector3(car.vx,0.,car.vz)-stream).length()
 	var spin:=absf(w.slip_speed)
 	var spray_speed:=minf(43.,absf(w.rolling_speed)+absf(w.sideways))
 	var speed_mix:=smoothstep(.55,21.,speed)
@@ -186,10 +187,17 @@ func _soil(car:NativeVehicle,w:Wheel,p:Patch,at:Vector3,stress:float,wet:float,d
 	p.vapor+=dt*fine_rate
 	p.fragments+=dt*chip_rate
 	drip[w.index]+=dt*drop_rate
-	var outward:=car.right*(-1. if w.index%2==0 else 1.)
+	var shoulder:=-1. if w.index%2==0 else 1.
+	var outward:=Vector3(w.direction.y,.0,-w.direction.x)*shoulder
+	# Offset to the wet part of the footprint. Inward jets hit the
+	# wheelhouse before clearing the lip; limit their vertical velocity.
+	var open_arch:=clampf(.78+.36*m.lateral_wet*shoulder-w.deflection*.71,.28,1.)
+	at+=outward*(m.lateral_wet*shoulder*w.width*.35*wet)
 	var forward:=Vector3(w.direction.x,.0,w.direction.y)
 	var throw_axis:=-forward*signf(w.rolling_speed if absf(w.rolling_speed)>.04 else w.hub_speed)
 	var momentum:=Vector3(car.vx,0.,car.vz)
+	var lateral:=Vector3(w.direction.y,.0,-w.direction.x)*w.sideways
+	throw_axis=(throw_axis-lateral/maxf(2.,absf(w.rolling_speed))).normalized()
 	var force:=minf(7.5,(1.25+.13*spray_speed+penetration*.95+shear*.55))*sqrt(intensity)
 	var pigment:=Color("d8b27b") if m.sand>.5 else Color("beae98") if gravel else Color("b89570")
 	var haze:=pigment.lerp(Color("bbc9ce"),splash)
@@ -209,13 +217,15 @@ func _soil(car:NativeVehicle,w:Wheel,p:Patch,at:Vector3,stress:float,wet:float,d
 		var lag:=minf(dt,(fan_phase[w.index]+j)/maxf(1.,rate))
 		var source:=at.lerp(p.previous,lag/dt)+Vector3.UP*(m.water+.019+w.sunk*.27)
 		var dir:=outward*(.42+.63*wet)+throw_axis*(.56+.237*shear)
-		dir=dir.normalized()
+		dir=(dir+stream*.14+forward*(speed_head*signf(w.hub_speed)*.72)).normalized()
 		source+=outward*(w.width*.44)+throw_axis*(.163-.363*speed_head)
 		var pressure:=force*(.64+.386*penetration)+speed_head*3.48
 		var v:=dir*pressure*rng.randf_range(.62,1.05)+momentum*rng.randf_range(.073,.25)
 		v.y=(.91+.329*pressure+.140*minf(23.,speed)*wet)*jet*rng.randf_range(.78,1.296)
+		v.y*=open_arch
+		v+=stream*.54
 		var tint:=Color("d4b282") if m.sand>.48 else Color("624836")
-		if wet>.024:tint=tint.lerp(Color("cedfe2").lerp(Color("91725a"),m.clay),wet)
+		if wet>.024:tint=tint.lerp(Color("cedfe2").lerp(Color("91725a"),maxf(m.clay,m.suspended)),wet)
 		if linear:tint=tint.srgb_to_linear()
 		tint.a=.84 if wet>.31 else .51 if m.clay>.34 else .18
 		var length:=clampf(pressure*.053,.193,.567)
@@ -247,6 +257,12 @@ func _soil(car:NativeVehicle,w:Wheel,p:Patch,at:Vector3,stress:float,wet:float,d
 		bit.a=clampf(.62*m.wet+.13*shear+.18*wet,.08,.91) if chip_type==3 else .14 if turf else .66 if gravel else .41
 		var extent:=(.039+.052*penetration) if chip_type==3 else .061 if gravel else .028
 		var size:=lerpf(.011,extent,pow(rng.randf(),1.82))
+		if chip_type==3:
+			v*=1.-.39*size/extent
+			v.y*=open_arch
+		elif m.sand>.48:
+			v.y*=lerpf(.96,.27,size/extent)
+			v+=momentum*.081*(1.-size/extent)
 		var slope:=-(m.normal.x*v.x+m.normal.z*v.z)/maxf(.66,m.normal.y)
 		batches[chip_type].emit(source,v,clock-lag,rng.randf_range(.62,.95),size,bit,slope)
 		emitted[chip_type]+=1
@@ -258,7 +274,9 @@ func _soil(car:NativeVehicle,w:Wheel,p:Patch,at:Vector3,stress:float,wet:float,d
 		var v:=throw_axis*force*rng.randf_range(.23,1.19)+outward*force*rng.randf_range(.21,1.22)
 		v+=momentum*rng.randf_range(.08,.47)
 		v.y=(force+.226*minf(20.,speed)*wet)*rng.randf_range(.29,1.16)
-		var tint:=Color("cbe4f3").lerp(Color("785137"),m.clay)
+		v.y*=open_arch
+		v+=stream*.43
+		var tint:=Color("cbe4f3").lerp(Color("785137"),maxf(m.clay,m.suspended))
 		if linear:tint=tint.srgb_to_linear()
 		tint.a=rng.randf_range(.61,.96)
 		batches[2].emit(source,v,clock-lag,.72,rng.randf_range(.0012,.0067),tint,0.)

@@ -5,6 +5,15 @@ uniform sampler2D folds : filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D grains : filter_linear_mipmap,repeat_enable;
 uniform sampler2D tracks : filter_linear,repeat_enable;
 uniform vec3 grid_uv;
+uniform sampler2D tide : filter_linear,repeat_disable;
+uniform vec4 tide_rect=vec4(0.);
+vec4 basin_state(vec2 p){
+	if(tide_rect.w<1.)return vec4(0.);
+	vec2 k=(p-tide_rect.xy)*tide_rect.z;
+	vec2 edge=min(k,tide_rect.w-1.-k);
+	if(min(edge.x,edge.y)<=0.)return vec4(0.);
+	return textureLod(tide,(k+.5)/tide_rect.w,0.)*smoothstep(.0,2.,min(edge.x,edge.y));
+}
 uniform vec2 focus;
 uniform float radius;
 uniform float rut_width;
