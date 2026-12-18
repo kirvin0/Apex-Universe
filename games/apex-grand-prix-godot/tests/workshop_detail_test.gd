@@ -87,7 +87,7 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			check(not hub.spin.basis.is_equal_approx(hub.spin_base.basis),name+"rotating hub")
 			var axle := "F" if tag.begins_with("f") else "R"
 			check(hub.spin.has_node("SweptTrack"+axle) and hub.pivot.has_node("Monobloc"+axle),name+"fixed clamp")
-		if spec.id in ["nord","tempest","pinnacle","kerbside"] and section!="brakes":
+		if spec.id in ["nord","tempest","pinnacle","kerbside","cinder"] and section!="brakes":
 			check(binding.steering_reachable and absf(binding.rack_travel)>.0001,name+"live steering")
 			check(model.find_children("Helix*","MeshInstance3D",true,false).size()==4,name+"one spring per corner")
 			check(model.find_children("CV*","MeshInstance3D",true,false).size()==(8 if spec.id=="kerbside" else 4),name+"sliding half shafts")
@@ -103,7 +103,7 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 				for role in ["manual_disc","manual_pressure","manual_flywheel"]:
 					check(motion.entries.filter(func(e):return e.data.get("motion")==role).size()==1,name+role)
 				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_pair" and e.data.has("tooth_count")).size()==14,name+"seven meshing pairs")
-			if spec.id=="kerbside":
+			if spec.id in ["kerbside","cinder"]:
 				check(gears==6 and motion.dct_ratios.size()==6,name+"six speeds")
 				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_pair" and e.data.has("tooth_count")).size()==12,name+"six gear pairs")
 				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_disc").size()==1,name+"single driven plate")
@@ -126,6 +126,21 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			motion.apply(.03,frame,true,false,false,false,true)
 			check(absf(model.get_node("Synchrofork4").position.z-(.005 if gears==7 else .086))<.00001,name+"unloaded fork")
 	elif spec.id!="aurora":
+		if spec.id=="cinder":
+			var blades:=motion.entries.filter(func(e):return e.data.get("motion")=="butterfly")
+			check(blades.size()==4 and blades.all(func(e):return not e.base.basis.is_equal_approx(e.node.basis)),name+"four throttle plates")
+			check(motion.entries.filter(func(e):return e.data.get("motion")=="valve").size()==16,name+"32 valves")
+			var events:={}
+			for i in 4:
+				var a:Node3D=model.get_node("CNWrist"+str(i)+"L")
+				var b:Node3D=model.get_node("CNWrist"+str(i)+"R")
+				var left:Dictionary=a.get_meta("extras")
+				var right:Dictionary=b.get_meta("extras")
+				var angle:=float(left.bank)-float(left.phase)-float(right.bank)+float(right.phase)
+				check(absf(wrapf(angle,-PI,PI))<.0001,name+"shared pin "+str(i))
+				for side in [left,right]:
+					events[roundi(float(side.phase)*2./PI)]=true
+			check(events.size()==8,name+"eight firing events")
 		if spec.id=="kerbside":
 			check(motion.entries.filter(func(e):return e.data.get("motion")=="turbo").size()==1,name+"one turbo")
 			check(motion.entries.filter(func(e):return e.data.get("motion")=="valve").size()==8,name+"16 valves")

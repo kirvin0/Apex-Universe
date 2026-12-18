@@ -45,12 +45,13 @@ func run() -> void:
 			await process_frame
 			var assembly: Node3D = app.world.current_model
 			var expected := "res://assets/assemblies/%s/%s.glb" % [id, section]
-			var built := (id in ["nord","tempest","pinnacle","kerbside"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
+			var built := (id in ["nord","tempest","pinnacle","kerbside","cinder"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
 			if built:
 				# A kit-only section is assembled on demand. Check the actual
 				# source mesh rather than the path of a discarded legacy root.
 				var marker: String = {"engine":"R5Crank","gearing":"MeshG6Driven","suspension":"Wishbone1fl","chassis":"Spaceframe","brakes":"SweptTrackF"}[section]
 				if id=="kerbside" and section=="engine":marker="KTThrows"
+				if id=="cinder":marker={"engine":"CNThrows","suspension":"Lower1fl"}.get(section,marker)
 				if id=="pinnacle":marker={"engine":"PVThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
 				if id=="tempest":marker={"engine":"TXThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
 				var piece := assembly.find_child(marker,true,false) as MeshInstance3D
@@ -68,11 +69,11 @@ func run() -> void:
 				var start := parked.position
 				for frame in 6: await physics_frame
 				check(parked.freeze and start.is_equal_approx(parked.position),"Fixed roller support: "+id)
-			if id in ["kerbside","pinnacle"]:
+			if id in ["kerbside","pinnacle","cinder"]:
 				var shell := model.find_child("Shell",true,false) as Node3D
-				var tub := model.find_child("KT06Tub" if id=="kerbside" else "PV05Tub",true,false) as Node3D
+				var tub := model.find_child("CN07Tub" if id=="cinder" else "KT06Tub" if id=="kerbside" else "PV05Tub",true,false) as Node3D
 				check(shell and tub and shell.global_position.is_equal_approx(tub.global_position) and
-						shell.has_node("KT06Purple" if id=="kerbside" else "PV05Jade"), id+" body and cabin share the roller rig")
+						shell.has_node("CN07Copper" if id=="cinder" else "KT06Purple" if id=="kerbside" else "PV05Jade"), id+" body and cabin share the roller rig")
 				for corner in ["fl","fr","rl","rr"]:
 					var spin := model.find_child("wheel_spin_"+corner,true,false) as Node3D
 					check(spin and absf(model.to_local(spin.global_position).y-(.415 if id=="kerbside" else .405))<.001,

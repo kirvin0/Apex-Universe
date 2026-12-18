@@ -111,14 +111,16 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
 		linkage=Linkage.new()
 		linkage.bind(roles.shift_boot.node,roles.shifter.node)
-	if spec.get("id","") in ["tempest","pinnacle","kerbside"]:
-		var tub:=model.find_child("KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
+	if spec.get("id","") in ["tempest","pinnacle","kerbside","cinder"]:
+		var tub:=model.find_child("CN07Tub" if spec.id=="cinder" else "KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
 		if tub:
 			trim=Trim.new()
 			trim.material=tub.material_override as ShaderMaterial
 			trim.bound=true
 			trim.material.set_shader_parameter("fine",mirror_quality in ["high","cinematic"])
 			linkage=Linkage.new()
+			if spec.id=="cinder" and roles.has("shift_boot"):
+				linkage.bind(roles.shift_boot.node,roles.shifter.node)
 	panel=DriverPanel.new(spec)
 	# Lean past the tall selector when looking down in the Tempest.
 	glance_offset = Vector3.ZERO

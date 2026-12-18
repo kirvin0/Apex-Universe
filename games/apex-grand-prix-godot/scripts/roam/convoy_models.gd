@@ -4,6 +4,7 @@ extends RefCounted
 const Geometry=preload("res://scripts/presentation/vehicle_geometry.gd")
 const Assets=preload("res://assets/native_assets.gd")
 const Extras={
+	"cinder":[preload("res://scripts/presentation/cinder_body.gd"),preload("res://scripts/presentation/cinder_trim.gd")],
 	"nord":[preload("res://scripts/presentation/nord_body.gd"),preload("res://scripts/presentation/nord_trim.gd")],
 	"tempest":[preload("res://scripts/presentation/tempest_body.gd"),preload("res://scripts/presentation/tempest_trim.gd")],
 	"pinnacle":[preload("res://scripts/presentation/pinnacle_body.gd"),preload("res://scripts/presentation/pinnacle_trim.gd")],

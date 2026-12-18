@@ -2,13 +2,10 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://400mu5wlva0d"
+uid="uid://cekjftdu5lbdk"
 path="res://.godot/imported/cinder-race_Image_1.png-fe695a70ecc5bfdf79d0404e9cdf0c85.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "492e82bc82cd82031de0c15788e69cde"
 }
 
 [deps]
@@ -26,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

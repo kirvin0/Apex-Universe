@@ -247,14 +247,15 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 		if spin: _preserve_tyre_lod(spin, float(state.geometry.wheel_radius))
 		var model_base := _relative(pivot,model) if pivot else Transform3D.IDENTITY
 		state.corners[tag]={"pivot":pivot,"spin":spin,"base":pivot.transform if pivot else Transform3D.IDENTITY,"model_base":model_base,"model_base_inverse":model_base.affine_inverse(),"parent_frame":_parent_frame(pivot,model,parent_frames) if pivot else {},"spin_base":spin.transform if spin else Transform3D.IDENTITY,"phase":0.0,"travel":0.0,"road_cache":{}}
-	# The static rally blade follows the setup angle. Only active-aero
+	# The rally blade and fastback lip follow the setup angle. Only active-aero
 	# vehicles vary wing_angle dynamically in the driving simulation.
-	if (spec.get("activeAero",false) or spec.get("id")=="kerbside") and state.shell:
+	if (spec.get("activeAero",false) or spec.get("id") in ["kerbside","cinder"]) and state.shell:
 		var wing := state.shell.get_node_or_null("active_wing") as Node3D
-		if wing and (wing.has_node("PV05Wing") or wing.has_node("KT06Wing")):state.active_wing=wing
-	if spec.get("id")=="kerbside" and state.shell and state.shell.has_node("KT06Coil_fl"):
+		if wing and (wing.has_node("PV05Wing") or wing.has_node("KT06Wing") or wing.has_node("CN07Wing")):state.active_wing=wing
+	var coils: String={"cinder":"CN07Coil_","kerbside":"KT06Coil_"}.get(spec.get("id",""),"")
+	if not coils.is_empty() and state.shell and state.shell.has_node(coils+"fl"):
 		state.coils={}
-		for tag in TAGS:state.coils[tag]=state.shell.get_node("KT06Coil_"+tag)
+		for tag in TAGS:state.coils[tag]=state.shell.get_node(coils+tag)
 	if state.steering: state.steering_base=state.steering.transform
 	for node in model.find_children("*","Node3D",true,false):
 		var extras=node.get_meta("extras",{})

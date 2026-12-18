@@ -11,6 +11,7 @@ uniform bool veloce = false;
 uniform bool nord = false;
 uniform bool tempest = false;
 uniform bool kerbside = false;
+uniform bool cinder = false;
 uniform bool pinnacle = false;
 uniform bool studio = false;
 uniform bool fine = true;
@@ -68,6 +69,12 @@ void vertex() {
 		if (id == 6) tint=vec3(.92,.983,.024);
 		if (id == 12) tint=vec3(.592,.601,.615);
 		if (id == 2) tint=vec3(.175,.176,.198);
+	}
+	if (cinder) {
+		if (id==3 || id==18) tint=vec3(1.,.392,.044);
+		if (id==5) { tint=vec3(.185,.182,.198); surface=vec4(.34,.34,.15,.028); }
+		if (id==12) tint=vec3(.98,.388,.092);
+		if (id==2) tint=vec3(.152,.154,.161);
 	}
 	if (kerbside) {
 		if (id==3 || id==18) tint=vec3(.46,.933,.095);
@@ -140,7 +147,7 @@ void fragment() {
 	if (strap) tone = .23*thread+.27*nap;
 	if (id==5 || id==6 || id==20) tone *= .39;
 	vec3 base = pigment*(1.0+tone);
-	if ((tempest || pinnacle || kerbside) && fine && id==5) {
+	if ((tempest || pinnacle || kerbside || cinder) && fine && id==5) {
 		vec2 weave = vec2(uv.x+uv.y,uv.x-uv.y)*34.;
 		float gain=1.-smoothstep(.16,.56,length(fwidth(weave)));
 		base *= 1.+.23*gain*sin(6.283*weave.x)*sin(3.142*weave.y);

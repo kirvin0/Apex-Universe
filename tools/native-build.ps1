@@ -111,6 +111,7 @@ try {
             'res://tests/tempest_series_04_test.gd',
             'res://tests/pinnacle_series_05_test.gd',
             'res://tests/kerbside_series_06_test.gd',
+            'res://tests/cinder_series_07_test.gd',
             'res://tests/workshop_detail_test.gd',
             'res://tests/veloce_import_test.gd',
             'res://tests/control_clearance_test.gd',

@@ -46,6 +46,7 @@ CARS = {
     "veloce": ("318ada", "f64325", 1350, 790, 780, 350, 196, 177),
     "pinnacle": ("0bc4bd", "b3b0a7", 1310, 840, 835, 370, 211, 195),
     "tempest": ("ffb814", "e5b748", 1275, 880, 890, 360, 209, 195),
+    "cinder": ("e9551b", "ff6b15", 1420, 790, 780, 370, 187, 176),
     "kerbside": ("8235c9", "83e427", 1230, 760, 770, 380, 165, 151),
     "nord": ("bdd513", "bbd709", 1360, 790, 790, 340, 185, 159),
 }
@@ -302,7 +303,7 @@ def brakes(car):
         box(jaws, BRAKE, (62, 0, -k), 38, height - 22, 6, 4, 1, -Z, Y)
         mark(
             jaws,
-            {"aurora": "APEX", "veloce": "VELOCE", "nord": "NORD  RS", "kerbside":"KT  /  06", "tempest": "TEMPEST", "pinnacle": "V12"}[car],
+            {"aurora": "APEX", "veloce": "VELOCE", "nord": "NORD  RS", "cinder":"CINDER", "kerbside":"KT  /  06", "tempest": "TEMPEST", "pinnacle": "V12"}[car],
             (65.3, 0, -k),
             Y,
             Z,
@@ -426,7 +427,7 @@ def poppets(cam, label, n, origin, phase, side, spacing):
         flex(valve, c - n * 18, c - n * 38, 8, 7, BRONZE)
 
 
-def vee_core(ten=False, twelve=False, boxer=False):
+def vee_core(ten=False, twelve=False, boxer=False, eight=False):
     journals = [-240,-120,0,120,240] if ten else [-335,-170,-5]
     prefix = "TX" if ten else "GT"
     if twelve:
@@ -439,7 +440,18 @@ def vee_core(ten=False, twelve=False, boxer=False):
         journals = [-68,68]
         bearings = [-129,0,129]
 
+    if eight:
+        prefix = "CN"
+        journals = [-180, -60, 60, 180]
+        bearings = [-240, -120, 0, 120, 240]
+    throw = 46 if eight else 43
+    piston_radius = 51.75 if eight else 42.5
+
     def timing(i, side):
+        if eight:
+            # 90° cross-plane: throw angles 0, 90, 270 and 180 degrees.
+            # Each adjacent pair shares a crankpin. Eight events in two turns.
+            return ((0,5,3,6) if side > 0 else (1,2,4,7))[i] * pi / 2
         if boxer:
             # Opposing pistons reach TDC together, but fire 360° apart.
             return i*pi + int(side<0)*tau
@@ -451,7 +463,7 @@ def vee_core(ten=False, twelve=False, boxer=False):
             return ((0,6,2,8,4)[i] + int(side > 0)) * tau / 5
         return (2*i+int(side > 0))*tau / 3
 
-    bank_angle = pi/2 if boxer else pi/5 if ten else pi/6
+    bank_angle = pi/4 if eight else pi/2 if boxer else pi/5 if ten else pi/6
     origin = V((0, 415, 0))
     crank = motor(
         prefix + "Throws", p=origin, motion="shaft", axis="z", revealAt="working", explosion=[0, 0, -0.224]
@@ -466,7 +478,9 @@ def vee_core(ten=False, twelve=False, boxer=False):
             phase = timing(i, s)
             c = origin + Z * z
             radial = axial(n, -phase)
-            a = c + radial * 43
+            a = c + radial * throw
+            if eight and s < 0:
+                bar(crank,BRIGHT,a+Z*12,a+Z*40,16,24)
             bar(crank, BRIGHT, a - Z * 14, a + Z * 14, 16, 24)
             for d in (-1, 1):
                 box(crank, STEEL, c + Z * d * 19 + radial * 6, 56, 123, 12, 24, 2, radial.cross(Z), radial)
@@ -476,7 +490,7 @@ def vee_core(ten=False, twelve=False, boxer=False):
                 prefix + "Wrist" + key,
                 p=center,
                 motion="piston",
-                crank_radius=0.043,
+                crank_radius=throw*.001,
                 rod_length=0.153,
                 phase=phase,
                 bank=bank,
@@ -488,17 +502,17 @@ def vee_core(ten=False, twelve=False, boxer=False):
                 ALLOY,
                 center,
                 n,
-                [(-25, 38), (-19, 42), (8, 40), (12, 42), (27, 42), (30, 40), (30, 28), (27, 26)],
+                [(h,r*piston_radius/42.5) for h,r in [(-25,38),(-19,42),(8,40),(12,42),(27,42),(30,40),(30,28),(27,26)]],
                 36,
             )
-            bead(wrist, center, Z, 10, 84)
+            bead(wrist, center, Z, 10, 2*piston_radius-1)
             for h in [12, 18, 24]:
-                bead(wrist, center + n * h, n, 42.5, 2.4, GRAPH)
+                bead(wrist, center + n * h, n, piston_radius, 2.4, GRAPH)
             rodpart = motor(
                 prefix + "Rod" + key,
                 p=c + n * 76.5,
                 motion="connectingRod",
-                crank_radius=0.043,
+                crank_radius=throw*.001,
                 rod_length=0.153,
                 phase=phase,
                 bank=bank,
@@ -513,7 +527,7 @@ def vee_core(ten=False, twelve=False, boxer=False):
     if boxer:
         for lo,hi in [(-173,-118),(-74,-66),(66,74),(118,189)]:
             bar(crank, ALLOY, origin+Z*lo, origin+Z*hi, 19, 20)
-    for z1, z2 in ([(z-16,z+16) for z in bearings] if ten or twelve or boxer else [(-447, -375), (-296, -208), (-131, -44), (34, 126)]):
+    for z1, z2 in ([(z-16,z+16) for z in bearings] if ten or twelve or boxer or eight else [(-447, -375), (-296, -208), (-131, -44), (34, 126)]):
         bar(crank, ALLOY, origin + Z * z1, origin + Z * z2, 21, 24, 1)
     for s in [-1, 1]:
         n = axial(Y, -s * bank_angle)
@@ -523,7 +537,7 @@ def vee_core(ten=False, twelve=False, boxer=False):
             cam = motor(
                 prefix + "Cam" + key, p=c, motion="shaft", ratio=0.5, revealAt="working", explosion=meters(n * 315)
             )
-            bar(cam, ALLOY, c - Z * (151 if boxer else 365 if twelve else 305 if ten else 410), c + Z * (166 if boxer else 375 if twelve else 315 if ten else 103), 12, 18)
+            bar(cam, ALLOY, c - Z * (246 if eight else 151 if boxer else 365 if twelve else 305 if ten else 410), c + Z * (256 if eight else 166 if boxer else 375 if twelve else 315 if ten else 103), 12, 18)
             for i, z0 in enumerate(journals):
                 poppets(
                     cam,
@@ -534,16 +548,16 @@ def vee_core(ten=False, twelve=False, boxer=False):
                     side,
                     17,
                 )
-            bead(cam, c + Z * (164 if boxer else 376 if twelve else 316 if ten else 100), Z, 32, 14, STEEL)
-            flange(cam, c + Z * (171 if boxer else 383 if twelve else 323 if ten else 107), Z, 21, 6)
+            bead(cam, c + Z * (256 if eight else 164 if boxer else 376 if twelve else 316 if ten else 100), Z, 32, 14, STEEL)
+            flange(cam, c + Z * (263 if eight else 171 if boxer else 383 if twelve else 323 if ten else 107), Z, 21, 6)
     for tier in range(3):
         q = motor(prefix + "MainCaps" + str(tier), shop_tier=tier, revealAt="working", explosion=[0, -0.115, 0])
-        for z in (bearings if ten or twelve or boxer else [-413, -252, -88, 68]):
+        for z in (bearings if ten or twelve or boxer or eight else [-413, -252, -88, 68]):
             loop(q, [CAST, BRIGHT, GOLD][tier], origin + Z * z, Z, 36 + tier * 2, 21, 19 + 3 * tier)
             box(q, GRAPH, origin + Z * z - Y * 36, 116, 18, 21, 4, 1)
             for s in [-1, 1]:
                 screw(q, origin + Z * z - Y * 45 + X * 46 * s, -Y, 6 + tier)
-    if twelve or ten or boxer:
+    if twelve or ten or boxer or eight:
         return
     p = motor("GTCastings", cutawayOpacity=0.11, explosion=[0, 0.03, -0.163])
     for s in (-1, 1):
@@ -568,7 +582,7 @@ def vee_core(ten=False, twelve=False, boxer=False):
 
 def rear_plate(car):
     # The starter flange and register are fixed. The flywheel turns with the crank.
-    x, y, z = {"aurora": (-31, 440, -437), "veloce": (0, 415, -431), "nord": (0, 384, -277), "kerbside":(0,415,-165), "tempest": (0,415,-320), "pinnacle": (0,415,-374)}[car]
+    x, y, z = {"aurora": (-31, 440, -437), "veloce": (0, 415, -431), "nord": (0, 384, -277), "kerbside":(0,415,-165), "cinder":(0,415,-265), "tempest": (0,415,-320), "pinnacle": (0,415,-374)}[car]
     c = V((x, y, z))
     p = motor("RearRegister", cutawayOpacity=0.15, explosion=[0, 0, -0.176])
     turn(
@@ -1308,6 +1322,77 @@ def kerbside_b4():
         radiator(tier,"KT","K E R B S I D E")
 
 
+def cinder_v8():
+    """Naturally aspirated 6.2. Two plenums feed four pairs of ports."""
+    vee_core(eight=True)
+    crank = V((0,415,0))
+    casting = motor("CN8Crankcase",cutawayOpacity=.11,explosion=[0,-.164,0])
+    box(casting,CAST,crank,305,155,536,31,8)
+    box(casting,GRAPH,crank-Y*101,265,87,498,20,7)
+    for z in range(-216,225,36):
+        box(casting,STEEL,(0,270,z),248,12,10,5,2)
+    for s in (-1,1):
+        n = axial(Y,-s*pi/4)
+        outward = n.cross(Z)*s
+        head = crank+n*265+Z*s*26
+        bank = motor("CN8Head"+str(s),cutawayOpacity=.13,explosion=meters(n*231))
+        for mat,off,w,h,length in [(CAST,-111,149,208,484),(STEEL,-14,171,11,490),
+                                    (ALLOY,17,173,54,488),(PAINT,55,167,41,494)]:
+            box(bank,mat,head+n*off,length,w,h,16,5,Z,outward)
+        for t in (58,65,-68):
+            bar(bank,ALLOY,head+n*75+outward*t-Z*224,head+n*75+outward*t+Z*224,3,9)
+        box(bank,GRAPH,head+n*75+outward*34,419,36,7,6,2,Z,outward)
+        mark(bank,"C I N D E R    /    6 . 2    V 8",head+n*79+outward*34,Z*s,outward*s,24,BRIGHT)
+        rail=head+n*73-outward*59
+        bar(bank,BRONZE,rail-Z*219,rail+Z*219,8,12)
+        header=motor("CNHeader"+str(s),"engine","oil",explosion=[.28*s,0,0])
+        for i,z in enumerate((-180,-60,60,180)):
+            base=head+Z*z
+            ignition(bank,base+n*75-outward*15,n,-outward,ALLOY)
+            for t in (-1,1):
+                screw(bank,base+n*76+outward*t*72,n,5)
+            port=base+outward*85
+            bead(header,port,outward,27,18,STEEL)
+            end=V((s*(360+23*(i%2)),344+42*(i//2),-354))
+            wire(header,BRONZE,[port,port+outward*44,(s*(334+i*29),452,port.z-19),
+                                (s*(334+i*29),383+i*11,port.z-56),end+Z*89,end],18,14)
+            loop(header,BRIGHT,port+outward*26,outward,21,18,7)
+        loop(header,STEEL,(s*372,365,-375),Z,54,47,83)
+        loop(header,BRIGHT,(s*372,365,-416),Z,61,44,13)
+        flange(header,(s*372,365,-423),-Z,54,8)
+    for tier in range(3):
+        intake=motor("CNPlenum"+str(tier),"induction",shop_tier=tier,cutawayOpacity=.13,explosion=[0,.188,0])
+        tint=(GRAPH,STEEL,GOLD)[tier]
+        box(intake,tint,(0,710,0),217,93,461,39,13)
+        for s in (-1,1):
+            box(intake,PAINT,(s*97,716,0),21,55,429,8,3)
+            for z in (-180,-60,60,180):
+                wire(intake,ALLOY,[(s*147,646,z+26*s),(s*135,683,z+26*s),
+                     (s*106,712,z),(s*70,716,z)],32+3*tier,14)
+                screw(intake,(s*88,755,z),Y,5)
+            for d in (-1,1):
+                c=V((s*48,758,d*54))
+                r=36+2*tier
+                loop(intake,ALLOY,c+Y*22,Y,r+6,r,56)
+                loop(intake,BRIGHT,c+Y*52,Y,r+8,r,9)
+                bead(intake,c,Y,r,4,DARK)
+                butterfly=motor("CNBlade"+str(s)+"x"+str(d)+"T"+str(tier),"induction",
+                               shop_tier=tier,p=c+Y*30,motion="butterfly",explosion=[0,.188,0])
+                bead(butterfly,c+Y*30,Y,r-1,2,BRONZE)
+                bar(butterfly,STEEL,c+Y*30-Z*(r+7),c+Y*30+Z*(r+7),3)
+        radiator(tier,"CN","C I N D E R")
+    for x,y,r,ratio in [(0,415,53,1),(-126,493,38,53/38),(126,493,38,53/38)]:
+        c=V((x,y,295))
+        q=motor("CNDrive"+str(x),p=c,motion="shaft",ratio=ratio)
+        bead(q,c-Z*23,Z,r*.45,66,STEEL)
+        for j in (-7,0,7):
+            bead(q,c+Z*j,Z,r,6,ALLOY)
+        flange(q,c+Z*11,Z,r*.64,6)
+    belt=motor("CNDriveBelt",cutawayOpacity=.14,explosion=[0,0,.128])
+    wire(belt,RUBBER,[(x,y,295) for x,y in [(-126,531),(126,531),(151,522),(164,493),
+         (148,462),(33,373),(0,362),(-33,373),(-148,462),(-164,493),(-151,522),(-126,531)]],6)
+
+
 def engine(car):
     rear_plate(car)
     if car == "aurora":
@@ -1316,6 +1401,8 @@ def engine(car):
         v6()
     elif car == "tempest":
         tempest_v10()
+    elif car == "cinder":
+        cinder_v8()
     elif car == "kerbside":
         kerbside_b4()
     elif car == "pinnacle":
@@ -1383,14 +1470,14 @@ def gearbox(car):
         loop(tail, BRIGHT, (105, 440, -435), Z, 32, 21, 5)
         return
     awd = car in ("kerbside","nord")
-    gated = car in ("kerbside","pinnacle")
-    prefix="KT" if car=="kerbside" else "PV"
+    gated = car in ("kerbside","pinnacle","cinder")
+    prefix="CN" if car=="cinder" else "KT" if car=="kerbside" else "PV"
     seven = car in ("tempest","pinnacle")
     c = V((-52, 370, 0))
     y = c.y
     shell = transmission((prefix+"Casing" if gated else "DCTCasing"), cutawayOpacity=0.15, explosion=[-0.32, 0, -0.04])
     box(shell, CAST, (0, y, -71), 301, 219, 479, 54, 10)
-    ribs(0, y, -71, 301, 219, 464, PAINT if awd or seven else GRAPH, "KT   /   6 SEQ" if car=="kerbside" else "V12   /   7 MT" if gated else "TX   /   7 DCT" if seven else "RS   /   DCT" if awd else "GT   /   DCT")
+    ribs(0, y, -71, 301, 219, 464, PAINT if awd or seven else GRAPH, "V8   /   6 MT" if car=="cinder" else "KT   /   6 SEQ" if car=="kerbside" else "V12   /   7 MT" if gated else "TX   /   7 DCT" if seven else "RS   /   DCT" if awd else "GT   /   DCT")
     for z in [-305, 153]:
         box(shell, ALLOY, (0, y, z), 312, 235, 17, 48, 3)
         for s in (-1, 1):
@@ -1646,6 +1733,8 @@ def mount(car, f, s):
         return V((437*s,659,1310*f))
     if car=="tempest":
         return V((472*s,711,1275*f))
+    if car=="cinder":
+        return V(((624 if f>0 else 614)*s,744,1420*f))
     if car=="kerbside":
         return V((594*s,910,1230*f))
     return V((590 * s, 780, 1360 * f))
@@ -1820,7 +1909,7 @@ def wishbone_axle(p,f,car):
     _,_,base,fw,rw,center,_,_=CARS[car]
     z=f*base
     width=fw if front else rw
-    code="PV" if car=="pinnacle" else "TX"
+    code="CN" if car=="cinder" else "PV" if car=="pinnacle" else "TX"
     rack_y=center+4
     for d in (-1,1):
         box(p,GRAPH,(0,270,z+d*160),791,54,61,17,5)
@@ -1850,6 +1939,10 @@ def wishbone_axle(p,f,car):
             bar(p,GRAPH,b,top,19)
             for name,start,y,r in [("Lower",a,270,17),("Upper",b,470,14)]:
                 end=V((s*(width-94),y,z))
+                if car=="cinder" and not front:
+                    # Independent rear links have separate upright pickups.
+                    end+=Z*d*(54 if name=="Lower" else 45)
+                    bar(knuckle,CAST,(-94*s,y-center,0),(-94*s,y-center,end.z-z),13)
                 arm=connector(name+str(d),tag,start,end)
                 bar(arm,ALLOY,start,end,r)
                 bar(arm,GRAPH,start.lerp(end,.13),start.lerp(end,.73),r+2)
@@ -1864,6 +1957,14 @@ def wishbone_axle(p,f,car):
             bead(link,a.lerp(b,.68),side,14,39,GOLD)
             pickup(link,b,Y,16)
         else:
+            if car=="cinder":
+                # Fifth link controls rear toe, alongside the two upper and two lower links.
+                a=V((s*380,270,z-160))
+                b=V((s*(width-94),center,z-118))
+                bar(knuckle,CAST,(-94*s,0,0),(-94*s,0,-118),14)
+                toe=connector("ToeLink",tag,a,b)
+                bar(toe,ALLOY,a,b,12)
+                for at in (a,b):pickup(toe,at,Y,16)
             a,b=V((s*144,center,z)),V((s*(width-67),center,z))
             for d in (-1,1):
                 role="plunge_shaft_inner" if d<0 else "plunge_shaft_outer"
@@ -1880,6 +1981,16 @@ def wishbone_axle(p,f,car):
 def running_gear(car):
     p = Part("Towers", "Ride")
     platform = Part("Spaceframe", "Frame", explosion=[0, -0.076, 0])
+    if car=="cinder":
+        shaft=Part("CNProp","Ride",(0,370,0),motion="gearshaft",gear_shaft_index=1,sensor="gearbox")
+        bar(shaft,STEEL,(0,370,-1345),(0,370,814),39,24)
+        for z in (-1333,798):
+            loop(shaft,CAST,(0,370,z),Z,64,35,32)
+            flange(shaft,(0,370,z),Z,52,8)
+            bar(shaft,BRIGHT,(-44,370,z),(44,370,z),18)
+        bar(p,GRAPH,(0,370,799),(0,370,1420),77,24)
+        for z in (12,-737):
+            bar(platform,STEEL,(-562,1264,z),(562,1264,z),20)
     if car=="kerbside":
         shaft = Part("KTProp", "Ride", (0,380,0),motion="gearshaft",gear_shaft_index=1,sensor="gearbox")
         bar(shaft,GRAPH,(0,380,-1156),(0,380,1156),31,24)
@@ -1895,7 +2006,7 @@ def running_gear(car):
         center = mount(car, f, 1)
         if car in ("nord","kerbside"):
             strut_axle(p,f,car)
-        elif car in ("pinnacle","tempest"):
+        elif car in ("pinnacle","tempest","cinder"):
             wishbone_axle(p,f,car)
         for s in (-1, 1):
             top = mount(car, f, s)
@@ -1907,7 +2018,7 @@ def running_gear(car):
             stub = top - X * s * 74
             for d in (-1, 1):
                 bar(p, STEEL, top + Z * d * 37, stub, 9)
-                if car not in ("nord","tempest","pinnacle","kerbside"):
+                if car not in ("nord","tempest","pinnacle","kerbside","cinder"):
                     foot = V((s * (360 if car == "veloce" else 347), 265, top.z + d * 145))
                     bar(p, GRAPH, top - X * s * 22, foot, 19, 12)
                     pickup(p, foot, Z, 19)
@@ -1952,7 +2063,7 @@ def running_gear(car):
         bar(p, GRAPH, (-center.x + 54, center.y, center.z), (center.x - 54, center.y, center.z), 17, 20)
         for s in (-1, 1):
             bead(p, (s * (center.x - 85), center.y, center.z), X, 21, 42, PAINT)
-        if car in ("nord","tempest","pinnacle","kerbside"):
+        if car in ("nord","tempest","pinnacle","kerbside","cinder"):
             wire(
                 platform,
                 STEEL,
@@ -1981,11 +2092,21 @@ def running_gear(car):
             box(platform, GRAPH, plate, 82, 36, 52, 10, 3)
             for d in (-1, 1):
                 screw(platform, plate + Y * 19 + X * d * 29, Y, 5)
-        if car in ("nord","tempest","pinnacle","kerbside"):
+        if car in ("nord","tempest","pinnacle","kerbside","cinder"):
             box(platform, GRAPH, (s * 326, 168, 0), 612, 47, 1813, 21, 6)
             box(platform, STEEL, (s * 589, 206, 0), 77, 103, 1816, 22, 5)
             for x in range(80, 490, 82):
                 box(platform, STEEL, (x * s, 192, 0), 27, 18, 1547, 7, 3)
+            if car=="cinder":
+                wire(platform,STEEL,[(s*652,214,686),(s*680,847,749),(s*554,1264,19),
+                     (s*564,1264,-732),(s*657,807,-737),(s*657,214,-737)],23,14)
+                bar(platform,STEEL,(s*564,1264,-732),(-s*626,834,-1567),18)
+                bar(platform,STEEL,(s*564,1264,-732),(s*614,841,-1711),19)
+                for f in (-1,1):
+                    box(platform,STEEL,(s*620,246,712*f),162,55,168,12,4)
+                    bar(platform,GRAPH,(s*598,218,824*f),(s*374,273,1260*f),31)
+                bar(platform,STEEL,(s*615,816,-1624),mount(car,-1,s),22)
+                continue
             if car=="kerbside":
                 wire(platform,BRAKE,[(s*645,273,796),(s*659,1001,850),(s*534,1475,240),
                      (s*534,1475,-779),(s*653,972,-781),(s*653,271,-781)],23,14)
@@ -2030,6 +2151,66 @@ def running_gear(car):
             bar(platform, GRAPH, (-549, 1140, z), (549, 1140, z), 29)
 
 
+def wing_sample(car, tier, track):
+    aero = Part("Wing" + str(tier), "Wing", componentCategory="aero", package_tier=tier)
+    if car == "cinder":
+        from cinder_coachwork import ducktail
+
+        lip = [[(x, y + 145, z + 108) for x,y,z in row] for row in ducktail(tier, 10)]
+        grid("Adjustable ducktail", aero, GRAPH, lip, True, cap=True)
+        bar(aero, STEEL, (-668,145,108), (668,145,108), 16, 16)
+        box(aero, GRAPH, (0,113,47), 1444,41,147,14,6)
+        for x in (-620,-275,275,620):
+            box(aero, ALLOY, (x,130,108), 40,51,46,6,2)
+            screw(aero, (x,132,132), Z, 7)
+        return
+    h = {"aurora": 381, "veloce": 274, "nord": 336, "kerbside":303, "tempest": 399, "pinnacle": 373}[car]
+    length = 942 if car=="pinnacle" else 1021 if car == "tempest" else track * 0.96
+    for line in range(2 if tier >= 2 else 1):
+        rows = []
+        for j in range(25):
+            k = -1 + j / 12
+            section = []
+            for point in range(32):
+                t = 0.5 + 0.5 * cos(point * pi / 16)
+                # Rounded leading edge and low-pressure face underneath.
+                thick = (12 if not line else 7) * sin(point * pi / 16) * (0.59 + t * 0.53)
+                chord = 234 + 12 * tier if not line else 107
+                section.append(
+                    (
+                        length * k,
+                        h
+                        + thick
+                        - 24 * sin(t * pi)
+                        + 16 * k * k
+                        + (1 - t) * (20 + tier * 11)
+                        + line * 64,
+                        chord * (t - 0.5) - line * 173,
+                    )
+                )
+            rows.append(section)
+        grid("Foil", aero, GRAPH, rows, True, cap=True)
+    for s in (-1, 1):
+        box(aero, PAINT, (length * s, h + 38, -32), 311 + 38 * tier, 117 + 25 * tier, 14, 29, 4, Z, Y)
+        mark(
+            aero,
+            "A P E X",
+            (length * s + s * 7.5, h + 58, -25),
+            -Z * s,
+            Y,
+            41,
+            DARK if car == "nord" else WHITE,
+        )
+        a = length * 0.52 * s
+        for z0 in [-56, 56]:
+            bar(aero, STEEL, (a, 94, z0 + 58), (a, h - 23, z0), 14, 10)
+            box(aero, GRAPH, (a, h - 32, z0), 42, 24, 49, 5, 2)
+            screw(aero, (a + s * 21, h - 32, z0), X * s, 6)
+        box(aero, ALLOY, (a, 90, 58), 63, 12, 174, 6, 2)
+        for z0 in (-11, 126):
+            screw(aero, (a, 96, z0), Y, 7)
+        for z0 in (-75, 80):
+            screw(aero, (length * s + 7 * s, h + 5, z0), X * s, 6)
 def samples(car):
     # Package showroom samples. The fitted car keeps its homologated exterior.
     r = CARS[car][5]
@@ -2038,7 +2219,7 @@ def samples(car):
         tint = (STEEL, PAINT, BRIGHT, GOLD)[tier]
         tire = Part("Compound" + str(tier), "Tyre", componentCategory="tyres", package_tier=tier)
         c = V((0, r, 0))
-        w = {"aurora": 114, "nord": 122,"kerbside":118, "veloce": 132, "tempest": 138, "pinnacle": 123}[car] + tier * 3
+        w = {"aurora": 114, "nord": 122,"kerbside":118,"cinder":129, "veloce": 132, "tempest": 138, "pinnacle": 123}[car] + tier * 3
         profile = [
             (-w + 26, r - 99),
             (-w + 6, r - 91),
@@ -2067,7 +2248,7 @@ def samples(car):
             loop(tire, GRAPH, c + X * s * (w - 0.2), X, r - 40, r - 48, 2, 88)
             loop(tire, tint, c + X * s * (w + 0.7), X, r - 61, r - 64, 1, 88)
             loop(tire, STEEL, c + X * s * (w - 15), X, r - 79, r - 96, 14, 88)
-            for letter, label in enumerate(["APEX", "RS", "GT", "PRO"]):
+            for letter, label in enumerate(["V8" if car=="cinder" else "APEX", "RS", "GT", "PRO"]):
                 a = tau * letter / 4
                 n = Y * cos(a) + Z * sin(a)
                 mark(
@@ -2112,54 +2293,8 @@ def samples(car):
                     X * 0.936 + u * s * 0.352,
                     u * 0.936 - X * s * 0.352,
                 )
-        aero = Part("Wing" + str(tier), "Wing", componentCategory="aero", package_tier=tier)
-        h = {"aurora": 381, "veloce": 274, "nord": 336, "kerbside":303, "tempest": 399, "pinnacle": 373}[car]
-        length = 942 if car=="pinnacle" else 1021 if car == "tempest" else track * 0.96
-        for line in range(2 if tier >= 2 else 1):
-            rows = []
-            for j in range(25):
-                k = -1 + j / 12
-                section = []
-                for point in range(32):
-                    t = 0.5 + 0.5 * cos(point * pi / 16)
-                    # Rounded leading edge and low-pressure face underneath.
-                    thick = (12 if not line else 7) * sin(point * pi / 16) * (0.59 + t * 0.53)
-                    chord = 234 + 12 * tier if not line else 107
-                    section.append(
-                        (
-                            length * k,
-                            h
-                            + thick
-                            - 24 * sin(t * pi)
-                            + 16 * k * k
-                            + (1 - t) * (20 + tier * 11)
-                            + line * 64,
-                            chord * (t - 0.5) - line * 173,
-                        )
-                    )
-                rows.append(section)
-            grid("Foil", aero, GRAPH, rows, True, cap=True)
-        for s in (-1, 1):
-            box(aero, PAINT, (length * s, h + 38, -32), 311 + 38 * tier, 117 + 25 * tier, 14, 29, 4, Z, Y)
-            mark(
-                aero,
-                "A P E X",
-                (length * s + s * 7.5, h + 58, -25),
-                -Z * s,
-                Y,
-                41,
-                DARK if car == "nord" else WHITE,
-            )
-            a = length * 0.52 * s
-            for z0 in [-56, 56]:
-                bar(aero, STEEL, (a, 94, z0 + 58), (a, h - 23, z0), 14, 10)
-                box(aero, GRAPH, (a, h - 32, z0), 42, 24, 49, 5, 2)
-                screw(aero, (a + s * 21, h - 32, z0), X * s, 6)
-            box(aero, ALLOY, (a, 90, 58), 63, 12, 174, 6, 2)
-            for z0 in (-11, 126):
-                screw(aero, (a, 96, z0), Y, 7)
-            for z0 in (-75, 80):
-                screw(aero, (length * s + 7 * s, h + 5, z0), X * s, 6)
+        wing_sample(car, tier, track)
+
         # Engine upgrade electronics, mounted on the existing valve cover.
         if tier:
             p = motor(
@@ -2169,7 +2304,7 @@ def samples(car):
                 cutawayOpacity=0.15,
                 explosion=[0.112, 0.16, -0.035],
             )
-            c = V({"nord": (0, 727, -285), "kerbside":(0,566,-165), "aurora": (-30, 802, -413), "veloce": (0, 641, -345), "tempest": (0,615,-311), "pinnacle": (0,626,-370)}[car])
+            c = V({"nord": (0, 727, -285), "kerbside":(0,566,-165),"cinder":(0,708,-246), "aurora": (-30, 802, -413), "veloce": (0, 641, -345), "tempest": (0,615,-311), "pinnacle": (0,626,-370)}[car])
             box(p, GRAPH, c, 128, 65, 41, 9, 3)
             for s in (-1, 1):
                 screw(p, c + X * s * 53 - Z * 21, -Z, 5)
@@ -2214,12 +2349,13 @@ def upgrade_parts(car):
     # piston coordinates, including the angled banks.
     if car == "aurora":
         return
+    radius = 51.75 if car=="cinder" else 42.5
     for tier in (1, 2):
         band = Part("OilControl" + str(tier), "Piston", componentCategory="internals", shop_tier=tier)
         for s in (-1, 1):
-            bead(band, (0, 0, s * 42), Z, 9 if tier == 1 else 11, 3, BRIGHT if tier == 1 else GOLD)
-            screw(band, (0, 0, s * 43), Z * s, 5, GRAPH)
-        loop(band, STEEL if tier == 1 else GOLD, (0, -15, 0), Y, 42.4, 39, 4 if tier == 1 else 11)
+            bead(band, (0, 0, s * (radius-.5)), Z, 9 if tier == 1 else 11, 3, BRIGHT if tier == 1 else GOLD)
+            screw(band, (0, 0, s * (radius+.5)), Z * s, 5, GRAPH)
+        loop(band, STEEL if tier == 1 else GOLD, (0, -15, 0), Y, radius-.1, radius-3.5, 4 if tier == 1 else 11)
         ring = Part("SyncCone" + str(tier), "DriveCone", componentCategory="transmission", shop_tier=tier)
         for side in (-1, 1):
             loop(ring, BRIGHT if tier == 1 else GOLD, (0, 0, side * 11), Z, 20, 16, 2)

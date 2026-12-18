@@ -51,13 +51,13 @@ func setup(owner_app,spec: Dictionary) -> void:
 	parked.powertrain.idle=0
 	# A hydraulic rally lever has a return spring, not a parking ratchet.
 	if spec.id=="kerbside":parked.handbrake=false
-	if spec.id in ["tempest","pinnacle","kerbside"] and spec.id in app.profile.data.ownedCars:
+	if spec.id in ["tempest","pinnacle","kerbside","cinder"] and spec.id in app.profile.data.ownedCars:
 		parked.service={"tank":preload("res://scripts/engineering/race_energy.gd").new(spec.id,app.profile.data)}
 	# A broad daylight fill through the open driver's side of the showroom.
 	# No extra shadow maps or additional lights in the race renderer.
 	key_light=_light(Vector3(.54,spec.cockpit.eye.y+.10,-.27),Color("ffede0"),.41)
 	fill_light=_light(Vector3(-.45,spec.cockpit.eye.y-.02,-.31),Color("d4e5ff"),.23)
-	if spec.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside"]:
+	if spec.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder"]:
 		if app.settings.quality in ["high","cinematic"] and DisplayServer.get_name() != "headless":
 			# One garage-only optical pass. Keep the real paddock outside and
 			# the entire instrument panel in focus, including during free look.
@@ -119,7 +119,7 @@ func view(which: int) -> void:
 		if rig.roles.has(key): center+=rig.roles[key].node.global_position
 	center*=.25
 	# Keep the panorama through the S1 glazing on the dashboard and seat views.
-	var showroom: bool = which==0 or car.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside"]
+	var showroom: bool = which==0 or car.id in ["aurora","veloce","nord","tempest","pinnacle","kerbside","cinder"]
 	camera.cull_mask=(camera_mask if showroom else 2)|Rig.MIRROR_LAYER
 	camera.environment=original_environment if showroom else studio
 	if focus:
@@ -133,6 +133,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.rotate_object_local(Vector3.RIGHT, .068)
 				camera.fov=76
+			elif car.id=="cinder":
+				camera.fov=71
+				camera.rotate_object_local(Vector3.RIGHT,.064)
 			elif car.id=="kerbside":
 				camera.fov=74
 				camera.rotate_object_local(Vector3.RIGHT,.07)
@@ -155,6 +158,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.look_at_from_position(Vector3(.154,1.24,-.754), Vector3(.042,.881,.45))
 				camera.fov=61
+			elif car.id=="cinder":
+				camera.fov=54
+				camera.look_at_from_position(Vector3(.000,1.083,-.738),Vector3(0,.808,.392))
 			elif car.id=="kerbside":
 				camera.fov=55
 				camera.look_at_from_position(Vector3(0,1.307,-.716),Vector3(0,1.020,.39))
@@ -184,6 +190,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.fov=46
 				camera.look_at_from_position(Vector3(.064,.983,-.046), Vector3(0,.698,.375))
+			elif car.id=="cinder":
+				camera.fov=50
+				camera.look_at_from_position(Vector3(-.220,1.097,-.390),Vector3(-.014,.643,.15))
 			elif car.id=="kerbside":
 				camera.fov=52
 				camera.look_at_from_position(Vector3(-.288,1.258,-.422),Vector3(-.056,.812,.156))
@@ -206,6 +215,9 @@ func view(which: int) -> void:
 			if car.id == "aurora":
 				camera.fov=71
 				camera.look_at_from_position(Vector3(-.065,1.026,.218),Vector3(.022,.805,-.67))
+			elif car.id=="cinder":
+				camera.fov=68
+				camera.look_at_from_position(Vector3(-.06,1.146,.288),Vector3(0,.748,-.532))
 			elif car.id=="kerbside":
 				camera.fov=67
 				camera.look_at_from_position(Vector3(0,1.22,.31),Vector3(0,.94,-.49))

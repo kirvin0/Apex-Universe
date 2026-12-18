@@ -199,6 +199,7 @@ var gt_panel := false
 var rs_panel := false
 var tx_panel := false
 var kt_panel := false
+var cn_panel := false
 var pv_panel := false
 var pods: Node3D
 var faces := {}
@@ -234,16 +235,18 @@ func _wheel(model: Node3D, id: String) -> void:
 	pods.name="WheelPods"
 	steering.add_child(pods)
 	var mount: Vector3=PODS.get(id,Vector3(.095,-.008,-.014))
-	var compact := id == "aurora" or gt_panel or rs_panel or tx_panel or pv_panel or kt_panel
+	var compact := id == "aurora" or gt_panel or rs_panel or tx_panel or pv_panel or kt_panel or cn_panel
+	if cn_panel: mount=Vector3(.097,-.030,-.014)
 	if pv_panel: mount=Vector3(.095,.005,-.014)
 	if tx_panel: mount=Vector3(.093,-.002,-.018)
 	if rs_panel: mount=Vector3(.102,0,-.015)
 	if gt_panel: mount=Vector3(.103,.030,-.019)
 	for side in [1,-1]:
 		var center:=Vector3(mount.x*side,mount.y,mount.z)
-		if compact:
+		# The Cinder has cast thumb tabs and switch carriers on its rim.
+		if compact and not cn_panel:
 			_box(pods, center+Vector3(0,-.005,.007), Vector3(.055,.023,.013), palette.grip)
-		else:
+		elif not compact:
 			_box(pods,center+Vector3.BACK*absf(mount.z)*.48,Vector3(.062,.029,absf(mount.z)+.004),palette.grip)
 		for index in 2:
 			var i:=index+(0 if side==1 else 2)
@@ -263,7 +266,7 @@ func _wheel(model: Node3D, id: String) -> void:
 			_round(pods,p+Vector3.BACK*.002,.011 if compact else .014,.006,bezel)
 			_round(button,Vector3.FORWARD*.002,.0096 if compact else .012,.008,palette.grip)
 			faces[key]=_legend(button,Vector3.FORWARD*.0067,["ABS","MAP","PIT","RST"][i],.0078 if compact else .0092)
-			if tx_panel:
+			if tx_panel or cn_panel:
 				faces[key].pixel_size=.0063/48.0
 				faces[key].texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			pressed[key]=0.0
@@ -282,17 +285,19 @@ func _tempest_carrier(model: Node3D) -> void:
 
 func _instruments(model: Node3D,id: String) -> void:
 	if not roles.has(DriverPanel.BIAS):return
-	if kt_panel:
+	if cn_panel or kt_panel:
 		for i in 3:
 			var role: String=DriverPanel.DIALS[i]
 			var dial: Node3D=roles[role].node
-			var legend:=_legend(dial,Vector3(0,.006,-.022),["БАЛ.","ТЯГА","AWD"][i],.006)
-			legend.modulate=Color("beff62")
+			var legend:=_legend(dial,Vector3(0,.006,-.022),["БАЛ.","ТЯГА","ГАЗ" if cn_panel else "AWD"][i],.006)
+			legend.modulate=Color("ff993c" if cn_panel else "beff62")
+			if cn_panel:
+				attached.append(_legend(frame,Vector3(.078-.078*i,.792,.359),["OIL","H₂O","BRK"][i],.006))
 			dial_faces[role]=_legend(dial,Vector3(0,-.005,-.022),"",.009)
 			attached.append_array([legend,dial_faces[role]])
 		for i in 4:
 			var key: String=["lights","wipers","dim","lamp"][i]
-			_led(key+"_switch",Vector3(.024-.057*i,.962,.438))
+			_led(key+"_switch",Vector3(.096-.048*i,.733,.375) if cn_panel else Vector3(.024-.057*i,.962,.438))
 		return
 	if pv_panel:
 		for i in 3:
@@ -412,7 +417,7 @@ func update_panel(panel: DriverPanel, dt: float) -> void:
 	if last_revision==panel.revision:return
 	last_revision=panel.revision
 	for role in dial_faces:
-		if tx_panel or pv_panel or kt_panel:
+		if tx_panel or pv_panel or kt_panel or cn_panel:
 			var value: String=panel.reading(role).replace(" %","%")
 			if role==DriverPanel.BIAS:value=("%.1f"%panel.values.brakeBias).trim_suffix(".0")+"%"
 			dial_faces[role].text=value
@@ -512,6 +517,7 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	_paint("Amber indicator","ff8a13",.08,.25,true)
 	gt_panel = id=="veloce" and roles.has("oil_gauge")
 	tx_panel = id=="tempest" and model.find_child("TX04Tub",true,false)!=null
+	cn_panel = id=="cinder" and roles.has("oil_gauge")
 	kt_panel = id=="kerbside" and model.find_child("KT06Tub",true,false)!=null
 	pv_panel = id=="pinnacle" and roles.has("oil_gauge")
 	rs_panel = id=="nord" and roles.has("shift_boot")
@@ -521,12 +527,14 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 		lamp=domes.material_override as StandardMaterial3D
 	elif id=="nord": _nord_rockers()
 	if id=="tempest" and not tx_panel: _tempest_carrier(model)
-	if id in CARRIERS and not kt_panel: _panel(id)
+	if id in CARRIERS and not kt_panel and not cn_panel: _panel(id)
 	if id in EXTRAS and not gt_panel and not tx_panel and not pv_panel:
 		for role in EXTRAS[id]:
 			_switch(role,EXTRAS[id][role],.022 if id=="pinnacle" else .031)
-	if kt_panel: _wipers([Vector3(.560,1.035,.867),.665,.556])
+	if cn_panel: _wipers([Vector3(.575,.884,.82),.633,.51])
+	elif kt_panel: _wipers([Vector3(.560,1.035,.867),.665,.556])
 	elif id in BLADES and not roles.has("wiper_left"): _wipers(BLADES[id])
+	if cn_panel: _window_controls(Vector3(.608,.495,.085),false)
 	if kt_panel:
 		_window_controls(Vector3(.594,.684,.124),true)
 	if pv_panel:
@@ -534,7 +542,7 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	if id in DOOR and not roles.has("window_left"):
 		_split_glass(model,eye.z)
 		if roles.has("window_left"): _window_controls(DOOR[id],id in ["kerbside","veloce"])
-	if id not in ["aurora","veloce"] and not rs_panel and not tx_panel and not pv_panel and not kt_panel: _repeaters(model)
+	if id not in ["aurora","veloce"] and not rs_panel and not tx_panel and not pv_panel and not kt_panel and not cn_panel: _repeaters(model)
 	if not roles.has("cabin_lamp"):
 		var p:=Vector3(0,eye.y+.116,eye.z+.109)
 		if id=="stratos": p=Vector3(-.12,.703,.391)
