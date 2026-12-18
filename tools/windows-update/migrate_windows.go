@@ -21,7 +21,7 @@ var previous = map[string]string{
 }
 
 func dialog(text string, style uintptr) bool {
-	title, _ := syscall.UTF16PtrFromString("APEX Grand Prix")
+	title, _ := syscall.UTF16PtrFromString("MOTERRAIN")
 	message, _ := syscall.UTF16PtrFromString(text)
 	result, _, _ := syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), style)
 	return result == 6 // IDYES
@@ -59,7 +59,7 @@ func migrationStatus(r report) {
 
 func main() {
 	kernel.NewProc("SetConsoleOutputCP").Call(65001)
-	fmt.Println("APEX Grand Prix   ·   Проверяем установленную игру…")
+	fmt.Println("MOTERRAIN   ·   Проверяем установленную игру…")
 	exe, err := os.Executable()
 	if err != nil {
 		return
@@ -92,7 +92,7 @@ func main() {
 		dialog("Сейчас обновление недоступно. Попробуйте позже. Установленная игра сохранена.", 0x30)
 		return
 	}
-	if !dialog(fmt.Sprintf("Обновить APEX Grand Prix до %s?\n\nСкачать %.2f МБ из %.0f МБ.\n\n%s\n\nЗакройте игру перед обновлением.", s.offered.Version, float64(s.downloadSize())/1e6, float64(s.offered.Size)/1e6, game), 0x124) {
+	if !dialog(fmt.Sprintf("Обновить MOTERRAIN до %s?\n\nСкачать %.2f МБ из %.0f МБ.\n\n%s\n\nЗакройте игру перед обновлением.", s.offered.Version, float64(s.downloadSize())/1e6, float64(s.offered.Size)/1e6, game), 0x124) {
 		return
 	}
 	s.refresh(ctx, true)

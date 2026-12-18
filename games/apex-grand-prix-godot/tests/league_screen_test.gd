@@ -36,7 +36,7 @@ func run() -> void:
 	var left := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	var total := app.body.find_child("LeagueRatingTotal",true,false) as Label
 	check(next != null and next.text == "Подготовка к заезду" and not next.disabled,"The current league directly offers the recommended Rookie start")
-	check(left != null and left.text == "Осталось рейтинга: 24" and total != null and total.text == "0 / 24","Prominent remaining rating distinguishes the shortfall from the target")
+	check(left != null and left.text == "До повышения осталось 24 очков рейтинга" and total != null and total.text == "0 / 24","Prominent remaining rating distinguishes the shortfall from the target")
 	if next != null:
 		var calendar := app.body.find_child("LeagueCalendar",true,false) as Button
 		check(next.get_global_rect().position.y < calendar.get_global_rect().position.y,"Recommended primary action appears before the calendar")
@@ -66,7 +66,7 @@ func run() -> void:
 	var elite_stage := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
 	var elite_cars := app.body.find_child("LeagueStageCars_elite-apex-cup",true,false) as Label
 	check(app.career_tab == "events" and app.career_calendar_league == "apex-elite" and elite_stage != null and elite_stage.disabled,"A predicted future event is visible but cannot start")
-	check(elite_cars != null and elite_cars.text.contains("Pinnacle V12 (S)") and elite_cars.text.contains("Apex GT-R (X)"),"Elite calendar maps its S/X event to actual legal models")
+	check(elite_cars != null and elite_cars.text.contains("Pinnacle V12 (S)") and elite_cars.text.contains("MOTERRAIN GT-R (X)"),"Elite calendar maps its S/X event to actual legal models")
 	for league: Dictionary in app.catalog.career.LEAGUES:
 		app.career_detail_league = str(league.id)
 		app.career_tab = "leagues"
@@ -97,7 +97,7 @@ func run() -> void:
 	await process_frame
 	var season_rating := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	var season_details := app.body.find_child("SeasonLeagueDetails",true,false) as Button
-	check(season_rating != null and season_rating.text == "Осталось рейтинга: 24" and season_details != null,"The next-race page retains a focused rating summary and a separate detailed view")
+	check(season_rating != null and season_rating.text == "До повышения осталось 24 очков рейтинга" and season_details != null,"The next-race page retains a focused rating summary and a separate detailed view")
 	if season_details != null:
 		season_details.pressed.emit()
 		await process_frame
@@ -109,7 +109,7 @@ func run() -> void:
 	check(preview != null and not app.career.champion_trophy().unlocked,"The new driver can preview the locked final trophy")
 	if preview != null: preview.pressed.emit()
 	await process_frame
-	check(app.career_tab == "leagues" and app.career_detail_league == "apex-elite","The trophy preview opens Apex Elite")
+	check(app.career_tab == "leagues" and app.career_detail_league == "apex-elite","The trophy preview opens MOTERRAIN Elite")
 	check(app.profile.data.leagueProgress.unlockedLeague == "rookie" and not app.career.champion_trophy().unlocked,"Previewing the Elite trophy does not award it")
 	app.profile.data.leagueProgress.unlockedLeague = "bronze"
 	app.career_detail_league = "bronze"
@@ -129,12 +129,12 @@ func run() -> void:
 	var silver_classes := app.body.find_child("LeagueClassSummary",true,false) as Label
 	check(silver_classes != null and silver_classes.text == "Кольцо C/B/A   ·   Драг B/A/S","Silver distinguishes circuit and drag car classes")
 	var remaining := app.body.find_child("LeagueRatingRemaining",true,false) as Label
-	check(remaining != null and remaining.text == "Осталось рейтинга: 28","Silver shows the real 45 minus 17 rating shortfall")
+	check(remaining != null and remaining.text == "До повышения осталось 28 очков рейтинга","Silver shows the real 45 minus 17 rating shortfall")
 	app.profile.data.leagueProgress.bestEventRatingPoints["silver-aurora-cup"] = 14
 	app.profile.data.leagueProgress.bestEventRatingPoints["silver-summit"] = 14
 	app.show_screen("career")
 	remaining = app.body.find_child("LeagueRatingRemaining",true,false) as Label
-	check(remaining != null and remaining.text == "Рейтинг набран" and app.profile.data.leagueProgress.unlockedLeague == "silver","Meeting the rating alone never implies a promotion")
+	check(remaining != null and remaining.text == "Порог рейтинга набран" and app.profile.data.leagueProgress.unlockedLeague == "silver","Meeting the rating alone never implies a promotion")
 	app.profile.data.leagueProgress.unlockedLeague = "apex-elite"
 	app.career_tab = "events"
 	app.career_calendar_league = "apex-elite"

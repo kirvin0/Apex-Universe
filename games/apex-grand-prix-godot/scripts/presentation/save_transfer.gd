@@ -58,11 +58,11 @@ static func _transfer_section(parent: Node,title: String,description: String) ->
 
 static func _choose_import(app) -> void:
 	var picker := FileDialog.new()
-	picker.title = "Импортировать сохранение APEX"
+	picker.title = "Импортировать сохранение MOTERRAIN"
 	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	picker.access = FileDialog.ACCESS_FILESYSTEM
 	picker.use_native_dialog = true
-	picker.filters = PackedStringArray(["*.json ; Сохранение APEX"])
+	picker.filters = PackedStringArray(["*.json ; Сохранение MOTERRAIN"])
 	app.add_child(picker)
 	picker.file_selected.connect(func(path: String):
 		var result = import_file(app,path)
@@ -75,12 +75,12 @@ static func _choose_import(app) -> void:
 
 static func _choose_export(app) -> void:
 	var picker := FileDialog.new()
-	picker.title = "Экспортировать сохранение APEX"
+	picker.title = "Экспортировать сохранение MOTERRAIN"
 	picker.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	picker.access = FileDialog.ACCESS_FILESYSTEM
 	picker.use_native_dialog = true
-	picker.filters = PackedStringArray(["*.json ; Сохранение APEX"])
-	picker.current_file = "APEX-save-%s.json" % Time.get_date_string_from_system()
+	picker.filters = PackedStringArray(["*.json ; Сохранение MOTERRAIN"])
+	picker.current_file = "MOTERRAIN-save-%s.json" % Time.get_date_string_from_system()
 	app.add_child(picker)
 	picker.file_selected.connect(func(path: String):
 		var target = path if path.to_lower().ends_with(".json") else path+".json"
@@ -115,12 +115,12 @@ static func import_file(app, path: String, options: Dictionary = {}) -> Dictiona
 	return import_payload(app,raw,options)
 
 static func validate_payload(raw, catalog: Dictionary) -> Dictionary:
-	if not raw is Dictionary: return _failure("Нужен JSON-файл сохранения APEX.")
+	if not raw is Dictionary: return _failure("Нужен JSON-файл сохранения MOTERRAIN.")
 	var envelope = raw.get("format") == "apex-save"
 	if raw.has("format") and not envelope: return _failure("Неизвестный формат сохранения.")
 	if envelope and raw.get("version") != 1: return _failure("Неподдерживаемая версия файла переноса.")
 	var career = raw.get("career") if envelope else raw
-	if not _career_valid(career,catalog): return _failure("В файле нет корректной карьеры APEX Grand Prix версии 10.")
+	if not _career_valid(career,catalog): return _failure("В файле нет корректной карьеры MOTERRAIN версии 10.")
 	var has_settings = envelope and raw.has("settings") and raw.settings != null
 	if has_settings and not _settings_valid(raw.settings,catalog): return _failure("В файле некорректные настройки. Текущее сохранение не изменено.")
 	var has_practice = envelope and raw.has("practice") and raw.practice != null

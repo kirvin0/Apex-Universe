@@ -1,6 +1,6 @@
 ﻿; Build with tools/build-installer.ps1 after exporting the native game.
 #ifndef GameVersion
-  #define GameVersion "2.0.11"
+  #define GameVersion "2.0.13"
 #endif
 #ifndef GameDir
   #define GameDir "..\..\games\apex-grand-prix-godot\build"
@@ -9,14 +9,14 @@
 
 [Setup]
 AppId={{BD651411-77C4-412A-98F0-5B93A177C399}
-AppName=APEX Grand Prix
+AppName=MOTERRAIN
 AppVersion={#GameVersion}
-AppPublisher=APEX Universe
-AppPublisherURL=https://github.com/kirvin0/Apex-Universe
+AppPublisher=MOTERRAIN
+AppPublisherURL=https://moterrain.ru
 VersionInfoVersion={#GameVersion}
-VersionInfoDescription=APEX Grand Prix
-DefaultDirName={localappdata}\Programs\APEX Grand Prix
-DefaultGroupName=APEX Grand Prix
+VersionInfoDescription=MOTERRAIN
+DefaultDirName={localappdata}\Programs\MOTERRAIN
+DefaultGroupName=MOTERRAIN
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 DisableReadyPage=no
@@ -39,9 +39,9 @@ SolidCompression=yes
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
-WelcomeLabel1=Добро пожаловать в APEX Grand Prix
-WelcomeLabel2=Мастер установит APEX Grand Prix {#GameVersion} на ваш компьютер.%n%nВсе игровые файлы уже включены в установщик.
-FinishedHeadingLabel=APEX Grand Prix установлена
+WelcomeLabel1=Добро пожаловать в MOTERRAIN
+WelcomeLabel2=Мастер установит MOTERRAIN {#GameVersion} на ваш компьютер.%n%nВсе игровые файлы уже включены в установщик.
+FinishedHeadingLabel=MOTERRAIN установлена
 FinishedLabel=Игра готова к запуску.
 FinishedLabelNoIcons=Игра готова к запуску.
 
@@ -55,9 +55,13 @@ Source: "{#GameDir}\Inter-OFL.txt"; DestDir: "{app}\licenses"; Flags: ignorevers
 Source: "{#GameDir}\GolosText-OFL.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 Source: "{#BrandDir}\apex.ico"; DestDir: "{app}"; Flags: ignoreversion
 
+[InstallDelete]
+Type: files; Name: "{userprograms}\APEX Grand Prix\APEX Grand Prix.lnk"
+Type: files; Name: "{userdesktop}\APEX Grand Prix.lnk"; Tasks: desktopicon
+
 [Icons]
-Name: "{group}\APEX Grand Prix"; Filename: "{app}\APEXGrandPrix.exe"; WorkingDir: "{app}"; IconFilename: "{app}\apex.ico"
-Name: "{userdesktop}\APEX Grand Prix"; Filename: "{app}\APEXGrandPrix.exe"; WorkingDir: "{app}"; IconFilename: "{app}\apex.ico"; Tasks: desktopicon
+Name: "{group}\MOTERRAIN"; Filename: "{app}\APEXGrandPrix.exe"; WorkingDir: "{app}"; IconFilename: "{app}\apex.ico"
+Name: "{userdesktop}\MOTERRAIN"; Filename: "{app}\APEXGrandPrix.exe"; WorkingDir: "{app}"; IconFilename: "{app}\apex.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\APEXGrandPrix.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,APEX Grand Prix}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\APEXGrandPrix.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,MOTERRAIN}"; Flags: nowait postinstall skipifsilent

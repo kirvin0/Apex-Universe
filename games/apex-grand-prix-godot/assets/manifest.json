@@ -2756,7 +2756,7 @@
   "tracks": [
     {
       "id": "apex-park",
-      "name": "APEX Park",
+      "name": "MOTERRAIN Park",
       "samples": 2658,
       "length": 2658,
       "metadata": "res://assets/tracks/apex-park.json",
@@ -2912,7 +2912,7 @@
     },
     {
       "id": "drag-strip",
-      "name": "APEX Drag Strip",
+      "name": "MOTERRAIN Drag Strip",
       "samples": 1499,
       "length": 1499,
       "metadata": "res://assets/tracks/drag-strip.json",

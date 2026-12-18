@@ -18,12 +18,13 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delivery"
 	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delta"
 )
 
 const gameName = "APEXGrandPrix.exe"
 const publicKey = "LY6VkppHelaSWZb8T3zFemXq7U9tN82AEM5zQal6Vak="
-const site = "https://apex.138-124-99-171.sslip.io"
+const site = delivery.Origin
 
 var (
 	invalid   = errors.New("invalid")
@@ -52,7 +53,7 @@ func production() channel {
 	t.MaxIdleConnsPerHost = 8
 	t.DisableCompression = true
 	t.ResponseHeaderTimeout = 12 * time.Second
-	return channel{site, key, &http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return channel{site, key, &http.Client{Transport: delivery.Transport{Primary: t}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 func sum(b []byte) string { return fmt.Sprintf("%x", sha256.Sum256(b)) }
 func (c channel) signed(ctx context.Context, path string, out any) error {
@@ -86,7 +87,7 @@ func (c channel) read(ctx context.Context, path string, offset, length, total, l
 	if err != nil {
 		return nil, invalid
 	}
-	req.Header.Set("User-Agent", "APEX-Launcher/1.0")
+	req.Header.Set("User-Agent", "MOTERRAIN-Launcher/1.0.2")
 	if length > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", offset, offset+length-1))
 	}

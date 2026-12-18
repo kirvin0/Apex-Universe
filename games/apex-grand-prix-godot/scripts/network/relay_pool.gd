@@ -2,8 +2,9 @@ extends RefCounted
 ## Only the host chooses a venue by latency. A guest has to find the room.
 ## Probing both paths is safe: only ONE peer is ever allowed to send hello.
 const ENDPOINTS := [
-	"wss://apex.138-124-99-171.sslip.io/ws",
+	"wss://moterrain.ru/ws",
 	"wss://apex-grand-prix-ojc8.onrender.com/ws",
+	"wss://apex.138-124-99-171.sslip.io/ws", # Previous address during DNS migration.
 ]
 const SAMPLE_COUNT := 3
 const COMPARE_MS := 650

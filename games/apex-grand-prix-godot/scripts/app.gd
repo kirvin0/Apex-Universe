@@ -220,7 +220,7 @@ func _update_notice() -> void:
 		var link := body.get_node_or_null("HomeMenu") as Button
 		if link: link.text = "Обновление готово" if updates.state == "ready" else "Меню    Esc"
 	if screen in ["race","start"] or is_instance_valid(popup): return
-	if updates.state == "ready": notify("Обновление готово. Откройте меню APEX для перезапуска.")
+	if updates.state == "ready": notify("Обновление готово. Откройте меню MOTERRAIN для перезапуска.")
 	if updates.state in ["failed","blocked"]: notify(updates.description())
 
 func _save_player() -> bool:
@@ -500,16 +500,7 @@ func _build_header() -> void:
 	menu.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,UI.ACCENT,8,2))
 	UI.place(menu,top,Rect2(22,12,215,60))
 	UI.glyph(menu,"menu",Rect2(9,17,26,26),MIST)
-	var logo := _picture(menu,"res://assets/brand/logo.png",Rect2(48,11,155,37))
-	var atlas := AtlasTexture.new()
-	atlas.atlas = logo.texture
-	atlas.region = Rect2(48,190,2080,436)
-	logo.texture = atlas
-	var shader := Shader.new()
-	shader.code = "shader_type canvas_item; void fragment(){COLOR=vec4(vec3(0.98),texture(TEXTURE,UV).a);}"
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	logo.material = material
+	_picture(menu,"res://assets/brand/logo.png",Rect2(48,11,155,37))
 	UI.rule(top,Rect2(253,27,1,30),SEAM)
 	var sections := [["home","Главная",148],["races","Гонки",125],["garage","Гараж",133],["workshop","Тюнинг",148],["career","Карьера",158],["settings","Настройки",181]]
 	var x := 275

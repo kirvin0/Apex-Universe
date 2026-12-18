@@ -26,7 +26,7 @@ var relay_changes := 0
 var role := "client"
 var room := ""
 var name := "игрок"
-var title := "APEX"
+var title := "MOTERRAIN"
 var browse := false
 var auto_reconnect := true
 var state := "off"
@@ -293,7 +293,7 @@ func accept_message(message: Dictionary) -> void:
 				loss=clampf(1.0-float(got_pongs)/maxi(1,sent_pings),0.0,1.0)
 		"error":
 			refusal=str(message.get("why","error"))
-			refusal_why=str({"room busy":"Комната уже занята","no host":"В этой комнате пока нет хоста","room full":"В комнате максимум игроков","update required":"Обновите игру через APEX Launcher, чтобы войти в комнату."}.get(refusal,"Сервер отклонил подключение"))
+			refusal_why=str({"room busy":"Комната уже занята","no host":"В этой комнате пока нет хоста","room full":"В комнате максимум игроков","update required":"Обновите игру через MOTERRAIN Launcher, чтобы войти в комнату."}.get(refusal,"Сервер отклонил подключение"))
 		"status": status=message
 
 func _down(info: Dictionary) -> void:

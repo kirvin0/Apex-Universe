@@ -149,7 +149,7 @@ static func _restore_dialog(app) -> void:
 	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	picker.access = FileDialog.ACCESS_FILESYSTEM
 	picker.use_native_dialog = true
-	picker.filters = PackedStringArray(["*.json ; Профиль APEX"])
+	picker.filters = PackedStringArray(["*.json ; Профиль MOTERRAIN"])
 	app.add_child(picker)
 	picker.file_selected.connect(func(path: String):
 		picker.queue_free()

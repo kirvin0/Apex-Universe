@@ -9,8 +9,9 @@ import sys
 import tempfile
 import time
 import urllib.request
+import urllib.error
 
-SITE = "https://apex.138-124-99-171.sslip.io"
+SITE = "https://moterrain.ru"
 RENDER = "https://apex-grand-prix-ojc8.onrender.com"
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -25,6 +26,15 @@ def encoded(path):
 
 
 def verify(revision):
+    global SITE
+    try:
+        get(SITE+"/online/health")
+    except urllib.error.HTTPError:
+        raise
+    except urllib.error.URLError:
+        # Newly delegated domains can return cached NXDOMAIN on CI runners.
+        SITE = "https://apex.138-124-99-171.sslip.io"
+        print("Using the original signed delivery host during DNS migration")
     game=encoded("/windows/channel.json")
     if game["revision"]!=revision:
         raise ValueError("waiting for mirror")

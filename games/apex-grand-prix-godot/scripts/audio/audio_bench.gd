@@ -53,7 +53,7 @@ func open(cars: Array, settings: Dictionary) -> void:
 	car_select=_options(column,"Машина",cars.map(func(car): return car.name))
 	for i in cars.size():
 		if cars[i].id==settings.get("car","aurora"): car_select.select(i)
-	venue=_options(column,"Окружение",["Без трассы","APEX Park","Sierra Alta","Port Aurora","APEX Drag Strip"])
+	venue=_options(column,"Окружение",["Без трассы","MOTERRAIN Park","Sierra Alta","Port Aurora","MOTERRAIN Drag Strip"])
 	venue.name="AudioVenue"
 	venue.select(1)
 	surface_select=_options(column,"Покрытие",["Асфальт","Гравий"])

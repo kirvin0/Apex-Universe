@@ -1010,12 +1010,7 @@ func _build_hud() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(hud)
 	standings_panel = _hud_plate(Rect2(HUD_LEFT,HUD_TOP,600,108),RaceInstruments.FACE,40,0.49)
-	var wordmark := _angled_label("APEX",27,UI.WHITE,790)
-	wordmark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UI.place(wordmark,standings_panel,Rect2(36,25,154,32))
-	var subtitle := _angled_label("GRAND PRIX",16,UI.WHITE,700)
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UI.place(subtitle,standings_panel,Rect2(36,54,154,25))
+	app._picture(standings_panel,"res://assets/brand/logo.png",Rect2(20,32,175,44))
 	_hud_slash(standings_panel,Vector2(210,54),42.0)
 	UI.place(UI.label("ПОЗИЦИЯ",14,Color("e6e3dd")),standings_panel,Rect2(267,17,140,24))
 	position_label = _angled_label("",38,RaceInstruments.ACCENT,660)

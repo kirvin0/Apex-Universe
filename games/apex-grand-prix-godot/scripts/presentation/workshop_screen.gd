@@ -1246,7 +1246,7 @@ func _import_dialog() -> void:
 	var column := VBoxContainer.new()
 	var text := TextEdit.new()
 	text.custom_minimum_size=Vector2(900,410)
-	text.placeholder_text="Вставь настройку APEX"
+	text.placeholder_text="Вставь настройку MOTERRAIN"
 	column.add_child(text)
 	column.add_child(_action_button("Проверить и применить",func():
 		var decoded:=Tuning.decode_setup(text.text,spec,app.profile.data.upgrades[app.selected_car])

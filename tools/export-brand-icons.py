@@ -1,4 +1,4 @@
-"""Export Godot, installer and browser icons from the approved square APEX artwork.
+"""Export Godot, installer and browser icons from the approved square MOTERRAIN artwork.
 
 Developer utility: requires Pillow. Source art remains unchanged.
 """

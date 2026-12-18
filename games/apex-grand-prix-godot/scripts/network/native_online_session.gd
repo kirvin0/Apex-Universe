@@ -92,7 +92,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 	var race_settings := {"mode":config.get("mode",track_data.get("mode","circuit")),"laps":config.get("laps",3),"opponents":config.get("opponents",0),
 		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок"),"opponent_specs":catalog.get("cars",[])}
 	race=Race.create(car_spec,track_data,race_settings)
-	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","APEX Grand Prix"),"relays":relays,"handoff":true})
+	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","MOTERRAIN"),"relays":relays,"handoff":true})
 	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"host_plays":config.get("host_plays",true)})
 	net.status_changed.connect(_status)
 	net.roster_changed.connect(_roster_changed)

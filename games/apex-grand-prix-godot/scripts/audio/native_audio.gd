@@ -1095,7 +1095,7 @@ func diagnostics(car = null) -> String:
 	if last_event=="shift:down": event_label="Переключение вниз"
 	if _pending_shift>0: event_label="Разрыв тяги при переключении"
 	return "\n".join([
-		"%s · %s"%[spec.get("name","APEX"),voices[0].profile.layout],
+		"%s · %s"%[spec.get("name","MOTERRAIN"),voices[0].profile.layout],
 		"%d об/мин · газ %.0f%% · нагрузка %.0f%% · %.0f Н·м"%[state.rpm,state.throttle*100,state.load*100,state.torque],
 		"Передача %s · %.0f км/ч · %s"%[gear,absf(float(Model.value(car,"speed")))*3.6,setup.get("compound","—")],
 		"Проскальзывание осей %.2f / %.2f · увод %.1f° / %.1f°"%[Model.value(car,"kap_f"),Model.value(car,"kap_r"),rad_to_deg(Model.value(car,"af_rel")),rad_to_deg(Model.value(car,"ar_rel"))],

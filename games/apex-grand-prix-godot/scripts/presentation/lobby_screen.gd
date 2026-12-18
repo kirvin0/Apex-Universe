@@ -198,7 +198,7 @@ func _build(owner_app) -> void:
 	server_edit = LineEdit.new()
 	server_edit.name = "OnlineServer"
 	server_edit.text = str(session.config.get("server_url",Session.DEFAULT_URL))
-	server_edit.placeholder_text = "Автоматически · APEX / Render"
+	server_edit.placeholder_text = "Автоматически · MOTERRAIN / Render"
 	_field(address,"Адрес подключения",server_edit)
 	server_options.button_pressed = not server_edit.text.is_empty()
 	address.visible = server_options.button_pressed

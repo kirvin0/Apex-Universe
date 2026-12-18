@@ -19,7 +19,7 @@ static func build(app) -> void:
 	var quote: Dictionary = app.career.event_reward_preview(event,difficulty)
 	var body: Control = app.body
 	app.FuelStation.shortcut(app,body,Rect2(1520,103,339,54))
-	var league := str(CareerScreen.LEAGUE_NAMES.get(event.leagueId,"Лига APEX"))
+	var league := str(CareerScreen.LEAGUE_NAMES.get(event.leagueId,"Лига MOTERRAIN"))
 	app._menu_text(body,"Карьера  /  "+league,Rect2(56,115,1430,37),22,UI.GOLD,560)
 	var photo := Rect2(56,180,1038,465)
 	app._picture(body,"res://assets/venues/%s.webp" % venue.id,photo,true)

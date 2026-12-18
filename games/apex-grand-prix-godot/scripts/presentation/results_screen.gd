@@ -210,7 +210,7 @@ static func build(view,rows: Array) -> void:
 		if str(feedback.get("leagueId","")) == "apex-elite" and not season_prize.is_empty():
 			var trophy: Dictionary = app.career.champion_trophy()
 			if trophy.unlocked and not trophy.claimed:
-				var prize_button := UI.button("К трофею Apex Elite",_open_champion_trophy.bind(view))
+				var prize_button := UI.button("К трофею MOTERRAIN Elite",_open_champion_trophy.bind(view))
 				prize_button.name = "FinishChampionTrophy"
 				column.add_child(prize_button)
 	if not receipt.get("ok",false):

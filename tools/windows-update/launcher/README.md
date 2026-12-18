@@ -1,4 +1,4 @@
-# APEX Launcher for Windows
+# MOTERRAIN Launcher for Windows
 
 The desktop shortcut opens a small per-user WPF application. The original game shortcut, if present, still starts the game directly. Point the launcher at the folder containing APEXGrandPrix.exe to adopt an existing copy. A fresh install uses the standard per-user game directory. The launcher never writes the game's roaming profile. Its own uninstaller removes the launcher and its shortcuts, leaving the game and saves in place.
 

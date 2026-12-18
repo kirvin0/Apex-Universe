@@ -4,7 +4,8 @@ extends Node
 signal changed
 const Transfer = preload("res://scripts/presentation/save_transfer.gd")
 const Accounts = preload("res://scripts/domain/native_accounts.gd")
-const URL := "https://apex.138-124-99-171.sslip.io/pilot/v1/save"
+const URL := "https://moterrain.ru/pilot/v1/save"
+const LEGACY_URL := "https://apex.138-124-99-171.sslip.io/pilot/v1/save"
 const MAX_BYTES := 4194304
 const EMPTY := '{"version":1,"records":[]}'
 var app
@@ -164,6 +165,15 @@ func _complete(result: int, code: int, headers: PackedStringArray, body: PackedB
 	var rev := int(head.get("x-save-revision","0"))
 	var digest: String = head.get("x-save-sha256","")
 	if result != HTTPRequest.RESULT_SUCCESS:
+		# Only retry on the original host when no HTTP request could have reached the server.
+		if endpoint == URL and result in [HTTPRequest.RESULT_CANT_RESOLVE, HTTPRequest.RESULT_CANT_CONNECT, HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR]:
+			endpoint = LEGACY_URL
+			if j.mode == "join":
+				_request(j,j.key,"")
+			else:
+				job = {}
+				retry(id)
+			return
 		_failed("Нет связи с облаком.")
 		return
 	if code == 409 and j.put and rev > j.current:

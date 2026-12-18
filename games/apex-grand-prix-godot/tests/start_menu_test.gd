@@ -46,7 +46,7 @@ func _run() -> void:
 	check(app.screen == "start","Settings return to the menu that opened them")
 	app.show_screen("garage")
 	app.top.get_node("Menu_start").pressed.emit()
-	check(app.screen == "start","APEX button available from the garage")
+	check(app.screen == "start","MOTERRAIN button available from the garage")
 	menu = app.body.get_node("StartMenu")
 	menu.get_node("QuitGame").pressed.emit()
 	check(app.popup.find_child("ConfirmQuit",true,false) != null,"Explicit exit confirmation")
@@ -108,13 +108,13 @@ func _test_updates() -> void:
 	updates.apex_channel = true
 	_report(box,"current")
 	updates.attach(box)
-	check(menu.version_line.text.contains("APEX  ·  02020202"),"Windows identifies the APEX update channel")
+	check(menu.version_line.text.contains("MOTERRAIN  ·  02020202"),"Windows identifies the MOTERRAIN update channel")
 	for phase in ["checking","offline","limited","pending","current"]:
 		_report(box,phase)
 		var status: String = menu.get_node("VersionStatus").text
 		check(not status.contains("GitHub") and not status.is_empty(),"Windows menu uses the server channel for "+phase)
 		if phase == "offline":
-			check(status.contains("APEX") and not button.disabled,"Offline server allows retry")
+			check(status.contains("MOTERRAIN") and not button.disabled,"Offline server allows retry")
 	updates.apex_channel = prior_channel
 	check(updates.state == "current" and updates.running == "02020202","Launcher reports actual installed revision")
 	button.pressed.emit()

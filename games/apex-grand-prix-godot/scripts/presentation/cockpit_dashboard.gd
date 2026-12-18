@@ -7,13 +7,13 @@ var litres := 0.0
 var average := -1.0
 var current := 0.0
 var current_unit := "л/100"
-var car_title:="APEX"
+var car_title:="MOTERRAIN"
 var compact:=false
 var nord_cluster := false
 var touring_cluster := false
 
 func configure(spec: Dictionary,wide: bool=false) -> void:
-	car_title=str(spec.get("name","APEX")).to_upper()
+	car_title=str(spec.get("name","MOTERRAIN")).to_upper()
 	compact=wide
 	touring_cluster = spec.get("id","") == "aurora"
 	nord_cluster = spec.get("id", "") == "nord"

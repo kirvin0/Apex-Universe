@@ -111,4 +111,4 @@ foreach ($entry in $staged) {
     Write-Host "Verified $($live.browser_download_url) $($live.digest)"
     if ($entry.old) { Remove-Asset $entry.old }
 }
-Invoke-GitHub release edit $tag --repo $repo --title "APEX Grand Prix $version · Windows main · $($sha.Substring(0,8))" --prerelease --latest=false | Out-Null
+Invoke-GitHub release edit $tag --repo $repo --title "MOTERRAIN $version · Windows main · $($sha.Substring(0,8))" --prerelease --latest=false | Out-Null

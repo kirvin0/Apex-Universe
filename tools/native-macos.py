@@ -18,7 +18,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "games/apex-grand-prix-godot"
 VERIFY = ROOT / "tools/godot-release/verify_package.gd"
-GAME = "APEX Grand Prix.app"
+GAME = "MOTERRAIN.app"
 # A File Provider (e.g. Documents in iCloud) can add FinderInfo mid-signature.
 # Keep bundles outside the checkout and never mix different checkouts or player data.
 CLONE = hashlib.sha256(os.fsencode(ROOT)).hexdigest()[:16]
@@ -77,11 +77,11 @@ def export_game(folder):
     godot("import", "--editor", "--path", PROJECT, "--import", "--quit")
     godot("export", "--path", PROJECT, "--export-release", "macOS", app)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
-    binary = app / "Contents/MacOS/APEX Grand Prix"
+    binary = app / "Contents/MacOS/MOTERRAIN"
     archs = subprocess.check_output(["lipo", "-archs", binary], text=True).split()
     if not {"arm64", "x86_64"}.issubset(archs):
         raise RuntimeError("В сборке должны быть обе архитектуры Apple Silicon и Intel.")
-    pack = app / "Contents/Resources/APEX Grand Prix.pck"
+    pack = app / "Contents/Resources/MOTERRAIN.pck"
     output = godot("package", "--main-pack", pack, "--script", VERIFY)
     if not re.search(r"^PACKAGE: [1-9]\d* checks, 0 failures$", output, re.M):
         raise RuntimeError("Проверка игровых ресурсов не завершилась.")
@@ -90,8 +90,8 @@ def export_game(folder):
 
 def installed():
     contents = CURRENT / GAME / "Contents"
-    return ((contents / "MacOS/APEX Grand Prix").is_file()
-            and (contents / "Resources/APEX Grand Prix.pck").is_file())
+    return ((contents / "MacOS/MOTERRAIN").is_file()
+            and (contents / "Resources/MOTERRAIN.pck").is_file())
 
 
 def changed_files(revision):
@@ -119,7 +119,7 @@ def is_current(revision):
 def update(local=False, revision=None):
     revision = "local" if local else (revision or synced_revision())
     if not local and is_current(revision):
-        print(f"APEX Grand Prix соответствует main {revision[:8]}.")
+        print(f"MOTERRAIN соответствует main {revision[:8]}.")
         return
     folder = Path(tempfile.mkdtemp(prefix="release-", dir=STORE))
     try:
@@ -250,7 +250,7 @@ def install_shortcut(destination):
     (contents / "Resources").mkdir()
     shutil.copyfile(CURRENT / GAME / "Contents/Resources/icon.icns", contents / "Resources/icon.icns")
     with (contents / "Info.plist").open("wb") as stream:
-        plistlib.dump({"CFBundleName": "APEX Grand Prix", "CFBundlePackageType": "APPL",
+        plistlib.dump({"CFBundleName": "MOTERRAIN", "CFBundlePackageType": "APPL",
                        "CFBundleIdentifier": "com.apexuniverse.grandprix.launcher",
                        "CFBundleExecutable": "launch", "CFBundleIconFile": "icon.icns",
                        "LSBackgroundOnly": True}, stream)
@@ -309,4 +309,4 @@ if __name__ == "__main__":
     try:
         main()
     except ERRORS as exc:
-        sys.exit(f"APEX Grand Prix — {exc}")
+        sys.exit(f"MOTERRAIN — {exc}")

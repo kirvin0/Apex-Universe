@@ -56,16 +56,7 @@ func build(owner_app) -> void:
 	name = "StartMenu"
 	size = Vector2(1920,1080)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var logo := app._picture(self,"res://assets/brand/logo.png",Rect2(86,54,332,77)) as TextureRect
-	var atlas := AtlasTexture.new()
-	atlas.atlas = logo.texture
-	atlas.region = Rect2(48,190,2080,436)
-	logo.texture = atlas
-	var shader := Shader.new()
-	shader.code = "shader_type canvas_item; void fragment(){COLOR=vec4(vec3(.98),texture(TEXTURE,UV).a);}"
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	logo.material = material
+	app._picture(self,"res://assets/brand/logo.png",Rect2(86,54,332,77))
 	version_line = _label("",Rect2(901,55,616,32),21,UI.WHITE,650,true)
 	status_line = _label("",Rect2(786,91,731,40),19,PALE,490,true)
 	status_line.name = "VersionStatus"
@@ -149,7 +140,7 @@ func _refresh() -> void:
 	var updates = app.updates
 	var source: String = "Релизы GitHub" if updates.directory.is_empty() else "main  ·  "+str(updates.running)
 	if updates.apex_channel:
-		source = "APEX" if updates.running.is_empty() else "APEX  ·  "+str(updates.running)
+		source = "MOTERRAIN" if updates.running.is_empty() else "MOTERRAIN  ·  "+str(updates.running)
 	version_line.text = "Версия %s     /     %s" % [updates.version,source]
 	status_line.text = updates.description()
 	var color := PALE
@@ -197,6 +188,6 @@ func _finish(restart: bool) -> void:
 		if not restart: _confirm(false,true)
 		return
 	if restart and not app.updates.restart_after_exit():
-		app.notify("Не удалось перезапустить игру. Откройте её через ярлык APEX.")
+		app.notify("Не удалось перезапустить игру. Откройте её через ярлык MOTERRAIN.")
 		return
 	get_tree().quit()

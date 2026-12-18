@@ -15,16 +15,22 @@ using System.Web.Script.Serialization;
 using System.Globalization;
 using System.ComponentModel;
 
-[assembly: AssemblyTitle("APEX Launcher")]
-[assembly: AssemblyProduct("APEX Launcher")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyTitle("MOTERRAIN Launcher")]
+[assembly: AssemblyProduct("MOTERRAIN Launcher")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 internal sealed class Launcher {
     private static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     private static readonly string Home=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static readonly string Config=Path.Combine(Home,"APEX Launcher");
     private static readonly string Pref=Path.Combine(Config,"location.txt");
-    private string dir=Path.Combine(Home,"Programs","APEX Grand Prix");
+    // Adopt a pre-rename installation when no explicit preference exists.
+    private string dir=DefaultDirectory();
+    private static string DefaultDirectory(){
+        var legacy=Path.Combine(Home,"Programs","APEX Grand Prix");
+        var current=Path.Combine(Home,"Programs","MOTERRAIN");
+        return !File.Exists(Path.Combine(current,"APEXGrandPrix.exe")) && File.Exists(Path.Combine(legacy,"APEXGrandPrix.exe")) ? legacy : current;
+    }
     private string Game { get {return Path.Combine(dir,"APEXGrandPrix.exe");} }
     private Window window;
     private Process active;
@@ -87,7 +93,7 @@ internal sealed class Launcher {
         if(pausing && working && phase!="current" && phase!="paused") return;
         switch(phase){
         case "checking":
-            ShowState("Проверяем обновления","Связываемся с сервером APEX","Проверка…","\uE72C","",Sand);break;
+            ShowState("Проверяем обновления","Связываемся с сервером MOTERRAIN","Проверка…","\uE72C","",Sand);break;
         case "scanning":
             ShowState("Сравниваем файлы","Ищем изменения в установленной игре","Проверка…","\uE9D5","",Sand);break;
         case "install":
@@ -219,13 +225,13 @@ internal sealed class Launcher {
     }
     private void Folder(){
         using(var browser=new System.Windows.Forms.FolderBrowserDialog()){
-            browser.Description="Укажи папку игры или выбери место для установки APEX Grand Prix";
+            browser.Description="Укажи папку игры или выбери место для установки MOTERRAIN";
             if(Directory.Exists(dir))browser.SelectedPath=dir;
             if(browser.ShowDialog()!=System.Windows.Forms.DialogResult.OK)return;
             try{
                 string next=browser.SelectedPath;
-                if(!File.Exists(Path.Combine(next,"APEXGrandPrix.exe")) && !String.Equals(Path.GetFileName(next),"APEX Grand Prix",StringComparison.OrdinalIgnoreCase))
-                    next=Path.Combine(next,"APEX Grand Prix");
+                if(!File.Exists(Path.Combine(next,"APEXGrandPrix.exe")) && !String.Equals(Path.GetFileName(next),"MOTERRAIN",StringComparison.OrdinalIgnoreCase))
+                    next=Path.Combine(next,"MOTERRAIN");
                 next=Clean(next);
                 if(next==null)throw new IOException();
                 Directory.CreateDirectory(Config);File.WriteAllText(Pref,next);
@@ -237,7 +243,7 @@ internal sealed class Launcher {
         using(var stream=Resource("Window.xaml"))window=(Window)XamlReader.Load(stream);
         double scale=Math.Min(1,Math.Min((SystemParameters.WorkArea.Width-18)/1060,(SystemParameters.WorkArea.Height-20)/642));
         window.Width=1060*scale;window.Height=642*scale;
-        Picture("Logo","Wordmark.png");Picture("Hero","Aurora.png");
+        Picture("Logo","Wordmark.png");Picture("GameTitle","Wordmark.png");Picture("Hero","Aurora.png");
         watch=new DispatcherTimer{Interval=TimeSpan.FromSeconds(6)};
         var refresh=new DispatcherTimer{Interval=TimeSpan.FromMinutes(3)};
         refresh.Tick+=delegate{
@@ -273,7 +279,7 @@ internal sealed class Launcher {
             ui.window.ContentRendered+=delegate{ui.Run("check");ui.Self(false);};
             app.Run(ui.window);
         }catch(Exception ex){
-            MessageBox.Show("Не удалось запустить лаунчер.\n"+ex.GetBaseException().Message,"APEX Launcher");
+            MessageBox.Show("Не удалось запустить лаунчер.\n"+ex.GetBaseException().Message,"MOTERRAIN Launcher");
         }
     }
 }

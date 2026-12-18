@@ -29,7 +29,7 @@ const NATIVE_ROUNDS := [
 	{"id":"bronze-harbor","base":"apex-cup","trackId":"port-aurora","title":"Кубок доков","description":"Третий зачётный этап Bronze. На длинных прямых готовь обгон до зоны торможения.","firstWinBonus":{"credits":650,"xp":200}},
 	{"id":"silver-summit","base":"port-cup","trackId":"sierra-alta","title":"Горный кубок Silver","description":"Высотный этап Silver. На спуске берегись позднего торможения.","firstWinBonus":{"credits":980,"xp":260}},
 	{"id":"gold-harbor","base":"endurance","trackId":"port-aurora","title":"5 кругов Порт-Авроры","description":"Пять зачётных кругов в порту. Стабильный темп решает больше одного обгона.","firstWinBonus":{"credits":1400,"xp":340}},
-	{"id":"elite-summit","base":"elite-apex-cup","trackId":"sierra-alta","title":"Финал на Сьерра-Альта","description":"Финальный экзамен в горах: удержи темп и собери титул APEX Elite.","firstWinBonus":{"credits":2200,"xp":460}},
+	{"id":"elite-summit","base":"elite-apex-cup","trackId":"sierra-alta","title":"Финал на Сьерра-Альта","description":"Финальный экзамен в горах: удержи темп и собери титул MOTERRAIN Elite.","firstWinBonus":{"credits":2200,"xp":460}},
 ]
 ## Optional one-time challenges add variety to each league stage without changing
 ## its championship scoring, entry rules, or promotion requirements.
@@ -39,13 +39,13 @@ const LEAGUE_MISSIONS := {
 	"drag-open-night":{"title":"Ночная четверть мили","description":"Пройди 402 м без фальстарта за 17 с или быстрее.","kind":"drag-time","target":17000,"rewardCredits":85,"rewardXp":20},
 	"rookie-harbor":{"title":"Подиум на набережной","description":"Финишируй в первой тройке на улицах порта.","kind":"podium","rewardCredits":90,"rewardXp":22},
 	"rookie-sierra":{"title":"Без кнопки возврата","description":"Пройди горный этап без возврата машины на трассу.","kind":"no-reset","rewardCredits":90,"rewardXp":22},
-	"apex-cup":{"title":"Новый эталон APEX Park","description":"Улучши свой лучший круг на этой машине.","kind":"personal-best","rewardCredits":110,"rewardXp":24},
+	"apex-cup":{"title":"Новый эталон MOTERRAIN Park","description":"Улучши свой лучший круг на этой машине.","kind":"personal-best","rewardCredits":110,"rewardXp":24},
 	"sierra-climb":{"title":"Подъём без касаний","description":"Закончи гонку без столкновений с соперниками и барьерами.","kind":"no-contact","rewardCredits":115,"rewardXp":26},
 	"drag-city-cup":{"title":"Четверть мили быстрее","description":"Поставь личный рекорд на дистанции 402 метра.","kind":"drag-record","rewardCredits":115,"rewardXp":26},
 	"bronze-harbor":{"title":"Поймай поток","description":"Разгонись на портовой прямой минимум до 175 км/ч.","kind":"speed","target":175.0,"rewardCredits":115,"rewardXp":26},
 	"port-cup":{"title":"Портовый подиум без касаний","description":"Финишируй в первой тройке чисто, без столкновений и сброса.","kind":"clean-podium","rewardCredits":140,"rewardXp":30},
 	"drag-sponsor-trial":{"title":"Закрой контракт первым","description":"Выиграй дуэль без фальстарта.","kind":"drag-win","rewardCredits":145,"rewardXp":30},
-	"silver-aurora-cup":{"title":"Заводской темп","description":"Обнови личный круговой рекорд на APEX Park.","kind":"personal-best","rewardCredits":145,"rewardXp":30},
+	"silver-aurora-cup":{"title":"Заводской темп","description":"Обнови личный круговой рекорд на MOTERRAIN Park.","kind":"personal-best","rewardCredits":145,"rewardXp":30},
 	"silver-summit":{"title":"Скорость на перевале","description":"Достигни 165 км/ч и финишируй в горном этапе.","kind":"speed","target":165.0,"rewardCredits":150,"rewardXp":32},
 	"endurance":{"title":"Дистанция без ошибок","description":"Закончи все пять кругов без столкновений, сброса и долгих выездов.","kind":"long-clean","rewardCredits":180,"rewardXp":38},
 	"gold-aero-cup":{"title":"Горный рекорд","description":"Улучши свой лучший круг на Сьерра-Альта.","kind":"personal-best","rewardCredits":185,"rewardXp":40},

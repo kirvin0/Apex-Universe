@@ -19,11 +19,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delivery"
 	"github.com/kirvin0/Apex-Universe/tools/windows-update/internal/delta"
 )
 
 const (
-	origin     = "https://apex.138-124-99-171.sslip.io"
+	origin     = delivery.Origin
 	channelURL = origin + "/windows/channel.json"
 	// The launcher pins the same Ed25519 verification key.
 	channelKey = "LY6VkppHelaSWZb8T3zFemXq7U9tN82AEM5zQal6Vak="
@@ -65,7 +66,7 @@ func productionFeed() feed {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 12 * time.Second
-	return feed{client: &http.Client{Transport: transport, CheckRedirect: rejectRedirect}, pub: key}
+	return feed{client: &http.Client{Transport: delivery.Transport{Primary: transport}, CheckRedirect: rejectRedirect}, pub: key}
 }
 func rejectRedirect(*http.Request, []*http.Request) error { return errIntegrity }
 
@@ -74,7 +75,7 @@ func (f feed) get(ctx context.Context, url, interval string) (*http.Response, er
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "APEX-Grand-Prix-Windows")
+	req.Header.Set("User-Agent", "MOTERRAIN-Windows")
 	req.Header.Set("Cache-Control", "no-cache")
 	req.Header.Set("Accept-Encoding", "identity")
 	status := http.StatusOK

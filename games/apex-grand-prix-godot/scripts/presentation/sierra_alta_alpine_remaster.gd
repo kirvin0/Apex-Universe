@@ -17,7 +17,7 @@ const BUILDINGS := [
 	["AlpineRidgeRetreat", 992.0, -24.0, "PASO DE PIEDRA"],
 	["AlpineRidgeRetreat", 1587.0, -22.0, "MIRADOR"],
 	["AlpineSpectatorShelter", 2222.0, -27.0, "VALLE BAJO"],
-	["AlpineRaceHouse", 2755.0, 27.0, "APEX SERVICE"],
+	["AlpineRaceHouse", 2755.0, 27.0, "MOTERRAIN SERVICE"],
 ]
 const ANCHOR_ROCKS := [
 	["LongShelf",285.0,22.0,1.1],

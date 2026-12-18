@@ -80,7 +80,7 @@ class UpdateTest(unittest.TestCase):
 
     def write_app(self, folder):
         contents = folder / self.mac.GAME / "Contents"
-        for path in ["MacOS/APEX Grand Prix", "Resources/APEX Grand Prix.pck"]:
+        for path in ["MacOS/MOTERRAIN", "Resources/MOTERRAIN.pck"]:
             (contents / path).parent.mkdir(parents=True)
             (contents / path).write_text((self.reader / self.track).read_text())
 
@@ -91,7 +91,7 @@ class UpdateTest(unittest.TestCase):
         self.publish(self.track, "second")
         self.mac.update()
         self.assertNotEqual(self.mac.CURRENT.resolve(), self.first)
-        binary = Path(self.mac.GAME) / "Contents/MacOS/APEX Grand Prix"
+        binary = Path(self.mac.GAME) / "Contents/MacOS/MOTERRAIN"
         self.assertEqual((self.first / binary).read_text(), "first")
         self.assertEqual((self.mac.CURRENT / binary).read_text(), "second")
         self.mac.remove_old_builds()

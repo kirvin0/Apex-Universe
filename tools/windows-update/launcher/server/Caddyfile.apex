@@ -1,4 +1,4 @@
-apex.138-124-99-171.sslip.io {
+moterrain.ru, apex.138-124-99-171.sslip.io {
 	root * /srv/apex
 	header {
 		X-Content-Type-Options nosniff

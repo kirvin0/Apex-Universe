@@ -190,7 +190,7 @@ func _check_release() -> void:
 		add_child(_http)
 		_http.request_completed.connect(_on_release)
 	_begin("checking")
-	if _http.request(LATEST,["Accept: application/vnd.github+json","User-Agent: APEX-Grand-Prix"]) != OK:
+	if _http.request(LATEST,["Accept: application/vnd.github+json","User-Agent: MOTERRAIN-Grand-Prix"]) != OK:
 		_finish("offline")
 
 func _on_release(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -237,7 +237,7 @@ func _download_size() -> String:
 
 func description() -> String:
 	match state:
-		"checking": return "Проверяем обновления на сервере APEX" if apex_channel else "Проверяем обновления на GitHub"
+		"checking": return "Проверяем обновления на сервере MOTERRAIN" if apex_channel else "Проверяем обновления на GitHub"
 		"scanning": return "Сравниваем файлы с версией %s" % target
 		"verifying": return "Проверяем целостность новой версии"
 		"downloading":
@@ -264,10 +264,10 @@ func description() -> String:
 		"release": return "Доступен новый релиз %s" % target
 		"blocked": return "Обновление остановлено. Проверьте правки и ветку main"
 		"failed": return "Не удалось обновить игру. Установленная версия доступна"
-		"offline": return "Сервер APEX недоступен. Можно играть без сети" if apex_channel else "Нет связи с GitHub. Можно играть без сети"
+		"offline": return "Сервер MOTERRAIN недоступен. Можно играть без сети" if apex_channel else "Нет связи с GitHub. Можно играть без сети"
 		"busy": return "Уже идёт другая проверка. Повторите позже"
 		"current":
 			var stamp := Time.get_datetime_dict_from_unix_time(checked_at+int(Time.get_time_zone_from_system().bias)*60)
 			var label := "Новых релизов нет" if directory.is_empty() else "Установлена последняя версия   ·   Автопроверка при запуске"
 			return "%s   ·   %02d:%02d" % [label,stamp.hour,stamp.minute]
-		_: return "Обновления APEX" if apex_channel else "Проверка опубликованных релизов GitHub"
+		_: return "Обновления MOTERRAIN" if apex_channel else "Проверка опубликованных релизов GitHub"

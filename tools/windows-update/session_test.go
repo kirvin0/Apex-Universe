@@ -76,7 +76,7 @@ func (f *fixture) setBuild(t *testing.T, body []byte) {
 }
 
 func (f *fixture) asset(name string) string {
-	return "https://apex.138-124-99-171.sslip.io/windows/" + f.hash + "/" + name
+	return "https://moterrain.ru/windows/" + f.hash + "/" + name
 }
 
 func (f *fixture) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -89,7 +89,7 @@ func (f *fixture) RoundTrip(r *http.Request) (*http.Response, error) {
 	headers := http.Header{}
 	status := f.status
 	switch r.URL.String() {
-	case "https://apex.138-124-99-171.sslip.io/windows/channel.json":
+	case "https://moterrain.ru/windows/channel.json":
 		f.checks++
 		info := map[string]any{"revision": f.head, "sha": f.hash, "version": f.version, "index": fmt.Sprintf("%x", sha256.Sum256(f.index)), "size": len(f.binary), "issued": f.issued}
 		if len(f.patch) > 0 {
