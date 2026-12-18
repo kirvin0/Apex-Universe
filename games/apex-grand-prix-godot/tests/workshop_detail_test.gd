@@ -91,10 +91,14 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			check(not hub.spin.basis.is_equal_approx(hub.spin_base.basis),name+"rotating hub")
 			var axle := "F" if tag.begins_with("f") else "R"
 			check(hub.spin.has_node("SweptTrack"+axle) and hub.pivot.has_node("Monobloc"+axle),name+"fixed clamp")
-		if spec.id in ["nord","tempest","pinnacle","kerbside","cinder","volt"] and section!="brakes":
+		if spec.id in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos"] and section!="brakes":
 			check(binding.steering_reachable and absf(binding.rack_travel)>.0001,name+"live steering")
 			check(model.find_children("Helix*","MeshInstance3D",true,false).size()==4,name+"one spring per corner")
 			check(model.find_children("CV*","MeshInstance3D",true,false).size()==(8 if spec.id in ["kerbside","volt"] else 4),name+"sliding half shafts")
+			if spec.id=="stratos":
+				check(model.has_node("SRFinalDrive") and model.get_node("SRFinalDrive").position.z<0,name+"rear differential")
+				for shaft in model.find_children("CV*","MeshInstance3D",true,false):
+					check(shaft.get_meta("extras").wheel_tag.begins_with("r"),name+"no front drive shafts")
 	elif spec.id=="volt" and section=="gearing":
 		var pairs:=model.find_children("VEReduction*","MeshInstance3D",true,false)
 		check(pairs.size()==4 and not motion.fitted,name+"single fixed reduction")
@@ -127,15 +131,15 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 				for role in ["manual_disc","manual_pressure","manual_flywheel"]:
 					check(motion.entries.filter(func(e):return e.data.get("motion")==role).size()==1,name+role)
 				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_pair" and e.data.has("tooth_count")).size()==14,name+"seven meshing pairs")
-			if spec.id in ["kerbside","cinder"]:
+			if spec.id in ["kerbside","cinder","stratos"]:
 				check(gears==6 and motion.dct_ratios.size()==6,name+"six speeds")
 				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_pair" and e.data.has("tooth_count")).size()==12,name+"six gear pairs")
 				check(motion.entries.filter(func(e):return e.data.get("motion")=="manual_disc").size()==1,name+"single driven plate")
 			for gear in range(1,gears+1):
 				frame.gear=gear
 				motion.apply(.021,frame,true,false,true,false,true)
-				if spec.id=="kerbside":
-					var drum:Node3D=model.get_node("KTSelectorDrum")
+				if spec.id in ["kerbside","stratos"]:
+					var drum:Node3D=model.get_node("KTSelectorDrum" if spec.id=="kerbside" else "SRSelectorDrum")
 					check(drum.basis.is_equal_approx(Basis(Vector3.BACK,-(gear-1)*TAU/6.)),name+"selector drum "+str(gear))
 				var active := 0
 				for fork in model.find_children("Synchrofork*","MeshInstance3D",true,false):
@@ -150,6 +154,19 @@ func _check_section(spec: Dictionary, section: String, level: int) -> void:
 			motion.apply(.03,frame,true,false,false,false,true)
 			check(absf(model.get_node("Synchrofork4").position.z-(.005 if gears==7 else .086))<.00001,name+"unloaded fork")
 	elif spec.id!="aurora":
+		if spec.id=="stratos":
+			var blades:=motion.entries.filter(func(e):return e.data.get("motion")=="butterfly")
+			check(blades.size()==6 and blades.all(func(e):return not e.base.basis.is_equal_approx(e.node.basis)),name+"six throttles under load")
+			check(motion.entries.filter(func(e):return e.data.get("motion")=="valve").size()==12,name+"24 valves")
+			check(not motion.entries.any(func(e):return e.data.get("motion")=="turbo"),name+"naturally aspirated")
+			var events:={}
+			for i in 3:
+				var a:Node3D=model.get_node("SRWrist"+str(i)+"L")
+				var b:Node3D=model.get_node("SRWrist"+str(i)+"R")
+				check(absf(a.position.x+b.position.x)<.00001 and is_equal_approx(a.position.y,.415),name+"opposed cylinders")
+				for side in [a,b]:
+					events[posmod(roundi(float(side.get_meta("extras").phase)*3./TAU),6)]=true
+			check(events.size()==6,name+"120 degree firing intervals")
 		if spec.id=="cinder":
 			var blades:=motion.entries.filter(func(e):return e.data.get("motion")=="butterfly")
 			check(blades.size()==4 and blades.all(func(e):return not e.base.basis.is_equal_approx(e.node.basis)),name+"four throttle plates")

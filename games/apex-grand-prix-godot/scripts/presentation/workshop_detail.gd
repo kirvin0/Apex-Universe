@@ -6,6 +6,7 @@ const Motion = preload("res://scripts/presentation/assembly_motion.gd")
 const WHEELBASE := {
 	"aurora": [2.50,1.545,1.545,.330],
 	"veloce": [2.70,1.580,1.560,.350],
+	"stratos": [2.48,1.42,1.43,.340],
 	"volt": [2.78,1.64,1.64,.350],
 	"cinder": [2.84,1.58,1.56,.370],
 	"kerbside": [2.46,1.520,1.540,.380],
@@ -66,7 +67,7 @@ func build(car: String, section: String, components: Dictionary, sample := "") -
 	if section not in ["engine","gearing","suspension","chassis","brakes"]: return null
 	_load_kit(car)
 	if slots.is_empty(): return null
-	var supplement := (section in ["engine","suspension","chassis"] and car not in ["nord","tempest","pinnacle","kerbside","cinder","volt"]) or (section=="gearing" and car=="aurora")
+	var supplement := (section in ["engine","suspension","chassis"] and car not in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos"]) or (section=="gearing" and car=="aurora")
 	var model: Node3D
 	if supplement:
 		var original := load("res://assets/assemblies/%s/%s.glb" % [car,section]) as PackedScene
@@ -137,7 +138,7 @@ static func _fixture(car: String) -> Dictionary:
 			if z>0:
 				rig.steering_hardpoints[tag]={"hub":[d[1]*.5*s,d[3],z],"inner":[.353*s,d[3]+.004,z-.119],"outer":[x,d[3]+.004,z-.119],"length":absf(x)-.353}
 		return rig
-	if car not in ["nord","kerbside"]: return rig
+	if car not in ["nord","kerbside","stratos"]: return rig
 	# Coordinates in metres, matching the pickups in bench_art.strut_axle.
 	rig.corners={}
 	rig.steering_hardpoints={}
@@ -154,7 +155,7 @@ static func _fixture(car: String) -> Dictionary:
 static func details(car: String,section: String,original: Dictionary) -> Array:
 	if car not in WHEELBASE: return []
 	if section=="brakes":
-		var k:float={"aurora":.153,"veloce":.167,"nord":.156,"volt":.161,"cinder":.161,"kerbside":.136,"tempest":.18,"pinnacle":.181}[car]
+		var k:float={"aurora":.153,"veloce":.167,"nord":.156,"volt":.161,"cinder":.161,"kerbside":.136,"stratos":.147,"tempest":.18,"pinnacle":.181}[car]
 		return [
 			["Передний суппорт","wheel_fl",Vector3(.028,.006,-k),Vector3(.95,.43,-.64),.59,false],
 			["Диск и ступица","wheel_fl",Vector3(.03,0,0),Vector3(1,.27,.54),1.18,false],
@@ -181,6 +182,13 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 				["Четыре дроссельные заслонки","BenchDatum",Vector3(0,.78,0),Vector3(-.18,1.,-.12),.86,false],
 				["Распредвалы и клапаны","BenchDatum",Vector3(.191,.616,0),Vector3(.56,.82,.22),1.1,true],
 				["Выпускной коллектор","BenchDatum",Vector3(.34,.418,-.08),Vector3(1,.4,-.54),1.31,false],
+				["Радиатор","BenchDatum",Vector3(0,.44,.47),Vector3(.24,.22,1),1.41,false]]
+		if car=="stratos":
+			return [
+				["Оппозитная шестёрка","BenchDatum",Vector3(0,.415,0),Vector3(-.2,1,-.38),1.52,true],
+				["Шесть впускных раструбов","BenchDatum",Vector3(0,.596,0),Vector3(.32,.94,-.4),1.10,false,true],
+				["Распредвалы и клапаны","BenchDatum",Vector3(.228,.415,0),Vector3(1,.51,.25),.94,true],
+				["Выпускные коллекторы","BenchDatum",Vector3(.076,.240,-.054),Vector3(.23,-.76,-.55),1.28,false],
 				["Радиатор","BenchDatum",Vector3(0,.44,.47),Vector3(.24,.22,1),1.41,false]]
 		if car=="kerbside":
 			return [
@@ -212,6 +220,11 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 			["Правая турбина","V6-30TT",Vector3(-.4,.47,1.435),Vector3(-1,.35,.32),.58,false],
 			["Привод ГРМ","V6-30TT",Vector3(0,.553,1.635),Vector3(.46,.51,1),1.41,true]]
 	if section=="gearing":
+		if car=="stratos":
+			return [
+				["Шестерни","BenchDatum",Vector3(0,.37,-.07),Vector3(-.42,1,-.28),1.32,true],
+				["Сцепление","BenchDatum",Vector3(-.052,.37,.271),Vector3(.81,.51,.51),.94,false],
+				["Барабан и вилки","BenchDatum",Vector3(-.016,.456,-.09),Vector3(-.31,.91,-.22),.93,true]]
 		return [
 			["Шестерни","BenchDatum",Vector3(0,.37,-.07),Vector3(-.42,1,-.28),1.32,false],
 			["Сцепление" if car in ["pinnacle","kerbside","cinder"] else "Двойное сцепление","BenchDatum",Vector3(-.052,.37,.271),Vector3(.81,.51,.51),.94,false],
@@ -220,10 +233,11 @@ static func details(car: String,section: String,original: Dictionary) -> Array:
 		var views := [
 			["Передняя стойка","wheel_fl",Vector3(-.19,.158,0),Vector3(.32,.43,-1),1.77,false],
 			["Задние рычаги","wheel_rl",Vector3(-.22,.065,0),Vector3(-.42,.66,1),1.51,false]]
-		if car in ["tempest","pinnacle","kerbside","cinder","volt"]: views.append(["Задние полуоси","wheel_rl",Vector3(-.69,0,0),Vector3(.39,.52,-1),1.78,false])
+		if car in ["tempest","pinnacle","kerbside","cinder","volt","stratos"]: views.append(["Задние полуоси","wheel_rl",Vector3(-.69,0,0),Vector3(.39,.52,-1),1.78,false])
 		if car=="volt":
 			views.append(["Передний привод","wheel_fl",Vector3(-.65,.042,0),Vector3(.33,.80,1),1.8,false])
 			if section=="chassis":views.append(["Батарея и шины питания","BenchDatum",Vector3(0,.28,0),Vector3(-.16,1,.22),3.12,false])
+		if car=="stratos": views.append(["Рулевая рейка","wheel_fl",Vector3(-.52,0,-.116),Vector3(-.09,.64,-1),1.65,false])
 		if car in ["nord","kerbside"]: views.append(["Привод и рейка","wheel_fl",Vector3(-.52,0,-.06),Vector3(-.09,.64,-1),1.72,false])
 		return views
 	return []

@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 
-def make_caster():
+def make_caster(model="Pinnacle V12"):
     """Strip fittings from the sun silhouette before reducing the fixed coachwork."""
     import bmesh
     from veloce_form import frames, tuples, PIGMENTS
@@ -21,11 +21,11 @@ def make_caster():
             # Master sections share an origin. Tyres cast from their own pivots.
             if max(ob.dimensions) >= 0.095:
                 shape.from_mesh(ob.data)
-    mesh = bpy.data.meshes.new("Pinnacle race shadow")
+    mesh = bpy.data.meshes.new(model + " race shadow")
     shape.to_mesh(mesh)
     shape.free()
-    proxy = bpy.data.objects.new("Pinnacle race shadow", mesh)
-    frame = bpy.data.collections.new("Pinnacle V12 / Caster")
+    proxy = bpy.data.objects.new(model + " race shadow", mesh)
+    frame = bpy.data.collections.new(model + " / Caster")
     bpy.context.scene.collection.children.link(frame)
     frame.objects.link(proxy)
     proxy["trim_finish"] = 4

@@ -107,7 +107,18 @@ func _draw() -> void:
 		text("AWD   %.0f / %.0f %%"%[readings.front,100-readings.front],h*.26,39,lime)
 		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.58,38,lime)
 		text("ОХЛ.        "+Dashboard.temperature(readings.coolant),h*.90,38,lime)
-	elif car_id in ["cinder","stratos","apex-gt"]:
+	elif car_id=="stratos":
+		for i in 3:
+			var value:float=readings[["oil","coolant","brakes"][i]]
+			var ink:=Color("ffc042") if value>[131,115,720][i] else Color("cbb7fd")
+			var x:=10+i*167
+			var y:=h*.67
+			draw_string(UI.font(500),Vector2(x,h*.29),["МАСЛО","ОХЛАЖД.","ТОРМОЗА"][i],HORIZONTAL_ALIGNMENT_CENTER,156,22,Color("d4d7e1"))
+			draw_string(UI.font(600),Vector2(x,y),Dashboard.temperature(value),HORIZONTAL_ALIGNMENT_CENTER,156,34,Color.WHITE)
+			var ratio:=clampf(value/[150.,130.,850.][i],0.,1.) if is_finite(value) else 0.
+			draw_rect(Rect2(x+8,h*.80,140,7),Color("30333d"))
+			draw_rect(Rect2(x+8,h*.80,140*ratio,7),ink)
+	elif car_id in ["cinder","apex-gt"]:
 		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.24,23)
 		text("ОХЛАЖДЕНИЕ   "+Dashboard.temperature(readings.coolant),h*.54,23)
 		text("ТОРМОЗА   "+Dashboard.temperature(readings.brakes),h*.84,23)

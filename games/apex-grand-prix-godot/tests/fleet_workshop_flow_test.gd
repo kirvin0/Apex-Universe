@@ -45,12 +45,13 @@ func run() -> void:
 			await process_frame
 			var assembly: Node3D = app.world.current_model
 			var expected := "res://assets/assemblies/%s/%s.glb" % [id, section]
-			var built := (id in ["nord","tempest","pinnacle","kerbside","cinder","volt"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
+			var built := (id in ["nord","tempest","pinnacle","kerbside","cinder","volt","stratos"] and section!="vehicle") or (id=="veloce" and section=="gearing") or (id in ["aurora","veloce"] and section=="brakes")
 			if built:
 				# A kit-only section is assembled on demand. Check the actual
 				# source mesh rather than the path of a discarded legacy root.
 				var marker: String = {"engine":"R5Crank","gearing":"MeshG6Driven","suspension":"Wishbone1fl","chassis":"Spaceframe","brakes":"SweptTrackF"}[section]
 				if id=="kerbside" and section=="engine":marker="KTThrows"
+				if id=="stratos" and section=="engine":marker="SRThrows"
 				if id=="volt":marker={"engine":"VEFrontRotor","gearing":"VEReduction11","suspension":"Lower1fl","chassis":"VEColdPlate"}.get(section,marker)
 				if id=="cinder":marker={"engine":"CNThrows","suspension":"Lower1fl"}.get(section,marker)
 				if id=="pinnacle":marker={"engine":"PVThrows","suspension":"Lower1fl","gearing":"MeshG7Driven"}.get(section,marker)
@@ -70,14 +71,23 @@ func run() -> void:
 				var start := parked.position
 				for frame in 6: await physics_frame
 				check(parked.freeze and start.is_equal_approx(parked.position),"Fixed roller support: "+id)
-			if id in ["kerbside","pinnacle","cinder","volt"]:
+			# Cockpit, paint node and mounted height of the hub in metres.
+			const ROLLERS = {
+				"pinnacle": ["PV05Tub","PV05Jade",.405],
+				"kerbside": ["KT06Tub","KT06Purple",.415],
+				"cinder": ["CN07Tub","CN07Copper",.405],
+				"volt": ["VE08Tub","VE08Mint",.385],
+				"stratos": ["SR09Tub","SR09Jade",.375],
+			}
+			if id in ROLLERS:
+				var mounts: Array = ROLLERS[id]
 				var shell := model.find_child("Shell",true,false) as Node3D
-				var tub := model.find_child("VE08Tub" if id=="volt" else "CN07Tub" if id=="cinder" else "KT06Tub" if id=="kerbside" else "PV05Tub",true,false) as Node3D
+				var tub := model.find_child(mounts[0],true,false) as Node3D
 				check(shell and tub and shell.global_position.is_equal_approx(tub.global_position) and
-						shell.has_node("VE08Mint" if id=="volt" else "CN07Copper" if id=="cinder" else "KT06Purple" if id=="kerbside" else "PV05Jade"), id+" body and cabin share the roller rig")
+						shell.has_node(mounts[1]), id+" body and cabin share the roller rig")
 				for corner in ["fl","fr","rl","rr"]:
 					var spin := model.find_child("wheel_spin_"+corner,true,false) as Node3D
-					check(spin and absf(model.to_local(spin.global_position).y-(.385 if id=="volt" else .415 if id=="kerbside" else .405))<.001,
+					check(spin and absf(model.to_local(spin.global_position).y-float(mounts[2]))<.001,
 							id+" tyre rests on the rollers: "+corner)
 			if id == "tempest":
 				var shell := model.find_child("Shell",true,false) as Node3D

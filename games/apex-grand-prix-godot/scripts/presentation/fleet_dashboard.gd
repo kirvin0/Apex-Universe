@@ -3,6 +3,7 @@ extends "res://scripts/presentation/pinnacle_dashboard.gd"
 var style: String
 var accent: Color
 var shift_at := INF
+var sr_cluster := false
 
 func configure(spec: Dictionary, wide: bool = true) -> void:
 	super.configure(spec, wide)
@@ -20,7 +21,39 @@ func _fastback_text(value: String, p: Vector2, height: int, color: Color) -> voi
 	text(value,Vector2.ZERO,height,color)
 	draw_set_transform(Vector2.ZERO)
 
+func _stratos_panel() -> void:
+	draw_rect(Rect2(0,0,512,240), Color("090a10"))
+	var ceiling:float=readings.get("scale_max",9000.)
+	var hub:=Vector2(256,169)
+	var warn:=Color("ffbb39")
+	for i in 61:
+		var t:=float(i)/60.
+		var dir:=Vector2.from_angle(PI+.11+(PI-.22)*t)
+		var point:=hub+dir*Vector2(171,144)
+		var end:=hub+dir*Vector2(151,123)
+		var ink:=RED if t*ceiling>=shift_at else (warn if t>.5 else IVORY)
+		if t*ceiling>readings.rpm:ink=ink.darkened(.56)
+		draw_line(point,end,ink,6.6,true)
+	for j in range(1,int(ceiling/1000.)+1):
+		var dir:=Vector2.from_angle(PI+.11+(PI-.22)*(1000.*j/ceiling))
+		text(str(j),hub+Vector2(136,102)*dir+Vector2(0,7),20,SILVER)
+	text(readings.gear,Vector2(256,178),110,RED if readings.rpm>=shift_at else IVORY)
+	text(str(readings.speed),Vector2(64,58),45,IVORY)
+	text("КМ/Ч",Vector2(64,82),18,SILVER)
+	text("%d"%readings.rpm,Vector2(449,57),35,IVORY)
+	text("ОБ/МИН",Vector2(449,81),16,SILVER)
+	draw_line(Vector2(24,192),Vector2(488,192),Color("44414f"),2.)
+	if fuel_fraction>=0:
+		text(fuel_level(),Vector2(71,222),23,fuel_tint(IVORY))
+		fuel_bar(135,207,166,accent,11.)
+	if readings.lights:text("СВЕТ",Vector2(368,222),19,accent)
+	if readings.hazard:text("△",Vector2(455,224),26,RED)
+	if readings.rpm>=shift_at:draw_rect(Rect2(1,1,510,238),RED,false,5)
+
 func _draw() -> void:
+	if sr_cluster:
+		_stratos_panel()
+		return
 	draw_rect(Rect2(0,0,512,128), Color("0b1013"))
 	var ceiling: float = readings.get("scale_max",8000.0)
 	if style == "cinder":

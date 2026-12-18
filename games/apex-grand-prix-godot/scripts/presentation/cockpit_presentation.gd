@@ -111,8 +111,8 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		trim.bind_touring(model.find_child("NR03Tub",true,false),mirror_quality,true)
 		linkage=Linkage.new()
 		linkage.bind(roles.shift_boot.node,roles.shifter.node)
-	if spec.get("id","") in ["tempest","pinnacle","kerbside","cinder","volt"]:
-		var tub:=model.find_child("VE08Tub" if spec.id=="volt" else "CN07Tub" if spec.id=="cinder" else "KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
+	if spec.get("id","") in ["tempest","pinnacle","kerbside","cinder","volt","stratos"]:
+		var tub:=model.find_child("SR09Tub" if spec.id=="stratos" else "VE08Tub" if spec.id=="volt" else "CN07Tub" if spec.id=="cinder" else "KT06Tub" if spec.id=="kerbside" else "PV05Tub" if spec.id=="pinnacle" else "TX04Tub",true,false) as MeshInstance3D
 		if tub:
 			trim=Trim.new()
 			trim.material=tub.material_override as ShaderMaterial
@@ -125,6 +125,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	# Lean past the tall selector when looking down in the Tempest.
 	glance_offset = Vector3.ZERO
 	if spec.get("id","")=="tempest":glance_offset=Vector3(-.052,.075,.025)
+	elif spec.get("id","")=="stratos" and trim:glance_offset=Vector3(-.072,.009,.043)
 	elif spec.get("id","")=="nord" and trim:glance_offset=Vector3(-.052,.007,.006)
 	elif roles.has("oil_gauge"): glance_offset = Vector3(-.062,.018,.052)
 	equipment.install(model,spec,roles)
@@ -168,6 +169,10 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	add_child(dashboard_view)
 	viewports.append(dashboard_view)
 	match spec.get("id"):
+		"stratos" when trim and trim.bound:
+			dashboard_view.size=Vector2i(512,240)
+			dashboard=preload("res://scripts/presentation/fleet_dashboard.gd").new()
+			dashboard.sr_cluster=true
 		"kerbside","cinder","stratos","apex-gt": dashboard=preload("res://scripts/presentation/fleet_dashboard.gd").new()
 		"veloce" when trim and trim.bound:
 			dashboard_view.size=Vector2i(512,172)
@@ -242,6 +247,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		var seat: Dictionary=spec.get("cockpit",{}).get("eye",{})
 		if not seat.is_empty():
 			var eye:=preload("res://scripts/presentation/volt_trim.gd").EYE if roles.has("energy_graph") else Vector3(seat.x,seat.y,seat.z)
+			if spec.get("id","")=="stratos":eye=model.get_meta(&"stratos_eye",eye)
 			if spec.get("id","")=="pinnacle":eye=model.get_meta(&"pinnacle_eye",eye)
 			entry.optical_adjustment=_mirror_adjustment(face,eye,role)
 		mirrors.append(entry)

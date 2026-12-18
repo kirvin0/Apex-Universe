@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode diffuse_burley;
+uniform vec3 tread_scale = vec3(1.0);
 varying vec3 local;
 
 void vertex() {
-	local=VERTEX;
+	local=VERTEX*tread_scale;
 }
 
 float rib(float d,float half_width,float aa) {

@@ -181,7 +181,7 @@ func configure(model: Node3D, car: Dictionary = {}, configuration: Dictionary = 
 					materials.append([own, own.albedo_color])
 		var entry := {"node":node,"base":node.transform,"data":data,"materials":materials}
 		entry.accessory = engine != null and node.get_parent() == engine and not data.get("s1_core",false)
-		if node is MeshInstance3D and car.get("id") in ["nord","veloce","tempest","pinnacle","kerbside","cinder","volt"] and model.has_node("BenchDatum") and model.name=="engine":
+		if node is MeshInstance3D and car.get("id") in ["nord","veloce","tempest","pinnacle","kerbside","cinder","volt","stratos"] and model.has_node("BenchDatum") and model.name=="engine":
 			entry.accessory = data.get("componentCategory")!="internals" and data.get("motion")!="shaft"
 			if car.id=="volt" and data.get("sensor")=="inverter":entry.accessory=true
 		entries.append(entry)

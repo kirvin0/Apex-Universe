@@ -14,6 +14,7 @@ uniform bool kerbside = false;
 uniform bool cinder = false;
 uniform bool volt = false;
 uniform bool pinnacle = false;
+uniform bool stratos = false;
 uniform bool studio = false;
 uniform bool fine = true;
 uniform int hardware = 0;
@@ -98,6 +99,10 @@ void vertex() {
 		if (id==1) { tint=vec3(.146,.15,.166); surface=vec4(.0,.68,.26,.12); }
 		if (id==7) { tint=vec3(.565,.578,.602); surface=vec4(.74,.32,.055,.0); }
 		if (id==8) { tint=vec3(.78,.789,.806); surface=vec4(.94,.157,.025,.0); }
+	}
+	if (stratos) {
+		if (id==3 || id==18) tint=vec3(.554,.249,.812);
+		if (id==12) tint=vec3(.745,.508,.92);
 	}
 	if (tempest) {
 		if (id == 3 || id == 18) tint=vec3(.984,.691,.079);
@@ -218,7 +223,7 @@ void fragment() {
 		if (id==5) bounce *= .57;
 		if (id==7) bounce *= vec3(.64,.665,.69);
 		if (id==8) bounce *= .86;
-		if (id==12) bounce+=vec3(.003,.128,.116)*visibility;
+		if (id==12) bounce+=(stratos?vec3(.062,.014,.108):vec3(.003,.128,.116))*visibility;
 		if (strap) bounce*=.69;
 	}
 	if (studio && metal) bounce *= .88;

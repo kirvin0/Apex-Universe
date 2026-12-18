@@ -105,18 +105,14 @@ func test_car(spec: Dictionary) -> void:
 	var camera: Camera3D=app.world.camera
 	var model: Node3D=app.world.current_model
 	var id: String=spec.id
-	var open: bool=id=="stratos"
 	if id=="aurora":
 		for interior in [1,2,3]:
 			panel.view(interior)
 			check(camera.cull_mask & 1 and camera.environment == panel.original_environment,"S1 inspection windows retain showroom")
 		panel.view(0)
 	check(not rig.headlight_materials.is_empty() and not rig.hazard_materials.is_empty(),id+" exterior light meshes")
-	check(rig.window_surfaces.size()==(0 if open else 2),id+" actual door glass")
+	check(rig.window_surfaces.size()==2,id+" actual door glass")
 	for role in Keys.CONTROLS:
-		if open and role.begins_with("window_switch"):
-			check(not rig.roles.has(role),"No blind window switch on an open roadster")
-			continue
 		if not rig.roles.has(role):
 			check(false,id+" missing "+role)
 			continue
@@ -162,7 +158,7 @@ func test_car(spec: Dictionary) -> void:
 	var start=rig.panel.values.duplicate()
 	for code in [KEY_L,KEY_V,KEY_J,KEY_B,KEY_2,KEY_4,KEY_6,KEY_K,KEY_7,KEY_8,KEY_9]:
 		check(Keys.dispatch(rig,{},key(code)),id+" key dispatch "+Keys.legend(code))
-	if not open:Keys.dispatch(rig,{},key(KEY_U))
+	Keys.dispatch(rig,{},key(KEY_U))
 	for i in 6:rig.tick(panel.parked,.08,true)
 	check(rig.switches.wipers==1 and absf(rig.roles.wiper_left.value)>.05,id+" moving wiper")
 	for blade in tips:
@@ -176,8 +172,7 @@ func test_car(spec: Dictionary) -> void:
 	check(rig.panel.values[rig.panel.profile[0]]>=start[rig.panel.profile[0]],id+" model-specific increase")
 	check(rig.panel.adjust("base_switch") and rig.panel.values==start and not rig.panel.limited,id+" reset preview")
 	check(is_instance_valid(rig.horn) and rig.horn.stream.get_length()>.3,id+" horn sample")
-	if not open:
-		check(rig.roles.window_left.value>.75 and rig.roles.window_right.value==0,id+" independent window travel")
+	check(rig.roles.window_left.value>.75 and rig.roles.window_right.value==0,id+" independent window travel")
 	panel.view(2)
 	camera.force_update_transform()
 	var event:=InputEventMouseButton.new()

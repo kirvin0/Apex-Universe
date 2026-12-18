@@ -1,4 +1,4 @@
-"""Pack the 02–08 car draw groups with the existing daylight baker."""
+"""Pack the 02–09 car draw groups with the existing daylight baker."""
 
 from pathlib import Path
 import argparse
@@ -6,7 +6,7 @@ import numpy as np
 from aurora_trim_bake import bake, export
 
 
-def pack_pinnacle_lite(work, output, rays):
+def pack_lite(work, output, rays, car, series):
     """The compact cockpit samples the incident light at the vertices only."""
     from aurora_trim_bake import read_parts, visibility, rtcore_scene, TriangleMesh
     groups, occluders, _, _ = read_parts(work / "lite.npz")
@@ -18,7 +18,7 @@ def pack_pinnacle_lite(work, output, rays):
         points, index = np.unique(data, axis=0, return_inverse=True)
         light = visibility(scene, points[:, :6], min(64, max(24,rays)), .00065)
         skins[key] = np.column_stack([data,light[index.reshape(-1)],np.zeros((len(data),2),"f")])
-    export(output / "pinnacle-lite.glb", skins, "PV")
+    export(output / f"{car}-lite.glb", skins, series)
 
 
 
@@ -26,12 +26,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("work", type=Path)
     p.add_argument("output", type=Path)
-    p.add_argument("--car", choices=["veloce", "nord", "tempest", "pinnacle", "kerbside", "cinder", "volt"], default="veloce")
+    p.add_argument("--car", choices=["veloce", "nord", "tempest", "pinnacle", "kerbside", "cinder", "volt", "stratos"], default="veloce")
     p.add_argument("--only", choices=["body", "cabin"])
     p.add_argument("--rays", type=int, default=88)
     p.add_argument("--resolution", type=int, default=2048)
     a = p.parse_args()
-    series = {"veloce":"GT","nord":"RS","tempest":"TX","pinnacle":"PV","kerbside":"KT","cinder":"CN","volt":"VE"}[a.car]
+    series = {"veloce":"GT","nord":"RS","tempest":"TX","pinnacle":"PV","kerbside":"KT","cinder":"CN","volt":"VE","stratos":"SR"}[a.car]
     a.output.mkdir(exist_ok=True, parents=True)
     def pack_shell(section):
         src = np.load(a.work / f"{section}.npz")
@@ -50,7 +50,10 @@ def main():
             if g in ("RimL", "RimR"):
                 data[pos[:, 6] == 19, 7:10] = 0.01
                 data[pos[:, 6] == 8, 7:10] = 0.64
-                if a.car == "volt":
+                if a.car == "stratos":
+                    for tag,value in ((3,[1., .49, .067]), (7,.55), (8,.995), (10,.15)):
+                        data[pos[:, 6] == tag, 7:10] = value
+                elif a.car == "volt":
                     for tag, value in ((3, [.01, .98, .83]), (7, .32), (8, .97), (10, .34), (4, .11)):
                         data[pos[:, 6] == tag, 7:10] = value
                 elif a.car == "cinder":
@@ -80,9 +83,9 @@ def main():
 
     if a.only != "cabin":
         pack_shell("body")
-        if a.car == "pinnacle" and a.only is None:
+        if a.car in ("pinnacle","stratos") and a.only is None:
             pack_shell("grid")
-            pack_pinnacle_lite(a.work,a.output,a.rays)
+            pack_lite(a.work,a.output,a.rays,a.car,series)
         if a.car in ("cinder","volt") and (a.work / "grid.npz").exists():
             pack_shell("grid")
     if a.only != "body":

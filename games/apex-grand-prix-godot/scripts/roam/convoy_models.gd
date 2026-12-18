@@ -4,6 +4,7 @@ extends RefCounted
 const Geometry=preload("res://scripts/presentation/vehicle_geometry.gd")
 const Assets=preload("res://assets/native_assets.gd")
 const Extras={
+	"stratos":[preload("res://scripts/presentation/stratos_body.gd"),preload("res://scripts/presentation/stratos_trim.gd")],
 	"cinder":[preload("res://scripts/presentation/cinder_body.gd"),preload("res://scripts/presentation/cinder_trim.gd")],
 	"volt":[preload("res://scripts/presentation/volt_body.gd"),preload("res://scripts/presentation/volt_trim.gd")],
 	"nord":[preload("res://scripts/presentation/nord_body.gd"),preload("res://scripts/presentation/nord_trim.gd")],
@@ -32,5 +33,7 @@ func prepare(view):
 		sample.free()
 		if Extras.has(id):
 			var extra:Array=Extras[id]
-			for path in [extra[0].PACK,extra[1].PACK,extra[1].DAY]:
+			var paths: Array=[extra[0].PACK,extra[1].PACK,extra[1].DAY]
+			if id=="stratos" and view.app.settings.get("quality","medium")=="low":paths=[extra[0].GRID,extra[1].LITE,extra[1].DAY]
+			for path in paths:
 				held.append(load(path))
