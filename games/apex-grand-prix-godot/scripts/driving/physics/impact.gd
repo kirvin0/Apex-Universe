@@ -44,6 +44,19 @@ static func solve(a,b,hit:Dictionary,mat:String,y:float,key:String)->void:
 	if n.is_zero_approx():return
 	n=n.normalized()
 	var p:Vector2=hit.p
+	var tangent:=Vector2(-n.y,n.x)
+	var params:Array=MATERIALS[mat]
+	if b==null and hit.get("hi",0.)-hit.get("lo",0.)>.05:
+		# Distributed pressure on a flat face can counter the friction
+		# moment. Intersect the resultant through the CG with that face,
+		# clamped to the actual supporting segment. Corners keep their arm.
+		var mass_centre:=centre(a)
+		var rel_arm:=p-mass_centre
+		var slip:=point_velocity(a,rel_arm,y-a.dynamics.height-a.dynamics.shell.cg)
+		var vt:=slip.dot(tangent)
+		var ratio:=clampf(-vt/maxf(.001,-slip.dot(n)), -float(params[2]),float(params[2]))
+		var cop:=clampf(mass_centre.dot(tangent)+ratio*rel_arm.dot(n),hit.lo,hit.hi)
+		p+=tangent*(cop-p.dot(tangent))
 	var ra:=p-centre(a)
 	var rb:=p-centre(b) if b else Vector2.ZERO
 	var ha:float=y-a.dynamics.height-a.dynamics.shell.cg
@@ -51,10 +64,8 @@ static func solve(a,b,hit:Dictionary,mat:String,y:float,key:String)->void:
 	var rel:=point_velocity(a,ra,ha)
 	if b:rel-=point_velocity(b,rb,hb)
 	var vn:=rel.dot(n)
-	var tangent:=Vector2(-n.y,n.x)
-	var params:Array=MATERIALS[mat]
 	var owner:String=("car:"+str(b.nid)) if b else key
-	var fresh:bool=not a.dynamics.touching(owner,n)
+	var fresh:bool=not (b.dynamics.touching("car:"+str(a.nid),-n) if a.ghost and b else a.dynamics.touching(owner,n))
 	var j:=Vector2.ZERO
 	if vn<-.00001:
 		var inv:=effective(a,ra,ha,n)+(effective(b,rb,hb,n) if b else 0.)
@@ -81,7 +92,7 @@ static func solve(a,b,hit:Dictionary,mat:String,y:float,key:String)->void:
 	var ia:float=0. if a.ghost else 1./a.dynamics.mass
 	var ib:float=1./b.dynamics.mass if b and not b.ghost else 0.
 	if ia+ib<=0.:return
-	var separation:float=(hit.depth+.00015)/(ia+ib)
+	var separation:float=(hit.depth+.00015)/(ia+ib) if hit.depth>0. else 0.
 	if ia>0.:
 		a.dynamics.record(a,owner,(b.nid if b else 0),mat,p,y,n,rel,after,j)
 		translate(a,n,ia*separation)

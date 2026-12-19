@@ -32,6 +32,12 @@ static func travel(c)->float:
 	if c.ghost or not d.started:return 0.
 	return position(c).distance_to(d.start)+absf(angle_difference(d.heading,c.yaw))*d.shell.radius
 
+static func sample_time(c,p:Vector2,angle:float,t:float)->void:
+	var d=c.dynamics
+	if c.ghost or not d.started or d.consumed>=1.:return
+	var u:=clampf((t-d.consumed)/(1.-d.consumed),0.,1.)
+	move(c,d.start.lerp(p,u),lerp_angle(d.heading,angle,u))
+
 static func pair(a,b,first:bool,dt:float)->bool:
 	if a.ghost and b.ghost:return false
 	var da=a.dynamics
@@ -50,21 +56,28 @@ static func pair(a,b,first:bool,dt:float)->bool:
 	var ha:float=a.yaw
 	var hb:float=b.yaw
 	# Interpolate heading too. A reset is not a sweep across the map.
-	var steps:=clampi(ceili(stride/.35),1,24) if stride<6. else 1
+	var from_t:=maxf(da.consumed,db.consumed)
+	var steps:=clampi(ceili(stride/.35),1,24) if stride<6. and from_t<1. else 1
 	for k in range(1,steps+1):
-		var t:=float(k)/steps
+		var t:=lerpf(from_t,1.,float(k)/steps)
 		if steps>1:
-			if not a.ghost and da.started:move(a,da.start.lerp(pa,t),lerp_angle(da.heading,ha,t))
-			if not b.ghost and db.started:move(b,db.start.lerp(pb,t),lerp_angle(db.heading,hb,t))
+			sample_time(a,pa,ha,t)
+			sample_time(b,pb,hb,t)
 		var hit:=Hull.separate(da.shell.polygon(position(a),facing(a),da.lean,y-da.height),
-			db.shell.polygon(position(b),facing(b),db.lean,y-db.height))
+			db.shell.polygon(position(b),facing(b),db.lean,y-db.height),Hull.SKIN if first and k==steps else 0.)
 		if hit.is_empty():continue
+		if hit.depth<=0. and not (da.touching("car:"+str(b.nid),hit.n) or db.touching("car:"+str(a.nid),-hit.n)):continue
 		var rubber:=at_wheel(a,hit.p,hit.n) and at_wheel(b,hit.p,-hit.n)
 		Impulse.solve(a,b,hit,"rubber" if rubber else "car",y,"")
-		if k<steps:
-			advance(a,dt*(1.-t))
-			advance(b,dt*(1.-t))
-		return true
+		# A third car may only see the remainder of this motion, never
+		# a second replay of the distance travelled before the first hit.
+		for c in [a,b]:
+			if c.ghost:continue
+			c.dynamics.consumed=t
+			c.dynamics.start=position(c)
+			c.dynamics.heading=c.yaw
+			if k<steps:advance(c,dt*(1.-t))
+		return hit.depth>0.
 	return false
 
 static func at_wheel(c,p:Vector2,n:Vector2)->bool:
@@ -100,11 +113,12 @@ static func edge(c)->void:
 	var pts:PackedVector2Array=d.shell.polygon(p,facing(c),d.lean)
 	var face:=Hull.feature(pts,n)
 	var overlap:float=absf(s.lateral)+p.dot(n)-face.x-road.apron
-	if overlap<=0.:return
+	if overlap<=0. and (overlap<=-Hull.SKIN or not d.touching("edge"+str(side),n)):return
 	var point:=n*face.x+Vector2(-n.y,n.x)*(.5*(face.y+face.z))
 	var kind:=str(road.get("material")) if "material" in road else "concrete"
 	if not Impulse.MATERIALS.has(kind):kind="concrete"
-	Impulse.solve(c,null,{"p":point,"depth":overlap,"n":n},kind,d.height+minf(.50,d.shell.cg),"edge"+str(side))
+	d.consumed=1.
+	Impulse.solve(c,null,{"p":point,"depth":overlap,"n":n,"lo":face.y,"hi":face.z},kind,d.height+minf(.50,d.shell.cg),"edge"+str(side))
 	c.surface=road.project(c.pos.x,c.pos.z,c.surface.index)
 
 static func kerb(field,p:Vector2,h:float,tyre_r:float)->float:
@@ -131,7 +145,7 @@ static func obstacle(c,grid,p:Vector2,f:Vector2)->Dictionary:
 	var d=c.dynamics
 	var s:PackedFloat32Array=grid.shapes
 	var q:=Volumes.cell(p)
-	var depth:=0.
+	var depth:=-Hull.SKIN
 	var best:Dictionary={}
 	for i in range(grid.spans[q],grid.spans[q+1]):
 		var a:int=grid.offsets[i]
@@ -153,8 +167,21 @@ static func obstacle(c,grid,p:Vector2,f:Vector2)->Dictionary:
 		var hull:PackedVector2Array=d.shell.polygon(p,f,d.lean,lower-d.height)
 		var hit:Dictionary
 		if round_shape:hit=Hull.post(hull,origin,w)
-		else:hit=Hull.separate(hull,Hull.box(origin,x*w,Vector2(-x.y,x.x)*l))
-		if hit.is_empty() or hit.depth<=depth:continue
+		else:hit=Hull.separate(hull,Hull.box(origin,x*w,Vector2(-x.y,x.x)*l),Hull.SKIN)
+		if hit.is_empty():continue
+		if hit.depth<=0. and not d.touching("wall/"+SURFACES[kind],hit.n):continue
+		# Join coplanar runs before choosing the lever arm. A seam between
+		# two rail sections is not a new impact on a bumper corner.
+		if kind==Volumes.RAIL and best.get("mat","")=="rail" and absf(hit.depth-depth)<.0006 and best.n.dot(hit.n)>.999999:
+			if hit.lo<=best.hi+.025 and hit.hi>=best.lo-.025:
+				best.lo=minf(best.lo,hit.lo)
+				best.hi=maxf(best.hi,hit.hi)
+				var tangent:=Vector2(-best.n.y,best.n.x)
+				best.p+=tangent*(.5*(best.lo+best.hi)-tangent.dot(best.p))
+				depth=maxf(depth,hit.depth)
+				best.depth=depth
+				continue
+		if hit.depth<=depth:continue
 		# Use the centre of the overlapping bumper band where possible.
 		hit.y=clampf(d.height+minf(.50,d.shell.cg),lower,upper)
 		hit.mat=SURFACES[kind]
@@ -225,3 +252,4 @@ static func world(c)->void:
 			if hit.is_empty():break
 			Impulse.solve(c,null,hit,hit.mat,hit.y,hit.key)
 			struck=true
+			if hit.depth<=0.:break

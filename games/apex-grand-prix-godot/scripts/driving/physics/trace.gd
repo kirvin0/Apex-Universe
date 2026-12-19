@@ -11,6 +11,9 @@ func enable(capacity:int)->void:
 	_next=0
 	_count=0
 
+func reset()->void:
+	if not _slots.is_empty():enable(_slots.size())
+
 func rows()->Array[Dictionary]:
 	var out:Array[Dictionary]=[]
 	for i in _count:

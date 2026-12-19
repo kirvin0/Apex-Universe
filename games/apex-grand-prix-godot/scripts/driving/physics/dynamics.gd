@@ -13,6 +13,7 @@ var yaw_inertia:=1.
 var start:=Vector2.ZERO
 var heading:=0.
 var started:=false
+var consumed:=0.
 var dt:=0.
 var wheels:Array[Wheel]=[]
 var axis:Array[Vector2]=[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO]
@@ -54,6 +55,7 @@ func dimensions(c)->void:
 
 func reset(c)->void:
 	reset_history()
+	trace.reset()
 	dimensions(c)
 	free_drive=c.track is NativeTrack and c.track.mode=="roam" and "wheels" in c
 	solids=free_drive and "obstacles" in c.track
@@ -85,6 +87,7 @@ func reset(c)->void:
 
 func begin(c,delta:float)->void:
 	started=true
+	consumed=0.
 	next_frame(delta)
 	dt=delta
 	start=Vector2(c.pos.x,c.pos.z)
@@ -129,6 +132,7 @@ func tyre_pair(c,axle:int,speed:float,compound:Dictionary)->float:
 		w.rubber=c._update_wheel_tyre(i,dt,speed,target,ratio,w.tyre_work,toe,compound)
 		w.rubber*=1.-camber*.006+minf(1.,absf(c.last_lat_accel))*camber*.014
 		c.wheel_grips[i]=w.rubber
+		w.pressure=c.wheel_tyre_pressure[i]
 		w.capacity(mass,c.phys.grip*2.3/9.81,c.phys.offroad,speed,dt)
 		if w.patch.water>.003:
 			c.wheel_tyre_temp[i]=lerpf(c.wheel_tyre_temp[i],float(c.thermal_input.ambient),1.-exp(-dt*minf(.25,w.patch.water*1.6)))

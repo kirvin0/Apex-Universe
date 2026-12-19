@@ -2,6 +2,9 @@ extends RefCounted
 ## Low-pass envelope of Shell vertices in the race GLBs (see outline.py).
 ## Ignore mirrors, aerials, splitters and wings. Metres from the axle midpoint:
 ## tail, nose, half beam, roof, rear/forward roof limits, roof half beam, chamfer.
+# Proximity for continuing contacts, slightly larger than two float32
+# coordinate steps at the valley boundary. Does not enlarge the car.
+const SKIN:=.0012
 const HULLS := {
 	"aurora":[2.04,2.05,0.895,1.51,-1.47,0.40,0.680,0.15],
 	"veloce":[2.28,2.30,0.930,1.31,-1.05,0.22,0.635,0.24],
@@ -71,7 +74,7 @@ static func box(p:Vector2,x:Vector2,z:Vector2)->PackedVector2Array:
 
 # Project paired convex features onto their separating axis. In a face-on
 # impact the common support interval has a centre, not an arbitrary corner.
-static func separate(a:PackedVector2Array,b:PackedVector2Array)->Dictionary:
+static func separate(a:PackedVector2Array,b:PackedVector2Array,skin:=0.)->Dictionary:
 	var depth:=INF
 	var normal:=Vector2.ZERO
 	for poly:PackedVector2Array in [a,b]:
@@ -91,7 +94,7 @@ static func separate(a:PackedVector2Array,b:PackedVector2Array)->Dictionary:
 				var s:=p.dot(n)
 				bl=minf(bl,s)
 				bh=maxf(bh,s)
-			if al>=bh or bl>=ah:return {}
+			if al>=bh+skin or bl>=ah+skin:return {}
 			if bh-al<depth:
 				depth=bh-al
 				normal=n
@@ -102,8 +105,10 @@ static func separate(a:PackedVector2Array,b:PackedVector2Array)->Dictionary:
 	var ra:=feature(a,normal)
 	var rb:=feature(b,-normal)
 	var tangent:=Vector2(-normal.y,normal.x)
-	var u:=(maxf(ra.y,-rb.z)+minf(ra.z,-rb.y))*.5
-	return {"n":normal,"depth":depth,"p":normal*((ra.x-rb.x)*.5)+tangent*u}
+	var start:=maxf(ra.y,-rb.z)
+	var end:=minf(ra.z,-rb.y)
+	var u:=(start+end)*.5
+	return {"n":normal,"depth":depth,"p":normal*((ra.x-rb.x)*.5)+tangent*u,"lo":start,"hi":end}
 
 static func feature(poly:PackedVector2Array,n:Vector2)->Vector3:
 	var d:=INF
