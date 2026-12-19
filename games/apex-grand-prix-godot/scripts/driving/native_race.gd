@@ -10,6 +10,7 @@ const PARKED := {"throttle":0.0,"brake":1.0,"steer":0.0,"handbrake":false,"rever
 signal state_changed(new_state: String)
 signal lap_completed(car_index: int,lap_ms: float,valid: bool)
 signal race_finished(final_results: Array)
+signal body_contact(sample: Dictionary)
 signal player_contact(strength: float, contact_position: Vector3)
 var track
 var cars: Array = []
@@ -399,7 +400,37 @@ func resort_standings() -> void:
 	ordered.sort_custom(_standing_before)
 	for i in range(ordered.size()): ordered[i].position=i+1
 
+func _emit_body_contact(car,event:Dictionary)->void:
+	# Two dynamic bodies retain opposite local telemetry. Presentation gets
+	# one event for the pair, preferably in the player's reference frame.
+	if event.b!=0 and car!=player:
+		for other in cars:
+			if other.nid==event.b and not other.ghost:
+				if other==player or other.nid<car.nid:return
+				break
+	body_contact.emit(event)
+
+func _publish_contacts(car)->void:
+	var d=car.dynamics
+	d.finish(car)
+	for e in d.begins:
+		_emit_body_contact(car,e)
+		if car!=player or e.b==0:continue
+		var strength:=minf(1.,e.closing_mps/13.)
+		player_contact.emit(strength,e.world)
+		if player.is_player and strength>.3 and state=="racing" and not player.finished and clock-session_stats.last_collision_clock>.8:
+			session_stats.collisions+=1
+			session_stats.last_collision_clock=clock
+	for e in d.sliding:_emit_body_contact(car,e)
+	for e in d.ends:_emit_body_contact(car,e)
+
 func resolve_collisions() -> void:
+	if not cars.is_empty() and not cars[0].network_stock:
+		Vehicle.Sweeps.group(cars,FIXED_STEP)
+		for car in cars:
+			if not car.ghost:_publish_contacts(car)
+		return
+	# Legacy network stock follows its original peer contract.
 	var count:=cars.size()
 	for i in range(count):
 		var a=cars[i]
