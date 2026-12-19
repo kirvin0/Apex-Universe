@@ -208,6 +208,7 @@ static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
 	card.add_child(UI.label(LEAGUE_NAMES[league_id],32))
 	var trophy: Dictionary = app.career.champion_trophy()
 	if trophy.unlocked:
+		_nickname_title_badge(card,app.career.nickname_title(),true)
 		_divider(card)
 		card.add_child(UI.label("Трофей чемпиона",24,accent))
 		_trophy_status(app,card,trophy)
@@ -285,6 +286,7 @@ static func _leagues(app,parent: Node) -> void:
 	elif progress.seasonComplete:
 		story.add_child(UI.label("Титул Бриллиантовой лиги завоёван",30,accent))
 		story.add_child(_description("Все условия элитного сезона выполнены."))
+		_nickname_title_badge(story,app.career.nickname_title(),true)
 	else:
 		var caption := "До титула Бриллиантовой лиги" if selected == "apex-elite" else "Следующая: "+str(LEAGUE_NAMES[order[selected_index+1]])
 		story.add_child(UI.label(caption,27,accent))
@@ -478,9 +480,9 @@ static func _trophy_status(app,parent: Node,trophy: Dictionary) -> void:
 		parent.add_child(UI.label("Трофей получен",23,TEAL))
 		return
 	if not trophy.unlocked:
-		parent.add_child(_description("Выполни все цели Бриллиантовой лиги, чтобы открыть чемпионский трофей. MOTERRAIN GT покупается отдельно в гараже."))
+		parent.add_child(_description("Выполни все цели Бриллиантовой лиги, чтобы открыть приставку «ЛЕГЕНДА APEX» и чемпионский трофей. MOTERRAIN GT покупается отдельно в гараже."))
 		return
-	parent.add_child(_description("Титул завоёван. Отметь чемпионский трофей в карьере."))
+	parent.add_child(_description("Звание «ЛЕГЕНДА APEX» уже стоит перед ником. Чемпионский трофей забирается отдельно."))
 	var claim := UI.button("Забрать трофей Бриллиантовой лиги",_claim_trophy.bind(app),true)
 	claim.name = "ClaimChampionTrophy"
 	parent.add_child(claim)
@@ -491,6 +493,18 @@ static func _claim_trophy(app) -> void:
 		app.notify("Трофей Бриллиантовой лиги отмечен в карьере")
 	else:
 		app.notify("Не удалось сохранить трофей. Попробуй ещё раз.")
+
+static func _nickname_title_badge(parent: Node, title: Dictionary, compact := false) -> void:
+	if title.is_empty(): return
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	badge.accessibility_name = "Престижный статус: %s" % str(title.label)
+	badge.add_theme_stylebox_override("panel",UI.box(Color("282419"),Color("b99152"),8,1))
+	var label := UI.label(str(title.label),14 if compact else 16,Color("e9c47d"))
+	label.add_theme_font_override("font",UI.font(740))
+	badge.add_child(label)
+	parent.add_child(badge)
 
 static func _calendar(app,id: String) -> void:
 	app.career_calendar_league = id
@@ -814,6 +828,7 @@ static func _profile(app,parent: Node) -> void:
 	dossier.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dossier.custom_minimum_size.x = 620
 	var pilot := _card(dossier,true)
+	_nickname_title_badge(pilot,app.career.nickname_title(),true)
 	pilot.add_child(UI.label(app.accounts.display_name(),33))
 	var stats := UI.row(pilot,12)
 	_metric(stats,"Заезды","%d" % data.races)

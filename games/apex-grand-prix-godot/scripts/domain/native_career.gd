@@ -442,6 +442,14 @@ func champion_trophy() -> Dictionary:
 		"claimed":profile.get("native",{}).get("championTrophy",false) == true,
 	}
 
+func nickname_title() -> Dictionary:
+	if not champion_trophy().unlocked: return {}
+	return {"id":"apex-legend","label":"ЛЕГЕНДА APEX"}
+
+func name_with_title(name: String) -> String:
+	var title := nickname_title()
+	return "%s · %s" % [title.label,name] if not title.is_empty() else name
+
 func claim_champion_trophy() -> bool:
 	var trophy := champion_trophy()
 	if not trophy.unlocked or trophy.claimed: return false
