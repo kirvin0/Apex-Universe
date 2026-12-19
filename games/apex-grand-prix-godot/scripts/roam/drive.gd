@@ -107,6 +107,7 @@ func _fixed_step(dt: float, controls: Dictionary) -> void:
 	pending_pulses.clear()
 	if journey and journey.overdue:return
 	player.step(dt,controls)
+	_publish_contacts(player)
 	if journey:journey.tick(player,dt)
 	distance_m+=player.speed*dt
 	session_metres+=player.speed*dt

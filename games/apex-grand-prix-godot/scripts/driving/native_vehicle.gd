@@ -1,6 +1,11 @@
 class_name NativeVehicle
 extends RefCounted
 
+const Dynamics = preload("res://scripts/driving/physics/dynamics.gd")
+const Sweeps = preload("res://scripts/driving/physics/sweep.gd")
+const Patches = preload("res://scripts/driving/physics/patches.gd")
+var dynamics:=Dynamics.new()
+
 const Thermal = preload("res://scripts/driving/native_thermal.gd")
 const DriverPanel = preload("res://scripts/driving/driver_panel.gd")
 var driver_panel: DriverPanel
@@ -208,6 +213,7 @@ func _fallback_powertrain() -> Dictionary:
 func configure_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
 	setup=new_setup.duplicate(true)
 	powertrain=new_powertrain.duplicate(true)
+	if not dynamics.wheels.is_empty():dynamics.dimensions(self)
 	if driver_panel: driver_panel.configure(spec,setup,network_stock)
 	if service:
 		service.bind(powertrain,driver_panel.values if driver_panel else setup.values)
@@ -295,6 +301,7 @@ func place_at(x: float,z: float,heading: float) -> void:
 	last_s=surface.s
 	drag_last_s=surface.s
 	refresh_frames()
+	dynamics.reset(self)
 
 static func max_steer_angle(p: Dictionary,speed_value: float) -> float:
 	return minf(deg_to_rad(p.steer),p.wb*p.grip*2.3/maxf(64.0,speed_value*speed_value)+0.18)
@@ -410,6 +417,9 @@ static func _control(input: Dictionary,key: String,minimum: float = 0.0,maximum:
 	return clampf(value,minimum,maximum) if is_finite(value) else 0.0
 
 func shaft_speed(vf:float, driven_front:float) -> float:
+	if dynamics.ready and not network_stock:
+		var w:=dynamics.wheels
+		return .5*lerpf(absf(w[0].rolling_speed+w[1].rolling_speed),absf(w[2].rolling_speed+w[3].rolling_speed),1.-driven_front)
 	var front_speed := vf*cos(steer)+(lateral_speed+omega*lf)*sin(steer)
 	var front_rolling := front_speed + kap_f*maxf(1.4,absf(front_speed))
 	var rear_rolling := vf + kap_r*maxf(1.4,absf(vf))
@@ -425,6 +435,14 @@ func step(dt: float,input: Dictionary) -> void:
 	brake=_control(input,"brake")
 	handbrake=bool(input.get("handbrake",false))
 	reverse=bool(input.get("reverse",false))
+	if not network_stock:
+		if dynamics.wheels.size()!=4:dynamics.reset(self)
+		dynamics.begin(self,dt)
+		if not roaming:
+			if brake<.1 or throttle>.05:dynamics.backing=false
+			if reverse and forward_speed<.56 and throttle<.05:dynamics.backing=true
+			reverse=dynamics.backing
+			if reverse:brake=0.
 	var dry: bool = service and service.tank and service.tank.left<=Wear.Energy.EMPTY
 	if dry:
 		throttle = 0.0
@@ -433,7 +451,8 @@ func step(dt: float,input: Dictionary) -> void:
 	var vf := forward_speed
 	var speed_abs := speed
 	steer_input=_control(input,"steer",-1.0,1.0)
-	steer=lerpf(steer,steer_input*max_steer_angle(phys,speed_abs),1.0-exp(-11.0*dt))
+	var target_steer:=steer_input*max_steer_angle(phys,speed_abs)
+	steer=lerpf(steer,target_steer,1.0-exp(-11.0*dt)) if network_stock else dynamics.steer(steer,target_steer)
 	surface=track.project(pos.x,pos.z,surface.index)
 	off_track=clampf((absf(surface.lateral)-track.half_width)/(track.apron-track.half_width),0.0,1.0)
 	var surface_grip := lerpf(1.0,0.38,off_track*(1.0-phys.offroad*0.75))
@@ -518,16 +537,18 @@ func step(dt: float,input: Dictionary) -> void:
 		regen_a*=thermal.powerFactor
 	driveline_torque_nm = absf(drive_a) * m.mass * m.radius / maxf(0.01, m.ratios[gear - 1] * m.final * m.efficiency)
 	delivered_wheel_kw = absf(drive_a) * m.mass * driven_wheel_speed / 1000.0
+	if not network_stock:dynamics.prepare(self)
 	var damper_support: float=1.0 if network_stock else float(m.effects.get("damperSupport",1.0))*thermal.damperFactor
 	for i in range(2):
 		var suffix := "F" if i==0 else "R"
+		if not network_stock:
+			contact[i]=1.
+			axle_grips[i]=dynamics.tyre_pair(self,i,speed_abs,compound)
+			continue
 		var support := damper_support
 		if service: support *= service.front_support if i==0 else service.rear_support
 		var target := clampf(1.0-road_rate*0.006*(v["bump"+suffix]/4.0)*(v["spring"+suffix]/70.0)*(100.0/v["ride"+suffix])/support,0.65,1.0)
 		contact[i]=lerpf(contact[i],target,1.0-exp(-dt*(12.0/(v["rebound"+suffix]/6.0))))
-		if not network_stock:
-			axle_grips[i]=_update_axle_tyres(i,dt,speed_abs,vf,aero*(1.0+(wing_angle-10.0)*0.035),compound)
-			continue
 		# Legacy network stock uses the original axle grip at fixed tyre condition.
 		var pressure: float=v["pressure"+suffix]+(tyre_temp[i]-65.0)*0.035
 		var heat_grip := clampf(1.0-maxf(0.0,absf(tyre_temp[i]-compound.optimum)-compound.window)*0.003,0.72,1.0)
@@ -562,7 +583,9 @@ func step(dt: float,input: Dictionary) -> void:
 	if not electric.is_empty():
 		electric.driveKw=0.0
 		electric.regenKw=0.0
-	for _i in range(steps): step_tyres(sd,state,t)
+	for _i in range(steps):
+		if network_stock:step_tyres(sd,state,t)
+		else:Patches.solve(self,dynamics,sd,state,t)
 	if not electric.is_empty():
 		electric.driveKw/=dt
 		electric.regenKw/=dt
@@ -571,6 +594,9 @@ func step(dt: float,input: Dictionary) -> void:
 	var v_lat: float=state.v_lat
 	omega=state.omega
 	slip=atan2(v_lat,maxf(2.5,absf(v_long)))
+	if not network_stock:
+		dynamics.integrate(self,v_long,v_lat,t)
+		return
 	var level_ground: bool = network_stock or absf(g_pitch)*G <= m.rolling/m.mass
 	if (not roaming or (drive_a==0. and brake_a>0.)) and absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6 and level_ground:
 		v_long*=maxf(0.0,1.0-8.0*dt)
@@ -690,6 +716,9 @@ func _update_wheel_tyre(wheel: int, dt: float, speed_abs: float, pressure_set: f
 	return float(compound.grip)*heat_factor*pressure_factor*load_factor*(1.0-0.36*wear)
 
 func _resolve_wall(dt: float) -> void:
+	if not network_stock:
+		Sweeps.edge(self)
+		return
 	var wall_at: float=track.apron-0.75
 	surface=track.project(pos.x,pos.z,surface.index)
 	var hit := 0.0
@@ -764,6 +793,9 @@ static func patch_force(peak: float,k: float,shape: float,alpha: float,kappa: fl
 # Signed longitudinal slip and slip angle at a corner. An open differential
 # lets the inside tyre turn more slowly; a locked one scrubs it against the road.
 func patch_slip(i:int) -> Vector2:
+	if dynamics.ready and not network_stock:
+		var w:=dynamics.wheels[i]
+		return Vector2(w.kappa,w.alpha)
 	var front:=i<2
 	var base_k:=kap_f if front else kap_r
 	var alpha:=af_rel if front else ar_rel
@@ -777,6 +809,7 @@ func patch_slip(i:int) -> Vector2:
 	return Vector2(base_k-dv*lock/maxf(1.4,absf(vf+dv)),alpha+side_slip)
 
 func rolling_at(i:int) -> float:
+	if dynamics.ready and not network_stock:return dynamics.wheels[i].rolling_speed
 	var roll:=forward_speed+omega*float(spec.body.track)*(.5 if i%2==0 else -.5)
 	if i<2:roll=roll*cos(steer)+(lateral_speed+omega*lf)*sin(steer)
 	return roll+patch_slip(i).x*maxf(1.4,absf(roll))
