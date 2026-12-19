@@ -10,7 +10,6 @@ uniform sampler2D line_map : filter_linear, repeat_enable;
 uniform float lap_length = 2658.0;
 uniform float half_width = 7.4;
 uniform vec4 surface_tint : source_color = vec4(1.0);
-uniform bool use_bump = true;
 uniform bool dry_park_finish = false;
 uniform bool matte_track_finish = false;
 
@@ -117,6 +116,8 @@ void fragment() {
 		float grain = dot(ALBEDO, vec3(.2126,.7152,.0722));
 		ALBEDO *= surface_tint.rgb * clamp(grain / .135, .48, 1.5);
 	}
+	IRRADIANCE=verge_light;
+	RADIANCE=binder_response(UV.y*6.,datum,distance_to_line,NORMAL,VIEW,mat3(INV_VIEW_MATRIX),ALBEDO,ROUGHNESS,SPECULAR);
 #endif
 	if (paint_edges) {
 		vec4 paint = road_edge(UV * 6.0, half_width);
@@ -125,6 +126,9 @@ void fragment() {
 			paint.rgb = min(paint.rgb * 1.09, vec3(.96));
 			SPECULAR = mix(SPECULAR, .21, paint.a);
 		}
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		RADIANCE.a*=1.-paint.a;
+#endif
 		ALBEDO = mix(ALBEDO, paint.rgb, paint.a);
 		ROUGHNESS = mix(ROUGHNESS, .9, paint.a);
 	}

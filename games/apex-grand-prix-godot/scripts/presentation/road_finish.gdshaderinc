@@ -1,6 +1,70 @@
 // Graded aggregate in track metres, shared by the four dry surfaces. The
 // shoulder dust and polished rubber are material wear, below paint/live marks.
 uniform sampler2D road_grain : filter_linear_mipmap, repeat_enable;
+uniform bool use_bump = true;
+
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+#include "res://scripts/presentation/circuit_irradiance.gdshaderinc"
+// Origin, spacing and wrap policy match the vehicle survey. Interpolate
+// incident diffuse light on the actual road grid, not the camera sector.
+uniform vec3 road_survey=vec3(0.,1.,0.);
+uniform sampler2D road_environment : source_color,filter_linear_mipmap,repeat_disable;
+uniform bool reflect_binder=false;
+varying vec4 verge_light;
+
+float road_station(float metres){
+	float t=(metres-road_survey.x)/road_survey.y;
+	return road_survey.z>.5?clamp(t,0.,15.):mod(t,16.);
+}
+
+void vertex(){
+	verge_light=vec4(0.);
+	if(use_venue_light && use_bump){
+		verge_light=window_light(normalize(MODEL_NORMAL_MATRIX*NORMAL),road_station(UV.y*6.));
+	}
+}
+
+// A dry aggregate has a broad lobe. Read only the low frequency portion
+// of the two panoramas and stay inside their mip footprints at the seam.
+vec3 road_lobe(float sector,vec2 uv,float lod){
+	vec2 guard=2.*exp2(ceil(lod))/vec2(textureSize(road_environment,0));
+	vec2 tile=vec2(mod(sector,4.),floor(sector*.25));
+	vec2 coord=(tile+clamp(uv,guard,vec2(1.)-guard))*.25;
+	return textureLod(road_environment,coord,lod).rgb;
+}
+
+vec4 binder_response(float station,vec2 datum,float distance_to_line,vec3 surface_n,vec3 eye,mat3 cam_to_world,
+		inout vec3 base,inout float micro,inout float spec) {
+	vec4 light=vec4(0.);
+	if (use_bump) {
+		// Polished bitumen reflects the sky in long, broken streaks.
+		// Gate by wheel path, braking zone and aggregate to keep dry
+		// shoulders matte. Leave the line paint out of the lobe.
+		float path_wear=1.-smoothstep(.28,2.52,abs(distance_to_line));
+		float worn=path_wear*(.55+.45*datum.g);
+		float binder=smoothstep(.53,.95,1.-dot(base,vec3(.98,1.93,.36)));
+		float skim=(.29+.71*worn)*(.43+.57*binder);
+		micro=max(.42,micro-.23*skim);
+		spec=mix(spec,.52,skim);
+		base*=1.-.105*skim;
+		if(reflect_binder){
+			vec3 normal=normalize(surface_n);
+			float skim_angle=1.-clamp(dot(normal,eye),0.,1.);
+			vec3 ray=cam_to_world*reflect(-eye,normal);
+			vec2 uv=vec2(.5+atan(ray.z,ray.x+.000001)/TAU,.5-asin(clamp(ray.y,-1.,1.))/PI);
+			float sector=road_station(station);
+			float lod=3.45+1.79*micro;
+			vec3 a=road_lobe(floor(sector),uv,lod);
+			vec3 b=road_lobe(mod(floor(sector)+1.,16.),uv,lod);
+			vec3 panorama=mix(a,b,smoothstep(.0,1.,fract(sector)));
+			// Remove the capture shoulder gently at these coarse mips.
+			vec3 incident=panorama*(.69+.66*panorama);
+			light=vec4(incident,skim_angle*(.41+.47*skim));
+		}
+	}
+	return light;
+}
+#endif
 
 void road_finish(vec2 road, float half_width, float offset, float braking,
 		float grazing, bool strip, inout vec3 albedo, inout float roughness,

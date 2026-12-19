@@ -531,12 +531,17 @@ func _build_world(track_data: Dictionary) -> void:
 	# Forward+ sums sky and sun in HDR. Keep the sky from filling in the
 	# shadow under the car without darkening the whole picture.
 	config.ambient_light_energy *= 1.24 if not RenderProfile.forward() else (.83 if hdr_park else 1.00)
+	config.fog_aerial_perspective=.164
 	if RenderProfile.forward():
 		# Fog blends against scene radiance before the film curve. A matching
 		# density would veil nearby dark body panels in the linear pass.
 		config.fog_density *= .51
 		config.fog_light_energy = .84
-	config.fog_aerial_perspective=.164
+		if not RenderProfile.matched():
+			config.ambient_light_sky_contribution+=.145
+			config.ambient_light_energy*=.94
+			config.tonemap_white=5.62
+			config.fog_aerial_perspective=.225
 	config.fog_sun_scatter=.11
 	environment.environment = config
 	add_child(environment)
@@ -572,6 +577,13 @@ func _build_world(track_data: Dictionary) -> void:
 		sun.light_energy *= 1.58
 	else:
 		sun.light_energy *= .986 if renderer == "gl_compatibility" else 1.63
+	if RenderProfile.forward() and not RenderProfile.matched():
+		# Let the grazing lobe reveal aggregate and wheel-polished patches.
+		# The low sun at Port Aurora and the strip already hits at a glancing angle.
+		var low_sun:bool=is_port_aurora or is_drag_strip
+		sun.light_specular *= 1.12 if low_sun else 1.31
+		sun.light_energy *= 1.05 if low_sun else 1.14
+		if not low_sun:sun.light_color=Color("ffe5bf")
 	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
@@ -734,6 +746,12 @@ func _apply_race_quality() -> void:
 	if is_instance_valid(cockpit_presentation): cockpit_presentation.set_mirror_sky(env)
 	if road_finish:
 		road_finish.set_shader_parameter("use_bump", detailed)
+		if RenderProfile.forward() and sector_atlas:
+			var reflect_road:bool=detailed and not RenderProfile.matched() and RenderProfile.option("reflection") not in ["off","engine"]
+			road_finish.set_shader_parameter("reflect_binder",reflect_road)
+			road_finish.set_shader_parameter("road_survey",Vector3(reflection_origin,reflection_spacing,1. if sim.track.mode=="drag" else 0.))
+			road_finish.set_shader_parameter("road_environment",sector_atlas)
+			preload("res://scripts/presentation/circuit_irradiance.gd").bind([road_finish],sim.track.id)
 		var imported_road: bool = quality == "low" and sim.track.id != "sierra-alta"
 		road_mesh.set_surface_override_material(0, road_low_finish if imported_road else road_finish)
 		road_mesh.material_overlay = road_edge_overlay if imported_road else null

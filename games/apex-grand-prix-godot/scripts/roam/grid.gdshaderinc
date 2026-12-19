@@ -23,6 +23,7 @@ varying vec3 place;
 #include "res://scripts/roam/elevation.gdshaderinc"
 vec4 furrow(vec2 p){
 	vec2 d=abs(p-focus);
+	if(max(d.x,d.y)>=.42*rut_width)return vec4(0.);
 	return textureLod(tracks,(p+vec2(.05))/rut_width,0.)*
 		(1.-smoothstep(.325,.42,max(d.x,d.y)/rut_width));
 }

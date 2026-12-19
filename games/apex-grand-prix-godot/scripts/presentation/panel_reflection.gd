@@ -4,7 +4,7 @@ extends RefCounted
 const Transfer=preload("res://scripts/presentation/display_transfer.gd")
 const Circuit=preload("res://scripts/presentation/panel_reflection.gdshader")
 const Valley=preload("res://scripts/roam/panel_reflection.gdshader")
-const LOCAL=["venue_atlas","venue_centres","venue_bounds","volume_weight",
+const LOCAL=["venue_atlas","venue_centres","venue_bounds","venue_sectors","volume_weight",
 	"vista","sundome","earth","ink","survey","reflection_budget","bore_spline"]
 const SECTORS=["sector_position","venue_reflection","sector_eyes"]
 

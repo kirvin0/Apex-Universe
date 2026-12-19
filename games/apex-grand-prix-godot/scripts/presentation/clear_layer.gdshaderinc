@@ -3,6 +3,11 @@
 vec3 panel_normal(vec3 n,vec3 up,float shoulder,float rocker,float roll) {
 	float flank=1.-abs(dot(n,up));
 	float crown=shoulder*1.28-rocker*.84-.39;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// A pressed panel rolls fastest near the belt line. Reflect the same
+	// bend in the environment and in the local, depth-tested pass.
+	crown+=.51*shoulder*shoulder-.19*(1.-shoulder)-.22*rocker;
+#endif
 	return normalize(n+up*crown*flank*roll);
 }
 
@@ -53,12 +58,11 @@ vec3 coating_light(vec3 radiance,float up,float pale){
 	vec3 c=to_scene(radiance);
 	float y=dot(c,vec3(.2126,.7152,.0722));
 	// Keep the black level in a tree line and roll off sunlit sky.
-#ifndef LOCAL_BORE
 #if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
-	c*=1.29/(1.+.25*y);
-#else
-	c*=1.34/(1.+.77*y);
-#endif
+	// Directional, linear radiance. Keep the sky brighter than nearby
+	// foliage, while compressing hot tunnel lamps without changing hue.
+	float shoulder=smoothstep(.04,.77,y);
+	c*=(1.03+.86*shoulder)/(1.+.19*y);
 #else
 	c*=1.34/(1.+.77*y);
 #endif

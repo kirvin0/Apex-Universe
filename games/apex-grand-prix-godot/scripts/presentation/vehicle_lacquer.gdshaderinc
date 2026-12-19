@@ -65,8 +65,19 @@ void fragment() {
 		METALLIC=finish_profile.x*.79;
 		ROUGHNESS=sqrt(width*width+variance);
 		SPECULAR=.47;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		// Darken the flake layer under the sill without painting a dark
+		// stripe into the coat. The latter follows the sky and local hits.
+		float glint=smoothstep(.0,.83,shoulder)*flank;
+		ALBEDO*=mix(.70,1.06,shoulder)*mix(1.,.72,rocker*flank);
+		METALLIC=finish_profile.x*(.84+.07*glint);
+		ROUGHNESS=sqrt(width*width*(1.12-.32*glint)+variance);
+		CLEARCOAT=(.75+.16*glint)*clarity;
+		CLEARCOAT_ROUGHNESS=sqrt(.018+variance*1.19);
+#else
 		CLEARCOAT=.66*clarity;
 		CLEARCOAT_ROUGHNESS=sqrt(.038+variance);
+#endif
 		AO=occlusion;
 #ifdef LOCAL_BORE
 		vec4 cell=irradiance_cell(world_position,length(VERTEX));

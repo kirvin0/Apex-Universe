@@ -404,6 +404,7 @@ func _update_visuals(delta:float)->void:
 	ripple_travel+=ripple_velocity*seconds
 	terrain.water.set_shader_parameter("ripple_travel",ripple_travel)
 	super(delta)
+	if RenderProfile.forward():forest.verge.cull_driver(camera)
 	if crew:crew.project(self)
 	grime.apply(player.film)
 	exposure.meter(camera,player,delta)

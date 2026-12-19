@@ -110,10 +110,12 @@ void fragment() {
 	float mist=air.y*.00043;
 	// Soft roll-off keeps the forest visible when looking along the sun.
 	// Keep the low, cool wetland veil independent of the solar phase.
-	float light=.24*beam/(1.+2.*beam);
-	float veil=.40*mist/(1.+8.*mist);
+	// Bias warm in-scatter toward the forward cone. Keep the floor
+	// of shaded air cool between distinct sunlit parts of the ray.
+	float light=(.22+.29*smoothstep(.22,.96,cosine))*beam/(1.+3.45*beam);
+	float veil=.36*mist/(1.+8.*mist);
 	float depth=light+veil+ao*1.15;
-	vec3 inscatter=vec3(1.19,.87,.524)*light+vec3(.27,.46,.74)*veil;
+	vec3 inscatter=vec3(1.28,.84,.426)*light+vec3(.27,.46,.74)*veil;
 	ALBEDO=inscatter/max(.00001,depth);
 	ALPHA=1.-exp(-depth);
 #else

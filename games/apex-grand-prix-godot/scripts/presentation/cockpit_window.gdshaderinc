@@ -37,7 +37,15 @@ void fragment() {
 		if(studio) EMISSION=scene*(.69+.38*edge);
 		else {
 			vec3 linear_scene=OUTPUT_IS_SRGB?pow(max(scene,vec3(.0)),vec3(2.2)):scene;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+			// A clear dielectric seen at a grazing angle reflects a wider
+			// range of brightness. Intervening dirt is applied below.
+			float sky=dot(linear_scene,vec3(.2126,.7152,.0722));
+			float energy=mix(1.05,1.8,smoothstep(.08,.84,sky));
+			RADIANCE=vec4(linear_scene*energy/(1.+.18*sky),1.);
+#else
 			RADIANCE=vec4(linear_scene*1.35,1.);
+#endif
 			METALLIC=.82;
 			ALBEDO=glass_tint*.73;
 			ROUGHNESS=.09+min(.19,.13*length(fwidth(normal)));

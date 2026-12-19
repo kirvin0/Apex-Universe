@@ -98,13 +98,87 @@ func build(ground:Ground,needles:Texture2D,quality:String):
 	configure(quality)
 
 func configure(quality:String):
+	_complete_fields()
+	_flanks.clear()
 	var tier:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	for i in fields.size():
 		var extent:int=[[88,0,42,0],[120,66,74,60],[157,106,108,88],[189,149,136,112]][tier][i]
+		_flanks.append(extent)
 		fields[i].multimesh.instance_count=extent*extent
 		fields[i].visible=extent>0
 		paints[i].set_shader_parameter("flank",maxi(1,extent))
-		paints[i].set_shader_parameter("pitch",[.46,1.205,.34,.184][i])
+		paints[i].set_shader_parameter("pitch",PITCH[i])
+
+
+# Only the driver sees these layers. Submit rectangles of the existing
+# integer lattice rather than a square of mostly invisible instances.
+# The shared medium grass remains available to every mirror.
+const BLOCK:=12
+const PITCH:=[.46,1.205,.34,.184]
+var _flanks:=PackedInt32Array()
+var _last_axis:=Vector2.ZERO
+var _eye:=Vector2.INF
+var _cone:=-1.
+
+func _complete_fields()->void:
+	if _cone<0.:return
+	for i in [0,2,3]:
+		fields[i].multimesh.visible_instance_count=-1
+		paints[i].set_shader_parameter("tiled",false)
+	_cone=-1.
+
+func cull_driver(camera:Camera3D)->void:
+	var vp:=camera.get_viewport()
+	if _flanks.is_empty() or not camera.is_current() or camera.projection!=Camera3D.PROJECTION_PERSPECTIVE or vp.use_taa or vp.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2:
+		_complete_fields()
+		return
+	var tr:=camera.get_camera_transform()
+	var axis:=-Vector2(tr.basis.z.x,tr.basis.z.z).normalized()
+	var side:=axis.orthogonal()
+	var offset:=Vector2(tr.origin.x-position.x,tr.origin.z-position.z)
+	var size:=vp.get_visible_rect().size
+	var tangent:=0.
+	# Projection onto XZ contains all heights, even across a cliff.
+	# If any corner points behind the eye, keep the full disc.
+	for corner:Vector2 in [Vector2.ZERO,Vector2(size.x,0.),size,Vector2(0.,size.y)]:
+		var ray:=camera.project_ray_normal(corner)
+		var flat:=Vector2(ray.x,ray.z)
+		var along:=flat.dot(axis)
+		if along<=.01:
+			_complete_fields()
+			return
+		tangent=maxf(tangent,absf(side.dot(flat))/along)
+	if _last_axis.distance_squared_to(axis)<.0004 and _eye.distance_squared_to(offset)<.25 and absf(_cone-tangent)<.01:return
+	_last_axis=axis
+	_eye=offset
+	_cone=tangent
+	var left:=(axis*tangent+side).normalized()
+	var right:=(axis*tangent-side).normalized()
+	for i in [0,2,3]:
+		var n:=_flanks[i]
+		if n<=0:continue
+		var pitch:float=PITCH[i]
+		var radius:=n*pitch*.49
+		# Half a block diagonal plus one snapped cell, maximum wind
+		# deflection, cached camera travel and angular error.
+		var extent:=(BLOCK*.708+1.415)*pitch
+		var guard:=extent+(.9 if i==2 else 3.5)+.6+.032*(radius+offset.length()+extent)
+		var tiles:=PackedVector2Array()
+		tiles.resize(256)
+		var count:=0
+		for z in range(0,n,BLOCK):
+			for x in range(0,n,BLOCK):
+				var center:=(Vector2(x,z)+Vector2.ONE*float(BLOCK/2-n/2))*pitch
+				if center.length_squared()> (radius+extent)*(radius+extent):continue
+				var delta:=center-offset
+				if minf(left.dot(delta),right.dot(delta)) < -guard:continue
+				tiles[count]=Vector2(x,z)
+				count+=1
+		var compact:=count*BLOCK*BLOCK<n*n
+		var mm:=fields[i].multimesh
+		mm.visible_instance_count=count*BLOCK*BLOCK if compact else -1
+		paints[i].set_shader_parameter("tiled",compact)
+		if compact:paints[i].set_shader_parameter("origins",tiles)
 
 func follow(p:Vector2):
 	position=Vector3(p.x,0.,p.y)

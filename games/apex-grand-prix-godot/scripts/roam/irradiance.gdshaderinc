@@ -55,6 +55,11 @@ vec4 valley_fill(vec3 p,vec3 n,vec4 cell,float roof,float opening){
 	local*=1.-.16*horizon*(1.-sky);
 	vec3 lining=vec3(.070,.075,.081)+vec3(.16,.18,.21)*opening;
 #if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// An open shadow sees a cool upper hemisphere. Sheltered vertical
+	// walls see warmer ground bounce instead. Keep roof transport separate.
+	vec3 sky_tint=mix(vec3(.65,.78,.92),vec3(.75,.95,1.18),sky);
+	local+=(sky_tint-vec3(1.))*dome*(1.-.6*lit);
+	local+=indirect*vec3(.23,.095,-.036)*horizon;
 	local=yard_return(p,n,local);
 #endif
 	local=mix(local,lining,roof);

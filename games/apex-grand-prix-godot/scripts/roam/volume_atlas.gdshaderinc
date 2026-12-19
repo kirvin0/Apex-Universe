@@ -3,15 +3,20 @@
 uniform sampler2DArray venue_atlas : filter_linear_mipmap,repeat_enable;
 uniform vec4 venue_centres[16];
 uniform vec4 venue_bounds[16];
+uniform vec4 venue_sectors[64];
 uniform float volume_weight=0.;
 
 vec3 box_environment(vec3 origin,vec3 ray,float lod,vec3 fallback,float tube) {
 	if(volume_weight<.001)return fallback;
+	ivec2 cell=ivec2(clamp(floor(origin.xz/256.)+8.,vec2(.0),vec2(15.)));
+	int candidates=int(venue_sectors[4*cell.y+cell.x/4][cell.x%4]);
+	if(candidates==0)return fallback;
 	vec3 reciprocal=mix(vec3(-1.),vec3(1.),step(vec3(0.),ray))/max(vec3(.0001),abs(ray));
 	vec3 sum=vec3(.0);
 	float weights=0.;
 	float confidence=.0;
-	for(int i=0;i<16;i++){
+	int end_index=candidates%32;
+	for(int i=candidates/32;i<end_index;i++){
 		vec3 offset=origin-venue_centres[i].xyz;
 		vec3 extent=venue_bounds[i].xyz;
 		if(any(greaterThanEqual(abs(offset),extent)))continue;

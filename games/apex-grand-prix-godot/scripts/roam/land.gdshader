@@ -72,13 +72,24 @@ void fragment() {
 	// Ripples build up only on exposed, cold sand. Heading changes across
 	// the lee of each dune and the wave fans break at wet shorelines.
 	vec2 wind=texture(folds,xz*.011).rg-.5;
-	float bed_front=texture(folds,xz*.072+wind*.16).r;
+	// Preserve derivatives across mixed wheel patches, but don't fetch
+	// three anisotropic dune layers in the asphalt and forest interior.
+	vec2 bed_uv=xz*.072+wind*.16;
 	vec2 gust_uv=xz*.097+vec2(.356*wind.y,.306*wind.x);
-	float loose=texture(folds,gust_uv).g;
-	float eddy=texture(folds,mat2(vec2(.945,-.327),vec2(.327,.945))*gust_uv*1.41).g;
-	float ripple=mix(loose,eddy,smoothstep(.43,.64,bed_front));
-	float lee=.16+.72*smoothstep(.089,.72,bed_front+.327*wind.y);
-	float strata=(.576+(ripple-.51)*lee*.61)*sand;
+	vec2 eddy_uv=mat2(vec2(.945,-.327),vec2(.327,.945))*gust_uv*1.41;
+	vec2 bx=dFdx(bed_uv),by=dFdy(bed_uv);
+	vec2 gx=dFdx(gust_uv),gy=dFdy(gust_uv);
+	vec2 ex=dFdx(eddy_uv),ey=dFdy(eddy_uv);
+	float ripple=.5;
+	float strata=0.;
+	if(sand>0.){
+		float bed_front=textureGrad(folds,bed_uv,bx,by).r;
+		float loose=textureGrad(folds,gust_uv,gx,gy).g;
+		float eddy=textureGrad(folds,eddy_uv,ex,ey).g;
+		ripple=mix(loose,eddy,smoothstep(.43,.64,bed_front));
+		float lee=.16+.72*smoothstep(.089,.72,bed_front+.327*wind.y);
+		strata=(.576+(ripple-.51)*lee*.61)*sand;
+	}
 	float silt=grain.b*clay;
 	float cover=country+sand+clay;
 	vec4 macro=texture(folds,xz*.002117+vec2(.00033,-.00059)*place.y);
@@ -169,16 +180,24 @@ void fragment() {
 	float lip=max(0.,relief.r);
 	float track=clamp(relief.g+rut*5.,0.,1.);
 	float prints=smoothstep(.15,.83,relief.g);
-	vec4 tread=textureLod(tread_uv,(xz+.05)/rut_width,0.);
-	vec2 phase=tread.gb*2.-1.;
-	float axis=abs(tread.r-.5);
-	float rotation=atan(phase.y+.00001,phase.x+.00001)/6.2831853;
-	float gate=tread.a*(1.-smoothstep(.31,.44,axis))*(1.-smoothstep(8.,16.,d));
-	float repeat=abs(fract(rotation*12.+.73*axis+sin(axis*24.)*.06)-.5);
-	float grooves=(1.-smoothstep(.03,.15,repeat))*smoothstep(.06,.18,axis);
-	grooves+=1.-smoothstep(.009,.049,abs(axis-.12));
-	grooves+=1.-smoothstep(.02,.047,abs(axis-.27));
-	grooves=clamp(grooves,0.,1.)*gate;
+	// The tread fades to exactly zero at 16 m. Only occupied tyre prints
+	// need the phase unwrap and the procedural cross-grooves.
+	float gate=0.;
+	float grooves=0.;
+	if (d<16.) {
+		vec4 tread=textureLod(tread_uv,(xz+.05)/rut_width,0.);
+		float axis=abs(tread.r-.5);
+		gate=tread.a*(1.-smoothstep(.31,.44,axis))*(1.-smoothstep(8.,16.,d));
+		if(gate>0.){
+			vec2 phase=tread.gb*2.-1.;
+			float rotation=atan(phase.y+.00001,phase.x+.00001)/6.2831853;
+			float repeat=abs(fract(rotation*12.+.73*axis+sin(axis*24.)*.06)-.5);
+			grooves=(1.-smoothstep(.03,.15,repeat))*smoothstep(.06,.18,axis);
+			grooves+=1.-smoothstep(.009,.049,abs(axis-.12));
+			grooves+=1.-smoothstep(.02,.047,abs(axis-.27));
+			grooves=clamp(grooves,0.,1.)*gate;
+		}
+	}
 	vec4 weather=texture(history_map,uv);
 	int bed=int(round(subsoil.r*255.));
 	int front=bed%16,second=bed/16;
@@ -322,9 +341,24 @@ void fragment() {
 	// A film and a free water surface are mutually exclusive. Replace only
 	// the indirect lobe. The BRDF keeps one Fresnel and one sun highlight.
 	RADIANCE=vec4(0.);
-	float film=wet_lobe*smoothstep(.33,.86,wet)*(1.-pool)*near_mix*(1.-clod);
+	// Asphalt sealant and compacted tracks pick out the low sun. Avoid
+	// a second water layer, including at the boundary of the open lake.
+	float sealed=street*(.31+.46*patch+.46*rubber_load);
+	float burnish=clamp(sealed+track*(.48+.38*wet),0.,1.)*(1.-pool)*near_mix;
+	float gleam=burnish*smoothstep(.23,.77,.48*grain.g+.52*detail.r);
+	ROUGHNESS=max(.163,ROUGHNESS-.135*burnish-.116*gleam);
+	SPECULAR=mix(SPECULAR,.54,burnish);
+	ALBEDO*=1.-.135*burnish;
+	// In the dry part of the valley modulate the broad sky reflection by
+	// canopy visibility. Clear film below replaces this near the water.
+	float shelter=clamp(1.-cell_light.a,0.,1.);
+	float sealed_path=clamp(street+.57*track,0.,1.)*(1.-pool);
+	ROUGHNESS=max(.163,ROUGHNESS-.092*sealed_path*near_mix);
+	SPECULAR*=1.-.38*shelter*(1.-wet);
+	ALBEDO*=mix(vec3(1.),vec3(.92,.948,.97),sealed_path);
+	float film=wet_lobe*smoothstep(.24,.81,wet)*(1.-pool)*near_mix*(1.-clod);
 	if(film>.003){
-		float coating=clamp(.27+.67*street+.36*track+.19*meniscus,0.,1.);
+		float coating=clamp(.39+.64*street+.38*track+.23*meniscus,0.,1.);
 		float coverage=film*coating;
 		vec3 wet_n=normalize(mix(NORMAL,n,.58*coverage));
 		NORMAL=wet_n;
