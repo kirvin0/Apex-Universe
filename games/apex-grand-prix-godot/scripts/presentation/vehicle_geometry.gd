@@ -33,11 +33,15 @@ static func resolve(model: Node3D, spec: Dictionary) -> Dictionary:
 	data.authored=not source.is_empty()
 	return data
 
+static func _expected_center(geometry: Dictionary,tag: String) -> Vector3:
+	var front:=tag.begins_with("f")
+	var track:float=geometry.track if front else geometry.get("rear_track",geometry.track)
+	return Vector3(track*0.5*(1.0 if tag.ends_with("l") else -1.0),float(geometry.wheel_center_y),float(geometry.axles_z[0 if front else 1]))
+
 static func expected_centers(geometry: Dictionary) -> Dictionary:
 	var centers := {}
 	for tag in TAGS:
-		var track: float=geometry.track if tag.begins_with("f") else geometry.get("rear_track",geometry.track)
-		centers[tag]=Vector3(track*0.5*(1.0 if tag.ends_with("l") else -1.0),float(geometry.wheel_center_y),float(geometry.axles_z[0 if tag.begins_with("f") else 1]))
+		centers[tag]=_expected_center(geometry,tag)
 	return centers
 
 static func _relative(node: Node3D, model: Node3D) -> Transform3D:
@@ -230,10 +234,76 @@ static func _preserve_tyre_lod(spin: Node3D, radius: float) -> void:
 		part.mesh = mesh
 		return
 
+# Decode immutable Blender metadata once. Keep the public entry dictionaries
+# (the rigid render batch and workshop refer to the same solved pose).
+# This cache is per binding, never shared by two instances of a car.
+class Link:
+	enum Part { ROD, LOWER, UPPER, SPRING, CARRIER, AXLE, RACK, BAR_ARM, BAR_LINK }
+	var part:=Part.ROD
+	var tag:String
+	var steer:=false
+	var driveshaft:=false
+	var axial:=false
+	var guided:=false
+	var ratio:=1.
+	var rest_wheel:Vector3
+	var rest_chassis:Vector3
+	var rest_direction:Vector3
+	var strut_top:Vector3
+	var bottom:Vector3
+	var wheel_projection:float
+	var chassis_projection:float
+	var lever: String
+	var length:float
+	var node:Node3D
+	var base:Transform3D
+	var entry:Dictionary
+	var data:Dictionary
+
+	func _init(binding:Dictionary, geometry:Dictionary):
+		entry=binding
+		data=entry.data
+		node=entry.node
+		base=entry.base
+		tag=data.get("wheel_tag","")
+		match data.native_motion:
+			"rear_axle_beam": part=Part.AXLE
+			"steering_rack": part=Part.RACK
+			"wheel_carrier": part=Part.CARRIER
+			"anti_roll_arm": part=Part.BAR_ARM
+			"anti_roll_link": part=Part.BAR_LINK
+			"damper_body","spring_seat_lower","plunge_shaft_outer": part=Part.LOWER
+			"damper_rod","spring_seat_upper","plunge_shaft_inner": part=Part.UPPER
+			"spring": part=Part.SPRING
+		if part>Part.SPRING:return
+		if not entry.has("rest_length") or not entry.has("manufactured_length"):
+			tag=""
+			return
+		steer=data.get("steer_follows",false)
+		driveshaft=data.native_motion in ["plunge_shaft_inner","plunge_shaft_outer"]
+		axial=part!=Part.ROD
+		lever=data.get("lever_part","")
+		ratio=data.get("wheel_motion_ratio",1.)
+		rest_wheel=data.wheel_mount
+		rest_chassis=data.chassis_mount
+		rest_direction=entry.rest_direction
+		length=entry.manufactured_length
+		if data.has("wheel_motion_ratio") or not (tag.begins_with("f") or data.get("strut_gaiter",false)):return
+		if data.native_motion not in ["spring","spring_seat_lower","spring_seat_upper"]:return
+		var pins:Dictionary=geometry.get("corners",{}).get(tag,{})
+		if not pins.has("strut_top") or not pins.has("strut_bottom"):return
+		strut_top=pins.strut_top
+		bottom=pins.strut_bottom
+		var axis:=(strut_top-bottom).normalized()
+		wheel_projection=(rest_wheel-bottom).dot(axis)
+		chassis_projection=(rest_chassis-strut_top).dot(axis)
+		guided=true
+
 static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 	var coordinate_frame := _contract_node(model)
 	if coordinate_frame!=null: model=coordinate_frame
 	var state := {"model":model,"base":model.transform,"geometry":resolve(model,spec),"corners":{},"steering":model.find_child("cockpit_steering",true,false),"shell":model.find_child("Shell",true,false),"driver":[],"pads":[],"links":[],"max_constraint_residual":0.0,"rack_travel":0.0,"steering_reachable":true,"unreachable_steering_frames":0,"body_pose_scale":1.0,"body_pose_reachable":true}
+	state.kinematics=[]
 	state.chassis=VisualChassis.create(spec)
 	state.body_pitch=0.0
 	state.body_roll=0.0
@@ -277,6 +347,7 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 				entry.rest_direction=rest_axis/float(entry.rest_length)
 				entry.base_wheel_offset=entry.base.origin-data.wheel_mount
 			state.links.append(entry)
+			state.kinematics.append(Link.new(entry,state.geometry))
 	return state
 
 static func _cache_vectors(points: Dictionary) -> void:
@@ -336,7 +407,10 @@ static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track,phase:f
 		yaw+=vehicle.omega*phase
 		if track is NativeTrack and track.mode=="roam":
 			position.y+=vehicle.ride_velocity*phase
-	carrier.global_transform=Transform3D(Basis.from_euler(Vector3(_number(vehicle,"g_pitch"),-yaw,_number(vehicle,"g_roll"))),position)
+	# Only assign the final carrier transform. An intermediate pose dirties
+	# every child (the meshes, lights and every wheel) twice.
+	if track==null or (track is NativeTrack and track.mode=="roam"):
+		carrier.global_transform=Transform3D(Basis.from_euler(Vector3(_number(vehicle,"g_pitch"),-yaw,_number(vehicle,"g_roll"))),position)
 	if track==null:return
 	# In the valley the sprung pose also includes jumps and contact with
 	# the floor. Grounding to a ribbon here would pull the body back down.
@@ -357,7 +431,9 @@ static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track,phase:f
 		points[tag]=point
 		var world:Vector3=position+heading*point
 		heights[tag]=RenderedRoad.height(track,world.x,world.z,hint,corner.road_cache)
-	if heights.size()!=4:return
+	if heights.size()!=4:
+		carrier.global_transform=Transform3D(Basis.from_euler(Vector3(_number(vehicle,"g_pitch"),-yaw,_number(vehicle,"g_roll"))),position)
+		return
 	var front:float=(float(heights.fl)+float(heights.fr))*0.5
 	var rear:float=(float(heights.rl)+float(heights.rr))*0.5
 	var left:float=(float(heights.fl)+float(heights.rl))*0.5
@@ -403,8 +479,8 @@ static func _surface_y(vehicle,track,tag:String,point:Vector3,hint:int,cache:Dic
 static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -1, pose:Dictionary={}) -> void:
 	var model: Node3D=state.model
 	var base: Transform3D=state.base
-	var angles := Vector3(float(pose.get("pitch",_number(vehicle,"pitch"))),0.0,float(pose.get("roll",-_number(vehicle,"roll")*0.9)))
-	var drop := float(pose.get("drop",_number(vehicle,"body_drop")))
+	var angles := Vector3(float(pose.pitch) if pose.has("pitch") else _number(vehicle,"pitch"),0.0,float(pose.roll) if pose.has("roll") else -_number(vehicle,"roll")*0.9)
+	var drop := float(pose.drop) if pose.has("drop") else _number(vehicle,"body_drop")
 	var parent_node := model.get_parent() as Node3D
 	var parent := parent_node.global_transform if parent_node else Transform3D.IDENTITY
 	var neutral := parent*base
@@ -458,6 +534,7 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 	var geometry: Dictionary=state.geometry
 	var steer := _number(vehicle,"steer")
 	var dt := clampf(delta,0.0,0.1)
+	var solve_hubs:bool=geometry.authored and geometry.has("corners") and geometry.has("steering_hardpoints")
 	var surface=vehicle.get("surface")
 	# Physics already tracks the current route segment, including at crossings.
 	# Reuse its bounded nearest search for the nearby presentation wheel samples.
@@ -474,27 +551,24 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 		var corner: Dictionary=state.corners[tag]
 		var pivot: Node3D=corner.pivot
 		if is_instance_valid(pivot):
-			pivot.transform=corner.base
-			var neutral: Vector3=state.base*corner.model_base.origin
-			var posed: Vector3=model.transform*corner.model_base.origin
-			var travel := neutral.y-posed.y
+			var travel := 0.0
 			if track!=null:
 				var point: Vector3=model.global_transform*corner.model_base.origin
 				var height:=_surface_y(vehicle,track,tag,point,road_hint,corner.road_cache)
 				travel=(height+float(geometry.wheel_radius)-point.y)/maxf(0.2,model.global_basis.y.y)
+			else:
+				var neutral:Vector3=state.base*corner.model_base.origin
+				var posed:Vector3=model.transform*corner.model_base.origin
+				travel=neutral.y-posed.y
 			corner.travel=clampf(travel,-float(geometry.suspension_rebound),float(geometry.suspension_jounce))
-			var desired:Transform3D=corner.model_base
-			desired.origin.y+=float(corner.travel)
-			pivot.transform=_parent_inverse(corner.parent_frame,model)*desired
+			if not solve_hubs:_fallback_pivot(corner,model,tag,steer)
 			pivot.set_meta("native_travel",corner.travel)
-			if tag.begins_with("f"): pivot.rotation.y=corner.base.basis.get_euler().y-steer
 		var spin: Node3D=corner.spin
 		if is_instance_valid(spin):
 			var rolling:float=vehicle.rolling_at(TAGS.find(tag)) if vehicle is NativeVehicle else _number(vehicle,"forward_speed")
 			corner.phase=fmod(float(corner.phase)-rolling*dt/maxf(0.001,float(geometry.wheel_radius)),TAU)
-			spin.transform=corner.spin_base
-			spin.basis=Basis(Vector3.RIGHT,float(corner.phase))*corner.spin_base.basis
-	if geometry.authored: _apply_corner_kinematics(state,steer)
+			spin.transform=Transform3D(Basis(Vector3.RIGHT,float(corner.phase))*corner.spin_base.basis,corner.spin_base.origin)
+	if solve_hubs: _apply_corner_kinematics(state,steer,true)
 	if state.has("active_wing") and vehicle.get("wing_angle")!=null:
 		state.active_wing.rotation.x=deg_to_rad(clampf(_number(vehicle,"wing_angle",10.0),0.,20.))
 	if is_instance_valid(state.steering):
@@ -502,8 +576,9 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 		state.steering.rotation.z=state.steering_base.basis.get_euler().z+steer*1.4
 	for pad in state.pads:
 		if is_instance_valid(pad.node):
-			pad.node.transform=pad.base
-			pad.node.position.x+=float(pad.side)*clampf(_number(vehicle,"brake"),0.0,1.0)*float(pad.stroke)
+			var sliding:Transform3D=pad.base
+			sliding.origin.x+=float(pad.side)*clampf(_number(vehicle,"brake"),0.0,1.0)*float(pad.stroke)
+			pad.node.transform=sliding
 	if state.has("coils"): _compress_coils(state)
 	if geometry.authored and solve_links: _apply_links(state)
 
@@ -565,7 +640,7 @@ static func lower_arm_hub(geometry: Dictionary, tag: String, travel: float) -> D
 	var two := center-Vector3(-unit.y*height,0.0,unit.x*height)
 	var joint := one if one.distance_squared_to(rest)<two.distance_squared_to(rest) else two
 	var shift := joint-rest
-	var hub: Vector3=expected_centers(geometry)[tag]+shift
+	var hub: Vector3=_expected_center(geometry,tag)+shift
 	return {"reachable":true,"joint":joint,"hub":hub,"shift":shift}
 
 static func _knuckle_angle(hub: Vector3, points: Dictionary, rack: float):
@@ -626,10 +701,12 @@ static func _steering_sample(points: Dictionary, hubs: Dictionary, rack: float, 
 static func solve_steering(geometry: Dictionary, center_angle: float, travels: Dictionary, previous_rack: float = 0.0) -> Dictionary:
 	if not geometry.has("steering_hardpoints"): return {"reachable":false}
 	var hubs := {}
+	var arms := {}
 	for tag in ["fl","fr"]:
 		var corner := lower_arm_hub(geometry,tag,float(travels.get(tag,0.0)))
 		if not corner.reachable: return {"reachable":false}
 		hubs[tag]=corner.hub
+		arms[tag]=corner
 	var points: Dictionary=geometry.steering_hardpoints
 	var solution=null
 	var rack := clampf(previous_rack,-0.16,0.16)
@@ -667,9 +744,19 @@ static func solve_steering(geometry: Dictionary, center_angle: float, travels: D
 				break
 			previous=current
 	if solution==null: return {"reachable":false}
-	return {"reachable":true,"angles":solution.angles,"rack":solution.rack,"hubs":hubs}
+	return {"reachable":true,"angles":solution.angles,"rack":solution.rack,"hubs":hubs,"arms":arms}
 
-static func _apply_corner_kinematics(state: Dictionary, center_steer: float) -> void:
+static func _fallback_pivot(corner:Dictionary, model:Node3D,tag:String,steer:float) -> void:
+	var pivot:Node3D=corner.pivot
+	if not is_instance_valid(pivot):return
+	var desired:Transform3D=corner.model_base
+	desired.origin.y+=float(corner.travel)
+	pivot.transform=_parent_inverse(corner.parent_frame,model)*desired
+	if tag.begins_with("f"):pivot.rotation.y=corner.base.basis.get_euler().y-steer
+
+# Resolve the final pivot before writing it. The unarticulated pose is
+# still used for older imports or an unreachable assembly.
+static func _apply_corner_kinematics(state: Dictionary, center_steer: float, deferred_pose:=false) -> void:
 	var geometry: Dictionary=state.geometry
 	if not geometry.has("corners") or not geometry.has("steering_hardpoints"): return
 	var travels := {}
@@ -678,125 +765,120 @@ static func _apply_corner_kinematics(state: Dictionary, center_steer: float) -> 
 	state.steering_reachable=bool(steering.reachable)
 	if not steering.reachable:
 		state.unreachable_steering_frames=int(state.unreachable_steering_frames)+1
+		if deferred_pose:
+			for tag in TAGS:_fallback_pivot(state.corners[tag],state.model,tag,center_steer)
 		return
 	state.rack_travel=float(steering.rack)
 	state.solved_angles=steering.angles
 	var model: Node3D=state.model
 	for tag in TAGS:
 		var corner: Dictionary=state.corners[tag]
-		var arm := lower_arm_hub(geometry,tag,float(corner.travel))
-		if not arm.reachable or not is_instance_valid(corner.pivot): continue
+		var arm:Dictionary=steering.arms[tag] if steering.arms.has(tag) else lower_arm_hub(geometry,tag,float(corner.travel))
+		if not arm.reachable or not is_instance_valid(corner.pivot):
+			if deferred_pose:_fallback_pivot(corner,model,tag,center_steer)
+			continue
 		var desired: Transform3D=corner.model_base
 		desired.origin+=arm.shift
 		if tag.begins_with("f"): desired.basis=Basis(Vector3.UP,float(steering.angles[tag]))*desired.basis
 		corner.pivot.transform=_parent_inverse(corner.parent_frame,model)*desired
 
 static func _apply_links(state: Dictionary) -> void:
-	var model: Node3D=state.model
 	state.max_constraint_residual=0.0
+	if state.links.is_empty():return
+	var model: Node3D=state.model
 	var wheel_frames := {}
 	for tag in TAGS:
 		var corner: Dictionary=state.corners[tag]
 		if not is_instance_valid(corner.pivot): continue
 		var current: Transform3D=_relative(corner.pivot,model)
 		wheel_frames[tag]={"current":current,"frame":current*corner.model_base_inverse}
-	for entry in state.links:
-		var node: Node3D=entry.node
-		if not is_instance_valid(node): continue
-		var data: Dictionary=entry.data
-		var base: Transform3D=entry.base
-		var role: String=str(data.native_motion)
-		var desired := base
-		if role=="rear_axle_beam":
-			var left: float=state.corners.rl.travel
-			var right: float=state.corners.rr.travel
-			desired.origin.y+=(left+right)*0.5
+	var rack:float=state.rack_travel
+	var worst:=0.
+	for link:Link in state.kinematics:
+		var node:=link.node
+		if not is_instance_valid(node):continue
+		var entry:=link.entry
+		var part:=link.part
+		var base:=link.base
+		var desired:=base
+		if part==Link.Part.AXLE:
+			var left:float=state.corners.rl.travel
+			var right:float=state.corners.rr.travel
+			desired.origin.y+=(left+right)*.5
 			desired.basis=Basis(Vector3.BACK,atan2(left-right,float(state.geometry.track)))*base.basis
-		elif role=="steering_rack":
-			desired.origin.x+=float(state.rack_travel)
+		elif part==Link.Part.RACK:
+			desired.origin.x+=rack
 		else:
-			var tag := str(data.get("wheel_tag",""))
-			if not state.corners.has(tag): continue
-			var corner: Dictionary=state.corners[tag]
-			if not is_instance_valid(corner.pivot): continue
-			var current: Transform3D=wheel_frames[tag].current
-			var wheel_frame: Transform3D=wheel_frames[tag].frame
-			if role=="wheel_carrier":
+			if not wheel_frames.has(link.tag):continue
+			var corner:Dictionary=state.corners[link.tag]
+			var frame:Dictionary=wheel_frames[link.tag]
+			var current:Transform3D=frame.current
+			var wheel_frame:Transform3D=frame.frame
+			if part==Link.Part.CARRIER:
 				desired=wheel_frame*base
-			elif role in ["anti_roll_arm","anti_roll_link"]:
-				var upper: Vector3=data.wheel_mount+current.origin-corner.model_base.origin
-				var bar_pivot: Vector3=data.bar_pivot
-				var bar := anti_roll_joint(bar_pivot,data.bar_joint,upper,float(data.link_length))
-				if not bar.reachable: continue
-				var start: Vector3=bar_pivot if role=="anti_roll_arm" else bar.joint
-				var end: Vector3=bar.joint if role=="anti_roll_arm" else upper
-				var rotation := Basis(Quaternion(entry.rest_segment_direction,(end-start).normalized()))
+			elif part==Link.Part.BAR_ARM or part==Link.Part.BAR_LINK:
+				var data:=link.data
+				var upper:Vector3=data.wheel_mount+current.origin-corner.model_base.origin
+				var bar_pivot:Vector3=data.bar_pivot
+				var bar:=anti_roll_joint(bar_pivot,data.bar_joint,upper,float(data.link_length))
+				if not bar.reachable:continue
+				var start:Vector3=bar_pivot if part==Link.Part.BAR_ARM else bar.joint
+				var end:Vector3=bar.joint if part==Link.Part.BAR_ARM else upper
+				var rotation:=Basis(Quaternion(entry.rest_segment_direction,(end-start).normalized()))
 				desired.basis=rotation*base.basis
-				desired.origin=(start+end)*0.5+rotation*entry.rest_midpoint_offset
-				var residual := absf(start.distance_to(end)-float(entry.manufactured_length))
+				desired.origin=(start+end)*.5+rotation*entry.rest_midpoint_offset
+				var residual:=absf(start.distance_to(end)-float(entry.manufactured_length))
 				node.set_meta("native_constraint_residual",residual)
-				state.max_constraint_residual=maxf(float(state.max_constraint_residual),residual)
+				worst=maxf(worst,residual)
 			else:
-				if not data.has("chassis_mount") or not data.has("wheel_mount") or not data.has("rest_start") or not data.has("rest_end"): continue
-				var rest_chassis: Vector3=data.chassis_mount
-				var chassis := rest_chassis
-				if bool(data.get("steer_follows",false)): chassis.x+=float(state.rack_travel)
-				var rest_wheel: Vector3=data.wheel_mount
-				var motion_ratio: float=float(data.get("wheel_motion_ratio",1.0))
-				var wheel: Vector3=wheel_frame*rest_wheel if bool(data.get("steer_follows",false)) else rest_wheel+(current.origin-corner.model_base.origin)*motion_ratio
-				if data.has("lever_part"):
-					var frame: Dictionary=wheel_frames[tag]
+				var chassis:=link.rest_chassis
+				var wheel:=link.rest_wheel
+				var neutral:Vector3=corner.model_base.origin
+				if link.steer:
+					chassis.x+=rack
+					wheel=wheel_frame*wheel
+				else:wheel+=(current.origin-neutral)*link.ratio
+				if not link.lever.is_empty():
 					if not frame.has("rocker"):
-						frame.rocker=_rocker_pose(data,current.origin-corner.model_base.origin)
-					var pose: Transform3D=frame.rocker
-					match data.lever_part:
-						"arm": wheel=pose*rest_wheel
-						"rod": chassis=pose*rest_chassis
+						frame.rocker=_rocker_pose(link.data,current.origin-neutral)
+					var pose:Transform3D=frame.rocker
+					match link.lever:
+						"arm":wheel=pose*link.rest_wheel
+						"rod":chassis=pose*link.rest_chassis
 						"damper":
-							var eye: Vector3=data.lever_eye
-							var moved: Vector3=pose*eye
-							var rest_dir: Vector3=(rest_chassis-eye).normalized()
-							var line: Vector3=(rest_chassis-moved).normalized()
-							wheel=moved+line*(rest_wheel-eye).dot(rest_dir)
-				elif not data.has("wheel_motion_ratio") and (tag.begins_with("f") or data.get("strut_gaiter",false)) and role in ["spring","spring_seat_lower","spring_seat_upper"]:
-					var hardpoints: Dictionary=state.geometry.get("corners",{}).get(tag,{})
-					if hardpoints.has("strut_top") and hardpoints.has("strut_bottom"):
-						var strut_top := _vector(hardpoints.strut_top)
-						var rest_bottom := _vector(hardpoints.strut_bottom)
-						var rest_direction := (strut_top-rest_bottom).normalized()
-						var bottom: Vector3=rest_bottom+current.origin-corner.model_base.origin
-						var direction := (strut_top-bottom).normalized()
-						wheel=bottom+direction*(rest_wheel-rest_bottom).dot(rest_direction)
-						chassis=strut_top+direction*(rest_chassis-strut_top).dot(rest_direction)
-				var strut_axis: bool=role in ["damper_body","damper_rod","spring","spring_seat_lower","spring_seat_upper","plunge_shaft_inner","plunge_shaft_outer"]
-				var axis := chassis-wheel if strut_axis else wheel-chassis
-				var rest_length: float=entry.rest_length
-				var length_value := maxf(0.00001,axis.length())
-				var direction := axis/length_value
-				var rest_direction: Vector3=entry.rest_direction
-				var rotation := Basis(Quaternion(rest_direction,direction))
-				# Both telescoping sections share the driven wheel angle around
-				# the current CV axis. Mirror the axis on the opposite side.
-				if role in ["plunge_shaft_inner","plunge_shaft_outer"]:
-					rotation = Basis(direction, signf(rest_direction.x) * float(corner.phase)) * rotation
+							var eye:Vector3=link.data.lever_eye
+							var moved:=pose*eye
+							var rest_dir:=(link.rest_chassis-eye).normalized()
+							var line:=(link.rest_chassis-moved).normalized()
+							wheel=moved+line*(link.rest_wheel-eye).dot(rest_dir)
+				elif link.guided:
+					var bottom:=link.bottom+current.origin-neutral
+					var line:=(link.strut_top-bottom).normalized()
+					wheel=bottom+line*link.wheel_projection
+					chassis=link.strut_top+line*link.chassis_projection
+				var axis:=chassis-wheel if link.axial else wheel-chassis
+				var length_value:=maxf(.00001,axis.length())
+				var direction:=axis/length_value
+				var ref:=link.rest_direction
+				var rotation:=Basis(Quaternion(ref,direction))
+				if link.driveshaft:
+					rotation=Basis(direction,signf(ref.x)*float(corner.phase))*rotation
 				desired.basis=rotation*base.basis
-				match role:
-					"damper_body", "spring_seat_lower", "plunge_shaft_outer":
+				match part:
+					Link.Part.LOWER:
 						desired.origin=wheel+rotation*entry.base_wheel_offset
-					"damper_rod", "spring_seat_upper", "plunge_shaft_inner":
+					Link.Part.UPPER:
 						desired.origin=chassis+rotation*(base.origin-chassis)
-					"spring":
-						var ratio := length_value/rest_length
-						var scale_axis := Basis(Vector3.RIGHT+rest_direction*(rest_direction.x*(ratio-1.0)),Vector3.UP+rest_direction*(rest_direction.y*(ratio-1.0)),Vector3.BACK+rest_direction*(rest_direction.z*(ratio-1.0)))
-						desired.basis=rotation*scale_axis*base.basis
-						desired.origin=(chassis+wheel)*0.5+rotation*scale_axis*(base.origin-(chassis+rest_wheel)*0.5)
+					Link.Part.SPRING:
+						var ratio:=length_value/float(entry.rest_length)
+						var stretch:=Basis(Vector3.RIGHT+ref*(ref.x*(ratio-1.)),Vector3.UP+ref*(ref.y*(ratio-1.)),Vector3.BACK+ref*(ref.z*(ratio-1.)))
+						desired.basis=rotation*stretch*base.basis
+						desired.origin=(chassis+wheel)*.5+rotation*stretch*(base.origin-(chassis+link.rest_wheel)*.5)
 					_:
-						var manufactured_length: float=entry.manufactured_length
-						desired.origin=chassis+direction*manufactured_length*0.5+rotation*entry.rest_midpoint_offset
-						var residual := absf(length_value-manufactured_length)
+						desired.origin=chassis+direction*link.length*.5+rotation*entry.rest_midpoint_offset
+						var residual:=absf(length_value-link.length)
 						node.set_meta("native_constraint_residual",residual)
-						state.max_constraint_residual=maxf(float(state.max_constraint_residual),residual)
-		# Children were authored in game-space; preserve manufactured geometry and
-		# express the solved pose in their actual imported parent's local frame.
+						worst=maxf(worst,residual)
 		node.transform=_parent_inverse(entry.parent_frame,model)*desired
 		entry.model_pose=desired
+	state.max_constraint_residual=worst

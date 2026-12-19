@@ -25,6 +25,9 @@ static func replace_trees(prototypes: Dictionary) -> void:
 		stone.resource_name = "Park / layered stone"
 		stone.emission_enabled = false
 		stone.roughness = .98
+		# The static crown palette was painted in the display gamut.
+		# The stone and canvas branch above is already linear glTF.
+		foliage.vertex_color_is_srgb = preload("res://scripts/presentation/render_profile.gd").forward()
 		var canvas := stone.duplicate() as StandardMaterial3D
 		canvas.resource_name = "Park / racing canvas"
 		canvas.cull_mode = BaseMaterial3D.CULL_DISABLED

@@ -13,9 +13,13 @@ static func alpine()->ShaderMaterial:
 		_alpine.set_shader_parameter("needles",preload("res://assets/tracks/apex-park-turf-detail.png"))
 	return _alpine
 
+static var verge: WeakRef
+static func materials()->Array:
+	return [_grass,_tree,_alpine,verge.get_ref() if verge else null]
+
 static func sample_air(air)->void:
 	var frame:=Vector4(air.background.x,air.background.z,air.time,float(air.fixed))
-	for m in [_grass,_tree,_alpine]:
+	for m in materials():
 		if m:m.set_shader_parameter("breeze_frame",frame)
 
 static var _tree: ShaderMaterial

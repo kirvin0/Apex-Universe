@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://scripts/presentation/authored_colour.gdshaderinc"
 // Finite deposit over the existing BRDF. Clear areas retain the original
 // material, including carbon, metal flakes, liveries and probe reflections.
 render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
@@ -152,6 +153,7 @@ void fragment() {
 	float powder_layer=pow(max(.0,thick),.79)*(.62+.52*fissure+.148*grains.r+.17*clay.r);
 	powder_layer=min(.716,powder_layer);
 	ALBEDO=mix(ALBEDO,vec3(.405,.325,.203)*(.62+.61*fissure+.227*grains.b),dry_grit);
+	ALBEDO=art_to_scene(ALBEDO);
 	ROUGHNESS=mix(ROUGHNESS,.92,dry_grit);
 	SPECULAR=mix(SPECULAR,.09,dry_grit);
 	ALPHA=max(mix(sticky,powder_layer,dry_grit),bead*.49);

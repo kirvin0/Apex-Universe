@@ -3,6 +3,7 @@ extends Node
 const FuelStation = preload("res://scripts/presentation/fuel_station.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
 const GarageWorld = preload("res://scripts/presentation/garage_world.gd")
+const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
 const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
 const INK = Color("0c1017")
 const SURFACE = Color("1b222e")
@@ -136,6 +137,15 @@ var garage_angles: Dictionary = {}
 var menu_pad=preload("res://scripts/presentation/menu_pad.gd").new()
 
 func _ready() -> void:
+	if not RenderProfile.validate_start():
+		# These three Nodes have no parent until profile loading succeeds.
+		# A rejected driver must never start them, even for one frame.
+		set_process(false)
+		pilot_cloud.free()
+		social.free()
+		updates.free()
+		get_tree().quit(78)
+		return
 	get_tree().auto_accept_quit=false
 	menu_pad.bind()
 	Input.joy_connection_changed.connect(_controller_changed)
@@ -156,7 +166,7 @@ func _ready() -> void:
 	add_child(settings_save_timer)
 	world = GarageWorld.new()
 	add_child(world)
-	world.apply_quality(str(settings.quality))
+	world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
 	layer = CanvasLayer.new()
 	add_child(layer)
 	canvas = Control.new()
@@ -197,6 +207,12 @@ func _load_player() -> bool:
 	practice_history_path = directory.path_join("practice-history.json")
 	career = load("res://scripts/domain/native_career.gd").new(catalog,profile.data)
 	settings = {"car":"aurora","quality":"high","fps":60,"camera":"chase","hud":"full","hud_scale":1.0,"master":0.75,"engine":0.8,"rivals":0.8,"gearbox":0.7,"tyres":0.6,"impact":0.8,"ambient":0.5,"ui":0.55,"reduced_motion":false,"transmission":"auto","touch":false,"touch_style":"buttons","adaptive":true,"map":true,"notices":true,"window_mode":"window","vsync":true,"audio_quality":"auto","audio_output":"speakers","audio_range":"full","audio_preset":"standard"}
+	if OS.has_feature(RenderProfile.LOCAL):
+		# Only the standalone entry point supplies this first-run preference.
+		# Stored display choices below always win on the next launch.
+		settings.window_mode=RenderProfile.option("initial","window")
+		settings.adaptive=false
+		settings.sync_mode="auto"
 	if FileAccess.file_exists(settings_path):
 		var stored = JSON.parse_string(FileAccess.get_file_as_string(settings_path))
 		if stored is Dictionary:
@@ -263,7 +279,7 @@ func _after_player_change() -> void:
 	workshop_section = "overview"
 	garage_angle = "body"
 	_apply_display_settings()
-	world.apply_quality(str(settings.quality))
+	world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
 	show_screen("start" if screen=="start" else "home")
 
 func _layout() -> void:
@@ -400,6 +416,7 @@ func show_screen(next: String) -> void:
 			_frame_garage_camera()
 			if changed or model_changed:
 				_set_garage_angle(garage_angle)
+	if not world.camera.current:RenderProfile.cut(get_viewport())
 	world.camera.current = true
 	_build_background_shade()
 	if screen != "start": _build_header()
@@ -1068,6 +1085,7 @@ func _garage_focus_stage(id: String) -> void:
 		button.grab_focus()
 
 func _set_garage_angle(angle: String) -> void:
+	if angle!=garage_angle:RenderProfile.cut(get_viewport())
 	var switch_layout := angle != garage_angle and (angle == "cockpit" or garage_angle == "cockpit")
 	garage_angle = angle
 	world.distance = 8.15
@@ -1492,11 +1510,43 @@ func _save_settings() -> void:
 	if settings_save_timer:
 		settings_save_timer.start()
 
-func _flush_settings() -> void:
+func _flush_settings() -> bool:
 	if not preload("res://scripts/presentation/save_transfer.gd")._write_atomic(settings_path,JSON.stringify(settings)):
 		notify("Не удалось сохранить настройки.")
+		return false
+	return true
+
+func select_renderer(api:String)->bool:
+	if not RenderProfile.launcher() or api not in RenderProfile.DRIVERS:return false
+	if not preload("res://scripts/presentation/save_transfer.gd")._write_atomic(RenderProfile.DRIVER_FILE,api):
+		notify("Не удалось сохранить графический API.")
+		return false
+	return true
+
+func restart_renderer()->void:
+	if screen!="settings" or is_instance_valid(race_view) or not RenderProfile.launcher():return
+	if RenderProfile.selected_driver()==RenderingServer.get_current_rendering_driver_name():return
+	request_room_exit(_restart_graphics)
+
+func _restart_graphics()->void:
+	if not _flush_settings():return
+	if online_session:online_session.leave()
+	get_tree().quit(RenderProfile.RESTART)
+
+func reset_graphics_options()->void:
+	for item in RenderProfile.CHOICES:settings.erase("gfx_"+item)
+	settings.erase("forward_aa")
+	settings.erase("compatibility_aa")
+	apply_preferences()
+	_flush_settings()
 
 func set_setting(key: String,value) -> void:
+	if key=="window_size":
+		if value!="auto" and value not in RenderProfile.WINDOW_SIZES:return
+		settings.window_size=value
+		_apply_display_settings()
+		_flush_settings()
+		return
 	if key == "window_mode":
 		if value not in ["window","fullscreen"]: return
 		settings.window_mode = value
@@ -1513,28 +1563,56 @@ func set_setting(key: String,value) -> void:
 	if key=="transmission":
 		transmission = str(value)
 	apply_preferences()
-	_save_settings()
+	if key.begins_with("gfx_") or key in ["forward_aa","compatibility_aa","quality","hdr_output","fps","sync_mode","adaptive"]:
+		_flush_settings()
+	else:
+		_save_settings()
 
 func apply_preferences() -> void:
 	_apply_display_settings()
-	world.apply_quality(str(settings.quality))
+	world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
 	if is_instance_valid(race_view) and race_view.has_method("apply_settings"):
+		if race_view.has_method("refresh_viewport_baseline"):race_view.refresh_viewport_baseline()
 		race_view.apply_settings()
 
+var _applied_window_size:="auto"
+
+func _resize_window()->void:
+	if get_viewport()!=get_window() or DisplayServer.window_get_mode()!=DisplayServer.WINDOW_MODE_WINDOWED:return
+	var choice:=str(settings.get("window_size","auto"))
+	if _applied_window_size==choice:return
+	_applied_window_size=choice
+	var aim:=RenderProfile.window_pixels(choice)
+	var desk:=DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+	var available:=desk.size-Vector2i(24,64)
+	if available.x<=0 or available.y<=0:return
+	var ratio:=minf(1.,minf(float(available.x)/aim.x,float(available.y)/aim.y))
+	var size:=Vector2i(Vector2(aim)*ratio)
+	var pos:=DisplayServer.window_get_position()
+	DisplayServer.window_set_size(size)
+	if desk.has_point(pos):
+		DisplayServer.window_set_position(desk.position+(desk.size-size)/2)
+
 func _apply_display_settings() -> void:
+	RenderProfile.set_options(settings)
 	if DisplayServer.get_name()!="headless":
 		var current := DisplayServer.window_get_mode()
+		RenderProfile.display(bool(settings.get("hdr_output",false)))
 		if settings.window_mode == "fullscreen":
+			_applied_window_size="auto"
 			if current != DisplayServer.WINDOW_MODE_FULLSCREEN:
 				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		elif current in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		if settings.window_mode=="window":_resize_window()
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.get("vsync",true) else DisplayServer.VSYNC_DISABLED)
 	FrameBudget.apply_frame_limit(int(settings.fps))
 
 func _sync_window_mode_selectors() -> void:
 	for surface in [body,race_view]:
 		if not is_instance_valid(surface): continue
+		for size_picker: OptionButton in surface.find_children("Setting_window_size","OptionButton",true,false):
+			size_picker.disabled=settings.window_mode=="fullscreen"
 		for picker: OptionButton in surface.find_children("Setting_window_mode","OptionButton",true,false):
 			for index in picker.item_count:
 				if picker.get_item_metadata(index) == settings.window_mode:

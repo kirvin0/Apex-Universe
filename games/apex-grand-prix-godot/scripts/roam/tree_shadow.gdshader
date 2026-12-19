@@ -10,7 +10,8 @@ uniform vec3 grid_uv;
 varying flat float slice_index;
 #include "res://scripts/roam/anchoring.gdshaderinc"
 #include "res://scripts/roam/sway.gdshaderinc"
-void vertex(){
+void vertex() {
+	float breeze_time=breeze_stamp(INV_VIEW_MATRIX[3].xyz);
 	vec3 pivot=MODEL_MATRIX[3].xyz;
 	float d=distance(pivot.xz,focus);
 	vec2 sun=vec2(.7313537,.6819983);
@@ -30,12 +31,12 @@ void vertex(){
 		point.xz+=side*(VERTEX.x*wide*length(axis)+dot(lean,side));
 		point.y+=t*MODEL_MATRIX[1].y-.3475*dot(lean,sun);
 		float seed=fract(dot(pivot.xz,vec2(.1271,.3173)));
-		point.xz+=bole_offset(pivot,h,seed,d);
+		point.xz+=bole_offset(pivot,h,seed,d,breeze_time);
 		point.y+=root_drop(pivot,false);
 	}
 	POSITION=PROJECTION_MATRIX*VIEW_MATRIX*vec4(point,1.);
 }
 
 void fragment(){
-	if(texture(silhouette,vec3(UV,slice_index),-.46).r<.397)discard;
+	if(texture(silhouette,vec3(UV,slice_index),OUTPUT_IS_SRGB?-.46:.04).r<.397)discard;
 }

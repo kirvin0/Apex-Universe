@@ -1,4 +1,5 @@
 extends SceneTree
+const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
 var failures := 0
 var checks := 0
 func _initialize() -> void:
@@ -13,9 +14,14 @@ func run() -> void:
 		push_error("High quality keeps detailed shadows with the balanced2xAA budget")
 	world.apply_quality("cinematic")
 	checks+=1
-	if root.msaa_3d!=Viewport.MSAA_8X:
+	if root.msaa_3d!=(Viewport.MSAA_4X if RenderProfile.forward() else Viewport.MSAA_8X):
 		failures+=1
-		push_error("Cinematic retains its explicit8xAA mode")
+		push_error("Cinematic AA must match the renderer budget")
+	world.apply_quality("cinematic","8")
+	checks+=1
+	if root.msaa_3d!=Viewport.MSAA_8X or root.use_taa or not is_equal_approx(root.scaling_3d_scale,1.):
+		failures+=1
+		push_error("Cinematic retains its native explicit 8xAA mode")
 	world.free()
 	for id in ["apex-park", "drag-strip", "port-aurora", "sierra-alta"]:
 		var original_scaling_mode := root.scaling_3d_mode
@@ -145,7 +151,7 @@ func run() -> void:
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(4096, 2048)
 					and correct_sky
 					and view.race_sky.sky_material.get_shader_parameter("draw_clouds") == (quality != "low" and (is_drag or is_sierra or id == "port-aurora"))
-					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic"))
+					and view.sun_light.shadow_enabled == (quality != "low") and view.grid_probe.visible == (quality == "cinematic" and not RenderProfile.forward()))
 				if is_sierra and quality == "low":
 					valid = (valid and root.scaling_3d_mode == Viewport.SCALING_3D_MODE_BILINEAR
 						and is_equal_approx(root.scaling_3d_scale,.82) and root.msaa_3d == Viewport.MSAA_DISABLED)
@@ -167,9 +173,30 @@ func run() -> void:
 			for sample in 55 * 4: view.frame_budget.tick(1.0/55.0,true)
 			checks += 1
 			view._apply_sierra_frame_budget("low")
-			if view.frame_budget.level == 0 or root.scaling_3d_scale >= .82:
+			if view.frame_budget.level == 0 or root.scaling_3d_scale >= .819:
 				failures += 1
 				push_error("Sierra Alta low preset adapts scenery and render scale during a sustained frame-time drop")
+		if id in ["sierra-alta","port-aurora"]:
+			var under_load:=root.scaling_3d_scale
+			view._apply_race_quality()
+			checks+=1
+			if not is_equal_approx(root.scaling_3d_scale,under_load):
+				failures+=1
+				push_error("Restart must not compound track scaling on "+id)
+			if RenderProfile.forward() and DisplayServer.get_name()!="headless":
+				RenderProfile.surface(root,"high","fsr2")
+				view.refresh_viewport_baseline()
+				view.app.settings.quality="high"
+				view._apply_race_quality()
+				checks+=1
+				if root.scaling_3d_mode!=Viewport.SCALING_3D_MODE_FSR2 or not is_equal_approx(root.scaling_3d_scale,.75) or root.use_taa or root.msaa_3d!=Viewport.MSAA_DISABLED:
+					failures+=1
+					push_error("Exclusive FSR 2 surface on "+id)
+				RenderProfile.surface(root,"cinematic","8")
+				view.refresh_viewport_baseline()
+		# A quality change queues both Sky radiance maps for the next draw.
+		# Let the renderer consume it while this track still owns its Sky.
+		if DisplayServer.get_name()!="headless":await RenderingServer.frame_post_draw
 		view.free()
 		if id == "sierra-alta":
 			checks += 1

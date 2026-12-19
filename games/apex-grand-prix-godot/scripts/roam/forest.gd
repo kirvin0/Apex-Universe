@@ -130,6 +130,11 @@ func _grow(k:Vector3i,lod:int)->MultiMeshInstance3D:
 		add_child(plant)
 	else:plant=spare.pop_back()
 	var asset:=plant.multimesh
+	# RD recomputes bounds by synchronously reading the previous instance
+	# buffer when a populated MultiMesh changes mesh. This slot was already
+	# retired. Drop its instances before rebinding and upload the new cell
+	# once, so only the incoming transforms contribute to its bounds.
+	if asset.instance_count>0:asset.instance_count=0
 	var rock:=(k.x>=32 and k.x<36) or (k.x>=24 and k.x<28)
 	if k.x==36:asset.mesh=tree_line
 	elif rock:
@@ -152,10 +157,12 @@ func _grow(k:Vector3i,lod:int)->MultiMeshInstance3D:
 # triangles on the pass, even when the vertex shader collapsed them.
 const UPDATE_M:=5.
 var trunks:Array[MultiMeshInstance3D]=[]
+var _trunk_rows:Array[PackedByteArray]=[]
 var last_fine:=Vector2.INF
 var tree_count:=0
 
 func _bind_trunks():
+	_trunk_rows.resize(16)
 	for i in 16:
 		var obj:=MultiMeshInstance3D.new()
 		var mm:=MultiMesh.new()
@@ -202,20 +209,35 @@ func _trim(p:Vector2):
 					if d2>16.*16.:
 						row.encode_float(60,1.)
 						out[info.x+8].append_array(row)
+	var view:=get_viewport() if is_inside_tree() else null
+	var temporal:=view!=null and (view.use_taa or view.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2)
 	for i in 16:
 		var obj:=trunks[i]
 		var count:=out[i].size()>>6
 		obj.visible=count>0
 		if count==0:continue
 		var mm:=obj.multimesh
-		if mm.instance_count<count:mm.instance_count=maxi(16,nearest_po2(count))
-		out[i].resize(mm.instance_count*64)
-		mm.buffer=out[i].to_float32_array()
-		mm.visible_instance_count=count
 		tree_count+=count
+		if count==mm.visible_instance_count and out[i]==_trunk_rows[i]:continue
+		# Every trim packs a different ordered set, not a series of moving
+		# trees. In a temporal view a fresh allocation seeds both motion
+		# buffers from this set. Reusing the old row as the previous pose
+		# projects an unrelated tree (sometimes behind the camera).
+		if temporal:
+			if mm.instance_count==count:mm.instance_count=0
+			mm.instance_count=count
+		elif mm.instance_count<count:
+			mm.instance_count=maxi(16,nearest_po2(count))
+		_trunk_rows[i]=out[i]
+		var padded:=out[i].to_float32_array()
+		padded.resize(mm.instance_count*16)
+		mm.buffer=padded
+		mm.visible_instance_count=count
 	live_count+=tree_count
 
+var trace_stream:=preload("res://scripts/presentation/render_profile.gd").enabled("stream",false)
 func _refresh(p:Vector2):
+	var start:=Time.get_ticks_usec() if trace_stream else 0
 	last=p
 	var need:Dictionary={}
 	for family in range(1,5 if shadows else 4):
@@ -239,6 +261,10 @@ func _refresh(p:Vector2):
 					var f:=d.length()/distances.x
 					band+=0 if f<.89 else 1 if f<3.12 else 2
 				need[Vector3i(x,band,z)]=set[tile]
+	var collected:=Time.get_ticks_usec() if trace_stream else 0
+	var old_n:=active.size()
+	var spawned:=0
+	var taken:=0
 	for key:Vector3i in active.keys():
 		if need.has(key):continue
 		for plant:MultiMeshInstance3D in active[key]:
@@ -247,6 +273,8 @@ func _refresh(p:Vector2):
 			if spare.size()<96:spare.append(plant)
 			else:plant.queue_free()
 		active.erase(key)
+		taken+=1
+	var retired:=Time.get_ticks_usec() if trace_stream else 0
 	for key:Vector3i in need:
 		if active.has(key):continue
 		var plants:Array[MultiMeshInstance3D]=[]
@@ -254,6 +282,9 @@ func _refresh(p:Vector2):
 			var plant:=_grow(item,maxi(0,key.y-3))
 			plants.append(plant)
 		active[key]=plants
+		spawned+=1
+	if trace_stream:
+		print("STREAM ",Vector2i(p)," old ",old_n," evict ",taken," add ",spawned," us ",collected-start," ",retired-collected," ",Time.get_ticks_usec()-retired)
 
 var wind_targets:Array[ShaderMaterial]=[]
 var bend_targets:Array[ShaderMaterial]=[]
@@ -281,7 +312,7 @@ func build(ground:Ground,quality:String)->bool:
 	name="Vegetation"
 	material.shader=preload("res://scripts/roam/foliage.gdshader")
 	ground.library.bind(material)
-	material.set_shader_parameter("tracks",ground.gpu)
+	ground.bind_tracks(material)
 	material.set_shader_parameter("rut_width",Ground.EXTENT)
 	outcrop.shader=preload("res://scripts/roam/outcrop.gdshader")
 	ground.library.bind(outcrop)

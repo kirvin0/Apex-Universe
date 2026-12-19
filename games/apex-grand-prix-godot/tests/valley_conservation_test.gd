@@ -15,6 +15,12 @@ class Pond extends Rig:
 	func base_material(p:Vector2,m:Ground.Patch)->void:
 		m.material(Ground.SAND,Ground.SAND,.0,.0,1.,.0 if dry else maxf(.0,.148-base_height(p)))
 
+class FixedPond extends Pond:
+	func static_water_bed(p:Vector2)->bool:
+		return p.x<.0
+	func exposure(p:Vector2)->float:
+		return .014 if p.y>0. else .0
+
 func check(ok:bool,label:String)->void:
 	checks+=1
 	if not ok:
@@ -100,7 +106,29 @@ func soil():
 	print("Rest reaction / mass ",response)
 	check(absf(response-9.81)<.1,"Rest force balance")
 
+func survey():
+	var world:=FixedPond.new()
+	var water:=Basin.new()
+	water.shift(world,Vector2.ZERO)
+	var vehicle=Drive.new()
+	vehicle.open(world,cars[0],Vector3(-1.,0.,-1.25))
+	vehicle.player.vz=4.
+	var exact:=true
+	var changed:=0
+	var exposed:=0
+	for tick in 78:
+		vehicle.step(DT,{"throttle":.85})
+		if tick%8==0: water.shift(world,Vector2(-1.,tick*.03))
+		if tick%6!=0:continue
+		for c in water.cells:
+			var current:float=water._surface(world,c)
+			exact=exact and current==world.height(c.at) and c.fixed_survey==(c.at.x<0.)
+			if c.fixed_survey and current<c.bed:changed+=1
+			if c.fixed_survey and c.outcrop>0.:exposed+=1
+	check(exact and changed>0 and exposed>0,"Cached bathymetry tracks rut cuts and exposed rocks during grid shifts")
+
 func _initialize():
+	survey()
 	pond(false)
 	pond(true)
 	soil()

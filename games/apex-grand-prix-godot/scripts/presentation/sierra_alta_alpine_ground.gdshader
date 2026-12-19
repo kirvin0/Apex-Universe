@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://scripts/presentation/authored_colour.gdshaderinc"
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 
 uniform sampler2D grain_map : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -36,5 +37,6 @@ void fragment() {
 	base = mix(base, snow_tint, snow);
 	float micro = detailed ? ((fine - 0.5) * 0.09 + (mid - 0.5) * 0.12) : (coarse - 0.5) * 0.10;
 	ALBEDO = clamp(base * (0.97 + 0.07 * sin(p.x * 0.018 + p.z * 0.022)) + micro, vec3(0.0), vec3(1.0));
+	ALBEDO = art_to_scene(ALBEDO);
 	ROUGHNESS = 0.96;
 }

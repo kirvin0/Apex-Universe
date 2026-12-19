@@ -82,6 +82,7 @@ func setup(owner_app,spec: Dictionary) -> void:
 			focus.extra_cull_margin = 8.0
 			var optics := ShaderMaterial.new()
 			optics.shader = preload("res://scripts/presentation/aurora_focus.gdshader")
+			optics.set_shader_parameter("display_gain",preload("res://scripts/presentation/display_transfer.gd").gain(studio))
 			optics.render_priority = -100
 			focus.material_override = optics
 			rig.add_child(focus)

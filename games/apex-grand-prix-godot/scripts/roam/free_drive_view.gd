@@ -33,6 +33,7 @@ var cabin_ready:=false
 var in_atlas:=false
 var stage:=""
 var quality_key:=""
+var _visual_revision:=-1
 var _at_pump:Button
 var _forecourt:=Vector2.INF
 var _last_stamp:=0.
@@ -93,6 +94,10 @@ func _failure(reason:String):
 	app.notify(reason)
 	queue_free()
 
+static func _load_field(grid:Grid)->void:
+	if grid.open(true):
+		grid.ruts.prepare_storage()
+
 func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->void:
 	app=owner_app
 	source_car=spec
@@ -109,7 +114,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		await _loading_step("Читаем карту долины",3.)
 	field=Grid.new()
 	if present:
-		_loading_task=WorkerThreadPool.add_task(field.open.bind(true),false,"Blackstone survey")
+		_loading_task=WorkerThreadPool.add_task(_load_field.bind(field),false,"Blackstone survey")
 		while not WorkerThreadPool.is_task_completed(_loading_task):
 			loading_bar.value=minf(22.,loading_bar.value+.22)
 			await get_tree().process_frame
@@ -132,6 +137,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	quality_key=tone
 	terrain=Landscape.new()
 	add_child(terrain)
+	terrain.prime_tiles(render_timing)
 	await _loading_step("Настраиваем свет и небо",24.)
 	sun_light=DirectionalLight3D.new()
 	Day.sun(sun_light,tone)
@@ -146,7 +152,10 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	await _loading_step("Готовим покрытия и воду",32.)
 	camera.cull_mask&= ~Landscape.MIRROR_MASK
 	terrain.internal_views=true
-	terrain.build(field,tone)
+	for attempt in 4:
+		if not terrain.rd_tiles or terrain.rd_tiles.ready or not terrain.rd_tiles.failure.is_empty():break
+		await get_tree().process_frame
+	terrain.build(field,RenderProfile.tier("surfaces",tone))
 	terrain.follow(sim.player)
 	await _loading_step("Открываем дороги и тоннели",52.)
 	city=City.new()
@@ -164,7 +173,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	city.lights.site_lighting(city,village,tone)
 	forest=Forest.new()
 	add_child(forest)
-	if not forest.build(terrain,tone):
+	if not forest.build(terrain,RenderProfile.tier("forest",tone)):
 		_failure("Не удалось загрузить лес")
 		return
 	forest.follow(sim.player.pos)
@@ -172,9 +181,10 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	add_child(spray)
 	tyre_marks=ParkTyreMarks.new(field)
 	add_child(tyre_marks)
-	spray.configure(tone)
+	spray.configure(RenderProfile.tier("particles",tone))
 	spray.sky(atmosphere)
-	tyre_marks.configure(tone)
+	tyre_marks.configure(RenderProfile.tier("marks",tone))
+	_visual_revision=RenderProfile.generation
 	speckles=Film.texture()
 	terrain_lens=Lens.new()
 	await _prepare_car()
@@ -233,6 +243,47 @@ func _prepare_car():
 	camera_motion=CameraMotion.new()
 	did_position_camera=false
 
+var _portal_primed:=false
+
+func _prime_compatibility() -> void:
+	# Toggling a SpotLight at the spawn doesn't compile the concrete,
+	# tunnel and painted glass variants on GL. Warm them behind the
+	# loading card; don't touch the driver, physics or streaming centre.
+	if _portal_primed or RenderProfile.forward() or field.atlas.tunnels.is_empty():return
+	var data:Array=field.atlas.tunnels[0].guide
+	if data.size()<19:return
+	_portal_primed=true
+	camera_mode="chase"
+	did_position_camera=false
+	_update_camera_hud()
+	_update_visuals(0.)
+	grime.show_coating(true)
+	spray.prime(camera)
+	await RenderingServer.frame_post_draw
+	grime.show_coating(sim.player.film.visible())
+	spray.reset_session()
+	var start_transform=camera.global_transform
+	var front=Vector3(data[0],data[1],data[2])
+	var inside=Vector3(data[16],data[17],data[18])
+	var heading=(inside-front).normalized()
+	for pos in [front-45.*heading,front-18.*heading,inside]:
+		var origin:Vector3=pos+Vector3.UP*1.25
+		camera.look_at_from_position(origin,origin+heading)
+		city.lights.follow(origin)
+		await RenderingServer.frame_post_draw
+	camera.global_transform=start_transform
+	city.lights.follow(camera.global_position)
+	var fill:=SpotLight3D.new()
+	fill.rotation.x=-PI*.5
+	fill.spot_range=48.
+	fill.spot_angle=73.
+	fill.light_energy=.018
+	fill.position=sim.player.pos+Vector3.UP*12.
+	add_child(fill)
+	await RenderingServer.frame_post_draw
+	remove_child(fill)
+	fill.free()
+
 func _prime():
 	# Prime both GL lighting variants while the existing loading card is up.
 	# Include a shadowed spot even at dry spawns miles from the first tunnel.
@@ -282,6 +333,7 @@ func _prime():
 					await RenderingServer.frame_post_draw
 	remove_child(lamp)
 	lamp.free()
+	await _prime_compatibility()
 	camera_mode=chosen
 	did_position_camera=false
 
@@ -321,6 +373,9 @@ var ripple_travel:=Vector2.ZERO
 var ripple_velocity:=Vector2(.014,.019)
 var ripple_stamp:=0.
 
+func _wind_materials()->Array:
+	return forest.wind_targets
+
 func _update_visuals(delta:float)->void:
 	var player=sim.player
 	if sim.resets!=_last_reset:
@@ -329,9 +384,18 @@ func _update_visuals(delta:float)->void:
 		tyre_marks.contacts.clear()
 		# Break the source segment, keep detached particles in world space.
 		spray.sources.erase(player.get_instance_id())
+	var span := Time.get_ticks_usec() if render_timing else 0
+	terrain.trace_frame=render_timing
 	terrain.follow(player)
+	if render_timing:
+		render_spans[3]=Time.get_ticks_usec()-span
+		span=Time.get_ticks_usec()
 	forest.follow(player.pos)
+	if render_timing:
+		render_spans[4]=Time.get_ticks_usec()-span
+		span=Time.get_ticks_usec()
 	spray.meadow.present(player,spray.air,forest.wind_targets,forest.bend_targets)
+	if render_timing:render_spans[5]=Time.get_ticks_usec()-span
 	# Carry the surface texture along the existing fetch. A change of wind
 	# changes its derivative, never the UV location of an existing ripple.
 	var seconds:=clampf(spray.air.time-ripple_stamp,0.,.16)
@@ -425,7 +489,7 @@ func _update_camera_hud():
 
 func _apply_shadow_budget(quality:String):
 	if not sun_light:return
-	Day.sun(sun_light,quality)
+	Day.sun(sun_light,RenderProfile.tier("shadow-tier",quality))
 	sun_light.directional_shadow_max_distance*=FrameBudget.DISTANCE[frame_budget.level]
 	if frame_budget.level>=2:
 		sun_light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -435,14 +499,17 @@ func apply_settings()->void:
 	if not app or not sim or not camera or not display:return
 	frame_budget.configure_pacing(app.settings)
 	var grade:=str(app.settings.quality)
-	if grade!=quality_key:
+	if grade!=quality_key or _visual_revision!=RenderProfile.generation:
+		_visual_revision=RenderProfile.generation
 		quality_key=grade
-		terrain.configure(grade)
+		camera.environment.sky.radiance_size=Sky.RADIANCE_SIZE_256 if grade=="cinematic" else Sky.RADIANCE_SIZE_128
+		RenderProfile.environment(camera.environment,grade,true)
+		terrain.configure(RenderProfile.tier("surfaces",grade))
 		atmosphere.configure(grade)
 		terrain.follow(sim.player)
 		city.configure(grade)
 		village.configure(grade)
-		forest.configure(grade)
+		forest.configure(RenderProfile.tier("forest",grade))
 		forest.follow(sim.player.pos)
 		for binding:Dictionary in wheel_nodes:
 			if not binding.has("landscape_finishes"):continue
@@ -450,17 +517,17 @@ func apply_settings()->void:
 			for paint:ShaderMaterial in binding.shell_paints:
 				paint.set_shader_parameter("detailed",grade in ["high","cinematic"])
 		Panels.configure(wheel_nodes[player_index],grade,camera.environment)
-		spray.configure(grade)
+		spray.configure(RenderProfile.tier("particles",grade))
 		spray.sky(atmosphere)
-		tyre_marks.configure(grade)
+		tyre_marks.configure(RenderProfile.tier("marks",grade))
 	_apply_shadow_budget(grade)
 	if is_instance_valid(cockpit_presentation):
 		cockpit_presentation.configure_quality(grade)
 		# The garage releases its environment when hidden and the valley
 		# camera owns its own sky. A mirror is a separate frustum: give it
 		# that same environment and enough range to reach the mountains.
+		cockpit_presentation.set_mirror_sky(camera.environment)
 		for entry in cockpit_presentation.mirrors:
-			entry.camera.environment=camera.environment
 			entry.camera.cull_mask&= ~Landscape.DRIVER_MASK
 			entry.far_plane=camera.far
 	camera_mode=str(app.settings.camera)

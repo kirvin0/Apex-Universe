@@ -11,7 +11,8 @@ const STATES := ["current","available","ready","failed","offline","blocked","bus
 const WORKER := "res://windows-main/worker.bin"
 const REVISION := "res://windows-main/revision.txt"
 const PREFIX := "--apex-session="
-var version := str(ProjectSettings.get_setting("application/config/version",""))
+const RenderProfile = preload("res://scripts/presentation/render_profile.gd")
+var version := str(ProjectSettings.get_setting_with_override("application/config/version"))
 var running := ""
 var target := ""
 var state := "idle"
@@ -33,6 +34,10 @@ var _http: HTTPRequest
 
 func _ready() -> void:
 	set_process(false)
+	if OS.has_feature("moterrain_local"):
+		apex_channel = false
+		state = "local"
+		return
 	for arg in OS.get_cmdline_user_args():
 		if not arg.begins_with(PREFIX): continue
 		var key := arg.trim_prefix(PREFIX)
@@ -157,6 +162,7 @@ func _send(filename: String, text: String) -> bool:
 	return ok and DirAccess.rename_absolute(path+".tmp",path) == OK
 
 func request() -> void:
+	if OS.has_feature("moterrain_local"): return
 	if state in BUSY or state == "ready": return
 	if windows_main and (_worker_pid<=0 or not OS.is_process_running(_worker_pid)):
 		_start_windows()
@@ -236,6 +242,7 @@ func _download_size() -> String:
 	return "%.0f МБ" % (download_bytes/1000000.0)
 
 func description() -> String:
+	if state == "local": return RenderProfile.device_label()
 	match state:
 		"checking": return "Проверяем обновления на сервере MOTERRAIN" if apex_channel else "Проверяем обновления на GitHub"
 		"scanning": return "Сравниваем файлы с версией %s" % target

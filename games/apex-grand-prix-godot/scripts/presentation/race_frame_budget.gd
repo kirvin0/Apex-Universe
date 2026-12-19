@@ -37,7 +37,7 @@ static func apply_frame_limit(fps: int) -> void:
 # evenly spaced retraces. In Auto use the selected game clock during that
 # race, and restore normal presentation when returning to the paddock.
 static func supports_race_pacing() -> bool:
-	return OS.has_feature("windows") and DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	return OS.has_feature("windows") and DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() in ["gl_compatibility","forward_plus"]
 
 static func auto_pacing(fps: int, refresh: float) -> bool:
 	if fps <= 0 or not is_finite(refresh) or refresh <= fps + .5: return false

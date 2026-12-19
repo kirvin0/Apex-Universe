@@ -25,6 +25,8 @@ class Cell:
 	var head:=0.
 	var correction:=0.
 	var active_bed:=false
+	var fixed_survey:=false
+	var outcrop:=0.
 
 var cells:Array[Cell]=[]
 var _other:Array[Cell]=[]
@@ -63,6 +65,14 @@ func volume()->float:
 		if c:amount+=c.depth
 	return amount*PITCH*PITCH
 
+# At a fixed grid location the baked terrain and exposed stone are immutable.
+# Only the displaced surface is evaluated every solve. A multi-level bridge
+# may change which deck is active, so it always uses the complete query.
+func _surface(world,c:Cell)->float:
+	if not c.fixed_survey:return world.height(c.at)
+	var cut:float=world.ruts.delta(c.at)
+	return c.bed+(maxf(c.outcrop,cut) if c.outcrop>0. else cut)
+
 func shift(world,p:Vector2)->void:
 	var corner:=Vector2i((p/PITCH).round())-HALF
 	if start==corner:return
@@ -82,7 +92,9 @@ func shift(world,p:Vector2)->void:
 				world.base_material(c.at,_sample)
 				c.rest=_sample.water
 				c.active_bed=_sample.depth>.0
-				c.bottom=world.height(c.at)
+				c.fixed_survey=world.static_water_bed(c.at)
+				if c.fixed_survey:c.outcrop=world.exposure(c.at)
+				c.bottom=_surface(world,c)
 				c.depth=maxf(.0,c.rest+c.bed-c.bottom) if c.rest>.0 else .0
 				influx+=c.depth*PITCH*PITCH
 			c.sponge=.49+.51*smoothstep(.0,3.,mini(mini(x,N-1-x),mini(y,N-1-y)))
@@ -118,7 +130,7 @@ func _face(a:Cell,b:Cell,prev:float)->float:
 func solve(world,centre:Vector2)->void:
 	for c in cells:
 		if c.active_bed and (c.at.distance_squared_to(centre)<10. or c.bottom!=c.bed):
-			c.bottom=world.height(c.at)
+			c.bottom=_surface(world,c)
 		c.head=c.bottom+c.depth
 	for y in N:
 		for x in N:

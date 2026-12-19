@@ -9,11 +9,17 @@ const LOCAL=["venue_atlas","venue_centres","venue_bounds","volume_weight",
 const SECTORS=["sector_position","venue_reflection","sector_eyes"]
 
 static func configure(binding:Dictionary,quality:String,env:Environment)->void:
-	var eligible:=quality in ["high","cinematic"] and DisplayServer.get_name()!="headless"
+	var source:=preload("res://scripts/presentation/render_profile.gd").option("reflection")
+	var eligible:=(quality in ["high","cinematic"] or source=="panel") and DisplayServer.get_name()!="headless"
 	var valley:=binding.has("landscape_finishes")
-	var steps:=11 if quality=="high" else 21 if OS.get_cmdline_user_args().has("--max-lighting") else 14
+	# Native SSR resolves the opaque scene. Keep one specular owner per surface.
+	# In hybrid mode the engine owns opaque hits, the surveyed atlas fills misses,
+	# and transparent water retains its own depth-gated trace.
+	eligible=eligible and not (source=="off" or (env and env.ssr_enabled))
+	var steps:=11 if quality!="cinematic" else 21 if OS.get_cmdline_user_args().has("--max-lighting") else 14
 	for paint:ShaderMaterial in binding.get("shell_paints",[]):
 		var pass_mat:=paint.next_pass as ShaderMaterial
+		paint.set_shader_parameter("local_specular",0. if source=="engine" and env and env.ssr_enabled else 1.)
 		if pass_mat and pass_mat.shader!=Circuit and pass_mat.shader!=Valley:continue
 		if not eligible:
 			paint.next_pass=null

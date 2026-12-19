@@ -1,4 +1,5 @@
 extends Node3D
+const RenderProfile = preload("res://scripts/presentation/render_profile.gd")
 const CAR_FOCUS = Vector3(0.68,0.42,0.0)
 const SHOWROOM_FOV := 38.0
 # Inner clearance from the window frames, displays, floor and hanging lights.
@@ -95,6 +96,9 @@ func _build_garage() -> void:
 	var sky := Sky.new()
 	var studio_sky := ShaderMaterial.new()
 	studio_sky.shader = preload("res://scripts/presentation/studio_radiance.gdshader")
+	if not RenderProfile.native_probe():
+		studio_sky.set_shader_parameter("studio_capture",STUDIO_CAPTURE)
+		studio_sky.set_shader_parameter("use_capture",true)
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	sky.sky_material = studio_sky
 	setup.sky = sky
@@ -106,6 +110,7 @@ func _build_garage() -> void:
 	garage_root.add_child(environment)
 	stage_floor = ShaderMaterial.new()
 	stage_floor.shader = preload("res://scripts/presentation/showroom_floor.gdshader")
+	stage_floor.set_shader_parameter("display_gain",preload("res://scripts/presentation/display_transfer.gd").gain(garage_environment))
 	stage_floor.set_shader_parameter("concrete",load("res://assets/materials/floor-albedo.jpg"))
 	var floor_plane := PlaneMesh.new()
 	floor_plane.size = Vector2(52,52)
@@ -192,6 +197,7 @@ func _build_garage() -> void:
 	probe.ambient_color=Color("aebdcd")
 	probe.ambient_color_energy=0.3
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	probe.visible=RenderProfile.native_probe()
 	garage_root.add_child(probe)
 	_build_contact_shadow()
 	_build_floor_reflection()
@@ -335,6 +341,7 @@ func show_car(id: String) -> void:
 	workshop_light.visible = false
 	if current_id == id and assembly_section.is_empty():
 		return
+	RenderProfile.cut(get_viewport())
 	_display_race(id)
 	current_id = id
 	assembly_section = ""
@@ -352,6 +359,7 @@ func show_assembly(id: String, section: String, prepared: Node3D = null) -> void
 	detail_orbit = false
 	camera_target = Vector3(0,0.5,0)
 	workshop_light.visible = true
+	RenderProfile.cut(get_viewport())
 	_display_race(id)
 	current_id = id
 	assembly_section = section
@@ -419,6 +427,13 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 			parked.freeze = true
 		if current_id in ["kerbside","cinder","volt","stratos","apex-gt","veloce","nord","tempest","pinnacle"]:
 			_fit_dyno_vehicle(current_model)
+	# Finish layers before the renderer pairs car surfaces with light masks.
+	# Adding geometry on layer 1 then moving it to layer 2 leaves a stale
+	# association in the 4.7 scene culler on model replacement.
+	var was_visible := current_model.visible
+	current_model.hide()
+	for surface: GeometryInstance3D in current_model.find_children("*","GeometryInstance3D",true,false):
+		surface.layers=2
 	vehicle_root.add_child(current_model)
 	load("res://assets/native_assets.gd").apply_source_visibility(current_model)
 	if current_id=="veloce" and assembly_section in ["","vehicle"]:
@@ -484,6 +499,7 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		preload("res://assets/native_assets.gd").finish_wheels(current_model, current_id)
 		car_glass = Glazing.apply(current_model, true, STUDIO_CAPTURE, Glazing.mirror_finish(STUDIO_CAPTURE, true))
 		_bind_paint()
+	current_model.visible=was_visible
 
 func set_stage_active(active: bool) -> void:
 	visible = active
@@ -498,17 +514,17 @@ func set_stage_active(active: bool) -> void:
 var showroom_quality := "high"
 var showroom_paints: Array[ShaderMaterial] = []
 
-func apply_quality(quality: String) -> void:
+func apply_quality(quality: String, aa: String="auto") -> void:
 	showroom_quality = quality
 	for finish in showroom_paints:
 		finish.set_shader_parameter("detailed", quality in ["high","cinematic"])
 	reflection_enabled = quality != "low"
 	if key_light:
-		key_light.shadow_enabled = quality not in ["low","medium"]
-	# Explicit launch option for reproducing the 1080p lighting run. The
-	# saved Cinematic preset and the default 8x coverage remain unchanged.
-	var cinema_aa := Viewport.MSAA_2X if OS.get_cmdline_user_args().has("--cinematic-msaa-2") else Viewport.MSAA_8X
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if quality=="low" else cinema_aa if quality=="cinematic" else Viewport.MSAA_2X
+		key_light.shadow_enabled = RenderProfile.tier("shadow-tier",quality) not in ["low","medium"]
+	RenderProfile.surface(get_viewport(),quality,aa)
+	RenderProfile.environment(garage_environment,quality,false,true)
+	if is_instance_valid(reflection_camera):
+		reflection_camera.environment=RenderProfile.secondary(garage_environment)
 
 func _bind_paint() -> void:
 	var materials := {}

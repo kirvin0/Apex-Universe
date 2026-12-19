@@ -32,6 +32,9 @@ func base_material(_p: Vector2, patch: Ground.Patch) -> void:
 func exposure(_p:Vector2)->float:
 	return .0
 
+func static_water_bed(_p:Vector2)->bool:
+	return false
+
 func height(p: Vector2) -> float:
 	var extra:=exposure(p)
 	var cut:=ruts.delta(p)

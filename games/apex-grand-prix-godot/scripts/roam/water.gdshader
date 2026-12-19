@@ -13,6 +13,9 @@ varying float ripple;
 #include "res://scripts/roam/irradiance.gdshaderinc"
 #include "res://scripts/presentation/display_transfer.gdshaderinc"
 uniform float screen_weight=1.;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+uniform bool bent_ray=false;
+#endif
 #include "res://scripts/roam/skyline.gdshaderinc"
 #include "res://scripts/roam/sunlight.gdshaderinc"
 uniform sampler2D colour_pass : hint_screen_texture, filter_linear,repeat_disable;
@@ -178,6 +181,19 @@ void fragment() {
 	float transmission=0.;
 	if(grade>=2 && reach<36. && optical<.98 && (uint(CAMERA_VISIBLE_LAYERS)&131072u)!=0u){
 		vec2 uv=SCREEN_UV+water_n.xz*vec2(.033,-.027)*min(1.,depth*4.);
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		if(bent_ray){
+			// Project the refracted view ray back into this viewport. Adding
+			// world XZ directly to UV made the direction rotate with the camera.
+			vec3 into=refract(-eye,water_n,1./1.333);
+			float path=min(.44,depth/max(.28,-into.y));
+			vec3 entered=VERTEX+mat3(VIEW_MATRIX)*into*path;
+			vec4 bent=PROJECTION_MATRIX*vec4(entered,1.);
+			vec2 delta_uv=.5+.5*bent.xy/max(.0001,bent.w)-SCREEN_UV;
+			delta_uv*=.034/sqrt(.034*.034+dot(delta_uv,delta_uv));
+			uv=SCREEN_UV+delta_uv;
+		}
+#endif
 		vec2 edge=min(uv,vec2(1.)-uv);
 		float raw=textureLod(depth_pass,uv,0.).x*(1.-CLIP_SPACE_FAR)+CLIP_SPACE_FAR;
 		vec4 scene=INV_PROJECTION_MATRIX*vec4(uv*2.-1.,raw,1.);
@@ -185,6 +201,17 @@ void fragment() {
 		float below=place.y-(INV_VIEW_MATRIX*vec4(under,1.)).y;
 		transmission=.54*smoothstep(.006,.045,min(edge.x,edge.y))*smoothstep(.01,.048,below);
 		transmission*=smoothstep(.013,.072,VERTEX.z-under.z)*(1.-smoothstep(.16+depth,.44+depth,below));
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		if(bent_ray){
+			// Protect the bilinear footprint near a foreground silhouette.
+			// Depth is reverse-Z. A nearer neighbour must not tint the bottom.
+			vec2 half_texel=.52/vec2(textureSize(depth_pass,0));
+			float closest=max(max(textureLod(depth_pass,uv+half_texel,0.).x,textureLod(depth_pass,uv-half_texel,0.).x),
+				max(textureLod(depth_pass,uv+vec2(-half_texel.x,half_texel.y),0.).x,textureLod(depth_pass,uv+vec2(half_texel.x,-half_texel.y),0.).x));
+			float z=(INV_PROJECTION_MATRIX[2].z*closest+INV_PROJECTION_MATRIX[3].z)/max(.000001,INV_PROJECTION_MATRIX[2].w*closest+INV_PROJECTION_MATRIX[3].w);
+			transmission*=smoothstep(.007,.036,VERTEX.z-z);
+		}
+#endif
 		refracted=textureLod(colour_pass,uv,0.).rgb;
 		if(OUTPUT_IS_SRGB)refracted=recover_display(refracted);
 	}

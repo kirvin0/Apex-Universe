@@ -983,6 +983,7 @@ static func _add_instances(parent: Node3D,name: String,mesh: Mesh,poses: Array[T
 	var node := MultiMeshInstance3D.new()
 	node.name = name
 	node.multimesh = multimesh
+	if name.begins_with("VergeSward") or name.contains("Pine") or name.contains("Spruce") or name.contains("Aspen"):node.extra_cull_margin=1.1
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_begin = begin
 	node.visibility_range_end = end

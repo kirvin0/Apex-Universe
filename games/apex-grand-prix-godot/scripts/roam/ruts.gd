@@ -60,6 +60,7 @@ func reset_session():
 	pending.clear()
 	pending_bytes=0
 	_file=null
+	_check_free_at=0.
 	_end=0
 	_recent=null
 	edited+=1
@@ -106,7 +107,24 @@ var _check_free_at:=0.
 func blocked() -> bool:
 	return pending_bytes>=MAX_RESERVE_BYTES or pending.size()>=MAX_RESERVE_PAGES or not _read_errors.is_empty()
 
-func _store(key:Vector2i,bytes:PackedByteArray)->bool:
+# Called on the survey worker, before the simulation can own any pages.
+# The probe does not consume a page, advance the allocator or pre-fill the LRU.
+# Failure is optional. The existing retry/reserve policy applies on first use.
+func prepare_storage()->bool:
+	if _file:return _file.is_open()
+	if _end!=0 or not cold.is_empty():return false
+	var probe:=PackedByteArray()
+	probe.resize(BLOCK)
+	if _can_store() and _file.store_buffer(probe):
+		_file.seek(0)
+		if _file.get_buffer(BLOCK)==probe:
+			_file.seek(0)
+			return true
+	_file=null
+	_check_free_at=0.
+	return false
+
+func _can_store()->bool:
 	if not _file:_file=FileAccess.create_temp(FileAccess.READ_WRITE,"apex-valley-","bin")
 	if not _file or not _file.is_open():return false
 	# Leave breathing room for profile transactions on a nearly full disk.
@@ -114,6 +132,10 @@ func _store(key:Vector2i,bytes:PackedByteArray)->bool:
 		var directory:=DirAccess.open(_file.get_path_absolute().get_base_dir())
 		if directory and directory.get_space_left()<64*1024*1024:return false
 		_check_free_at=clock+5.
+	return true
+
+func _store(key:Vector2i,bytes:PackedByteArray)->bool:
+	if not _can_store():return false
 	var count:=ceili(float(bytes.size())/BLOCK)
 	var prev:Vector3i=cold.get(key,Vector3i.ZERO)
 	# Copy-on-write. Do not recycle a slot or move the file boundary before

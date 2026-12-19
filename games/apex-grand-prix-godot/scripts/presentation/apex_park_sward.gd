@@ -13,6 +13,7 @@ static func mesh(quality: String) -> ArrayMesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
+	preload("res://scripts/presentation/apex_park_wind.gd").verge=weakref(material)
 	material.set_shader_parameter("end_distance", 19.0 if quality == "low" else 31.0 if quality == "medium" else 42.0)
 	tool.set_material(material)
 	# A few short blades tie the authored plant islands into the ground. The

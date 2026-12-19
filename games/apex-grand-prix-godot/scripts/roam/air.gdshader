@@ -26,7 +26,7 @@ float ambient_contact(vec3 p,vec3 n,vec2 uv,vec2 fov,vec2 pixel,vec4 undo,int co
 	vec2 sample_area=radius/(-p.z*2.*fov);
 	float occlusion=0.;
 	float bias=max(.0031,-p.z*.00093);
-	vec2 axis=uv*2.-1.;
+	vec2 axis=-p.xy/(p.z*fov);
 	for(int i=0;i<16;i++){
 		if(i>=count)break;
 		float frac=(float(i)+1.)/float(count);
@@ -79,7 +79,7 @@ void fragment() {
 	vec4 undo=vec4(INV_PROJECTION_MATRIX[2].z,INV_PROJECTION_MATRIX[3].z,INV_PROJECTION_MATRIX[2].w,INV_PROJECTION_MATRIX[3].w);
 	vec2 fov=vec2(INV_PROJECTION_MATRIX[0].x,INV_PROJECTION_MATRIX[1].y);
 	float vz=sample_depth(SCREEN_UV,undo);
-	vec3 p=vec3(-(SCREEN_UV*2.-1.)*fov*vz,vz);
+	vec3 p=vec3(-(SCREEN_UV*2.-1.+PROJECTION_MATRIX[2].xy)*fov*vz,vz);
 	float d=length(p);
 	vec3 ray=mat3(INV_VIEW_MATRIX)*(p/max(.01,d));
 	vec3 n=cross(dFdx(p),dFdy(p));

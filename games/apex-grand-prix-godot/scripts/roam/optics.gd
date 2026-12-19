@@ -16,9 +16,7 @@ static func bind(surfaces:Array,terrain:Terrain,env:Environment,quality:String)-
 			material.shader=FINISHES[material.shader]
 		if not FINISHES.values().has(material.shader):continue
 		terrain.volumes.bind(material,quality)
-		if terrain._textures.has("diffuse_field"):
-			material.set_shader_parameter("diffuse_field",terrain._textures.diffuse_field)
-			material.set_shader_parameter("local_fill",1.)
+		terrain.bind_bounce(material)
 		material.set_shader_parameter("vista",terrain.water.get_shader_parameter("vista"))
 		material.set_shader_parameter("sundome",sky.get_shader_parameter("sundome"))
 		material.set_shader_parameter("earth",terrain._textures.relief_map)

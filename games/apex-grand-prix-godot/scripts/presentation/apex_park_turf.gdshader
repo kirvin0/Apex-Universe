@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://scripts/presentation/authored_colour.gdshaderinc"
 render_mode cull_disabled, specular_disabled;
 
 #include "res://scripts/presentation/apex_park_landscape.gdshaderinc"
@@ -7,8 +8,10 @@ uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D terrain_cover : filter_linear_mipmap, repeat_disable;
 uniform sampler2D biome_map : filter_linear_mipmap, repeat_disable;
 uniform sampler2D district_ground : filter_linear_mipmap, repeat_disable;
-uniform vec3 low_ground : source_color = vec3(0.207, 0.286, 0.129);
-uniform vec3 grass : source_color = vec3(0.286, 0.383, 0.171);
+// Swatches and spatial variation share one display-referred palette.
+// Decode once after compositing, just as on the adjacent verge.
+uniform vec3 low_ground = vec3(0.207, 0.286, 0.129);
+uniform vec3 grass = vec3(0.286, 0.383, 0.171);
 varying vec3 world_position;
 varying vec3 world_normal;
 
@@ -100,7 +103,7 @@ void fragment() {
 		palette = mix(palette,gravel*.91,fill);
 		palette *= .49+.51*smoothstep(-4.4,.46,apron);
 	}
-	ALBEDO = palette * (1.0 + variation) * vec3(.90,.91,.94);
+	ALBEDO = art_to_scene(palette * (1.0 + variation) * vec3(.90,.91,.94));
 	NORMAL = normalize((VIEW_MATRIX * vec4(ground_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;
 }

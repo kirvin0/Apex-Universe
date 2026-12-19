@@ -20,7 +20,11 @@ func _initialize():
 
 func _run():
 	var app=load("res://scripts/app.gd").new()
+	# The fixture never enters App._ready(). Still release both offline helpers
+	# with the stub instead of leaving their Node and Thread refs unparented.
 	app.add_child(app.updates)
+	app.add_child(app.pilot_cloud)
+	app.add_child(app.social)
 	app.catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	app.settings={"quality":"medium","paints":{"nord":7}}
 	var view=View.new()

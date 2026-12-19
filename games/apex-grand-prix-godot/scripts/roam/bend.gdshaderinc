@@ -7,8 +7,8 @@ uniform vec4 bends[8];
 uniform vec4 bounds_m[8];
 uniform vec4 bonnet;
 uniform int bend_count = 0;
-vec2 stem_air(vec3 anchor,float d,float height,float cover){
-	vec2 wind=breeze_at(anchor,.07+height*.09);
+vec2 stem_air(vec3 anchor,float d,float height,float cover,float stamp){
+	vec2 wind=breeze_at(anchor,.07+height*.09,stamp);
 	if(d<8.5){
 		vec2 cell=anchor.xz/1.5;
 		vec4 local=textureLod(downwash,(cell+.5)/12.,0.);

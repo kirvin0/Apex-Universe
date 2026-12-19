@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://scripts/presentation/authored_colour.gdshaderinc"
 render_mode cull_disabled, specular_disabled;
 
 uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -40,6 +41,6 @@ void fragment() {
 	// Fade under the unchanged kerb edge and soften the worn shoulder seam.
 	float grass_edge = smoothstep(8.86, 9.15, lateral);
 	grass = mix(vec3(0.16, 0.145, 0.112), grass, grass_edge);
-	ALBEDO = grass;
+	ALBEDO = art_to_scene(grass);
 	ROUGHNESS = 1.0;
 }

@@ -1,4 +1,5 @@
 extends Node3D
+const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
 const Simulation = preload("res://scripts/driving/native_race.gd")
 const Energy = preload("res://scripts/engineering/race_energy.gd")
@@ -426,7 +427,7 @@ func _reflection_step(station: float) -> int:
 func _build_world(track_data: Dictionary) -> void:
 	var renderer := RenderingServer.get_current_rendering_method()
 	var is_apex_park := str(track_data.get("id", "")) == "apex-park"
-	var hdr_park := is_apex_park and renderer == "forward_plus"
+	var hdr_park := is_apex_park and RenderProfile.forward()
 	var is_port_aurora := str(track_data.get("id", "")) == "port-aurora"
 	var is_drag_strip := str(track_data.get("id", "")) == "drag-strip"
 	var environment := WorldEnvironment.new()
@@ -501,7 +502,7 @@ func _build_world(track_data: Dictionary) -> void:
 		config.ambient_light_energy = .38
 	config.fog_sky_affect = 0.0
 	config.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	config.tonemap_white = 5.8 if renderer == "gl_compatibility" else 4.65
+	config.tonemap_white = 5.8 if renderer == "gl_compatibility" else 5.22
 	config.tonemap_exposure = 1.014 if is_apex_park else .991
 	config.fog_enabled = true
 	config.fog_light_color = Color("a6becf") if not is_apex_park else Color("a7bdd3")
@@ -529,12 +530,12 @@ func _build_world(track_data: Dictionary) -> void:
 	config.ambient_light_sky_contribution=.32 if is_port_aurora or is_drag_strip else .43
 	# Forward+ sums sky and sun in HDR. Keep the sky from filling in the
 	# shadow under the car without darkening the whole picture.
-	config.ambient_light_energy *= .646 if hdr_park else 1.24
-	if hdr_park:
-		config.adjustment_enabled = true
-		config.adjustment_contrast = 1.14
-		config.adjustment_brightness = 1.04
-		config.adjustment_saturation = 1.04
+	config.ambient_light_energy *= 1.24 if not RenderProfile.forward() else (.83 if hdr_park else 1.00)
+	if RenderProfile.forward():
+		# Fog blends against scene radiance before the film curve. A matching
+		# density would veil nearby dark body panels in the linear pass.
+		config.fog_density *= .51
+		config.fog_light_energy = .84
 	config.fog_aerial_perspective=.164
 	config.fog_sun_scatter=.11
 	environment.environment = config
@@ -568,9 +569,9 @@ func _build_world(track_data: Dictionary) -> void:
 	sun.shadow_normal_bias=.71
 	sun.directional_shadow_fade_start=.76
 	if hdr_park:
-		sun.light_energy *= 1.672
+		sun.light_energy *= 1.58
 	else:
-		sun.light_energy *= .986 if renderer == "gl_compatibility" else 1.082
+		sun.light_energy *= .986 if renderer == "gl_compatibility" else 1.63
 	atmosphere.set_shader_parameter("sun_direction", sun.basis.z.normalized())
 	add_child(sun)
 	var path := "res://assets/tracks/%s.glb" % track_data.id
@@ -644,7 +645,7 @@ func _build_world(track_data: Dictionary) -> void:
 		grid_probe.intensity = .83
 		grid_probe.box_projection = true
 		grid_probe.origin_offset=Vector3(0,-1.57,0)
-		grid_probe.visible = app.settings.quality == "cinematic"
+		grid_probe.visible = app.settings.quality == "cinematic" and RenderProfile.native_probe()
 		add_child(grid_probe)
 	spray = WheelSpray.new(sim.track, sun)
 	add_child(spray)
@@ -727,6 +728,10 @@ func _apply_race_quality() -> void:
 		_restore_sierra_viewport()
 		_restore_port_viewport()
 	sun_light.directional_shadow_blend_splits = true
+	RenderProfile.daylight(sun_light,RenderProfile.tier("shadow-tier",quality))
+	var env: Environment = get_world_3d().environment
+	RenderProfile.environment(env,quality,false)
+	if is_instance_valid(cockpit_presentation): cockpit_presentation.set_mirror_sky(env)
 	if road_finish:
 		road_finish.set_shader_parameter("use_bump", detailed)
 		var imported_road: bool = quality == "low" and sim.track.id != "sierra-alta"
@@ -738,13 +743,14 @@ func _apply_race_quality() -> void:
 	if player_index>=0 and player_index<wheel_nodes.size() and sim.track.mode!="roam":
 		Panels.configure(wheel_nodes[player_index],quality,get_world_3d().environment)
 	if grid_probe:
-		grid_probe.visible = quality == "cinematic"
+		grid_probe.visible = quality == "cinematic" and RenderProfile.native_probe()
 	if tyre_marks:
-		tyre_marks.configure(quality)
+		tyre_marks.configure(RenderProfile.tier("marks",quality))
 	if spray:
-		spray.configure(quality)
+		spray.configure(RenderProfile.tier("particles",quality))
 
 func _apply_shadow_budget(quality: String) -> void:
+	quality=RenderProfile.tier("shadow-tier",quality)
 	if not is_instance_valid(sun_light): return
 	sun_light.shadow_enabled=quality!="low"
 	sun_light.directional_shadow_max_distance=frame_budget.distance(quality)
@@ -755,24 +761,33 @@ func _apply_shadow_budget(quality: String) -> void:
 	sun_light.directional_shadow_split_2 = .225
 	sun_light.directional_shadow_split_3 = .52
 
+# A specified scale is the user's ceiling, including supersampling. Adaptive
+# scaling must never *raise* a deliberately low manual scale (50 or 67%).
+static func target_scale(base:float,quality:String,adaptive_level:int)->float:
+	var scale:=base
+	if RenderProfile.option("scale").is_empty():
+		if quality=="medium":scale=minf(scale,.92)
+		elif quality=="low":scale=minf(scale,.82)
+	var multiplier:float=[1.,.92,.84,.76][clampi(adaptive_level,0,3)]
+	return maxf(minf(.68,base),scale*multiplier)
+
 func _apply_sierra_frame_budget(quality: String) -> void:
 	if is_instance_valid(sierra_venue): SierraVenue.apply_frame_budget(sierra_venue,quality,frame_budget.level if bool(app.settings.get("adaptive",true)) else 0)
+	# Temporal reconstruction owns its history and scale. Never replace
+	# FSR2 with a bilinear stretch behind the selected profile.
 	var viewport := get_viewport()
-	if not viewport: return
+	if not viewport or viewport.use_taa or viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2: return
 	if not sierra_viewport_captured:
 		sierra_saved_scaling_mode=viewport.scaling_3d_mode
 		sierra_saved_scaling_scale=viewport.scaling_3d_scale
 		sierra_saved_msaa=viewport.msaa_3d
 		sierra_viewport_captured=true
-	var scale := sierra_saved_scaling_scale
-	if quality == "medium": scale=minf(scale,.92)
-	elif quality == "low": scale=minf(scale,.82)
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var adaptive_scale: float = [1.0,.92,.84,.76][clampi(adaptive_level,0,3)]
-	scale=maxf(.68,scale*adaptive_scale)
-	viewport.scaling_3d_mode=sierra_saved_scaling_mode if scale>=.999 else Viewport.SCALING_3D_MODE_BILINEAR
-	viewport.scaling_3d_scale=sierra_saved_scaling_scale if scale>=.999 else scale
-	viewport.msaa_3d=Viewport.MSAA_DISABLED if quality=="low" or adaptive_level>=2 else sierra_saved_msaa
+	var scale:=target_scale(sierra_saved_scaling_scale,quality,adaptive_level)
+	viewport.scaling_3d_mode=sierra_saved_scaling_mode if is_equal_approx(scale,sierra_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale=scale
+	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
+	viewport.msaa_3d=Viewport.MSAA_DISABLED if (quality=="low" and not manual_aa) or adaptive_level>=2 else sierra_saved_msaa
 
 func _restore_sierra_viewport() -> void:
 	if not sierra_viewport_captured: return
@@ -785,21 +800,18 @@ func _restore_sierra_viewport() -> void:
 
 func _apply_port_frame_budget(quality: String) -> void:
 	var viewport := get_viewport()
-	if not viewport: return
+	if not viewport or viewport.use_taa or viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2: return
 	if not port_viewport_captured:
 		port_saved_scaling_mode=viewport.scaling_3d_mode
 		port_saved_scaling_scale=viewport.scaling_3d_scale
 		port_saved_msaa=viewport.msaa_3d
 		port_viewport_captured=true
-	var scale := port_saved_scaling_scale
-	if quality == "medium": scale=minf(scale,.92)
-	elif quality == "low": scale=minf(scale,.82)
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var adaptive_scale: float = [1.0,.92,.84,.76][clampi(adaptive_level,0,3)]
-	scale=maxf(.68,scale*adaptive_scale)
-	viewport.scaling_3d_mode=port_saved_scaling_mode if scale>=.999 else Viewport.SCALING_3D_MODE_BILINEAR
-	viewport.scaling_3d_scale=port_saved_scaling_scale if scale>=.999 else scale
-	viewport.msaa_3d=Viewport.MSAA_DISABLED if quality=="low" or adaptive_level>=2 else port_saved_msaa
+	var scale:=target_scale(port_saved_scaling_scale,quality,adaptive_level)
+	viewport.scaling_3d_mode=port_saved_scaling_mode if is_equal_approx(scale,port_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale=scale
+	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
+	viewport.msaa_3d=Viewport.MSAA_DISABLED if (quality=="low" and not manual_aa) or adaptive_level>=2 else port_saved_msaa
 
 func _restore_port_viewport() -> void:
 	if not port_viewport_captured: return
@@ -976,6 +988,7 @@ func _append_car(vehicle,index:int) -> void:
 		finishes.append_array(paints.values())
 		for finish:ShaderMaterial in finishes:
 			finish.set_shader_parameter("sector_eyes",reflection_eyes)
+		preload("res://scripts/presentation/circuit_irradiance.gd").bind(binding.shell_paints,sim.track.id)
 		binding.reflection_finishes = finishes
 		binding.reflection_step = -1
 	# Repacking an arriving driver's suspension into a skeleton can block
@@ -1230,6 +1243,43 @@ func _toggle_audio_monitor() -> void:
 	audio_monitor.add_child(readings)
 	add_child(audio_monitor)
 
+# Opt-in CPU spans for the renderer comparison. The simulation includes
+# fixed contacts and spray. These are nested timings, never frame totals.
+# Optional lens only for a controlled three-mirror inspection.
+var inspection_fov:=clampf(float(RenderProfile.option("cabin-fov","0")),0.,130.)
+var road_lamps:=preload("res://scripts/presentation/road_optics.gd").new()
+const CircuitWind=preload("res://scripts/presentation/apex_park_wind.gd")
+var _wind_eye:=Vector3.ZERO
+var _wind_clock:=-1.
+var _wind_previous:=true
+
+func _wind_materials()->Array:
+	return CircuitWind.materials()
+
+func _wind_motion(cut:bool)->void:
+	var viewport:=get_viewport()
+	var temporal:=viewport and (viewport.use_taa or viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2) and RenderProfile.enabled("airtime",true)
+	if not temporal and not _wind_previous:return
+	var eye:=camera.get_camera_transform().origin
+	var clock:float=spray.air.time
+	var dt:=0.
+	# A stationary camera has no way to distinguish the two vertex
+	# evaluations. Use current deformation for both rather than delaying
+	# the visible pose. Reject teleports and time discontinuities.
+	if temporal and _wind_previous and not cut and _wind_clock>=0. and eye.distance_squared_to(_wind_eye)>.000004:
+		if clock>_wind_clock and clock-_wind_clock<.135:dt=clock-_wind_clock
+	var packed:=Vector4(_wind_eye.x,_wind_eye.y,_wind_eye.z,dt)
+	for m in _wind_materials():
+		if m:m.set_shader_parameter("breeze_previous",packed)
+	_wind_eye=eye
+	_wind_clock=clock
+	_wind_previous=temporal
+
+var render_timing := RenderProfile.enabled("timing",false)
+var render_spans := PackedInt64Array([0,0,0,0,0,0,0,0])
+# CPU submission intervals in microseconds, only when --render-timing=on.
+# Pose transport, suspension, coatings, batch transforms, deposited rubber.
+var car_spans := PackedInt64Array([0,0,0,0,0])
 func _process(delta: float) -> void:
 	if sim == null:
 		return
@@ -1282,10 +1332,19 @@ func _process(delta: float) -> void:
 		controls = {}
 	if is_instance_valid(pause_panel):
 		controls = {"throttle":0.0,"brake":1.0,"steer":0.0,"handbrake":false,"reverse":false}
+	var sim_start := 0
+	if render_timing:
+		render_spans.fill(0)
+		car_spans.fill(0)
+		if spray:
+			spray.profile=true
+			spray.tick_us.fill(0)
+		sim_start=Time.get_ticks_usec()
 	if network_session:
 		network_session.step(delta,controls)
 	else:
 		sim.step(delta,controls)
+	if render_timing:render_spans[0]=Time.get_ticks_usec()-sim_start
 	if not results_shown and not network_session and sim.state=="racing" and _depleted() and sim.player.speed<.8:
 		_pause()
 	# The finish signal is synchronous and may already have replaced the race HUD.
@@ -1298,7 +1357,9 @@ func _process(delta: float) -> void:
 	if elapsed>0 and not session_kind.is_empty():
 		telemetry.update(elapsed,sim.player)
 	telemetry_clock = sim.race_clock
+	var present_start := Time.get_ticks_usec() if render_timing else 0
 	_update_visuals(delta)
+	if render_timing:render_spans[1]=Time.get_ticks_usec()-present_start
 	_update_hud()
 	if native_audio:
 		native_audio.set_paused(sim.state=="paused" or is_instance_valid(pause_panel))
@@ -1382,7 +1443,7 @@ func _update_visuals(delta: float) -> void:
 	var moving: bool = delta > 0.0 and sim.state != "paused" and not is_instance_valid(pause_panel)
 	var laying: bool = moving and sim.state == "racing"
 	if spray and moving:
-		if not spray.air.terrain:preload("res://scripts/presentation/apex_park_wind.gd").sample_air(spray.air)
+		if not spray.air.terrain:CircuitWind.sample_air(spray.air)
 		spray.present(sim.player,cabin_view,sim.accumulator)
 	var phase:=0.0
 	if moving and camera_mode=="chase" and sim is NativeRace and sim.state=="racing":
@@ -1399,7 +1460,11 @@ func _update_visuals(delta: float) -> void:
 				for finish: ShaderMaterial in wheels.reflection_finishes:
 					finish.set_shader_parameter("sector_position", float(step) / REFLECTION_STEPS)
 					if finish.next_pass:finish.next_pass.set_shader_parameter("sector_position",float(step)/REFLECTION_STEPS)
+		var stage:=Time.get_ticks_usec() if render_timing else 0
 		VehicleGeometry.ground_carrier(node,wheels,vehicle,sim.track,phase)
+		if render_timing:
+			car_spans[0]+=Time.get_ticks_usec()-stage
+			stage=Time.get_ticks_usec()
 		if index==player_index and wheels.get("placement_changed",false):
 			camera_motion=CameraMotion.new()
 			did_position_camera=false
@@ -1408,14 +1473,26 @@ func _update_visuals(delta: float) -> void:
 		var far_rival: bool = index != player_index and vehicle.pos.distance_squared_to(sim.player.pos) > 24.0 * 24.0
 		var solve_links: bool = not far_rival or (Engine.get_process_frames() + index) % 3 == 0 or delta == 0.0 or bool(wheels.get("placement_changed", false))
 		VehicleGeometry.apply(wheels,vehicle,0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta,sim.track,solve_links)
+		if render_timing:
+			car_spans[1]+=Time.get_ticks_usec()-stage
+			stage=Time.get_ticks_usec()
 		_update_car_finishes(wheels, vehicle)
+		if render_timing:
+			car_spans[2]+=Time.get_ticks_usec()-stage
+			stage=Time.get_ticks_usec()
 		if solve_links:
 			VehicleRenderBatch.apply(wheels.get("render_batch",{}),true)
+		if render_timing:
+			car_spans[3]+=Time.get_ticks_usec()-stage
+			stage=Time.get_ticks_usec()
 		if laying:
 			if tyre_marks: tyre_marks.deposit(vehicle, wheels, sim.player.pos, delta)
 			# Emission is owned by the fixed step for all camera modes.
+		if render_timing:car_spans[4]+=Time.get_ticks_usec()-stage
 	if laying and tyre_marks:
 		tyre_marks.update_meshes(delta)
+	if sim.cars.size()>1 and app:
+		road_lamps.advance(wheel_nodes,sim.cars,player_index,str(app.settings.quality),delta if moving else 0.)
 	var player = sim.player
 	var transform: Transform3D = car_nodes[player_index].global_transform
 	transform = wheel_nodes[player_index].model.global_transform
@@ -1439,6 +1516,9 @@ func _update_visuals(delta: float) -> void:
 		var point: Dictionary=sim.track.at(player.surface.s+35)
 		camera_position=Vector3(point.x+point.rx*22,point.y+8,point.z+point.rz*22)
 		target=car_nodes[player_index].global_position+Vector3.UP
+	var cut:=not did_position_camera or camera.position.distance_squared_to(camera_position)>18.*18.
+	if cut:
+		RenderProfile.cut(get_viewport())
 	did_position_camera=true
 	# Outside the car the lens can start farther forward, giving distant
 	# track markings and guard rails more depth precision in Compatibility.
@@ -1447,7 +1527,7 @@ func _update_visuals(delta: float) -> void:
 	if camera_mode=="cockpit" and source_car.get("id","") in ["apex-gt","stratos"]: near_plane=.055
 	if not is_equal_approx(camera.near, near_plane): camera.near = near_plane
 	camera.position = camera_position
-	camera.fov=frame.fov
+	camera.fov=inspection_fov if camera_mode=="cockpit" and inspection_fov>=50. else frame.fov
 	camera.look_at(target,frame.up)
 	if camera_mode=="cockpit":
 		if not cockpit_looking:
@@ -1464,14 +1544,17 @@ func _update_visuals(delta: float) -> void:
 		glance_weight=0
 		cockpit_look=Vector2.ZERO
 		cockpit_looking=false
+	if spray:_wind_motion(cut)
 	for figure in wheel_nodes[player_index].driver:
 		figure.visible = camera_mode!="cockpit"
 	var shell = wheel_nodes[player_index].shell
 	if is_instance_valid(shell):
 		shell.visible = true
 	if is_instance_valid(cockpit_presentation):
+		var cockpit_start := Time.get_ticks_usec() if render_timing else 0
 		cockpit_presentation.main_camera=camera
 		cockpit_presentation.tick(player,delta,camera_mode=="cockpit",sim.state=="paused" or is_instance_valid(pause_panel))
+		if render_timing:render_spans[2]=Time.get_ticks_usec()-cockpit_start
 
 static func sensor_text(vehicle) -> String:
 	var thermal: Dictionary=vehicle.thermal
@@ -1856,6 +1939,12 @@ func _settings() -> void:
 	var content := VBoxContainer.new()
 	load("res://scripts/presentation/settings_screen.gd").build_controls(app,content,820)
 	app.dialog("Настройки заезда",content)
+
+# Only a new user preference supersedes the last captured baseline.
+# Restarting a race must not compound track-specific scaling.
+func refresh_viewport_baseline() -> void:
+	sierra_viewport_captured=false
+	port_viewport_captured=false
 
 func apply_settings() -> void:
 	if not app:

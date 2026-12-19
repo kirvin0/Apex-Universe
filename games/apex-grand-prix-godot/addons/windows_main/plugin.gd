@@ -21,7 +21,7 @@ class WindowsMain extends EditorExportPlugin:
 		push_error(message)
 
 	func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _flags: int) -> void:
-		if "windows" not in features: return
+		if "windows" not in features or "moterrain_local" in features: return
 		var repo := ProjectSettings.globalize_path("res://").path_join("../..").simplify_path()
 		var output := []
 		if OS.execute("git",["-C",repo,"rev-parse","HEAD"],output,true) != 0 or output.is_empty():

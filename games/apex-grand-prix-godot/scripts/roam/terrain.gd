@@ -27,9 +27,13 @@ var terrain_rings:Array[MeshInstance3D]=[]
 var water_rings:Array[MeshInstance3D]=[]
 var atlas:Image
 var stamps:Image
-var stamp_gpu:ImageTexture
+const RutAtlas=preload("res://scripts/roam/rut_atlas_rd.gd")
+const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
+var rd_tiles:RutAtlas
+var stamp_gpu:Texture2D
 var blank_stamp:Image
-var gpu:ImageTexture
+var gpu:Texture2D
+var track_receivers:Array[ShaderMaterial]=[]
 var blank:Image
 var visible_tiles:Dictionary={}
 var atlas_center:=Vector2i(99999,99999)
@@ -46,6 +50,10 @@ var _water_bounds:Array[Rect2]=[]
 var _dry_hole:=PackedFloat32Array()
 var _water_extent:=PackedInt32Array()
 var _seepage:=false
+var trace_frame:=false
+# Optional profiling: tile selection+pack incl. upload / upload / bytes /
+# pages / water texture update / water bytes. CPU work in microseconds.
+var trace:=PackedInt64Array([0,0,0,0,0,0])
 var _last_water:=Vector2.INF
 
 func _texture(bytes:PackedByteArray,n:int,format:Image.Format,mips:=false) -> ImageTexture:
@@ -72,6 +80,44 @@ func _lane_textures(n:int)->Texture2DArray:
 	if result.create_from_images(data)!=OK:push_error("Valley road surface failed to load")
 	return result
 
+func prime_tiles(measure:=false) -> void:
+	if not RenderProfile.forward() or DisplayServer.get_name()=="headless":return
+	if RenderProfile.option("ruts","cpu" if RenderProfile.matched() else "compute")=="cpu":return
+	rd_tiles=RutAtlas.new()
+	rd_tiles.prepare(measure)
+
+func _exit_tree() -> void:
+	if rd_tiles:rd_tiles.close()
+
+func bind_tracks(material:ShaderMaterial) -> void:
+	if not track_receivers.has(material):track_receivers.append(material)
+	material.set_shader_parameter("tracks",gpu)
+
+func _image_tiles() -> void:
+	# Keep the exact Compatibility path if either format or allocation fails.
+	# Invalidate the rotating window too, including unloaded network pages.
+	atlas=Image.create(SIDE,SIDE,false,Image.FORMAT_RGBAH)
+	stamps=Image.create(SIDE,SIDE,false,Image.FORMAT_RGBA8)
+	stamp_gpu=ImageTexture.create_from_image(stamps)
+	gpu=ImageTexture.create_from_image(atlas)
+	if rd_tiles:
+		_textures.tracks=gpu
+		for mat in track_receivers:mat.set_shader_parameter("tracks",gpu)
+		ground.set_shader_parameter("tread_uv",stamp_gpu)
+		rd_tiles.close()
+		rd_tiles=null
+		visible_tiles.clear()
+		atlas_center=Vector2i(99999,99999)
+		data_rev=-1
+
+func bind_bounce(material: ShaderMaterial) -> void:
+	if not _textures.has("diffuse_field"):return
+	material.set_shader_parameter("diffuse_field",_textures.diffuse_field)
+	material.set_shader_parameter("local_fill",1.)
+	if _textures.has("yard_field"):
+		material.set_shader_parameter("yard_field",_textures.yard_field)
+		material.set_shader_parameter("yard_enabled",true)
+
 func build(grid:Grid, quality:String) -> void:
 	field=grid
 	receivers.assign([ground,water])
@@ -80,11 +126,12 @@ func build(grid:Grid, quality:String) -> void:
 	ground.shader=load("res://scripts/roam/land.gdshader")
 	water.shader=load("res://scripts/roam/water.gdshader")
 	blank=Image.create(Ruts.SIZE,Ruts.SIZE,false,Image.FORMAT_RGBAH)
-	atlas=Image.create(SIDE,SIDE,false,Image.FORMAT_RGBAH)
-	stamps=Image.create(SIDE,SIDE,false,Image.FORMAT_RGBA8)
 	blank_stamp=Image.create(Ruts.SIZE,Ruts.SIZE,false,Image.FORMAT_RGBA8)
-	stamp_gpu=ImageTexture.create_from_image(stamps)
-	gpu=ImageTexture.create_from_image(atlas)
+	track_receivers.assign([ground,water])
+	if rd_tiles and rd_tiles.ready:
+		gpu=rd_tiles.relief
+		stamp_gpu=rd_tiles.tread
+	else:_image_tiles()
 	_wake=ImageTexture.create_from_image(Image.create(WaterField.N,WaterField.N,false,Image.FORMAT_RGBAF))
 	for shader in [ground,water]:shader.set_shader_parameter("tide",_wake)
 	var n:=field.size
@@ -101,6 +148,11 @@ func build(grid:Grid, quality:String) -> void:
 		if irradiance.size()==4194304:
 			_textures.diffuse_field=_texture(irradiance,1024,Image.FORMAT_RGBA8,true)
 			_textures.local_fill=1.0
+			if RenderProfile.forward() and not RenderProfile.matched() and RenderProfile.enabled("transport",true):
+				var depot:=Grid.unpack("nearfield",1024*1024*4)
+				if depot.size()==4194304:
+					_textures.yard_field=_texture(depot,1024,Image.FORMAT_RGBA8)
+					_textures.yard_enabled=true
 	else:
 		var flat:=Image.create(1,1,false,Image.FORMAT_RGBA8)
 		flat.fill(Color8(0,0,128,0))
@@ -127,6 +179,18 @@ func build(grid:Grid, quality:String) -> void:
 
 func configure(quality:String) -> void:
 	volumes.bind(water,quality)
+	if RenderProfile.forward():
+		# Use the exact same surveyed textures as the transparent water and
+		# the player paint. Only a damp, uncovered film can receive this.
+		var film:=not RenderProfile.matched() and RenderProfile.enabled("film",true)
+		if film:
+			volumes.bind(ground,quality)
+			ground.set_shader_parameter("vista",water.get_shader_parameter("vista"))
+			ground.set_shader_parameter("sundome",library.daylight())
+		ground.set_shader_parameter("wet_lobe",1. if film and quality in ["high","cinematic"] else 0.)
+		var detail:=not RenderProfile.matched() and RenderProfile.enabled("detail",true)
+		ground.set_shader_parameter("bed_response",1. if detail else 0.)
+		water.set_shader_parameter("bent_ray",not RenderProfile.matched() and RenderProfile.enabled("water",true))
 	var tier:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	if library.library(quality):library.bind(ground)
 	else:push_error("Unable to load ground materials")
@@ -255,6 +319,7 @@ class Print:
 	var relax_at:=0.
 
 func _update_tiles(center:Vector2,now:float) -> void:
+	if rd_tiles and not rd_tiles.ready:_image_tiles()
 	var anchor:=Vector2i((center/PAGE_M).floor())
 	var r:=field.ruts
 	var reset:=_generation!=r.generation
@@ -265,8 +330,12 @@ func _update_tiles(center:Vector2,now:float) -> void:
 	var region:=Rect2i(Vector2i.ZERO,blank.get_size())
 	if reset:
 		_generation=r.generation
-		atlas.fill(Color(0.,0.,0.,0.))
-		stamps.fill(Color(0.,0.,0.,0.))
+		if rd_tiles:
+			for id:Vector2i in visible_tiles:
+				rd_tiles.put(Vector2i(posmod(id.x,TILES),posmod(id.y,TILES))*Ruts.SIZE)
+		else:
+			atlas.fill(Color(0.,0.,0.,0.))
+			stamps.fill(Color(0.,0.,0.,0.))
 		visible_tiles.clear()
 		changed=true
 		printed=true
@@ -276,8 +345,10 @@ func _update_tiles(center:Vector2,now:float) -> void:
 			var d:=id-anchor
 			if d.x< -8 or d.x>=8 or d.y< -8 or d.y>=8:
 				var pos:=Vector2i(posmod(id.x,TILES),posmod(id.y,TILES))*Ruts.SIZE
-				atlas.blit_rect(blank,region,pos)
-				stamps.blit_rect(blank_stamp,region,pos)
+				if rd_tiles:rd_tiles.put(pos)
+				else:
+					atlas.blit_rect(blank,region,pos)
+					stamps.blit_rect(blank_stamp,region,pos)
 				visible_tiles.erase(id)
 				changed=true
 				printed=true
@@ -317,11 +388,14 @@ func _update_tiles(center:Vector2,now:float) -> void:
 				continue
 			budget-=1
 		var position_px:=Vector2i(posmod(id.x,TILES),posmod(id.y,TILES))*Ruts.SIZE
-		var image:=_page_image(page,now,dirty)
-		atlas.blit_rect(image[0],region,position_px)
-		if dirty:
-			stamps.blit_rect(image[1],region,position_px)
-			printed=true
+		if trace_frame:trace[3]+=1
+		if rd_tiles:rd_tiles.put(position_px,page)
+		else:
+			var image:=_page_image(page,now,dirty)
+			atlas.blit_rect(image[0],region,position_px)
+			if dirty:
+				stamps.blit_rect(image[1],region,position_px)
+				printed=true
 		record.revision=page.revision
 		var age:=now-page.last_write
 		record.relax_at=now+.16 if age<.87 else now+.46 if age<3.6 else INF
@@ -330,8 +404,18 @@ func _update_tiles(center:Vector2,now:float) -> void:
 	if damp!=_seepage:
 		_last_water=Vector2.INF
 		_seepage=damp
-	if changed:gpu.update(atlas)
-	if printed:stamp_gpu.update(stamps)
+	var start := Time.get_ticks_usec() if trace_frame else 0
+	if rd_tiles:
+		var sent:=rd_tiles.publish(now)
+		if trace_frame:
+			trace[1]=Time.get_ticks_usec()-start
+			trace[2]=sent
+		return
+	if changed:(gpu as ImageTexture).update(atlas)
+	if printed:(stamp_gpu as ImageTexture).update(stamps)
+	if trace_frame:
+		trace[1]=Time.get_ticks_usec()-start
+		trace[2]=SIDE*SIDE*((8 if changed else 0)+(4 if printed else 0))
 
 # Integer prefix sums, one bit of coverage per eight metres. Count any
 # intersected square on the outside, only fully contained ones on the inside.
@@ -373,13 +457,22 @@ func prime_pass():
 func follow(car) -> void:
 	var p:=Vector2(car.pos.x,car.pos.z)
 	position=Vector3(p.x,0.,p.y)
+	var trace_start:=0
+	if trace_frame:
+		trace.fill(0)
+		trace_start=Time.get_ticks_usec()
 	_update_tiles(p,field.seconds)
+	if trace_frame:trace[0]=Time.get_ticks_usec()-trace_start
 	_water_window(p)
 	var basin:WaterField=field.water_field
 	if basin and basin.revision!=_wake_revision:
 		_wake_revision=basin.revision
 		if basin.active:
+			if trace_frame:trace_start=Time.get_ticks_usec()
 			_wake.update(Image.create_from_data(basin.N,basin.N,false,Image.FORMAT_RGBAF,basin.pixels.to_byte_array()))
+			if trace_frame:
+				trace[4]=Time.get_ticks_usec()-trace_start
+				trace[5]=basin.N*basin.N*16
 		var origin:=Vector2(basin.start)*basin.PITCH
 		var grid:=Vector4(origin.x,origin.y,1./basin.PITCH,basin.N if basin.active else 0)
 		for material in [ground,water]:material.set_shader_parameter("tide_rect",grid)

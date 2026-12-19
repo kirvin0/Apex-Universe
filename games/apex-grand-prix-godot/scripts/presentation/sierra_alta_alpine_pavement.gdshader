@@ -38,6 +38,12 @@ void fragment() {
 		road_finish(sample_at, half_width, offset, datum.g, grazing, false,
 			ALBEDO, ROUGHNESS, SPECULAR);
 	}
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// Recover the modulation of the authored aggregate without changing
+	// the coverage or colour of the analytically filtered edge lines.
+	float binder=clamp(tone,.083,.218);
+	ALBEDO*=.91*clamp(binder/.157,.52,1.35);
+#endif
 	if (paint_edges) {
 		vec4 paint = road_edge(UV * 6.0, half_width);
 		ALBEDO = mix(ALBEDO, mix(vec3(.26,.292,.302), paint.rgb * vec3(.78,.83,.88), .42), paint.a);

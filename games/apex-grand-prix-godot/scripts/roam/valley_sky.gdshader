@@ -10,7 +10,10 @@ void sky() {
 #if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
 		// The atlas masks out the photographed sun for reflections. Blend the
 		// visible sky into a warm aureole so the mask cannot form a dark ring.
-		c=mix(c,vec3(3.86,3.13,2.13),smoothstep(.988,.99998,mu));
+		// The forward sky is already linear. Keep the angular gradient of
+		// the late-afternoon light rather than tinting the opposite horizon.
+		c *= mix(vec3(1.),vec3(1.056,.843,.632),smoothstep(.71,.985,mu));
+		c=mix(c,vec3(4.23,2.84,1.67),smoothstep(.987,.99998,mu));
 #endif
 		c+=vec3(5.1,4.14,3.04)*disc;
 	}

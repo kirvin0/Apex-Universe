@@ -1,4 +1,9 @@
 #include "res://scripts/presentation/clear_layer.gdshaderinc"
+#ifndef LOCAL_BORE
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+#include "res://scripts/presentation/circuit_irradiance.gdshaderinc"
+#endif
+#endif
 uniform vec4 paint_color : source_color = vec4(1.0);
 uniform sampler2D base_map : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform bool has_base_map = false;
@@ -54,7 +59,7 @@ void fragment() {
 		float width = detailed ? finish_profile.y : .32;
 		float clarity=clamp(1.-variance*5.2,.37,1.);
 		float pale=smoothstep(.36,.84,dot(to_scene(base),vec3(.2126,.7152,.0722)));
-		vec3 incident=coating_light(radiance,dot(n,up),pale);
+		vec3 incident=coating_light(capture_light(radiance),dot(n,up),pale);
 		RADIANCE=vec4(incident,local_specular*.965);
 		ALBEDO=from_scene(base_pigment(base,fresnel));
 		METALLIC=finish_profile.x*.79;
@@ -68,6 +73,12 @@ void fragment() {
 		Bore bay=line_at(world_position);
 		float opening=1.-smoothstep(.0,22.,min(bay.ends.x,bay.ends.y));
 		IRRADIANCE=valley_fill(world_position,mat3(INV_VIEW_MATRIX)*n,cell,bay.depth,opening);
+#else
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		if (use_venue_light && sector_position >= 0.) {
+			IRRADIANCE=window_light(mat3(INV_VIEW_MATRIX)*n,sector_position);
+		}
+#endif
 #endif
 	}
 }

@@ -20,6 +20,8 @@ var voices: Array = []
 var players: Array[AudioStreamPlayer] = []
 var playbacks: Array = []
 var _blocks_due := PackedInt32Array()
+const ChannelBatch=preload("res://scripts/audio/channel_batch.gd")
+var _batch:ChannelBatch
 var beds: Array = []
 var event_players: Array[AudioStreamPlayer] = []
 var event_cache: Dictionary = {}
@@ -167,6 +169,8 @@ func _setup() -> void:
 	for kind in ["road","gearbox","ambient"]:
 		beds.append(Bed.new(kind,noise))
 		_add_generator({"road":"roadVolume","gearbox":"gearboxVolume","ambient":"ambientVolume"}[kind])
+	if OS.get_processor_count()>=6 and not OS.get_cmdline_user_args().has("--mix-path=serial"):
+		_batch=ChannelBatch.new(voices+beds)
 	Tyres.prepare()
 	beds[0].tyre_samples=Tyres.samples
 	var gravel := Model.field_loop("gravel")
@@ -857,10 +861,14 @@ func _process(dt: float) -> void:
 		var missing: int=playbacks[i].get_frames_available()/BLOCK if playbacks[i]!=null else 0
 		_blocks_due[i]=mini(missing,maxi(budget,missing-5))
 		deepest=maxi(deepest,_blocks_due[i])
+	# Independent channels are expensive on a full grid. Keep the queue
+	# depths, per-stream block order and main-thread playback unchanged.
+	var mixed:bool=deepest>0 and _batch and _batch.fill(_blocks_due)
 	for remaining in range(deepest,0,-1):
 		for i in range(playbacks.size()):
 			if _blocks_due[i]>=remaining:
-				playbacks[i].push_buffer(voices[i].render_block() if i<5 else beds[i-5].render_block())
+				var pcm:PackedVector2Array=_batch.take(i,remaining) if mixed else (voices[i].render_block() if i<5 else beds[i-5].render_block())
+				playbacks[i].push_buffer(pcm)
 	_dsp_samples+=1
 	if _dsp_samples%30==0:
 		var total_skips := 0

@@ -4,6 +4,9 @@ uniform float sim_clock = 1.;
 uniform vec4 cabin = vec4(0.);
 uniform vec3 nose = vec3(0.,0.,1.);
 uniform bool direct_light=true;
+#ifdef LOCAL_BEAMS
+uniform float daylight_gain=1.;
+#endif
 uniform vec3 air_velocity = vec3(.783,.0,1.062);
 varying flat vec2 clip_heights;
 uniform vec3 sun_vector = vec3(.6,.7,.35);
@@ -137,9 +140,9 @@ void fragment() {
 	float field = large*1.62+fine*.86*turn.w;
 	float shade = .0;
 #ifdef SOFT_DEPTH
-	vec3 light = sun.xyz;
-	light.xy = roll*light.xy;
-	float facing = textureLod(eddies,uv + light*.066,0.).r-.51;
+	vec3 illumination = sun.xyz;
+	illumination.xy = roll*illumination.xy;
+	float facing = textureLod(eddies,uv + illumination*.066,0.).r-.51;
 	// A second, wind-advected field is shared between neighbouring volumes.
 	// Its coordinates are in track space, continuous even where trails cross.
 	vec3 world=matter-vec3(air_velocity.x,.44,air_velocity.z)*sim_clock;
@@ -179,6 +182,11 @@ void fragment() {
 	shade=clamp(.65+.253*curl+.179*(large-facing)+rayleigh+phase*self_shade+.18*shine*(1.-shell),.37,1.59);
 	float mist_depth=depth*smoothstep(.0,.335,h2)*(.041+.959*shell);
 	float tau=tint.a*mist_depth*1.37;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// Linear HDR blending preserves much more of a sunlit suspended
+	// particle over dark dirt. Calibrate extinction per medium, not its mass.
+	tau*=mix(.88,.63,dust);
+#endif
 	// Beer-Lambert falloff keeps thin strands transparent even in
 	// successive smoke puffs, independent of the overlap count.
 	vec3 daylight=mix(vec3(.807,.867,.945),vec3(1.106,1.072,1.021),.59+.41*sun.w);
@@ -194,6 +202,13 @@ void fragment() {
 	shade+=.19*shine*fringe*self_shade;
 	if(!direct_light){shade=.88;daylight=vec3(1.);}
 	ALBEDO=tint.rgb*daylight*shade*mix(vec3(1.),vec3(1.032,.985,.935),dust*max(0.,-p.y));
+#ifdef LOCAL_BEAMS
+	// Density and occlusion are already in the integrated optical path.
+	// Don't light the billboard plane or cast shadows from the hull.
+	LIGHT_VERTEX=(VIEW_MATRIX*vec4(matter,1.)).xyz;
+	EMISSION=ALBEDO*mix(.018,1.,daylight_gain);
+	ALBEDO=direct_light ? tint.rgb*mix(.78,.58,dust) : vec3(0.);
+#endif
 	ALPHA=(1.-exp(-tau))*boundary;
 #else
 	// Erode the fringe before the hull. The core stays optically continuous
@@ -207,3 +222,13 @@ void fragment() {
 	ALPHA = (1.-exp(-1.04*tint.a*body))*boundary;
 #endif
 }
+#ifdef LOCAL_BEAMS
+void light() {
+	if (!LIGHT_IS_DIRECTIONAL) {
+		// Finite forward lobe, a weaker back lobe and smooth highlight rolloff.
+		float phase=pow(max(0.,-dot(VIEW,LIGHT)),5.);
+		vec3 radiance=LIGHT_COLOR*(ATTENUATION*(.052+.124*phase));
+		DIFFUSE_LIGHT+=radiance/(vec3(1.)+radiance*1.35);
+	}
+}
+#endif

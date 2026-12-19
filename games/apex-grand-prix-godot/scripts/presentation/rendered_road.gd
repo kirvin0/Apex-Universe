@@ -29,7 +29,11 @@ static func set_perimeter_kerbs(track, ribbons: Dictionary) -> void:
 
 static func _apply_perimeter_kerbs(track, profile: Dictionary) -> void:
 	profile.ribbons = profile.ribbons.duplicate()
-	profile.ribbons.merge(track.get_meta("perimeter_kerbs"),true)
+	var kerbs:Dictionary=track.get_meta("perimeter_kerbs")
+	for name in kerbs:
+		var overlay:Dictionary=kerbs[name].duplicate()
+		overlay.limits=_limits(overlay.vertices,overlay.width,overlay.rows)
+		profile.ribbons[name]=overlay
 	profile_generation+=1
 	profile.cache_key=profile_generation
 	track.set_meta("rendered_road_revision",profile_generation)
@@ -98,7 +102,40 @@ static func _ribbon(track,profile:Dictionary,rails:PackedFloat64Array,kind:Strin
 	interior.resize(maxi(0,rails.size()-1))
 	if kind=="asphalt":
 		for column in interior.size():interior[column]=int(column>0 and column<interior.size()-1 and maxf(absf(float(rails[column])),absf(float(rails[column+1])))<hw-0.1)
-	return {"vertices":vertices,"rows":rows,"width":rails.size(),"skips":skips,"open":profile.open,"rails":rails,"interior":interior,"source_count":count}
+	return {"vertices":vertices,"rows":rows,"width":rails.size(),"skips":skips,"open":profile.open,"rails":rails,"interior":interior,"source_count":count,
+		"limits":_limits(vertices,rails.size(),rows)}
+
+# Once a wheel leaves the centre strip there may be three overlapping
+# ribbons. Reject a whole row in its own 2D frame before searching its
+# individual triangles. Both ends of every rail contribute to the bounds.
+# This is a conservative test only. Position and height still come from
+# the exact authored triangles (including the alternate kerb diagonal).
+static func _limits(vertices:PackedVector3Array,width:int,rows:int)->PackedVector4Array:
+	var limits:=PackedVector4Array()
+	limits.resize(rows*2)
+	for row in rows:
+		var i:=row*width
+		var j:=((row+1)%rows)*width
+		var span:=vertices[i+width-1]-vertices[i]
+		var along:=Vector2(-span.z,span.x).normalized()
+		var u_min:=INF
+		var u_max:=-INF
+		var v_min:=INF
+		var v_max:=-INF
+		for k in width*2:
+			var p:=vertices[i+k if k<width else j+k-width]
+			var u:=p.x*along.x+p.z*along.y
+			var v:=p.z*along.x-p.x*along.y
+			u_min=minf(u_min,u)
+			u_max=maxf(u_max,u)
+			v_min=minf(v_min,v)
+			v_max=maxf(v_max,v)
+		# Covers float32 bounds rounding and the inclusive barycentric
+		# tolerance of _triangle_height, also on the long closing segment.
+		var guard:=.003+.000004*maxf(u_max-u_min,v_max-v_min)
+		limits[2*row]=Vector4(along.x,along.y,u_min-guard,u_max+guard)
+		limits[2*row+1]=Vector4(-along.y,along.x,v_min-guard,v_max+guard)
+	return limits
 
 static func _triangle_height(a:Vector3,b:Vector3,c:Vector3,x:float,z:float):
 	# Scalar arithmetic retains double precision after subtracting world coordinates.
@@ -115,23 +152,35 @@ static func _triangle_height(a:Vector3,b:Vector3,c:Vector3,x:float,z:float):
 	if u< -0.000001 or v< -0.000001 or u+v>1.000001:return null
 	return float(a.y)*u+float(b.y)*v+float(c.y)*(1.0-u-v)
 
-static func _remember_triangle(cache,ribbon:Dictionary,rail:int,a:Vector3,b:Vector3,c:Vector3)->void:
+static func _remember_triangle(cache,ribbon:Dictionary,rail:int,row:int,a:Vector3,b:Vector3,c:Vector3)->void:
 	if cache==null or int(ribbon.interior[rail])==0:return
 	cache.a=a
 	cache.b=b
 	cache.c=c
 	cache.source_count=int(ribbon.source_count)
+	cache.strip=ribbon
+	cache.row=row
+	cache.rail=rail
 
 static func _ribbon_height(ribbon:Dictionary,x:float,z:float,row_hint:int,rail_hint:int,height_cache=null):
 	var rows:=int(ribbon.rows)
 	var width:=int(ribbon.width)
 	if rows<2 or width<2:return null
 	var vertices:PackedVector3Array=ribbon.vertices
+	var limits:PackedVector4Array=ribbon.get("limits",PackedVector4Array())
+	var alternate:bool=ribbon.get("from_inner_edge",false)
 	for delta in [0,-1,1,-2,2]:
 		var row:=row_hint+int(delta)
 		if bool(ribbon.open) and (row<0 or row>=rows-1):continue
 		row=posmod(row,rows)
 		if int(ribbon.skips[row])!=0:continue
+		if not limits.is_empty():
+			var u:=limits[row*2]
+			var along:=u.x*x+u.y*z
+			if along<u.z or along>u.w:continue
+			var v:=limits[row*2+1]
+			var across_row:=v.x*x+v.y*z
+			if across_row<v.z or across_row>v.w:continue
 		var next:=(row+1)%rows
 		for across in [0,-1,1]:
 			var rail:=rail_hint+int(across)
@@ -140,7 +189,7 @@ static func _ribbon_height(ribbon:Dictionary,x:float,z:float,row_hint:int,rail_h
 			var b:Vector3=vertices[row*width+rail+1]
 			var c:Vector3=vertices[next*width+rail+1]
 			var d:Vector3=vertices[next*width+rail]
-			if ribbon.get("from_inner_edge",false):
+			if alternate:
 				# The perimeter mesh divides along b-d; the exported strips use a-c.
 				var top=_triangle_height(a,b,d,x,z)
 				if top!=null:return top
@@ -149,11 +198,11 @@ static func _ribbon_height(ribbon:Dictionary,x:float,z:float,row_hint:int,rail_h
 				continue
 			var height=_triangle_height(a,b,c,x,z)
 			if height!=null:
-				_remember_triangle(height_cache,ribbon,rail,a,b,c)
+				_remember_triangle(height_cache,ribbon,rail,row,a,b,c)
 				return height
 			height=_triangle_height(a,c,d,x,z)
 			if height!=null:
-				_remember_triangle(height_cache,ribbon,rail,a,c,d)
+				_remember_triangle(height_cache,ribbon,rail,row,a,c,d)
 				return height
 	return null
 
@@ -192,6 +241,44 @@ static func _profile(track)->Dictionary:
 	configure(track,source)
 	return track.get_meta("rendered_road_profile")
 
+# A rolling tyre usually crosses the other triangle of its current quad
+# or the very next quad. Test just the interior of this asphalt strip,
+# never a kerb, an outer lane, a branch change or a teleported contact.
+static func _next_face(cache:Dictionary,x:float,z:float,hint:int):
+	var strip:Dictionary=cache.strip
+	var vertices:PackedVector3Array=strip.vertices
+	var width:int=strip.width
+	var rows:int=strip.rows
+	var rail:int=cache.rail
+	var start:int=cache.row
+	var count:int=cache.source_count
+	var stride:=3 if strip.open else 2
+	for offset:int in [0,1,-1]:
+		var row:=start+offset
+		if strip.open and (row<0 or row>=rows-1):continue
+		row=posmod(row,rows)
+		var dist:=absi(row*stride-hint)
+		if dist>=count or mini(dist,count-dist)>stride*2:continue
+		var i:=row*width+rail
+		var j:=((row+1)%rows)*width+rail
+		var a:=vertices[i]
+		var b:=vertices[i+1]
+		var c:=vertices[j+1]
+		var d:=vertices[j]
+		var value=_triangle_height(a,b,c,x,z)
+		if value==null:
+			value=_triangle_height(a,c,d,x,z)
+			if value==null:continue
+			b=c
+			c=d
+		cache.a=a
+		cache.b=b
+		cache.c=c
+		cache.row=row
+		cache.route_index=row*stride
+		return value
+	return null
+
 static func height(track,x:float,z:float,hint:int,cache:Dictionary)->float:
 	if track is NativeTrack and track.mode=="roam":
 		return track.project_height(x,z)
@@ -203,6 +290,9 @@ static func height(track,x:float,z:float,hint:int,cache:Dictionary)->float:
 		if distance<count and mini(distance,count-distance)<=40:
 			var value=_triangle_height(cache.a,cache.b,cache.c,x,z)
 			if value!=null:return float(value)
+			if distance<=5 and cache.has("strip") and track is NativeTrack:
+				value=_next_face(cache,x,z,hint)
+				if value!=null:return float(value)
 	cache.clear()
 	var point:=sample(track,x,z,hint,cache)
 	if cache.has("a"):

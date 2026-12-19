@@ -1,0 +1,269 @@
+extends RefCounted
+## Rendering policy is per game instance. Never infer HDR from a driver name.
+## Switch API before device creation. All other options are renderer capabilities.
+const LOCAL := "moterrain_local"
+const DRIVERS := {"vulkan":"Vulkan","d3d12":"Direct3D 12","opengl3":"OpenGL"}
+# Preferences are per pilot. The adapter is machine-local and selected by
+# the launcher before creating a graphics context. Only an explicit restart
+# from the front end returns this code, never a renderer initialization error.
+const RESTART := 75
+const DRIVER_FILE := "user://renderer.txt"
+const WINDOW_SIZES := ["960x540","1152x648","1280x720","1366x768","1440x810","1600x900","1920x1080","2560x1440","3200x1800","3840x2160"]
+
+static func window_sizes()->Array:
+	var values:=[["auto","Стандартный"]]
+	var space:=Vector2i(1920,1080)
+	if DisplayServer.get_name()!="headless":
+		space=DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
+	for item:String in WINDOW_SIZES:
+		var pixels:=window_pixels(item)
+		if pixels.x+24<=space.x and pixels.y+64<=space.y:
+			values.append([item,item.replace("x"," × ")])
+	return values
+
+static func window_pixels(item:String)->Vector2i:
+	if item not in WINDOW_SIZES:return Vector2i(1440,810)
+	return Vector2i(item.get_slice("x",0).to_int(),item.get_slice("x",1).to_int())
+
+const TIERS := ["auto","low","medium","high","cinematic"]
+const MODES := ["auto","on","off"]
+const CHOICES := {
+	"scale":["auto","50","67","75","85","100","115","125"],
+	"aniso":["auto","1","2","4","8","16"],
+	"shadow-tier":TIERS,"mirror-tier":TIERS,"particles":TIERS,
+	"forest":TIERS,"marks":TIERS,"surfaces":TIERS,
+	"mirrors":["auto","round","focus"],
+	"reflection":["auto","panel","hybrid","engine","off"],
+	"contact":["auto","local","engine","off"],
+	"air":["auto","shafts","off"],
+	"glow":MODES,"ssil":MODES,"pcss":MODES,"blend":MODES,"deband":MODES,
+	"film":MODES,"water":MODES,"lenses":MODES,"detail":MODES,
+}
+const FORWARD_ONLY := ["pcss","glow","ssil","film","water","lenses","detail","deband"]
+static var _choices:Dictionary={}
+static var generation:=0
+
+static func selected_driver()->String:
+	var current:=RenderingServer.get_current_rendering_driver_name()
+	if not FileAccess.file_exists(DRIVER_FILE):return current
+	var api:=FileAccess.get_file_as_string(DRIVER_FILE).strip_edges()
+	return api if api in DRIVERS else current
+
+static func launcher()->bool:
+	return option("launcher")=="local" and OS.has_feature("windows")
+
+static func set_options(settings:Dictionary)->void:
+	var next:Dictionary={}
+	if not matched():
+		var rd:=forward()
+		for key:String in CHOICES:
+			var value:=str(settings.get("gfx_"+key,"auto"))
+			if value=="auto" or value not in CHOICES[key]:continue
+			if not rd and (key in FORWARD_ONLY or value in ["engine","hybrid"]):continue
+			next[key]=value
+		if not rd and str(settings.get("compatibility_aa","auto")) in ["0","2","4","8"]:
+			next["aa"]=str(settings.compatibility_aa)
+	if next!=_choices:
+		_choices=next
+		generation+=1
+
+static func tier(key:String,quality:String)->String:
+	var choice:=option(key)
+	return choice if choice in ["low","medium","high","cinematic"] else quality
+
+static func render_scale(mode:String)->float:
+	if mode=="fsr2":return .75
+	return clampf(float(option("scale","100"))*.01,.5,1.25)
+
+static var _args := {}
+static var _parsed := false
+
+static func option(key: String, fallback := "") -> String:
+	if not _parsed:
+		_parsed = true
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--render-"):
+				var pair := arg.trim_prefix("--render-").split("=", true, 1)
+				_args[pair[0]] = pair[1] if pair.size()==2 else "on"
+	return _args.get(key, _choices.get(key,fallback))
+
+static func forward() -> bool:
+	return RenderingServer.get_current_rendering_method() == "forward_plus"
+
+static func compatibility() -> bool:
+	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
+
+static func device_label() -> String:
+	var name := RenderingServer.get_current_rendering_driver_name()
+	var method := RenderingServer.get_current_rendering_method()
+	return "%s   ·   %s   ·   %s" % ["Forward+" if forward() else "Compatibility" if compatibility() else method, DRIVERS.get(name,name), RenderingServer.get_video_adapter_name()]
+
+## Fail closed before account or graphics settings are read. The diagnostic
+## channel has no updater, user-data migration or automatic renderer retries.
+static func validate_start() -> bool:
+	if DisplayServer.get_name()=="headless": return true
+	var method := RenderingServer.get_current_rendering_method()
+	var driver := RenderingServer.get_current_rendering_driver_name()
+	var expected := option("driver")
+	var info: Variant = OS.call("get_video_adapter_driver_info") if OS.has_method("get_video_adapter_driver_info") else []
+	print("MOTERRAIN renderer=",method," api=",driver," GPU=",RenderingServer.get_video_adapter_name(),
+		" driver_info=",info," Godot=",Engine.get_version_info().string," expected=",expected)
+	if OS.has_feature(LOCAL):
+		if OS.get_user_data_dir().get_file() != "MOTERRAIN Forward Local":
+			push_error("Missing local profile isolation. Game stopped before save access.")
+			return false
+		if expected.is_empty() and method != "forward_plus":
+			push_error("Unexpected renderer fallback. Start the dedicated Compatibility shortcut.")
+			return false
+	if not expected.is_empty():
+		var target := "gl_compatibility" if expected == "opengl3" else "forward_plus"
+		if method != target or driver != expected or not DRIVERS.has(expected):
+			push_error("Requested "+expected+", received "+method+"/"+driver+". Stopped without a retry.")
+			return false
+	return true
+
+static func matched() -> bool:
+	return option("path") == "common"
+
+static func enabled(pass_name: String, preferred: bool) -> bool:
+	return option(pass_name, "on" if preferred else "off") == "on"
+
+# Godot 4.7.2 RD leaks the working cube and six view RIDs whenever a
+# reflection atlas is retired (godotengine/godot#122498). Use our parallax
+# corrected captures and prefiltered sky on both RD APIs. The optional
+# common path runs the same capture-only arrangement on Compatibility.
+static func native_probe() -> bool:
+	return enabled("probe",not forward() and not matched())
+
+static func antialiasing(quality: String, preferred: String="auto") -> String:
+	var mode := option("aa")
+	if mode.is_empty() and forward() and not matched() and preferred in ["taa","fsr2","0","2","4","8"]:
+		mode=preferred
+	if mode.is_empty():
+		if OS.get_cmdline_user_args().has("--cinematic-msaa-2") or matched(): return "2"
+		if quality == "low": return "0"
+		if quality == "cinematic": return "4" if forward() else "8"
+		return "2"
+	if mode in ["2","4","8","0"]: return mode
+	return mode if forward() and mode in ["taa","fsr2"] else "2"
+
+static func surface(viewport: Viewport, quality: String, preferred: String="auto") -> void:
+	if forward():
+		var pcf := RenderingServer.SHADOW_QUALITY_SOFT_LOW
+		if not matched():
+			var shadows:=tier("shadow-tier",quality)
+			if shadows=="high":pcf=RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM
+			if shadows=="cinematic":pcf=RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+		RenderingServer.directional_soft_shadow_filter_set_quality(pcf)
+	var aa := antialiasing(quality,preferred)
+	var upscale := aa == "fsr2"
+	var scale:=render_scale(aa)
+	var aniso:=["1","2","4","8","16"].find(option("aniso","4"))
+	if aniso>=0 and int(viewport.anisotropic_filtering_level)!=aniso:
+		viewport.anisotropic_filtering_level=aniso as Viewport.AnisotropicFiltering
+	var scaling := Viewport.SCALING_3D_MODE_FSR2 if upscale else Viewport.SCALING_3D_MODE_BILINEAR
+	var samples := Viewport.MSAA_DISABLED
+	match aa:
+		"2": samples=Viewport.MSAA_2X
+		"4": samples=Viewport.MSAA_4X
+		"8": samples=Viewport.MSAA_8X
+	# Don't reallocate the swap chain on an unrelated audio/settings change.
+	if viewport.use_taa and aa!="taa": viewport.use_taa=false
+	if samples==Viewport.MSAA_DISABLED and viewport.msaa_3d!=samples: viewport.msaa_3d=samples
+	if viewport.scaling_3d_mode != scaling: viewport.scaling_3d_mode=scaling
+	if not is_equal_approx(viewport.scaling_3d_scale,scale): viewport.scaling_3d_scale=scale
+	if viewport.msaa_3d != samples: viewport.msaa_3d=samples
+	if aa=="taa" and not viewport.use_taa: viewport.use_taa=true
+	if upscale: viewport.fsr_sharpness=.35
+	viewport.use_debanding=forward() and not matched() and enabled("deband",quality in ["high","cinematic"])
+
+static func cut(viewport: Viewport) -> void:
+	# Godot 4.7 has no public history-reset method. Rebuild only the active
+	# temporal buffers on a cut. This never touches the mirror viewports.
+	if not is_instance_valid(viewport):return
+	var fsr := viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2
+	if not fsr and not viewport.use_taa:return
+	var frame := Engine.get_process_frames()
+	if viewport.get_meta(&"moterrain_last_cut",-1)==frame:return
+	viewport.set_meta(&"moterrain_last_cut",frame)
+	if fsr:
+		viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_BILINEAR
+		viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR2
+	else:
+		viewport.use_taa=false
+		viewport.use_taa=true
+
+static func supports_hdr_output() -> bool:
+	return forward() and DisplayServer.get_name()!="headless" and DisplayServer.window_is_hdr_output_supported()
+
+static func display(request: bool) -> void:
+	var use_hdr := request and supports_hdr_output()
+	if DisplayServer.window_is_hdr_output_requested()!=use_hdr:
+		DisplayServer.window_request_hdr_output(use_hdr)
+
+## Only the main 3D image receives screen-space lighting. The actual
+## hemisphere, fog, sky and exposure are shared with the mirror cameras.
+static func secondary(environment: Environment) -> Environment:
+	if not forward() or not environment: return environment
+	var copy := environment.duplicate(false) as Environment
+	copy.ssr_enabled=false
+	copy.ssil_enabled=false
+	copy.ssao_enabled=false
+	copy.glow_enabled=false
+	copy.volumetric_fog_enabled=false
+	copy.sdfgi_enabled=false
+	return copy
+
+static func environment(env: Environment, quality: String, valley: bool, studio:=false) -> void:
+	if not env or not forward(): return
+	var extra := not matched() and quality in ["high","cinematic"]
+	var cinema := extra and quality=="cinematic"
+	var reflection := option("reflection","panel")
+	# Manual passes take precedence over a preset. Never stack them with
+	# the local implementation or enable them in the matched benchmark.
+	env.ssr_enabled=not matched() and not studio and reflection in ["engine","hybrid"]
+	if env.ssr_enabled:
+		env.ssr_max_steps=48 if cinema else 28
+		env.ssr_depth_tolerance=.18
+		env.ssr_fade_in=.12
+		env.ssr_fade_out=1.6
+	env.ssil_enabled=not matched() and enabled("ssil",false)
+	if env.ssil_enabled:
+		env.ssil_radius=1.75 if valley else 1.20
+		env.ssil_intensity=.38
+		env.ssil_normal_rejection=.82
+		env.ssil_sharpness=.77
+	env.ssao_enabled=not matched() and not studio and option("contact")=="engine"
+	if env.ssao_enabled:
+		env.ssao_radius=.91
+		env.ssao_intensity=1.30
+		env.ssao_detail=.3
+		env.ssao_power=1.13
+	env.volumetric_fog_enabled=extra and valley and option("air")=="volume"
+	if env.volumetric_fog_enabled:
+		env.volumetric_fog_density=.0
+		env.volumetric_fog_length=153.
+		env.volumetric_fog_anisotropy=.53
+		env.volumetric_fog_temporal_reprojection_enabled=false
+		env.volumetric_fog_sky_affect=.0
+	env.glow_enabled=not matched() and enabled("glow",cinema)
+	if env.glow_enabled:
+		env.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
+		env.glow_hdr_threshold=1.23
+		env.glow_hdr_scale=1.65
+		env.glow_hdr_luminance_cap=4.
+		env.glow_intensity=.21
+		env.glow_bloom=.0
+		env.glow_strength=.76
+
+static func daylight(light: DirectionalLight3D, quality: String) -> void:
+	light.directional_shadow_blend_splits=enabled("blend",true)
+	if not forward(): return
+	# A non-zero angular distance on the directional light switches on PCSS.
+	# Keep the ordinary filtered path independently measurable.
+	light.light_angular_distance=.53 if enabled("pcss",false) else 0.
+	# A smaller world footprint and more taps break up the 2K atlas
+	# stipple on wheel shadows without increasing atlas or cascade count.
+	if light.light_angular_distance==0. and not matched():
+		light.shadow_blur=.64 if quality=="cinematic" else .88 if quality=="high" else 1.05
+	if not enabled("shadows",true):light.shadow_enabled=false

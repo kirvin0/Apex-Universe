@@ -54,6 +54,8 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 		var park := ShaderMaterial.new()
 		park.resource_name = "APEX Park / layered distant terrain"
 		park.shader = preload("res://scripts/presentation/apex_park_distant_terrain.gdshader")
+		if preload("res://scripts/presentation/render_profile.gd").forward():
+			park.set_shader_parameter("mineral",SIERRA_GRAIN)
 		finish = park
 	else:
 		var vertex_paint := StandardMaterial3D.new()
@@ -64,6 +66,10 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 		finish = vertex_paint
 	for item: MeshInstance3D in panorama.find_children("*", "MeshInstance3D", true, false):
 		item.material_override = finish
+		if track_id=="apex-park" and item.name=="FarMountainMassifs" and preload("res://scripts/presentation/render_profile.gd").forward():
+			var rock:=finish.duplicate(false) as ShaderMaterial
+			rock.set_shader_parameter("summit",true)
+			item.material_override=rock
 		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if track_id == "port-aurora" and item.name == "AcrossEstuaryTown":
 			var windows := ShaderMaterial.new()

@@ -161,6 +161,9 @@ func _deck(p:Vector2) -> float:
 	var y:=Corridors.elevation(structures.bridges,p)
 	return y if y<level+2.35 else Corridors.EMPTY
 
+func static_water_bed(p:Vector2)->bool:
+	return not structures.bridges.has(Corridors.cell(p))
+
 func base_height(p:Vector2) -> float:
 	var y:=_deck(p)
 	return y if y>Corridors.EMPTY else super(p)

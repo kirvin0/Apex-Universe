@@ -275,6 +275,13 @@ static func _add_grass_verges(parent: Node3D, track, detailed: bool) -> void:
 	material.shader = VERGE
 	material.set_shader_parameter("gravel_grain", VERGE_GRAIN)
 	material.set_shader_parameter("fine_grain", detailed)
+	material.set_shader_parameter("moraine", MOUNTAIN_GRAIN)
+	if detailed and preload("res://scripts/presentation/render_profile.gd").forward():
+		var shoulder := material.duplicate(false) as ShaderMaterial
+		shoulder.set_shader_parameter("gravel_strip",true)
+		for id in ["Mesh_006","Mesh_007"]:
+			var bank := parent.get_parent().find_child(id,true,false) as MeshInstance3D
+			if bank and bank.mesh: bank.set_surface_override_material(0,shoulder)
 	tool.set_material(material)
 	var strip := MeshInstance3D.new()
 	strip.name = "AlpineGrassVerge"

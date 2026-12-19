@@ -19,6 +19,7 @@ varying vec4 light_field;
 #include "res://scripts/roam/sway.gdshaderinc"
 #include "res://scripts/roam/bend.gdshaderinc"
 void vertex() {
+	float breeze_time=breeze_stamp(INV_VIEW_MATRIX[3].xyz);
 	float slot=floor(UV2.x+.0002);
 	float socket=(UV2.x-slot)*64.;
 	UV2.x=slot;
@@ -47,23 +48,23 @@ void vertex() {
 		world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 		float h=max(0.,world_p.y-pivot.y);
 		if(!stone && blade>.5) {
-			vec2 sweep=stem_air(pivot,d,h,openness(pivot));
+			vec2 sweep=stem_air(pivot,d,h,openness(pivot),breeze_time);
 			vec2 bend=sweep*min(.24*h,.26)*h;
 			world_p.xz+=bend;
 			world_p.y-=min(.44*h,dot(bend,bend)/max(.08,2.*h));
 			world_n.xz+=bend*.41;
 		} else if(!stone && d<305.) {
-			vec2 shift=bole_offset(pivot,h,seed,d);
+			vec2 shift=bole_offset(pivot,h,seed,d,breeze_time);
 			// Branch-root extension is zero at the stem; the tips have
 			// an additional lag and flutter only when the wind blows.
 			if(d<68. && socket>.03){
 				vec3 lever=VERTEX-vec3(0.,socket,0.);
 				float span_m=length(lever);
 				float phase=seed*17.+socket*1.67;
-				vec2 force=elastic(breeze_at(pivot,.18+.21*seed));
-				float spring=(.014+.007*sin(phase+breeze_frame.z*2.7))*min(3.,span_m);
+				vec2 force=elastic(breeze_at(pivot,.18+.21*seed,breeze_time));
+				float spring=(.014+.007*sin(phase+breeze_time*2.7))*min(3.,span_m);
 				float tip=slot<.5?smoothstep(.22,1.,1.-fract(UV.y*4.))*.009:0.;
-				float turn=tip*sin(phase+span_m*1.72+breeze_frame.z*6.4);
+				float turn=tip*sin(phase+span_m*1.72+breeze_time*6.4);
 				vec2 deflect=force*(spring+turn)*(1.-smoothstep(25.,68.,d));
 				shift+=deflect;
 				world_p.y-=dot(deflect,world_p.xz-pivot.xz)*.11;
@@ -136,7 +137,7 @@ void fragment() {
 		n+=vec3(bark.x,bark.y,bark.x*.57)*.37;
 	} else {
 		if(d<9. && into_cabin(world_p))discard;
-		vec4 stamp=texture(needles,UV,-.43);
+		vec4 stamp=texture(needles,UV,OUTPUT_IS_SRGB?-.43:.04);
 		float limit=mix(.444,.247,smoothstep(8.,77.,d));
 		if(stamp.a<limit)discard;
 		stamp.rgb/=max(.1,stamp.a);

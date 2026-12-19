@@ -306,6 +306,8 @@ func storage():
 	var r:=DiskFault.new()
 	sim.track.ruts=r
 	r.capacity=6
+	expect(r.prepare_storage() and r._end==0 and r.cold.is_empty() and r.writes==0,"Prime spool without simulating terrain")
+	var path:=r._file.get_path_absolute()
 	for i in 12:
 		r.clock+=.1
 		var cell:=r.page_at(Vector2i(i,0),true)
@@ -313,6 +315,7 @@ func storage():
 		cell.a[r.STAMP]=r.clock
 		cell.dirty=true
 	expect(r.writes==6 and r.hot.size()==6 and r.pending.is_empty(),"Initial storage")
+	expect(r.prepare_storage() and r._file.get_path_absolute()==path and r.cold.size()==6,"Reusing storage cannot clear existing pages")
 	var anchor:=r.page_at(Vector2i.ZERO)
 	expect(is_equal_approx(anchor.a[0],-.03) and is_equal_approx(anchor.last_write,.1),"Reload original page and slump clock")
 	anchor.a[0]=-.17
@@ -348,6 +351,9 @@ func storage():
 	expect(r.retry_storage() and is_equal_approx(r.page_at(Vector2i.ZERO).a[0],-.17),"Interrupted read can be retried")
 	sim.step(DT,GAS)
 	expect(sim.clock>at,"Resume on the same road")
+	saved=null
+	r.reset_session()
+	expect(not FileAccess.file_exists(path) and r._file==null,"Temporary storage retired at session end")
 
 func render_rates():
 	var position:=Vector3.ZERO

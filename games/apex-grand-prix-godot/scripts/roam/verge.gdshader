@@ -19,6 +19,7 @@ varying vec3 tint;
 varying vec3 leaf_n;
 varying float height_mix;
 varying float phase;
+#include "res://scripts/presentation/authored_colour.gdshaderinc"
 #include "res://scripts/roam/sway.gdshaderinc"
 #include "res://scripts/roam/bend.gdshaderinc"
 vec3 hash(vec2 p) {
@@ -27,6 +28,7 @@ vec3 hash(vec2 p) {
 	return fract((v.xxy+v.yzz)*v.zyx);
 }
 void vertex() {
+	float breeze_time=breeze_stamp(INV_VIEW_MATRIX[3].xyz);
 	// Integer cell identity is fixed in world space. Only the invisible
 	// outer row relocates when the sliding grid passes the car.
 	ivec2 cell=ivec2(INSTANCE_ID%flank,INSTANCE_ID/flank);
@@ -134,8 +136,8 @@ void vertex() {
 			height_mix=VERTEX.y;
 		} else {
 			height_mix=1.-UV.y;
-			vec2 wind=stem_air(vec3(p.x,base,p.y),d,amount,(1.-.59*shade)*(1.+.27*smoothstep(121.,441.,base)));
-			float flutter=sin(dot(p,vec2(.554,.93))+breeze_frame.z*4.76);
+			vec2 wind=stem_air(vec3(p.x,base,p.y),d,amount,(1.-.59*shade)*(1.+.27*smoothstep(121.,441.,base)),breeze_time);
+			float flutter=sin(dot(p,vec2(.554,.93))+breeze_time*4.76);
 			float reach=mix(.13,1.,smoothstep(.0,.44,amount));
 			vec2 off=spin*VERTEX.xz*(.62+u.x*.66)*min(pitch*1.35,.956)*reach;
 			vec2 deflect=wind*(.135+.023*flutter)*height_mix*height_mix*h;
@@ -152,10 +154,20 @@ void vertex() {
 			if(d<13.)pos=bend_at(pos,anchor,.0);
 			leaf_n=normalize(vec3(.26*spin*NORMAL.xz+deflect*.74,.893).xzy);
 			vec3 leaf=mix(vec3(.24,.316,.172),vec3(.552,.47,.252),smoothstep(.344,.815,scatter+.18*u.x));
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+			// colour_map has already been decoded by the sampler. Only convert
+			// the dry/wet palette. Squaring the mixture darkens the surveyed
+			// soil twice and leaves the stems in the fragment stage uncorrected.
+			tint=mix(soil,art_to_scene(leaf),kind==6?.66:.73);
+			if(atlas.y>.1)tint=mix(tint,art_to_scene(vec3(.428,.387,.225)),.59);
+			vec3 response=(.81+.43*u.x)*mix(vec3(1.),vec3(.78,1.07,.89),clamp(.65*shade+.59*wet,0.,1.));
+			tint*=response*response;
+#else
 			tint=mix(soil,leaf,kind==6?.66:.73)*(.81+.43*u.x);
 			if(atlas.y>.1)tint=mix(tint,vec3(.428,.387,.225),.59);
 			tint*=mix(vec3(1.),vec3(.78,1.07,.89),clamp(.65*shade+.59*wet,0.,1.));
 			if(!OUTPUT_IS_SRGB)tint*=tint;
+#endif
 			UV=(vec2(2048.,0.)+512.*atlas+vec2(3.)+UV*506.)/vec2(3072.,2048.);
 		}
 		tint*=clamp(sun+.066,.61,1.);
@@ -172,8 +184,8 @@ void fragment() {
 		vec4 data=texture(needles,UV,-.28);
 		if(data.a<mix(.393,.186,smoothstep(5.,33.,phase)))discard;
 		float shade=data.r*1.33/data.a;
-		base=mix(base,vec3(.533,.458,.297),.49*smoothstep(.24,.91,data.g/max(.09,data.a)));
-		if(UV.y>.51)base=mix(base,vec3(.982,.859,.649),smoothstep(.53,.87,data.g));
+		base=mix(base,art_to_scene(vec3(.533,.458,.297)),.49*smoothstep(.24,.91,data.g/max(.09,data.a)));
+		if(UV.y>.51)base=mix(base,art_to_scene(vec3(.982,.859,.649)),smoothstep(.53,.87,data.g));
 		base*=clamp(shade,.34,1.264);
 	}
 	ALBEDO=base*(.488+.722*height_mix);

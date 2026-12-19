@@ -81,8 +81,9 @@ func build(ground:Ground,needles:Texture2D,quality:String):
 		mat.set_shader_parameter("passage",ground.ground.get_shader_parameter("passage"))
 		mat.set_shader_parameter("needles",needles)
 		mat.set_shader_parameter("pebble",i==2)
-		for key in ["habitat","relief_map","colour_map","cover_map","history_map","folds","grid_uv","rut_width","tracks"]:
+		for key in ["habitat","relief_map","colour_map","cover_map","history_map","folds","grid_uv","rut_width"]:
 			mat.set_shader_parameter(key,ground._textures[key])
+		ground.bind_tracks(mat)
 		var item:=MultiMeshInstance3D.new()
 		var mm:=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D

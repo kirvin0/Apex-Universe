@@ -2,6 +2,13 @@ shader_type spatial;
 render_mode world_vertex_coords, cull_back, diffuse_burley, specular_schlick_ggx;
 #include "res://scripts/roam/irradiance.gdshaderinc"
 #include "res://scripts/roam/grid.gdshaderinc"
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+#include "res://scripts/roam/volume_atlas.gdshaderinc"
+#include "res://scripts/roam/skyline.gdshaderinc"
+#include "res://scripts/roam/sunlight.gdshaderinc"
+uniform float wet_lobe=0.;
+uniform float bed_response=0.;
+#endif
 
 #include "res://scripts/roam/facies.gdshaderinc"
 uniform sampler2D tread_uv : filter_linear,repeat_enable;
@@ -241,6 +248,25 @@ void fragment() {
 	float imprint=contact_shadow(place);
 	colour*=imprint;
 	colour*=1.-sand*.124;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// Palette, grain and tread weights were authored at display contrast.
+	// Pigment already uses hardware sRGB decoding, masks stay data.
+	float dry_sand=sand*(1.-wet);
+	colour*=1.-.26*dry_sand;
+	colour*=1.-.10*country*(1.-wet)*near_mix;
+	colour*=mix(1.,imprint,.35);
+	colour*=1.+dry_sand*near_mix*((ripple-.5)*.24+(grain.r-.5)*.168);
+	colour*=1.-.13*prints*(1.-pool)*near_mix;
+	// Sand colour is decoded as sRGB. Detail and occlusion are scalar data.
+	// Shape the dry response around neutral, leaving pools, wet seams,
+	// existing tracks and the horizon outside the extra modulation.
+	float free_bed=(1.-track)*(1.-rim)*near_mix*bed_response;
+	float grain_response=clamp((palette+.56*surface)*(.51+.50*m.pbr.r),.56,1.3);
+	float dry_bed=country*(1.-wet)*(1.-.75*duff)*free_bed;
+	colour*=mix(vec3(1.),grain_response*vec3(1.034,.945,.846),dry_bed);
+	float face=clamp(.84+1.24*(grain_response-.97)+.23*(ripple-.5)+.086*(grain.r-.5),.44,1.20);
+	colour*=mix(vec3(1.),vec3(1.02,.977,.922)*face,dry_sand*free_bed);
+#endif
 	// Use a screen-derivative surface gradient for real, scale-correct
 	// highlights, including under grazing light along the sides of a rut.
 	float rough_layer=(detail.b-.5)*country*.0081+(grain.g-.5)*street*.0014-fissure*.003;
@@ -292,4 +318,24 @@ void fragment() {
 	ROUGHNESS=mix(ROUGHNESS,clamp(.77+.24*(m.pbr.g-.4)+.11*moss,.69,.97),porous);
 	SPECULAR=(1.-.69*porous)*imprint*(.36+.31*wet+.066*meniscus)*(1.-rim*.933);
 	ROUGHNESS=mix(min(1.,ROUGHNESS+.073*min(1.,sharp)*(1.-pool)),.93,rim);
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// A film and a free water surface are mutually exclusive. Replace only
+	// the indirect lobe. The BRDF keeps one Fresnel and one sun highlight.
+	RADIANCE=vec4(0.);
+	float film=wet_lobe*smoothstep(.33,.86,wet)*(1.-pool)*near_mix*(1.-clod);
+	if(film>.003){
+		float coating=clamp(.27+.67*street+.36*track+.19*meniscus,0.,1.);
+		float coverage=film*coating;
+		vec3 wet_n=normalize(mix(NORMAL,n,.58*coverage));
+		NORMAL=wet_n;
+		ROUGHNESS=mix(ROUGHNESS,clamp(.204+.127*m.pbr.g+.084*grain.b,.24,.397),coverage);
+		vec3 r=normalize(mat3(INV_VIEW_MATRIX)*reflect(-VIEW,wet_n));
+		float spread=1.6+4.4*ROUGHNESS;
+		vec3 ibl=min(day_radiance(r,spread),vec3(2.42));
+		vec3 far_colour=distant_land(place,r,.5,pow(ibl,vec3(1./2.2)));
+		vec3 lit=mix(pow(far_colour,vec3(2.2)),vec3(.061,.067,.079),tube);
+		vec3 venue=box_environment(place,r,spread,lit,tube);
+		RADIANCE=vec4(venue*imprint,coverage);
+	}
+#endif
 }

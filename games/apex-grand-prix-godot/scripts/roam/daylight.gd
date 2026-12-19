@@ -1,4 +1,5 @@
 extends RefCounted
+const Film=preload("res://scripts/presentation/render_profile.gd")
 const Library=preload("res://scripts/roam/materials.gd")
 
 static func environment(library:Library,quality:String)->Environment:
@@ -17,13 +18,13 @@ static func environment(library:Library,quality:String)->Environment:
 	env.ambient_light_sky_contribution=.764
 	env.ambient_light_color=Color("d6dfe5")
 	# Retain a cooler shaded side in HDR. Exposure is still shared with mirrors.
-	env.ambient_light_energy=.79 if RenderingServer.get_current_rendering_method()=="forward_plus" else 1.108
+	env.ambient_light_energy=.725 if Film.forward() else 1.108
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=1.
 	# GL writes a shadowed light and the base pass separately. Reserve
 	# headroom for their combined shoulder on white hangars and bodywork.
-	env.tonemap_white=6.9 if RenderingServer.get_current_rendering_method()=="gl_compatibility" else 5.15
+	env.tonemap_white=6.9 if Film.compatibility() else 5.10
 	env.fog_enabled=true
 	env.fog_density=.000151
 	env.fog_aerial_perspective=.21
@@ -31,6 +32,7 @@ static func environment(library:Library,quality:String)->Environment:
 	env.fog_light_energy=.635
 	env.fog_sky_affect=.0
 	env.fog_sun_scatter=.069
+	Film.environment(env,quality,true)
 	return env
 
 static func sun(light:DirectionalLight3D,quality:String):
@@ -38,7 +40,7 @@ static func sun(light:DirectionalLight3D,quality:String):
 	light.light_color=Color("ffe6c4")
 	match RenderingServer.get_current_rendering_method():
 		"gl_compatibility": light.light_energy=1.29
-		"forward_plus": light.light_energy=2.24
+		"forward_plus": light.light_energy=3.30
 		_: light.light_energy=1.56
 	light.light_specular=.81
 	light.light_angular_distance=.53
@@ -53,6 +55,7 @@ static func sun(light:DirectionalLight3D,quality:String):
 	light.directional_shadow_split_2=.234
 	light.directional_shadow_split_3=.53
 	light.directional_shadow_blend_splits=true
+	Film.daylight(light,quality)
 
 # Adapt slowly to cover ahead. A change of viewing direction, one overhanging
 # twig or a bright reflection cannot cause a frame-by-frame exposure pump.

@@ -4,6 +4,8 @@ extends Node3D
 
 const Road = preload("res://scripts/presentation/rendered_road.gd")
 const Park = preload("res://scripts/presentation/track_visual_polish.gd")
+const Profile=preload("res://scripts/presentation/render_profile.gd")
+const CLUSTERED=preload("res://scripts/presentation/tyre_plume_clustered.gdshader")
 const CLOUD = preload("res://scripts/presentation/tyre_plume.gdshader")
 const LIGHT = preload("res://scripts/presentation/tyre_plume_light.gdshader")
 const CHIPS = preload("res://scripts/presentation/tyre_fragments.gdshader")
@@ -90,6 +92,9 @@ var tier := -1
 var density := 1.
 var reach := 60.
 var linear := false
+var sky_key:DirectionalLight3D
+var normal_sun:=1.
+var last_sun:=-1.
 
 
 # Circumscribed octagon covers the silhouette of a unit sphere. The fragment
@@ -149,6 +154,8 @@ func _init(venue: NativeTrack, sun: DirectionalLight3D = null) -> void:
 	debris.render_priority = 2
 	clouds.set_shader_parameter("eddies", turbulence)
 	if sun:
+		sky_key=sun
+		normal_sun=maxf(.01,sun.light_energy)
 		debris.set_shader_parameter("sun_vector", sun.basis.z.normalized())
 		clouds.set_shader_parameter("sun_vector", sun.basis.z.normalized())
 		clouds.set_shader_parameter("sun_tint", sun.light_color)
@@ -174,7 +181,9 @@ func configure(quality: String) -> void:
 	var next := clampi(["low","medium","high","cinematic"].find(quality), 0, 3)
 	if next == tier: return
 	tier = next
-	clouds.shader = CLOUD if tier >= 2 else LIGHT
+	last_sun=-1.
+	var lamps:=Profile.forward() and not Profile.matched() and Profile.enabled("scatter",true)
+	clouds.shader = (CLUSTERED if lamps else CLOUD) if tier >= 2 else LIGHT
 	# One reserve per participant on the standard grid. Larger custom grids
 	# still share two fixed buffers and the same aggregate rate limiter.
 	for i in batches.size():
@@ -303,6 +312,13 @@ func present(player:NativeVehicle,cabin:bool,phase:float):
 	var t:=clock+clampf(phase,0.,1./60.)
 	clouds.set_shader_parameter("sim_clock",t)
 	clouds.set_shader_parameter("air_velocity",air.background)
+	# The calibrated solar term is one at normal venue lighting. Let local
+	# beams carry the visible scattering if the key is dimmed or switched off.
+	if clouds.shader==CLUSTERED and is_instance_valid(sky_key):
+		var ratio:=clampf(sky_key.light_energy/normal_sun,0.,1.5) if sky_key.visible else 0.
+		if not is_equal_approx(ratio,last_sun):
+			last_sun=ratio
+			clouds.set_shader_parameter("daylight_gain",ratio)
 	var width:=float(player.spec.body.get("W",player.spec.body.track+.23))
 	clouds.set_shader_parameter("cabin",Vector4(player.pos.x,player.pos.y,player.pos.z,width*.46 if cabin else 0.))
 	clouds.set_shader_parameter("nose",player.forward)

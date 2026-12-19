@@ -141,6 +141,11 @@ func _refresh() -> void:
 	var source: String = "Релизы GitHub" if updates.directory.is_empty() else "main  ·  "+str(updates.running)
 	if updates.apex_channel:
 		source = "MOTERRAIN" if updates.running.is_empty() else "MOTERRAIN  ·  "+str(updates.running)
+	if updates.state == "local":
+		source = "Локальная сборка"
+		update_action.hide()
+		version_line.position.x = 1200
+		status_line.position.x = 1085
 	version_line.text = "Версия %s     /     %s" % [updates.version,source]
 	status_line.text = updates.description()
 	var color := PALE

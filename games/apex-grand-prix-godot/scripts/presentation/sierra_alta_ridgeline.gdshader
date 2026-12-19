@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://scripts/presentation/authored_colour.gdshaderinc"
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 
 uniform sampler2D alpine_grain : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -33,7 +34,7 @@ void fragment() {
 		rock_split -= smoothstep(0.87, 0.995, seam) * 0.075 * seam_mask;
 	}
 	vec3 rock = mix(shale.rgb, limestone.rgb, rock_split);
-	vec3 stone = vertex_paint ? COLOR.rgb : rock;
+	vec3 stone = vertex_paint ? art_to_scene(COLOR.rgb) : rock;
 	// Strata break up large triangles even on steep walls.
 	float cleft = smoothstep(.52,.96, .72 * grit + .28 * bands);
 	float patch = clamp(.86 + (coarse - .5) * .74 + (grit - .5) * .48, .53, 1.16);

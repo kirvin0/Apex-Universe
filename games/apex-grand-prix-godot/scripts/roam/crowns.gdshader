@@ -16,7 +16,8 @@ varying vec4 light_field;
 #include "res://scripts/roam/canopy.gdshaderinc"
 #include "res://scripts/roam/anchoring.gdshaderinc"
 #include "res://scripts/roam/sway.gdshaderinc"
-void vertex(){
+void vertex() {
+	float breeze_time=breeze_stamp(INV_VIEW_MATRIX[3].xyz);
 	vec3 pivot=MODEL_MATRIX[3].xyz;
 	float d=distance(pivot.xz,focus);
 	float seed=fract(dot(pivot.xz,vec2(.1271,.3173)));
@@ -43,7 +44,7 @@ void vertex(){
 		coord.y=overhead?coord.y*box.y:mix(-.77,box.y,coord.y);
 		point=(MODEL_MATRIX*vec4(coord,1.)).xyz;
 		float h=max(0.,point.y-pivot.y);
-		point.xz+=bole_offset(pivot,h,seed,d);
+		point.xz+=bole_offset(pivot,h,seed,d,breeze_time);
 		point.y+=root_drop(pivot,mirror);
 		float k=float(species);
 		vec2 base=overhead ? vec2(k*256.,1024.) : vec2(mod(k,4.)*512.+side*256.,floor(k*.25)*512.);
@@ -63,7 +64,7 @@ void fragment(){
 		float change=crown_mix(light_field.y,limits.x,light_field.z);
 		if(needle_rank(FRAGCOORD.xy)>=change)discard;
 	}
-	vec4 ink=texture(profile,UV,-.45);
+	vec4 ink=texture(profile,UV,OUTPUT_IS_SRGB?-.45:.04);
 	float limit=mix(.433,.303,smoothstep(130.,713.,light_field.y))-.116*smoothstep(1064.,3049.,light_field.y);
 	if(ink.a<limit)discard;
 	ink.rgb/=max(.1,ink.a);
