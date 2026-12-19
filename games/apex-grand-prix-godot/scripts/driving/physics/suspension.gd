@@ -54,7 +54,7 @@ static func sense(c,d,dt:float)->void:
 	var sa:=sin(d.lean)
 	var sp:=sin(d.tilt)
 	var dz:float=d.shell.cg*(1.-ca*cos(d.tilt))
-	var base:=d.height+dz
+	var base:float=d.height+dz
 	for w:Wheel in d.wheels:
 		if not d.free_drive:w.patch.normal=plane
 		# Use the actual spring lever about the CG, not distances from the

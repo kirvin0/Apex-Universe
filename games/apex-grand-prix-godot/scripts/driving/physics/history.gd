@@ -49,7 +49,7 @@ func record(c,key:String,other:int,mat:String,p:Vector2,y:float,n:Vector2,before
 		seen.after_xz=after
 		return
 	var world:=Vector3(p.x,y,p.y)
-	var origin:=world-c.pos
+	var origin:Vector3=world-c.pos
 	var local:=Vector3(origin.dot(c.right),origin.y,origin.dot(c.forward))
 	var closing:=maxf(0.,-before.dot(n))
 	var fresh:=find_group(_last,key,n).is_empty() and closing>.08

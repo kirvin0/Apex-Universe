@@ -55,7 +55,7 @@ func dimensions(c)->void:
 func reset(c)->void:
 	reset_history()
 	dimensions(c)
-	free_drive=c.track is NativeTrack and c.track.mode=="roam"
+	free_drive=c.track is NativeTrack and c.track.mode=="roam" and "wheels" in c
 	solids=free_drive and "obstacles" in c.track
 	banks=free_drive and c.track.has_method("field_height")
 	moving=c.track.has_method("support_velocity")

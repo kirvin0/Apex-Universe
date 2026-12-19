@@ -23,7 +23,7 @@ static func advance(c,dt:float)->void:
 	var center:=Impulse.centre(c)+Vector2(c.vx,c.vz)*dt
 	c.yaw=wrapf(c.yaw+c.omega*dt,-PI,PI)
 	c.refresh_frames()
-	var point:=center-facing(c)*c.dynamics.shell.offset
+	var point:Vector2=center-facing(c)*c.dynamics.shell.offset
 	c.pos.x=point.x
 	c.pos.z=point.y
 
