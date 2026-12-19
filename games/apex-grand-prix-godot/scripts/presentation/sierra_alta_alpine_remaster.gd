@@ -429,7 +429,8 @@ static func _groundcover(root: Node3D,track,quality: String,meshes: Dictionary) 
 				var s:=float(meter)+rng.randf_range(-5.0,5.5)
 				var off:=side*rng.randf_range(16.6,25.0)
 				if _reserved(s,off): continue
-				var key: String = ["AlpineTussock","AlpineJuniper","AlpineGoldFlowers","AlpineMauveFlowers"][rng.randi_range(0,3)]
+				var flower_roll:=rng.randf()
+				var key: String = "AlpineTussock" if flower_roll<.46 else ("AlpineJuniper" if flower_roll<.77 else ("AlpineMauveFlowers" if flower_roll<.93 else "AlpineGoldFlowers"))
 				if sector==3 and key.ends_with("Flowers"): key="AlpineTussock"
 				var mesh:=meshes.get(key) as Mesh
 				if not mesh: continue

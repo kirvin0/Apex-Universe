@@ -103,16 +103,19 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 					bush.basis = bush.basis.scaled(Vector3.ONE * rng.randf_range(0.65, 1.35))
 					_queue(batches, "Shrub", bush)
 		for side in [-1.0, 1.0]:
-			var verge := _roadside(track, station + rng.randf_range(-2.0, 2.0), side * rng.randf_range(9.6, 11.9))
-			if track.clear_of_samples(verge.origin.x, verge.origin.z, 7.0):
-				var altitude := clampf((verge.origin.y - 18.0) / 88.0, 0.0, 1.0)
-				if rng.randf() < 0.92 - altitude * 0.26:
-					verge.basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(rng.randf_range(1.0, 1.8), rng.randf_range(0.8, 1.3), rng.randf_range(1.0, 1.8)))
-					_queue(batches, "Grass", verge)
-				if rng.randf() < smoothstep(.24, .83, altitude) * .64:
-					var drift := _roadside(track, station + rng.randf_range(1.0, 6.0), side * rng.randf_range(11.6, 15.4))
-					drift.origin.y -= 0.08
-					drift.basis = drift.basis.scaled(Vector3(rng.randf_range(1.2, 1.9), 1.0, rng.randf_range(1.8, 2.7)))
+			for clump in range(2 if detailed else 1):
+				var verge := _roadside(track, station + rng.randf_range(-spacing * .18, spacing * .18), side * rng.randf_range(9.6, 11.9))
+				if track.clear_of_samples(verge.origin.x, verge.origin.z, 7.0):
+					var altitude := clampf((verge.origin.y - 18.0) / 88.0, 0.0, 1.0)
+					if rng.randf() < 0.92 - altitude * 0.26:
+						verge.basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(rng.randf_range(.82, 1.28), rng.randf_range(.82, 1.12), rng.randf_range(.82, 1.28)))
+						_queue(batches, "Grass", verge)
+			var altitude := clampf((track.at(station).y - 18.0) / 88.0, 0.0, 1.0)
+			if rng.randf() < smoothstep(.24, .83, altitude) * .64:
+				var drift := _roadside(track, station + rng.randf_range(1.0, 6.0), side * rng.randf_range(13.4, 16.0))
+				drift.origin.y -= 0.08
+				drift.basis = drift.basis.scaled(Vector3(rng.randf_range(1.2, 1.9), 1.0, rng.randf_range(1.8, 2.7)))
+				if track.clear_of_samples(drift.origin.x,drift.origin.z,track.half_width+track.kerb_width+1.0):
 					_queue(batches, "Snow", drift)
 		station += spacing
 	var meshes := {"Pine0": pines[0], "Pine1": pines[1], "Pine2": pines[2], "Pine3": pines[3], "Rock": rock, "Shrub": scrub, "Grass": grass, "Snow": snow}
@@ -276,12 +279,11 @@ static func _add_grass_verges(parent: Node3D, track, detailed: bool) -> void:
 	material.set_shader_parameter("gravel_grain", VERGE_GRAIN)
 	material.set_shader_parameter("fine_grain", detailed)
 	material.set_shader_parameter("moraine", MOUNTAIN_GRAIN)
-	if detailed and preload("res://scripts/presentation/render_profile.gd").forward():
-		var shoulder := material.duplicate(false) as ShaderMaterial
-		shoulder.set_shader_parameter("gravel_strip",true)
-		for id in ["Mesh_006","Mesh_007"]:
-			var bank := parent.get_parent().find_child(id,true,false) as MeshInstance3D
-			if bank and bank.mesh: bank.set_surface_override_material(0,shoulder)
+	var shoulder := material.duplicate(false) as ShaderMaterial
+	shoulder.set_shader_parameter("gravel_strip",true)
+	for id in ["Mesh_006","Mesh_007"]:
+		var bank := parent.get_parent().find_child(id,true,false) as MeshInstance3D
+		if bank and bank.mesh: bank.set_surface_override_material(0,shoulder)
 	tool.set_material(material)
 	var strip := MeshInstance3D.new()
 	strip.name = "AlpineGrassVerge"
@@ -347,12 +349,13 @@ static func _shrub(material: Material) -> Mesh:
 static func _grass(material: Material) -> Mesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(5):
-		var angle := TAU * i / 5.0
+	for i in range(9):
+		var angle := TAU * i / 9.0
 		var tangent := Vector3(cos(angle), 0.0, sin(angle))
-		var center := tangent * 0.2
-		var tip := tangent * (0.55 + 0.13 * (i % 2)) + Vector3.UP * (0.65 + 0.22 * (i % 3))
-		_face(tool, center - tangent.cross(Vector3.UP) * 0.15, center + tangent.cross(Vector3.UP) * 0.15, tip, Color("8da65e") if i % 2 == 0 else Color("b0ae68"))
+		var center := tangent * 0.12
+		var tip := tangent * (0.27 + 0.08 * (i % 2)) + Vector3.UP * (0.28 + 0.08 * (i % 3))
+		var color := Color("56845c") if i % 2 == 0 else Color("79a06a")
+		_face(tool, center - tangent.cross(Vector3.UP) * 0.048, center + tangent.cross(Vector3.UP) * 0.048, tip, color)
 	tool.generate_normals()
 	tool.set_material(material)
 	return tool.commit()
