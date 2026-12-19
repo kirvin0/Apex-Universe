@@ -65,7 +65,7 @@ func _channel() -> HTTPRequest:
 	return channel
 
 func connected_slot() -> bool:
-	return pilot == app.accounts.state.active and int(sync.links.get(pilot,{}).get("revision",0)) > 0
+	return pilot == app.accounts.state.active and not sync.expired.has(pilot) and int(sync.links.get(pilot,{}).get("revision",0)) > 0
 
 func signing_in() -> bool:
 	return job.get("action")=="redeem" or pending.get("action")=="redeem"

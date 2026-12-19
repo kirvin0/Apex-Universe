@@ -49,6 +49,95 @@ class SocialTest(unittest.TestCase):
         self.call(b,"accept",target=x)
         return a,x,b,y
 
+    def account(self, action, key=None, **data):
+        headers = {"Content-Type":"application/json"}
+        if key:
+            headers["Authorization"] = "Bearer " + key
+        body = json.dumps(dict(action=action,**data)).encode()
+        url = f"http://127.0.0.1:{self.server.server_port}{cloud.ACCOUNT}"
+        try:
+            r = urllib.request.urlopen(urllib.request.Request(url,body,headers),timeout=10)
+        except urllib.error.HTTPError as ex:
+            r = ex
+        with r:
+            self.assertIn("no-store", r.headers["Cache-Control"])
+            return r.status, json.loads(r.read() or "{}")
+
+    def test_password_after_restart(self):
+        a,x,b,y = self.friends()
+        password = "гоночный пилот " + secrets.token_hex(8)
+        login = "личный_логин"
+        self.assertEqual(self.account("info",a),(200,{"login":"","owner":True}))
+        self.assertEqual(self.account("setup",a,login=login.upper(),password=password)[0],200)
+        # Re-open the on-disk database, without any transient pairing state.
+        self.server.shutdown()
+        self.thread.join()
+        self.server.server_close()
+        self.server = cloud.Server(self.path)
+        self.thread = threading.Thread(target=self.server.serve_forever,daemon=True)
+        self.thread.start()
+        self.assertEqual(self.account("info",a)[1]["login"],login)
+        status, response = self.account("login",login=" "+login+" ",password=password)
+        self.assertEqual(status,200)
+        token = response["key"]
+        self.assertTrue(token!=a and cloud.HEX.fullmatch(token))
+        self.assertFalse(self.account("info",token)[1]["owner"])
+        self.assertEqual(self.query(key=token),(200,1,test_cloud.save(10)))
+        self.assertEqual(self.call(token)["self"]["id"],x)
+        self.assertEqual(self.call(token)["friends"][0]["id"],y)
+        self.assertNotIn(login,json.dumps(self.call(b),ensure_ascii=False))
+        self.assertEqual(self.query(1,test_cloud.save(92),key=token)[0],200)
+        self.assertEqual(self.query(key=a),(200,2,test_cloud.save(92)))
+        self.assertEqual(self.query(1,test_cloud.save(93),key=a)[0],409)
+        self.assertEqual(self.query(key=b),(200,1,test_cloud.save(10)))
+        for f in self.path.parent.glob("db*"):
+            data = f.read_bytes()
+            for secret in (a,token,password):
+                self.assertTrue(secret.encode() not in data)
+
+    def test_password_change_and_recovery(self):
+        a,_ = self.pilot("Ana")
+        login = "ana_1"
+        old, fresh = secrets.token_hex(15), secrets.token_hex(16)
+        self.assertEqual(self.account("setup",a,login=login,password=old)[0],200)
+        one,two = [self.account("login",login=login,password=old)[1]["key"] for _ in range(2)]
+        code = self.call(one,"pair")["code"]
+        self.assertEqual(self.account("reset",one,password=fresh)[0],409)
+        self.assertEqual(self.account("change",one,current=fresh,password=fresh)[1]["error"],"bad_current")
+        self.assertEqual(self.account("change",one,current=old,password=fresh)[0],200)
+        self.assertEqual(self.request(None,"redeem",code=code)[0],409)
+        for key in (one,a):
+            self.assertEqual(self.query(key=key)[0],200)
+        self.assertEqual(self.query(key=two)[0],401)
+        self.assertEqual(self.query(0,test_cloud.save(1),key=two)[0],401)
+        self.assertEqual(self.request(two,"poll")[0],401)
+        self.assertEqual(self.account("login",login=login,password=old)[0],409)
+        self.assertEqual(self.account("login",login=login,password=fresh)[0],200)
+        self.assertEqual(self.account("reset",a,password=old)[0],200)
+        self.assertEqual(self.query(key=one)[0],401)
+        self.assertEqual(self.query(key=a)[0],200)
+
+    def test_account_setup_race_and_validation(self):
+        login, password = "pilot.7", secrets.token_hex(14)
+        self.assertEqual(self.account("setup",login=login,password=password)[0],401)
+        self.assertEqual(self.account("setup",self.key,login=login,password=password)[1]["error"],"missing")
+        a,_ = self.pilot("A")
+        b,_ = self.pilot("B")
+        self.assertEqual(self.account("setup",a,login=login,password="short")[1]["error"],"weak_password")
+        self.assertEqual(self.account("setup",a,login="not valid",password=password)[1]["error"],"bad_login")
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            result = list(pool.map(lambda key:self.account("setup",key,login=login,password=password), (a,b)))
+        self.assertEqual(sorted(r[0] for r in result),[200,409])
+        owner, other = (a,b) if result[0][0]==200 else (b,a)
+        self.assertEqual(self.account("info",other)[1]["login"],"")
+        self.assertEqual(self.account("setup",owner,login="another",password=password)[1]["error"],"already_setup")
+        invalid = self.account("login",login=login,password=password+"x")
+        self.assertEqual(invalid,(409,{"error":"bad_credentials"}))
+        self.assertEqual(self.account("login",login="unknown",password=password),invalid)
+        for _ in range(5):
+            self.assertEqual(self.account("login",login=login,password="bad")[0],409)
+        self.assertEqual(self.account("login",login=login,password=password)[0],429)
+
     def test_device_login_once(self):
         self.assertEqual(self.request(None,"poll")[0],401)
         self.assertEqual(self.request(self.key,"pair")[1]["error"],"missing")

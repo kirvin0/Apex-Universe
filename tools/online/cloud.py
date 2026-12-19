@@ -48,12 +48,13 @@ class Slots:
                 body BLOB NOT NULL, stamp INTEGER NOT NULL, PRIMARY KEY(pilot, rev))""")
             db.commit()
 
-    def access(self, pilot, revision, raw=None):
+    def access(self, key, revision, raw=None):
         digest = hashlib.sha256(raw).hexdigest() if raw else None
         packed = zlib.compress(raw, 3) if raw else None
         with closing(sqlite3.connect(self.path, timeout=4)) as db, db:
             if raw:
                 db.execute("BEGIN IMMEDIATE")
+            pilot = resolve_pilot(db,key)
             row = db.execute("SELECT rev,digest FROM saves WHERE pilot=? ORDER BY rev DESC LIMIT 1",
                              (pilot,)).fetchone()
             rev, old = row or (0, "")
@@ -63,7 +64,7 @@ class Slots:
                 if revision == rev:
                     return 304, rev, old
                 body = db.execute("SELECT body FROM saves WHERE pilot=? AND rev=?", (pilot, rev)).fetchone()
-                return 200, rev, old, zlib.decompress(body[0])
+                return 200, rev, old, zlib.decompress(body[0]), pilot.hex()
             if digest == old:
                 return 200, rev, old  # lost acknowledgement, identical bytes
             if revision != rev:
@@ -100,6 +101,156 @@ def safe_name(name):
 
 
 class SocialError(Exception):
+    pass
+
+
+# Existing 256-bit recovery keys remain authoritative. New per-device keys use
+# a reserved namespace within the same wire format, so clients can still pair.
+# A revoked key must never create a fresh slot on a revision-zero PUT.
+DEVICE_PREFIX = "6d74646576696365"
+ACCOUNT = "/pilot/v1/account"
+LOGIN = re.compile(r"[a-zа-яё0-9][a-zа-яё0-9._-]{2,31}")
+
+
+class Unauthorized(Exception):
+    pass
+
+
+def credential_id(key):
+    return hashlib.sha256(bytes.fromhex(key)).digest()
+
+
+def resolve_pilot(db, key):
+    digest = credential_id(key)
+    if not key.startswith(DEVICE_PREFIX):
+        return digest
+    row = db.execute("SELECT pilot FROM pilot_devices WHERE key_hash=?", (digest,)).fetchone()
+    if row:
+        return row[0]
+    # Honour even a legacy key that happened to start with the marker.
+    if db.execute("SELECT 1 FROM saves WHERE pilot=? LIMIT 1", (digest,)).fetchone():
+        return digest
+    raise Unauthorized()
+
+
+def login_name(value):
+    name = value.strip().lower() if isinstance(value, str) else ""
+    if not LOGIN.fullmatch(name):
+        raise SocialError("bad_login")
+    return name
+
+
+def password_hash(password, salt):
+    return hashlib.scrypt(password.encode("utf8"), salt=salt, n=32768, r=8, p=3,
+                          maxmem=48 << 20, dklen=32)
+
+
+class Accounts:
+    def __init__(self, path):
+        self.path = path
+        self.workers = threading.BoundedSemaphore(2)
+        self.dummy_salt = secrets.token_bytes(16)
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS pilot_accounts(
+                    pilot BLOB PRIMARY KEY, login TEXT UNIQUE NOT NULL, nickname TEXT NOT NULL,
+                    salt BLOB NOT NULL, verifier BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS pilot_devices(
+                    key_hash BLOB PRIMARY KEY, pilot BLOB NOT NULL, issued INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS pilot_devices_by_pilot ON pilot_devices(pilot,issued);
+            """)
+
+    def call(self, server, ip, key, data):
+        action = data.get("action")
+        if action not in ("login", "info", "setup", "change", "reset"):
+            raise SocialError("invalid")
+        with closing(sqlite3.connect(self.path, timeout=4)) as db, db:
+            if action != "login":
+                if not HEX.fullmatch(key):
+                    raise Unauthorized()
+                pilot = resolve_pilot(db, key)
+                if not db.execute("SELECT 1 FROM saves WHERE pilot=? LIMIT 1", (pilot,)).fetchone():
+                    raise SocialError("missing")
+                row = db.execute("SELECT login,salt,verifier FROM pilot_accounts WHERE pilot=?", (pilot,)).fetchone()
+                owner = pilot == credential_id(key)
+                if action == "info":
+                    return {"login":row[0] if row else "", "owner":owner}
+                if action == "setup" and row:
+                    raise SocialError("already_setup")
+                if action in ("change", "reset") and (not row or (action == "reset" and not owner)):
+                    raise SocialError("need_owner")
+            if server.limited(("account", ip), 15):
+                raise Throttled()
+            login = login_name(data.get("login")) if action in ("login", "setup") else row[0]
+            password = data.get("password")
+            if not isinstance(password, str) or not 1 <= len(password) <= 128:
+                raise SocialError("weak_password")
+            if action != "login" and (len(password) < 15 or not password.strip() or password.lower() == login):
+                raise SocialError("weak_password")
+            if (server.limited(("password",login), 8) or server.limited("account:all", 100)
+                    or not self.workers.acquire(blocking=False)):
+                raise Throttled()
+            # No write transaction or friends lock during password processing.
+            try:
+                if action == "login":
+                    return self.sign_in(db, login, password)
+                if action == "change":
+                    current = data.get("current")
+                    if (not isinstance(current, str) or not 1 <= len(current) <= 128
+                            or not secrets.compare_digest(password_hash(current,row[1]),row[2])):
+                        raise SocialError("bad_current")
+                salt = secrets.token_bytes(16)
+                verifier = password_hash(password, salt)
+            finally:
+                self.workers.release()
+            with server.social.lock:
+                db.execute("BEGIN IMMEDIATE")
+                if resolve_pilot(db,key) != pilot:
+                    raise Unauthorized()
+                if action == "setup":
+                    nickname = safe_name(data.get("name")) or "Пилот"
+                    try:
+                        db.execute("INSERT INTO pilot_accounts VALUES(?,?,?,?,?)",
+                                   (pilot,login,nickname,salt,verifier))
+                    except sqlite3.IntegrityError:
+                        if db.execute("SELECT 1 FROM pilot_accounts WHERE pilot=?", (pilot,)).fetchone():
+                            raise SocialError("already_setup")
+                        raise SocialError("login_taken")
+                else:
+                    # Compare and swap prevents simultaneous password changes.
+                    changed = db.execute("""UPDATE pilot_accounts SET salt=?,verifier=?
+                        WHERE pilot=? AND salt=?""", (salt,verifier,pilot,row[1]))
+                    if not changed.rowcount:
+                        raise SocialError("stale_account")
+                    db.execute("DELETE FROM pilot_devices WHERE pilot=? AND key_hash<>?",
+                               (pilot,credential_id(key)))
+                    for code, entry in list(server.social.pairs.items()):
+                        if entry[1] == pilot:
+                            del server.social.pairs[code]
+                db.commit()
+            return {"login":login}
+
+    def sign_in(self, db, login, password):
+        row = db.execute("SELECT pilot,salt,verifier,nickname FROM pilot_accounts WHERE login=?",
+                         (login,)).fetchone()
+        actual = password_hash(password, row[1] if row else self.dummy_salt)
+        if not secrets.compare_digest(actual, row[2] if row else bytes(32)) or not row:
+            raise SocialError("bad_credentials")
+        pilot, salt, _, nickname = row
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM pilot_accounts WHERE pilot=? AND salt=?", (pilot,salt)).fetchone():
+            raise SocialError("bad_credentials")
+        name = db.execute("SELECT nickname FROM friends_pilots WHERE pilot=?", (pilot,)).fetchone()
+        device_key = DEVICE_PREFIX + secrets.token_hex(24)
+        db.execute("INSERT INTO pilot_devices VALUES(?,?,?)",
+                   (credential_id(device_key),pilot,time.time_ns()))
+        db.execute("""DELETE FROM pilot_devices WHERE pilot=? AND rowid NOT IN
+                      (SELECT rowid FROM pilot_devices WHERE pilot=? ORDER BY issued DESC,rowid DESC LIMIT 32)""",
+                   (pilot,pilot))
+        return {"key":device_key,"name":name[0] if name else nickname}
+
+
+class Throttled(Exception):
     pass
 
 
@@ -144,12 +295,17 @@ class Social:
                 raise SocialError("expired_code")
             return {"key": entry[2], "name": entry[3]}
 
-    def call(self, pilot, token, data):
+    def call(self, token, data, server):
         action = data.get("action")
         device = data.get("device")
         if not isinstance(action, str) or not isinstance(device, str) or not re.fullmatch("[0-9a-f]{32}", device):
             raise SocialError("invalid")
         with self.lock, closing(sqlite3.connect(self.path, timeout=3)) as db, db:
+            pilot = resolve_pilot(db,token)
+            if action not in ("poll","offline") and server.limited(pilot, 42):
+                raise Throttled()
+            if action == "pair" and server.limited(("pair",pilot), 5):
+                raise Throttled()
             now = time.monotonic()
             self.expire(now)
             if not db.execute("SELECT 1 FROM saves WHERE pilot=? LIMIT 1", (pilot,)).fetchone():
@@ -318,6 +474,7 @@ class Server(ThreadingHTTPServer):
     def __init__(self, path, port=0):
         self.slots = Slots(path)
         self.social = Social(self.slots.path)
+        self.accounts = Accounts(self.slots.path)
         self.workers = threading.BoundedSemaphore(12)
         self.lock = threading.Lock()
         self.requests = defaultdict(deque)
@@ -370,11 +527,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
-    def reply(self, status, rev=0, digest="", body=b""):
+    def reply(self, status, rev=0, digest="", body=b"", slot=""):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Cache-Control", "private, no-store")
         self.send_header("X-Save-Revision", str(rev))
+        if slot:
+            self.send_header("X-Pilot-Slot", slot)
         if digest:
             self.send_header("X-Save-SHA256", digest)
         if status != 304:
@@ -384,7 +543,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def do_POST(self):
-        if self.path not in (SOCIAL, PAIR):
+        if self.path not in (SOCIAL, PAIR, ACCOUNT):
             return self.reply(404)
         ip = self.headers.get("X-Apex-IP", self.client_address[0])
         if self.server.limited("friends:"+ip, 240):
@@ -392,13 +551,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers:
             return self.reply(415)
         length = self.headers.get("Content-Length", "")
-        if not re.fullmatch("[0-9]{1,4}",length) or not 1 <= int(length) <= 1024:
+        if not re.fullmatch("[0-9]{1,4}",length) or not 1 <= int(length) <= (4096 if self.path == ACCOUNT else 1024):
             return self.reply(413)
         try:
             data = json.loads(self.rfile.read(int(length)).decode("utf8"))
             if not isinstance(data, dict):
                 return self.reply(400)
-            if self.path == PAIR:
+            if self.path == ACCOUNT:
+                auth = self.headers.get("Authorization", "")
+                key = auth[7:] if auth.startswith("Bearer ") else ""
+                result = self.server.accounts.call(self.server,ip,key,data)
+            elif self.path == PAIR:
                 if self.server.limited("redeem:"+ip, 8) or self.server.limited("redeem:all", 160):
                     return self.reply(429)
                 result = self.server.social.redeem(data.get("code"))
@@ -406,14 +569,12 @@ class Handler(BaseHTTPRequestHandler):
                 auth = self.headers.get("Authorization", "")
                 if not auth.startswith("Bearer ") or not HEX.fullmatch(auth[7:]):
                     return self.reply(401)
-                pilot = hashlib.sha256(bytes.fromhex(auth[7:])).digest()
-                action = data.get("action")
-                if action not in ("poll","offline") and self.server.limited(pilot, 42):
-                    return self.reply(429)
-                if action == "pair" and self.server.limited(("pair",pilot), 5):
-                    return self.reply(429)
-                result = self.server.social.call(pilot,auth[7:],data)
+                result = self.server.social.call(auth[7:],data,self.server)
             self.reply(200,body=json.dumps(result,ensure_ascii=False,separators=(",",":")).encode())
+        except Unauthorized:
+            self.reply(401)
+        except Throttled:
+            self.reply(429)
         except SocialError as error:
             self.reply(409,body=json.dumps({"error":str(error)}).encode())
         except (ValueError,TypeError,RecursionError):
@@ -425,7 +586,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/pilot/v1/health" and self.command == "GET":
             with closing(sqlite3.connect(self.server.slots.path)) as db:
                 db.execute("SELECT rev FROM saves LIMIT 1").fetchone()
-            return self.reply(200, body=json.dumps({"ok": True, "api": 1, "social": 1, "build": _version}).encode())
+            return self.reply(200, body=json.dumps({"ok": True, "api": 1, "social": 1, "account": 1, "build": _version}).encode())
         if self.path != PATH:
             return self.reply(404)
         ip = self.headers.get("X-Apex-IP", self.client_address[0])
@@ -434,7 +595,6 @@ class Handler(BaseHTTPRequestHandler):
         token = self.headers.get("Authorization", "")
         if not token.startswith("Bearer ") or not HEX.fullmatch(token[7:]):
             return self.reply(401)
-        pilot = hashlib.sha256(bytes.fromhex(token[7:])).digest()
         revision = self.headers.get("X-Save-Revision", "0")
         if not re.fullmatch(r"[0-9]{1,14}", revision):
             return self.reply(400)
@@ -466,7 +626,9 @@ class Handler(BaseHTTPRequestHandler):
             if not valid(raw):
                 return self.reply(422)
         try:
-            self.reply(*self.server.slots.access(pilot, int(revision), raw))
+            self.reply(*self.server.slots.access(token[7:], int(revision), raw))
+        except Unauthorized:
+            self.reply(401)
         except (sqlite3.Error, OSError, zlib.error):
             self.reply(503)
 

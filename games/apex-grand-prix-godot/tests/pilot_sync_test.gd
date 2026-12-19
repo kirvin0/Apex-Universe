@@ -37,6 +37,48 @@ func tick(sync):
 	sync._process(3.0)
 	await wait_for(sync)
 
+func wait_until(test: Callable, label: String) -> bool:
+	var start := Time.get_ticks_msec()
+	while not test.call() and Time.get_ticks_msec() - start < 10000:
+		await process_frame
+	var result: bool = test.call()
+	expect(result, label)
+	return result
+
+func credentials(owner, login: String, password: String, confirm: bool):
+	for name in ["PilotUsername", "PilotPassword", "PilotConfirm"] if confirm else ["PilotUsername","PilotPassword"]:
+		var field: LineEdit = owner.popup.find_child(name,true,false)
+		field.text = login if name == "PilotUsername" else password
+		field.text_changed.emit(field.text)
+	owner.popup.find_child("AccountSubmit",true,false).pressed.emit()
+
+func first_time():
+	var dialog = preload("res://scripts/presentation/cloud_dialog.gd")
+	var login := "pilot_local"
+	var password := Crypto.new().generate_random_bytes(15).hex_encode()
+	var pc = game("offline-setup")
+	pc.profile.data.xp = 806
+	dialog.open(pc)
+	pc.popup.find_child("CloudEnable",true,false).pressed.emit()
+	pc.pilot_cloud._process(3.0)
+	if not await wait_until(func():return not pc.popup.find_child("ManageLogin",true,false).disabled and pc.popup.find_child("ManageLogin",true,false).is_visible_in_tree(),"cloud activation unlocks setup"):return
+	pc.popup.find_child("ManageLogin",true,false).pressed.emit()
+	credentials(pc,login,password,true)
+	if not await wait_until(func():return pc.popup.find_child("ManageLogin",true,false)!=null,"guest credentials without enrolling in friends"):return
+	pc.queue_free()
+	await process_frame
+	var other = game("offline-login")
+	dialog.connect_pilot(other)
+	credentials(other,login,password,false)
+	if not await wait_until(func():return other.accounts.state.active!="","login with original computer closed"):return
+	expect(other.profile.data.xp==806 and other.accounts.state.players.size()==1,"guest career migrated to new PC")
+	dialog.connect_pilot(other)
+	credentials(other,login,password,false)
+	if not await wait_until(func():return not is_instance_valid(other.popup),"second sign-in opens same slot"):return
+	expect(other.accounts.state.players.size()==1 and int(other.pilot_cloud.links[other.accounts.state.active].revision)==1,"no duplicate profile or new revision")
+	other.queue_free()
+	await process_frame
+
 func _go():
 	var args = OS.get_cmdline_user_args()
 	if args.is_empty() or (not args[0].begins_with("http://127.0.0.1:") and args[0]!=preload("res://scripts/domain/pilot_cloud.gd").URL):
@@ -144,5 +186,6 @@ func _go():
 	c.queue_free()
 	a.queue_free()
 	await process_frame
+	await first_time()
 	print("Cloud checks ",checks," failed ",failed)
 	quit(1 if failed else 0)

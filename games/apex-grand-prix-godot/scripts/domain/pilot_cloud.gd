@@ -27,6 +27,7 @@ var drive_due := {}
 var prepare := Thread.new()
 var validation_catalog := {}
 var join_error := ""
+var expired := {}
 
 func setup(owner) -> void:
 	app = owner
@@ -68,6 +69,59 @@ func _probe_primary() -> void:
 
 static func valid_key(key) -> bool:
 	return key is String and key.length() == 64 and key == key.to_lower() and key.is_valid_hex_number(false) and not key.begins_with("+") and not key.begins_with("-")
+
+# The form owns the request. Closing it or changing pilots cancels the response.
+# Keep credentials out of save data, background jobs and retries.
+func account(action: String, data: Dictionary, finish: Callable) -> void:
+	var panel: Control = app.popup
+	var id: String = app.accounts.state.active
+	if not is_instance_valid(panel) or panel.has_node("AccountRequest"): return
+	var target := gateway().trim_suffix("/save") + "/account"
+	if not (target.begins_with("https://") or target.begins_with("http://127.0.0.1:")):
+		finish.call({}, "Для входа нужно защищённое соединение.")
+		return
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	if action != "login":
+		if not links.has(id):
+			finish.call({}, "Сначала включи синхронизацию.")
+			return
+		headers.append("Authorization: Bearer " + str(links[id].key))
+	var request := HTTPRequest.new()
+	request.name = "AccountRequest"
+	request.use_threads = true
+	request.max_redirects = 0
+	request.timeout = 20
+	request.body_size_limit = 4096
+	panel.add_child(request)
+	var done := func(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray):
+		request.queue_free()
+		if not is_instance_valid(panel) or panel != app.popup or id != app.accounts.state.active: return
+		var reply = JSON.parse_string(body.get_string_from_utf8()) if result == HTTPRequest.RESULT_SUCCESS and code in [200,409] else null
+		if code == 200 and reply is Dictionary and (valid_key(reply.get("key")) if action == "login" else reply.get("login") is String):
+			finish.call(reply, "")
+			return
+		var message := "Нет связи с облаком. Проверь интернет и попробуй снова."
+		if code == 401: message = "Сессия завершена. Войди в профиль снова."
+		if code == 404: message = "Служба входа обновляется. Повтори попытку позже."
+		if code == 429: message = "Слишком много попыток. Попробуй через минуту."
+		if code == 409 and reply is Dictionary: message = ACCOUNT_ERRORS.get(reply.get("error"), "Не удалось выполнить запрос. Попробуй ещё раз.")
+		finish.call({}, message)
+	request.request_completed.connect(done, CONNECT_ONE_SHOT)
+	data.action = action
+	if request.request(target, headers, HTTPClient.METHOD_POST, JSON.stringify(data)) != OK:
+		done.call(-1, 0, PackedStringArray(), PackedByteArray())
+
+const ACCOUNT_ERRORS := {
+	"missing": "Сначала дождись первой синхронизации.",
+	"bad_credentials": "Неверный логин или пароль. Проверь язык ввода и Caps Lock.",
+	"bad_current": "Текущий пароль не подошёл.",
+	"bad_login": "Логин от 3 до 32 символов. Начни с буквы или цифры. Разрешены также точка, дефис и подчёркивание.",
+	"weak_password": "Выбери пароль от 15 до 128 символов. Подойдёт фраза из нескольких слов.",
+	"login_taken": "Этот логин уже занят. Выбери другой.",
+	"already_setup": "Вход уже настроен. Открой «Моё облако» заново.",
+	"stale_account": "Пароль уже изменился на другом ПК. Открой профиль заново.",
+	"need_owner": "Для сброса пароля нужен исходный ПК или ключ восстановления."
+}
 
 func _path(id: String, name: String) -> String:
 	return app.accounts.directory_for(id).path_join(name)
@@ -176,15 +230,15 @@ func _process(delta: float) -> void:
 		if not prepare.is_alive(): _prepared()
 		return
 	if not app or not job.is_empty() or not app.accounts.readable: return
-	# Don't let a background revision check take the HTTP slot in the
-	# middle of consuming a single-use login code.
+	# Reserve the slot until the sign-in form can submit its save request.
+	if is_instance_valid(app.popup) and app.popup.has_node("AccountRequest"): return
 	if app.get("social") and app.social.signing_in(): return
 	clock -= delta
 	if clock > 0.0: return
 	clock = 2.5
 	var now := Time.get_ticks_msec()
 	for id in links:
-		if conflicts.has(id) or now < due.get(id,0): continue
+		if expired.has(id) or conflicts.has(id) or now < due.get(id,0): continue
 		if id == app.accounts.state.active and not app.save_readable: continue
 		var stamp := _signature(id)
 		if stamp == stamps.get(id) and now < checks.get(id,0): continue
@@ -262,6 +316,14 @@ func _complete(result: int, code: int, headers: PackedStringArray, body: PackedB
 			return
 		_failed("Нет связи с облаком.")
 		return
+	if code == 401:
+		if j.mode == "join":
+			_failed("Доступ отозван. Войди по логину и паролю.")
+		else:
+			job = {}
+			expired[id] = true
+			_status(id,"Сессия завершена. Войди снова. Прогресс сохранён на ПК.")
+		return
 	if code == 409 and j.put and rev > j.current:
 		job = {}
 		conflicts[id] = rev
@@ -275,7 +337,7 @@ func _complete(result: int, code: int, headers: PackedStringArray, body: PackedB
 		if code!=200 or digest != _digest(body):
 			_failed("Не удалось проверить сохранение.")
 			return
-		_joined(j,rev,body)
+		_joined(j,rev,body,head.get("x-pilot-slot",""))
 		return
 	if not links.has(id) or int(links[id].revision) != j.current or rev < j.current:
 		_failed("Версия изменилась.")
@@ -336,6 +398,7 @@ func _write_slot(id: String, payload: Dictionary, rev: int, key: String, remote:
 	var practice := JSON.stringify(payload.practice)
 	var text := '{"format":"apex-save","version":1,"career":'+career+',"practice":'+practice+'}'
 	var link := {"key":key,"revision":rev,"hash":text.sha256_text(),"remote":remote}
+	link.slot = _slot(links[id])
 	var writes := [{"path":_path(id,"profile.json"),"payload":career},{"path":_path(id,"practice-history.json"),"payload":practice},{"path":_path(id,"pilot-cloud.json"),"payload":JSON.stringify(link)}]
 	if not previous.is_empty(): writes.append({"path":_path(id,"before-cloud.json"),"payload":previous})
 	if not Transfer.transact_files(writes).ok: return false
@@ -344,7 +407,7 @@ func _write_slot(id: String, payload: Dictionary, rev: int, key: String, remote:
 
 func _accept(j: Dictionary, rev: int, hash: String) -> void:
 	var id: String = j.id
-	if rev!=j.current and not _store(id,{"key":links[id].key,"revision":rev,"hash":hash}):
+	if rev!=j.current and not _store(id,{"key":links[id].key,"revision":rev,"hash":hash,"slot":_slot(links[id])}):
 		_failed("Не удалось сохранить номер версии.")
 		return
 	_done(id)
@@ -392,9 +455,46 @@ func join(key: String, pilot: String) -> void:
 			return
 	_request({"id":app.accounts.state.active,"mode":"join","put":false,"rev":0,"key":key,"pilot":pilot,"panel":app.popup},""+key,"")
 
-func _joined(j: Dictionary, rev: int, bytes: PackedByteArray) -> void:
+func _slot(link: Dictionary) -> String:
+	return link.slot if valid_key(link.get("slot")) else _digest(str(link.key).hex_decode())
+
+# A second sign-in may supply a new device key for an existing local career.
+# Preserve its save cursor so pending progress goes through normal conflict resolution.
+func _reconnect(existing: String, key: String, slot: String) -> void:
+	var link: Dictionary = links[existing].duplicate()
+	if not app._before_player_change() or _snapshot(existing).is_empty():
+		join_error = "Не удалось открыть сохранение на этом ПК. Проверь локальный профиль."
+		changed.emit()
+		return
+	# Keep a full recovery key when already present or explicitly supplied.
+	if _digest(str(link.key).hex_decode()) != slot or expired.has(existing):
+		link.key = key
+		link.slot = slot
+		if not _store(existing, link):
+			join_error = "Не удалось сохранить вход на этом ПК."
+			changed.emit()
+			return
+	var selected: Dictionary = app.accounts.select(existing)
+	if not selected.ok:
+		join_error = selected.message
+		changed.emit()
+		return
+	expired.erase(existing)
+	app._close_dialog()
+	app._load_player()
+	app._after_player_change()
+	if not conflicts.has(existing): retry(existing)
+	app.social.refresh()
+	app.notify("Профиль подключён · " + app.accounts.display_name())
+
+func _joined(j: Dictionary, rev: int, bytes: PackedByteArray, slot: String) -> void:
 	job = {}
 	if not is_instance_valid(j.panel) or app.popup!=j.panel or app.accounts.state.active!=j.id: return
+	if not valid_key(slot): slot = _digest(str(j.key).hex_decode())
+	for existing in links:
+		if _slot(links[existing]) == slot:
+			_reconnect(existing,j.key,slot)
+			return
 	var checked := _decode(bytes)
 	if not checked.ok or not app._before_player_change():
 		join_error = "Не удалось проверить данные профиля."
@@ -402,7 +502,7 @@ func _joined(j: Dictionary, rev: int, bytes: PackedByteArray) -> void:
 		return
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()
 	var hash := ('{"format":"apex-save","version":1,"career":'+JSON.stringify(checked.career)+',"practice":'+JSON.stringify(checked.practice)+'}').sha256_text()
-	var link := {"key":j.key,"revision":rev,"hash":hash,"remote":_digest(bytes)}
+	var link := {"key":j.key,"revision":rev,"hash":hash,"remote":_digest(bytes),"slot":slot}
 	var result: Dictionary = app.accounts.create_player(j.pilot,checked.career,app.settings,checked.practice,id,link)
 	if not result.ok:
 		join_error = result.message

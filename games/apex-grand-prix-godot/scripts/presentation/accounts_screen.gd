@@ -98,7 +98,9 @@ static func build(app) -> void:
 	sync_row.add_child(state)
 	sync_row.add_child(UI.button("Друзья",func(): app._friends()))
 	sync_row.add_child(UI.button("Моё облако",func(): Cloud.open(app),true))
-	sync_row.add_child(UI.button("Войти по коду",func(): Cloud.connect_pilot(app)))
+	var login := UI.button("Войти в профиль",func(): Cloud.connect_pilot(app))
+	login.name = "OpenLogin"
+	sync_row.add_child(login)
 	var backup := _section(content)
 	var actions := UI.row(backup,14)
 	var heading := UI.label("Резервная копия",23)
