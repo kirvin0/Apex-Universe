@@ -30,6 +30,15 @@ func _drive(v, controls: Dictionary, steps: int) -> void:
 	for i in steps: v.step(1.0/60,controls)
 	check(v.is_finite_state(),v.spec.id+" finite vehicle")
 
+# Let the chassis initialise its road-relative rolling speeds, then set
+# the rubber speed itself. The axle summaries are now outputs only.
+func _seed_slip(v,ratio:float,indices:Array) -> void:
+	v.step(1./60.,{})
+	for index in indices:
+		var wheel=v.dynamics.wheels[index]
+		wheel.rolling_speed=v.forward_speed*(1.+ratio)
+		wheel.kappa=ratio
+
 func _common(spec: Dictionary) -> void:
 	var a=_car(spec)
 	var b=_car(spec,0,false)
@@ -54,8 +63,7 @@ func _common(spec: Dictionary) -> void:
 	check(limited.speed_kmh>62,spec.id+" drive resumes")
 	var spin=_car(spec,9)
 	var slip=_car(spec,9)
-	slip.kap_f=.25; slip.kap_r=.25
-	spin.kap_f=.25; spin.kap_r=.25
+	for v in [slip,spin]:_seed_slip(v,.25,[0,1,2,3])
 	for i in 12: spin.driver_panel.adjust(DriverPanel.TC,-1)
 	_drive(spin,gas,1)
 	_drive(slip,gas,1)
@@ -64,7 +72,7 @@ func _common(spec: Dictionary) -> void:
 	var manual=_car(spec,28)
 	manual.driver_panel.adjust(DriverPanel.ABS)
 	manual.driver_panel.adjust(DriverPanel.ABS)
-	manual.kap_f=-.35;stop.kap_f=-.35
+	for v in [stop,manual]:_seed_slip(v,-.35,[0,1])
 	for v in [stop,manual]:
 		v.brake_pressure=1
 		_drive(v,{"brake":1.0},1)
@@ -105,8 +113,15 @@ func _unique(spec: Dictionary) -> void:
 			a.shift_up(); b.shift_up()
 			controls={"throttle":1.0}
 			n=5
-		"nord","kerbside":
-			a.last_lat_accel=8;b.last_lat_accel=8
+		"nord":
+			# Unload the left front and give the differential a speed split.
+			for v in [a,b]:
+				_seed_slip(v,.3,[0])
+				v.dynamics.lean=.03
+				v.throttle=1.
+			controls={"throttle":1.0}
+			n=1
+		"kerbside":
 			controls={"throttle":1.0}
 			n=1
 		"cinder": controls={"throttle":.5}
@@ -123,7 +138,8 @@ func _unique(spec: Dictionary) -> void:
 	match spec.id:
 		"aurora":check(a.thermal.coolant>b.thermal.coolant and a.tyre_context.drive>b.tyre_context.drive,"Fan adds cooling at an accessory cost")
 		"veloce":check(a.shift_flash>b.shift_flash and a.power_cut<b.power_cut,"Fast clutch restores torque earlier")
-		"nord":check(b.kap_f>a.kap_f,"FWD differential delivers more force with unequal loads")
+		"nord":
+			check(a.dynamics.wheels[0].normal<a.dynamics.wheels[1].normal and b.front_force.x>a.front_force.x,"FWD differential delivers more force with unequal loads")
 		"tempest":check(a.forward_speed>b.forward_speed,"Engine braking on coast")
 		"pinnacle":check(b.wing_angle<a.wing_angle and b.tyre_context.aero<a.tyre_context.aero,"Active wing flattens at speed")
 		"kerbside":check(b.kap_f>a.kap_f and b.kap_r<a.kap_r,"AWD torque shifts between axles")

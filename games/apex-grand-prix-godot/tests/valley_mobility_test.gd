@@ -128,7 +128,11 @@ func traverse(pristine:bool):
 				previous+=car.wheels[1].patch.rut
 				revisit+=1
 			if before==Vector3.ZERO and driver.along>45.:before=survey()
-			if driver.cursor>=driver.repeat_index+38:break
+			# Record through the next apex (end of straight + half a turn).
+			# Leave the equal-time probe above unchanged. The slower virgin
+			# run replays all commands and must also clear both hairpins.
+			var apex:=Actions.ReturnLoop.HALF*2+ceili(Actions.ReturnLoop.RADIUS*PI*.5)
+			if driver.cursor>=driver.repeat_index+apex:break
 		elif tick==commands.size()-1:break
 	print("Control ",pristine," total ",sim.distance_m,"m, route progress ",driver.along)
 	check(sim.collisions==0 and sim.resets==0 and sim.distance_m>130.,"Two hairpins under own power")

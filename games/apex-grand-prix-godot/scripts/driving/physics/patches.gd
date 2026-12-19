@@ -10,12 +10,13 @@ static func prepare(car,d)->void:
 	var f:Vector3=car.forward
 	var r:Vector3=car.right
 	var steered:=f*cos(car.steer)+r*sin(car.steer)
+	var rotation:Vector3=f*(-d.pitch_rate*d.shell.cg)+r*(-d.roll_rate*d.shell.cg)
 	for w:Wheel in d.wheels:
 		var i:=w.index
 		var normal:=w.patch.normal
 		var axis:Vector3=(steered if w.front else f).slide(normal).normalized()
 		var lateral:=axis.cross(normal).normalized()
-		var point_v:Vector3=f*(-d.pitch_rate*d.shell.cg)+r*(-d.roll_rate*d.shell.cg)
+		var point_v:=rotation
 		point_v.y=d.vertical-w.arm*d.pitch_rate-w.x*d.roll_rate+d.stroke_rate[i]
 		var support:Vector3=d.support_velocity[i]
 		point_v-=support
@@ -37,23 +38,26 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	var yaw_force:=0.
 	var brake_return:=0.
 	var weight_sum:=0.
-	var v:Dictionary=car.driver_panel.values if car.driver_panel else car.setup.values
-	var lock_fraction:=lerpf(v.coastLock,v.powerLock,car.drive_pedal)*.01
-	var limit:=float(t.axleLimit) if not car.electric.is_empty() else INF
-	# Flooded air path / traction protection. This follows the actual water
-	# level, chassis pose and clearance; there is no geographical depth switch.
-	var inlet:float=float(car.spec.body.get("H",.55))*(1.29 if car.powertrain.electric else 1.06)
-	var margin:=1.-smoothstep(inlet*.63,inlet,car.immersion) if d.free_drive else 1.
-	var net_drive:float=t.drive*margin-t.engineDrag
+	var drive:float=t.frontSplit
+	var tc_strength:float=t.tc
+	var drift:float=car.drift_state
+	var electric:bool=not car.electric.is_empty()
+	var limit:=float(t.axleLimit) if electric else INF
+	var lock_fraction:float=t.lock_fraction
+	var net_drive:float=t.drive*t.intake_limit-t.engineDrag
 	if car.reverse:net_drive*=1.-smoothstep(6.6,9.,-long)
-	var drive_front:float=clampf(net_drive*t.frontSplit,-limit,limit)
-	var drive_rear:float=clampf(net_drive*(1.-t.frontSplit),-limit,limit)
+	var drive_front:float=clampf(net_drive*drive,-limit,limit)
+	var drive_rear:float=clampf(net_drive*(1.-drive),-limit,limit)
 	# Parking brake interlock for an electric driveline. Rear axle is
 	# disconnected first, then front torque ramps out under the held lever.
-	if not car.electric.is_empty():
-		drive_rear*=1.-car.drift_state
-		drive_front*=1.-smoothstep(.42,.98,car.drift_state)
+	if electric:
+		drive_rear*=1.-drift
+		drive_front*=1.-smoothstep(.42,.98,drift)
 	var wheels:Array=d.wheels
+	var axes:Array=d.axis
+	var sides:Array=d.side
+	var offsets:Array=d.velocity_offset
+	var belts:Array=d.belt
 	var mass:float=d.mass
 	var in_water:float=car.immersion if d.free_drive else 0.
 	var floor_load:float=d.floor_load
@@ -68,19 +72,18 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	# Preserve the original stability aid through the outside front brake.
 	# Only the part of yaw beyond the available turn rate can request it.
 	# No prescribed rotation and no braking across a released, unloaded tyre.
-	var budget:=0.
-	for w:Wheel in wheels:budget+=w.mu.y*w.normal
+	var budget:float=t.grip_budget
 	var limit_rate:=budget/maxf(absf(long),7.)
 	var demand_rate:float=clampf(long*tan(car.steer)*signf(turn)/car.phys.wb,0.,limit_rate)
 	var over:float=absf(turn)-demand_rate
 	var beta:float=-signf(turn)*lat/maxf(absf(long),3.)
 	var brake_yaw:float=smoothstep(.035,.65,over)*smoothstep(.055,.24,beta)
-	brake_yaw*=smoothstep(4.,10.,long)*(1.-car.drift_state)*minf(1.,t.tc*1.25)
-	var requested:=smoothstep(.035,.18,absf(car.steer_input))
+	brake_yaw*=smoothstep(4.,10.,long)*(1.-drift)*minf(1.,tc_strength*1.25)
+	var requested:float=t.steer_request
 	# A yaw excursion on split friction can continue even after the
 	# faster tyre runs out of the wet shoulder. Ease propulsion until the
 	# sideslip declines. A deliberate steer or lever pull takes priority.
-	var ease:float=t.tc*(1.-requested)*(1.-car.drift_state)*smoothstep(2.,6.,long)
+	var ease:float=tc_strength*(1.-requested)*(1.-drift)*smoothstep(2.,6.,long)
 	ease*=smoothstep(.05,.46,over)*smoothstep(.015,.14,beta)
 	if net_drive>0.:
 		drive_front*=1.-ease
@@ -88,11 +91,11 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	for w:Wheel in wheels:
 		var front:=w.front
 		var i:=w.index
-		var axis:Vector2=d.axis[i]
-		var side:Vector2=d.side[i]
+		var axis:Vector2=axes[i]
+		var side:Vector2=sides[i]
 		var hub:=Vector2(long-turn*w.x,lat+turn*w.arm)
-		var roll:float=hub.dot(axis)+d.velocity_offset[i].x
-		var transverse:float=hub.dot(side)+d.velocity_offset[i].y
+		var roll:float=hub.dot(axis)+offsets[i].x
+		var transverse:float=hub.dot(side)+offsets[i].y
 		w.hub_speed=roll
 		w.sideways=transverse
 		var denominator:=maxf(1.7,absf(roll))
@@ -113,7 +116,7 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 			# Retain a common driveline cut on asymmetric wheelspin. An
 			# open diff cannot independently supply full torque to the dry
 			# tyre. Preserve the driver's deliberate power oversteer.
-			var tc:float=t.tc*(1.-smoothstep(.11,.35,absf(w.alpha))*.85*requested)*(1.-car.drift_state)
+			var tc:float=tc_strength*(1.-smoothstep(.11,.35,absf(w.alpha))*.85*requested)*(1.-drift)
 			var mate:=maxf(0.,old_slips[i^1]*signf(axle_drive)-.12)
 			var common:=mate*(1.-lock_fraction)*(1.-softness)
 			demand/=1.+tc*maxf(spin,common)*lerpf(4.3,2.95,softness)
@@ -136,12 +139,12 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 		if not front:
 			# Cable / hydraulic lever drives two rear calipers, not two
 			# complete braking systems. Pressure dumps on lever release.
-			var pressure:float=car.drift_state if car.handbrake else pow(car.drift_state,3)
+			var pressure:float=t.lever_pressure
 			var hand:float=pressure*.62*car.phys.brake
 			if absf(roll)>2. and t.absMode==0:
 				# Momentary lever application allows a controlled partial lock.
 				# Holding the lever through the ramp still locks both tyres.
-				var control:=1.-smoothstep(.955,.999,car.drift_state)
+				var control:=1.-smoothstep(.955,.999,drift)
 				hand/=1.+control*maxf(0.,-slip_ratio*signf(roll)-.28)*5.
 			braking+=hand
 		var peak:=w.mu*w.normal
@@ -156,11 +159,11 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 		var slope_k:=float(t.kf if front else t.kr)
 		var shape:=float(t.sf if front else t.sr)
 		var knee:=lerpf(.12,.20,softness)
-		var force:Vector2=car.patch_force(1.,slope_k,shape,w.alpha,slip_ratio,knee)*peak
+		var force:Vector2=NativeVehicle.patch_force(1.,slope_k,shape,w.alpha,slip_ratio,knee)*peak
 		var stiffness:=peak.x*tan(PI/(2.*shape))*shape/knee
 		stiffness/=1.+2.8*pow(slip_ratio/knee,2)+2.*pow(w.alpha/.16,2)
 		# Unsprung rotating mass equivalent, plus reflected driveline inertia.
-		var inertia:float=.0115+.023*(t.frontSplit if front else 1.-t.frontSplit)
+		var inertia:float=.0115+.023*(drive if front else 1.-drive)
 		var previous:=w.rolling_speed
 		var increment:=(demand-force.x)*sd/(inertia+stiffness*sd/denominator)
 		var braking_step:=braking*sd/(inertia+stiffness*sd/denominator)
@@ -184,7 +187,7 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 		# The resulting moment includes longitudinal forces at a lateral arm.
 		var resistance:=w.normal*w.resistance
 		var local:Vector2=axis*force.x+side*force.y
-		var moving:Vector2=hub-d.belt[i]+local*sd*4.
+		var moving:Vector2=hub-belts[i]+local*sd*4.
 		local-=moving.limit_length(4.*sd*resistance)/(4.*sd)
 		# Short ridges and rut shoulders deflect a wheel even before the
 		# chassis plane has pitched. Long grades already contribute below.
@@ -216,7 +219,7 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	# gear limits torque above its road speed, not inertial motion.
 	s.v_long=momentum.x
 	s.v_lat=momentum.y
-	if not car.electric.is_empty() and (not car.service or car.consuming):
+	if electric and (not car.service or car.consuming):
 		Thermal.step_electric(car.electric,mass,t.drive,minf(t.regen,brake_return),car.front_force.x,car.rear_force.x,long,s.v_long,sd)
 	# Public axle fields have a wire limit of 3200 millislip. Raw contact
 	# states retain the complete signal, including low-speed wheelspin.

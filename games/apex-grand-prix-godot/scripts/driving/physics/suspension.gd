@@ -112,12 +112,13 @@ static func sense(c,d,dt:float)->void:
 	d.floor_load=0.
 	d.floor_drag=.48
 	var plate:=centre
-	var bed:float=d.ground
+	# Wheel and tray points share the same CG-relative pitch origin.
+	var bed:float=d.ground-d.shell.offset*sp
 	var arm:float=-d.shell.offset
 	if d.free_drive:
 		for s:float in [-.73,.73]:
 			var sample:=centre+f*s
-			var candidate:float=c.track.height(sample)+s*sp
+			var candidate:float=c.track.height(sample)+(s-d.shell.offset)*sp
 			if candidate>bed:
 				plate=sample
 				bed=candidate
@@ -128,7 +129,7 @@ static func sense(c,d,dt:float)->void:
 			var weighted:=0.
 			var weight:=0.
 			for s:float in [-.73,0.,.73]:
-				var y:float=c.track.height(centre+f*s)+s*sp
+				var y:float=c.track.height(centre+f*s)+(s-d.shell.offset)*sp
 				var contact:=smoothstep(bed-.025,bed,y)
 				weighted+=s*contact
 				weight+=contact
@@ -143,7 +144,9 @@ static func sense(c,d,dt:float)->void:
 			d.height+=intrusion-.14
 			d.vertical+=maxf(0.,closing)
 			closing=minf(0.,closing)
-		var lift:=maxf(0.,clampf(intrusion-.012,0.,.14)*63.+closing*smoothstep(0.,.034,intrusion)*13.)
+		# Clearance is already the distance to the tray. Resolve support
+		# from first contact, without a second 12 mm of free travel.
+		var lift:=maxf(0.,minf(intrusion,.14)*63.+closing*smoothstep(0.,.034,intrusion)*13.)
 		vertical+=lift
 		pitch-=lift*arm
 		d.floor_load=lift

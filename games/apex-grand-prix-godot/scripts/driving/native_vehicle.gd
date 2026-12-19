@@ -573,6 +573,19 @@ func step(dt: float,input: Dictionary) -> void:
 	tyre_context=t
 	if not network_stock:
 		t.engineDrag = engine_drag
+		# The wheel solver takes several substeps. Sample the controls, intake
+		# depth and total lateral capacity once per fixed update, after the
+		# suspension, contact patches and tyre temperatures are current.
+		t.lock_fraction=lerpf(v.coastLock,v.powerLock,drive_pedal)*.01
+		t.intake_limit=1.
+		if dynamics.free_drive:
+			var inlet:float=float(spec.body.get("H",.55))*(1.29 if m.electric else 1.06)
+			t.intake_limit=1.-smoothstep(inlet*.63,inlet,get("immersion"))
+		t.steer_request=smoothstep(.035,.18,absf(steer_input))
+		t.lever_pressure=drift_state if handbrake else pow(drift_state,3)
+		var budget:=0.
+		for w in dynamics.wheels:budget+=w.mu.y*w.normal
+		t.grip_budget=budget
 		t.absMode = panel.abs_mode if panel else 0
 		var slope_normal := sqrt(1.0+g_pitch*g_pitch+g_roll*g_roll)
 		t.slopeLong = G*g_pitch/slope_normal

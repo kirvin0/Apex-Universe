@@ -283,6 +283,31 @@ func pass_plan(dt: float,tr: Dictionary,speed: float) -> void:
 			return
 	lane_target=0.0
 
+# Meter the driver's accelerator against the available longitudinal force
+# on the driven wheels. The suspension and the tyre solver remain the only
+# source of grip. Human and remote inputs never pass through this controller.
+func _traction_pedal(own: Vehicle, pedal: float) -> float:
+	if pedal<=0.0 or own.network_stock or not own.dynamics.ready:
+		return pedal
+	var m:=own.powertrain
+	var drive:float=Vehicle.wheel_force(m,own.driven_wheel_speed,own.gear)/m.mass
+	if drive<.1:return pedal
+	var split:float=1. if m.drive=="FWD" else 0. if m.drive=="RWD" else own.setup.values.frontSplit*.01
+	var limit:=1.0
+	for axle in 2:
+		var share:=split if axle==0 else 1.-split
+		if share<.01:continue
+		var budget:=0.0
+		var slip:=0.0
+		for i in range(2*axle,2*axle+2):
+			var w=own.dynamics.wheels[i]
+			var lateral:=clampf(w.fy/maxf(.01,w.normal*w.mu.y),-1.,1.)
+			budget+=w.normal*w.mu.x*sqrt(1.-lateral*lateral)
+			slip=maxf(slip,w.kappa)
+		var recovery:=1.-.83*smoothstep(.115,.34,slip)
+		limit=minf(limit,budget*lerpf(.88,.97,precision)*recovery/(drive*share))
+	return minf(pedal,limit)
+
 func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	var own: Vehicle=v
 	var p: Dictionary=own.phys
@@ -327,6 +352,10 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		lane=lerpf(lane,cover*0.7*style.defend,1.0-exp(-1.2*dt))
 	var look: float=clampf(5.2+speed*0.46,6.3,22.0)*lerpf(1.0,style.look,.45)*(1.0+apex_shift*0.5)
 	var prediction := 0.0
+	if not own.network_stock and not anticipates_turns:
+		# Allow for the steering rack and tyre response before following
+		# a change of lane. Keep the low-speed recovery radius.
+		look+=clampf((speed-6.)*.23,0.,10.)
 	if anticipates_turns:
 		prediction = .20
 		look = clampf(3.0+speed*lerpf(.75,.80,road_room),5.0,45.0)*lerpf(1.0,style.look,.45)*(1.0+apex_shift*.5)
@@ -371,6 +400,8 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		steer_angle += feedforward+.10*(desired_omega-own.omega)
 	else:
 		steer_angle += clampf(.0055*desired_omega*speed,-.12,.12)
+		if not own.network_stock:
+			steer_angle+=clampf(.085*(desired_omega-own.omega),-.12,.12)
 	var steer_want := clampf(steer_angle/maxf(0.0001,max_steer),-1.0,1.0)
 	steer_sm=lerpf(steer_sm,steer_want,1.0-exp(-lerpf(8.0,20.0,precision)*dt))
 	var error := plan-speed
@@ -390,4 +421,4 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	var save := lerpf(0.55,1.0,precision)
 	brake*=1.0-unease*save
 	throttle*=1.0-0.65*unease*save
-	return {"throttle":throttle,"brake":brake,"steer":steer_sm,"reverse":false}
+	return {"throttle":_traction_pedal(own,throttle),"brake":brake,"steer":steer_sm,"reverse":false}
