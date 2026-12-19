@@ -25,7 +25,9 @@ class PackageTest(unittest.TestCase):
         graphics = project["rendering"]
         self.assertEqual(graphics["renderer/rendering_method.macos"], '"mobile"')
         self.assertEqual(graphics["rendering_device/driver.macos"], '"metal"')
-        self.assertEqual(graphics["renderer/rendering_method"], '"gl_compatibility"')
+        self.assertEqual(graphics["renderer/rendering_method"], '"forward_plus"')
+        self.assertEqual(graphics["rendering_device/driver.windows"], '"vulkan"')
+        self.assertEqual(graphics["renderer/rendering_method.mobile"], '"gl_compatibility"')
         self.assertEqual(graphics["anti_aliasing/quality/msaa_3d"], "1")
         self.assertEqual(graphics["lights_and_shadows/directional_shadow/size"], "2048")
         self.assertEqual(graphics["reflections/reflection_atlas/reflection_count.macos"], "4")

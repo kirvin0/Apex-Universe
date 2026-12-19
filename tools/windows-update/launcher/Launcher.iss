@@ -1,9 +1,9 @@
 ﻿[Setup]
 AppId={{BB6B214F-996B-4A8B-84E5-B85018F14767}
 AppName=MOTERRAIN Launcher
-AppVersion=1.0.3
+AppVersion=1.0.4
 AppPublisher=MOTERRAIN
-VersionInfoVersion=1.0.3.0
+VersionInfoVersion=1.0.4.0
 VersionInfoDescription=MOTERRAIN Launcher
 DefaultDirName={localappdata}\Programs\MOTERRAIN Launcher
 DefaultGroupName=MOTERRAIN Launcher

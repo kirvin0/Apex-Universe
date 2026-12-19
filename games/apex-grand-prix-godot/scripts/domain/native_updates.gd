@@ -184,6 +184,9 @@ func request() -> void:
 	else:
 		_finish("failed")
 
+func request_renderer_restart()->bool:
+	return not windows_main and _send("renderer-restart","renderer")
+
 func restart_after_exit() -> bool:
 	if windows_main and (_worker_pid<=0 or not OS.is_process_running(_worker_pid)): return false
 	return state == "ready" and _send("restart","restart")

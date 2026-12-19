@@ -624,7 +624,9 @@ static func _event_details(app,event: Dictionary,car_id: String,league_id: Strin
 		if not first_win.is_empty():
 			bonus_text = "Первая победа  +%s  ·  +%d XP" % [UI.money(first_win.credits),int(first_win.xp)]
 			bonus_color = UI.GOLD
-		progress_card.add_child(UI.label(bonus_text,16,bonus_color))
+		var award:=UI.label(bonus_text,16,bonus_color)
+		award.name="LeagueStageFirstWin_"+str(event.id)
+		progress_card.add_child(award)
 	var mission: Dictionary = app.career.league_mission(str(event.id))
 	if not mission.is_empty():
 		var mission_card := _card(content)

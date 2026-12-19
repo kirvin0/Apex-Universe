@@ -117,9 +117,14 @@
      <StackPanel><TextBlock Text="Восстановление игры" FontSize="17" FontWeight="SemiBold"/>
       <TextBlock Text="Проверим файлы и заново скачаем только повреждённые части." FontSize="14" Foreground="#A1B5C9" Margin="0,8,0,0"/></StackPanel>
     </DockPanel>
-    <DockPanel Margin="0,29,0,0">
+    <DockPanel Margin="0,22,0,0">
+     <Button Name="Compatibility" DockPanel.Dock="Right" Content="Запустить с OpenGL" BorderThickness="1"/>
+     <StackPanel><TextBlock Text="Режим совместимости" FontSize="17" FontWeight="SemiBold"/>
+      <TextBlock Text="Если игра не открывается, запустите её один раз с OpenGL." FontSize="14" Foreground="#A1B5C9" Margin="0,8,0,0"/></StackPanel>
+    </DockPanel>
+    <DockPanel Margin="0,22,0,0">
      <Button Name="Check" DockPanel.Dock="Right" Content="Проверить обновления" BorderThickness="1"/>
-     <TextBlock Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="MOTERRAIN Launcher   /   1.0.2    ·    Windows x64"/>
+     <TextBlock Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="MOTERRAIN Launcher   /   1.0.4    ·    Windows x64"/>
     </DockPanel>
    </StackPanel>
   </Border>

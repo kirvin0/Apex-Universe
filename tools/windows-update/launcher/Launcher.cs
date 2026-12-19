@@ -17,8 +17,8 @@ using System.ComponentModel;
 
 [assembly: AssemblyTitle("MOTERRAIN Launcher")]
 [assembly: AssemblyProduct("MOTERRAIN Launcher")]
-[assembly: AssemblyVersion("1.0.3.0")]
-[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyFileVersion("1.0.4.0")]
 internal sealed class Launcher {
     private static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     private static readonly string Home=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -109,7 +109,7 @@ internal sealed class Launcher {
         bool locked=working||playing||selfBusy;
         B("Action").IsEnabled=!selfBusy && !pausing && operation!="" && (!working||operation=="pause");
         B("Choose").IsEnabled=B("Check").IsEnabled=B("Upgrade").IsEnabled=!locked;
-        B("Repair").IsEnabled=!locked && File.Exists(Game);
+        B("Compatibility").IsEnabled=B("Repair").IsEnabled=!locked && File.Exists(Game);
         B("Open").IsEnabled=Directory.Exists(dir);
         T("Dir").Text=dir;T("Dir").ToolTip=dir;
     }
@@ -177,7 +177,7 @@ internal sealed class Launcher {
         info.WorkingDirectory=Root;
         info.UseShellExecute=false; info.CreateNoWindow=true;
         info.RedirectStandardOutput=true;
-        info.RedirectStandardInput=cmd!="play";
+        info.RedirectStandardInput=cmd!="play"&&cmd!="play-gl";
         info.StandardOutputEncoding=System.Text.Encoding.UTF8;
         return Process.Start(info);
     }
@@ -298,6 +298,7 @@ internal sealed class Launcher {
         B("Choose").Click+=delegate{Folder();};
         T("Detail").MouseLeftButtonDown+=delegate{if(phase=="install"&&!working&&!selfBusy)Folder();};
         B("Repair").Click+=delegate{Run("repair");};
+        B("Compatibility").Click+=delegate{Run("play-gl");};
         B("Check").Click+=delegate{Run("check");Self(false);};
         B("Upgrade").Click+=delegate{Self(true);};
         window.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.Key==Key.Escape)E<Border>("Panel").Visibility=Visibility.Collapsed;};

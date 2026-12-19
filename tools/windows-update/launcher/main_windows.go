@@ -99,7 +99,12 @@ func (a *app) play(args ...string) error {
 			return err
 		}
 		restart, err := a.playOnce(dir, folder, name, args)
-		for _, f := range []string{"state.json", "request.txt", "request.txt.tmp", "restart", "restart.tmp"} {
+		// Recovery is one initial launch only. A deliberate restart from the
+		// settings page must be free to select Vulkan or Direct3D again.
+		if len(args) > 0 && args[0] == "--rendering-method" {
+			args = nil
+		}
+		for _, f := range []string{"state.json", "request.txt", "request.txt.tmp", "restart", "restart.tmp", "renderer-restart", "renderer-restart.tmp"} {
 			_ = os.Remove(filepath.Join(folder, f))
 		}
 		_ = os.Remove(folder)
@@ -122,7 +127,7 @@ func (a *app) playOnce(dir, folder, name string, args []string) (bool, error) {
 	if lastErr != nil {
 		return false, lastErr
 	}
-	cmd := exec.Command(a.game, append(args, "--", "--apex-session="+name)...)
+	cmd := exec.Command(a.game, append(args, "--", "--apex-session="+name, "--render-launcher=transfer")...)
 	cmd.Dir = dir
 	if err := cmd.Start(); err != nil {
 		return false, err
@@ -157,15 +162,17 @@ func (a *app) playOnce(dir, folder, name string, args []string) (bool, error) {
 	for {
 		select {
 		case <-ctx.Done():
+			// A crash or unsupported driver must never cause a restart loop.
+			switchAPI := cmd.ProcessState != nil && renderRestart(folder, cmd.ProcessState.ExitCode())
 			if !ready {
-				return false, nil
+				return switchAPI, nil
 			}
 			// Don't trust a staged file left writable throughout a long running race.
 			h, err := fileHash(a.part())
 			if err != nil || h != a.rel.SHA {
 				return false, invalid
 			}
-			restart := exists(filepath.Join(folder, "restart"))
+			restart := switchAPI || exists(filepath.Join(folder, "restart"))
 			if err = a.activate(); err != nil {
 				return false, err
 			}
@@ -181,6 +188,14 @@ func (a *app) playOnce(dir, folder, name string, args []string) (bool, error) {
 		}
 	}
 }
+func renderRestart(dir string, code int) bool {
+	if code != 75 {
+		return false
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "renderer-restart"))
+	return err == nil && string(data) == "renderer"
+}
+
 func execute() int {
 	if len(os.Args) != 3 {
 		return 2
@@ -228,6 +243,8 @@ func execute() int {
 			err = a.run(ctx, action)
 		case "play":
 			err = a.play()
+		case "play-gl":
+			err = a.play("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3")
 		default:
 			return 2
 		}

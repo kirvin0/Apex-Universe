@@ -1518,7 +1518,8 @@ func _flush_settings() -> bool:
 
 func select_renderer(api:String)->bool:
 	if not RenderProfile.launcher() or api not in RenderProfile.DRIVERS:return false
-	if not preload("res://scripts/presentation/save_transfer.gd")._write_atomic(RenderProfile.DRIVER_FILE,api):
+	var payload:=RenderProfile.driver_config(api) if RenderProfile.retail() else api
+	if not preload("res://scripts/presentation/save_transfer.gd")._write_atomic(RenderProfile.preference_path(),payload):
 		notify("Не удалось сохранить графический API.")
 		return false
 	return true
@@ -1530,6 +1531,28 @@ func restart_renderer()->void:
 
 func _restart_graphics()->void:
 	if not _flush_settings():return
+	if RenderProfile.retail():
+		if updates.state=="ready":
+			# The updater must own activation. Never start the old executable
+			# against a pending OS replacement.
+			if not updates.restart_after_exit():
+				notify("Заверши обновление в лаунчере. Выбор графики уже сохранён.")
+				return
+		elif updates.state in ["downloading","building","verifying","scanning"]:
+			notify("Сначала дождись завершения обновления. Выбор графики сохранён.")
+			return
+		elif RenderProfile.option("launcher")=="transfer":
+			if not updates.request_renderer_restart():
+				notify("Настройки сохранены. Для смены графики запусти игру заново.")
+				return
+			if online_session:online_session.leave()
+			get_tree().quit(RenderProfile.RESTART)
+			return
+		elif not RenderProfile.legacy_launcher():
+			OS.set_restart_on_exit(true)
+		if online_session:online_session.leave()
+		get_tree().quit()
+		return
 	if online_session:online_session.leave()
 	get_tree().quit(RenderProfile.RESTART)
 

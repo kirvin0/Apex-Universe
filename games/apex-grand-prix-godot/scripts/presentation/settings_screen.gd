@@ -158,6 +158,9 @@ static func _renderer(app,column:VBoxContainer,in_drive:bool)->void:
 		if pending:
 			state.text="Сейчас — %s. После перезапуска — %s."%[RenderProfile.DRIVERS[actual],name]
 			restart.text="Перезапустить с "+name
+			if RenderProfile.legacy_launcher() and not in_drive:
+				state.text="Сейчас — %s. После выхода нажми «Играть» в лаунчере."%RenderProfile.DRIVERS[actual]
+				restart.text="Выйти для перехода на "+name
 		else:
 			state.text="Смена API вступит в силу после перезапуска."
 		for i in api.item_count:

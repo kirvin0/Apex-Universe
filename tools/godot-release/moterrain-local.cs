@@ -8,7 +8,7 @@ using System.Text;
 using System.Reflection;
 [assembly:AssemblyTitle("MOTERRAIN Local")]
 [assembly:AssemblyProduct("MOTERRAIN")]
-[assembly:AssemblyVersion("2.0.18.1")]
+[assembly:AssemblyVersion("2.1.0.1")]
 internal static class StartGame {
 #if COMPATIBILITY
     const string DefaultApi = "opengl3";

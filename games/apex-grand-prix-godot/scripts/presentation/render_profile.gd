@@ -8,6 +8,7 @@ const DRIVERS := {"vulkan":"Vulkan","d3d12":"Direct3D 12","opengl3":"OpenGL"}
 # from the front end returns this code, never a renderer initialization error.
 const RESTART := 75
 const DRIVER_FILE := "user://renderer.txt"
+const WINDOWS_CONFIG := "user://moterrain-renderer.cfg"
 const WINDOW_SIZES := ["960x540","1152x648","1280x720","1366x768","1440x810","1600x900","1920x1080","2560x1440","3200x1800","3840x2160"]
 
 static func window_sizes()->Array:
@@ -43,14 +44,43 @@ const FORWARD_ONLY := ["pcss","glow","ssil","film","water","lenses","detail","de
 static var _choices:Dictionary={}
 static var generation:=0
 
+static func retail()->bool:
+	return OS.has_feature("moterrain_windows") and OS.has_feature("windows")
+
+static func preference_path()->String:
+	return WINDOWS_CONFIG if retail() else DRIVER_FILE
+
+static func driver_config(api:String)->String:
+	# Godot loads this override before it creates the display. The choices
+	# are fixed, independent of the pilot and never included in cloud data.
+	if api not in DRIVERS:return ""
+	var method:="gl_compatibility" if api=="opengl3" else "forward_plus"
+	var device:="d3d12" if api=="d3d12" else "vulkan"
+	return '[rendering]\nrenderer/rendering_method="%s"\nrendering_device/driver.windows="%s"\n'%[method,device]
+
+static func decode_config(payload:String)->String:
+	for api:String in DRIVERS:
+		if driver_config(api)==payload.replace("\r\n","\n"):return api
+	return ""
+
+static func legacy_launcher()->bool:
+	if not retail() or option("launcher")=="transfer":return false
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--apex-session="):return true
+	return false
+
 static func selected_driver()->String:
 	var current:=RenderingServer.get_current_rendering_driver_name()
+	if retail():
+		if not FileAccess.file_exists(WINDOWS_CONFIG):return "vulkan"
+		var choice:=decode_config(FileAccess.get_file_as_string(WINDOWS_CONFIG))
+		return choice if choice in DRIVERS else "vulkan"
 	if not FileAccess.file_exists(DRIVER_FILE):return current
 	var api:=FileAccess.get_file_as_string(DRIVER_FILE).strip_edges()
 	return api if api in DRIVERS else current
 
 static func launcher()->bool:
-	return option("launcher")=="local" and OS.has_feature("windows")
+	return retail() or (option("launcher")=="local" and OS.has_feature("windows"))
 
 static func set_options(settings:Dictionary)->void:
 	var next:Dictionary={}
@@ -108,6 +138,8 @@ static func validate_start() -> bool:
 	var info: Variant = OS.call("get_video_adapter_driver_info") if OS.has_method("get_video_adapter_driver_info") else []
 	print("MOTERRAIN renderer=",method," api=",driver," GPU=",RenderingServer.get_video_adapter_name(),
 		" driver_info=",info," Godot=",Engine.get_version_info().string," expected=",expected)
+	if retail() and expected.is_empty() and driver!=selected_driver():
+		print("MOTERRAIN requested=",selected_driver()," active=",driver," (fallback or recovery)")
 	if OS.has_feature(LOCAL):
 		if OS.get_user_data_dir().get_file() != "MOTERRAIN Forward Local":
 			push_error("Missing local profile isolation. Game stopped before save access.")

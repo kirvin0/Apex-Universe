@@ -15,6 +15,10 @@ func _initialize()->void:
 	call_deferred("run")
 
 func run()->void:
+	for driver:String in Options.DRIVERS:
+		check(Options.decode_config(Options.driver_config(driver))==driver,"Startup configuration "+driver)
+	check(Options.driver_config('vulkan"\nother').is_empty(),"Reject arbitrary driver text")
+	check(Options.decode_config('[rendering]\nrenderer/rendering_method="bad"').is_empty(),"Ignore invalid selection")
 	Options.set_options({})
 	var default_revision:=Options.generation
 	Options.set_options({"gfx_scale":"333","gfx_aniso":"0","gfx_particles":"-1","gfx_unknown":"on","gfx_driver":"opengl3","gfx_launcher":"local"})
