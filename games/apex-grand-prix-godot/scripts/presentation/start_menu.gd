@@ -99,6 +99,10 @@ func _pilot() -> void:
 	var progress := Career.xp_progress(data.xp)
 	app._car_stripes(self,Vector2(89,233),20)
 	_label("ПРОФИЛЬ ПИЛОТА",Rect2(133,226,300,34),18,UI.ACCENT,700)
+	var nickname_title: Dictionary = app.career.nickname_title()
+	if not nickname_title.is_empty():
+		UI.glyph(self,"career",Rect2(428,232,18,18),Color("e9c47d"))
+		_label(str(nickname_title.label),Rect2(452,226,182,34),15,Color("e9c47d"),740)
 	var nick: String = app.accounts.display_name()
 	var title := _label(nick,Rect2(84,267,553,101),76,UI.WHITE,805)
 	var font_size := 76

@@ -182,8 +182,11 @@ static func build(view,rows: Array) -> void:
 		var podium_bonus := int(award.get("podiumCredits",0))
 		var message := ""
 		var reason := str(feedback.get("reason",""))
-		if not season_prize.is_empty():
-			message = "Цели элитного сезона выполнены."
+		var title_awarded: bool = str(award.get("leagueId","")) == "apex-elite" and not season_prize.is_empty()
+		if title_awarded:
+			message = "Открыт статус «ЛЕГЕНДА APEX» — теперь он стоит перед ником."
+		elif not season_prize.is_empty():
+			message = "Приз сезона зачислен."
 		elif LEAGUE_RESULT_TEXT.has(reason):
 			message = LEAGUE_RESULT_TEXT[reason]
 		elif not counts:
@@ -194,7 +197,7 @@ static func build(view,rows: Array) -> void:
 			message = "Заезд засчитан в сезон предыдущей лиги."
 		# The promotion card above is the only congratulations treatment.
 		if message != "" and promotion.is_empty():
-			var explanation := UI.label(message,20,UI.MUTED)
+			var explanation := UI.label(message,20,UI.GOLD if title_awarded else UI.MUTED)
 			explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			column.add_child(explanation)
 		if reward.get("repeatPilotXp",false):
