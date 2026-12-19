@@ -21,6 +21,7 @@ PREFIX = PROJECT.relative_to(ROOT).as_posix() + "/"
 SUITES = {
     "drive": "tests/physics_06a/drive.gd",
     "impact": "tests/physics_06a/impact.gd",
+    "surfaces": "tests/physics_06a/surfaces.gd",
     "limits": "tests/physics_06a/limits.gd",
     "handling": "tests/vehicle_handling_test.gd",
     "tyres": "scripts/driving/tests/test_wheel_tyres.gd",
@@ -52,6 +53,8 @@ def stage(which, suite):
     source = SUITES[suite]
     toc, classes = {}, []
     todo = [source, *DATA]
+    if suite=="stock":
+        todo += ["scripts/driving/tests/reference.json", "scripts/driving/tests/driver-inputs.json"]
     proc = sp.Popen(["git", "cat-file", "--batch"], cwd=ROOT, stdin=sp.PIPE, stdout=sp.PIPE)
     try:
         while todo:
@@ -128,18 +131,19 @@ def main():
             actual = next((Path(t[8:]) for t in res.stdout.decode("utf-8","replace").splitlines() if t.startswith("PROFILE ")), None)
             if res.returncode or not actual or actual.resolve() != profile.resolve():
                 raise RuntimeError("Profile mismatch " + str(actual) + " " + str(res.stdout[:600]))
+            print("Verified user://", actual, flush=True)
         tag = args.suite + ("-syntax" if args.check else "-quick" if args.quick else "")
         res = sp.run(cmd + ["--script", "res://" + source, "--", which] + (["quick"] if args.quick else []), **options)
         save(folder / (tag + ".log"), res.stdout)
         output = res.stdout.decode("utf-8", "replace")
         print(output[:1200] if "ERROR" in output else output.split("RESULT ",1)[0][-600:] + (output.splitlines()[-1] if "RESULT " in output else ""))
-        if res.returncode or "SCRIPT ERROR" in output or "ERROR:" in output:
-            sys.exit(res.returncode or 1)
         if args.run and source.startswith("tests/physics_06a/"):
             row = next((line[7:] for line in output.splitlines() if line.startswith("RESULT ")), None)
             if not row:
                 raise RuntimeError("Missing summary")
             save(folder / (tag + ".json"), json.dumps(json.loads(row), indent=1).encode())
+        if res.returncode or "SCRIPT ERROR" in output or "ERROR:" in output:
+            sys.exit(res.returncode or 1)
 
 if __name__ == "__main__":
     main()

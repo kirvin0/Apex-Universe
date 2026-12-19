@@ -29,6 +29,8 @@ func drive(id:String,name:String,valley:bool)->Dictionary:
 	if name=="lock":
 		c.enable_driver_panel()
 		c.driver_panel.abs_mode=2
+	var trace:=not lab.baseline and id=="aurora" and name=="link" and not valley
+	if trace:c.dynamics.trace.enable(210)
 	var path:=0.
 	var angle:=0.
 	var slip:=0.
@@ -49,6 +51,7 @@ func drive(id:String,name:String,valley:bool)->Dictionary:
 		var yaw:float=c.yaw
 		var action:=command(name,i)
 		c.step(DT,action)
+		if trace:c.dynamics.finish(c)
 		ticks+=1
 		path+=c.pos.distance_to(pos)
 		angle+=wrapf(c.yaw-yaw,-PI,PI)
@@ -71,6 +74,17 @@ func drive(id:String,name:String,valley:bool)->Dictionary:
 			break
 		if name=="launch" and c.speed_kmh>=100.:break
 		if ("stop" in name or name=="lock") and c.speed_kmh<.5:break
+	if trace and not OS.get_environment("PHYSICS_PROFILE").is_empty():
+		# Save once after stepping, inside the verified scratch profile.
+		var folder:=ProjectSettings.globalize_path("user://").simplify_path().trim_suffix("/")
+		if folder!=OS.get_environment("PHYSICS_PROFILE").simplify_path().trim_suffix("/"):
+			lab.expect(false,"profile mismatch")
+			return {}
+		var file:=FileAccess.open("user://aurora-link.json",FileAccess.WRITE)
+		if file:
+			file.store_string(JSON.stringify(c.dynamics.trace.rows()))
+			file.close()
+		else:lab.expect(false,"trace output")
 	var tag:=id+" "+name
 	if not lab.baseline:
 		if name=="launch":lab.expect(c.speed_kmh>=100. and min_front<.99,tag+" front unload")
