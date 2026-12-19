@@ -186,7 +186,9 @@ func telemetry():
 	c.dynamics.trace.enable(8)
 	var impacts:=[]
 	var events:=[]
+	var phases:=[]
 	r.body_contact.connect(func(e):
+		phases.append([e.tick,e.phase])
 		if e.phase=="begin":events.append(e))
 	r.player_contact.connect(func(strength,point):impacts.append([strength,point]))
 	for i in 40:
@@ -195,8 +197,16 @@ func telemetry():
 		r.resolve_collisions()
 	var rows:Array=c.dynamics.trace.rows()
 	lab.expect(rows.size()==8 and rows[0].tick==33 and rows[-1].patches.size()==4,"bounded log")
-	lab.expect(impacts.size()==1 and events.size()==1,"one audio onset and body event")
-	lab.rows.capture=[rows.size(),impacts.size(),rows[-1].tick]
+	# After separation a spinning, undriven axle may produce a real second
+	# light touch. The existing audio listener rejects strengths below .08.
+	var audible:=impacts.filter(func(e):return e[0]>=.08).size()
+	var touching:=false
+	for phase in phases:
+		if phase[1]=="begin":lab.expect(not touching,"duplicate onset")
+		touching=phase[1]!="end"
+	lab.expect(audible==1 and events.size()==impacts.size() and events[0].closing_mps>14.,"single audible onset")
+	lab.expect(rows[-1].rpm>100.,"rpm units")
+	lab.rows.capture=[rows.size(),impacts.size(),rows[-1].tick,audible,phases]
 
 func equilibrium():
 	for id in lab.fleet:

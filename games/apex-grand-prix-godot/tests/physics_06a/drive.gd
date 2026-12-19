@@ -27,6 +27,7 @@ func drive(id:String,name:String,valley:bool)->Dictionary:
 	var initial:=float({"circle":6.,"lane":24.,"link":21.,"stop":100./3.6,"turn_stop":100./3.6,"lock":100./3.6}.get(name,0.))
 	var c=lab.create(id,road,initial)
 	if name=="lock":
+		c.is_player=true
 		c.enable_driver_panel()
 		c.driver_panel.abs_mode=2
 	var trace:=not lab.baseline and id=="aurora" and name=="link" and not valley
