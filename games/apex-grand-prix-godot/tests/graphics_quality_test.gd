@@ -131,7 +131,7 @@ func run() -> void:
 						correct_sky = (correct_sky and backdrop.layers == 1
 							and backdrop.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 							and (is_sierra and backdrop.material_override is ShaderMaterial
-								and backdrop.material_override.shader == preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
+								and backdrop.material_override.shader == preload("res://scripts/presentation/sierra_alta_distant_mountain.gdshader")
 								or (id == "port-aurora" and backdrop.name == "AcrossEstuaryTown" and backdrop.material_override is ShaderMaterial
 									and backdrop.material_override.shader == preload("res://scripts/presentation/port_aurora_skyline.gdshader"))
 								or (id == "port-aurora" and backdrop.name != "AcrossEstuaryTown"

@@ -16,6 +16,8 @@ uniform sampler2D visible_sky : source_color, filter_linear_mipmap, repeat_enabl
 uniform bool use_baked = false;
 uniform sampler2D cirrus : filter_linear_mipmap, repeat_enable;
 uniform bool park_day_grade = false;
+uniform bool alpine_day = false;
+uniform sampler2D alpine_atlas : filter_linear_mipmap, repeat_enable;
 uniform bool draw_clouds = true;
 uniform float cloud_cover = 1.0;
 
@@ -46,7 +48,25 @@ vec3 park_daylight(vec3 photo, vec3 ray) {
 void sky() {
 	float elevation = EYEDIR.y;
 	vec3 sky_color;
-	if (use_baked) {
+	if (alpine_day && !AT_CUBEMAP_PASS) {
+		// Lower half of the Blackstone atlas is the broken-cloud hemisphere.
+		float turn = (atan(EYEDIR.x+.00001,EYEDIR.z)-atan(sun_direction.x,sun_direction.z))/TAU;
+		float h = clamp(elevation,0.,1.);
+		float latitude = atan(1.47*h,sqrt(max(0.,1.-h*h)));
+		vec2 uv = vec2(.60024+turn,clamp(1.-latitude/PI,.501,.999));
+		vec3 photo = textureLod(alpine_atlas,uv,.35).rgb;
+		float glow = pow(max(dot(EYEDIR,sun_direction),0.),10.);
+		vec3 blue = mix(vec3(.018,.114,.34),vec3(.34,.62,.96),exp(-4.4*h));
+		float vapor = smoothstep(.34,.85,photo.r/max(.01,photo.b));
+		float luma = dot(photo,vec3(.21,.72,.07));
+		vec3 cloud = mix(vec3(.30,.415,.59),vec3(1.28,1.26,1.20),smoothstep(.15,1.28,luma));
+		vec3 day = mix(blue+min(photo,vec3(1.))*.091,cloud,draw_clouds ? vapor : 0.);
+		day = mix(day,vec3(1.34,1.22,1.05),glow*.52);
+		sky_color = mix(vec3(.81,.915,1.02),day,smoothstep(.02,.29,h));
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		sky_color = pow(max(sky_color/(1.+.32*sky_color),vec3(0.)),vec3(.455));
+#endif
+	} else if (use_baked) {
 		// The bake uses azimuth from +Z through +X and leaves the horizon level.
 		// Wrap screen derivatives at the azimuth seam to avoid a blur stripe.
 		vec2 uv = vec2(atan(EYEDIR.x, EYEDIR.z) / TAU + 0.5, 0.5 - asin(clamp(elevation, -1.0, 1.0)) / PI);

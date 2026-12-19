@@ -3,6 +3,11 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 
 uniform sampler2D grain_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D meadow_map : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D floor_map : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D stone_map : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D canopy_mask : filter_linear_mipmap, repeat_disable;
+uniform float canopy_extent;
 uniform bool detailed = true;
 varying vec3 world_p;
 varying vec3 world_n;
@@ -38,5 +43,21 @@ void fragment() {
 	float micro = detailed ? ((fine - 0.5) * 0.09 + (mid - 0.5) * 0.12) : (coarse - 0.5) * 0.10;
 	ALBEDO = clamp(base * (0.97 + 0.07 * sin(p.x * 0.018 + p.z * 0.022)) + micro, vec3(0.0), vec3(1.0));
 	ALBEDO = art_to_scene(ALBEDO);
+	// Keep the painted altitude and snow transitions. Blackstone supplies the
+	// shorter grass, needle litter and rock grain at driving distances.
+	vec2 turf_uv = mat2(vec2(.86,.51),vec2(-.51,.86)) * p.xz * .19;
+	vec3 turf = texture(meadow_map,turf_uv).rgb;
+	float canopy = texture(canopy_mask,p.xz/canopy_extent+.5).r;
+	vec3 ground = turf * vec3(.42,.80,.69);
+	if (detailed) {
+		vec3 litter = texture(floor_map,p.xz*.124).rgb;
+		float woodland = max(canopy,smoothstep(.45,.76,coarse*.7+mid*.3)*.65) * (1.-high_alpine);
+		ground = mix(ground,litter*vec3(.53,.86,.72),woodland*.54);
+		vec2 rock_uv = vec2(abs(n.x)>abs(n.z) ? p.z : p.x,p.y);
+		vec3 strata = texture(stone_map,rock_uv*.135).rgb;
+		ground = mix(ground,strata*vec3(.83,.91,.96),slope);
+	}
+	ALBEDO = mix(ALBEDO,ground,(1.-snow)*mix(.53,.19,high_alpine)*(1.-.6*painted_snow));
+	ALBEDO *= 1.-canopy*.55;
 	ROUGHNESS = 0.96;
 }

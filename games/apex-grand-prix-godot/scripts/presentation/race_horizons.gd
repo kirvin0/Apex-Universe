@@ -4,7 +4,6 @@ extends RefCounted
 
 const DIRECTORY := "res://assets/tracks/"
 const CIRCUITS := ["apex-park", "sierra-alta", "port-aurora"]
-const SIERRA_RIDGE = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
 const SIERRA_GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 
 static func apply_sky(material: ShaderMaterial, track_id: String) -> void:
@@ -15,9 +14,12 @@ static func apply_sky(material: ShaderMaterial, track_id: String) -> void:
 	# harbour, so keep it out of both the visible sky and the lighting cubemap.
 	if track_id == "port-aurora":
 		return
-	# Sierra Alta uses its tuned blue-sky / alpine cloud mask in the shared sky
-	# shader. Do not bind the older overcast photographic panorama for it.
+	# Only the visible sky uses the valley cloud atlas. The reflection pass
+	# keeps the circuit's original lighting and captured surroundings.
 	if track_id == "sierra-alta":
+		var library := preload("res://scripts/roam/materials.gd").new()
+		material.set_shader_parameter("alpine_atlas",library.daylight())
+		material.set_shader_parameter("alpine_day",true)
 		return
 	var path := DIRECTORY + track_id + "-photographic-sky.hdr"
 	if not ResourceLoader.exists(path):
@@ -31,6 +33,13 @@ static func apply_sky(material: ShaderMaterial, track_id: String) -> void:
 static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 	if track_id not in CIRCUITS:
 		return null
+	if track_id == "sierra-alta":
+		# Sierra builds the two outer ranges together with their foothills.
+		# Drawing the older GLB as well cuts straight through their faces.
+		var skyline := circuit.get_node_or_null("SierraAltaVenue/SierraAltaDistantBackdrop/ScenicHorizon") as Node3D
+		if not skyline: return view.get_node_or_null("ScenicHorizon") as Node3D
+		skyline.reparent(view)
+		return skyline
 	var path := DIRECTORY + track_id + "-distant-horizon.glb"
 	if not ResourceLoader.exists(path):
 		return null
@@ -42,15 +51,7 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 	# These assets contain dry pastel atmospheric shading in vertex colours;
 	# a single inexpensive fogged material replaces per-object lighting.
 	var finish: Material
-	if track_id == "sierra-alta":
-		var alpine := ShaderMaterial.new()
-		alpine.resource_name = "Sierra Alta / weathered distant mountain strata"
-		alpine.shader = SIERRA_RIDGE
-		alpine.set_shader_parameter("alpine_grain", SIERRA_GRAIN)
-		alpine.set_shader_parameter("vertex_paint", true)
-		alpine.set_shader_parameter("snowline", 126.0)
-		finish = alpine
-	elif track_id == "apex-park":
+	if track_id == "apex-park":
 		var park := ShaderMaterial.new()
 		park.resource_name = "APEX Park / layered distant terrain"
 		park.shader = preload("res://scripts/presentation/apex_park_distant_terrain.gdshader")

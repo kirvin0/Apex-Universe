@@ -1,14 +1,29 @@
 extends RefCounted
 ## Presentation only: source route, collision, imported fences and gates remain unchanged.
 
+const BLACKSTONE = preload("res://scripts/presentation/sierra_alta_blackstone.gd")
 const TREES := ["AlpineSpruce", "SilverFir", "RidgePine", "YoungConifer"]
+const WORKS = preload("res://scripts/roam/settlements.gd")
+const WORKS_FINISH = preload("res://scripts/presentation/apex_park_works.gdshader")
+# Lap station, signed offset, rotation relative to the circuit and clearing radius.
+const SITES := [
+	["GarageTent", 74., -24., 0., 12.], ["Pallet", 84., -21., 12., 4.],
+	["Marshal", 159., 19., 78., 6.],
+	["Shack", 849., -25., 0., 12.], ["Woodpile", 861., -23., 90., 6.],
+	["Beacon", 1125., 21., 0., 7.],
+	["Shack", 1386., -24., 0., 12.], ["Woodpile", 1374., -24., 90., 6.],
+	["Marshal", 1871., 20., -72., 6.],
+	["Beacon", 1884., 23., 0., 7.],
+	["GarageTent", 2828., 24., 0., 12.], ["Drums", 2840., 22., 14., 4.],
+	["Marshal", 2814., 21., 68., 6.],
+]
 const ROCKS := ["RoadCutSlate", "TalusBoulder", "LongShelf", "AlpineNeedles", "SnowCrown", "ScreeCluster"]
 const LIB := "res://assets/tracks/sierra-alta-alpine-"
 const TERRACE_SHADER = preload("res://scripts/presentation/sierra_alta_alpine_ground.gdshader")
 const ROAD_SHADER = preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader")
-const RIDGELINE_SHADER = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
 const GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 const ROAD_GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
+const DISTANT = preload("res://scripts/presentation/sierra_alta_distant_backdrop.gd")
 const LOD_END := 155.0
 const BUILDINGS := [
 	["AlpineRaceHouse", 118.0, -26.0, "RACE CONTROL"],
@@ -35,19 +50,6 @@ const ANCHOR_ROCKS := [
 	["ScreeCluster",2317.0,20.0,1.66],
 	["RoadCutSlate",2458.0,-25.8,1.10],
 	["TalusBoulder",2713.0,-19.8,1.62],
-]
-const LANDSCAPE := [
-	["SawtoothCrown", Vector3(-1080,-18,-690), -.96, 1.06],
-	["GlacierBasin", Vector3(-30,15,-1370), .02, 1.23],
-	["TwinPinnacles", Vector3(1180,-9,-560), .97, .94],
-	["SlateRampart", Vector3(1230,-24,650), 1.92, 1.18],
-	["SawtoothCrown", Vector3(156,4,1260), 2.71, .86],
-	["GlacierBasin", Vector3(-1070,-19,800), -2.02, .89],
-	["SlateRampart", Vector3(-761,-52,-301), -.97, .68],
-	["GlacierBasin", Vector3(-161,-49,-717), .16, .64],
-	["SlateRampart", Vector3(718,-46,217), 1.45, .70],
-	["TwinPinnacles", Vector3(-483,-66,699), -2.60, .63],
-	["SawtoothCrown", Vector3(391,-65,668), 2.71, .58],
 ]
 static var cached_grades: Dictionary = {}
 
@@ -96,15 +98,14 @@ static func _meshes(package: String) -> Dictionary:
 	var holder := packed.instantiate()
 	var data := {}
 	var materials := {}
-	var foliage:=preload("res://scripts/presentation/apex_park_wind.gd").alpine()
 	for node: MeshInstance3D in holder.find_children("*","MeshInstance3D",true,false):
 		var mesh := node.mesh as ArrayMesh
 		if not mesh or mesh.get_surface_count()!=1: continue
 		var m := mesh.surface_get_material(0) as StandardMaterial3D
 		if m:
 			mesh=mesh.duplicate() as ArrayMesh
-			if package=="trees":
-				mesh.surface_set_material(0,foliage)
+			if package=="rocks" and node.name != "SnowCrown":
+				mesh.surface_set_material(0,BLACKSTONE.stone())
 			else:
 				var id := m.get_instance_id()
 				if not materials.has(id):
@@ -138,6 +139,8 @@ static func _clear(track, pose: Transform3D, box: AABB, margin: float) -> bool:
 
 
 static func _reserved(s: float, off: float) -> bool:
+	for site: Array in SITES:
+		if absf(s-site[1]) < site[4] and absf(off-site[2]) < site[4]: return true
 	for entry: Array in BUILDINGS:
 		if absf(s-entry[1])<27.0 and absf(off-entry[2])<11.0: return true
 	for entry: float in [240.0,820.0,1480.0,2180.0,2770.0]:
@@ -210,22 +213,14 @@ static func attach(root: Node3D, track, quality: String) -> Dictionary:
 	terrain_finish.shader=TERRACE_SHADER
 	terrain_finish.set_shader_parameter("grain_map",GRAIN)
 	terrain_finish.set_shader_parameter("detailed",detailed)
+	terrain_finish.set_shader_parameter("meadow_map",BLACKSTONE.texture("grass_ground-c"))
+	terrain_finish.set_shader_parameter("floor_map",BLACKSTONE.texture("forest_ground_04-c"))
+	terrain_finish.set_shader_parameter("stone_map",BLACKSTONE.texture("rock_face_03-c"))
 	for name: String in terrain:
 		var tile := _object(root,terrain[name],name,Transform3D.IDENTITY,0.0)
 		tile.material_override=terrain_finish
-	var mountains := _meshes("skyline")
-	var massif_finish := ShaderMaterial.new()
-	massif_finish.shader=RIDGELINE_SHADER
-	massif_finish.set_shader_parameter("alpine_grain",GRAIN)
-	massif_finish.set_shader_parameter("vertex_paint",true)
-	massif_finish.set_shader_parameter("snowline",164.0)
-	var massifs := 0
-	for entry: Array in LANDSCAPE:
-		var terrain_mesh := mountains.get(entry[0]) as Mesh
-		if not terrain_mesh: continue
-		var massif := _object(root,terrain_mesh,"%s_%d"%[entry[0],massifs],Transform3D(Basis(Vector3.UP,entry[2]).scaled_local(Vector3(1.09,.84,1.10)*float(entry[3])),entry[1]),0.0)
-		massif.material_override=massif_finish
-		massifs+=1
+	var distant := DISTANT.attach(root,track,quality)
+	var massifs: int = distant.massifs
 	var venues := _meshes("venue")
 	var buildings := 0
 	for entry: Array in BUILDINGS:
@@ -270,7 +265,9 @@ static func attach(root: Node3D, track, quality: String) -> Dictionary:
 			var gateway := _object(root,span,"AlpineTrailSpan",tr,building_range,detailed)
 			gateway.set_meta("road_clearance_m",7.5)
 			district_counts[2]+=1
+	var plants := BLACKSTONE.models()
 	var rock_meshes := _meshes("rocks")
+	if plants.has("TalusBoulder"): rock_meshes.TalusBoulder = plants.TalusBoulder
 	var hero_rocks := 0
 	for entry: Array in ANCHOR_ROCKS:
 		var mesh := rock_meshes.get(entry[0]) as Mesh
@@ -283,14 +280,54 @@ static func attach(root: Node3D, track, quality: String) -> Dictionary:
 		_object(root,mesh,"%s_%d"%[entry[0],s],tr,rock_range,detailed)
 		district_counts[district(s)]+=1
 		hero_rocks+=1
-	var trees := _trees(root,track,quality,_meshes("trees"),rock_meshes)
+	var sites := _outposts(root,track,quality)
+	var trees := _trees(root,track,quality,plants,rock_meshes,terrain_finish)
 	root.set_meta("district_counts",district_counts)
-	var groundcover := _groundcover(root,track,quality,_meshes("groundcover"))
+	var cover := _meshes("groundcover")
+	for key in ["AlpineJuniper","AlpineTussock"]:
+		if plants.has(key): cover[key] = plants[key]
+	var groundcover := _groundcover(root,track,quality,cover)
 	var equipment := _equipment(root,track,quality,_meshes("safety"))
-	return {"terraces":terrain.size(),"massifs":massifs,"buildings":buildings,"arch":span_clear,"rocks":hero_rocks,"forest":trees,"groundcover":groundcover,"equipment":equipment,"districts":district_counts}
+	return {"outposts":sites,"terraces":terrain.size(),"massifs":massifs,"distant_forest":distant.forest,"buildings":buildings,"arch":span_clear,"rocks":hero_rocks,"forest":trees,"groundcover":groundcover,"equipment":equipment,"districts":district_counts}
 
 
-static func _trees(root: Node3D, track, quality: String, meshes: Dictionary, stone: Dictionary) -> Dictionary:
+static func _outposts(root: Node3D, track, quality: String) -> int:
+	var source := load(WORKS.SOURCE) as PackedScene
+	if not source: return 0
+	var library := source.instantiate()
+	var finish := ShaderMaterial.new()
+	finish.shader = WORKS_FINISH
+	var count := 0
+	for site: Array in SITES:
+		var id: String = site[0]
+		var small := id in ["Woodpile","Pallet","Drums"]
+		if small and quality == "low": continue
+		var item := library.find_child(id,true,false) as MeshInstance3D
+		if not item or not item.mesh: continue
+		var s: float = site[1]
+		var off: float = site[2]
+		var yaw := _track_yaw(track,s) + signf(off)*PI*.5 + deg_to_rad(site[3])
+		var pose := _frame(track,s,off,yaw)
+		var box := item.mesh.get_aabb()
+		if not _clear(track,pose,box,1.4): continue
+		# Follow the terrace grade under parked vehicles and equipment.
+		# The lodge and beacon have buried foundations and stay upright.
+		if id not in ["Shack","Beacon"]:
+			var along := (grade(track,s+2.,off)-grade(track,s-2.,off))*.25
+			var across := (grade(track,s,off+1.)-grade(track,s,off-1.))*.5
+			var frame: Dictionary = track.at(s)
+			var up := Vector3(-frame.tx*along-frame.rx*across,1.,-frame.tz*along-frame.rz*across)
+			pose.basis = Basis(Quaternion(Vector3.UP,up.normalized())) * pose.basis
+		var distance := 145. if small else (215. if id=="Marshal" else 360.)
+		var prop := _object(root,item.mesh,"Blackstone%s_%d" % [id,s],pose,distance)
+		prop.material_override = finish
+		prop.set_meta("station_m",s)
+		count += 1
+	library.free()
+	return count
+
+
+static func _trees(root: Node3D, track, quality: String, meshes: Dictionary, stone: Dictionary, terrain_finish: ShaderMaterial) -> Dictionary:
 	if meshes.is_empty(): return {}
 	var detailed := quality in ["high","cinematic"]
 	var rng := RandomNumberGenerator.new()
@@ -300,15 +337,15 @@ static func _trees(root: Node3D, track, quality: String, meshes: Dictionary, sto
 	var rock_count := 0
 	var tree_range := 620.0 if detailed else (500.0 if quality=="medium" else 360.0)
 	var rock_range := 245.0 if detailed else (190.0 if quality=="medium" else 140.0)
-	var stride := 10 if detailed else (15 if quality=="medium" else 20)
+	var stride := 8 if detailed else (12 if quality=="medium" else 19)
 	for meter: int in range(0,roundi(track.length),stride):
 		var sector := district(meter)
 		for side: float in [-1.0,1.0]:
 			for band: int in range(3 if detailed else 2):
 				var s := float(meter)+rng.randf_range(-4.3,4.3)
 				var density: float = [.70,.94,.70,.48,.84][sector]
-				var clustered := .55+.24*sin(s*.041+side*2.7)+.21*sin(s*.095+band*.8)
-				if rng.randf() > clampf(density + clustered*.55-.25, .08, .98): continue
+				var clustered := .52+.48*sin(s*.053+side*2.7)+.30*sin(s*.102+band*.8)
+				if rng.randf() > clampf(density + clustered*.74-.28, .08, .98): continue
 				var off := side * (21.5+band*14.5+rng.randf_range(-3.1,7.8))
 				if _reserved(s,off): continue
 				var tree := rng.randi_range(0,3)
@@ -318,7 +355,10 @@ static func _trees(root: Node3D, track, quality: String, meshes: Dictionary, sto
 				var tr := _frame(track,s,off,rng.randf_range(0.0,TAU))
 				tr.basis=tr.basis.scaled_local(Vector3(scale*rng.randf_range(.84,1.15),scale,scale*rng.randf_range(.84,1.15)))
 				var key: String = TREES[tree]
-				var near := detailed and band == 0 and meter % 20 == 0
+				# Bright deciduous groups on the lower slopes only.
+				if tree == 2 and sector in [0,4] and sin(s*.055 + side) > -.15:
+					key = "ValleyAspen"
+				var near := detailed or (quality == "medium" and band == 0)
 				var mesh := meshes.get(key+"Far") as Mesh
 				if not mesh or not _clear(track,tr,mesh.get_aabb(),1.1): continue
 				tr.origin.y-=.16
@@ -335,6 +375,7 @@ static func _trees(root: Node3D, track, quality: String, meshes: Dictionary, sto
 				if not _clear(track,tr,mesh.get_aabb(),.9): continue
 				_enqueue(batches,kind,tr,false,meter)
 				rock_count+=1
+	BLACKSTONE.shade_terraces(terrain_finish,batches)
 	var lod_batches := 0
 	for name: String in batches:
 		var batch: Dictionary = batches[name]
@@ -383,7 +424,7 @@ static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m:
 	node.set_meta("sierra_base_visibility_begin",from_m)
 	node.set_meta("sierra_base_visibility_end",to_m)
 	node.set_meta("sierra_visibility_kind",kind)
-	node.visibility_range_end_margin=18.0
+	node.visibility_range_end_margin=0.0 if kind == "near_tree" else 18.0
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 
