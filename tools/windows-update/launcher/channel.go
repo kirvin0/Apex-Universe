@@ -87,7 +87,7 @@ func (c channel) read(ctx context.Context, path string, offset, length, total, l
 	if err != nil {
 		return nil, invalid
 	}
-	req.Header.Set("User-Agent", "MOTERRAIN-Launcher/1.0.4")
+	req.Header.Set("User-Agent", "MOTERRAIN-Launcher/1.0.5")
 	if length > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", offset, offset+length-1))
 	}

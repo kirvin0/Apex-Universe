@@ -18,11 +18,11 @@ Invoke-UI 'Build'
 $win=Read-UI 'window'
 $win.Width=1060; $win.Height=642
 $root=$win.Content
-function Save-Screen([string]$name) {
-    $root.Measure([Windows.Size]::new(1060,642))
-    $root.Arrange([Windows.Rect]::new(0,0,1060,642))
+function Save-Screen([string]$name,[int]$width=1060,[int]$height=642) {
+    $root.Measure([Windows.Size]::new($width,$height))
+    $root.Arrange([Windows.Rect]::new(0,0,$width,$height))
     $root.UpdateLayout()
-    $shot=[Windows.Media.Imaging.RenderTargetBitmap]::new(1060,642,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $shot=[Windows.Media.Imaging.RenderTargetBitmap]::new($width,$height,96,96,[Windows.Media.PixelFormats]::Pbgra32)
     $shot.Render($root)
     $png=[Windows.Media.Imaging.PngBitmapEncoder]::new()
     $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($shot))
@@ -71,7 +71,40 @@ foreach($s in 'current','install','downloading','available','invalid','paused','
 }
 Invoke-Button 'Settings'
 if($win.FindName('Panel').Visibility -ne 'Visible'){throw 'Settings did not open'}
+function Assert-SettingsPanel {
+    $panel=$win.FindName('Panel')
+    $anchor=[Windows.Point]::new(0,0)
+    $prev=0; $bounds=@{}
+    foreach($name in 'Open','Choose','Repair','Compatibility','Check','About','Dir','Back'){
+        $item=$win.FindName($name)
+        $origin=$item.TranslatePoint($anchor,$panel)
+        $box=[Windows.Rect]::new($origin,$item.RenderSize)
+        if($item.Visibility -ne 'Visible' -or $box.Width -le 0 -or $box.Height -le 0 -or
+            $box.Top -lt 0 -or $box.Left -lt 0 -or $box.Right -gt $panel.ActualWidth+.5 -or $box.Bottom -gt $panel.ActualHeight-12){
+            throw "Settings element $name clipped: $box in $($panel.RenderSize)"
+        }
+        $bounds[$name]=$box
+    }
+    foreach($name in 'Repair','Compatibility','Check'){
+        $box=$bounds[$name]
+        if([Math]::Abs($box.Right-$bounds.Choose.Right) -gt 1 -or [Math]::Abs($box.Left-$bounds.Open.Left) -gt 1 -or
+            [Math]::Abs($box.Height-$bounds.Choose.Height) -gt 1 -or $box.Top -lt $prev+8) { throw "Misaligned settings action $name" }
+        $prev=$box.Bottom
+    }
+    if ($bounds.About.Right -gt $bounds.Check.Left -or $bounds.Dir.Right -gt $bounds.Open.Left) { throw 'Settings overlap' }
+}
 Save-Screen 'settings'
+Assert-SettingsPanel
+$ready=[Activator]::CreateInstance($asm.GetType('Launcher+Data'))
+$ready.state='current'; $ready.version='2.1.0'; $ready.revision='8e0e6046'
+Invoke-UI 'Display' @($ready)
+Save-Screen 'settings-ready'
+Assert-SettingsPanel
+$win.FindName('Dir').Text=('D:\Moterrain\'+'Racing\'*24+'Game')
+Save-Screen 'settings-small' 808 489
+Assert-SettingsPanel
+Save-Screen 'settings-medium' 948 574
+Assert-SettingsPanel
 Invoke-Button 'Back'
 if($win.FindName('Panel').Visibility -ne 'Collapsed'){throw 'Settings did not close'}
 if((Get-Content -LiteralPath $rotation -Raw) -ne $fleet[0].id){throw 'Status updates changed the photo'}
