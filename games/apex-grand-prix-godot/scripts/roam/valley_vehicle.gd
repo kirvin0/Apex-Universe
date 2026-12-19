@@ -104,5 +104,9 @@ func rolling_height(index:int,point:Vector2)->float:
 	var cut:float=track.ruts.delta(point)
 	return h+wheels[index].envelope(track.ruts,point,cut).x
 
+func patch_slip(i:int) -> Vector2:
+	# Convoy ghosts receive individual patch samples without local stepping.
+	return Vector2(wheels[i].kappa,wheels[i].alpha)
+
 func rolling_at(i:int) -> float:
 	return wheels[i].rolling_speed

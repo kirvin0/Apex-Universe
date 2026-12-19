@@ -478,9 +478,12 @@ func step(dt: float,input: Dictionary) -> void:
 		drive_pedal = throttle
 		brake_pressure = brake
 	step_gearbox(dt,driven_wheel_speed,vf)
-	var drive_a: float=drive_pedal*wheel_force(m,driven_wheel_speed,gear)/m.mass*lerpf(1.0,0.62,off_track)*power_cut
+	# Native shoulders constrain individual patches. Retain the old common
+	# torque penalty only for sessions that require stock wire parity.
+	var centre_loss:=off_track if network_stock else 0.
+	var drive_a: float=drive_pedal*wheel_force(m,driven_wheel_speed,gear)/m.mass*lerpf(1.0,0.62,centre_loss)*power_cut
 	if reverse and vf<1.2: drive_a=-phys.base*0.42
-	var brake_a: float=brake_pressure*phys.brake*v.brakeForce/100.0*lerpf(1.0,0.5,off_track)
+	var brake_a: float=brake_pressure*phys.brake*v.brakeForce/100.0*lerpf(1.0,0.5,centre_loss)
 	var regen_a := 0.0
 	var axle_limit := 0.0
 	if not electric.is_empty():
@@ -488,7 +491,7 @@ func step(dt: float,input: Dictionary) -> void:
 		var available_a: float=wheel_force(m,driven_wheel_speed,1)/m.mass
 		axle_limit=available_a*demand.limit*0.72
 		electric.effort=demand.pedal*demand.limit*clampf(available_a/(phys.base*0.92),0.0,1.0)
-		drive_a=drive_a*demand.limit if reverse and vf<1.2 else available_a*demand.pedal*demand.limit*lerpf(1.0,0.62,off_track)
+		drive_a=drive_a*demand.limit if reverse and vf<1.2 else available_a*demand.pedal*demand.limit*lerpf(1.0,0.62,centre_loss)
 		brake_a=demand.braking
 		regen_a=0.0 if reverse else demand.regen
 	if dry: drive_a=0.0
