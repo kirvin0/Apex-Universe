@@ -26,7 +26,7 @@ static func mesh(quality: String) -> ArrayMesh:
 		var x := clampf(centre.x + rng.randfn(0.0,.19),-1.15,1.15)
 		var z := clampf(centre.y + rng.randfn(0.0,.15),-.60,.60)
 		var length := rng.randf_range(.10,.19)
-		var tint := rng.randf_range(.84,1.10)
+		var tint := rng.randf_range(.84,1.04)
 		for blade in 4:
 			var root := Vector3(x+rng.randf_range(-.07,.07),-.036,z+rng.randf_range(-.06,.06))
 			var angle := rng.randf_range(0.0,TAU)
@@ -34,7 +34,7 @@ static func mesh(quality: String) -> ArrayMesh:
 			var width := spread*rng.randf_range(.010,.019)
 			var tip := root + Vector3.UP*(.025+length*rng.randf_range(.78,1.18))
 			tip += Vector3(-spread.z,0,spread.x)*length*.34
-			var color := Color(.27,.40,.11)
+			var color := Color(.24,.36,.11)
 			for point: Vector3 in [root-width,root+width,tip]:
 				tool.set_color(color * (tint if point == tip else tint*.52))
 				tool.set_uv2(Vector2(-1.0,0.0))

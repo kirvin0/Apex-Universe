@@ -24,8 +24,17 @@ void vertex() {
 		float tremor=sin(breeze_time*1.73+base.x*.67+base.z+phase);
 		VERTEX.xz += height*wind*(.139+.063*tremor);
 		VERTEX.y = base.y-.036+height*distance_fade*(.91+.2*patch);
-		COLOR.rgb *= mix(vec3(.96,.98,.94),vec3(1.03,1.0,.93),INSTANCE_CUSTOM.y);
-		COLOR.rgb *= vec3(.99+patch*.06,1.0,.98-patch*.035);
+		// Keep the authored dark and mid-green mixes. The last two atlas
+		// silhouettes were painted warmer than the rest and read as yellow
+		// spots against the continuous verge, so bring them back into the same
+		// natural green range while retaining their vertex-painted detail.
+		float warm_atlas_mix = step(3.5, UV2.x);
+		COLOR.rgb *= mix(vec3(1.0), vec3(.76,.91,.61), warm_atlas_mix);
+		// Small per-patch variation should change foliage brightness, not hue.
+		COLOR.rgb *= mix(vec3(.97,.99,.96),vec3(1.01,1.0,.97),INSTANCE_CUSTOM.y);
+		COLOR.rgb *= vec3(1.0+patch*.025,1.0,.995-patch*.01);
+		// A cool green grade keeps sunlit blade tips from reading as yellow.
+		COLOR.rgb *= vec3(.93,.96,1.02);
 	}
 }
 
@@ -33,6 +42,6 @@ void fragment() {
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 	NORMAL = normalize(NORMAL);
 	ALBEDO = art_to_scene(COLOR.rgb);
-	EMISSION = ALBEDO*(OUTPUT_IS_SRGB?.055:.023);
+	EMISSION = ALBEDO*(OUTPUT_IS_SRGB?.035:.012);
 	ROUGHNESS = 1.0;
 }
