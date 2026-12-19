@@ -36,6 +36,7 @@ static func sense(c,d,dt:float)->void:
 			var edge:=clampf((absf(across)-c.track.half_width)/maxf(.1,c.track.apron-c.track.half_width),0.,1.)
 			w.patch.kind=Ground.GRASS if edge>.12 else Ground.ROAD
 			w.patch.ground=w.patch.kind
+			w.patch.rolling=Ground.SURFACE[Ground.GRASS][2]*edge
 			w.patch.grip=Vector2.ONE*lerpf(1.,.38,edge*(1.-c.phys.offroad*.75))
 			w.pressure=c.wheel_tyre_pressure[w.index]
 		elif d.solids:

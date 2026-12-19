@@ -64,6 +64,7 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	car.rear_force=Vector2.ZERO
 	var diff_f:float=wheels[1].rolling_speed-wheels[0].rolling_speed
 	var diff_r:float=wheels[3].rolling_speed-wheels[2].rolling_speed
+	var old_slips:=Vector4(wheels[0].kappa,wheels[1].kappa,wheels[2].kappa,wheels[3].kappa)
 	# Preserve the original stability aid through the outside front brake.
 	# Only the part of yaw beyond the available turn rate can request it.
 	# No prescribed rotation and no braking across a released, unloaded tyre.
@@ -75,6 +76,15 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	var beta:float=-signf(turn)*lat/maxf(absf(long),3.)
 	var brake_yaw:float=smoothstep(.035,.65,over)*smoothstep(.055,.24,beta)
 	brake_yaw*=smoothstep(4.,10.,long)*(1.-car.drift_state)*minf(1.,t.tc*1.25)
+	var requested:=smoothstep(.035,.18,absf(car.steer_input))
+	# A yaw excursion on split friction can continue even after the
+	# faster tyre runs out of the wet shoulder. Ease propulsion until the
+	# sideslip declines. A deliberate steer or lever pull takes priority.
+	var ease:float=t.tc*(1.-requested)*(1.-car.drift_state)*smoothstep(2.,6.,long)
+	ease*=smoothstep(.05,.46,over)*smoothstep(.015,.14,beta)
+	if net_drive>0.:
+		drive_front*=1.-ease
+		drive_rear*=1.-ease
 	for w:Wheel in wheels:
 		var front:=w.front
 		var i:=w.index
@@ -100,8 +110,13 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 			var diff_speed:=(diff_f if front else diff_r)*(-1. if w.index%2 else 1.)
 			demand+=clampf(diff_speed*.64,-absf(demand),absf(demand))*lock_fraction
 			var spin:=maxf(0.,slip_ratio*signf(axle_drive)-lerpf(.09,.17,softness))
-			var tc:float=t.tc*(1.-smoothstep(.11,.35,absf(w.alpha))*.85)*(1.-car.drift_state)
-			demand/=1.+tc*spin*lerpf(4.3,2.95,softness)
+			# Retain a common driveline cut on asymmetric wheelspin. An
+			# open diff cannot independently supply full torque to the dry
+			# tyre. Preserve the driver's deliberate power oversteer.
+			var tc:float=t.tc*(1.-smoothstep(.11,.35,absf(w.alpha))*.85*requested)*(1.-car.drift_state)
+			var mate:=maxf(0.,old_slips[i^1]*signf(axle_drive)-.12)
+			var common:=mate*(1.-lock_fraction)*(1.-softness)
+			demand/=1.+tc*maxf(spin,common)*lerpf(4.3,2.95,softness)
 		var braking:float=t.brake*.5*(t.brakeBias if front else 1.-t.brakeBias)
 		if front and w.x*turn<0.:
 			braking+=brake_yaw*minf(5.,w.normal*w.mu.x)
@@ -203,8 +218,10 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	s.v_lat=momentum.y
 	if not car.electric.is_empty() and (not car.service or car.consuming):
 		Thermal.step_electric(car.electric,mass,t.drive,minf(t.regen,brake_return),car.front_force.x,car.rear_force.x,long,s.v_long,sd)
-	car.kap_f=(wheels[0].kappa+wheels[1].kappa)*.5
-	car.kap_r=(wheels[2].kappa+wheels[3].kappa)*.5
+	# Public axle fields have a wire limit of 3200 millislip. Raw contact
+	# states retain the complete signal, including low-speed wheelspin.
+	car.kap_f=clampf((wheels[0].kappa+wheels[1].kappa)*.5,-3.2,3.2)
+	car.kap_r=clampf((wheels[2].kappa+wheels[3].kappa)*.5,-3.2,3.2)
 	car.af_rel=(wheels[0].alpha+wheels[1].alpha)*.5
 	car.ar_rel=(wheels[2].alpha+wheels[3].alpha)*.5
 	car.slip_rear=car.ar_rel
