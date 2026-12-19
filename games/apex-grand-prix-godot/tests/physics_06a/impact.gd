@@ -21,7 +21,10 @@ func momentum(car)->Vector2:
 	return Vector2(car.vx,car.vz)*car.powertrain.mass
 
 func advance(c,dt:=DT):
-	if c.get("dynamics"):c.dynamics.begin(c,dt)
+	if c.get("dynamics"):
+		c.dynamics.begin(c,dt)
+		c.Sweeps.advance(c,dt)
+		return
 	c.pos.x+=c.vx*dt
 	c.pos.z+=c.vz*dt
 	c.yaw=wrapf(c.yaw+c.omega*dt,-PI,PI)
@@ -52,12 +55,17 @@ func plane(id:String,kph:float,angle:float,side:float,material:="concrete")->Dic
 	var before:=momentum(c)
 	var recovery:=-1.
 	var peak_delta:=0.
+	var snap:=0.
 	var impulse:=Vector2.ZERO
 	for i in range(ceili((support+.2)/maxf(.08,closing)/DT)+45):
 		advance(c)
 		var prev:=energy(c)
+		var yaw_before:float=c.yaw
+		var incoming:float=c.vx
 		c._resolve_wall(DT)
-		hit+=hit_count(c)
+		snap=maxf(snap,absf(angle_difference(yaw_before,c.yaw)))
+		# The old wall_impact is a fading envelope, not a series of hits.
+		hit+=(int(absf(c.vx-incoming)>.00001) if lab.baseline else hit_count(c))
 		if hit and at_hit<0:at_hit=i
 		if c.get("dynamics"):
 			for e in c.dynamics.begins:impulse+=e.impulse_xz
@@ -68,12 +76,12 @@ func plane(id:String,kph:float,angle:float,side:float,material:="concrete")->Dic
 		if at_hit>=0:path_after+=absf(c.vz)*DT
 		if at_hit>=0 and i-at_hit>=40:break
 	var after:=momentum(c)
-	var result:={"hit":hit,"peak_yaw":peak_yaw,"yaw":c.omega,"bounce":restitution,"speed_loss":start_speed-c.speed,
+	var result:={"hit":hit,"pose_jump_rad":snap,"peak_yaw":peak_yaw,"yaw":c.omega,"bounce":restitution,"speed_loss":start_speed-c.speed,
 		"tangent_initial":initial_z,"tangent_final":c.vz,"along":c.pos.z,"along_contact":path_after,"work":energy(c)-start,"max_injection":peak_delta,
 		"external_x":after.x-before.x,"external_z":after.y-before.y,"impulse_error":(after-before-impulse).length() if c.get("dynamics") else null}
 	if not lab.baseline:
 		lab.expect(hit>0 and c.is_finite_state(),id+" wall reached %.1f/%.1f"%[kph,angle])
-		lab.expect(peak_delta<maxf(.2,start*.00003),id+" wall passive")
+		lab.expect(peak_delta<maxf(.2,start*.00003) and snap<.00001,id+" wall passive")
 		lab.expect(result.impulse_error<.6,id+" wall impulse")
 		if angle==85.:lab.expect(c.vz>.8*initial_z,id+" glancing loss")
 		if angle==0.:lab.expect(peak_yaw<.03 and restitution<=.26,id+" centred")
@@ -85,6 +93,17 @@ func plane(id:String,kph:float,angle:float,side:float,material:="concrete")->Dic
 			recovery=(i+1)*DT
 			break
 	result.recovery_s=recovery
+	# A blocked, head-on car may be asking for torque into a wall. Keep
+	# the failed forward-only attempt, then command an actual back-out.
+	if recovery<0.:
+		var released:=-1.
+		for i in 180:
+			c.step(DT,{"brake":1.,"reverse":true})
+			if c.forward_speed<-.7 and c.vx*side>.15:
+				released=(i+1)*DT
+				break
+		result.reverse_s=released
+		if not lab.baseline:lab.expect(released>0.,id+" reverse out %.0f/%.0f"%[kph,angle])
 	return result
 
 func pair(label:String,offset:float,v:float,u:float,yaw:=0.,second:="cinder",spin:=0.)->Dictionary:
@@ -123,11 +142,11 @@ func pair(label:String,offset:float,v:float,u:float,yaw:=0.,second:="cinder",spi
 	return {"delta_a":a.vz-v,"vx_a":a.vx,"yaw_a":yaw_a,"yaw_b":yaw_b,"speed_b":b.speed,
 		"err_p":err,"max_gain":peak,"energy_start":start,"energy_end":energy(a)+energy(b),"hits":hit}
 
-func post(id:String,reverse:bool,spin:float):
+func post(id:String,reverse:bool,spin:float,kind:=Rig.Obstacles.PIER):
 	var road=Rig.Yard.new()
 	var speed:float=lab.fleet[id].phys.top
 	var sign_dir:float=-1. if reverse else 1.
-	road.insert(Vector2(.27,5.*sign_dir),Vector2(.035,.035),Rig.Obstacles.PIER)
+	road.insert(Vector2(.27,5.*sign_dir),Vector2(3. if kind==Rig.Obstacles.RAIL else .035,.035),kind)
 	var c=lab.create(id,road,speed*sign_dir)
 	c.omega=spin
 	var start:=energy(c)
@@ -136,8 +155,9 @@ func post(id:String,reverse:bool,spin:float):
 		advance(c)
 		c._resolve_wall(DT)
 		hit+=hit_count(c)
-	if not lab.baseline:lab.expect(hit>0 and energy(c)<=start*1.00003 and c.is_finite_state(),id+" post")
-	lab.rows[id+"/post/"+str(reverse)]=[speed*3.6,hit,c.pos.z,c.omega,energy(c)-start]
+	var tag:String=("/post/" if kind==Rig.Obstacles.PIER else "/tree/" if kind==Rig.Obstacles.TREE else "/rail/")
+	if not lab.baseline:lab.expect(hit>0 and energy(c)<=start*1.00003 and c.is_finite_state() and c.pos.z*sign_dir<5.,id+tag)
+	lab.rows[id+tag+str(reverse)]=[speed*3.6,hit,c.pos.z,c.omega,energy(c)-start]
 
 func run():
 	for id in (["aurora"] if lab.quick else ["aurora","cinder","pinnacle"]):
@@ -150,6 +170,9 @@ func run():
 				lab.expect(absf(a.yaw+b.yaw)<.003 and absf(a.along-b.along)<.01,key+" mirror")
 		post(id,false,0.)
 		post(id,true,1.3)
+		for kind in [Rig.Obstacles.TREE,Rig.Obstacles.RAIL]:
+			post(id,false,1.3,kind)
+			post(id,true,-1.3,kind)
 	for e in [["parked",0.,16.67,0.],["catch",0.,27.778,18.],["head",0.,27.778,-27.778,PI],
 			["offset_l",.92,16.67,0.],["offset_r",-.92,16.67,0.],["door",0.,14.,0.,PI*.5],
 			["nose",1.14,14.,0.,PI*.5],["rear",-1.14,14.,0.,PI*.5],["turn",.75,18.,2.,PI*.5,"nord",.7],

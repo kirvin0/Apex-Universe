@@ -91,6 +91,9 @@ func drive(id:String,name:String,valley:bool)->Dictionary:
 		if name=="launch":lab.expect(c.speed_kmh>=100. and min_front<.99,tag+" front unload")
 		if name=="stop":lab.expect(c.speed_kmh<.5 and min_rear<.95 and absf(c.pos.x)<.02,tag+" stop")
 		if name=="grade":lab.expect(parked<.03 and c.pos.z>.13,tag+" grade hold/release")
+		if name=="split":lab.expect(c.speed>5. and slip<.20,tag+" split-friction launch")
+		if name=="lock":lab.expect(locked>0,tag+" ABS off")
+		if name=="stop":lab.expect(locked==0,tag+" ABS on")
 		if name=="reverse":lab.expect(c.forward_speed<-.2 and c.yaw<0.,tag+" backwards")
 		if name=="link":
 			lab.expect(slip>.145 and absf(c.slip)<.12 and c.forward_speed>5.,tag+" slide exit")

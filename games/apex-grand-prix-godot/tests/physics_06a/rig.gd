@@ -44,7 +44,7 @@ class Yard extends World:
 			"wash": return .024*sin(p.y*3.) if p.y>1. and p.y<14. else 0.
 			"diagonal": return -.22 if p.x*p.y>0. else 0.
 			"plate": return .21 if absf(p.x)<.4 else 0.
-			"jump": return .17*clampf(p.y,0.,4.) if p.y<4. else minf(.35,.07*p.x)
+			"jump": return .17*clampf(p.y,0.,4.) if p.y<4. else (.0 if p.x>0. else -.25)
 		return p.y*grade
 	func collide(car,dt:float) -> void:
 		car.wall_impact=0.

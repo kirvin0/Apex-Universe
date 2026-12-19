@@ -13,12 +13,17 @@ import subprocess as sp
 import sys
 
 BASE = "8ed18c2363b6c5487d258243d6a4a01bff1f971a"
+RELEASE = "9eea64323c9333a8519fa1291a80a88fa24be632"  # MOTERRAIN 2.1.1
+HOOKS = ("scripts/driving/native_race.gd", "scripts/driving/native_vehicle.gd",
+         "scripts/roam/drive.gd", "scripts/roam/valley_vehicle.gd")
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
 ROOT = PROJECT.parents[1]
 LAB = ROOT / "work" / "06a"
 PREFIX = PROJECT.relative_to(ROOT).as_posix() + "/"
 SUITES = {
+    "control": "tests/physics_06a/control.gd",
+    "flows": "tests/physics_06a/flows.gd",
     "drive": "tests/physics_06a/drive.gd",
     "impact": "tests/physics_06a/impact.gd",
     "surfaces": "tests/physics_06a/surfaces.gd",
@@ -27,6 +32,7 @@ SUITES = {
     "tyres": "scripts/driving/tests/test_wheel_tyres.gd",
     "stock": "scripts/driving/tests/test_source_parity.gd",
     "valley": "tests/valley_physics_test.gd",
+    "network": "scripts/network/tests/test_network.gd",  # in-memory FakeLink
     "race": "scripts/driving/tests/test_driving.gd",
 }
 DATA = ("data/catalog.json", "data/blackstone_axles.json", "data/source-fixtures.json")
@@ -51,6 +57,12 @@ def stage(which, suite):
     folder = protect(LAB, LAB / which)
     tree = folder / "fixture"
     source = SUITES[suite]
+    # Rehearse integration against committed dependencies only. Do not copy
+    # a parallel worktree or paper over integration conflicts.
+    ref = RELEASE if which == "release" else BASE
+    if which == "release":
+        sp.run(["git", "diff", "--quiet", BASE, RELEASE, "--", *[PREFIX + f for f in HOOKS]],
+               cwd=ROOT, check=True)
     toc, classes = {}, []
     todo = [source, *DATA]
     if suite=="stock":
@@ -63,8 +75,9 @@ def stage(which, suite):
                 continue
             if not name.startswith(("tests/", "scripts/", "data/")) or ".." in name:
                 raise RuntimeError(name)
-            if which == "base" and not name.startswith("tests/physics_06a/"):
-                proc.stdin.write(f"{BASE}:{PREFIX}{name}\n".encode())
+            overlay = name.startswith("scripts/driving/physics/") or name in HOOKS
+            if (which == "base" or (which == "release" and not overlay)) and not name.startswith("tests/physics_06a/"):
+                proc.stdin.write(f"{ref}:{PREFIX}{name}\n".encode())
                 proc.stdin.flush()
                 meta = proc.stdout.readline().split()
                 if len(meta) != 3 or meta[1] != b'blob':
@@ -95,14 +108,14 @@ def stage(which, suite):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=SUITES)
-    parser.add_argument("version", choices=("base", "new", "both"), default="both", nargs="?")
+    parser.add_argument("version", choices=("base", "new", "release", "both"), default="both", nargs="?")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="parse scripts only")
     action.add_argument("--run", action="store_true", help="fixed-step, headless, only when benchmarks are idle")
     parser.add_argument("--godot", default=os.environ.get("GODOT4", "godot"))
     parser.add_argument("--quick", action="store_true")
     args = parser.parse_args()
-    if args.suite=="limits" and args.version!="new":
+    if args.suite=="limits" and args.version not in ("new","release"):
         parser.error("limits tests the new solver API, use: limits new")
     for which in (["base", "new"] if args.version == "both" else [args.version]):
         folder, tree, source = stage(which, args.suite)
@@ -119,7 +132,7 @@ def main():
             continue
         options = dict(cwd=tree, env=env, stdout=sp.PIPE, stderr=sp.STDOUT, timeout=90)
         if os.name == "nt":
-            options["creationflags"] = sp.CREATE_NO_WINDOW | sp.BELOW_NORMAL_PRIORITY_CLASS
+            options["creationflags"] = sp.CREATE_NO_WINDOW | sp.IDLE_PRIORITY_CLASS
         cmd = [args.godot, "--headless", "--audio-driver", "Dummy", "--max-fps", "60",
                "--path",str(tree),"--log-file",str(protect(LAB,folder / "engine.log")), "--single-threaded-scene"]
         if args.check:
@@ -141,7 +154,12 @@ def main():
             row = next((line[7:] for line in output.splitlines() if line.startswith("RESULT ")), None)
             if not row:
                 raise RuntimeError("Missing summary")
-            save(folder / (tag + ".json"), json.dumps(json.loads(row), indent=1).encode())
+            result = json.loads(row)
+            result["dependencies"] = RELEASE if which == "release" else BASE
+            result["source_index"] = suite_index = tag + "-sources.json"
+            if tag != args.suite:
+                save(folder / suite_index, (folder / (args.suite + "-sources.json")).read_bytes())
+            save(folder / (tag + ".json"), json.dumps(result, indent=1).encode())
         if res.returncode or "SCRIPT ERROR" in output or "ERROR:" in output:
             sys.exit(res.returncode or 1)
 
