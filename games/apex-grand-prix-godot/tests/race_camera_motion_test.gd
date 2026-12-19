@@ -38,6 +38,8 @@ func check_manual_recovery(catalog:Dictionary,key:InputEventKey) -> void:
 	var valley:=preload("res://scripts/roam/free_drive_view.gd").new()
 	root.add_child(valley)
 	valley.set_process(false)
+	# This input-only fixture skips start(), which normally parents the air mesh to the camera.
+	valley.add_child(valley.atmosphere)
 	valley.sim=drive
 	valley.app=RecoveryApp.new()
 	valley.cabin_ready=true
