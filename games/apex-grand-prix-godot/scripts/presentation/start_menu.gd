@@ -99,16 +99,19 @@ func _pilot() -> void:
 	var progress := Career.xp_progress(data.xp)
 	app._car_stripes(self,Vector2(89,233),20)
 	_label("ПРОФИЛЬ ПИЛОТА",Rect2(133,226,300,34),18,UI.ACCENT,700)
-	var nickname_title: Dictionary = app.career.nickname_title()
-	if not nickname_title.is_empty():
-		UI.glyph(self,"career",Rect2(428,232,18,18),Color("e9c47d"))
-		_label(str(nickname_title.label),Rect2(452,226,182,34),15,Color("e9c47d"),740)
 	var nick: String = app.accounts.display_name()
-	var title := _label(nick,Rect2(84,267,553,101),76,UI.WHITE,805)
+	var champion_medal: Dictionary = app.career.champion_medal()
+	var name_rect := Rect2(84,267,553,101)
+	var available_width := 536.0
+	if not champion_medal.is_empty():
+		UI.glyph(self,"champion",Rect2(87,304,28,28),Color("e9c47d"))
+		name_rect = Rect2(123,267,514,101)
+		available_width = 496.0
+	var title := _label(nick,name_rect,76,UI.WHITE,805)
 	var font_size := 76
-	while font_size > 34 and title.get_theme_font("font").get_string_size(nick,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > 536:
+	while font_size > 34 and title.get_theme_font("font").get_string_size(nick,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > available_width:
 		font_size -= 2
-	if title.get_theme_font("font").get_string_size(nick,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > 536:
+	if title.get_theme_font("font").get_string_size(nick,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x > available_width:
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.max_lines_visible = 2
 		title.add_theme_constant_override("line_spacing",-2)

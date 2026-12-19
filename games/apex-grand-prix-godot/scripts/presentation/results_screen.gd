@@ -70,13 +70,15 @@ static func build(view,rows: Array) -> void:
 	var table := UI.column(scroller,0)
 	var classified := rows.duplicate()
 	classified.sort_custom(func(a,b): return a.position < b.position)
+	var has_champion_medal: bool = not app.career.champion_medal().is_empty()
 	for row in classified:
 		var final_column := UI.format_time(row.get("best_lap",0))
 		if drag:
 			var speed := float(row.get("dragTrapSpeedKmh",0.0))
 			final_column = "%.0f км/ч" % speed if speed > 0.0 else "—"
 		var local: bool = row.get("is_player",false) and not spectator
-		_result_row(table,["%02d" % row.position,"Ты" if local else row.name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),final_column],local)
+		var pilot_name := app.accounts.display_name() if local and has_champion_medal else "Ты" if local else str(row.name)
+		_result_row(table,["%02d" % row.position,pilot_name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),final_column],local,false,local and has_champion_medal)
 	var panel := PanelContainer.new()
 	UI.place(UI.label("Наблюдение" if spectator else "Прогресс пилота",32),view.overlay,Rect2(1174,287,674,50))
 	var career_result: bool = not view.event.is_empty() and not spectator
@@ -184,7 +186,7 @@ static func build(view,rows: Array) -> void:
 		var reason := str(feedback.get("reason",""))
 		var title_awarded: bool = str(award.get("leagueId","")) == "apex-elite" and not season_prize.is_empty()
 		if title_awarded:
-			message = "Открыт статус «ЛЕГЕНДА APEX» — теперь он стоит перед ником."
+			message = "Чемпионская медаль получена и появилась перед ником."
 		elif not season_prize.is_empty():
 			message = "Приз сезона зачислен."
 		elif LEAGUE_RESULT_TEXT.has(reason):
@@ -363,7 +365,7 @@ static func _open_champion_trophy(view) -> void:
 	view.app.career_detail_league = "apex-elite"
 	view.leave("career")
 
-static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false) -> void:
+static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false,show_medal := false) -> void:
 	var band := PanelContainer.new()
 	var background := Color("2c3a28") if player else SURFACE if heading else Color.TRANSPARENT
 	var row_style := UI.box(background,ACCENT if player else Color.TRANSPARENT,4,0)
@@ -376,6 +378,19 @@ static func _result_row(table: VBoxContainer,values: Array,player: bool,heading 
 	table.add_child(band)
 	var row := UI.row(band,14)
 	for index in values.size():
+		if index == 1 and show_medal and not heading:
+			var identity := UI.row(row,7)
+			identity.custom_minimum_size = Vector2(COLUMN_WIDTHS[index],38)
+			var icon := Control.new()
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon.custom_minimum_size = Vector2(22,22)
+			identity.add_child(icon)
+			UI.glyph(icon,"champion",Rect2(0,0,22,22),UI.GOLD)
+			var name := UI.label(str(values[index]),21,ACCENT)
+			name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			identity.add_child(name)
+			continue
 		var cell := UI.label(str(values[index]),17 if heading else 21,UI.MUTED if heading else ACCENT if player else UI.WHITE)
 		cell.custom_minimum_size = Vector2(COLUMN_WIDTHS[index],38)
 		cell.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

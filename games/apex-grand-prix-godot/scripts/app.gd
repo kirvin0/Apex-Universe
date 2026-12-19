@@ -559,18 +559,15 @@ func _build_header() -> void:
 	_build_pilot_level()
 	var pilot := _menu_button("",_accounts)
 	pilot.accessibility_name = "Профили пилотов"
-	var nickname_title: Dictionary = career.nickname_title()
-	pilot.tooltip_text = career.name_with_title(accounts.display_name())
+	var champion_medal: Dictionary = career.champion_medal()
+	pilot.tooltip_text = accounts.display_name() if champion_medal.is_empty() else str(champion_medal.tooltip)+" · "+accounts.display_name()
 	pilot.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	UI.place(pilot,top,Rect2(1417,13,230,56))
-	_menu_icon(pilot,"profile",Vector2(13,14))
-	var pilot_name: Label
-	if nickname_title.is_empty():
-		pilot_name = _menu_text(pilot,accounts.display_name(),Rect2(58,0,134,56),20,PAPER,520)
+	if champion_medal.is_empty():
+		_menu_icon(pilot,"profile",Vector2(13,14))
 	else:
-		var prestige := _menu_text(pilot,str(nickname_title.label),Rect2(58,2,134,18),12,Color("e9c47d"),760)
-		prestige.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		pilot_name = _menu_text(pilot,accounts.display_name(),Rect2(58,20,134,30),17,PAPER,580)
+		UI.glyph(pilot,"champion",Rect2(12,14,26,26),Color("e9c47d"))
+	var pilot_name := _menu_text(pilot,accounts.display_name(),Rect2(58,0,134,56),20,PAPER,520)
 	pilot_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pilot_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_menu_icon(pilot,"chevron",Vector2(192,13))
@@ -2049,7 +2046,7 @@ func _start_session(script,kind: String) -> void:
 		race_view.queue_free()
 	race_view = script.new()
 	add_child(race_view)
-	var options := {"laps":laps,"opponents":opponents,"difficulty":difficulty,"transmission":transmission,"session_kind":kind,"event":active_event,"camera":settings.camera,"player_name":career.name_with_title(accounts.display_name())}
+	var options := {"laps":laps,"opponents":opponents,"difficulty":difficulty,"transmission":transmission,"session_kind":kind,"event":active_event,"camera":settings.camera,"player_name":accounts.display_name()}
 	options.playerLast = bool(settings.get("playerLast",true))
 	if not active_event.is_empty():
 		options.difficulty = career.event_difficulty(active_event,settings.get("difficulty","normal"))
