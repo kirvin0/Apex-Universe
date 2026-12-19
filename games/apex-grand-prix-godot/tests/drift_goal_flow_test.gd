@@ -39,6 +39,7 @@ func run() -> void:
 	app.settings.reduced_motion=true
 	app.settings.hud="minimal"
 	app.settings.camera="cockpit"
+	app.career_calendar_league="rookie"
 	app.career_tab="events"
 	app.show_screen("career")
 	var entry := app.body.find_child("LeagueStage_drift-invitational",true,false) as Button
@@ -47,7 +48,13 @@ func run() -> void:
 		await done()
 		return
 	entry.pressed.emit()
-	check(app.body.find_child("BriefingRating",true,false).text == "Этап не влияет на рейтинг лиги","Drift preview does not promise championship rating")
+	var begin:=app.popup.find_child("LeagueStageDetailStart_drift-invitational",true,false) as Button
+	check(begin!=null and not begin.disabled,"Details offer the drift briefing")
+	if not begin or begin.disabled:
+		await done()
+		return
+	begin.pressed.emit()
+	check(app.body.find_child("BriefingRating",true,false).text == "Этап не влияет на повышение","Drift preview does not promise championship rating")
 	app.body.get_node("BriefingStart").pressed.emit()
 	if not await ready():
 		check(false,"Drift challenge loads")

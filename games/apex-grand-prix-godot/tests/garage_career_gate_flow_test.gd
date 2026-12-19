@@ -27,6 +27,13 @@ func press_key(key: Key = KEY_ENTER) -> void:
 		root.push_input(event,true)
 	await process_frame
 
+func confirm_stage(id:String)->void:
+	var action:=app.popup.find_child("LeagueStageDetailStart_"+id,true,false) as Button if is_instance_valid(app.popup) else null
+	check(action!=null and not action.disabled,"Event details allow the selected route for "+id)
+	if action and not action.disabled:
+		action.grab_focus()
+		await press_key()
+
 func open_silver() -> void:
 	app.career_tab = "events"
 	app.career_calendar_league = "silver"
@@ -57,6 +64,7 @@ func _run() -> void:
 		return
 	gate.grab_focus()
 	await press_key()
+	await confirm_stage(GATE)
 	check(app.screen == "garage" and app.catalog.cars[app.viewed_index].id == "veloce" and app.selected_car == "aurora","Career previews the qualifying car without changing the race car")
 	var needed := control("GarageCreditRequirement") as Label
 	var level := control("GaragePilotRequirement") as Label
@@ -81,6 +89,7 @@ func _run() -> void:
 		gate = control("LeagueStage_"+GATE) as Button
 		gate.pressed.emit()
 		await process_frame
+		await confirm_stage(GATE)
 	await press_key()
 	var next := control("LeagueStage_"+FUNDING) as Button
 	check(app.screen == "career" and app.career_calendar_league == "silver" and not is_instance_valid(app.race_view),"Funding opens the right calendar without silently launching a session")
@@ -89,6 +98,7 @@ func _run() -> void:
 	gate = control("LeagueStage_"+GATE) as Button
 	if gate: gate.pressed.emit()
 	await process_frame
+	await confirm_stage(GATE)
 	var back := control("GarageReturnToStage") as Button
 	check(back != null and back.is_visible_in_tree(),"The player may return to the original blocked stage instead")
 	if back:
@@ -116,6 +126,7 @@ func _run() -> void:
 	gate = control("LeagueStage_"+GATE) as Button
 	gate.grab_focus()
 	await press_key()
+	await confirm_stage(GATE)
 	var replacement: Dictionary = Career.funding_event(app,goal)
 	var candidate: String = replacement.get("id","")
 	print("After ",stage.id," -> ",candidate,"; clean win base ",before.credits," -> ",after.credits)
@@ -130,6 +141,7 @@ func _run() -> void:
 	check(int(app.profile.data.eventStats.get(candidate,{}).get("bestPosition",0)) == 0,"The alternative has not already paid out")
 	if next:
 		await press_key()
+		await confirm_stage(candidate)
 		check(app.screen == "briefing" and app.active_event.id == candidate and control("BriefingPayout") != null,"The alternative opens its own briefing and estimated payout")
 	var saved_stats: Dictionary = app.profile.data.eventStats.duplicate(true)
 	for owned_stage: Dictionary in app.career.league_events():
@@ -142,8 +154,10 @@ func _run() -> void:
 	var origin := control("LeagueStage_"+GATE) as Button
 	origin.grab_focus()
 	await press_key()
+	await confirm_stage(GATE)
 	await press_key() # Earn credits.
-	await press_key() # Open the recommended briefing.
+	await press_key() # Open the recommended event.
+	await confirm_stage(candidate)
 	var setup := control("BriefingWorkshop") as Button
 	if setup:
 		setup.grab_focus()

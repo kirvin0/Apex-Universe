@@ -64,9 +64,14 @@ func run() -> void:
 	calendar.pressed.emit()
 	await process_frame
 	var elite_stage := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
-	var elite_cars := app.body.find_child("LeagueStageCars_elite-apex-cup",true,false) as Label
-	check(app.career_tab == "events" and app.career_calendar_league == "apex-elite" and elite_stage != null and elite_stage.disabled,"A predicted future event is visible but cannot start")
+	check(elite_stage!=null and not elite_stage.disabled,"A locked stage can be inspected")
+	if not elite_stage:quit(1);return
+	elite_stage.pressed.emit()
+	var locked_start:=app.popup.find_child("LeagueStageDetailStart_elite-apex-cup",true,false) as Button
+	var elite_cars := app.popup.find_child("LeagueStageCars_elite-apex-cup",true,false) as Label
+	check(app.career_tab == "events" and app.career_calendar_league == "apex-elite" and locked_start != null and locked_start.disabled,"A predicted future event is visible but cannot start")
 	check(elite_cars != null and elite_cars.text.contains("Pinnacle V12 (S)") and elite_cars.text.contains("MOTERRAIN GT-R (X)"),"Elite calendar maps its S/X event to actual legal models")
+	app._close_dialog()
 	for league: Dictionary in app.catalog.career.LEAGUES:
 		app.career_detail_league = str(league.id)
 		app.career_tab = "leagues"
@@ -83,15 +88,20 @@ func run() -> void:
 		app.show_screen("career")
 		await process_frame
 		for event: Dictionary in app.career.league_events(str(league.id)):
-			var stock_list := app.body.find_child("LeagueStageCars_" + str(event.id),true,false) as Label
+			var stage:=app.body.find_child("LeagueStage_"+str(event.id),true,false) as Button
+			check(stage!=null and not stage.disabled,"Calendar offers details for "+str(event.id))
+			if not stage:continue
+			stage.pressed.emit()
+			var stock_list := app.popup.find_child("LeagueStageCars_" + str(event.id),true,false) as Label
 			var eligible_models: Array[Dictionary] = app.career.eligible_stock_cars(event)
 			check(stock_list != null and not eligible_models.is_empty(),"The %s calendar lists stock cars for %s" % [league.id,event.id])
 			if stock_list:
 				for model: Dictionary in eligible_models:
 					check(stock_list.text.contains("%s (%s)" % [model.name,model.classId]),"The %s calendar shows %s in class %s" % [event.id,model.name,model.classId])
-			var first_win := app.body.find_child("LeagueStageFirstWin_" + str(event.id),true,false) as Label
+			var first_win := app.popup.find_child("LeagueStageFirstWin_" + str(event.id),true,false) as Label
 			if event.has("firstWinBonus"):
 				check(first_win != null and first_win.text.contains("XP"),"The %s calendar previews its first-win reward" % event.id)
+			app._close_dialog()
 	app.career_tab = "season"
 	app.show_screen("career")
 	await process_frame
@@ -139,8 +149,10 @@ func run() -> void:
 	app.career_tab = "events"
 	app.career_calendar_league = "apex-elite"
 	app.show_screen("career")
-	var purchase := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
-	check(purchase != null and purchase.text == "К машине в гараже","Blocked Elite event points to a purchase, not a loan")
+	var details:=app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
+	if details:details.pressed.emit()
+	var purchase := app.popup.find_child("LeagueStageDetailStart_elite-apex-cup",true,false) as Button
+	check(purchase != null and not purchase.disabled and purchase.text.begins_with("Подобрать машину в гараже"),"Blocked Elite event points to a purchase, not a loan")
 	if purchase: purchase.pressed.emit()
 	check(app.screen == "garage" and app.profile.data.ownedCars == ["aurora"] and app.selected_car == "aurora","Opening the recommended car does not spend, loan or change selected car")
 	app.career_tab = "leagues"

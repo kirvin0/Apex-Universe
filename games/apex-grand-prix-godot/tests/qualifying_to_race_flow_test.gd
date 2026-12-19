@@ -83,7 +83,11 @@ func run() -> void:
 	app.career_calendar_league = "silver"
 	app.show_screen("career")
 	var entry := app.body.find_child("LeagueStage_"+EVENT,true,false) as Button
-	check(is_instance_valid(entry) and not entry.disabled and entry.text == "Подготовка к заезду","Silver calendar offers preparation")
+	check(is_instance_valid(entry) and not entry.disabled,"Silver calendar opens event details")
+	if entry:
+		entry.pressed.emit()
+		entry=app.popup.find_child("LeagueStageDetailStart_"+EVENT,true,false) as Button
+	check(is_instance_valid(entry) and not entry.disabled and entry.text.begins_with("Подготовка к заезду"),"Silver calendar offers preparation")
 	if failures:
 		await done()
 		return
