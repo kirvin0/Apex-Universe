@@ -48,6 +48,7 @@ func plane(id:String,kph:float,angle:float,side:float,material:="concrete")->Dic
 	var start_speed:float=c.speed
 	var restitution:=0.
 	var at_hit:=-1
+	var path_after:=0.
 	var before:=momentum(c)
 	var recovery:=-1.
 	var peak_delta:=0.
@@ -64,10 +65,11 @@ func plane(id:String,kph:float,angle:float,side:float,material:="concrete")->Dic
 		peak_delta=maxf(peak_delta,energy(c)-prev)
 		peak_yaw=maxf(peak_yaw,absf(c.omega))
 		restitution=maxf(restitution,c.vx*side/closing)
+		if at_hit>=0:path_after+=absf(c.vz)*DT
 		if at_hit>=0 and i-at_hit>=40:break
 	var after:=momentum(c)
 	var result:={"hit":hit,"peak_yaw":peak_yaw,"yaw":c.omega,"bounce":restitution,"speed_loss":start_speed-c.speed,
-		"tangent_initial":initial_z,"tangent_final":c.vz,"along":c.pos.z,"work":energy(c)-start,"max_injection":peak_delta,
+		"tangent_initial":initial_z,"tangent_final":c.vz,"along":c.pos.z,"along_contact":path_after,"work":energy(c)-start,"max_injection":peak_delta,
 		"external_x":after.x-before.x,"external_z":after.y-before.y,"impulse_error":(after-before-impulse).length() if c.get("dynamics") else null}
 	if not lab.baseline:
 		lab.expect(hit>0 and c.is_finite_state(),id+" wall reached %.1f/%.1f"%[kph,angle])
@@ -88,9 +90,9 @@ func plane(id:String,kph:float,angle:float,side:float,material:="concrete")->Dic
 func pair(label:String,offset:float,v:float,u:float,yaw:=0.,second:="cinder",spin:=0.)->Dictionary:
 	var road=Rig.Strip.new()
 	var a=lab.create("aurora",road,v)
-	var b=lab.create(second,road,u,yaw)
+	var b=lab.create(second,road,-u if is_equal_approx(yaw,PI) else u,yaw)
 	b.nid=2
-	b.pos.z=(a.spec.body.L+b.spec.body.L)*.5+.09 if yaw==0. else a.spec.body.L*.5+b.spec.body.W*.5+.09
+	b.pos.z=(a.spec.body.L+b.spec.body.L)*.5+.09 if absf(sin(yaw))<.01 else a.spec.body.L*.5+b.spec.body.W*.5+.09
 	b.pos.x=offset
 	b.omega=spin
 	var r=Rig.Race.new()
@@ -148,10 +150,10 @@ func run():
 				lab.expect(absf(a.yaw+b.yaw)<.003 and absf(a.along-b.along)<.01,key+" mirror")
 		post(id,false,0.)
 		post(id,true,1.3)
-	for e in [["parked",0.,16.67,0.],["catch",0.,27.778,18.],["head",0.,27.778,-27.778],
+	for e in [["parked",0.,16.67,0.],["catch",0.,27.778,18.],["head",0.,27.778,-27.778,PI],
 			["offset_l",.92,16.67,0.],["offset_r",-.92,16.67,0.],["door",0.,14.,0.,PI*.5],
 			["nose",1.14,14.,0.,PI*.5],["rear",-1.14,14.,0.,PI*.5],["turn",.75,18.,2.,PI*.5,"nord",.7],
-			["wheels",1.68,27.78,19.,0.,"pinnacle"],["closing_max",.1,79.17,-79.17,0.,"pinnacle"]]:
+			["wheels",1.68,27.78,19.,0.,"pinnacle"],["closing_max",.1,49.444,-79.167,PI,"pinnacle"]]:
 		lab.rows[e[0]]=pair.callv(e)
 	lab.expect(absf(lab.rows.offset_l.yaw_a+lab.rows.offset_r.yaw_a)<.002,"pair mirror")
 	if not lab.baseline:lab.expect(lab.rows.nose.yaw_b*lab.rows.rear.yaw_b<0.,"opposite moments")

@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 import subprocess as sp
 import sys
-import tempfile
 
 BASE = "8ed18c2363b6c5487d258243d6a4a01bff1f971a"
 HERE = Path(__file__).resolve().parent
@@ -100,6 +99,8 @@ def main():
     parser.add_argument("--godot", default=os.environ.get("GODOT4", "godot"))
     parser.add_argument("--quick", action="store_true")
     args = parser.parse_args()
+    if args.suite=="limits" and args.version!="new":
+        parser.error("limits tests the new solver API, use: limits new")
     for which in (["base", "new"] if args.version == "both" else [args.version]):
         folder, tree, source = stage(which, args.suite)
         env = os.environ.copy()
@@ -131,7 +132,7 @@ def main():
         res = sp.run(cmd + ["--script", "res://" + source, "--", which] + (["quick"] if args.quick else []), **options)
         save(folder / (tag + ".log"), res.stdout)
         output = res.stdout.decode("utf-8", "replace")
-        print(output[-1500:])
+        print(output[:1200] if "ERROR" in output else output.split("RESULT ",1)[0][-600:] + (output.splitlines()[-1] if "RESULT " in output else ""))
         if res.returncode or "SCRIPT ERROR" in output or "ERROR:" in output:
             sys.exit(res.returncode or 1)
         if args.run and source.startswith("tests/physics_06a/"):
