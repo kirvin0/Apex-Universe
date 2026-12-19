@@ -18,6 +18,7 @@ func run() -> void:
 	app.profile.path = "user://tests/league-screen-profile.json"
 	app.settings_path = "user://tests/league-screen-settings.json"
 	app.profile.import_legacy(app.catalog.default_profile.duplicate(true))
+	app._select_owned_car("aurora")
 	app.show_screen("home")
 	var home := app.body.find_child("HomeTitle",true,false) as Label
 	check(home != null and home.text == "Главная","Home uses the same clear wording as the navigation")
@@ -32,14 +33,12 @@ func run() -> void:
 	check(rookie_classes != null and rookie_classes.text == "Кольцо C   ·   Драг C","The Rookie overview shows its eligible competition classes")
 	var rookie_prize := app.body.find_child("LeagueSeasonPrize",true,false) as HBoxContainer
 	check(rookie_prize != null and rookie_prize.get_child_count() == 2 and rookie_prize.get_child(1).text.contains("680") and rookie_prize.get_child(1).text.contains("95 XP"),"The Rookie season prize is visible as credits and XP")
-	var next := app.body.find_child("LeagueNextAction",true,false) as Button
+	var overview_calendar := app.body.find_child("LeagueOverviewCalendar",true,false) as ScrollContainer
+	var rookie_stage := app.body.find_child("LeagueOverviewStage_club-sprint",true,false) as Button
 	var left := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	var total := app.body.find_child("LeagueRatingTotal",true,false) as Label
-	check(next != null and next.text == "Подготовка к заезду" and not next.disabled,"The current league directly offers the recommended Rookie start")
+	check(overview_calendar != null and rookie_stage != null and app.body.find_child("LeagueNextAction",true,false) == null,"The league overview shows its calendar without a next-step card")
 	check(left != null and left.text == "До повышения осталось 24 очков рейтинга" and total != null and total.text == "0 / 24","Prominent remaining rating distinguishes the shortfall from the target")
-	if next != null:
-		var calendar := app.body.find_child("LeagueCalendar",true,false) as Button
-		check(next.get_global_rect().position.y < calendar.get_global_rect().position.y,"Recommended primary action appears before the calendar")
 	var elite := app.body.find_child("LeagueTile_apex-elite",true,false) as Button
 	if elite == null:
 		quit(1)
@@ -47,29 +46,16 @@ func run() -> void:
 	elite.pressed.emit()
 	await process_frame
 	check(app.career_detail_league == "apex-elite" and app.profile.data.leagueProgress.unlockedLeague == "rookie","Previewing a locked league must not unlock it")
-	var back := app.body.find_child("LeagueBackToCurrent",true,false) as Button
-	check(back != null and app.body.find_child("LeagueNextAction",true,false) == null,"A locked preview offers return, never a fake start")
-	if back != null:
-		back.pressed.emit()
-		await process_frame
-		check(app.career_detail_league == "rookie" and app.body.find_child("LeagueNextAction",true,false) != null,"Returning selects the player's actual league")
-		var elite_again := app.body.find_child("LeagueTile_apex-elite",true,false) as Button
-		elite_again.pressed.emit()
-		await process_frame
-	var calendar := app.body.find_child("LeagueCalendar",true,false) as Button
-	check(is_instance_valid(calendar),"A player can inspect a locked league calendar")
-	if calendar == null:
+	var elite_calendar := app.body.find_child("LeagueOverviewCalendar",true,false) as ScrollContainer
+	var elite_stage := app.body.find_child("LeagueOverviewStage_elite-apex-cup",true,false) as Button
+	check(elite_calendar != null and elite_stage != null and not elite_stage.disabled and app.body.find_child("LeagueNextAction",true,false) == null,"A locked league shows its events directly instead of a next-step card")
+	if elite_stage == null:
 		quit(1)
 		return
-	calendar.pressed.emit()
-	await process_frame
-	var elite_stage := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
-	check(elite_stage!=null and not elite_stage.disabled,"A locked stage can be inspected")
-	if not elite_stage:quit(1);return
 	elite_stage.pressed.emit()
 	var locked_start:=app.popup.find_child("LeagueStageDetailStart_elite-apex-cup",true,false) as Button
 	var elite_cars := app.popup.find_child("LeagueStageCars_elite-apex-cup",true,false) as Label
-	check(app.career_tab == "events" and app.career_calendar_league == "apex-elite" and locked_start != null and locked_start.disabled,"A predicted future event is visible but cannot start")
+	check(app.career_tab == "leagues" and app.career_detail_league == "apex-elite" and locked_start != null and locked_start.disabled,"A locked stage opens details but cannot start")
 	check(elite_cars != null and elite_cars.text.contains("Pinnacle V12 (S)") and elite_cars.text.contains("MOTERRAIN GT-R (X)"),"Elite calendar maps its S/X event to actual legal models")
 	app._close_dialog()
 	for league: Dictionary in app.catalog.career.LEAGUES:
@@ -111,7 +97,7 @@ func run() -> void:
 	if season_details != null:
 		season_details.pressed.emit()
 		await process_frame
-		check(app.career_tab == "leagues" and app.career_detail_league == "rookie" and app.body.find_child("LeagueNextAction",true,false) != null,"Season details open the current league, not the previously inspected Elite")
+		check(app.career_tab == "leagues" and app.career_detail_league == "rookie" and app.body.find_child("LeagueOverviewCalendar",true,false) != null,"Season details open the current league calendar, not the previously inspected Elite")
 		app.career_tab = "season"
 		app.show_screen("career")
 		await process_frame
@@ -172,9 +158,13 @@ func run() -> void:
 	app.career_tab = "leagues"
 	app.career_detail_league = "rookie"
 	app.show_screen("career")
-	var start := app.body.find_child("LeagueNextAction",true,false) as Button
+	var start_details := app.body.find_child("LeagueOverviewStage_club-sprint",true,false) as Button
+	if start_details: start_details.pressed.emit()
+	var start: Button
+	if start_details and is_instance_valid(app.popup):
+		start = app.popup.find_child("LeagueStageDetailStart_club-sprint",true,false) as Button
 	if start: start.pressed.emit()
-	check(start != null and app.screen == "briefing" and not is_instance_valid(app.race_view) and app.active_event.id == "club-sprint","The recommended round opens for preparation before launching")
+	check(start != null and app.screen == "briefing" and not is_instance_valid(app.race_view) and app.active_event.id == "club-sprint","The league calendar opens event details before starting preparation")
 	app.queue_free()
 	await create_timer(0.25).timeout
 	print("LEAGUE SCREEN: %d checks; %d failures" % [checks,failures])

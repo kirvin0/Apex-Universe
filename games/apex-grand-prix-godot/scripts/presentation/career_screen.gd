@@ -292,7 +292,11 @@ static func _leagues(app,parent: Node) -> void:
 		_objectives(app,story,progress,accent,true)
 		if int(progress.get("carryoverPoints",0)) > 0:
 			story.add_child(_description("В рейтинг включено %d ед. из прежнего зачёта." % int(progress.carryoverPoints),15))
-	_league_next_action(app,details,selected,current,selected_index > current_index,accent,progress)
+	if selected == "apex-elite":
+		_divider(story)
+		story.add_child(UI.label("Трофей чемпиона",25,accent))
+		_trophy_status(app,story,app.career.champion_trophy())
+	_league_calendar_panel(app,details,selected,accent,progress)
 
 static func _league_rating(parent: Node, progress: Dictionary, accent: Color, preview: bool, filled_hint: String = "Проверь остальные условия ниже.") -> void:
 	var row := UI.row(parent,12)
@@ -322,57 +326,66 @@ static func _league_rating(parent: Node, progress: Dictionary, accent: Color, pr
 	explanation.name = "LeagueRatingExplanation"
 	parent.add_child(explanation)
 
-static func _league_next_action(app,parent: Node,selected: String,current: String,locked: bool,accent: Color,progress: Dictionary) -> void:
+static func _league_calendar_panel(app,parent: Node,league_id: String,accent: Color,progress: Dictionary) -> void:
 	var card := _league_panel(parent,accent,1.0)
-	var choice: Dictionary = app.career.next_season_event(app.selected_car) if selected == current and not progress.seasonComplete else {}
-	if not choice.is_empty():
-		var event: Dictionary = choice.event
-		var stage := _photo(app,card,event.trackId,138)
-		var words := _caption(stage,54)
-		words.add_child(UI.label("СЛЕДУЮЩИЙ ШАГ",17,accent))
-		words.add_child(UI.label(str(event.title),32))
-		var goal := _description("Цель лиги · "+str(choice.goal),24)
-		goal.name = "LeagueNextGoal"
-		card.add_child(goal)
-		var mission: Dictionary = app.career.league_mission(str(event.get("id","")))
-		if not mission.is_empty():
-			var mission_text := "МИССИЯ · %s — %s" % [str(mission.title),str(mission.description)]
-			mission_text += " · уже выполнена" if mission.claimed else " · награда %s + %d XP" % [UI.money(mission.rewardCredits),int(mission.rewardXp)]
-			var mission_label := _description(mission_text,16)
-			mission_label.name = "LeagueNextMission"
-			mission_label.add_theme_color_override("font_color",TEAL if mission.claimed else UI.GOLD)
-			card.add_child(mission_label)
-		card.add_child(_description(_format(app,event),17))
-		if int(choice.wins) == 0 and event.has("firstWinBonus"):
-			card.add_child(UI.label("Первая победа  +%s  ·  +%d XP" % [UI.money(event.firstWinBonus.credits),int(event.firstWinBonus.xp)],16,UI.GOLD))
-		var status: Dictionary = app.career.event_status(event.id,choice.carId)
-		var route := _event_route(app,event,status)
-		var action := UI.button(ENTRY_LABELS[route],_event.bind(app,event,choice.carId),true)
-		action.name = "LeagueNextAction"
-		action.custom_minimum_size.y = 60
-		card.add_child(action)
-		if not status.canEnter:
-			card.add_child(_description(_event_eligibility(app,event,status),16))
-		elif app.selected_car != choice.carId:
-			card.add_child(_description("Машина для заезда: "+str(app.career.car(choice.carId).name),16))
-	elif selected != current:
-		card.add_child(UI.label("Лига пока закрыта" if locked else "Эта лига уже пройдена",31,accent))
-		card.add_child(_description("Здесь можно посмотреть условия и этапы. Чтобы продвинуться, продолжай в текущей лиге." if locked else "Продолжай карьеру в текущей лиге или выбери старый этап в календаре."))
-		var action := UI.button("В мою лигу",_league_select.bind(app,current),true)
-		action.name = "LeagueBackToCurrent"
-		action.custom_minimum_size.y = 54
-		card.add_child(action)
-	elif not progress.seasonComplete:
-		card.add_child(UI.label("Выбери этап",31,accent))
-		card.add_child(_description("Сейчас нет рекомендованного заезда. В календаре видны требования и доступные этапы."))
-	if selected == "apex-elite":
-		if card.get_child_count() > 0: _divider(card)
-		card.add_child(UI.label("Трофей чемпиона",25,accent))
-		_trophy_status(app,card,app.career.champion_trophy())
-	var calendar := UI.button("Смотреть календарь",_calendar.bind(app,selected),choice.is_empty() and selected == current and not progress.seasonComplete)
-	calendar.name = "LeagueCalendar"
-	calendar.custom_minimum_size.y = 46
-	card.add_child(calendar)
+	card.name = "LeagueOverviewCalendarCard"
+	var events: Array = _league_calendar(app,league_id)
+	card.add_child(UI.label("Календарь лиги",27,accent))
+	card.add_child(_description("Все этапы · %d. Нажми «Подробнее», чтобы увидеть условия и награды." % events.size(),15))
+	var scroll := ScrollContainer.new()
+	scroll.name = "LeagueOverviewCalendar"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size.y = 326
+	card.add_child(scroll)
+	var list := UI.column(scroll,5)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var event_progress: Dictionary = {}
+	for stage: Dictionary in progress.get("eventProgress",[]):
+		var data: Dictionary = stage.get("event",{})
+		event_progress[str(data.get("id",""))] = stage
+	if events.is_empty():
+		list.add_child(_description("В этой лиге пока нет этапов.",17))
+		return
+	for index in events.size():
+		if index > 0: _divider(list)
+		_league_calendar_entry(app,list,events[index],league_id,event_progress.get(str(events[index].id),{}))
+
+static func _league_calendar_entry(app,parent: Node,event: Dictionary,league_id: String,stage: Dictionary) -> void:
+	var car_id: String = app.career.entry_car_for(event,app.selected_car)
+	var status: Dictionary = app.career.event_status(event.id,car_id)
+	var row := UI.row(parent,9)
+	row.custom_minimum_size.y = 74
+	var photo := TextureRect.new()
+	preload("res://scripts/presentation/race_photo.gd").bind(photo,app,event.trackId)
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	photo.custom_minimum_size = Vector2(92,52)
+	photo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(photo)
+	var details := UI.column(row,2)
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var title := UI.label(str(event.title),17)
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	details.add_child(title)
+	var venue: Dictionary = app.track(event.trackId)
+	var meta := _description("%s · %s · %d соперников" % [str(venue.name),_event_distance(event),int(event.opponents)],14)
+	meta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	details.add_child(meta)
+	var access_text := _event_eligibility(app,event,status)
+	var access := UI.label(access_text,13,UI.GOLD if status.canEnter else UI.MUTED)
+	access.name = "LeagueOverviewStatus_" + str(event.id)
+	access.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	access.tooltip_text = access_text
+	details.add_child(access)
+	var action := UI.button("Подробнее  →",_event_details.bind(app,event,car_id,league_id,stage))
+	action.name = "LeagueOverviewStage_" + str(event.id)
+	action.accessibility_name = "Подробнее: " + str(event.title)
+	action.custom_minimum_size.x = 142
+	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(action)
 
 static func _league_calendar(app,id: String) -> Array:
 	if app.career.has_method("league_events"):
@@ -662,7 +675,9 @@ static func _event_eligibility(app,event: Dictionary,status: Dictionary) -> Stri
 		return "Требуется уровень %d" % event.unlockLevel
 	if not status.previousWon:
 		var previous: Dictionary = app.career.event(event.get("requiresWin",""))
-		return "Нужна победа · "+str(previous.get("title","предыдущий этап"))
+		var league_name := str(LEAGUE_NAMES.get(str(previous.get("leagueId","")),""))
+		var league_hint := " · "+league_name if not league_name.is_empty() else ""
+		return "Сначала выиграй заезд «%s»%s" % [str(previous.get("title","предыдущий этап")),league_hint]
 	if not status.canEnter:
 		var offer: Dictionary = app.career.entry_purchase_for(event)
 		if not offer.is_empty(): return "К покупке: "+_purchase_hint(app,offer)
