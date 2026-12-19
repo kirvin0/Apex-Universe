@@ -164,8 +164,10 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	# Sliding on the floor unloads the driven wheels. Static friction is an
 	# impulse bound, not a velocity override or a terrain/elapsed-time flag.
 	momentum=momentum.move_toward(Vector2.ZERO,floor_load*d.floor_drag*sd)
-	s.v_long=clampf(momentum.x,-16.,150.)
-	s.v_lat=clampf(momentum.y,-70.,70.)
+	# A spin can put the existing world velocity behind the car. Reverse
+	# gear limits torque above its road speed, not inertial motion.
+	s.v_long=momentum.x
+	s.v_lat=momentum.y
 	if not car.electric.is_empty() and (not car.service or car.consuming):
 		Thermal.step_electric(car.electric,mass,t.drive,minf(t.regen,brake_return),car.front_force.x,car.rear_force.x,long,s.v_long,sd)
 	car.kap_f=(wheels[0].kappa+wheels[1].kappa)*.5
@@ -175,7 +177,7 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	car.slip_rear=car.ar_rel
 	var moment:float=yaw_force*mass/d.yaw_inertia
 	var scrub:float=t.yawDamp*minf(1.,limit_yaw/G)+minf(2.,floor_load*.2)
-	s.omega=clampf(turn+(moment-scrub*turn)*sd,-4.5,4.5)
+	s.omega=(turn+moment*sd)/(1.+scrub*sd)
 	car.load_transfer_accel=lerpf(car.load_transfer_accel,fx,1.-exp(-sd*16.))
 	car.a_long=accel
 	car.last_lat_accel=fy/G

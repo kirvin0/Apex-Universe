@@ -54,7 +54,9 @@ func record(c,key:String,other:int,mat:String,p:Vector2,y:float,n:Vector2,before
 	var closing:=maxf(0.,-before.dot(n))
 	var fresh:=find_group(_last,key,n).is_empty() and closing>.08
 	var side:="right" if local.x>0. else "left"
-	if absf(local.z)>float(c.phys.wb)*.38:side=("front_" if local.z>0. else "rear_")+side
+	if absf(local.z)>float(c.phys.wb)*.38:
+		var end:="front" if local.z>0. else "rear"
+		side=end if absf(local.x)<.12 else end+"_"+side
 	var e:={"key":key,"tick":tick,"seconds":seconds,"a":c.nid,"b":other,"surface":mat,
 		"phase":"begin" if fresh else "slide","world":world,"local":local,"side":side,
 		"normal_xz":n,"before_xz":before,"after_xz":after,"closing_mps":closing,

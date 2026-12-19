@@ -41,6 +41,8 @@ static func pair(a,b,first:bool,dt:float)->bool:
 	var range_m:float=da.shell.radius+db.shell.radius
 	var stride:=travel(a)+travel(b) if first else 0.
 	if pa.distance_squared_to(pb)>pow(range_m+minf(stride,6.),2.):return false
+	if a.ghost:da.height=a.pos.y
+	if b.ghost:db.height=b.pos.y
 	var floor_y:=maxf(da.height+da.low,db.height+db.low)
 	var roof_y:=minf(da.height+da.high,db.height+db.high)
 	if floor_y>=roof_y:return false
