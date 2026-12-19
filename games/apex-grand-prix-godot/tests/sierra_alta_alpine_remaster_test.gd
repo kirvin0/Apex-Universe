@@ -27,7 +27,10 @@ func _run() -> void:
 		var info:=Venue.attach(circuit,track,quality)
 		var art: Dictionary=info.alpine
 		var place:=circuit.get_node("SierraAltaVenue")
-		check(art.terraces==50 and art.massifs==11,"All terrain and eleven massif placements are required")
+		check(art.terraces==50 and art.massifs==4,"All terrain and four layered distant ridges are required")
+		var backdrop:=place.get_node_or_null("SierraAltaDistantBackdrop")
+		check(backdrop!=null and backdrop.find_children("*","CollisionObject3D",true,false).is_empty(),"Distant ridges and forest are visual-only")
+		check(art.distant_forest>=90,"A Blackstone treeline fills the far foothill belt")
 		check(art.buildings>=5 and art.rocks>=13 and art.arch,"Distinct course landmarks should not be silently rejected")
 		check(art.districts.size()==5 and Array(art.districts).all(func(x):return x>=2),"All five sectors have new scenery")
 		check(art.equipment>=14 and art.groundcover >= (600 if quality=="high" else 100),"Safety props and denser alpine verge planting appear in both quality tiers")
@@ -70,9 +73,12 @@ func _run() -> void:
 					local_center+=batch.multimesh.get_instance_transform(instance_id).origin
 				local_center/=float(batch.multimesh.instance_count)
 				spatial_batches=spatial_batches and local_center.length()<.01 and batch.multimesh.get_aabb().size.length()<520.0
-			if not batch.name.begins_with("Alpine") and not batch.name.begins_with("SilverFir") and not batch.name.begins_with("RidgePine") and not batch.name.begins_with("YoungConifer"): continue
-			var material:=batch.multimesh.mesh.surface_get_material(0) as BaseMaterial3D
-			if material and material.vertex_color_use_as_albedo: with_colors+=1
+			if batch.get_meta("sierra_visibility_kind","") not in ["tree","near_tree"]: continue
+			var mesh := batch.multimesh.mesh as ArrayMesh
+			if not mesh: continue
+			var material := mesh.surface_get_material(0) as ShaderMaterial
+			if material == Alpine.BLACKSTONE.WIND.tree() and (mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR) != 0:
+				with_colors+=1
 			shadowless=shadowless and batch.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		check(shadowless and with_colors>30,"Repeated tree batches retain vertex paint and avoid duplicated shadow passes")
 		check(spatial_batches,"MultiMesh scenery is centered per spatial batch for correct distance and frustum culling")

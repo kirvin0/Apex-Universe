@@ -3,8 +3,7 @@ extends RefCounted
 
 const ALPINE = preload("res://scripts/presentation/sierra_alta_alpine_remaster.gd")
 const CELL := 220.0
-const VERGE = preload("res://scripts/presentation/sierra_alta_verge.gdshader")
-const VERGE_GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
+const TURF = preload("res://scripts/presentation/sierra_alta_turf.gd")
 const MOUNTAIN_GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 const LOOKOUTS := [Vector2(510.0,-24.0), Vector2(1090.0,-26.0), Vector2(1750.0,-25.5), Vector2(2470.0,-24.0)]
 const RIDGELINE = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
@@ -30,13 +29,9 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				var meadow := original.duplicate() as StandardMaterial3D
 				meadow.albedo_color = Color("657966")
 				tile.set_surface_override_material(0, meadow)
-	_add_grass_verges(venue, track, detailed)
+	var grass := TURF.attach(venue,track,quality)
 	ALPINE.trackside_finishes(circuit,detailed)
 	var alpine := ALPINE.attach(venue,track,quality)
-	if alpine.get("massifs",0)>=6:
-		for old_id: String in ["Mesh_031","Mesh_032"]:
-			var old_outer := circuit.find_child(old_id,true,false) as GeometryInstance3D
-			if old_outer: old_outer.hide()
 	var redesigned: bool = alpine.get("forest",{}).get("trees",0)>0
 	_tone_legacy_cliffs(circuit,detailed)
 	var finish := StandardMaterial3D.new()
@@ -56,10 +51,8 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var stone_finish := finish.duplicate() as StandardMaterial3D
 	stone_finish.albedo_color = Color("c2b9a6")
 	var rock := _rock(stone_finish)
-	var scrub := _shrub(finish)
-	var grass_finish := finish.duplicate() as StandardMaterial3D
-	grass_finish.albedo_color = Color("708860")
-	var grass := _grass(grass_finish)
+	var scrub := ALPINE.BLACKSTONE.models().get("Shrub") as Mesh
+	if not scrub: scrub = _shrub(finish)
 	var bank_finish := winter_finish.duplicate() as StandardMaterial3D
 	bank_finish.albedo_color = Color("d9e5df")
 	var snow := _snow(bank_finish)
@@ -101,14 +94,16 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 					var bush := _roadside(track, station + 4.0, bush_offset)
 					bush.origin.y = ALPINE.grade(track,station+4.0,bush_offset)-.13
 					bush.basis = bush.basis.scaled(Vector3.ONE * rng.randf_range(0.65, 1.35))
-					_queue(batches, "Shrub", bush)
+					if ALPINE._clear(track,bush,scrub.get_aabb(),.25) and not ALPINE._reserved(station+4.,bush_offset):
+						_queue(batches, "Shrub", bush)
 		for side in [-1.0, 1.0]:
 			for clump in range(2 if detailed else 1):
 				var verge := _roadside(track, station + rng.randf_range(-spacing * .18, spacing * .18), side * rng.randf_range(9.6, 11.9))
 				if track.clear_of_samples(verge.origin.x, verge.origin.z, 7.0):
 					var altitude := clampf((verge.origin.y - 18.0) / 88.0, 0.0, 1.0)
 					if rng.randf() < 0.92 - altitude * 0.26:
-						verge.basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(rng.randf_range(.82, 1.28), rng.randf_range(.82, 1.12), rng.randf_range(.82, 1.28)))
+						verge.origin.y += TURF.BASE_Y
+						verge.basis = Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(rng.randf_range(.82, 1.28), rng.randf_range(1.25, 1.86), rng.randf_range(.82, 1.28)))
 						_queue(batches, "Grass", verge)
 			var altitude := clampf((track.at(station).y - 18.0) / 88.0, 0.0, 1.0)
 			if rng.randf() < smoothstep(.24, .83, altitude) * .64:
@@ -182,40 +177,12 @@ static func apply_frame_budget(venue: Node, quality: String, level: int) -> void
 	ALPINE.apply_visibility_budget(venue,quality,level)
 
 static func _apply_ridgeline(circuit: Node3D, detailed: bool) -> int:
-	# Two visual-only mountain shells keep the original scene nodes, world
-	# origins and existing shader. The drivable road is a separate resource.
-	var sculpted: Dictionary = {}
-	var atlas := load("res://assets/tracks/sierra-alta-sculpted-skyline.glb") as PackedScene
-	if atlas:
-		var temporary := atlas.instantiate()
-		for item: MeshInstance3D in temporary.find_children("*","MeshInstance3D",true,false):
-			if item.mesh and item.mesh.get_surface_count() == 1:
-				sculpted[str(item.name)] = item.mesh
-		temporary.free()
+	# Retire the old polygon shell; the layered static mountain belt owns the far skyline.
 	var count := 0
-	for entry in [["Mesh_031", 202.0], ["Mesh_032", 232.0]]:
-		var mountain := circuit.find_child(entry[0], true, false) as MeshInstance3D
-		if mountain == null or mountain.mesh == null:
-			continue
-		var material := ShaderMaterial.new()
-		material.shader = RIDGELINE
-		material.set_shader_parameter("alpine_grain",MOUNTAIN_GRAIN)
-		material.set_shader_parameter("snowline", entry[1])
-		material.set_shader_parameter("close_strata", detailed and entry[0] == "Mesh_031")
-		material.set_shader_parameter("shale",Color("526168"))
-		material.set_shader_parameter("limestone",Color("718087"))
-		material.set_shader_parameter("alpine_snow",Color("899a9f"))
-		mountain.set_surface_override_material(0, material)
-		if sculpted.has(entry[0]):
-			var art := MeshInstance3D.new()
-			art.name = "Sculpted_"+str(entry[0])
-			art.mesh = sculpted[entry[0]]
-			art.cast_shadow = mountain.cast_shadow
-			art.layers = mountain.layers
-			art.transform = mountain.transform
-			art.set_surface_override_material(0,material)
-			mountain.get_parent().add_child(art)
-			mountain.hide()
+	for old_id: String in ["Mesh_031", "Mesh_032"]:
+		var mountain := circuit.find_child(old_id, true, false) as MeshInstance3D
+		if mountain == null: continue
+		mountain.hide()
 		count += 1
 	return count
 
@@ -256,41 +223,6 @@ static func _roadside(track, s: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(s)
 	var point := Vector3(frame.x + frame.rx * offset, frame.y, frame.z + frame.rz * offset)
 	return Transform3D(Basis(Vector3.UP, atan2(float(frame.tx), float(frame.tz))), point)
-
-static func _add_grass_verges(parent: Node3D, track, detailed: bool) -> void:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for index in range(0, track.n, 4):
-		var next_index: int = mini(index + 4, track.n)
-		var start: Dictionary = track.at(index * track.ds)
-		var finish: Dictionary = track.at(next_index * track.ds)
-		for side in [-1.0, 1.0]:
-			var near_a := Vector3(start.x + start.rx * side * 7.8, start.y + 0.035, start.z + start.rz * side * 7.8)
-			var far_a := Vector3(start.x + start.rx * side * 12.3, start.y + 0.035, start.z + start.rz * side * 12.3)
-			var near_b := Vector3(finish.x + finish.rx * side * 7.8, finish.y + 0.035, finish.z + finish.rz * side * 7.8)
-			var far_b := Vector3(finish.x + finish.rx * side * 12.3, finish.y + 0.035, finish.z + finish.rz * side * 12.3)
-			for vertex: Vector3 in [near_a, near_b, far_a, far_a, near_b, far_b]:
-				var station_ratio: float = float(index if vertex == near_a or vertex == far_a else next_index)/track.n
-				tool.set_uv(Vector2(0 if vertex == near_a or vertex == near_b else 1,station_ratio))
-				tool.set_normal(Vector3.UP)
-				tool.add_vertex(vertex)
-	var material := ShaderMaterial.new()
-	material.shader = VERGE
-	material.set_shader_parameter("gravel_grain", VERGE_GRAIN)
-	material.set_shader_parameter("fine_grain", detailed)
-	material.set_shader_parameter("moraine", MOUNTAIN_GRAIN)
-	var shoulder := material.duplicate(false) as ShaderMaterial
-	shoulder.set_shader_parameter("gravel_strip",true)
-	for id in ["Mesh_006","Mesh_007"]:
-		var bank := parent.get_parent().find_child(id,true,false) as MeshInstance3D
-		if bank and bank.mesh: bank.set_surface_override_material(0,shoulder)
-	tool.set_material(material)
-	var strip := MeshInstance3D.new()
-	strip.name = "AlpineGrassVerge"
-	strip.mesh = tool.commit()
-	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(strip)
-
 
 static func _queue(batches: Dictionary, name: String, pose: Transform3D) -> void:
 	var key := "%s_%d_%d" % [name, floori(pose.origin.x / CELL), floori(pose.origin.z / CELL)]
@@ -342,20 +274,6 @@ static func _shrub(material: Material) -> Mesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_ring(tool, 0.0, 1.5, 0.95, Color("719253"))
 	_ring(tool, 0.35, 2.0, 0.65, Color("779b64"))
-	tool.generate_normals()
-	tool.set_material(material)
-	return tool.commit()
-
-static func _grass(material: Material) -> Mesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(9):
-		var angle := TAU * i / 9.0
-		var tangent := Vector3(cos(angle), 0.0, sin(angle))
-		var center := tangent * 0.12
-		var tip := tangent * (0.27 + 0.08 * (i % 2)) + Vector3.UP * (0.28 + 0.08 * (i % 3))
-		var color := Color("56845c") if i % 2 == 0 else Color("79a06a")
-		_face(tool, center - tangent.cross(Vector3.UP) * 0.048, center + tangent.cross(Vector3.UP) * 0.048, tip, color)
 	tool.generate_normals()
 	tool.set_material(material)
 	return tool.commit()

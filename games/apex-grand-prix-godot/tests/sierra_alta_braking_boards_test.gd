@@ -26,19 +26,10 @@ func run() -> void:
 		var lower_mesh := lower.mesh
 		var upper_mesh := upper.mesh
 		var ridges := Venue._apply_ridgeline(terrain, detailed)
-		var near_finish := lower.get_surface_override_material(0) as ShaderMaterial
-		var far_finish := upper.get_surface_override_material(0) as ShaderMaterial
 		check(ridges == 2 and lower.mesh == lower_mesh and upper.mesh == upper_mesh, "Keep the original mountain geometry")
 		for source: MeshInstance3D in [lower,upper]:
-			var art := source.get_parent().get_node_or_null("Sculpted_"+str(source.name)) as MeshInstance3D
-			check(art != null and not source.visible and art.visible and art.transform == source.transform
-				and art.get_surface_override_material(0) == source.get_surface_override_material(0)
-				and art.mesh.get_faces().size() < source.mesh.get_faces().size() / 2,
-				"Redraw the decorative mountain at the original transform with substantially fewer triangles")
-		check(near_finish != null and far_finish != null and near_finish.shader == Venue.RIDGELINE and far_finish.shader == Venue.RIDGELINE
-			and near_finish.get_shader_parameter("close_strata") == detailed and not far_finish.get_shader_parameter("close_strata")
-			and near_finish.get_shader_parameter("snowline") < far_finish.get_shader_parameter("snowline"),
-			"Snowlines remain distinct, with extra geological layers only on the near ridge at high quality")
+			check(not source.visible and not source.get_parent().has_node("Sculpted_"+str(source.name)),
+				"The retired ridge and its old copy must not overlap the new mountain belt")
 		var forebanks: Dictionary = {}
 		for title in ["Mesh_008", "Mesh_009"]:
 			var bank := terrain.find_child(title, true, false) as MeshInstance3D
@@ -53,7 +44,7 @@ func run() -> void:
 				"The same shoulder mesh keeps a lower snowline than the distant massif")
 		terrain.free()
 	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/sierra-alta-instances.json"))
-	var circuit := Node3D.new()
+	var circuit := scenery.instantiate() as Node3D
 	root.add_child(circuit)
 	var legacy_posts := 0
 	for batch: Dictionary in authored.batches:
@@ -83,10 +74,7 @@ func run() -> void:
 				var offset := board.position-Vector3(frame.x,frame.y,frame.z)
 				check((digits.mesh as TextMesh).text == str(distance) and absf(offset.dot(tangent)) < 0.02 and board.basis.z.dot(tangent) < -0.99, "Label must show the distance remaining and face oncoming drivers")
 	var low_venue := circuit.get_node("SierraAltaVenue")
-	var low_verge := low_venue.get_node_or_null("AlpineGrassVerge") as MeshInstance3D
-	var verge_material := low_verge.get_active_material(0) as ShaderMaterial if low_verge else null
-	check(verge_material != null and verge_material.shader == Venue.VERGE and not verge_material.get_shader_parameter("fine_grain"),
-		"The whole lap has blended grass, scree and snow without a separate snow layer on Low")
+	_check_environment(circuit,track,false)
 	check(low_venue.get_node_or_null("AlpineVergeSnow") == null and info.get("lookouts") == 4, "Four stops punctuate a single continuous verge")
 	for title in ["ValleyTerrace", "StoneWindbreak", "SummitWeatherStation", "DescentShelter"]:
 		var stop := low_venue.get_node_or_null(title) as MeshInstance3D
@@ -116,16 +104,48 @@ func run() -> void:
 		check(label != null and label.text == "SIERRA ALTA", "Summit refuge has a unique, readable wayfinding sign")
 		check(low_refuge.mesh.get_surface_count() == 1 and low_refuge.find_children("*","CollisionObject3D",true,false).is_empty(), "Architecture is a single opaque batch without collisions")
 		var low_faces := low_refuge.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array
-		var high_circuit := Node3D.new()
+		var high_circuit := scenery.instantiate() as Node3D
 		root.add_child(high_circuit)
 		Venue.attach(high_circuit, track, "high")
 		var high_refuge := high_circuit.get_node("SierraAltaVenue/SummitRefuge") as MeshInstance3D
-		var high_verge := high_circuit.get_node("SierraAltaVenue/AlpineGrassVerge") as MeshInstance3D
-		check((high_verge.get_active_material(0) as ShaderMaterial).get_shader_parameter("fine_grain"),
-			"High quality adds fine gravel grain without another surface")
+		_check_environment(high_circuit,track,true)
 		var high_faces := high_refuge.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array
 		check(high_faces.size() > low_faces.size() and high_refuge.mesh.get_surface_count() == 1, "Higher quality adds masonry relief without another draw surface")
 		high_circuit.free()
 	circuit.free()
 	print("SIERRA ALTA BRAKING BOARDS: %d checks; %d failures" % [checks,failures])
 	quit(0 if failures == 0 else 1)
+
+func _check_environment(circuit: Node3D, track: NativeTrack, detailed: bool) -> void:
+	var venue := circuit.get_node("SierraAltaVenue")
+	var backdrop := venue.get_node("SierraAltaDistantBackdrop")
+	for path in ["LakeSpurs","Timberline","ScenicHorizon/NearLandscape","ScenicHorizon/FarLandscape"]:
+		var ridge := backdrop.get_node_or_null(path) as MeshInstance3D
+		check(ridge != null and ridge.visible and ridge.material_override is ShaderMaterial
+			and ridge.material_override.shader == Venue.ALPINE.DISTANT.MOUNTAIN_SHADER,
+			"All four replacement ridges must render with the alpine material")
+	check(not venue.has_node("AlpineGrassVerge"), "No overlapping strip above the two grass banks")
+	var material: ShaderMaterial
+	for id in ["Mesh_006","Mesh_007"]:
+		var bank := circuit.find_child(id,true,false) as MeshInstance3D
+		var turf := bank.get_active_material(0) as ShaderMaterial
+		check(turf != null and turf.shader == Venue.TURF.VERGE and turf.get_shader_parameter("turf") != null
+			and turf.get_shader_parameter("fine_grain") == detailed, "Both shoulders must use textured grass at the selected quality")
+		if material: check(turf == material, "The material must match across the road")
+		material = turf
+	var patches := venue.find_children("VergeBlades_*","MultiMeshInstance3D",false,false)
+	var coverage := true
+	var shadowless := true
+	for start in range(0,roundi(track.length),Venue.TURF.GROUP_LENGTH):
+		var patch := venue.get_node_or_null("VergeBlades_%04d" % start) as MultiMeshInstance3D
+		if not detailed:
+			coverage = coverage and patch == null
+			continue
+		if not patch or not patch.multimesh:
+			coverage = false
+			continue
+		var metres := mini(roundi(track.length)-start,Venue.TURF.GROUP_LENGTH)
+		coverage = coverage and patch.multimesh.instance_count >= 2*metres
+		shadowless = shadowless and patch.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	check(coverage and (detailed or patches.is_empty()), "Close grass covers every sector on High and stays disabled on Low")
+	check(shadowless, "Grass must not add shadow passes")
