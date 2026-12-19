@@ -18,14 +18,14 @@ static func mesh(quality: String) -> ArrayMesh:
 	tool.set_material(material)
 	# A few short blades tie the authored plant islands into the ground. The
 	# Blender atlas supplies the larger, visibly different clump silhouettes.
-	var tuft_count := 20 if quality == "low" else 34 if quality == "medium" else 58
+	var tuft_count := 26 if quality == "low" else 42 if quality == "medium" else 70
 	var centres := [Vector2(-.92,-.42),Vector2(-.42,.23),Vector2(.16,-.49),Vector2(.86,.43),Vector2(-.81,.49),Vector2(.67,-.12),Vector2(-.12,.51),Vector2(.39,.34)]
 	for tuft in tuft_count:
 		var group := rng.randi_range(0, 7)
 		var centre: Vector2 = centres[group]
 		var x := clampf(centre.x + rng.randfn(0.0,.19),-1.15,1.15)
 		var z := clampf(centre.y + rng.randfn(0.0,.15),-.60,.60)
-		var length := rng.randf_range(.085,.16)
+		var length := rng.randf_range(.10,.19)
 		var tint := rng.randf_range(.84,1.10)
 		for blade in 4:
 			var root := Vector3(x+rng.randf_range(-.07,.07),-.036,z+rng.randf_range(-.06,.06))
@@ -34,8 +34,7 @@ static func mesh(quality: String) -> ArrayMesh:
 			var width := spread*rng.randf_range(.010,.019)
 			var tip := root + Vector3.UP*(.025+length*rng.randf_range(.78,1.18))
 			tip += Vector3(-spread.z,0,spread.x)*length*.34
-			var straw := rng.randf() < .07
-			var color := Color(.48,.43,.20) if straw else Color(.27,.40,.11)
+			var color := Color(.27,.40,.11)
 			for point: Vector3 in [root-width,root+width,tip]:
 				tool.set_color(color * (tint if point == tip else tint*.52))
 				tool.set_uv2(Vector2(-1.0,0.0))

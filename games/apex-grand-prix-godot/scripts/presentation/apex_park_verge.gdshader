@@ -23,24 +23,18 @@ void fragment() {
 	float fine = clamp((texture(turf_detail, ground * 1.05).r - .77) * 4.8, 0.0, 1.0);
 	float field = broad * 0.58 + patch * 0.32 + fine * 0.10;
 
-	// Three scales from one shared map make quiet olive variation, pressed
-	// patches and a few soft-edged soil flecks without new textures or nodes.
-	vec3 grass = mix(vec3(0.105, 0.167, 0.064), vec3(0.178, 0.231, 0.097), broad);
+	// Keep every surface tone in the grass palette; wear is pressed greenery,
+	// so the shoulder never reads as bare earth or sand.
+	vec3 grass = mix(vec3(0.103, 0.169, 0.062), vec3(0.181, 0.247, 0.101), broad);
 	float pressed = smoothstep(0.39, 0.73, broad * 0.63 + patch * 0.37);
-	grass = mix(grass, grass * vec3(0.79, 0.87, 0.77), pressed * 0.29);
+	grass = mix(grass, grass * vec3(0.78, 0.88, 0.76), pressed * 0.29);
 	float fine_tone = (fine - 0.5) * 0.11 * detail_strength;
 	grass *= 1.0 + fine_tone;
-	float soil_patches = smoothstep(0.57, 0.70, field) * 0.44;
-	float inner_wear = (1.0 - smoothstep(9.03, 9.55, lateral)) * 0.075;
-	float outer_wear = smoothstep(11.92, 12.58, lateral) * 0.095;
-	float soil = clamp(soil_patches + inner_wear + outer_wear, 0.0, 0.30);
-	vec3 earth = mix(vec3(0.235, 0.202, 0.143), vec3(0.302, 0.258, 0.187), patch);
-	grass = mix(grass, earth, soil);
 	grass *= 1.0 + (field - 0.5) * 0.12 * detail_strength;
 
-	// Fade under the unchanged kerb edge and soften the worn shoulder seam.
+	// Fade under the unchanged kerb edge with a dark green seam.
 	float grass_edge = smoothstep(8.86, 9.15, lateral);
-	grass = mix(vec3(0.16, 0.145, 0.112), grass, grass_edge);
+	grass = mix(vec3(0.078, 0.128, 0.047), grass, grass_edge);
 	ALBEDO = art_to_scene(grass);
 	ROUGHNESS = 1.0;
 }

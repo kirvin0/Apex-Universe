@@ -660,8 +660,8 @@ static func _dress_verge_coverage(track,batches: Dictionary,quality: String,patc
 			var inner_corner := side*float(track.curv[frame.index]) < 0.0
 			var turn_density := .84 if inner_corner and curve > .035 else 1.0
 			var local_density := quality_density*width_density*turn_density
-			var gap_min := lerpf(7.2,2.8,local_density)
-			var gap_max := lerpf(10.2,5.6,local_density)
+			var gap_min := lerpf(7.6,2.4,local_density)
+			var gap_max := lerpf(10.2,4.2,local_density)
 			var roll := rng.randf()
 			var group_size := 1 if roll < .38 else 2 if roll < .80 else 3
 			var group_fraction := rng.randf()

@@ -33,8 +33,8 @@ func run() -> void:
 	if not result.get("applied", false) or material == null:
 		push_error("APEX Park visual polish did not override its asphalt material")
 		failures += 1
-	if verge_material == null or other_verge_material == null or verge_material.shader != Polish.VERGE_SHADER or other_verge_material.shader != Polish.VERGE_SHADER or not Polish.VERGE_SHADER.code.contains("soil_patches") or not Polish.VERGE_SHADER.code.contains("broad_uv"):
-		push_error("Both original APEX Park verge meshes need the new world-space grass and soft soil material")
+	if verge_material == null or other_verge_material == null or verge_material.shader != Polish.VERGE_SHADER or other_verge_material.shader != Polish.VERGE_SHADER or Polish.VERGE_SHADER.code.contains("soil_patches") or Polish.VERGE_SHADER.code.contains("vec3 earth") or not Polish.VERGE_SHADER.code.contains("broad_uv"):
+		push_error("Both original APEX Park verge meshes need continuous green-only grass")
 		failures += 1
 	if material != null and (material.shader != Polish.PAVEMENT_SHADER or material.get_shader_parameter("aggregate_map") != Polish.PAVING or material.get_shader_parameter("normal_map") != Polish.PAVING_NORMAL or not material.get_shader_parameter("use_bump")):
 		push_error("High quality asphalt must use the longitudinal wear shader and authored maps")
@@ -74,8 +74,10 @@ func run() -> void:
 	if venue == null or gantry == null or not (gantry.get_active_material(0) as StandardMaterial3D).vertex_color_use_as_albedo or (gantry.get_active_material(0) as StandardMaterial3D).albedo_texture == null or venue.get_node_or_null("PitNumberRail") == null or result.venue.get("props", 0) < 400:
 		push_error("APEX Park must load its painted Blender modules and populated venue")
 		failures += 1
-	if park.get_node_or_null("StartingGridPaint") == null or park.get_node_or_null("GravelSafetyAprons") == null or park.get_node_or_null("PaintedSafetyAprons") == null:
-		push_error("APEX Park grid and runoff paint are missing")
+	var turf_runoff := park.get_node_or_null("TurfSafetyAprons") as MeshInstance3D
+	var turf_runoff_material := turf_runoff.get_active_material(0) as ShaderMaterial if turf_runoff else null
+	if park.get_node_or_null("StartingGridPaint") == null or turf_runoff_material == null or turf_runoff_material.shader != Polish.RUNOFF_SHADER or park.get_node_or_null("PaintedSafetyAprons") == null:
+		push_error("APEX Park grid and green turf runoffs are missing")
 		failures += 1
 	var old_roof := park.find_child("Mesh_027", true, false) as Node3D
 	if venue == null or old_roof == null or old_roof.is_visible_in_tree() or result.venue.get("stand_bays", 0) != 20 or venue.find_children("VergeSward*", "MultiMeshInstance3D", true, false).size() < 20 or venue.find_children("VergeTuft*", "MultiMeshInstance3D", true, false).size() > 0 or venue.find_children("WallSponsor*", "MultiMeshInstance3D", true, false).is_empty():

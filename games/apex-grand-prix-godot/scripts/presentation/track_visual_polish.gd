@@ -19,6 +19,7 @@ const RAIL_SHADER = preload("res://scripts/presentation/apex_park_rail.gdshader"
 const SKY_SHADER = preload("res://scripts/presentation/apex_park_sky.gdshader")
 const TURF_SHADER = preload("res://scripts/presentation/apex_park_turf.gdshader")
 const VERGE_SHADER = preload("res://scripts/presentation/apex_park_verge.gdshader")
+const RUNOFF_SHADER = preload("res://scripts/presentation/apex_park_runoff.gdshader")
 const FENCE_SHADER = preload("res://scripts/presentation/apex_park_fence.gdshader")
 const PAVEMENT_SHADER = preload("res://scripts/presentation/apex_park_pavement.gdshader")
 const VENUE = preload("res://scripts/presentation/apex_park_venue.gd")
@@ -253,8 +254,8 @@ static func on_gravel(station: float, lateral: float) -> bool:
 
 
 static func _build_track_dressing(parent: Node3D, track) -> void:
-	var gravel := SurfaceTool.new()
-	gravel.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var runoff := SurfaceTool.new()
+	runoff.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var safety_paint := SurfaceTool.new()
 	safety_paint.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var paint_segments := 0
@@ -265,17 +266,19 @@ static func _build_track_dressing(parent: Node3D, track) -> void:
 		for s in range(start, finish, 2):
 			var w0 := _trap_width(s, start, finish)
 			var w1 := _trap_width(s+2, start, finish)
-			_quad(gravel, track, s, s+2, side*12.16, side*(12.16-w0), side*12.16, side*(12.16-w1), Color.WHITE, Color.WHITE, false)
+			_quad(runoff, track, s, s+2, side*12.16, side*(12.16-w0), side*12.16, side*(12.16-w1), Color.WHITE, Color.WHITE, false)
 			if s >= start + 6 and s + 2 <= finish - 6:
 				# Painted apron starts outside the visual kerb, on the same
-				# decorative plane as the gravel. It has no driving surface.
+				# decorative plane as the turf runoff. It has no driving surface.
 				var outer: float = minf(track.apron - .37, track.half_width + 2.12)
 				var inner: float = track.half_width + 1.62
 				if outer > inner:
 					_quad(safety_paint,track,s,s+2,side*inner,side*outer,side*inner,side*outer,Color.WHITE,Color.WHITE,false)
 					paint_segments += 1
-	var gravel_mat := FINISH.mineral(Color("aca083"))
-	_mount(parent, "GravelSafetyAprons", gravel, gravel_mat)
+	var runoff_mat := ShaderMaterial.new()
+	runoff_mat.shader = RUNOFF_SHADER
+	runoff_mat.set_shader_parameter("turf_detail", TURF)
+	_mount(parent, "TurfSafetyAprons", runoff, runoff_mat)
 	if paint_segments > 0:
 		var paint := FINISH.mineral(Color("416359"))
 		_mount(parent,"PaintedSafetyAprons",safety_paint,paint)
