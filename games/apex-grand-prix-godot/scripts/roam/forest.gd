@@ -28,17 +28,18 @@ var distances:Vector4
 var instances:=0
 var live_count:=0
 
-func _meshes(raw:PackedByteArray,rock:=false)->bool:
-	var count:=24 if rock else 33
-	if raw.size()<4 or raw.decode_u32(0)!=count:return false
+# Both circuits and free drive consume the same packed vertex streams.
+# Keep materials, visibility and collision state local to each scene.
+static func read_models(raw:PackedByteArray,count:int)->Array[Array]:
+	var models:Array[Array]=[]
+	if raw.size()<4 or raw.decode_u32(0)!=count:return []
 	var i:=4
-	var bounds:=PackedVector2Array()
 	for k in count:
-		if i+8>raw.size():return false
+		if i+8>raw.size():return []
 		var n:=raw.decode_u32(i)
 		var m:=raw.decode_u32(i+4)
 		i+=8
-		if i+n*40+m*4>raw.size() or not n or not m:return false
+		if i+n*40+m*4>raw.size() or not n or not m:return []
 		var a:=[]
 		a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX]=raw.slice(i,i+12*n).to_vector3_array()
@@ -51,8 +52,17 @@ func _meshes(raw:PackedByteArray,rock:=false)->bool:
 		i+=8*n
 		a[Mesh.ARRAY_INDEX]=raw.slice(i,i+4*m).to_int32_array()
 		i+=m*4
+		models.append(a)
+	if i!=raw.size():return []
+	return models
+
+func _meshes(raw:PackedByteArray,rock:=false)->bool:
+	var models:=read_models(raw,24 if rock else 33)
+	if models.is_empty():return false
+	var bounds:=PackedVector2Array()
+	for k in models.size():
 		var mesh:=ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,models[k])
 		if rock:
 			mesh.surface_set_material(0,outcrop)
 			scans.append(mesh)
@@ -66,7 +76,7 @@ func _meshes(raw:PackedByteArray,rock:=false)->bool:
 			mesh.custom_aabb=AABB(Vector3(-7.,-1.,-7.),Vector3(14.,25.,14.))
 		mesh.surface_set_material(0,silhouettes if k==8 else material)
 		types.append(mesh)
-	return i==raw.size()
+	return true
 
 func _slender()->void:
 	# Two triangles per tree beyond a kilometre. Select a side of the

@@ -8,6 +8,9 @@ uniform sampler2D turf_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D terrain_cover : filter_linear_mipmap, repeat_disable;
 uniform sampler2D biome_map : filter_linear_mipmap, repeat_disable;
 uniform sampler2D district_ground : filter_linear_mipmap, repeat_disable;
+uniform sampler2D canopy_shade : hint_default_black, filter_linear_mipmap, repeat_disable;
+uniform sampler2D service_floor : source_color, filter_linear_mipmap, repeat_enable;
+uniform float shade_span = 1536.;
 // Swatches and spatial variation share one display-referred palette.
 // Decode once after compositing, just as on the adjacent verge.
 uniform vec3 low_ground = vec3(0.207, 0.286, 0.129);
@@ -45,17 +48,17 @@ void fragment() {
 	// Broad forest, pasture and stone zones are legible even when the
 	// individual MultiMesh trees merge into the distant panorama.
 	palette = mix(palette, vec3(0.075, 0.195, 0.104), biome.r * 0.81);
-	palette = mix(palette, vec3(0.44, 0.415, 0.211), biome.g * 0.49);
+	palette = mix(palette, vec3(.204,.315,.142), biome.g * .49);
 	palette = mix(palette, vec3(0.40, 0.405, 0.38), biome.b * 0.69);
 	// Readable, softly blended districts share the existing landscape and
 	// texture budget: east meadow, rocky south-facing slopes, shaded west.
 	vec3 districts = park_landscape_weights(field);
 	float open_ground = 1.0 - biome.r * .72;
-	palette = mix(palette, palette * vec3(1.34, 1.08, .73), districts.x * open_ground * (.68 + sunlight * .28));
+	palette = mix(palette, palette * vec3(1.09, 1.04, .92), districts.x * open_ground * (.68 + sunlight * .28));
 	float rock_streaks = smoothstep(.50, .79, mottles * .66 + (1.0 - sunlight) * .37);
 	palette = mix(palette, vec3(.44, .40, .31), districts.y * rock_streaks * open_ground * .67);
 	palette = mix(palette, palette * vec3(.63, .82, .93), districts.z * .79);
-	float alpine = smoothstep(55.0, 103.0, world_position.y) * smoothstep(430.0, 850.0, length(field));
+	float alpine = smoothstep(93.0, 147.0, world_position.y) * smoothstep(660.0, 1380.0, length(field));
 	palette = mix(palette, vec3(0.64, 0.69, 0.67), alpine * (0.28 + biome.b * 0.60));
 	palette = mix(palette, vec3(0.83, 0.86, 0.85), smoothstep(92.0, 118.0, world_position.y) * alpine * 0.86);
 	float variation = (aggregate - 0.85) * 0.55 + (mottles - 0.83) * 0.49 + swept * 0.024 + sunlight * 0.040;
@@ -88,7 +91,7 @@ void fragment() {
 	float meadow = natural_ground * (1.0 - wooded) * (1.0 - exposed_slope);
 	// Broad bands of drier grass on exposed banks, cooler forest margins.
 	float clearing = smoothstep(.70,.94,mottles + swept*.068 - moisture*.07);
-	palette *= mix(vec3(1.0), mix(vec3(.79,.91,1.04), vec3(1.46,1.14,.72), clearing), meadow);
+	palette *= mix(vec3(1.0), mix(vec3(.79,.91,1.04), vec3(1.14,1.07,.89), clearing), meadow);
 	palette *= 1.0 - wooded * natural_ground * .14;
 	palette = mix(palette, vec3(.25,.34,.39), distance_fade*.34);
 	// Compact gravel forecourt connecting the wheel steps to the pit service lane.
@@ -103,6 +106,11 @@ void fragment() {
 		palette = mix(palette,gravel*.91,fill);
 		palette *= .49+.51*smoothstep(-4.4,.46,apron);
 	}
+	vec2 grounds_detail = texture(canopy_shade,(field+.5)/shade_span+.5).rg;
+	float paved = smoothstep(.34,.72,grounds_detail.g+(aggregate-.83)*.19);
+	vec3 floor_tint = texture(service_floor,field*.18).rgb;
+	palette = mix(palette,vec3(.085,.102,.114)+floor_tint*.48,paved);
+	palette *= mix(vec3(1.),vec3(.43,.58,.54),grounds_detail.r);
 	ALBEDO = art_to_scene(palette * (1.0 + variation) * vec3(.90,.91,.94));
 	NORMAL = normalize((VIEW_MATRIX * vec4(ground_normal, 0.0)).xyz);
 	ROUGHNESS = 1.0;

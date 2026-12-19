@@ -108,6 +108,7 @@ static func apply(track_root: Node3D, track_id: String, quality: String, track =
 		terrain.mount(track_root, track, hillside)
 		KERBS.mount(track_root, track)
 		venue_info = VENUE.attach(track_root, track, quality, terrain)
+		terrain.finish_ground(hillside)
 		_build_track_dressing(track_root, track)
 	var report := {"applied": true, "overrides": overrides, "venue": venue_info}
 	track_root.set_meta("apex_park_visual_polish", report)

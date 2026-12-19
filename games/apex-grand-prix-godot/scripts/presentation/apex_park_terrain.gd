@@ -11,6 +11,62 @@ const SPAN := 256.0
 
 var samples := PackedFloat32Array()
 var size := 0
+const SHADE_SIZE := 1536
+var _shade: Image
+var _brushes := {}
+var _service_pads: Array[Transform3D] = []
+
+# Bake oriented service footprints into a second channel after the last
+# tree stamp. The two racing verges use a separate material.
+func service_pad(pose: Transform3D, size: Vector3) -> void:
+	var yaw := atan2(pose.basis.z.x,pose.basis.z.z)
+	var half := Vector3(size.x*.5+1.6,1.,size.z*.5+1.6)
+	_service_pads.append(Transform3D(Basis(Vector3.UP,yaw).scaled_local(half),pose.origin))
+
+# One metre per texel. Stamp the actual placements once, including trees
+# outside the dynamic shadow cascades. No GPU instance readback is needed.
+func shade_ground(point: Vector3, radius: float) -> void:
+	var center := Vector2i(roundi(point.x),roundi(point.z))+Vector2i.ONE*(SHADE_SIZE/2)
+	var r := clampi(roundi(radius),2,12)
+	if center.x < r or center.y < r or center.x+r >= SHADE_SIZE or center.y+r >= SHADE_SIZE: return
+	if not _shade:
+		_shade = Image.create_empty(SHADE_SIZE,SHADE_SIZE,false,Image.FORMAT_RGBA8)
+		_shade.fill(Color.BLACK)
+	var span := r*2+1
+	if not _brushes.has(r):
+		var brush := Image.create_empty(span,span,false,Image.FORMAT_RGBA8)
+		for z in span:
+			for x in span:
+				var d := Vector2(x-r,z-r).length()/r
+				brush.set_pixel(x,z,Color(1,1,1,.81*(1.-smoothstep(.0,1.,d))))
+		_brushes[r] = brush
+	_shade.blend_rect(_brushes[r],Rect2i(0,0,span,span),center-Vector2i.ONE*r)
+
+func finish_ground(material: ShaderMaterial) -> void:
+	if not _shade: return
+	for pad in _service_pads:
+		var inverse := pad.affine_inverse()
+		var range_m := ceili(pad.basis.x.length()+pad.basis.z.length())
+		for z in range(-range_m,range_m+1):
+			for x in range(-range_m,range_m+1):
+				var px := roundi(pad.origin.x)+x
+				var pz := roundi(pad.origin.z)+z
+				var local := inverse*Vector3(px,pad.origin.y,pz)
+				var edge := maxf((absf(local.x)-1.)*pad.basis.x.length(),(absf(local.z)-1.)*pad.basis.z.length())
+				if edge >= 1.15: continue
+				px += SHADE_SIZE/2
+				pz += SHADE_SIZE/2
+				if px < 0 or pz < 0 or px >= SHADE_SIZE or pz >= SHADE_SIZE: continue
+				var sample := _shade.get_pixel(px,pz)
+				sample.g = maxf(sample.g,clampf(.5-edge*.43,0.,1.))
+				_shade.set_pixel(px,pz,sample)
+	_shade.convert(Image.FORMAT_RG8)
+	_shade.generate_mipmaps()
+	var library := preload("res://scripts/roam/materials.gd")
+	material.set_shader_parameter("service_floor",ImageTexture.create_from_image(library.layer("hangar_concrete_floor-c",512,false)))
+	material.set_shader_parameter("canopy_shade",ImageTexture.create_from_image(_shade))
+	material.set_shader_parameter("shade_span",float(SHADE_SIZE))
+	_shade = null
 
 
 func _init() -> void:
@@ -23,6 +79,10 @@ func _init() -> void:
 			var encoded := roundi(value.r*255)*256 + roundi(value.g*255)
 			samples[z*size+x] = BASE + encoded*(SPAN/65535.0)
 
+
+# Blackstone's vehicle seating samples wheel contacts in the horizontal plane.
+func field_height(point: Vector2) -> float:
+	return height_at(point.x,point.y)
 
 func height_at(x: float, z: float) -> float:
 	var u := clampf((x+LIMIT)/STEP, 0, size-1.0001)

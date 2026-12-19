@@ -22,16 +22,14 @@ const BRIDGE_STATION := 1970.0
 const TERRACE_STATION := 755.0
 const TREE_SPECIES := ["Oak", "OakAmber", "Birch", "Fir", "FirBlue", "DwarfFir", "PineTall", "SpruceTall", "Aspen"]
 const LANDMARKS := [
-	[357.0, -24.0, "FanSquare"], [529.0, 26.0, "ForestDeck"],
+	[357.0, -24.0, "FanSquare"],
 	[681.0, -31.0, "MeadowBanks"],
-	[853.0, -30.0, "MeadowBanks"], [931.0, -25.0, "ForestDeck"],
-	[1070.0, 25.0, "ServiceYard"], [1204.0, -28.0, "MeadowBanks"],
-	[1260.0, 25.0, "ForestDeck"], [1377.0, -27.0, "ServiceYard"],
+	[853.0, -30.0, "MeadowBanks"], [1204.0, -28.0, "MeadowBanks"],
+	[1260.0, 25.0, "ForestDeck"],
 	[1487.0, 27.0, "MeadowBanks"], [1541.0, -24.0, "FanSquare"],
-	[1702.0, 26.0, "MeadowBanks"], [1791.0, 25.0, "ForestDeck"],
-	[1891.0, -25.0, "ServiceYard"], [2084.0, 24.0, "ForestDeck"],
+	[1702.0, 26.0, "MeadowBanks"],
 	[2224.0, -23.5, "FanSquare"], [2351.0, 25.0, "MeadowBanks"],
-	[2458.0, -24.0, "ServiceYard"], [2572.0, 23.5, "ForestDeck"],
+	[2572.0, 23.5, "ForestDeck"],
 ]
 const VENUES := [
 	# Track station, lateral position, module and span along the road.
@@ -71,7 +69,6 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		mesh.surface_set_material(0, material)
 		meshes[str(prototype.name)] = mesh
 	prototypes.free()
-	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
 	var remaster_count := 0
 	var arena := load(ARENA_V2) as PackedScene
 	if arena:
@@ -99,6 +96,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		model.surface_set_material(0, finish if natural else architecture)
 		meshes[str(part.name)] = model
 	summit.free()
+	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes,quality)
 	var venue := Node3D.new()
 	venue.name = "APEXParkVenue"
 	circuit.add_child(venue)
@@ -173,6 +171,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 			_queue(batches, "FenceBracket", brace)
 	var lap_art := WHOLE_LAP.attach(venue, track, terrain, quality, finish, architecture)
 	var landscape_props := _dress_landmarks(venue, track, batches, meshes, terrain)
+	landscape_props += preload("res://scripts/presentation/apex_park_outposts.gd").attach(venue,track,terrain,quality)
 	_install_woodland_terrace(venue, track, meshes, terrain, quality)
 	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality, biomes != null)
 	var forest_trees := _dress_forest_belts(track, batches, terrain, quality, biomes != null)
@@ -193,6 +192,10 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		var name: String = batch.name
 		var poses: Array[Transform3D] = batch.poses
 		var landscape := meshes.has(name+"Far")
+		if name.trim_suffix("Far") in TREE_SPECIES or name.ends_with("Shelf") or name == "WoodlandEscarpment":
+			var radius: float = meshes[name].get_aabb().size.x*.77
+			for pose in poses:
+				terrain.shade_ground(pose.origin,radius*pose.basis.x.length())
 		if landscape and quality == "low":
 			_add_instances(venue, key, meshes[name+"Far"], poses, 0.0, 0.0)
 		else:
@@ -609,14 +612,13 @@ static func _dress_trackside(track, batches: Dictionary, quality: String, terrai
 	var equipment := [
 		[8.0, 18.0, "CameraMast"], [46.0, -16.3, "CameraMast"],
 		[59.0, 19.0, "Sunshade"], [68.0, 20.0, "Sunshade"], [80.0, 21.4, "ServiceIsland"],
-		[618.0, -21.0, "ServiceIsland"], [724.0, 15.8, "CameraMast"],
-		[954.0, -20.6, "ServiceIsland"], [1138.0, 16.0, "CameraMast"],
+		[724.0, 15.8, "CameraMast"], [1138.0, 16.0, "CameraMast"],
 		[1272.0, -33.0, "Limestone"], [1295.0, -36.0, "Limestone"],
 		[1490.0, 37.0, "Limestone"], [1515.0, 39.0, "Limestone"],
-		[1570.0, 19.8, "Sunshade"], [1630.0, 21.0, "ServiceIsland"],
+		[1570.0, 19.8, "Sunshade"],
 		[1880.0, -33.0, "Limestone"], [1970.0, 17.0, "CameraMast"],
 		[2180.0, -16.0, "CameraMast"], [2385.0, -25.0, "Sunshade"],
-		[2400.0, -25.0, "ServiceIsland"], [2590.0, 19.6, "CameraMast"],
+		[2590.0, 19.6, "CameraMast"],
 	]
 	for entry in equipment:
 		var placement := _roadside(track, entry[0], entry[1], true)
@@ -675,23 +677,20 @@ static func _dress_verge_coverage(track,batches: Dictionary,quality: String,patc
 				if inner_corner and curve > .035:
 					size_factor *= .86
 				var size := rng.randf_range(.72,.94)*size_factor
-				var reach := (absf(cos(yaw))*half_x+absf(sin(yaw))*half_z)*size
-				var safe_inner := inner_edge+reach+.025
-				var safe_outer := outer_edge-reach-.025
-				if safe_outer < safe_inner:
-					size *= clampf(shoulder_width/maxf(.01,2.0*(reach+.025)),.35,1.0)
-					reach = (absf(cos(yaw))*half_x+absf(sin(yaw))*half_z)*size
-					safe_inner = inner_edge+reach+.025
-					safe_outer = outer_edge-reach-.025
-				if safe_outer < safe_inner:
-					continue
-				var lateral := clampf(group_lateral+rng.randf_range(-.48,.48),safe_inner,safe_outer)
+				# Fit the final asymmetric tile, including its rotated corners.
+				var target := group_lateral+rng.randf_range(-.48,.48)
+				var stretch := Vector3(1.,rng.randf_range(.78,.96),1.)
+				stretch.x = rng.randf_range(.88,1.12)
+				stretch.z = rng.randf_range(.84,1.14)
+				var radius := absf(cos(yaw))*half_x*stretch.x+absf(sin(yaw))*half_z*stretch.z
+				size = minf(size,(shoulder_width*.5-.035)/radius)
+				var reach := radius*size+.025
+				var lateral := clampf(target,inner_edge+reach,outer_edge-reach)
 				var pose := _roadside(track,sample_station,side*lateral)
 				if side > 0.0:
 					pose.basis = pose.basis.rotated(Vector3.UP,PI)
 				pose.basis = pose.basis.rotated(Vector3.UP,yaw)
-				var height_scale := rng.randf_range(.78,.96)
-				pose.basis = pose.basis.scaled_local(Vector3(size*rng.randf_range(.88,1.12),size*height_scale,size*rng.randf_range(.84,1.14)))
+				pose.basis = pose.basis.scaled_local(stretch*size)
 				var variant_roll := rng.randf()
 				var variant := 0 if variant_roll < .29 else 1 if variant_roll < .53 else 2 if variant_roll < .75 else 3 if variant_roll < .92 else 4 if variant_roll < .97 else 5
 				var palette := rng.randf()

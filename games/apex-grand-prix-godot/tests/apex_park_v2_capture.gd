@@ -23,6 +23,13 @@ class ReviewApp extends Node:
 			if entry.id==id: return entry
 		return catalog.cars[0]
 	func _save_settings() -> void: pass
+	func _picture(parent: Control, path: String, rect: Rect2) -> TextureRect:
+		var logo := TextureRect.new()
+		logo.texture = load(path)
+		logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		UI.place(logo,parent,rect)
+		return logo
 	func _controls() -> void: pass
 	func notify(_text: String) -> void: pass
 

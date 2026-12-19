@@ -54,6 +54,8 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 		var park := ShaderMaterial.new()
 		park.resource_name = "APEX Park / layered distant terrain"
 		park.shader = preload("res://scripts/presentation/apex_park_distant_terrain.gdshader")
+		var library := preload("res://scripts/roam/materials.gd")
+		park.set_shader_parameter("strata",ImageTexture.create_from_image(library.layer("rock_face_01-c",512,false)))
 		if preload("res://scripts/presentation/render_profile.gd").forward():
 			park.set_shader_parameter("mineral",SIERRA_GRAIN)
 		finish = park
@@ -70,6 +72,12 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 			var rock:=finish.duplicate(false) as ShaderMaterial
 			rock.set_shader_parameter("summit",true)
 			item.material_override=rock
+		if track_id == "apex-park" and item.name == "DistantConiferBelt":
+			var crowns := finish.duplicate() as ShaderMaterial
+			crowns.set_shader_parameter("crowns",true)
+			var foliage := preload("res://scripts/presentation/apex_park_wind.gd").tree()
+			crowns.set_shader_parameter("profile",foliage.get_shader_parameter("profile"))
+			item.material_override = crowns
 		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if track_id == "port-aurora" and item.name == "AcrossEstuaryTown":
 			var windows := ShaderMaterial.new()

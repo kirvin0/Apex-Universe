@@ -44,6 +44,8 @@ const TREES := [
 
 
 static func reserves_plot(station: float, offset: float) -> bool:
+	if preload("res://scripts/presentation/apex_park_outposts.gd").reserved(station,offset):
+		return true
 	# The old procedural belt crossed two grandstand footprints and put
 	# mature trees through seats and roofs. Keep the rear woodland behind them.
 	if offset < -9.0 and offset > -59.0 and (absf(station-118.0) < 70.0 or absf(station-292.0) < 59.0):
@@ -77,7 +79,7 @@ static func attach(venue: Node3D, track, terrain, quality: String, finish: Mater
 			meshes[id] = mesh
 		temporary.free()
 	replace_architecture(meshes,architecture)
-	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
+	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes,quality)
 	var cluster := Node3D.new()
 	cluster.name = "WholeLapArt"
 	venue.add_child(cluster)

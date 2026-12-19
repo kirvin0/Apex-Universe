@@ -75,7 +75,7 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 			var surface := foliage if green else finish
 			model.surface_set_material(0, surface)
 			meshes[str(item.name)] = model
-	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes)
+	preload("res://scripts/presentation/apex_park_botanic.gd").replace_trees(meshes,quality)
 	var complete := true
 	for prototype: String in REQUIRED_PROTOTYPES:
 		if not meshes.has(prototype): complete = false
@@ -111,7 +111,9 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 			var bounds := mesh.get_aabb()
 			var checked: Array[Transform3D] = []
 			for pose in poses:
-				if _clear_footprint(track,bounds,pose): checked.append(pose)
+				if not _clear_footprint(track,bounds,pose): continue
+				checked.append(pose)
+				terrain.shade_ground(pose.origin,bounds.size.x*.8*pose.basis.x.length())
 			poses = checked
 		var count := poses.size()
 		if count == 0: continue
@@ -254,6 +256,7 @@ static func _rock_faces(groups: Dictionary, track, terrain, rng: RandomNumberGen
 			var station := float(cut[0])+i*float(cut[2])/maxi(n-1,1)+rng.randf_range(-1.1,1.8)
 			var cut_offset: float = float(cut[1])*(float(cut[3])+rng.randf_range(-3.0,6.0))
 			if WholeLap.reserves_plot(station,cut_offset): continue
+			if preload("res://scripts/presentation/apex_park_outposts.gd").reserved(station,cut_offset-signf(cut_offset)*6.9): continue
 			var ground := _position(track,terrain,station,cut_offset)
 			if not track.clear_of_samples(ground.x,ground.z,24.0): continue
 			var turn: Dictionary = track.at(station)
@@ -265,7 +268,7 @@ static func _rock_faces(groups: Dictionary, track, terrain, rng: RandomNumberGen
 			_queue(groups,model,_pose(ground,theta+rng.randf_range(-.27,.23),size),196.0,435.0,detailed and i%3 == 1)
 			if not low or i%2 == 0:
 				var prefix := _position(track,terrain,station+3.1,float(cut[1])*(float(cut[3])-6.9))
-				if track.clear_of_samples(prefix.x,prefix.z,21.0):
+				if not WholeLap.reserves_plot(station+3.1,cut_offset-signf(cut_offset)*6.9) and track.clear_of_samples(prefix.x,prefix.z,21.0):
 					prefix.y -= .66
 					_queue(groups,"GlacialErratic",_pose(prefix,rng.randf_range(0,TAU),Vector3.ONE*rng.randf_range(.46,1.36)),154.0,256.0)
 					_queue(groups,"JuniperBed",_pose(prefix+Vector3(2.4,.42,1.1),rng.randf_range(0,TAU),Vector3.ONE*rng.randf_range(1,2.1)),160.0,210.0)

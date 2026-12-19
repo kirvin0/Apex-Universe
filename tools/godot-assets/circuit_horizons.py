@@ -237,131 +237,56 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
 
 
 def conifer_horizon(terrain, settings, material):
-    """Forest rims and slope groves soften the park's distant green hills."""
-    rng=np.random.default_rng(settings["seed"]+7741)
-    vertices, faces, shades = [], [], []
-    ground_palette=[color(s) for s in ("315744","3e684c","4c7354","587b59","354f48","688467")]
-    trunk_palette=[color(s) for s in ("594c38","69553b","4e4938")]
-    near_radius, near_base, near_peaks = settings["near"]
+    """Two crossed Blackstone crown profiles per tree, rooted on the actual ridges."""
+    from mathutils.bvhtree import BVHTree
 
-    def append_tree(x,y,z0,height,distant=False):
-        spread=height*rng.uniform(.18,.25) if distant else height*rng.uniform(.17,.24)
-        sides=int(rng.integers(5,7) if distant else rng.integers(5,8))
-        rotation=rng.uniform(0.0,TAU)
-        foliage=ground_palette[int(rng.integers(0,len(ground_palette)))]
-        trunk=trunk_palette[int(rng.integers(0,len(trunk_palette)))]
-
-        # Short, faceted trunks disappear naturally inside the crowns.
-        trunk_radius=height*.018
-        trunk_height=height*.21
-        lower=[]
-        upper=[]
-        trunk_sides=5
-        for side in range(trunk_sides):
-            a=rotation+side/trunk_sides*TAU
-            lower.append(len(vertices))
-            vertices.append((x+trunk_radius*math.cos(a),y+trunk_radius*math.sin(a),z0))
-            shades.append(trunk)
-            upper.append(len(vertices))
-            vertices.append((x+trunk_radius*.72*math.cos(a),y+trunk_radius*.72*math.sin(a),z0+trunk_height))
-            shades.append(hmix(trunk,foliage,.16))
-        for side in range(trunk_sides):
-            nxt=(side+1)%trunk_sides
-            faces.extend([(lower[side],lower[nxt],upper[side]),
-                          (lower[nxt],upper[nxt],upper[side])])
-
-        tiers=int(rng.integers(2,4) if distant else rng.integers(3,5))
-        for tier in range(tiers):
-            start=height*(.10+tier*.17)
-            tip=min(height,start+height*rng.uniform(.35,.43))
-            tier_radius=spread*(1.0-tier*.19)*rng.uniform(.91,1.08)
-            ring=[]
-            for side in range(sides):
-                a=rotation+side/sides*TAU
-                ring.append(len(vertices))
-                vertices.append((x+tier_radius*math.cos(a),y+tier_radius*math.sin(a),z0+start))
-                tint=float(rng.uniform(.0,.18))
-                shades.append(hmix(foliage,color("7b9270"),tint))
-            apex=len(vertices)
-            vertices.append((x+rng.uniform(-.025,.025)*spread,
-                             y+rng.uniform(-.025,.025)*spread,z0+tip))
-            shades.append(hmix(foliage,color("92a17b"),.16))
-            for side in range(sides):
-                faces.append((ring[side],ring[(side+1)%sides],apex))
-
-    clusters=24
-    for row in range(2):
-        row_phase=rng.uniform(-.4,.4)*TAU/clusters + row*.5*TAU/clusters
-        for cluster in range(clusters):
-            center=(cluster+rng.uniform(-.28,.28))*TAU/clusters+row_phase
-            width=rng.uniform(.045,.075)
-            count=int(rng.integers(10,17) if row==0 else rng.integers(5,10))
-            for _ in range(count):
-                angle=(center+rng.normal(0,width))%TAU
-                radius=near_radius*(.83+row*.07)+rng.uniform(-23.0,23.0)
-                x,y=radius*math.cos(angle),radius*math.sin(angle)
-                ground=terrain(x,y)
-                profile=hills(angle,near_base,near_peaks,settings["rugged"],0)
-                lift=min(max(0.0,profile)*.46,max(0.0,94.0-ground)*.74)
-                radial=radius/near_radius
-                if radial < 1.05:
-                    ridge_factor=min(1.0,max(.25,(radial-.73)/.32))
-                else:
-                    ridge_factor=max(0.0,1.0-(radial-1.05)/.20)
-                z0=ground+lift*ridge_factor*.88
-                height=float(rng.uniform(22.0,38.0))
-                if rng.random()<.07:
-                    height+=rng.uniform(5.0,11.0)
-                append_tree(x,y,z0,height)
-
-    # The middle ridge is still green in the source terrain, but reads as an
-    # empty silhouette from the circuit. Add staggered conifer groves directly
-    # to its sampled mesh surface while leaving each crest visible above them.
-    middle=bpy.data.objects.get("ForestFoothills")
-    if middle is not None:
-        mesh=middle.data
-        slices=288
-        bands=len(mesh.vertices)//slices
-        middle_radius=settings["middle"][0]
-
-        def middle_surface_height(angle,radius):
-            slice_position=(angle%TAU)/TAU*slices
-            index=math.floor(slice_position)
-            blend=slice_position-index
-            next_index=(index+1)%slices
-            section=[]
-            for band in range(bands):
-                a=mesh.vertices[index*bands+band].co
-                b=mesh.vertices[next_index*bands+band].co
-                x=a.x+(b.x-a.x)*blend
-                y=a.y+(b.y-a.y)*blend
-                z=a.z+(b.z-a.z)*blend
-                section.append((math.hypot(x,y),z))
-            for first,second in zip(section,section[1:]):
-                if radius <= second[0]:
-                    amount=max(0.0,min(1.0,(radius-first[0])/max(1e-6,second[0]-first[0])))
-                    return lerp(first[1],second[1],amount)+.12
-            return section[-1][1]+.12
-
-        hill_clusters=36
-        for row,radial_factor in enumerate((.78,.85,.92,.99)):
-            row_phase=rng.uniform(-.4,.4)*TAU/hill_clusters + row*.5*TAU/hill_clusters
-            for cluster in range(hill_clusters):
-                center=(cluster+rng.uniform(-.28,.28))*TAU/hill_clusters+row_phase
-                width=rng.uniform(.045,.075)
-                count=int(rng.integers(12,20))
-                for _ in range(count):
-                    angle=(center+rng.normal(0,width))%TAU
-                    radius=middle_radius*radial_factor+rng.uniform(-39.0,39.0)
-                    x,y=radius*math.cos(angle),radius*math.sin(angle)
-                    z0=middle_surface_height(angle,radius)
-                    height=float(rng.uniform(17.0,29.0))
-                    if rng.random()<.055:
-                        height+=rng.uniform(4.0,8.0)
-                    append_tree(x,y,z0,height,True)
-    if not faces:
-        return None
-    return mesh_colored("DistantConiferBelt",vertices,faces,shades,material)
+    surfaces = []
+    for name in ("NearLandscape", "ForestFoothills"):
+        mesh = bpy.data.objects[name].data
+        surfaces.append(BVHTree.FromPolygons([v.co for v in mesh.vertices],
+                                             [p.vertices[:] for p in mesh.polygons], all_triangles=True))
+    rng = np.random.default_rng(settings["seed"] + 7741)
+    vertices, faces, shades, uv = [], [], [], []
+    palette = [color(s) for s in ("385648", "355345", "47634e", "49614a")]
+    # Use the first four evergreen captures from Blackstone's 2048px copse atlas.
+    # Rotate pairs together so their apparent width varies along the skyline.
+    for row, radius in enumerate((910, 1040, 1140, 1280, 1410, 1540, 1670, 1790, 1890)):
+        clusters = 45 + row * 3
+        for group in range(clusters):
+            center = (group + rng.uniform(-.42, .42)) * TAU / clusters
+            width = rng.uniform(.013, .066)
+            family = int(rng.integers(0, 4))
+            for _ in range(int(rng.integers(8, 24))):
+                angle = center + rng.normal(0, width)
+                distance = radius + rng.normal(0, 44)
+                x, y = distance * math.cos(angle), distance * math.sin(angle)
+                z = terrain(x, y) if max(abs(x), abs(y)) < 1792 else -64.
+                for surface in surfaces:
+                    hit = surface.ray_cast((x, y, 400.), (0, 0, -1))[0]
+                    if hit is not None:
+                        z = max(z, hit.z)
+                if z < -20:
+                    continue
+                species = family if rng.random() < .72 else int(rng.integers(0, 4))
+                height = rng.uniform(16., 33.)
+                half = height * (.29, .22, .34, .27)[species]
+                yaw = rng.uniform(0., math.pi)
+                tint = hmix(palette[species], color("748975"), rng.uniform(.0, .34))
+                for side in range(2):
+                    a = yaw + side * math.pi / 2
+                    dx, dy = half * math.cos(a), half * math.sin(a)
+                    start = len(vertices)
+                    for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                        sign = 2*u - 1
+                        vertices.append((x + sign*dx, y + sign*dy, z - 2.5 + height*v))
+                        uv.append(((species*512 + side*256 + 4 + 248*u)/2048., 1.-(4 + 504*v)/2048.))
+                        shades.append(tint)
+                    faces.extend([(start, start+1, start+2), (start, start+2, start+3)])
+    belt = mesh_colored("DistantConiferBelt", vertices, faces, shades, material)
+    page = belt.data.uv_layers.new(name="Copse")
+    for loop in belt.data.loops:
+        page.data[loop.index].uv = uv[loop.vertex_index]
+    return belt
 
 
 def mountain_horizon(settings, material):
