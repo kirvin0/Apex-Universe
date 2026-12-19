@@ -101,16 +101,20 @@ func prepare(c)->void:
 		tilt=c.g_pitch
 		lean=c.g_roll
 	if not ready:
-		for w in wheels:w.rolling_speed=c.forward_speed-c.omega*w.x
 		if not free_drive:
 			var a:float=c.phys.wb*.5
 			var nose:float=c.track.project_height(c.pos.x+c.forward.x*a,c.pos.z+c.forward.z*a,c.surface.index)
 			var tail:float=c.track.project_height(c.pos.x-c.forward.x*a,c.pos.z-c.forward.z*a,c.surface.index)
 			tilt=-atan2(nose-tail,c.phys.wb)
 			height=(nose+tail)*.5-sin(tilt)*shell.offset
-		ready=true
 	Suspension.sense(c,self,dt)
 	Patches.prepare(c,self)
+	if not ready:
+		# Initially rolling relative to the road, including a moving deck.
+		for w in wheels:
+			var hub:=Vector2(c.forward_speed-c.omega*w.x,c.lateral_speed+c.omega*w.arm)
+			w.rolling_speed=hub.dot(axis[w.index])+velocity_offset[w.index].x
+		ready=true
 
 func tyre_pair(c,axle:int,speed:float,compound:Dictionary)->float:
 	var v:Dictionary=c.setup.values

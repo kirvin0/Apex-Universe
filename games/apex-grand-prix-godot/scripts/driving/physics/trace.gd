@@ -32,7 +32,7 @@ func capture(c,d)->void:
 		"pitch_yaw_roll":Vector3(d.tilt,c.yaw,d.lean),"velocity":Vector3(c.vx,d.vertical,c.vz),
 		"angular_local":Vector3(d.pitch_rate,c.omega,d.roll_rate),"steer":c.steer_input,
 		"wheel_angle":c.steer,"gas":c.throttle,"brake":c.brake,"handbrake":c.handbrake,
-		"reverse":c.reverse,"gear":c.gear,"rpm":c.rpm,"patches":points,"floor_n":d.floor_load*d.mass,
+		"reverse":c.reverse,"gear":c.gear,"rpm":c.rev_frac*c.powertrain.redline,"patches":points,"floor_n":d.floor_load*d.mass,
 		"begin":d.begins.duplicate(true),"slide":d.sliding.duplicate(true),"end":d.ends.duplicate(true)}
 	_next=(_next+1)%_slots.size()
 	_count=mini(_count+1,_slots.size())

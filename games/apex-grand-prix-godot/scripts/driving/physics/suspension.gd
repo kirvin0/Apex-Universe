@@ -121,6 +121,17 @@ static func sense(c,d,dt:float)->void:
 				plate=sample
 				bed=candidate
 				arm=s-d.shell.offset
+		# A broad support must not alternate the entire reaction between
+		# the two tips of the tray at every tiny reversal of pitch.
+		if bed>base+d.clearance:
+			var weighted:=0.
+			var weight:=0.
+			for s:float in [-.73,0.,.73]:
+				var y:float=c.track.height(centre+f*s)+s*sp
+				var contact:=smoothstep(bed-.025,bed,y)
+				weighted+=s*contact
+				weight+=contact
+			arm=weighted/maxf(weight,.0001)-d.shell.offset
 		c.plate_point=plate
 		vertical-=d.vertical*minf(6.,c.immersion*14.)
 	var grade_rate:float=-(az*c.forward_speed+ax*c.lateral_speed)

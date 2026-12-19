@@ -48,6 +48,11 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	if car.reverse:net_drive*=1.-smoothstep(6.6,9.,-long)
 	var drive_front:float=clampf(net_drive*t.frontSplit,-limit,limit)
 	var drive_rear:float=clampf(net_drive*(1.-t.frontSplit),-limit,limit)
+	# Parking brake interlock for an electric driveline. Rear axle is
+	# disconnected first, then front torque ramps out under the held lever.
+	if not car.electric.is_empty():
+		drive_rear*=1.-car.drift_state
+		drive_front*=1.-smoothstep(.42,.98,car.drift_state)
 	var wheels:Array=d.wheels
 	var mass:float=d.mass
 	var in_water:float=car.immersion if d.free_drive else 0.
@@ -59,6 +64,17 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	car.rear_force=Vector2.ZERO
 	var diff_f:float=wheels[1].rolling_speed-wheels[0].rolling_speed
 	var diff_r:float=wheels[3].rolling_speed-wheels[2].rolling_speed
+	# Preserve the original stability aid through the outside front brake.
+	# Only the part of yaw beyond the available turn rate can request it.
+	# No prescribed rotation and no braking across a released, unloaded tyre.
+	var budget:=0.
+	for w:Wheel in wheels:budget+=w.mu.y*w.normal
+	var limit_rate:=budget/maxf(absf(long),7.)
+	var demand_rate:float=clampf(long*tan(car.steer)*signf(turn)/car.phys.wb,0.,limit_rate)
+	var over:float=absf(turn)-demand_rate
+	var beta:float=-signf(turn)*lat/maxf(absf(long),3.)
+	var brake_yaw:float=smoothstep(.035,.65,over)*smoothstep(.055,.24,beta)
+	brake_yaw*=smoothstep(4.,10.,long)*(1.-car.drift_state)*minf(1.,t.tc*1.25)
 	for w:Wheel in wheels:
 		var front:=w.front
 		var i:=w.index
@@ -87,15 +103,32 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 			var tc:float=t.tc*(1.-smoothstep(.11,.35,absf(w.alpha))*.85)*(1.-car.drift_state)
 			demand/=1.+tc*spin*lerpf(4.3,2.95,softness)
 		var braking:float=t.brake*.5*(t.brakeBias if front else 1.-t.brakeBias)
+		if front and w.x*turn<0.:
+			braking+=brake_yaw*minf(5.,w.normal*w.mu.x)
 		if braking>.0001 and not car.reverse:
 			var hold:=1.
 			if t.absMode!=2 and absf(roll)>1.5:
 				hold=1./(1.+maxf(0.,-slip_ratio*signf(roll)-.118)*(11. if t.absMode==0 else 4.))
+				# During trail braking leave lateral authority at the unloaded
+				# rear. This releases hydraulic pressure, never adds grip.
+				if not front:
+					var cornering:=smoothstep(.055,.20,absf(w.alpha))
+					hold*=1.-cornering*(.68 if t.absMode==0 else .30)
 			car.brake_modulation+=(1.-hold)*.25
 			braking*=hold
 			brake_return+=braking
 		else: braking=0.
-		if not front:braking+=car.drift_state*8.6
+		if not front:
+			# Cable / hydraulic lever drives two rear calipers, not two
+			# complete braking systems. Pressure dumps on lever release.
+			var pressure:float=car.drift_state if car.handbrake else pow(car.drift_state,3)
+			var hand:float=pressure*.62*car.phys.brake
+			if absf(roll)>2. and t.absMode==0:
+				# Momentary lever application allows a controlled partial lock.
+				# Holding the lever through the ramp still locks both tyres.
+				var control:=1.-smoothstep(.955,.999,car.drift_state)
+				hand/=1.+control*maxf(0.,-slip_ratio*signf(roll)-.28)*5.
+			braking+=hand
 		var peak:=w.mu*w.normal
 		# Integrate shear displacement j; remove soil convected past the patch.
 		# Janosi-Hanamoto supplies mobilisation of the finite shear strength.
