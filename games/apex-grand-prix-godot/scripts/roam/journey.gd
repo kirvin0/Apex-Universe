@@ -13,6 +13,7 @@ var career
 var records:Dictionary={}
 var drift:=Slide.new()
 var jobs:=Jobs.new()
+var echo:=preload("res://scripts/roam/echo_trail.gd").new()
 var session_credits:=0
 var session_xp:=0
 var alerts:Array[Dictionary]=[]
@@ -98,6 +99,7 @@ func cancel()->void:
 	push("Задание отменено","Можно продолжать поездку")
 
 func relocate()->void:
+	echo.reset()
 	drift.reset()
 	jobs.discovery=0
 	if jobs.running:
@@ -162,6 +164,9 @@ func tick(car,dt:float)->void:
 	_finish_chain(chain)
 	var job:=jobs.step(car,dt,hit,chain)
 	_finish_job(job)
+	if echo.step(Vector2(car.pos.x,car.pos.z),dt,car.airborne) and not records.signal_found:
+		records.signal_found=true
+		_prize("Сигнал 00","Диспетчеру. Вижу две машины с моим номером.",404,101)
 	if not records.found and not car.airborne and jobs.scout(Vector2(car.pos.x,car.pos.z)):
 		records.found=true
 		_prize("Путь к озеру открыт","Просека теперь видна на карте",Jobs.DISCOVERY.x,Jobs.DISCOVERY.y)

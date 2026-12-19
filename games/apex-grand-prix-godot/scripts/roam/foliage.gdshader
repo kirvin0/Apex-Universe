@@ -58,6 +58,10 @@ void vertex() {
 			// Branch-root extension is zero at the stem; the tips have
 			// an additional lag and flutter only when the wind blows.
 			if(d<68. && socket>.03){
+				if (COLOR.a > .125 && COLOR.a < .875) {
+					float cut = 1.0 - smoothstep(3.2, 5.3, h);
+					world_p.xz = mix(world_p.xz, pivot.xz, .82 * cut);
+				}
 				vec3 lever=VERTEX-vec3(0.,socket,0.);
 				float span_m=length(lever);
 				float phase=seed*17.+socket*1.67;

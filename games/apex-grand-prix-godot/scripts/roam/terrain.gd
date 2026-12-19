@@ -23,6 +23,7 @@ var water:=ShaderMaterial.new()
 var receivers:Array[ShaderMaterial]=[]
 var contacts:=PackedVector4Array()
 var field:Grid
+var low_clearance:Dictionary={}
 var terrain_rings:Array[MeshInstance3D]=[]
 var water_rings:Array[MeshInstance3D]=[]
 var atlas:Image
@@ -68,6 +69,7 @@ func _lane_textures(n:int)->Texture2DArray:
 	if n==4096:
 		var len_px:=n*n
 		var strength:=Grid.unpack("ribbon",len_px*2)
+		low_clearance=preload("res://scripts/roam/echo_trail.gd").imprint(strength,n,field.colour)
 		data.append(Image.create_from_data(n,n,false,Image.FORMAT_R8,Grid.unpack("rubber",len_px)))
 		for i in 2:
 			data.append(Image.create_from_data(n,n,false,Image.FORMAT_R8,strength.slice(i*len_px,(i+1)*len_px)))

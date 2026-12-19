@@ -170,6 +170,7 @@ var trunks:Array[MultiMeshInstance3D]=[]
 var _trunk_rows:Array[PackedByteArray]=[]
 var last_fine:=Vector2.INF
 var tree_count:=0
+var _low_clearance:Dictionary={}
 
 func _bind_trunks():
 	_trunk_rows.resize(16)
@@ -211,13 +212,16 @@ func _trim(p:Vector2):
 					var d2:=dx*dx+dz*dz
 					if d2>near2:continue
 					var row:=payload.slice(offset,offset+64)
+					# Alpha still selects the same LOD pair. A quarter-step tags
+					# only boughs overhanging a cleared strip, never the trunk.
+					var prune:=.25 if _low_clearance.has(Vector2i(roundi(dx+p.x),roundi(dz+p.y))) else 0.
 					# Both versions are resident throughout the entire
 					# transition plus at least one refresh stride.
 					if d2<42.*42.:
-						row.encode_float(60,0.)
+						row.encode_float(60,prune)
 						out[info.x].append_array(row)
 					if d2>16.*16.:
-						row.encode_float(60,1.)
+						row.encode_float(60,1.-prune)
 						out[info.x+8].append_array(row)
 	var view:=get_viewport() if is_inside_tree() else null
 	var temporal:=view!=null and (view.use_taa or view.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2)
@@ -363,5 +367,6 @@ func build(ground:Ground,quality:String)->bool:
 	configure(quality)
 	payload=Bounds.bytes("bank")
 	if not _meshes(Bounds.bytes("plants")) or not _meshes(Bounds.bytes("schist"),true) or not _layout():return false
+	_low_clearance=ground.low_clearance
 	_bind_trunks()
 	return true

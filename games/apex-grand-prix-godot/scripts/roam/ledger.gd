@@ -10,6 +10,7 @@ const RECENT:=4
 static func normalize(value)->Dictionary:
 	var raw:Dictionary=value if value is Dictionary else {}
 	var out:={"version":1,"found":raw.get("found") is bool and raw.found,"wins":{},"recent":[],"districts":[]}
+	out.signal_found=raw.get("signal_found") is bool and raw.signal_found
 	for key in ["generation","credits","xp","chains","longest","best","changes"]:
 		out[key]=Programs.integer(raw.get(key),1.e12)
 	for key in ["metres","sliding","seconds"]:

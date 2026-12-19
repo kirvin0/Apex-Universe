@@ -24,6 +24,8 @@ const LightTransfer=preload("res://scripts/presentation/display_transfer.gd")
 var water_gain:=Vector2.ZERO
 var atmosphere:=preload("res://scripts/roam/air.gd").new()
 var city:City
+const Encounter=preload("res://scripts/roam/echo_encounter.gd")
+var encounter:Encounter
 var village:Districts
 var forest:Forest
 var grime:Film
@@ -171,6 +173,8 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		return
 	await _loading_step("Загружаем лес и берега",72.)
 	city.lights.site_lighting(city,village,tone)
+	encounter=Encounter.new()
+	add_child(encounter)
 	forest=Forest.new()
 	add_child(forest)
 	if not forest.build(terrain,RenderProfile.tier("forest",tone)):
@@ -415,6 +419,7 @@ func _update_visuals(delta:float)->void:
 		if is_instance_valid(cockpit_presentation):cockpit_presentation.sync_displays(camera.environment)
 		water_gain=transfer
 	city.lights.follow(camera.global_position)
+	encounter.present(self)
 
 func _build_hud():
 	overlay=Control.new()
