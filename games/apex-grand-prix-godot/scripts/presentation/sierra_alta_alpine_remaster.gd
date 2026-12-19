@@ -7,7 +7,6 @@ const LIB := "res://assets/tracks/sierra-alta-alpine-"
 const TERRACE_SHADER = preload("res://scripts/presentation/sierra_alta_alpine_ground.gdshader")
 const ROAD_SHADER = preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader")
 const RIDGELINE_SHADER = preload("res://scripts/presentation/sierra_alta_ridgeline.gdshader")
-const FOLIAGE_SHADER = preload("res://scripts/presentation/sierra_alta_foliage.gdshader")
 const GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 const ROAD_GRAIN = preload("res://assets/tracks/apex-park-paving-rough.png")
 const LOD_END := 155.0
@@ -97,9 +96,7 @@ static func _meshes(package: String) -> Dictionary:
 	var holder := packed.instantiate()
 	var data := {}
 	var materials := {}
-	var foliage := ShaderMaterial.new()
-	foliage.shader=FOLIAGE_SHADER
-	foliage.set_shader_parameter("needles",preload("res://assets/tracks/apex-park-turf-detail.png"))
+	var foliage:=preload("res://scripts/presentation/apex_park_wind.gd").alpine()
 	for node: MeshInstance3D in holder.find_children("*","MeshInstance3D",true,false):
 		var mesh := node.mesh as ArrayMesh
 		if not mesh or mesh.get_surface_count()!=1: continue

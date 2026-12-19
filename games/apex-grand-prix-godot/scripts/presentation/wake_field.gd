@@ -167,6 +167,20 @@ func _channel(p:Vector3,wind:Vector3)->Vector3:
 				if absf(offset.dot(axis))<a[n+2]+1.17 and absf(offset.cross(axis))<a[n+3]+1.17:
 					blocked=true
 					break
+			# Shelter behind natural cuts and the new detached shelves. The
+			# same cell cache covers smoke and the near vegetation probes.
+			if not blocked and geo.landscape and d>=3.8:
+				var cliff=geo.landscape
+				if terrain.field_height(test)>p.y+1.4:blocked=true
+				for j in range(cliff.spans[cell],cliff.spans[cell+1]):
+					var offset:int=cliff.offsets[j]
+					var shape:PackedFloat32Array=cliff.shapes
+					if shape[offset+5]<p.y+.6 or shape[offset+4]>p.y:continue
+					var r:=test-Vector2(shape[offset],shape[offset+1])
+					var tangent:=Vector2(shape[offset+6],shape[offset+7])
+					if absf(r.dot(tangent))<shape[offset+2]+.57 and absf(r.cross(tangent))<shape[offset+3]+.57:
+						blocked=true
+						break
 			if blocked:
 				local*=.14+.047*float(d)
 				break

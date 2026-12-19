@@ -13,9 +13,9 @@ def crest(x,z,a,b,c,d):
     # union of asymmetric ridges, keeping distinct cols between the peaks.
     mass=np.zeros_like(x)
     ridges=[ # easting, northing, height, widths, bearing
-        (-6930,-2760,1647,3980,2790,-.96),(-5960,-5050,1260,2770,3300,.76),
-        (-2930,-5800,1750,2500,3420,.51),(-1780,-5940,2073,3110,2430,-.38),
-        (-210,-6110,1638,1960,3520,.65),(1025,-6680,1820,2400,3180,-.41),
+        (-6810,-2380,1510,3640,2440,-1.16),(-5590,-5150,964,2110,3660,.85),
+        (-3370,-5690,1540,1540,3560,.81),(-1930,-6230,2420,2560,3230,-.54),
+        (-270,-6370,1300,1840,2880,.41),(1350,-6820,1520,1680,3150,-.86),
         (3120,-6420,1140,2790,2270,-.84),(6270,-3640,1440,3100,2230,1.1),
         (6960,-120,1290,3900,3300,.83),(5960,1910,710,2230,2300,-1.34),
         (2890,7310,1470,3520,2770,-.93),(-2120,6290,806,2710,2440,.3),
@@ -159,13 +159,34 @@ def range_maps(seed=190819):
     h+=.65*toe*(91.*ridge-74.*np.abs(a+.738*b+.472*c+.148*d))
     h+=.36*(32.*c+29.*d+18.*e+7.*f+5.*g)
     h=np.maximum(h,26.+np.abs(19.*c+13.*d+11.*e+5.*f+4.*g))
+    # Recessed cirques, saddles and a nearer transverse spur. Preserve
+    # a hierarchy of sizes; high frequency ridges belong on the buttresses
+    # rather than on every surface, especially the valley floors.
+    h=ndi.gaussian_filter(h,2.1)*.39+h*.61
+    def cirque(cx,cz,rx,rz):
+        return smooth(1.,.04,((x-cx+65*c)/rx)**2+((z-cz-76*d)/rz)**2)
+    h-=400.*cirque(-3540,-3920,1140,1610)+317.*cirque(-320,-4970,1150,1170)
+    h-=218.*cirque(-6140,-1230,860,1470)+154.*cirque(3250,4100,1300,2070)
+    h+=254.*cirque(-2450,-3540,810,1170)+320.*cirque(-850,-3750,1190,810)
+    h+=174.*cirque(580,-3210,1640,890)
+    h=np.maximum(h,26.+np.abs(19.*c+13.*d+11.*e+5.*g))
     h=uplift(h,x,z,noise)
     h=ndi.gaussian_filter(h,.43)
     # Cut the ravines first. Later talus softens the valley floors without
     # rounding the exposed ridgeline at the snow line.
     intensity=.34+.66*toe
-    h,rain=incision(h,intensity*.86)
-    h,river=incision(h,intensity*.49)
+    h,rain=incision(h,intensity*1.28)
+    h,river=incision(h,intensity*.70)
+    # Thermal creep on scree below the exposed cliffs. Exchange directly
+    # between neighbours so the material removed is also deposited.
+    repose=6.9+smooth(520.,1570.,h)*9.1
+    for _ in range(5):
+        for axis in (0,1):
+            slope=np.diff(h,axis=axis)
+            flow=np.sign(slope)*np.maximum(abs(slope)-np.take(repose,range(size-1),axis=axis),0.)*.174
+            lo,hi=(slice(None,-1),slice(1,None)) if not axis else ((slice(None),slice(None,-1)),(slice(None),slice(1,None)))
+            h[lo]+=flow
+            h[hi]-=flow
     h=np.maximum(h,11.+np.abs(5.*c+3.*e+1.7*f))
     highpass=h-ndi.gaussian_filter(h,3.8)
     fine=ndi.gaussian_filter(h,.59)
@@ -204,7 +225,10 @@ def range_maps(seed=190819):
     micro[dist<1990.]=[128.,128.,128.,255.]
     emit("arete",np.clip(np.rint(micro),0,255).astype('u1'))
     tone=np.clip(119+40*b+25*c+21*d+22*e+14*g-25*valley-27*shade,0,254)
-    snow=smooth(1160.,1550.,h+94.*a+52.*b+57.*c+51.*d+73.*g+187.*drainage-124.*light)*smooth(.445,.762,inv_len)
+    # Wind-scoured ridges retain a thinner blanket than the lee gullies.
+    lee=(.82*x+.57*z)*inv_len
+    snow=smooth(1290.,1760.,h+76.*a+55.*c+29.*d+22.*g+240.*drainage-96.*light+146.*lee)
+    snow*=smooth(.55,.834,inv_len)*(.81+.19*valley)
     e=np.rint(np.clip(h*25.,0.,65535.)).astype('u2')
     data=np.stack([e%256,e//256,tone,255.*snow],axis=-1).astype('u1')
     data[dist<1990.]=0

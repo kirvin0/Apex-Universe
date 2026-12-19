@@ -16,9 +16,12 @@ varying vec4 light_field;
 
 #include "res://scripts/roam/canopy.gdshaderinc"
 #include "res://scripts/roam/anchoring.gdshaderinc"
+#include "res://scripts/roam/sway.gdshaderinc"
 #include "res://scripts/roam/bend.gdshaderinc"
 void vertex() {
-	float slot=UV2.x;
+	float slot=floor(UV2.x+.0002);
+	float socket=(UV2.x-slot)*64.;
+	UV2.x=slot;
 	vec3 pivot=MODEL_MATRIX[3].xyz;
 	float d=distance(pivot.xz,focus);
 	float seed=fract(dot(pivot.xz,vec2(.1271,.3173)));
@@ -43,15 +46,33 @@ void vertex() {
 		world_n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 		world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 		float h=max(0.,world_p.y-pivot.y);
-		float side=mix(.036,.122,blade);
-		if(grade>=1 && !stone && d<260.) {
-			float rise=blade>.5?min(1.,h*h*1.6):clamp(h*h*.0036,0.,1.4);
-			float gust=sin(dot(pivot.xz,vec2(.036,.058))+TIME*1.68);
-			float flutter=sin(h*2.7+TIME*4.54+seed*28.1);
-			world_p.xz+=vec2(.6,.81)*(gust+.39*flutter+.72)*rise*side*(1.-smoothstep(74.,260.,d));
+		if(!stone && blade>.5) {
+			vec2 sweep=stem_air(pivot,d,h,openness(pivot));
+			vec2 bend=sweep*min(.24*h,.26)*h;
+			world_p.xz+=bend;
+			world_p.y-=min(.44*h,dot(bend,bend)/max(.08,2.*h));
+			world_n.xz+=bend*.41;
+		} else if(!stone && d<305.) {
+			vec2 shift=bole_offset(pivot,h,seed,d);
+			// Branch-root extension is zero at the stem; the tips have
+			// an additional lag and flutter only when the wind blows.
+			if(d<68. && socket>.03){
+				vec3 lever=VERTEX-vec3(0.,socket,0.);
+				float span_m=length(lever);
+				float phase=seed*17.+socket*1.67;
+				vec2 force=elastic(breeze_at(pivot,.18+.21*seed));
+				float spring=(.014+.007*sin(phase+breeze_frame.z*2.7))*min(3.,span_m);
+				float tip=slot<.5?smoothstep(.22,1.,1.-fract(UV.y*4.))*.009:0.;
+				float turn=tip*sin(phase+span_m*1.72+breeze_frame.z*6.4);
+				vec2 deflect=force*(spring+turn)*(1.-smoothstep(25.,68.,d));
+				shift+=deflect;
+				world_p.y-=dot(deflect,world_p.xz-pivot.xz)*.11;
+				world_n.xz+=deflect*1.15;
+			}
+			world_p.xz+=shift;
 		}
 		if(blade>.5 && d<15.) world_p=bend_at(world_p,pivot,.0);
-		else if(slot<.5 && d<9. && world_p.y<bonnet.z+2.32){
+		else if(slot<.5 && d<9. && world_p.y<bonnet.z+2.32 && bend_count>0){
 			float low=1.-smoothstep(bonnet.z+1.6,bonnet.z+2.32,world_p.y);
 			vec3 bud=vec3(world_p.x,bonnet.z,world_p.z);
 			world_p=mix(world_p,bend_at(world_p,bud,1.),low);
@@ -133,7 +154,7 @@ void fragment() {
 	}
 	base*=light_field.x*max(.34,UV2.y);
 	ALBEDO=base;
-	EMISSION=leaf_bounce(base,n,normalize(-INV_VIEW_MATRIX[2].xyz),transmission,light_field.x);
+	BACKLIGHT=leaf_bounce(base,transmission);
 	ROUGHNESS=shine;
 	SPECULAR=.107;
 	NORMAL=normalize(mat3(VIEW_MATRIX)*n);

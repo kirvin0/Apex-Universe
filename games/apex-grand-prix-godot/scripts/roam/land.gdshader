@@ -10,12 +10,15 @@ uniform sampler2D tread_uv : filter_linear,repeat_enable;
 uniform sampler2D arete : filter_linear_mipmap,repeat_disable;
 #include "res://scripts/roam/contact_shadow.gdshaderinc"
 
+uniform sampler2D habitat : filter_linear,repeat_disable;
+varying vec4 ecosystem;
 void vertex() {
 	float cell=MODEL_MATRIX[0][0];
 	vec2 p=clip_grid((VERTEX.xz-focus)/cell,cell,(uint(CAMERA_VISIBLE_LAYERS)&131072u)==0u);
 	float h=displaced(p);
 	VERTEX=vec3(p.x,h,p.y);
 	place=VERTEX;
+	ecosystem=textureLod(habitat,(p+2050.)/4096.,0.)*(1.-foothills(p));
 	// Match the normal scale at a snapped edge. On the two contact
 	// rings a finer derivative preserves the shape of the displaced lip.
 	vec2 delta=abs(focus-p);
@@ -46,7 +49,7 @@ void fragment() {
 	vec3 world_n=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
 	vec4 alpine_face=vec4(.5,.5,.5,1.);
 	if (rim>.001) {
-		alpine_face=textureLod(arete,ridge_uv(xz),0.);
+		alpine_face=texture(arete,ridge_uv(xz),-.32);
 		vec2 up=alpine_face.rg*2.-1.;
 		vec3 rock_n=vec3(up.x,sqrt(max(.002,1.-dot(up,up))),up.y);
 		world_n=normalize(mix(world_n,rock_n,rim*.92));
@@ -112,15 +115,16 @@ void fragment() {
 		float alpine=smoothstep(491.,961.,place.y+range.x*109.+macro.r*176.+82.*aspect);
 		float moraine=smoothstep(.262,.891,macro.r+.26*distant.b-.18*range.x+.19*crag);
 		vec3 shale=mix(vec3(.103,.109,.123),vec3(.292,.266,.24),moraine);
-		float schist=sin(TAU*(grain_uv.y*4.29+joint.r*.727+split.b*.251));
-		shale*=.94+.127*schist+.347*(grain_break-.47);
+		float schist=smoothstep(.22,.74,.58*joint.r+.42*split.b-.16*glass);
+		shale*=.735+.254*schist+.42*(grain_break-.47);
 		float lichen=smoothstep(.13,.73,.61*macro.g+.411*distant.b+.17*range.x-.087*glass);
 		float woods=(1.-alpine)*(1.-.84*crag);
 		vec3 floor_tint=mix(vec3(.051,.092,.057),vec3(.171,.222,.102),lichen);
 		vec3 rock=mix(shale,floor_tint,woods);
 		float glaze=smoothstep(.32,.79,range.y+.44*(macro.b-.54)+.33*(distant.r-.5)-.227*crag+.39*(grain_break-.5)-.13*aspect);
-		vec3 base=rock*(.64+.73*range.x);
-		base=mix(base,vec3(.656,.716,.804)*(.79+.23*range.x),glaze);
+		glaze*=smoothstep(.24,.69,world_n.y+.13*(split.g-.51))*smoothstep(588.,1040.,place.y-93.*aspect);
+		vec3 base=rock*(.54+.78*range.x);
+		base=mix(base,vec3(.592,.647,.704)*(.74+.291*range.x),glaze);
 		base*=1.+.27*(macro.r-.49)+.23*(distant.b-.53)+.158*(distant.r-.51);
 		base*=clamp((.36+1.36*alpine_face.b)*(.64+.36*alpine_face.a),.24,1.39);
 		vec3 chip=texture(folds,(xz+place.y*vec2(.72,-.41))*.031).rgb;
@@ -139,6 +143,7 @@ void fragment() {
 	float heightgrain=(macro.r-.47)*.34+(macro.b-.47)*.11+(distant.r-.47)*.26+(distant.b-.46)*.143;
 	soil.rgb*=1.+heightgrain*(cover*(.45+.53*crag)+street*.09);
 	soil.rgb*=1.-.086*crag;
+	soil.rgb*=1.-.233*ecosystem.b*crag*smoothstep(.28,.68,.76*distant.r+.24*detail.r);
 	float damp=smoothstep(.06,.94,soil.a+relief.a*.43+clay*(detail.r-.5)*.49);
 	float pool=smoothstep(.003,.018,mask.a);
 	vec4 swash=basin_state(xz);
@@ -173,7 +178,8 @@ void fragment() {
 	float shingle=mix(float(front==8),float(second==8),subsoil.g);
 	float forest_edge=clamp(.17+.85*weather.a+.53*weather.r+.32*weather.g,0.,1.);
 	float flakes=(.57*breakup+.302*detail.r+.128*grain.r);
-	float autumn=country*smoothstep(.28,.65,flakes)*smoothstep(.19,.62,forest_edge+.146*low);
+	float duff=country*smoothstep(.16,.76,.76*ecosystem.g+.39*forest_edge+.18*(low-.4))*(1.-pool);
+	float autumn=max(duff*smoothstep(.19,.58,flakes),country*smoothstep(.28,.65,flakes)*smoothstep(.19,.62,forest_edge+.146*low));
 	float foreshore=shingle*smoothstep(.266,.574,.54*detail.r+.46*low+.164*wet);
 	float drift_amount=max(foreshore,autumn)*(1.-.88*path)*(1.-.91*track)*(1.-.9*rim);
 	m=litter(m,xz,foreshore>autumn?9:8,drift_amount*(1.-smoothstep(18.,54.,d)));
@@ -210,8 +216,11 @@ void fragment() {
 	// attenuation belongs in the indirect term, not in every sunlit texel.
 	float horizon=cell_light.b*local_fill*smoothstep(56.,134.,d);
 	float cast_field=max(weather.g*baked_distance,horizon);
-	colour*=1.-.435*cast_field*occlusion_weight;
-	AO=1.-weather.r*occlusion_weight*mix(.69,.46,local_fill);
+	float moss=duff*smoothstep(.31,.73,.41*ecosystem.r+.59*low+detail.r*.26-.18*peel)*(1.-track);
+	colour*=mix(vec3(1.),vec3(.844,1.076,.69),moss);
+	colour*=mix(vec3(1.),vec3(.735,.607,.524),track*duff);
+	colour*=1.-.32*cast_field*occlusion_weight;
+	AO=1.-weather.r*occlusion_weight*mix(.5,.32,local_fill);
 	AO_LIGHT_AFFECT=0.;
 	float build=smoothstep(.0,.025,lip);
 	float broken=clamp(.65*detail.r+.83*grain.b-.21,0.,1.);
@@ -279,6 +288,8 @@ void fragment() {
 	ALBEDO=max(colour,vec3(.001));
 	ROUGHNESS=clamp(mix(.85-.06*street-.13*prints+.38*(m.pbr.g-.60),.23+.14*grain.b+.27*m.pbr.g,wet)-.09*pool-.083*damp_line-.16*rubber_load-.077*patch*street,.18,1.);
 	ROUGHNESS=clamp(ROUGHNESS-.052*skin-.119*meniscus+.256*clod-.114*wet*plunge-.074*swash.a,.163,1.);
-	SPECULAR=imprint*(.36+.31*wet+.066*meniscus)*(1.-rim*.933);
+	float porous=clamp(duff+.46*country+.38*clay,0.,1.)*(1.-pool)*(1.-max(track,meniscus))*(1.-swash.a);
+	ROUGHNESS=mix(ROUGHNESS,clamp(.77+.24*(m.pbr.g-.4)+.11*moss,.69,.97),porous);
+	SPECULAR=(1.-.69*porous)*imprint*(.36+.31*wet+.066*meniscus)*(1.-rim*.933);
 	ROUGHNESS=mix(min(1.,ROUGHNESS+.073*min(1.,sharp)*(1.-pool)),.93,rim);
 }

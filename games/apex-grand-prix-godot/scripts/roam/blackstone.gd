@@ -66,15 +66,15 @@ func _drift(bed:PackedFloat32Array)->bool:
 	if deltas.is_empty():return false
 	for encoded in deltas:
 		bed[encoded>>8]+=float((encoded&255)-128)*.001
-	return true
+	return _apply_cuts(bed,"gullies")
 
-func _apply_cuts()->bool:
-	var samples:=obstacles.bytes("escarpment").to_int32_array()
+func _apply_cuts(bed:PackedFloat32Array,id:String)->bool:
+	var samples:=obstacles.bytes(id).to_int32_array()
 	if samples.is_empty() or samples.size()%2:return false
 	for i in range(0,samples.size(),2):
 		var pos:=samples[i]
-		if pos<0 or pos>=heights.size():return false
-		heights[pos]+=samples[i+1]*.01
+		if pos<0 or pos>=bed.size():return false
+		bed[pos]+=samples[i+1]*.01
 	return true
 
 func open(load_art:=true) -> bool:
@@ -92,7 +92,8 @@ func open(load_art:=true) -> bool:
 	if heights.size()!=size*size or strata.size()!=length_bytes or (load_art and (colour.size()!=length_bytes or splat.size()!=length_bytes)):
 		load_error="Не удалось прочитать рельеф долины"
 		return false
-	if not _drift(heights) or not obstacles.load_data() or not _apply_cuts() or not _read_roots():
+	obstacles.landscape=preload("res://scripts/roam/obstacles.gd").new()
+	if not _drift(heights) or not obstacles.load_data() or not obstacles.landscape.load_data("natural") or not _apply_cuts(heights,"escarpment") or not _read_roots():
 		load_error="Не удалось загрузить границы сооружений"
 		return false
 	water_field=preload("res://scripts/roam/shallow_water.gd").new()

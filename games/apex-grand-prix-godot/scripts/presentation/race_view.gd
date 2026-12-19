@@ -1382,6 +1382,7 @@ func _update_visuals(delta: float) -> void:
 	var moving: bool = delta > 0.0 and sim.state != "paused" and not is_instance_valid(pause_panel)
 	var laying: bool = moving and sim.state == "racing"
 	if spray and moving:
+		if not spray.air.terrain:preload("res://scripts/presentation/apex_park_wind.gd").sample_air(spray.air)
 		spray.present(sim.player,cabin_view,sim.accumulator)
 	var phase:=0.0
 	if moving and camera_mode=="chase" and sim is NativeRace and sim.state=="racing":

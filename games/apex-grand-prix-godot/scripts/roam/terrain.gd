@@ -94,6 +94,7 @@ func build(grid:Grid, quality:String) -> void:
 	_textures.massif=_texture(Grid.unpack("massif",16777216),2048,Image.FORMAT_RGBA8)
 	ground.set_shader_parameter("arete",_texture(Grid.unpack("arete",16777216),2048,Image.FORMAT_RGBA8,true))
 	if n==4096:
+		_textures.habitat=_texture(Grid.unpack("habitat",4194304),1024,Image.FORMAT_RGBA8,true)
 		_water_extent=Grid.unpack("inlets",WATER_STRIDE*WATER_STRIDE*4).to_int32_array()
 		_textures.history_map=_texture(Grid.unpack("survey",n*n*4),n,Image.FORMAT_RGBA8,true)
 		var irradiance:=Grid.unpack("irradiance",1024*1024*4)
@@ -104,6 +105,7 @@ func build(grid:Grid, quality:String) -> void:
 		var flat:=Image.create(1,1,false,Image.FORMAT_RGBA8)
 		flat.fill(Color8(0,0,128,0))
 		_textures.history_map=ImageTexture.create_from_image(flat)
+		_textures.habitat=_textures.history_map
 	ground.set_shader_parameter("passage",_lane_textures(n))
 	_textures.relief_map=_texture(field.visible_bed(),n,Image.FORMAT_RF)
 	_textures.cover_map=_texture(field.splat,n,Image.FORMAT_RGBA8,true)

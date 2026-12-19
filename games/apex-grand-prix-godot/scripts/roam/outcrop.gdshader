@@ -44,7 +44,7 @@ void vertex() {
 	// Correct normals for non-uniform scale. Normal maps are evaluated in
 	// a cotangent frame after the terrain fit, preserving the UV islands.
 	vec3 up=vec3(dot(frame_rock[0],frame_rock[0]),dot(frame_rock[1],frame_rock[1]),dot(frame_rock[2],frame_rock[2]));
-	gain=COLOR.rgb*1.436;
+	gain=COLOR.rgb*1.218;
 	NORMAL=normalize(NORMAL/max(vec3(.0001),up));
 	VERTEX+=transpose(frame_rock)*(xyz_fit-(MODEL_MATRIX*vec4(VERTEX,1.)).xyz)/max(vec3(.0001),up);
 	if(fade<.0001)VERTEX=vec3(0.);
@@ -59,7 +59,8 @@ void fragment() {
 	vec4 weather=texture(history_map,data_uv(pos.xz));
 	float patina=.61+.39*smoothstep(-.097,.42,height);
 	float direct=1.-.39*weather.g*far_fade;
-	ALBEDO=base*(.58+.42*pbr.r)*direct*patina;
+	float moss=smoothstep(.53,.87,weather.r*.42+weather.a*.22+.28*(mat3(INV_VIEW_MATRIX)*NORMAL).y+.34*pbr.r+.57*(stone.g-stone.b));
+	ALBEDO=base*(.58+.42*pbr.r)*direct*patina*mix(vec3(1.),vec3(.707,.821,.498),moss);
 	ROUGHNESS=clamp(.17+.75*pbr.g,.55,.985);
 	SPECULAR=.26;
 	vec3 dp1=dFdx(VERTEX);

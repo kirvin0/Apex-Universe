@@ -85,6 +85,8 @@ func build(ground:Ground,quality:String)->bool:
 		for surface in [ground.ground,civil,ink]:lights.bind(surface)
 	if not load_set("lines",ink,723.,false):return false
 	if not load_set("civil",civil,0.,true):return false
+	if not load_set("ledges",civil,0.,true):return false
+	if not load_set("deadwood",civil,175.,true):return false
 	if not load_set("rail",civil,955.,true):return false
 	if not load_set("roadkit",civil,392.,true):return false
 	var lettering:=create_shader("street",ground)

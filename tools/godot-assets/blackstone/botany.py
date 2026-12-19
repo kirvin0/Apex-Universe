@@ -153,7 +153,10 @@ def bunch(kind,number):
         for i in range(1,16):
             p=i/15.
             t1=t+vector(a0+rad*p*(1.-up*p))*length/15.
-            line(a,t,t1,thick*(1.02-p)**.63,ink(v*(.41+.74*p),0.,col))
+            # The last third desiccates first, preserving chlorophyll at
+            # the sheath. G also separates pale seed heads from new growth.
+            dry=max(.0,min(.91,(p-.64)*(.73+x)*2.1))
+            line(a,t,t1,thick*(1.02-p)**.71,ink(v*(.51+.61*p),dry,col))
             if kind in ("reed","shore") and rng.random()<.07:
                 leaf(a,t,rad*p+R(-.39,.39),R(103.,274.),R(.042,.083),v)
             t=t1

@@ -3,6 +3,7 @@ render_mode world_vertex_coords, blend_mix, depth_draw_never, cull_back, specula
 #include "res://scripts/roam/grid.gdshaderinc"
 #include "res://scripts/roam/contact_shadow.gdshaderinc"
 uniform float sim_time;
+uniform vec2 ripple_travel;
 uniform sampler2D breeze : filter_linear_mipmap_anisotropic, repeat_enable;
 varying float suspended;
 varying float depth;
@@ -123,7 +124,7 @@ void fragment() {
 	vec4 mask=texture(cover_map,data_uv(xz));
 	if(depth<.002) discard;
 	vec3 eye=normalize(CAMERA_POSITION_WORLD-place);
-	vec2 wind=vec2(.014,.019)*sim_time;
+	vec2 wind=ripple_travel;
 	float reach=length(CAMERA_POSITION_WORLD-place);
 	vec2 swell=texture(breeze,xz*.034-wind*.72).rg;
 	vec2 catspaw=texture(breeze,xz*.072-wind*.92).ba;

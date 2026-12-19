@@ -317,6 +317,10 @@ func _quit_drive():
 func _save_service()->bool:
 	return sim==null or sim.save_drive()
 
+var ripple_travel:=Vector2.ZERO
+var ripple_velocity:=Vector2(.014,.019)
+var ripple_stamp:=0.
+
 func _update_visuals(delta:float)->void:
 	var player=sim.player
 	if sim.resets!=_last_reset:
@@ -327,7 +331,14 @@ func _update_visuals(delta:float)->void:
 		spray.sources.erase(player.get_instance_id())
 	terrain.follow(player)
 	forest.follow(player.pos)
-	forest.press(player,sim.clock,sim.resets)
+	spray.meadow.present(player,spray.air,forest.wind_targets,forest.bend_targets)
+	# Carry the surface texture along the existing fetch. A change of wind
+	# changes its derivative, never the UV location of an existing ripple.
+	var seconds:=clampf(spray.air.time-ripple_stamp,0.,.16)
+	ripple_stamp=spray.air.time
+	ripple_velocity=ripple_velocity.lerp(Vector2(spray.air.background.x,spray.air.background.z)*.01788,1.-exp(-seconds*1.6))
+	ripple_travel+=ripple_velocity*seconds
+	terrain.water.set_shader_parameter("ripple_travel",ripple_travel)
 	super(delta)
 	if crew:crew.project(self)
 	grime.apply(player.film)

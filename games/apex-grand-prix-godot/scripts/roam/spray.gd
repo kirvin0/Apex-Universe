@@ -3,6 +3,7 @@ extends "res://scripts/presentation/wheel_spray.gd"
 ## cohesive clods and the splash sheet. No centreline lookup, emission timers or scene per speck.
 const Soil=preload("res://scripts/roam/ground.gd")
 const Wheel=preload("res://scripts/roam/contact.gd")
+var meadow:=preload("res://scripts/roam/meadow.gd").new()
 var drops:=ShaderMaterial.new()
 var clods:=ShaderMaterial.new()
 var curtain:=ShaderMaterial.new()
@@ -120,6 +121,10 @@ func advance(delta:float, pressure:=0) -> void:
 	drops.set_shader_parameter("sim_clock",clock)
 	if batches[2].visible:drops.set_shader_parameter("wind",air.sample(observer))
 
+func reset_session()->void:
+	super()
+	meadow.clear()
+
 func sample_car(car: NativeVehicle,wheels:Dictionary,_player:NativeVehicle,delta:float) -> void:
 	if delta<=0.:return
 	var id:=car.get_instance_id()
@@ -127,6 +132,7 @@ func sample_car(car: NativeVehicle,wheels:Dictionary,_player:NativeVehicle,delta
 	if car.remote_parked or (car.ghost and not car.remote) or distance>reach or wheels.get("placement_changed",false):
 		sources.erase(id)
 		return
+	meadow.stamp(car,air.time)
 	if not sources.has(id):sources[id]=Source.new()
 	var state:=continuity(car,sources[id])
 	var lod:=1.-smoothstep(.48*reach,reach,distance)

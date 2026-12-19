@@ -20,16 +20,7 @@ vec3 canopy_hue(vec3 base,float seed,float tissue){
 	return mix(leaves,base,smoothstep(.26,.88,tissue));
 }
 
-vec3 leaf_bounce(vec3 base,vec3 n,vec3 eye,float tissue,float light){
-	float edge=clamp(dot(eye,vec3(.691,.328,.645)),.0,1.);
-	float scatter=clamp(.238+.762*n.y,.0,1.);
-	float through=(.13+.28*edge*edge*edge)*tissue*scatter;
-	// The constant bounce was authored in the dark toe of sRGB. Its
-	// linear equivalent leaves room for actual shade beneath the canopy.
-#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
-	vec3 fill=vec3(.000867,.001169,.001370);
-#else
-	vec3 fill=vec3(.0112,.0151,.0177);
-#endif
-	return base*(through+.123)*vec3(.94,1.,1.11)+fill*light;
+// Backlighting is attenuated by the actual light and shadow maps.
+vec3 leaf_bounce(vec3 base,float tissue){
+	return base*vec3(.39,.48,.28)*tissue;
 }

@@ -15,6 +15,7 @@ varying vec4 light_field;
 
 #include "res://scripts/roam/canopy.gdshaderinc"
 #include "res://scripts/roam/anchoring.gdshaderinc"
+#include "res://scripts/roam/sway.gdshaderinc"
 void vertex(){
 	vec3 pivot=MODEL_MATRIX[3].xyz;
 	float d=distance(pivot.xz,focus);
@@ -42,11 +43,7 @@ void vertex(){
 		coord.y=overhead?coord.y*box.y:mix(-.77,box.y,coord.y);
 		point=(MODEL_MATRIX*vec4(coord,1.)).xyz;
 		float h=max(0.,point.y-pivot.y);
-		if(grade>=1 && d<260.){
-			float gust=sin(dot(pivot.xz,vec2(.036,.058))+TIME*1.68);
-			float flutter=sin(h*2.7+TIME*4.54+seed*28.1);
-			point.xz+=vec2(.6,.81)*(gust+.39*flutter+.72)*clamp(h*h*.0036,0.,1.4)*.036*(1.-smoothstep(74.,260.,d));
-		}
+		point.xz+=bole_offset(pivot,h,seed,d);
 		point.y+=root_drop(pivot,mirror);
 		float k=float(species);
 		vec2 base=overhead ? vec2(k*256.,1024.) : vec2(mod(k,4.)*512.+side*256.,floor(k*.25)*512.);
@@ -76,6 +73,6 @@ void fragment(){
 	float cavities=clamp(.19*(lightness-.9)+.17*ink.b,-.21,.29);
 	vec3 n=normalize(world_n+vec3(cavities,.037,cavities*1.72));
 	ALBEDO=(OUTPUT_IS_SRGB?tint:pow(tint,vec3(2.18)))*light_field.x;
-	EMISSION=leaf_bounce(ALBEDO,n,normalize(-INV_VIEW_MATRIX[2].xyz),ink.b,light_field.x);
+	BACKLIGHT=leaf_bounce(ALBEDO,ink.b);
 	NORMAL=normalize(mat3(VIEW_MATRIX)*n);
 }

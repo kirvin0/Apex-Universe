@@ -76,9 +76,27 @@ void fragment() {
 		colour*=clamp(display_albedo(tone,OUTPUT_IS_SRGB)/reference,vec3(.19),vec3(1.57));
 		colour*=clamp(display_albedo(face,OUTPUT_IS_SRGB)/reference,vec3(.59),vec3(1.36));
 		colour*=vec3(.66,.673,.711)*(.74+.324*macro.r+.16*veil.g);
-		Coating m=sample_coat(wall,xz,7.,vec2(.133,-.15),vec2(0.));
-		NORMAL=normalize(wall.n+.76*m.normal);
-		rough=m.gloss_loss;
+		float range=distance(CAMERA_POSITION_WORLD,point);
+		float shelf=smoothstep(.36,.92,wn.y);
+		float trickle=smoothstep(.46,.79,veil.r*.67+bed.r*.33+(1.-ao)*.23)*(1.-shelf);
+		float moss=smoothstep(.51,.68,.41*veil.g+.28*bed.b+.17*grain.r+.2*macro.g+.11*shelf-.13*ao);
+		colour*=mix(vec3(1.),vec3(.746,.858,.512),moss);
+		colour*=1.-trickle*.26;
+		colour+=vec3(.046,.036,.022)*shelf*grain.b;
+		rough=.84;
+		if (range<123.) {
+			// Project each tangent gradient back into the same world frame
+			// before blending. Texture V runs downwards in the source scans.
+			vec3 pbr=point/5.25;
+			vec2 sx=texture(micron,vec3(pbr.zy,7.)).rg*2.-1.;
+			vec2 sy=texture(micron,vec3(pbr.xz,7.)).rg*2.-1.;
+			vec2 sz=texture(micron,vec3(pbr.xy,7.)).rg*2.-1.;
+			vec3 g=weight.x*vec3(0.,-sx.y,sx.x)+weight.y*vec3(sy.x,0.,-sy.y)+weight.z*vec3(sz.x,-sz.y,0.);
+			float fade=1.-smoothstep(43.,123.,range);
+			NORMAL=normalize(mat3(VIEW_MATRIX)*(wn+(g-wn*dot(wn,g))*.89*fade));
+			vec3 rough_map=vec3(texture(occlusion,vec3(pbr.zy,7.)).g,texture(occlusion,vec3(pbr.xz,7.)).g,texture(occlusion,vec3(pbr.xy,7.)).g);
+			rough=mix(rough,clamp(.3+.59*dot(weight,rough_map)+.11*moss-.24*trickle,.43,.98),fade);
+		}
 	}
 	float distance_m=distance(CAMERA_POSITION_WORLD,point);
 	if ((slot==11||slot==15||slot==12) && distance_m<128.) {
@@ -93,6 +111,10 @@ void fragment() {
 		colour=mix(colour,colour*mix(vec3(.64,.487,.34),vec3(1.),ao),develop*.329);
 		rough=mix(rough,m.gloss_loss,develop*.69);
 		NORMAL=normalize(wall.n+develop*.85*m.normal);
+	}
+	if(slot==19) {
+		colour*=.67+.27*grain.g+.13*bed.r+.082*sin(109.*UV.x+bed.g*8.);
+		rough=.93;
 	}
 	if(slot==18) {
 		Coating m=sample_coat(wall,xz,8.,vec2(1.34,.83),vec2(.0));

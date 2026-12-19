@@ -164,7 +164,7 @@ func _bind_trunks():
 		mm.mesh=types[i if i<8 else i+17]
 		obj.multimesh=mm
 		obj.layers=FINE_LEAVES
-		obj.extra_cull_margin=.47
+		obj.extra_cull_margin=1.28
 		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		trunks.append(obj)
 		add_child(obj)
@@ -255,42 +255,8 @@ func _refresh(p:Vector2):
 			plants.append(plant)
 		active[key]=plants
 
-# Store a short trail at fixed spatial and time intervals independently
-# of the render rate. Persistent crushing comes from the tyre rut texture.
-var poses:=PackedVector4Array()
-var bends:=PackedVector4Array()
-var bend_stamp:=0.
-var bend_key:=-1
+var wind_targets:Array[ShaderMaterial]=[]
 var bend_targets:Array[ShaderMaterial]=[]
-
-func press(car,seconds:float,serial:int):
-	var pose:=Vector4(car.pos.x,car.pos.z,car.forward.x,car.forward.z)
-	if serial!=bend_key or seconds<bend_stamp or poses.is_empty() or Vector2(poses[0].x,poses[0].y).distance_squared_to(Vector2(pose.x,pose.y))>144.:
-		poses.clear()
-		bends.resize(12)
-		bend_key=serial
-		bend_stamp=seconds-.09
-	var last:=poses[0] if not poses.is_empty() else Vector4.INF
-	var dx:=pose.x-last.x
-	var dz:=pose.y-last.y
-	if seconds-bend_stamp>=.083 or dx*dx+dz*dz>=1.69:
-		if poses.size()>=11:poses.resize(10)
-		poses.insert(0,Vector4(pose.x,pose.y,atan2(pose.z,pose.w),seconds))
-		bend_stamp=seconds
-	bends[0]=pose
-	var n:=1
-	for prev in poses:
-		var age:=seconds-prev.w
-		if age>=.788:break
-		var amount:=1.-smoothstep(.048,.80,age)
-		bends[n]=Vector4(prev.x,prev.y,sin(prev.z)*amount,cos(prev.z)*amount)
-		n+=1
-	var spec:Dictionary=car.spec.body
-	var stamp:=Vector4(spec.W*.5+.039,spec.L*.5+.05,car.ride_y,-1. if car.forward_speed<-.5 else 1.)
-	for m in bend_targets:
-		m.set_shader_parameter("bonnet",stamp)
-		m.set_shader_parameter("bends",bends)
-		m.set_shader_parameter("bend_count",n)
 
 func follow(world:Vector3):
 	var p:=Vector2(world.x,world.z)
@@ -321,7 +287,7 @@ func build(ground:Ground,quality:String)->bool:
 	ground.library.bind(outcrop)
 	silhouettes.shader=preload("res://scripts/roam/crowns.gdshader")
 	occluders.shader=preload("res://scripts/roam/tree_shadow.gdshader")
-	for slot in ["history_map","grid_uv","relief_map","massif"]:
+	for slot in ["habitat","history_map","grid_uv","relief_map","massif"]:
 		for m in [material,silhouettes,occluders,outcrop]:m.set_shader_parameter(slot,ground._textures[slot])
 	for label in ["needles","copse"]:
 		var w:=3072 if label=="needles" else 2048
@@ -349,7 +315,9 @@ func build(ground:Ground,quality:String)->bool:
 	# and the pebble field fall below the secondary view's sampling rate.
 	verge.fields[0].layers=FINE_LEAVES
 	verge.fields[2].layers=FINE_LEAVES
-	bend_targets=[material,verge.paints[0],verge.paints[1]]
+	verge.fields[3].layers=FINE_LEAVES
+	bend_targets=[material,verge.paints[0],verge.paints[1],verge.paints[3]]
+	wind_targets=[material,silhouettes,occluders,verge.paints[0],verge.paints[1],verge.paints[3]]
 	_slender()
 	configure(quality)
 	payload=Bounds.bytes("bank")

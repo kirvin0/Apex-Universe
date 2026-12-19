@@ -42,21 +42,51 @@ func _leaf_mesh(rock:bool)->ArrayMesh:
 	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
 	return result
 
+# Nearest shoots are tapered geometry. Individual feet sample wheel
+# pressure independently even when their neighbours share an atlas fan.
+func _shoots()->ArrayMesh:
+	var points:=PackedVector3Array()
+	var faces:=PackedInt32Array()
+	var normals:=PackedVector3Array()
+	var uv:=PackedVector2Array()
+	for i in 4:
+		var side:=Vector3(cos(i*2.39),0.,sin(i*2.39))
+		var front:=side.cross(Vector3.UP)
+		var root:=front*(.13+.057*i)-Vector3.UP*.093
+		var knee:=root+Vector3.UP*(.46+.039*i)+front*.092
+		var tip:=root+Vector3.UP*(1.-.086*i)+front*(.36+.11*i)
+		var w:=side*(.041-.006*i)
+		var j:=points.size()
+		points.append_array(PackedVector3Array([root-w,root+w,knee-w*.71,knee+w*.71,tip]))
+		for p in range(j,j+5):
+			normals.append((front+Vector3.UP*.4).normalized())
+			uv.append(Vector2(float(p%2),1.-maxf(0.,points[p].y)))
+		faces.append_array(PackedInt32Array([j,j+1,j+2,j+2,j+1,j+3,j+2,j+3,j+4]))
+	var attrs:=[]
+	attrs.resize(Mesh.ARRAY_MAX)
+	attrs[Mesh.ARRAY_VERTEX]=points
+	attrs[Mesh.ARRAY_NORMAL]=normals
+	attrs[Mesh.ARRAY_TEX_UV]=uv
+	attrs[Mesh.ARRAY_INDEX]=faces
+	var mesh:=ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,attrs)
+	return mesh
+
 func build(ground:Ground,needles:Texture2D,quality:String):
 	name="Undergrowth"
-	for i in 3:
+	for i in 4:
 		var mat:=ShaderMaterial.new()
 		mat.shader=preload("res://scripts/roam/verge.gdshader")
 		mat.set_shader_parameter("sediment",ground.ground.get_shader_parameter("sediment"))
 		mat.set_shader_parameter("passage",ground.ground.get_shader_parameter("passage"))
 		mat.set_shader_parameter("needles",needles)
 		mat.set_shader_parameter("pebble",i==2)
-		for key in ["relief_map","colour_map","cover_map","history_map","folds","grid_uv","rut_width","tracks"]:
+		for key in ["habitat","relief_map","colour_map","cover_map","history_map","folds","grid_uv","rut_width","tracks"]:
 			mat.set_shader_parameter(key,ground._textures[key])
 		var item:=MultiMeshInstance3D.new()
 		var mm:=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
-		mm.mesh=_leaf_mesh(i==2)
+		mm.mesh=_shoots() if i==3 else _leaf_mesh(i==2)
 		item.multimesh=mm
 		item.custom_aabb=AABB(Vector3(-127.,-447.,-127.),Vector3(254.,1011.,254.))
 		item.material_override=mat
@@ -69,11 +99,11 @@ func build(ground:Ground,needles:Texture2D,quality:String):
 func configure(quality:String):
 	var tier:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	for i in fields.size():
-		var extent:int=[[88,0,42],[120,66,74],[157,106,108],[189,149,136]][tier][i]
+		var extent:int=[[88,0,42,0],[120,66,74,60],[157,106,108,88],[189,149,136,112]][tier][i]
 		fields[i].multimesh.instance_count=extent*extent
 		fields[i].visible=extent>0
 		paints[i].set_shader_parameter("flank",maxi(1,extent))
-		paints[i].set_shader_parameter("pitch",[.46,1.205,.34][i])
+		paints[i].set_shader_parameter("pitch",[.46,1.205,.34,.184][i])
 
 func follow(p:Vector2):
 	position=Vector3(p.x,0.,p.y)

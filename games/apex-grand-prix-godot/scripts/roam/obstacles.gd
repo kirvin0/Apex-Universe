@@ -13,6 +13,7 @@ const PIER:=5
 var shapes:PackedFloat32Array
 var spans:PackedInt32Array
 var offsets:PackedInt32Array
+var landscape:RefCounted
 var last_kind:=-1
 var last_normal:=Vector2.ZERO
 
@@ -90,6 +91,12 @@ func correction(p:Vector2,axis:Vector2,half:float,radius:float,low:float,top:flo
 			deepest=radius-distance
 			last_kind=kind
 			move=(x*shift.x+z*shift.y)*deepest
+	if landscape:
+		var other:Vector2=landscape.correction(p,axis,half,radius,low,top)
+		if other.length_squared()>deepest*deepest:
+			last_kind=landscape.last_kind
+			last_normal=landscape.last_normal
+			return other
 	if deepest>0.:last_normal=move/deepest
 	return move
 

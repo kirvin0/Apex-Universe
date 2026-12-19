@@ -9,6 +9,7 @@ uniform vec2 focus;
 uniform vec3 grid_uv;
 varying flat float slice_index;
 #include "res://scripts/roam/anchoring.gdshaderinc"
+#include "res://scripts/roam/sway.gdshaderinc"
 void vertex(){
 	vec3 pivot=MODEL_MATRIX[3].xyz;
 	float d=distance(pivot.xz,focus);
@@ -29,9 +30,7 @@ void vertex(){
 		point.xz+=side*(VERTEX.x*wide*length(axis)+dot(lean,side));
 		point.y+=t*MODEL_MATRIX[1].y-.3475*dot(lean,sun);
 		float seed=fract(dot(pivot.xz,vec2(.1271,.3173)));
-		float gust=sin(dot(pivot.xz,vec2(.036,.058))+TIME*1.68);
-		float flutter=sin(h*2.7+TIME*4.54+seed*28.1);
-		point.xz+=vec2(.6,.81)*(gust+.39*flutter+.72)*clamp(h*h*.0036,0.,1.4)*.036*(1.-smoothstep(74.,260.,d));
+		point.xz+=bole_offset(pivot,h,seed,d);
 		point.y+=root_drop(pivot,false);
 	}
 	POSITION=PROJECTION_MATRIX*VIEW_MATRIX*vec4(point,1.);

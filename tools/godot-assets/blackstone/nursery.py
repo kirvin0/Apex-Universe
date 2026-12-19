@@ -43,6 +43,7 @@ def texture(tile):
 
 class Mesh:
     def __init__(self, tree=False):
+        self.socket=0.
         self.medium=Mesh() if tree else None
         self.pos=[]
         self.normal=[]
@@ -58,7 +59,10 @@ class Mesh:
         self.pos.extend((a,b))
         self.normal.extend((n,m))
         self.tex.extend(uv)
-        self.extra.extend([[kind,fade],[kind,fade]])
+        # Fractional slot is the height of the branch socket above the
+        # stem pivot. Preserve the integer material and the original shade.
+        slot=kind+max(0.,min(24.,self.socket))/64.
+        self.extra.extend([[slot,fade],[slot,fade]])
         return i
 
     def connect(self,i):
@@ -159,7 +163,8 @@ def evergreen(variant):
     for j in range(count):
         t=j/count
         centre=bare+(1.-bare)*t
-        n=rng.choice([6,7,8]) if j<count*.76 else 6
+        n=rng.choice([5,6,7]) if j<count*.76 else 6
+        tree.socket=tree.medium.socket=centre*height
         angle+=R(.39,1.26)
         ring=R(.816,1.14) if j%2 else R(.688,1.09)
         if variant==2 and j in [5,6]:ring*=.54
@@ -174,14 +179,26 @@ def evergreen(variant):
             if variant==2:rise+=.29
             if variant==3:rise-=.119
             if variant==0 and t<.24:rise-=.16
+            # Shorn windward face, side shoots on the lee side. Closed
+            # young spruce, sparse larch and umbrella pine have different
+            # breaks in their whorls rather than scaled radial tiers.
+            lee=math.cos(yaw-.76*variant+t*.95)
+            long*=1.+lee*(.14 if variant==0 else .236)
+            if variant==1:rise-=.16*(1.-t)
+            if variant==2:rise+=.22*(.81-t)
+            if t<.69 and (lee<-.72 or rng.random()<.056) and rng.random()<.54:
+                twig=base+polar(yaw,rise-.22)*long*.52
+                tree.pipe(base,twig,.053,.019,4,.78)
+                tree.pipe(twig,twig+polar(yaw+.37,.19)*.21,.019,.004,3,.83)
+                continue
             side=polar(yaw+pi*.5)
             end=base+polar(yaw,rise)*long
             mid=(base+end)*.5-UP*long*.091
-            if t<.52 and k%2==0:
+            if t<.63 and (k%2==0 or long>1.92):
                 tree.pipe(base,mid,.037*(1.-.77*t),.021,3,.849)
             fade=(.703+.319*t)*R(.792,1.245)
             tile=1 if (variant>1)^(rng.random()<.2) else 0
-            width=R(.222,.344)*long
+            width=R(.265,.392)*long
             # A horizontal branch, then a distinct, downward tier on the
             # left and right of the stem. An old spruce keeps curtains of
             # pendulous twigs, pine rosettes follow the rising tip.
@@ -209,12 +226,14 @@ def evergreen(variant):
                 length=R(.293,.538)*long
                 tree.fan(end-q*length*.566,end+q*length*.59,
                         polar(angle2+pi*.5)*length*.361,11,fade*1.13,pitch=.477)
+    tree.socket=tree.medium.socket=height*.85
     for i in range(21):
         axis=polar(i*2.39)
         start=.85+.0067*i
         broad=.457*(1.-i*.04)
         tree.fan(stem(start),stem(start)+UP*(.32+broad)+axis*broad*1.34,
                  polar(i*2.39+pi*.5)*broad*.57,i%2,1.02)
+    tree.socket=tree.medium.socket=0.
     for i in range(int(bare*70)):
         u=rng.uniform(.058,bare+.01)
         v=polar(R(.0,tau),R(-.51,.21))
@@ -235,10 +254,12 @@ def broad(variant):
     for i in range(count):
         t=i/count
         base_u=spring+(1.-spring)*t
+        tree.socket=tree.medium.socket=base_u*h
         base=stem(base_u)
         yaw=i*2.395+R(-.61,.62)
         wide=extent*R(.63,1.14)*(.43+.61*math.sin(.4+t*2.87))
-        point=base+polar(yaw,R(.34,.77))*wide*.743
+        wide*=1.+.21*math.cos(2.*yaw-variant)+.16*math.cos(yaw+.47*i)
+        point=base+polar(yaw,R(.34,.77))*wide*.774
         thick=w*.39*(1.-.71*t)
         tree.pipe(base,point,thick,.041,5,.82,kind)
         for j in range(3):
@@ -396,7 +417,7 @@ def bake_tree(tree,axis,limits,w,h):
         yy,xx=np.nonzero(inside)
         z=coord@depth[face]
         valid=z>zmap[ix][yy,xx]
-        slot=extra[face[0],0]
+        slot=int(extra[face[0],0])
         if slot==0:
             samples=(coord@tex[face]*[3072,2048]).astype(int)
             tint=ATLAS[samples[:,1],samples[:,0]].astype('f')

@@ -4,6 +4,20 @@ const WIND := preload("res://scripts/presentation/apex_park_wind.gdshader")
 
 const GRASS := preload("res://scripts/presentation/apex_park_grass_wind.gdshader")
 
+static var _alpine:ShaderMaterial
+
+static func alpine()->ShaderMaterial:
+	if not _alpine:
+		_alpine=ShaderMaterial.new()
+		_alpine.shader=preload("res://scripts/presentation/sierra_alta_foliage.gdshader")
+		_alpine.set_shader_parameter("needles",preload("res://assets/tracks/apex-park-turf-detail.png"))
+	return _alpine
+
+static func sample_air(air)->void:
+	var frame:=Vector4(air.background.x,air.background.z,air.time,float(air.fixed))
+	for m in [_grass,_tree,_alpine]:
+		if m:m.set_shader_parameter("breeze_frame",frame)
+
 static var _tree: ShaderMaterial
 static var _grass: ShaderMaterial
 

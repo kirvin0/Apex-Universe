@@ -1,3 +1,4 @@
+#include "res://scripts/presentation/gust.gdshaderinc"
 uniform sampler2D leaf_map : filter_linear_mipmap, repeat_enable;
 uniform bool canopy = false;
 varying vec3 branch;
@@ -18,11 +19,9 @@ void vertex() {
 	float flex = smoothstep(rooted_height, flexible_height, height);
 	// A broad travelling gust couples nearby plants. The second wave gives
 	// each crown its own response while the roots stay fixed.
-	float front = TIME * wave_speed + dot(root.xz, vec2(.036, -.023));
-	float gust = sin(front);
-	float flutter = sin(front * 1.87 + height * .32 + root.z * .021);
-	float bend = amplitude * flex;
-	VERTEX.xz += bend * vec2(.73*gust + .23*flutter, -.43*gust + .18*flutter);
+	float flutter=sin(breeze_frame.z*wave_speed*1.87+height*.32+root.z*.021);
+	vec2 wind=elastic(breeze_at(root,canopy?.51:.09));
+	VERTEX.xz+=wind*(amplitude*flex*(.48+.15*flutter));
 }
 
 void fragment() {

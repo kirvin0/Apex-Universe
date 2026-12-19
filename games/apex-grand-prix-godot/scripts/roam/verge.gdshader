@@ -19,6 +19,7 @@ varying vec3 tint;
 varying vec3 leaf_n;
 varying float height_mix;
 varying float phase;
+#include "res://scripts/roam/sway.gdshaderinc"
 #include "res://scripts/roam/bend.gdshaderinc"
 vec3 hash(vec2 p) {
 	vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
@@ -45,7 +46,11 @@ void vertex() {
 	vec4 aging=textureLod(history_map,key,0.);
 	float scatter=textureLod(folds,p*.048,1.).r;
 	vec3 road=pressure_band(key,(scatter-.53)*.21);
-	float sun=1.-aging.g*.147-aging.r*.134;
+	vec4 habitat_m=textureLod(habitat,(p+2050.)/4096.,0.);
+	float sun=1.-aging.g*.091-aging.r*.082;
+	float shade=habitat_m.g;
+	float wet=habitat_m.r;
+	float verge=smoothstep(.81,1.,habitat_m.a);
 	float pressed=road.x*(.47+road.y*.87);
 	float weed=smoothstep(.35,.68,scatter+u.x*.119);
 	float factor=1.;
@@ -53,19 +58,24 @@ void vertex() {
 	float ground=textureLod(relief_map,key,0.).r;
 	vec2 atlas=vec2(0.);
 	float submerged=strand.a*1.275;
+	bool litter=pebble && shade>.12 && kind>=4 && kind<=7 && u.z<shade*.96;
 	if(pebble) {
 		factor=kind==3?.76:kind==4||kind==5?.112:kind==8?.09:kind==9?.031:kind==6?.02:0.;
 		amount=(.012+.052*r.z*r.z)*(.49+.84*scatter);
+		if(litter){
+			factor=.24+.57*shade;
+			amount=.04+.094*r.z;
+		}
 		factor*=max(.02,1.-pressed);
 	} else {
-		bool reed=submerged>.027 && submerged<.347 && ground>10.9;
+		bool reed=(submerged>.027 || ((kind==10 || kind==11) && wet+scatter*.32>.79)) && submerged<.347 && ground>10.9;
 		if(kind==6 || kind==7)factor=.94;
 		else if(kind==5)factor=.191*weed;
 		else if(kind==10 || kind==11)factor=.076*weed;
 		else if(kind==4)factor=.057*weed;
 		else factor=.0;
 		if(reed) {
-			factor=.026+smoothstep(.51,.68,scatter)*.48;
+			factor=.062+smoothstep(.34,.693,scatter+.18*wet)*.57;
 			amount=.73+.96*r.z;
 			atlas=vec2(1.,1.);
 		} else {
@@ -73,8 +83,16 @@ void vertex() {
 			if(u.z<.48)atlas.x=1.;
 			if(u.z>.981 && scatter>.63)atlas=vec2(.0,2.);
 			amount*=.16+1.6*smoothstep(.15,.927,scatter+u.y*.18);
-			amount*=1.-.81*strand.r;
+			float meadow=1.-.67*shade;
+			amount*=(1.-.81*strand.r)*(1.-.55*verge)*(.94+.68*wet)*(.71+.51*meadow);
+			factor*=meadow;
+			if(ground>158.)amount*=.82;
+			if(shade>.43 && u.z<.18)atlas=vec2(0.,1.);
 			if(pitch>.9)amount*=1.24;
+		}
+		if(pitch<.22){
+			amount*=.53+.44*u.z;
+			factor=max(factor,(kind==6||kind==7)?.86-.3*shade:.0);
 		}
 		factor*=max(.0,1.-pressed*1.83);
 		if(submerged>=.347 || (ground<10.9 && submerged>.014))factor=.0;
@@ -91,34 +109,52 @@ void vertex() {
 		float ring=1.-smoothstep(.315,.41,d/rut_width);
 		vec4 compact=textureLod(tracks,(p+.05)/rut_width,0.);
 		base+=compact.r*ring;
-		float crush=(1.295*compact.g+.928*compact.b)*ring+pressed*.9;
+		float crush=(.38*compact.g+.68*compact.b)*ring+pressed*.9;
+		if(!pebble && d<11. && pitch>=.22){
+			// A narrow tread may fall between the vertices of a wide
+			// atlas fan. Its footprint also suppresses the crossed card.
+			vec2 coord=(p-press_rect.xy)*press_rect.z;
+			vec4 mark=textureLod(press_field,coord,0.);
+			float age=breeze_frame.z-mark.b/max(.0001,mark.a);
+			crush=max(crush,mark.a*(1.-smoothstep(.72,19.,age)));
+		}
 		float h=amount*scale*(1.-clamp(crush,0.,.97));
 		float yaw=(r.x+u.x)*TAU;
 		mat2 spin=mat2(vec2(cos(yaw),sin(yaw)),vec2(-sin(yaw),cos(yaw)));
 		vec3 soil=textureLod(colour_map,key,.34).rgb;
 		vec3 pos=vec3(p.x,base,p.y);
 		if(pebble) {
-			vec2 off=spin*VERTEX.xz*h;
+			vec2 profile=litter?(u.x>.51?vec2(1.38,.074):u.x>.29?vec2(.52,.202):vec2(.47,.37)):vec2(1.);
+			vec2 off=spin*(VERTEX.xz*profile)*h;
+			if(litter)h*=u.x>.29?.256:.78;
 			pos+=vec3(off.x,(VERTEX.y-.193)*h*(.41+.36*r.y),off.y);
 			leaf_n=normalize(vec3(spin*NORMAL.xz,.76+abs(NORMAL.y)).xzy);
 			tint=soil*(.59+u.x*.506);
+			if(litter)tint*=mix(vec3(.82,.66,.47),vec3(1.42,1.08,.64),r.y);
 			height_mix=VERTEX.y;
 		} else {
 			height_mix=1.-UV.y;
-			float gust=sin(dot(p,vec2(.036,.058))+TIME*1.68);
-			float flutter=sin(dot(p,vec2(.554,.93))+TIME*4.76);
+			vec2 wind=stem_air(vec3(p.x,base,p.y),d,amount,(1.-.59*shade)*(1.+.27*smoothstep(121.,441.,base)));
+			float flutter=sin(dot(p,vec2(.554,.93))+breeze_frame.z*4.76);
 			float reach=mix(.13,1.,smoothstep(.0,.44,amount));
 			vec2 off=spin*VERTEX.xz*(.62+u.x*.66)*min(pitch*1.35,.956)*reach;
-			off+=vec2(.6,.81)*(.092+.088*gust+.039*flutter)*height_mix*height_mix*amount;
+			vec2 deflect=wind*(.135+.023*flutter)*height_mix*height_mix*h;
 			// Tilt the foot with the bed so that the tips never grow
 			// out of a vertical bank or hang in the air downhill.
 			float slope=textureLod(relief_map,key+off*grid_uv.z,0.).r-ground;
-			pos+=vec3(off.x,VERTEX.y*h+clamp(slope,-.42,.42)-.014,off.y);
-			if(d<14.)pos=bend_at(pos,vec3(p.x,base,p.y),.0);
-			leaf_n=normalize(vec3(.26*spin*NORMAL.xz,.893).xzy);
-			vec3 leaf=mix(vec3(.267,.384,.142),vec3(.681,.599,.266),smoothstep(.344,.815,scatter+.18*u.x));
+			base+=clamp(slope,-.42,.42);
+			pos=vec3(p.x+off.x,base+VERTEX.y*h-.014,p.y+off.y);
+			// Hold each foot on its own patch, including when a single tyre
+			// crosses only half of one fan.
+			vec3 anchor=vec3(pos.x,base,pos.z);
+			pos.xz+=deflect;
+			pos.y-=dot(deflect,deflect)/max(.08,2.*h);
+			if(d<13.)pos=bend_at(pos,anchor,.0);
+			leaf_n=normalize(vec3(.26*spin*NORMAL.xz+deflect*.74,.893).xzy);
+			vec3 leaf=mix(vec3(.24,.316,.172),vec3(.552,.47,.252),smoothstep(.344,.815,scatter+.18*u.x));
 			tint=mix(soil,leaf,kind==6?.66:.73)*(.81+.43*u.x);
-			if(atlas.y>.1)tint=mix(tint,vec3(.52,.497,.217),.64);
+			if(atlas.y>.1)tint=mix(tint,vec3(.428,.387,.225),.59);
+			tint*=mix(vec3(1.),vec3(.78,1.07,.89),clamp(.65*shade+.59*wet,0.,1.));
 			if(!OUTPUT_IS_SRGB)tint*=tint;
 			UV=(vec2(2048.,0.)+512.*atlas+vec2(3.)+UV*506.)/vec2(3072.,2048.);
 		}
@@ -131,18 +167,19 @@ void vertex() {
 }
 void fragment() {
 	vec3 base=tint;
-	if(!pebble) {
+	if(!pebble && pitch>.22) {
 		if(phase<5. && into_cabin((INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz))discard;
 		vec4 data=texture(needles,UV,-.28);
 		if(data.a<mix(.393,.186,smoothstep(5.,33.,phase)))discard;
-		float shade=data.r*1.47/data.a;
+		float shade=data.r*1.33/data.a;
+		base=mix(base,vec3(.533,.458,.297),.49*smoothstep(.24,.91,data.g/max(.09,data.a)));
 		if(UV.y>.51)base=mix(base,vec3(.982,.859,.649),smoothstep(.53,.87,data.g));
-		base*=clamp(shade,.264,1.411);
+		base*=clamp(shade,.34,1.264);
 	}
 	ALBEDO=base*(.488+.722*height_mix);
 	if(!pebble){
 		float edge=clamp(dot(normalize(-VERTEX),mat3(VIEW_MATRIX)*vec3(.692,.333,.641)),0.,1.);
-		EMISSION=base*height_mix*(.098+.143*edge*edge);
+		BACKLIGHT=base*height_mix*(.26+.23*edge*edge);
 	}
 	NORMAL=normalize(mat3(VIEW_MATRIX)*leaf_n);
 	ROUGHNESS=.88;

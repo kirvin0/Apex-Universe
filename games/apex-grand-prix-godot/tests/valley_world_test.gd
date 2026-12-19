@@ -71,8 +71,8 @@ func root_crossing():
 	var sim:=preload("res://scripts/roam/drive.gd").new()
 	var probe:=Map.Ground.Patch.new()
 	for sample in [
-		[-50.6,-362.9,-48.95,-358.32,.076], [308.4,-1306.8,303.96,-1309.71,.067],
-		[205.2,-600.9,203.3,-599.53,.066], [1570.2,-1340.4,1564.96,-1344.91,.059]
+		[330.4,-398.7,331.252,-399.882,.087], [49.6,-1219.5,51.695,-1219.238,.071],
+		[204.4,-600.5,203.3,-599.534,.068], [593.4,-1363.1,595.528,-1363.153,.060]
 	]:
 		var target:=Vector2(sample[0],sample[1])
 		var dir:=(target-Vector2(sample[2],sample[3])).normalized().orthogonal()
