@@ -19,6 +19,30 @@ uniform bool park_day_grade = false;
 uniform bool draw_clouds = true;
 uniform float cloud_cover = 1.0;
 
+// Keep the photographic cloud relief. Relative red/blue separates white
+// cloud from clear air even on the much brighter sun-facing side.
+vec3 park_daylight(vec3 photo, vec3 ray) {
+	float h = max(0.0, ray.y);
+	float air = exp(-10.2 * h);
+	float solar = max(0.0, dot(ray, sun_direction));
+	float forward_light = pow(solar, 6.0);
+	float luma = dot(photo, vec3(.2126, .7152, .0722));
+	float neutral = photo.r / max(photo.b, .01);
+	float cloud = smoothstep(.29 + .48 * air, .66 + .19 * air, neutral);
+	float sunlit = smoothstep(.39, 1.22, luma);
+	vec3 blue = mix(vec3(.013,.109,.40), vec3(.098,.45,1.04), exp(-3.2*h));
+	blue += vec3(.09,.23,.49) * luma;
+	blue += vec3(.18,.26,.30) * forward_light;
+	vec3 vapor = mix(vec3(.34,.55,.88), vec3(1.0,.98,.91), sunlit);
+	vapor *= .50 + 1.46*luma;
+	vec3 day = mix(blue, vapor, cloud);
+	vec2 wisps = ray.xz / max(.095,h) * vec2(.095,.12);
+	float veil = texture(cirrus, wisps).r * smoothstep(.10,.30,h) * (1.0-smoothstep(.57,.90,h));
+	day = mix(day, vec3(1.0,1.14,1.25), veil * (1.0-cloud) * .091);
+	vec3 horizon_light = vec3(1.08,1.25,1.43) + vec3(.52,.38,.20)*forward_light;
+	return mix(day, horizon_light, air);
+}
+
 void sky() {
 	float elevation = EYEDIR.y;
 	vec3 sky_color;
@@ -32,7 +56,10 @@ void sky() {
 		dx.x -= round(dx.x);
 		dy.x -= round(dy.x);
 		sky_color = textureGrad(visible_sky, uv, dx, dy).rgb;
-		if (park_day_grade) {
+		if (park_day_grade && !AT_CUBEMAP_PASS) {
+			sky_color = park_daylight(sky_color, EYEDIR);
+		} else if (park_day_grade) {
+			// Preserve the original lighting and vehicle reflection response.
 			float air = 1.0 - smoothstep(.01,.32,max(elevation,0.0));
 			float luma = dot(sky_color, vec3(.2126,.7152,.0722));
 			sky_color = mix(sky_color, vec3(luma*.97,luma*1.05,luma*1.14),air*.34);
@@ -88,7 +115,7 @@ void sky() {
 	}
 	if (!AT_CUBEMAP_PASS) {
 		float cosine=dot(normalize(EYEDIR),normalize(sun_direction));
-		float glow=.21*pow(max(0.,cosine),73.);
+		float glow=(park_day_grade ? .10 : .21)*pow(max(0.,cosine),73.);
 		float disk=2.2*smoothstep(.999983,.999994,cosine);
 		sky_color+=vec3(1.,.876,.686)*(glow+disk);
 	}

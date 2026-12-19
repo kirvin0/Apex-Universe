@@ -290,72 +290,59 @@ def conifer_horizon(terrain, settings, material):
 
 
 def mountain_horizon(settings, material):
-    """Eight individually sculpted, overlapping ridges encircle the venue."""
-    rng=np.random.default_rng(settings["seed"]+12091)
+    """Two overlapping, closed ridgelines with saddles and branching spurs."""
+    rng = np.random.default_rng(settings["seed"] + 12091)
     vertices, faces, shades = [], [], []
-    low, middle, high = [color(s) for s in ("425966","718492","a4b2b7")]
-    radius=2300.0
-    segments=8
-    nx,ny=67,31
-    width=2200.0
-    half_width=width*.5
-    half_depth=350.0
-    for segment in range(segments):
-        angle=(segment+rng.uniform(-.055,.055))*TAU/segments
-        center_radius=radius+rng.uniform(-35.0,35.0)
-        radial=np.array([math.cos(angle),math.sin(angle)])
-        tangent=np.array([-math.sin(angle),math.cos(angle)])
-        base=float(rng.uniform(24.0,37.0))
-        peak_count=int(rng.integers(3,6))
-        centers=np.sort(rng.uniform(-half_width*.82,half_width*.82,peak_count))
-        summits=[(float(center),float(rng.uniform(265.0,405.0)),
-                  float(rng.uniform(145.0,285.0))) for center in centers]
-        if segment in (1,4,6):
-            target=int(rng.integers(0,len(summits)))
-            c,h,w=summits[target]
-            summits[target]=(c,h+float(rng.uniform(55.0,95.0)),w*1.12)
-        crown_shift=float(rng.uniform(-45.0,45.0))
-        snowline=float(rng.uniform(382.0,416.0))
-        first=len(vertices)
-        for j in range(ny):
-            depth=lerp(-half_depth,half_depth,j/(ny-1))
-            for i in range(nx):
-                along=lerp(-half_width,half_width,i/(nx-1))
-                edge=max(0.0,math.sin(math.pi*i/(nx-1)))**.38
-                spine=max((height*math.exp(-((along-center)/spread)**2)
-                           for center,height,spread in summits),default=0.0)
-                spine=edge*(57.0+spine)
-                warp=34.0*math.sin(along*.008+segment*.73)+18.0*math.sin(along*.019-segment*.41)
-                delta=depth-(crown_shift+warp)
-                scale=158.0 if delta<0.0 else 218.0
-                crest=math.exp(-abs(delta/scale)**1.36)
-                back_ridge=.20*math.exp(-((delta-218.0-24.0*math.sin(along*.012+segment)) / 112.0)**2)
-                spur=.13*math.exp(-((delta+176.0-30.0*math.cos(along*.014-segment)) / 92.0)**2)
-                run=abs(delta)
-                flow=along*.018+math.copysign(run*.031,delta)+.8*math.sin(along*.035+segment*.91)
-                gully=(.5+.5*math.cos(flow))**5
-                rib=(.5+.5*math.sin(flow+.71+segment*.17))**2.5
-                sidewall=(1.0-math.exp(-run/36.0))*math.exp(-run/255.0)
-                relief=edge*sidewall*(24.0*rib-33.0*gully)
-                crest_cut=edge*math.exp(-(delta/52.0)**2)*(8.0*math.sin(along*.047+segment)+5.0*math.cos(along*.083-segment*.4))
-                height=base+spine*(crest+back_ridge+spur)+relief+crest_cut
-                wx=center_radius*radial[0]+along*tangent[0]+depth*radial[0]
-                wy=center_radius*radial[1]+along*tangent[1]+depth*radial[1]
-                vertices.append((float(wx),float(wy),height))
-                facet=.5+.28*math.sin(along*.013+segment*1.7)+.22*rib
-                shade=hmix(low,middle,.20+.67*facet)
-                shade=hmix(shade,high,max(0.0,min(.72,(height-322.0)/156.0))*(.30+.55*rib))
-                shade=hmix(shade,low,gully*.18)
-                snow=max(0.0,min(1.0,(height-snowline)/42.0))*(.56+.42*rib)
-                shade=hmix(shade,color("d3dedf"),snow)
+    # Profiles in degrees and metres. Offset the passes on the two ranges so
+    # lower saddles open onto distant rock instead of the underside of the sky.
+    profiles = [
+        (1880, [(0, 124), (16, 215), (36, 90), (69, 144), (83, 87),
+                (105, 208), (118, 179), (141, 72), (167, 130), (195, 91),
+                (226, 220), (239, 146), (256, 186), (280, 82), (302, 99),
+                (322, 190), (348, 87)]),
+        (2130, [(0, 330), (9, 247), (17, 152), (35, 213), (42, 354),
+                (51, 303), (55, 390), (62, 407), (79, 182), (97, 113),
+                (124, 252), (139, 218), (152, 373), (160, 330), (167, 433),
+                (179, 258), (195, 176), (210, 221), (226, 126), (245, 163),
+                (265, 312), (275, 245), (294, 402), (301, 343), (310, 366),
+                (328, 174), (338, 162), (350, 307)]),
+    ]
+    # Periodic displacement at different scales breaks up the skyline while
+    # retaining the large authored slopes. Reuse it down each rock face.
+    nx, ny = 880, 10
+    for layer, (radius, profile) in enumerate(profiles):
+        start = len(vertices)
+        azimuth = np.arange(nx) * 360.0 / nx
+        angles, elevations = zip(*profile)
+        heights = np.interp(azimuth, angles, elevations, period=360.0)
+        for count, amplitude in [(51, 40), (103, 26), (217, 14), (497, 8), (nx, 5)]:
+            noise = rng.uniform(-amplitude, amplitude, count)
+            offsets = np.interp(azimuth, np.arange(count)*360.0/count, noise, period=360.0)
+            heights += offsets * (1.0 if layer else .48)
+        low, high = [color(s) for s in (("314d50", "627b79") if not layer else ("435b72", "a7b2bb"))]
+        for i, elevation in enumerate(heights):
+            a = TAU*i/nx
+            crest = radius + 44*math.sin(5*a+layer) + 22*math.sin(17*a)
+            for j in range(ny):
+                # Spend most vertices on the inward slope. Continue over the
+                # crest to close steep notches seen from oblique cameras.
+                t = (j-7)/7
+                flow = 43*a + 3*t + 1.25*math.sin(12*a+layer) + .55*math.sin(81*a-5*t)
+                rib = .55*math.cos(flow) + .3*math.sin(2*flow+3*a) + .15*math.cos(139*a+6*t)
+                r = crest + 330*t + (17 + 65*abs(t))*rib
+                slope = (1-abs(t))**1.25 if t <= 0 else 1-3.1*t
+                h = elevation * slope + 36*math.sin(math.pi*abs(t))*rib - 18*abs(t)
+                vertices.append((r*math.cos(a), r*math.sin(a), h))
+                shade = hmix(low, high, min(1., max(0., .18 + .24*rib + .54*h/400)))
+                if layer:
+                    cap = min(1., max(0., (h-343+26*rib)/85))
+                    shade = hmix(shade, color("dde4e3"), cap)
                 shades.append(shade)
-        for j in range(ny-1):
-            for i in range(nx-1):
-                a=first+j*nx+i
-                b=a+nx
-                faces.extend([(a,b,b+1),(a,b+1,a+1)] if (i+j+segment)%2 else
-                             [(a,b,a+1),(a+1,b,b+1)])
-    return mesh_colored("FarMountainMassifs",vertices,faces,shades,material)
+                if j:
+                    v = start + i*ny + j
+                    w = start + ((i+1) % nx)*ny + j
+                    faces.extend([(v-1, v, w), (v-1, w, w-1)])
+    return mesh_colored("FarMountainMassifs", vertices, faces, shades, material)
 
 
 def box(vertices, faces, shades, x, y, xw, yw, height, offset, c, rotation=0.0):

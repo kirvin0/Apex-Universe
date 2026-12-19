@@ -26,7 +26,7 @@ void vertex() {
 			float tip = smoothstep(.18,.93,1.-fract(UV.y*4.));
 			response += .026*tip*sin(breeze_frame.z*4.1+socket+seed*19.)*(1.-smoothstep(24.,72.,d));
 		}
-		VERTEX.xz += elastic(breeze_at(pivot,.27+seed*.24))*response*(1.-smoothstep(130.,245.,d));
+		VERTEX.xz += elastic(breeze_at(pivot,.27+seed*.24,breeze_stamp(pivot)))*response*(1.-smoothstep(130.,245.,d));
 	}
 	light_field = vec3(seed,d,smoothstep(.0,8.,h));
 }
