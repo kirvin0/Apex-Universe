@@ -48,6 +48,9 @@ func run() -> void:
 	check(link.messages.any(func(value):return value.data.k=="ros"),"Host publishes source-compatible roster")
 	host.receive({"k":"in","t":1000,"b":0,"q":-250,"h":0,"r":0,"p":0},7)
 	check(remote.remote_input.throttle==1.0 and remote.remote_input.steer== -0.25,"Host decodes scaled remote controls")
+	var before_reset:Vector3=remote.pos
+	host.receive({"k":"in","p":1,"r":1},7)
+	check(remote.pos==before_reset and remote.remote_input.reverse,"Legacy reset bit cannot move a remote car, reverse still works")
 	for i in range(120): host.step(1.0/60.0,{})
 	check(remote.remote_parked and remote.remote_input.get("brake",0.0)==1.0,"Stale remote input parks after 1.4 seconds")
 	var wire: Array=Codec.encode_car(remote,remote.nid)
@@ -73,7 +76,8 @@ func run() -> void:
 	var packet: Dictionary=host.snapshot_message()
 	client.receive(packet,0)
 	check(client_race.state==race.state,"Client follows host race state")
-	client.step(1.0/30.0,{"throttle":0.8,"steer":0.4})
+	client.step(1.0/30.0,{"throttle":0.8,"steer":0.4,"reset":true,"horn":true})
+	check(client_link.messages.any(func(value):return value.data.k=="in" and value.data.p==8),"Client sends horn without obsolete recovery bit")
 	check(client_link.messages.any(func(value):return value.data.k=="in" and value.data.t==800),"Client transmits controls at 30 Hz")
 	var predicted=Race.create(catalog.cars[0],catalog.tracks[0],{"opponents":0,"skip_countdown":true})
 	predicted.network_role="client"

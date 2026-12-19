@@ -2,12 +2,54 @@ extends SceneTree
 const View=preload("res://scripts/presentation/race_view.gd")
 const Geometry=preload("res://scripts/presentation/vehicle_geometry.gd")
 const Motion=preload("res://scripts/presentation/race_camera_motion.gd")
+class RecoveryApp extends RefCounted:
+	var popup
 var failures:=0
 var checks:=0
 func check(value: bool,message: String) -> void:
 	checks+=1
 	if not value:failures+=1;push_error(message)
 func _initialize() -> void:call_deferred("run")
+
+func check_manual_recovery(catalog:Dictionary,key:InputEventKey) -> void:
+	var button:=InputEventJoypadButton.new()
+	button.button_index=JOY_BUTTON_B
+	button.pressed=true
+	for track in [catalog.tracks[0],catalog.tracks.filter(func(t):return t.mode=="drag")[0]]:
+		var screen:=View.new()
+		root.add_child(screen)
+		screen.set_process(false)
+		screen.app=RecoveryApp.new()
+		var race=preload("res://scripts/driving/native_race.gd").create(catalog.cars[0],track,{"opponents":0,"skip_countdown":true})
+		screen.sim=race
+		screen._unhandled_key_input(key)
+		screen._unhandled_input(button)
+		check(not screen.pulses.get("reset",false) and screen.reset_hold<0.,"No keyboard or gamepad recovery in "+track.mode)
+		var before:Vector3=race.player.pos
+		race.step(1./120.,{"reset":true})
+		race.step(1./120.,{})
+		check(race.session_stats.resets==0 and race.player.pos.distance_to(before)<.1,"No delayed manual teleport in "+track.mode)
+		screen.app=null
+		screen.free()
+	var world:=preload("res://scripts/roam/blackstone.gd").new()
+	check(world.open(false),"Open Blackstone Valley")
+	var drive:=preload("res://scripts/roam/drive.gd").new()
+	drive.open(world,catalog.cars[0],world.spawn("strip"))
+	var valley:=preload("res://scripts/roam/free_drive_view.gd").new()
+	root.add_child(valley)
+	valley.set_process(false)
+	valley.sim=drive
+	valley.app=RecoveryApp.new()
+	valley.cabin_ready=true
+	valley._unhandled_key_input(key)
+	valley._unhandled_input(button)
+	check(valley.pulses.get("reset",false) and valley.reset_hold==0.,"Valley accepts keyboard and gamepad recovery")
+	drive.step(1./120.,valley.pulses)
+	drive.step(1./120.,{})
+	check(drive.resets==1,"Valley applies a single recovery across two render frames")
+	valley.app=null
+	valley.free()
+
 # Measure the direction on screen. Orbit distance alone cannot detect an
 # inverted turn, and world X changes meaning as the car changes heading.
 func check_chase_look() -> void:
@@ -138,8 +180,14 @@ func run() -> void:
 		binding.chassis.q=Vector3(.02,-.03,.01);binding.chassis.velocity=Vector3(.1,.1,.1);binding.chassis.initialized=true
 	var previous: Vector3=race.player.pos
 	var key:=InputEventKey.new();key.keycode=KEY_R;key.pressed=true
+	check_manual_recovery(catalog,key)
+	race.settings.session_kind="qualifying"
 	reset_view._unhandled_key_input(key)
-	check(reset_view.pulses.get("reset",false),"R still queues the normal simulation respawn")
+	check(reset_view.pulses.get("reset",false),"Qualifying retains recovery with the normal invalid lap penalty")
+	reset_view.pulses.clear()
+	race.settings.session_kind="practice"
+	reset_view._unhandled_key_input(key)
+	check(reset_view.pulses.get("reset",false),"Practice retains manual recovery")
 	race.step(1.0/120.0,reset_view.pulses);reset_view.pulses.clear();reset_view._update_visuals(1.0/120.0)
 	check(race.player.pos.distance_to(previous)<.00001,"First120Hz render precedes the actual60Hz reset tick")
 	race.step(1.0/120.0,{});reset_view._update_visuals(1.0/120.0)

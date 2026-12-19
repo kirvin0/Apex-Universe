@@ -420,9 +420,8 @@ func _receive_host(data: Dictionary,from: int) -> void:
 			if bool(data.get("fs",false)) and race.settings.mode=="drag" and not car.false_start:
 				car.false_start=true
 				car.drag_penalty_ms=1000
-			var pulses := int(data.get("p",0))&15
+			var pulses := int(data.get("p",0))&Codec.PULSE_MASK
 			var fresh: int=pulses&(~car.remote_pulses)
-			if fresh&1: race.respawn(car)
 			if fresh&2: car.shift_up()
 			if fresh&4: car.shift_down()
 			if fresh&8: event({"e":"horn","i":car.nid})

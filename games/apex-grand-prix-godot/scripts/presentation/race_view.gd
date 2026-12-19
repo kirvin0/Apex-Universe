@@ -1734,7 +1734,7 @@ func _unhandled_input(event_input: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if not is_instance_valid(pause_panel):
-			if event_input.button_index==JOY_BUTTON_B and sim.player.is_player:
+			if event_input.button_index==JOY_BUTTON_B and sim.player.is_player and sim.allows_manual_recovery():
 				reset_hold=0.
 				get_viewport().set_input_as_handled()
 				return
@@ -1814,7 +1814,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 		KEY_C:
 			if not results_shown:_cycle_camera()
 		KEY_R:
-			if sim.player.is_player and not is_instance_valid(pause_panel):
+			if sim.player.is_player and not results_shown and not is_instance_valid(pause_panel) and sim.allows_manual_recovery():
 				pulses.reset=true
 		KEY_SHIFT:
 			if sim.player.is_player and not is_instance_valid(pause_panel): pulses.shift_up = true
@@ -1906,7 +1906,9 @@ func _pause() -> void:
 		var actual := "%.1f %s/100 км"%[trip.instant,trip.unit] if sim.player.speed_kmh>=10 else "%.1f кВт"%trip.flow if trip.electric else "%.1f л/ч"%trip.flow
 		UI.place(UI.label(stock+"     ·     "+avg,22,UI.GOLD),panel,Rect2(622,53,602,43))
 		UI.place(UI.label("Сейчас   "+actual+"     ·     За заезд   %.2f %s"%[trip.used,trip.unit],18,UI.MUTED),panel,Rect2(622,102,602,30))
-	var hint := "C — камера   ·   R — вернуть машину" if camera_mode != "cockpit" else "ПКМ — осмотреть салон   ·   ЛКМ — переключатель"
+	var hint := "C — камера" if camera_mode != "cockpit" else "ПКМ — осмотреть салон   ·   ЛКМ — переключатель"
+	if camera_mode!="cockpit" and sim.allows_manual_recovery():
+		hint+="   ·   R — вернуть машину"
 	var look_key: int=CockpitPresentation.Keys.bindings(app.settings).panel_view
 	if camera_mode=="cockpit" and look_key:
 		hint=CockpitPresentation.Keys.legend(look_key)+" — взгляд на панель   ·   ПКМ — обзор   ·   ЛКМ — нажать"

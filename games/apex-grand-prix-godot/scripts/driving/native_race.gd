@@ -199,6 +199,11 @@ func finish_session() -> void:
 	resort_standings()
 	race_finished.emit(results())
 
+# A manual reset would let a driver skip a corner or recover from a spin.
+# Keep internal respawn available for explicit simulation transitions.
+func allows_manual_recovery() -> bool:
+	return settings.get("mode")=="roam" or (network_role.is_empty() and is_engineering_session())
+
 func respawn(car = null) -> void:
 	if car==null: car=player
 	if car==null: return
@@ -226,7 +231,9 @@ signal contacts_sampled(dt:float)
 
 func step(dt: float,controls: Dictionary = {}) -> void:
 	if state=="paused" or state=="idle" or not is_finite(dt) or dt<=0.0: return
-	for pulse in ["reset","shift_up","shift_down"]:
+	if controls.get("reset",false) and allows_manual_recovery():
+		pending_pulses.reset=true
+	for pulse in ["shift_up","shift_down"]:
 		if bool(controls.get(pulse,false)): pending_pulses[pulse]=true
 	# Match game.js: cap a long render frame at six 60 Hz simulation ticks.
 	accumulator=minf(accumulator+minf(dt,0.1),FIXED_STEP*6.0)

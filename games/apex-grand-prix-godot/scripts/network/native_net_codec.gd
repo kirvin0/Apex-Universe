@@ -5,7 +5,9 @@ extends RefCounted
 const WIDTH := 24
 const STATES := ["idle","countdown","racing","paused","finished"]
 const DISCRETE := [0,10,12,13,19,21,22,23]
-const PULSE := {"reset":1,"shift_up":2,"shift_down":4,"horn":8}
+# Bit 0 belonged to manual race recovery. Leave it reserved for older clients.
+const PULSE := {"shift_up":2,"shift_down":4,"horn":8}
+const PULSE_MASK := PULSE.shift_up | PULSE.shift_down | PULSE.horn
 
 static func seat_nid(connection_id: int) -> int:
 	return 1000+connection_id%900
