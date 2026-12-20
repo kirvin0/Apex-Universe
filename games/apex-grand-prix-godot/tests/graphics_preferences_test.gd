@@ -74,6 +74,21 @@ func run()->void:
 		else:view._apply_port_frame_budget("low")
 		check(root.msaa_3d==Viewport.MSAA_4X,site+" pressure keeps manual AA")
 		check(is_equal_approx(root.scaling_3d_scale,1.),site+" pressure keeps manual native resolution")
+		# Automatic baselines are not manual locks. Windows can still use
+		# its temporary frame budget and must recover to the selected scale.
+		view.app.settings={"quality":"high","adaptive":true,"quality_auto":true}
+		Options.set_options(view.app.settings,"85","2")
+		Options.surface(root,"high")
+		view.refresh_viewport_baseline()
+		if site=="sierra":view._apply_sierra_frame_budget("high")
+		else:view._apply_port_frame_budget("high")
+		var metal:=preload("res://scripts/presentation/race_frame_budget.gd").uses_metal()
+		check(is_equal_approx(root.scaling_3d_scale,.85 if metal else .68),site+" automatic scale respects the platform's frame budget")
+		check(root.msaa_3d==(Viewport.MSAA_2X if metal else Viewport.MSAA_DISABLED),site+" automatic AA retains Metal stability and Windows recovery")
+		view.frame_budget.level=0
+		if site=="sierra":view._apply_sierra_frame_budget("high")
+		else:view._apply_port_frame_budget("high")
+		check(is_equal_approx(root.scaling_3d_scale,.85) and root.msaa_3d==Viewport.MSAA_2X,site+" returns to learned scale and AA")
 		view.free()
 	Options.set_options({})
 	Options.surface(root,"high")

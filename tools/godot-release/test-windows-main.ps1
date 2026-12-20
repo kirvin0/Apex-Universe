@@ -7,13 +7,19 @@ $testRoot = Join-Path $env:RUNNER_TEMP 'APEX-Windows-test'
 $env:LOCALAPPDATA = Join-Path $testRoot 'local'
 $env:APPDATA = Join-Path $testRoot 'roaming'
 New-Item -ItemType Directory -Force -Path $env:APPDATA,$env:LOCALAPPDATA | Out-Null
-$script = (Resolve-Path -LiteralPath (Join-Path $project 'tests\start_menu_test.gd')).Path
-$console = Start-Process -FilePath $env:GODOT_BIN -ArgumentList @('--headless','--main-pack',('"'+$game+'"'),'--script',('"'+$script+'"'),'--quit-after','1200') -WorkingDirectory $testRoot -PassThru -Wait -RedirectStandardOutput "$testRoot\out.log" -RedirectStandardError "$testRoot\err.log"
-$stdout = Get-Content "$testRoot\out.log" -Raw
-$stderr = Get-Content "$testRoot\err.log" -Raw
-Write-Host $stdout $stderr
-if ($console.ExitCode -or $stdout -notmatch 'START_MENU: [1-9]\d* checks, 0 failures' -or $stderr -match 'SCRIPT ERROR') {
-    throw 'The packaged menu failed its acceptance checks.'
+$checks = @(
+    @{ File = 'tests\start_menu_test.gd'; Pattern = 'START_MENU: [1-9]\d* checks, 0 failures' }
+    @{ File = 'tests\hardware_profile_test.gd'; Pattern = 'HARDWARE PROFILE [1-9]\d* checks, 0 failures' }
+)
+foreach ($test in $checks) {
+    $script = (Resolve-Path -LiteralPath (Join-Path $project $test.File)).Path
+    $console = Start-Process -FilePath $env:GODOT_BIN -ArgumentList @('--headless','--main-pack',('"'+$game+'"'),'--script',('"'+$script+'"'),'--quit-after','1200') -WorkingDirectory $testRoot -PassThru -Wait -RedirectStandardOutput "$testRoot\out.log" -RedirectStandardError "$testRoot\err.log"
+    $stdout = Get-Content "$testRoot\out.log" -Raw
+    $stderr = Get-Content "$testRoot\err.log" -Raw
+    Write-Host $stdout $stderr
+    if ($console.ExitCode -or $stdout -notmatch $test.Pattern -or $stderr -match 'SCRIPT ERROR') {
+        throw "Packaged game check failed: $($test.File)"
+    }
 }
 $gui = Start-Process -FilePath $game -ArgumentList @('--headless','--audio-driver','Dummy','--max-fps','30','--quit-after','700','--log-file',('"'+$testRoot+'\game.log"')) -WorkingDirectory $testRoot -PassThru
 $deadline = [DateTime]::UtcNow.AddSeconds(70)

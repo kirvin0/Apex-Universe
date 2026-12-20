@@ -313,7 +313,8 @@ func _controller_changed(id:int,connected:bool) -> void:
 
 func _process(delta: float) -> void:
 	if screen=="race" and settings.get("quality_auto",false) and is_instance_valid(race_view) and race_view.sim and race_view.sim.state=="racing" and not is_instance_valid(race_view.pause_panel) and get_window().has_focus():
-		hardware.drive(get_viewport(),delta)
+		hardware.drive(get_viewport(),race_view.frame_budget.level>0)
+	elif screen=="race":hardware.stop()
 	menu_pad.tick(self,delta)
 	if is_instance_valid(popup) and popup.has_meta("room_exit") and (not online_session or not online_session.last_participant()):
 		_resolve_room_exit(false)
@@ -403,9 +404,10 @@ func _set_stage(showroom: bool, driving: bool) -> void:
 func show_screen(next: String) -> void:
 	if screen=="race" and next!="race":
 		var last:String=settings.quality
+		var generation:=RenderProfile.generation
 		_calibrate_display()
-		hardware.settle(settings)
-		if settings.quality!=last:
+		if hardware.settle(settings):hardware.apply_options(settings)
+		if settings.quality!=last or generation!=RenderProfile.generation:
 			# The departing race restores its viewport on tree exit. Apply the
 			# newly learned preset after that restoration, before the next draw.
 			get_tree().process_frame.connect(_apply_learned_profile,CONNECT_ONE_SHOT)
@@ -1680,7 +1682,6 @@ func _resize_window()->void:
 		DisplayServer.window_set_position(desk.position+(desk.size-size)/2)
 
 func _apply_display_settings() -> void:
-	RenderProfile.set_options(settings)
 	if DisplayServer.get_name()!="headless":
 		var current := DisplayServer.window_get_mode()
 		RenderProfile.display(bool(settings.get("hdr_output",false)))
@@ -1704,15 +1705,17 @@ func _apply_learned_profile()->void:
 func _refresh_display_profile()->void:
 	if DisplayServer.get_name()=="headless" or _calibrated_size==DisplayServer.window_get_size():return
 	var last:String=settings.quality
+	var generation:=RenderProfile.generation
 	_calibrate_display()
-	if settings.quality!=last:
+	if settings.quality!=last or generation!=RenderProfile.generation:
 		world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
 
 func _calibrate_display()->void:
-	if not is_inside_tree() or get_viewport()!=get_window() or DisplayServer.get_name()=="headless":return
-	var size:=DisplayServer.screen_get_size(DisplayServer.window_get_current_screen()) if settings.window_mode=="fullscreen" else DisplayServer.window_get_size()
-	_calibrated_size=size
-	hardware.configure(settings,size)
+	if is_inside_tree() and get_viewport()==get_window() and DisplayServer.get_name()!="headless":
+		var size:=DisplayServer.screen_get_size(DisplayServer.window_get_current_screen()) if settings.window_mode=="fullscreen" else DisplayServer.window_get_size()
+		_calibrated_size=size
+		hardware.configure(settings,size)
+	hardware.apply_options(settings)
 
 func _sync_window_mode_selectors() -> void:
 	for surface in [body,race_view]:

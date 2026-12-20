@@ -810,10 +810,10 @@ func _apply_sierra_frame_budget(quality: String) -> void:
 		sierra_saved_msaa=viewport.msaa_3d
 		sierra_viewport_captured=true
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var scale:=target_scale(sierra_saved_scaling_scale,quality,adaptive_level) if RenderProfile.option("scale").is_empty() else sierra_saved_scaling_scale
+	var scale:=target_scale(sierra_saved_scaling_scale,quality,adaptive_level) if not RenderProfile.pinned("scale") else sierra_saved_scaling_scale
 	viewport.scaling_3d_mode=sierra_saved_scaling_mode if is_equal_approx(scale,sierra_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale=scale
-	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
+	var manual_aa:=RenderProfile.pinned("aa") or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
 	viewport.msaa_3d=Viewport.MSAA_DISABLED if not manual_aa and (quality=="low" or adaptive_level>=2) else sierra_saved_msaa
 
 func _restore_sierra_viewport() -> void:
@@ -834,10 +834,10 @@ func _apply_port_frame_budget(quality: String) -> void:
 		port_saved_msaa=viewport.msaa_3d
 		port_viewport_captured=true
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var scale:=target_scale(port_saved_scaling_scale,quality,adaptive_level) if RenderProfile.option("scale").is_empty() else port_saved_scaling_scale
+	var scale:=target_scale(port_saved_scaling_scale,quality,adaptive_level) if not RenderProfile.pinned("scale") else port_saved_scaling_scale
 	viewport.scaling_3d_mode=port_saved_scaling_mode if is_equal_approx(scale,port_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale=scale
-	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
+	var manual_aa:=RenderProfile.pinned("aa") or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
 	viewport.msaa_3d=Viewport.MSAA_DISABLED if not manual_aa and (quality=="low" or adaptive_level>=2) else port_saved_msaa
 
 func _restore_port_viewport() -> void:
