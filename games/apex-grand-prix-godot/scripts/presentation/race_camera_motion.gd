@@ -14,6 +14,16 @@ var heave:=0.
 var lead:=0.
 var stabilized_roll:=0.
 var head:=Vector3.ZERO
+# Half travel per axis in metres around the authored eye. Low canopies have
+# shorter bump stops so the camera stays inside even during a large impact.
+const TRAVEL:={
+	"pinnacle":Vector3(.028,.019,.035),"stratos":Vector3(.032,.023,.042),
+	"tempest":Vector3(.034,.024,.044),"apex-gt":Vector3(.032,.022,.041),
+	"veloce":Vector3(.037,.025,.046),"cinder":Vector3(.040,.026,.046),
+	"nord":Vector3(.041,.027,.049),"aurora":Vector3(.043,.027,.049),
+	"kerbside":Vector3(.039,.027,.043),"volt":Vector3(.041,.027,.047)
+}
+var head_room:=Vector3(.043,.027,.049)
 var vibration:=0.
 var aspect:=1.778
 var compression:=1.
@@ -105,7 +115,7 @@ func sample(mode:String,carrier:Transform3D,body:Transform3D,eye:Vector3,velocit
 	if mode=="cockpit" or mode=="hood":
 		var h:=Vector3.ZERO
 		if mode=="cockpit":
-			h=(head*inertia+kick*.68+Vector3.UP*(vibration*.0038*shake)).clamp(Vector3(-.043,-.033,-.052),Vector3(.043,.027,.049))
+			h=(head*inertia+kick*.68+Vector3.UP*(vibration*.0038*shake)).clamp(-head_room-Vector3(0.,.006,.003),head_room)
 		position=body*(eye+h)
 		target=position+body.basis*Vector3(twist*shake*.51,-.015+h.y*.12,1.)*10.
 		var compensate:=clampf(stabilized_roll*.41,-.09,.09)*stable if mode=="cockpit" else 0.

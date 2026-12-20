@@ -29,7 +29,7 @@ static func _cut(grid:Grid,subject:Vector3,wanted:Vector3,body:float,terrain:boo
 		var point:=subject.lerp(wanted,fraction)
 		var xz:=Vector2(point.x,point.z)
 		if (terrain and point.y<_floor(grid,xz,body)+radius) or point.y>_ceiling(grid,xz,body)-radius or grid.obstacles.correction(xz,Vector2.ZERO,0.,radius+.055,point.y-radius,point.y+radius)!=Vector2.ZERO:
-			return clampf(fraction-.58/maxf(.01,length),0.,1.)
+			return (k-1)/float(divisions)
 	return 1.
 
 func _broadcast(grid:Grid,car,subject:Vector3,reset:bool)->Vector3:
@@ -76,10 +76,11 @@ func adjust(frame:Dictionary,mode:String,car,delta:float,reset:bool):
 	var shift:=Vector3(0.,clampf(up,-1.79,3.8),clampf(change,-1.19,1.6))
 	if reset:history=shift
 	else:history=history.lerp(shift,1.-exp(-8.*delta))
-	rear.y=maxf(body+up+.52,rear.y+history.y*.67)
+	var margin:=maxf(.48,float(frame.get("radius",.48)))
+	rear.y=maxf(body+up+maxf(.52,margin+.015),rear.y+history.y*.67)
 	rear.y=minf(body+6.,rear.y)
 	look.y+=history.z*.70
-	var limit:=_cut(grid,subject,rear,body,true,frame.get("radius",.48))
+	var limit:=_cut(grid,subject,rear,body,true,margin)
 	if reset:shoulder=1.
 	shoulder=minf(limit,lerpf(shoulder,1.,1.-exp(-3.9*delta)))
 	var partial:=subject.lerp(rear,shoulder)
@@ -87,8 +88,13 @@ func adjust(frame:Dictionary,mode:String,car,delta:float,reset:bool):
 	# Switching abruptly at a single distance shook the view beside walls.
 	var tight:=1.-smoothstep(.47,.72,shoulder)
 	if tight>0.:
-		var space:=_ceiling(grid,Vector2(partial.x,partial.z),body)-.67
-		partial.y=minf(space,lerpf(partial.y,maxf(body+3.15,partial.y),tight))
+		var space:=_ceiling(grid,Vector2(partial.x,partial.z),body)-maxf(.67,margin+.035)
+		var raised:=partial
+		raised.y=minf(space,lerpf(partial.y,maxf(body+3.15,partial.y),tight))
+		# Lifting the camera can introduce a new obstruction at the portal.
+		if raised.y>partial.y:
+			partial.y=lerpf(partial.y,raised.y,_cut(grid,partial,raised,body,false,margin))
+		else:partial=raised
 		look=look.lerp(centre+car.forward*1.35+Vector3.UP*.54,tight)
 	frame.position=partial
 	frame.target=look

@@ -112,8 +112,14 @@ func run() -> void:
 		var steering: Node3D=view.wheel_nodes[0].steering
 		var top: Vector3=(steering.basis*Vector3.UP)-Vector3.UP
 		check(top.dot(Vector3(-1,0,0))*direction>0,"Cockpit wheel top moves screen-right for right steer and screen-left for left steer")
-	# Keep the world alive until normal SceneTree shutdown, like the production
-	# benchmark. Compatibility's sky GPU caches outlive an eagerly freed world.
-	view.set_process(false)
+	wheel.free()
+	await process_frame
+	await process_frame
+	# Drain pending audio and camera work before disposing the test viewport.
+	view.queue_free()
+	await process_frame
+	app.queue_free()
+	await process_frame
+	await process_frame
 	print("DRIVER_CONTROLS_TEST ",checks," checks, ",failures," failures")
 	quit(failures)

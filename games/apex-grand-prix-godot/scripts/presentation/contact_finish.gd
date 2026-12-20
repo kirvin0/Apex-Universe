@@ -4,6 +4,11 @@ extends RefCounted
 const MAX_MARKS:=6
 const Hull=preload("res://scripts/driving/physics/shell.gd")
 var spots:=PackedVector4Array()
+# A scrape never turns into a dent by waiting. Keep the four strongest
+# impact regions even if the six scratch slots wrap on a long guardrail.
+const MAX_PRESS:=4
+var pressed:=PackedVector4Array()
+var press_count:=0
 var spans:=PackedVector4Array()
 var cursor:=0
 var count:=0
@@ -20,12 +25,15 @@ var material:=""
 
 func _init():
 	spots.resize(MAX_MARKS)
+	pressed.resize(MAX_MARKS)
 	spans.resize(MAX_MARKS)
 
 func clear():
 	spots.fill(Vector4.ZERO)
 	spans.fill(Vector4.ZERO)
-	changed=count!=0
+	changed=changed or count!=0 or press_count!=0
+	press_count=0
+	pressed.fill(Vector4.ZERO)
 	count=0
 	cursor=0
 	sparks=0.
@@ -97,6 +105,8 @@ func _mark(c,e:Dictionary,strength:float,dt:float):
 	var flank:bool=absf(pos.x)/shape[2]>absf(pos.z)/maxf(1.,float(shape[1]))-.02
 	if flank:pos.x=signf(pos.x)*(shape[2]-.035)
 	else:pos.z=(float(shape[1])-.065) if pos.z>0. else (-float(shape[0])+.065)
+	if dt==0. and strength>.16 and e.closing_mps>2.65 and pair(e) in ["panel","concrete","steel"]:
+		_indent(pos,flank,strength)
 	var axis:=Vector3.BACK if flank else Vector3.RIGHT
 	var found:=-1
 	for i in count:
@@ -124,6 +134,28 @@ func _mark(c,e:Dictionary,strength:float,dt:float):
 	spans[found]=extent
 	changed=true
 
+func _indent(pos:Vector3,flank:bool,strength:float):
+	var magnitude:=.031*smoothstep(.15,.96,strength)
+	if magnitude<.001:return
+	var target:=-1
+	var weakest:=0
+	for i in press_count:
+		var old:=pressed[i]
+		if absf(old.w)<absf(pressed[weakest].w):weakest=i
+		if (old.w>0.)==flank and Vector3(old.x,old.y,old.z).distance_squared_to(pos)<.12:
+			if absf(old.w)>=magnitude:return
+			target=i
+			break
+	if target<0:
+		if press_count<MAX_PRESS:
+			target=press_count
+			press_count+=1
+		else:
+			if magnitude<=absf(pressed[weakest].w):return
+			target=weakest
+	pressed[target]=Vector4(pos.x,pos.y,pos.z,magnitude if flank else -magnitude)
+	changed=true
+
 func draw(rig:Dictionary):
 	if count==0 and not changed and rig.shell_paints.is_empty():return
 	var inv:Transform3D=rig.model.global_transform.affine_inverse()
@@ -133,4 +165,16 @@ func draw(rig:Dictionary):
 			shader.set_shader_parameter("strike",spots)
 			shader.set_shader_parameter("mark_span",spans)
 		shader.set_shader_parameter("body_from_world",inv)
+	if changed and rig.get("press_material"):
+		if rig.get("rest_mesh"):
+			var panel:MeshInstance3D=rig.press_panel
+			var desired:Mesh=rig.dent_mesh if press_count>0 else rig.rest_mesh
+			if panel.mesh!=desired:
+				panel.mesh=desired
+				panel.set_surface_override_material(0,rig.press_material)
+				rig.press_material.set_shader_parameter("sheet",press_count>0)
+		for layer in [rig.press_material,rig.get("press_soil")]:
+			if layer:
+				layer.set_shader_parameter("impressions",pressed)
+				layer.set_shader_parameter("press_count",press_count)
 	changed=false

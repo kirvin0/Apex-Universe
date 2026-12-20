@@ -921,24 +921,9 @@ func _append_car(vehicle,index:int) -> void:
 		footprint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(footprint)
 	Assets.apply_source_visibility(visual)
-	if id=="veloce" and detailed:
-		preload("res://scripts/presentation/veloce_body.gd").install(visual,false)
-	if id=="tempest" and detailed:
-		preload("res://scripts/presentation/tempest_body.gd").install(visual,false)
-	if id=="cinder":
-		preload("res://scripts/presentation/cinder_body.gd").install(visual,false,not detailed)
-	if id=="volt":
-		preload("res://scripts/presentation/volt_body.gd").install(visual,false,not detailed)
-	if id=="kerbside" and detailed:
-		preload("res://scripts/presentation/kerbside_body.gd").install(visual,false)
-	if id=="apex-gt":
-		preload("res://scripts/presentation/gtr_body.gd").install(visual,false,app.settings.get("quality","medium"),not detailed)
-	if id=="stratos":
-		preload("res://scripts/presentation/stratos_body.gd").install(visual,false,app.settings.get("quality","medium"),not detailed)
-	if id=="pinnacle":
-		preload("res://scripts/presentation/pinnacle_body.gd").install(visual,false,app.settings.get("quality","medium"),not detailed)
-	if id=="nord" and detailed:
-		preload("res://scripts/presentation/nord_body.gd").install(visual,false)
+	var coach=preload("res://scripts/presentation/coachwork.gd")
+	var paint_quality:String=app.settings.get("quality","medium")
+	coach.fit(visual,id,false,detailed,paint_quality)
 	var reflection_texture := sector_atlas if sector_atlas else venue_reflection
 	var mirrors := Glazing.mirror_finish(reflection_texture, false)
 	var glass := Glazing.apply(visual, false, reflection_texture, mirrors)
@@ -967,6 +952,10 @@ func _append_car(vehicle,index:int) -> void:
 			cabin.free()
 	var paints := {}
 	var tail_lights := {}
+	var panel:MeshInstance3D
+	var panel_finish:ShaderMaterial
+	var rest_mesh:Mesh
+	var dent_mesh:Mesh
 	var reverse_lights:={}
 	for mesh: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
 		for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
@@ -991,14 +980,26 @@ func _append_car(vehicle,index:int) -> void:
 					reverse_lights[original]=white
 				mesh.set_surface_override_material(surface,reverse_lights[original])
 			elif original and original.resource_name == "exterior_paint":
-				if not paints.has(original):
+				var original_mesh:Mesh=mesh.mesh
+				var formed:bool=coach.mount(mesh,id,not detailed or (id in ["pinnacle","stratos","apex-gt"] and paint_quality=="low"))
+				var key=mesh if formed else original
+				if not paints.has(key):
 					var color: Color = original.albedo_color
 					if vehicle.is_player:color=app.paint_color(id)
 					elif vehicle.online_driver:color=app.paint_color(id,vehicle.paint_index)
 					var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"], id)
 					car_paints.append(finish)
-					paints[original] = finish
-				mesh.set_surface_override_material(surface, paints[original])
+					paints[key] = finish
+					if formed:
+						panel=mesh
+						panel_finish=finish
+						# Keep the original LOD chain and shadow geometry until the
+						# first dent. No mesh decoding or loads during a contact.
+						rest_mesh=original_mesh
+						dent_mesh=mesh.mesh
+						mesh.mesh=rest_mesh
+						finish.set_shader_parameter("sheet",false)
+				mesh.set_surface_override_material(surface, paints[key])
 	var binding: Dictionary=VehicleGeometry.bind(visual,vehicle.spec)
 	if vehicle.is_player and is_instance_valid(cockpit_presentation):
 		cockpit_presentation.fit_wipers(id,binding.model,glass)
@@ -1014,6 +1015,10 @@ func _append_car(vehicle,index:int) -> void:
 	if sim.track.mode == "roam":
 		binding.landscape_finishes = paints.values() + [mirrors] + glass
 	binding.shell_paints = paints.values()
+	binding.press_panel=panel
+	binding.press_material=panel_finish
+	binding.rest_mesh=rest_mesh
+	binding.dent_mesh=dent_mesh
 	binding.display_paint=vehicle.paint_index
 	if network_session:binding.seat_key=_seat_key(vehicle)
 	binding.tail_lights = tail_lights.values()
@@ -1562,6 +1567,7 @@ func _update_visuals(delta: float) -> void:
 	var visual_delta:=0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta
 	var motion=wheel_nodes[player_index].get("motion")
 	camera_motion.motion=motion
+	camera_motion.head_room=CameraMotion.TRAVEL.get(source_car.id,CameraMotion.TRAVEL.aurora)
 	if app:camera_motion.settings=app.settings
 	var dims:=get_viewport().get_visible_rect().size
 	camera_motion.aspect=dims.x/maxf(1.,dims.y)

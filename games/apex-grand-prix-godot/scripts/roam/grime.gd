@@ -68,7 +68,12 @@ func attach(rig:Dictionary,glazing:Array,cabin,noise:Texture2D,film:Film,id:="")
 			if "glass" in str(m.get_parent().name).to_lower():continue
 			faces.append(m)
 			rest_frames.append(rest)
-			coatings.append(coating)
+			if m==rig.get("press_panel"):
+				var shaped:=_finish(-1,axle)
+				rig.press_soil=shaped
+				coatings.append(shaped)
+			else:
+				coatings.append(coating)
 	for i in 4:
 		var wheel:Node3D=rig.corners[Geometry.TAGS[i]].spin
 		if not wheel:continue

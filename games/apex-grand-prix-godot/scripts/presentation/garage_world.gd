@@ -436,24 +436,8 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		surface.layers=2
 	vehicle_root.add_child(current_model)
 	load("res://assets/native_assets.gd").apply_source_visibility(current_model)
-	if current_id=="veloce" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/veloce_body.gd").install(current_model,true)
-	if current_id=="tempest" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/tempest_body.gd").install(current_model,true)
-	if current_id=="cinder" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/cinder_body.gd").install(current_model,true)
-	if current_id=="volt" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/volt_body.gd").install(current_model,true)
-	if current_id=="kerbside" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/kerbside_body.gd").install(current_model,true)
-	if current_id=="apex-gt" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/gtr_body.gd").install(current_model,true,showroom_quality)
-	if current_id=="stratos" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/stratos_body.gd").install(current_model,true,showroom_quality)
-	if current_id=="pinnacle" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/pinnacle_body.gd").install(current_model,true,showroom_quality)
-	if current_id=="nord" and assembly_section in ["","vehicle"]:
-		preload("res://scripts/presentation/nord_body.gd").install(current_model,true)
+	if assembly_section in ["","vehicle"]:
+		preload("res://scripts/presentation/coachwork.gd").fit(current_model,current_id,true,true,showroom_quality)
 	animated_nodes.clear()
 	if contact_shadow:
 		contact_shadow.visible=assembly_section.is_empty() or assembly_section=="vehicle"
@@ -531,15 +515,21 @@ func apply_quality(quality: String, aa: String="auto") -> void:
 
 func _bind_paint() -> void:
 	var materials := {}
+	var contract=preload("res://scripts/presentation/vehicle_geometry.gd")._contract_node(current_model)
+	var frame:Node3D=contract if contract else current_model
 	for node in current_model.find_children("*","MeshInstance3D",true,false):
 		for index in node.mesh.get_surface_count():
 			var original := node.mesh.surface_get_material(index) as StandardMaterial3D
 			if original and original.resource_name=="exterior_paint":
-				if not materials.has(original):
+				var formed:=preload("res://scripts/presentation/coachwork.gd").mount(node,current_id,current_id in ["pinnacle","stratos","apex-gt"] and showroom_quality=="low")
+				var key=node if formed else original
+				if not materials.has(key):
 					var copy := preload("res://assets/native_assets.gd").car_paint(original, original.albedo_color, STUDIO_CAPTURE, true, showroom_quality in ["high","cinematic"], current_id)
 					showroom_paints.append(copy)
-					materials[original] = copy
-				node.set_surface_override_material(index,materials[original])
+					copy.set_shader_parameter("sheet",formed)
+					copy.set_shader_parameter("body_from_world",frame.global_transform.affine_inverse())
+					materials[key] = copy
+				node.set_surface_override_material(index,materials[key])
 
 func paint(color: Color, swatch: int = 0) -> void:
 	race_display.set_shader_parameter("swatch",clampi(swatch,0,9))

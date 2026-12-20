@@ -152,7 +152,9 @@ static func validate_start() -> bool:
 	if retail() and expected.is_empty() and driver!=selected_driver():
 		print("MOTERRAIN requested=",selected_driver()," active=",driver," (fallback or recovery)")
 	if OS.has_feature(LOCAL):
-		if OS.get_user_data_dir().get_file() != "MOTERRAIN Forward Local":
+		# Separate local lines have separate pilots. Never accept a retail
+		# profile, even when the working directory is a different install.
+		if OS.get_user_data_dir().get_file() not in ["MOTERRAIN Forward Local","MOTERRAIN-06B-2111"]:
 			push_error("Missing local profile isolation. Game stopped before save access.")
 			return false
 		if expected.is_empty() and method != "forward_plus":
