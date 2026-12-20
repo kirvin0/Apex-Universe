@@ -31,6 +31,64 @@ func power():
 		s.integrate(.016,.6,.4,1.,false)
 		check(s.watts==0. and s.rubber==0. and s.mark==0.,"unloaded contact cuts emission immediately")
 
+func smoke_response():
+	# Same contact work, different chassis motion. Steering scrub may mark
+	# the road without immediately laying a cloud at every direction change.
+	for hz:int in [30,60,120]:
+		var dt:=1./hz
+		var s:=Source.new()
+		s.load_n=3300.
+		s.temperature=78.
+		s.hub=Vector2(24.,4.7)
+		s.slip_v=Vector2(0.,4.7)
+		s.force=Vector2(0.,-3800.)
+		for i in roundi(.2*hz):s.integrate(dt,0.,.19,1.,false,.05)
+		check(s.mark>.45 and s.rubber<Spray.SMOKE_MIN,"short front scrub at %d Hz"%hz)
+		for i in hz:s.integrate(dt,0.,.19,1.,false,.3)
+		check(s.rubber>.65 and s.plume>.8,"sustained loaded slide")
+		var heat:=s.plume
+		s.slip_v=Vector2.ZERO
+		for i in roundi(.1*hz):s.integrate(dt,0.,0.,1.,false,0.)
+		check(s.rubber==0. and s.plume<heat and s.plume>.6,"no new smoke across brief grip")
+		s.slip_v=Vector2(0.,-4.7)
+		s.force=Vector2(0.,3800.)
+		for i in roundi(.1*hz):s.integrate(dt,0.,-.19,1.,false,.3)
+		check(s.rubber>.6 and s.plume>.6,"hot transition reverses direction")
+		s.hard=0.
+		s.integrate(dt,0.,-.19,1.,false,.3)
+		check(s.rubber==0. and s.mark==0.,"no rubber plume over loose ground")
+		for i in 3*hz:s.release(dt)
+		check(s.plume<.01 and s.rubber==0.,"detached wheel cools")
+
+func manoeuvres():
+	var g:=Rig.new()
+	g.lane=Ground.ROAD
+	var fx:=Spray.new(g)
+	root.add_child(fx)
+	for id in ["aurora","tempest","volt"]:
+		var spec:Dictionary=specs.filter(func(x):return x.id==id)[0]
+		for drift in [false,true]:
+			fx.reset_session()
+			var sim:=Drive.new()
+			sim.open(g,spec,Vector3.ZERO)
+			sim.player.vz=25.
+			var rigs:=[{}]
+			sim.contacts_sampled.connect(fx.fixed_tick.bind(sim.cars,rigs,sim.player,0))
+			for i in 192:
+				var steer:=1. if i%34<17 else -1.
+				if drift:steer=.88 if i<38 else -.33 if i<65 else .56
+				sim.step(1./60.,{"steer":steer if i>=12 else 0.,"throttle":1. if drift and i>=12 else .36,"handbrake":drift and i>=18 and i<45})
+			if not drift:
+				check(fx.batches[0].cursor==0 and fx.emitted_total<.02,id+" alternating steering, no tyre cloud")
+				continue
+			check(fx.emitted_total>3. and fx.batches[0].count>40,id+" sustained breakaway")
+			var dose:=fx.emitted_total
+			for i in 156:fx.advance(1./60.)
+			check(fx.emitted_total==dose and fx.weighted_center().w>1.,id+" detached tail still present after 2.6 s")
+			for i in 180:fx.advance(1./60.)
+			check(fx.batches[0].count==0,id+" tail clears")
+	fx.free()
+
 func drive(hz:int,quality:String,soil:int)->Array:
 	var g:=Rig.new()
 	g.lane=soil
@@ -105,6 +163,8 @@ func _initialize():
 	call_deferred("run")
 func run():
 	power()
+	smoke_response()
+	manoeuvres()
 	check(Flow.hit(Vector3.ZERO,Vector3(0,0,4),Vector3(0,0,2),Vector3.RIGHT,Vector3(1.,2.,.01)).z<-.49,"thin wall")
 	check(Flow.hit(Vector3.ZERO,Vector3(0,0,4),Vector3(0,4,2),Vector3.RIGHT,Vector3(1.,2.,.01))==Vector3.ZERO,"under bridge")
 	for soil in [Ground.SAND,Ground.MUD]:

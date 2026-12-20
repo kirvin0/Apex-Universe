@@ -152,7 +152,7 @@ func sample_car(car: NativeVehicle,wheels:Dictionary,_player:NativeVehicle,delta
 			p.intensity=0.
 			continue
 		p.intensity=signal_in.rubber
-		if p.intensity>.017:
+		if p.intensity>=SMOKE_MIN:
 			_emit_patch(state,car,w.index,0,Ground.TARMAC,at,p.intensity,car.speed,lod,dt)
 		else:
 			p.ground=-1

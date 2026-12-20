@@ -68,8 +68,8 @@ func budget(dt:float,horizon:float):
 	allowance=minf(limit/maxf(limit,requested_rate),allowance+dt*1.6)
 	requested_rate=0.
 
-func rate(requested:float,vehicle_share:float)->float:
-	requested_rate+=requested
+func rate(requested:float,vehicle_share:float,residence:=1.)->float:
+	requested_rate+=requested*residence
 	return requested*minf(allowance,vehicle_share)
 
 # Diagonal is the immutable birth, lifespan and radius. The other six
@@ -96,6 +96,16 @@ func emit(at:Vector3,velocity:Vector3,birth:float,life:float,width:float,tint:Co
 	var cap:=maxi(1,roundi(multimesh.instance_count*budget_scale))
 	if count>=cap:
 		index=cursor%cap
+		if mist and extra<2.:
+			# Removal swaps the final parcel into a hole, so cursor alone
+			# is not chronological. Prefer an already fading parcel in O(1).
+			var oldest:=-1.
+			for k in 6:
+				var j:=(cursor+k*37)%cap
+				var age:=(birth-pool[j].birth)/pool[j].life
+				if age>oldest:
+					index=j
+					oldest=age
 		if pool[index].tracked:tracked-=1
 	else:
 		if pool.size()==count:pool.append(Parcel.new())

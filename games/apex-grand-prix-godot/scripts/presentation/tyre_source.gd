@@ -19,6 +19,8 @@ var joules:=0.
 var surface_heat:=0.
 var signal_time:=0.
 var sustained:=0.
+var scuff:=0.
+var plume:=0.
 var hard:=1.
 var film:=0.
 var ejected:=0.
@@ -33,7 +35,7 @@ var mark:=0.
 
 # Positive kappa means tread faster than hub. Positive slip angle is opposite
 # the lateral velocity of rubber. Road force is in the positive solver axes.
-func integrate(dt:float,k:float,alpha:float,grip:float,estimate:bool) -> void:
+func integrate(dt:float,k:float,alpha:float,grip:float,estimate:bool,body_slip:=0.) -> void:
 	var v:=slip_v.length()
 	if load_n<=1. or v<.045:
 		watts=0.
@@ -62,13 +64,36 @@ func integrate(dt:float,k:float,alpha:float,grip:float,estimate:bool) -> void:
 	var warmth:=.45+.55*smoothstep(12.,2550.,surface_heat*gain)
 	var energy:=1.-exp(-work/lerpf(1940.,13100.,smoothstep(.4,12.,absf(hub.x))))
 	var target:=breakaway*energy*gain*warmth*hard if rubbing else 0.
-	rubber=lerpf(rubber,target,1.-exp(-dt/(.027 if target>rubber else .067))) if rubbing else 0.
-	rubber=clampf(rubber,0.,1.)
+	# A tyre can leave a mark well before it starts smoking. Keep that
+	# signal independent of the visible plume and of the particle budget.
+	scuff=lerpf(scuff,target,1.-exp(-dt/(.027 if target>scuff else .067))) if rubbing else 0.
+	scuff=clampf(scuff,0.,1.)
 	shear=breakaway
-	mark=clampf((.32*breakaway+.68*sqrt(rubber))*hard,0.,1.) if watts>0. else 0.
-	signal_time+=dt*rubber
+	mark=clampf((.32*breakaway+.68*sqrt(scuff))*hard,0.,1.) if watts>0. else 0.
 	sustained=minf(2.,sustained+dt) if rubbing else maxf(0.,sustained-4.*dt)
+	# Rapid changes in steering can scrub the front contact at high power
+	# for a few ticks with very little chassis slip. Only sustained scrub
+	# produces a light haze. A spinning or locked tread responds directly.
 	throw_vector=axis*slip_v.x+side*slip_v.y
+	if not rubbing:
+		rubber=0.
+		if plume>0.:plume*=exp(-dt/.54)
+		return
+	var spin:=smoothstep(.124,.30,absf(k))*smoothstep(.32,1.42,absf(slip_v.x))
+	var lateral:=smoothstep(.45,2.1,absf(slip_v.y))*smoothstep(.075,.195,absf(alpha))
+	var settled:=smoothstep(.18,.52,sustained)
+	var slide:=lateral*smoothstep(.075,lerpf(.235,.16,settled),body_slip)
+	var scrub:=.42*settled
+	var release_rate:=maxf(spin,maxf(slide,scrub))
+	# Store only the history of energy dissipated during actual breakaway.
+	# A brief transition preserves hot rubber but cannot emit across grip.
+	var overspeed:=absf(hub.x-slip_v.x)-absf(hub.x)
+	var heavy:=maxf(slide,spin*smoothstep(.36,2.4,overspeed))
+	var drive:=heavy*smoothstep(1500.,11500.,work)*hard
+	plume=lerpf(plume,drive,1.-exp(-dt/(.39 if drive>plume else .54)))
+	var yield_ratio:=release_rate*lerpf(1.,1.32,plume)
+	rubber=minf(1.,scuff*yield_ratio)
+	signal_time+=dt*rubber
 
 func road(car:NativeVehicle,i:int,point:Vector3,n:Vector3,r:float,support:float,loss:Vector2,dt:float) -> void:
 	at=point
@@ -98,7 +123,7 @@ func road(car:NativeVehicle,i:int,point:Vector3,n:Vector3,r:float,support:float,
 	var estimated:=car.ghost or car.remote or force.length_squared()<.0001
 	if estimated and absf(loss.y)>.01 and absf(hub.y)<.03:
 		slip_v.y=-tan(clampf(loss.y,-1.3,1.3))*maxf(1.4,absf(hub.x))
-	integrate(dt,loss.x,loss.y,car.wheel_grips[i],estimated)
+	integrate(dt,loss.x,loss.y,car.wheel_grips[i],estimated,absf(car.lateral_speed)/maxf(2.5,absf(car.forward_speed)))
 
 func valley(car:NativeVehicle,w,dt:float) -> void:
 	var m=w.patch
@@ -122,9 +147,11 @@ func valley(car:NativeVehicle,w,dt:float) -> void:
 	hard=solid*(1.-.94*maxf(m.wet,film))
 	ejected=w.ejected_m3
 	material=m.kind
-	integrate(dt,w.kappa,w.alpha,w.rubber,car.remote or car.ghost)
+	integrate(dt,w.kappa,w.alpha,w.rubber,car.remote or car.ghost,absf(car.lateral_speed)/maxf(2.5,absf(car.forward_speed)))
 func release(dt:float):
 	sustained=maxf(0.,sustained-4.*dt)
+	scuff=0.
+	plume*=exp(-dt/.54)
 	watts=0.
 	rubbing=false
 	surface_heat*=exp(-dt/.43)

@@ -19,6 +19,7 @@ const STONES := [Color("484848"), Color("4a4741"), Color("758346"), Color("93837
 const RANGE := [60., 80., 108., 136.]
 const RIVAL_SLOTS := 7
 const HORIZON := Vector2(1.22, .7)
+const SMOKE_MIN := .025
 const DENSITY := [.42, .65, .86, 1.]
 const CAP := [72, 112, 160, 208]
 const REACTION := [1., .86, .7, .52]
@@ -496,7 +497,7 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 			else: kind = Ground.TARMAC
 		var strength := minf(1.,mix*(load_factor if loose or kind!=Ground.TARMAC else 1.))
 		patch.intensity = strength
-		if strength < .025:
+		if strength < SMOKE_MIN:
 			patch.ground = -1
 			continue
 		idle = false
@@ -520,8 +521,13 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 	var original_rate := (13.+distance_rate)*work
 	var coverage_rate := 13.*work+distance_rate*lerpf(.78,1.,work) if rubber else original_rate
 	var mist_rate := coverage_rate*mist_scale
-	state.demand.x += mist_rate
-	var rate := batches[base].rate(mist_rate,state.share.x)
+	# Account for the longer residence of hot smoke in both budgets.
+	# Keep short lock-ups and dust at the original rate. Reserve room for
+	# the tail instead of overwriting recent deposits during a long slide.
+	var hot := smoothstep(.10,.86,p.input.plume) if rubber else 0.
+	var residence := 1.+1.92*hot
+	state.demand.x += mist_rate*residence
+	var rate := batches[base].rate(mist_rate,state.share.x,residence)
 	# Fractional births and interpolation avoid gaps at low fps. A reset or
 	# surface change starts a fresh segment, never a bridge across the road.
 	var restart := kind != p.ground or at.distance_squared_to(p.previous) > pow(speed*dt*1.65+.95,2)
@@ -552,8 +558,11 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 		var low := rng.randf() < (.24 if rubber else .39)*scale
 		var strength_scale := lerpf(.76,1.28,strength)
 		var size := (rng.randf_range(1.10,1.33) if rubber else rng.randf_range(.97,1.46))*strength_scale*lerpf(1.34,1.,mist_scale)
-		var life := rng.randf_range(1.49,1.98) if rubber else rng.randf_range(.86,1.48)
-		if rubber:life+=1.17*smoothstep(1.,1.47,p.input.sustained)
+		var life := rng.randf_range(.86,1.48)
+		if rubber:
+			# Short, cold scrubs disperse quickly. The hot part of a sustained
+			# slide keeps billowing even after the contact has regained grip.
+			life=lerpf(.85,1.72,strength)+2.82*hot+(life-1.17)*(.78+hot)
 		var sweep:=p.input.throw_vector
 		if p.old_dir!=Vector3.ZERO:sweep=sweep.lerp(p.old_dir,back/dt)
 		var drift := velocity*rng.randf_range(.045,.15)+outward*rng.randf_range(.61,1.77)
@@ -577,7 +586,6 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 			if not low: drift.y *= 1.26
 		if grass: life *= .79
 		if kind == Ground.CONCRETE: life *= .71
-		mist.a=minf(.96,(.145+strength*.47)*(.64 if grass else 1.)*minf(1.83,1./maxf(.24,mist_scale*state.share.x*batches[base].allowance))*lod)
 		var span := Vector3.ZERO
 		if rubber:
 			# One deposited segment per wheel. Subtract the displacement of
@@ -594,8 +602,12 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 			start-=span*.24
 			# A low wisp still carries part of the continuous stream.
 			# Its shape must not collapse for a single random sample.
-			if low:life*=.81
+			if low:life*=lerpf(.81,.52,hot)
+			var share:=minf(state.share.x,batches[base].allowance)
+			mist.a=minf(.96,(.145+strength*.47)*(1.+.18*hot)*minf(2.15,1./maxf(.24,mist_scale*share))*lod)
 			mist.a*=original_rate/coverage_rate
+		else:
+			mist.a=minf(.96,(.145+strength*.47)*(.64 if grass else 1.)*minf(1.83,1./maxf(.24,mist_scale*state.share.x*batches[base].allowance))*lod)
 		# Pack the layer in the integer part and keep the seed clear of half-float boundaries.
 		var layer := (0 if rubber else 2) + int(low)
 		batches[base].emit(start,drift,clock-back,life,size,mist,layer+rng.randf_range(.01,.99),span)
