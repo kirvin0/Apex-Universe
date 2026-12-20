@@ -169,7 +169,16 @@ func _run() -> void:
 	app.body.get_node("FuelStop").pressed.emit()
 	check(is_instance_valid(app.popup),"Energy station")
 	app._close_dialog()
-	print("MENU NAVIGATION %d checks, %d failures"%[checks,failures])
+	# A headless frame can finish before the mixer consumes a pending stop.
+	# Hold only weak references and verify the Ogg streams actually unload.
+	var tracks: Array[WeakRef] = []
+	for player in app._menu_audio.music:
+		tracks.append(weakref(player.stream))
 	app.queue_free()
 	await process_frame
+	var deadline := Time.get_ticks_msec()+500
+	while tracks.any(func(track):return track.get_ref()!=null) and Time.get_ticks_msec()<deadline:
+		await process_frame
+	check(tracks.all(func(track):return track.get_ref()==null),"Menu music released after shutdown")
+	print("MENU NAVIGATION %d checks, %d failures"%[checks,failures])
 	quit(1 if failures>0 else 0)
