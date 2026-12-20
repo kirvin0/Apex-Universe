@@ -8,8 +8,8 @@ var hardware=preload("res://scripts/presentation/hardware_profile.gd").new()
 const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
 const INK = Color("ffffff")
 const SURFACE = UI.PANEL
-const RAISED = Color("eceffd")
-const SEAM = Color("c8cdd8")
+const RAISED = UI.HOVER
+const SEAM = UI.LINE
 const PAPER = Color("101115")
 const MIST = Color("485260")
 const QUARTER_MILE_M = 402.336
@@ -124,6 +124,7 @@ const Routes = preload("res://scripts/presentation/menu_routes.gd")
 var settings_page := "controls"
 var graphics_page := "display"
 var calendar_available:=false
+var calendar_filter := 0
 var career_tab := "season"
 var career_calendar_league := ""
 var career_detail_league := ""
@@ -137,6 +138,9 @@ var online_session
 var settings_save_timer: Timer
 var garage_design := false
 var garage_owned_only := false
+var garage_sort := 0
+var garage_reference := -1
+var style_original := {}
 var garage_from_races := false
 var garage_cabin: Node
 var garage_angle := "body"
@@ -236,6 +240,8 @@ func _load_player() -> bool:
 		if stored is Dictionary:
 			if stored.has("quality") and not stored.has("quality_auto"):settings.quality_auto=false
 			settings.merge(stored,true)
+	var luminance = settings.get("menu_brightness",.95)
+	settings.menu_brightness=clampf(float(luminance),.6,1.) if (luminance is float or luminance is int) and is_finite(luminance) else .95
 	if not settings.quality_auto is bool:settings.quality_auto=false
 	if not settings.get("vsync",true): settings.sync_mode = "off"
 	if settings.window_mode not in ["window","fullscreen"]:
@@ -296,11 +302,15 @@ func _after_player_change() -> void:
 	settings_page = "controls"
 	graphics_page = "display"
 	calendar_available = false
+	calendar_filter = 0
 	career_tab = "season"
 	career_calendar_league = ""
 	career_detail_league = ""
 	workshop_section = "overview"
 	garage_angle = "body"
+	garage_reference = -1
+	garage_sort = 0
+	style_original.clear()
 	_apply_display_settings()
 	world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
 	show_screen("start" if screen=="start" else "home")
@@ -317,7 +327,9 @@ func _layout() -> void:
 	canvas.position = (viewport_size-Vector2(1920,1080)*factor)*0.5
 	if factor<=0.0:return
 	var shade:=canvas.get_node_or_null("MenuBackdrop") as ColorRect
-	if shade and not shade.material:
+	var filter:=canvas.get_node_or_null("MenuBrightness") as ColorRect
+	if filter:_cover_viewport(filter)
+	if shade and (not shade.material or screen not in ["home","garage","workshop","start"]):
 		_cover_viewport(shade)
 	if is_instance_valid(popup):
 		var dim:=popup.get_node_or_null("DialogShade") as ColorRect
@@ -457,6 +469,7 @@ func show_screen(next: String) -> void:
 		funding_route = {}
 	if next != "garage" and not (next=="settings" and settings_origin=="garage"):
 		garage_design = false
+		style_original.clear()
 		garage_owned_only = false
 		garage_entry_event = ""
 		garage_entry_car = ""
@@ -503,6 +516,7 @@ func show_screen(next: String) -> void:
 		"settings": _settings()
 		"workshop": _workshop()
 		_: _home()
+	_menu_exposure()
 	if from_settings and settings_workshop_tab!="settings":
 		workshop._select_tab(settings_workshop_tab)
 	elif screen=="workshop":
@@ -510,6 +524,20 @@ func show_screen(next: String) -> void:
 	if changed and not bool(settings.reduced_motion):
 		body.modulate.a = 0.0
 		create_tween().tween_property(body,"modulate:a",1.0,0.2)
+
+func _menu_exposure() -> void:
+	if screen=="race":return
+	var veil:=canvas.get_node_or_null("MenuBrightness") as ColorRect
+	if not veil:
+		veil=ColorRect.new()
+		veil.name="MenuBrightness"
+		veil.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		veil.z_index=4000
+		canvas.add_child(veil)
+		_cover_viewport(veil)
+	var amount:=float(settings.get("menu_brightness",.95))
+	veil.color=Color(.075,.054,.03,1.-amount)
+	veil.visible=amount<1.
 
 func _build_background_shade() -> void:
 	var shade := ColorRect.new()
@@ -521,10 +549,7 @@ func _build_background_shade() -> void:
 	material.set_shader_parameter("stage",stages.find(screen))
 	material.set_shader_parameter("paper",UI.CANVAS)
 	shade.visible = not (screen == "garage" and garage_angle == "cockpit")
-	if screen in stages:
-		shade.material = material
-	else:
-		shade.color = UI.CANVAS
+	shade.material = material
 	UI.place(shade,canvas,Rect2(0,0,1920,1080))
 	if screen not in stages:_cover_viewport(shade)
 
@@ -1040,6 +1065,7 @@ func _menu_footer(hint: String) -> void:
 
 func _toggle_design() -> void:
 	garage_design = not garage_design
+	style_original.clear()
 	show_screen("garage")
 
 func _garage() -> void:
@@ -1070,11 +1096,25 @@ func _garage() -> void:
 		garage_angles[id] = angle
 		UI.tab(angle,id==garage_angle,19)
 		UI.place(angle,body,Rect2(835+index*151,143,140,51))
-	_menu_text(body,"Мышь   ·   Поворот        Колесо   ·   Масштаб",Rect2(57,704,670,34),18,MIST)
+	var inspect := _flat_link("Сравнить",_compare_garage,"vehicle")
+	inspect.name="GarageCompare"
+	UI.place(inspect,body,Rect2(49,686,202,58))
 	if chosen and owned and not garage_design:
-		var repair:=_menu_button("Сервис",_open_service)
+		var repair:=_flat_link("Сервис",_open_service,"service")
 		repair.name="GarageService"
-		UI.place(repair,body,Rect2(802,686,195,58))
+		var count:=0
+		if profile.data.get("service",{}).has(selected_car):
+			var wear:=preload("res://scripts/engineering/part_wear.gd").new(selected_car,career.active_setup(selected_car),profile.data.service)
+			count=wear.due().size()
+		if count:repair.text+="  ·  %d"%count
+		UI.place(repair,body,Rect2(615,686,218,58))
+		var tank:=FuelStation.shortcut(self,body,Rect2(835,686,228,58))
+		tank.add_theme_font_size_override("font_size",18)
+		tank.add_theme_stylebox_override("normal",UI.box(Color.TRANSPARENT))
+		UI.rule(body,Rect2(827,702,1,29))
+		_menu_text(body,"Поворот мышью    /    Зум колёсиком",Rect2(279,702,334,30),16,MIST)
+	else:
+		_menu_text(body,"Поворот мышью    /    Зум колёсиком",Rect2(285,700,479,30),18,MIST)
 
 	if not owned: garage_design = false
 	if garage_design:
@@ -1083,42 +1123,49 @@ func _garage() -> void:
 		_menu_footer("Esc  ·  К характеристикам")
 		return
 	if owned:
-		var design := _menu_button("Внешний вид   →",_toggle_design)
+		var design := _flat_link("Внешний вид   →",_toggle_design)
 		design.name = "GarageDesign"
-		UI.place(design,body,Rect2(1015,686,263,58))
-	UI.plate(body,Rect2(1377,114,485,632),UI.PANEL)
-	_menu_text(body,"ВЫБРАНА ДЛЯ ЗАЕЗДА" if chosen else "В КОЛЛЕКЦИИ" if owned else "ПОКУПКА МАШИНЫ",Rect2(1406,141,429,30),16,UI.PRIMARY,640)
-	_menu_text(body,"Характеристики" if chosen else "Сравнение",Rect2(1404,177,427,60),37,PAPER,665)
+		UI.place(design,body,Rect2(1082,686,258,58))
+	UI.plate(body,Rect2(1377,114,485,632),UI.SHEET,Color.TRANSPARENT,18)
+	var projected := _current_forecast(spec)
+	var primary_label:="ВЫБРАНА ДЛЯ ЗАЕЗДА" if chosen else "В КОЛЛЕКЦИИ" if owned else "ПОКУПКА МАШИНЫ"
+	_menu_text(body,primary_label,Rect2(1406,141,429,30),16,UI.PRIMARY,680)
+	var headline:=str("Твоя настройка" if chosen else "Характеристики") if owned else UI.money(_catalog_car_price(spec.id))
+	_menu_text(body,headline,Rect2(1404,174,427,55),35,PAPER,720)
 	if gate_event.is_empty():
-		var compare_name:=str(car().name)
-		_menu_text(body,"С учётом тюнинга" if chosen else "С твоей машиной   /   "+compare_name,Rect2(1406,235,430,33),18,MIST)
+		var power_mass:=roundi(projected.powerKw/tuning.KW_PER_METRIC_HP*1000./projected.mass)
+		var relation:="%d л.с. на тонну   ·   %s"%[power_mass,spec.powertrain.drive] if chosen else "В сравнении с "+str(car().name)
+		_menu_text(body,relation,Rect2(1406,229,430,33),18,MIST)
 	if not gate_event.is_empty():
 		var context := _menu_text(body,"Для этапа: "+str(gate_event.title),Rect2(1406,239,430,31),17,UI.PRIMARY)
 		context.name = "GarageCareerStage"
 		context.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		context.tooltip_text = str(gate_event.title)
-	var projected := _current_forecast(spec)
-	var stats := [
-		["Мощность","%d л.с." % roundi(projected.powerKw/tuning.KW_PER_METRIC_HP)],
-		["Масса","%d кг" % roundi(projected.mass)],
-		["Привод",str(spec.powertrain.drive)],
-		["Макс. скорость","%d км/ч" % roundi(projected.topKmh)]
-	]
 	var baseline:=_current_forecast(car()) if not chosen else projected
-	var delta:=[roundi(projected.powerKw/tuning.KW_PER_METRIC_HP)-roundi(baseline.powerKw/tuning.KW_PER_METRIC_HP),roundi(projected.mass)-roundi(baseline.mass),0,roundi(projected.topKmh)-roundi(baseline.topKmh)]
-	for index in stats.size():
-		var x := 1406+(index%2)*223
-		var y := 282+floori(index/2.0)*94
-		UI.rule(body,Rect2(x,y,201,1),SEAM)
-		_menu_text(body,stats[index][0],Rect2(x,y+9,141,29),17,MIST,500)
-		if delta[index]!=0:
-			var diff:=_menu_text(body,"%+d"%delta[index],Rect2(x+122,y+8,78,29),17,UI.PRIMARY,680)
-			diff.name="CarDelta%d"%index
-			diff.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-		_menu_text(body,stats[index][1],Rect2(x,y+40,207,44),30,PAPER,640)
-
+	var entries:=[
+		["Мощность",projected.powerKw/tuning.KW_PER_METRIC_HP,baseline.powerKw/tuning.KW_PER_METRIC_HP,"л.с.",1000.],
+		["Масса",projected.mass,baseline.mass,"кг",2000.],
+		["Макс. скорость",projected.topKmh,baseline.topKmh,"км/ч",350.]]
+	for i in entries.size():
+		var line: Array=entries[i]
+		var y:=272+i*67
+		_menu_text(body,line[0],Rect2(1406,y+7,168,34),18,MIST,520)
+		var diff:=roundi(line[1])-roundi(line[2])
+		if diff!=0:
+			var change:=_menu_text(body,"%+d"%diff,Rect2(1570,y+7,85,32),18,Color("006345") if (diff<0)==(i==1) else Color("8d4917"),670)
+			change.name="CarDelta%d"%[0,1,3][i]
+			change.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		var reading:=_menu_text(body,"%d %s"%[roundi(line[1]),line[3]],Rect2(1664,y,171,39),25,PAPER,690)
+		reading.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		UI.rule(body,Rect2(1406,y+44,428,4),UI.TILE)
+		var limit:=maxf(line[4],maxf(line[1],line[2]))
+		UI.rule(body,Rect2(1406,y+44,428.*line[1]/limit,4),UI.PRIMARY)
+		if diff!=0:UI.rule(body,Rect2(1406+428.*line[2]/limit,y+40,3,12),UI.TEXT)
 	if owned:
-		if chosen: _garage_paints(spec)
+		if chosen:
+			_garage_paints(spec)
+			var tune_info:=str(career.saved_setups(spec.id).size())
+			_menu_text(body,"Сохранённые наборы    ·    "+tune_info,Rect2(1406,566,427,29),17,MIST)
 		if not chosen and gate_event.is_empty():
 			var pick:=_menu_button("Выбрать машину",_choose_viewed,true)
 			pick.name="GaragePick"
@@ -1140,7 +1187,7 @@ func _garage() -> void:
 		var funds := "Цена "+UI.money(price) if status.missingCredits == 0 else "Не хватает "+UI.money(status.missingCredits)
 		if status.missingCredits > 0 and not gate_event.is_empty():
 			funds += "  ·  Цена "+UI.money(price)
-		var funds_label := _menu_text(body,funds,Rect2(1406,522,428,39),19,MIST)
+		var funds_label := _menu_text(body,funds,Rect2(1406,522,428,39),18,MIST)
 		funds_label.name = "GarageCreditRequirement"
 		if not gate_event.is_empty() and not status.canBuy:
 			var CareerScreen = load("res://scripts/presentation/career_screen.gd")
@@ -1171,7 +1218,7 @@ func _garage() -> void:
 			UI.slanted(buy,true)
 			buy.disabled = not status.canBuy
 			if not status.canBuy and gate_event.is_empty() and not garage_from_races:
-				var earn:=_menu_button("Карьера   ·   Заработать "+("опыт" if not level_met else "кредиты"),_open_career_next)
+				var earn:=_menu_button("Сделать целью в карьере   →" if profile.data.programs.targetCarId!=spec.id else "К заездам карьеры   →",_earn_for_car.bind(spec.id),true)
 				earn.name="GarageEarn"
 				UI.place(earn,body,Rect2(1406,568,428,55))
 			if gate_event.is_empty():
@@ -1224,12 +1271,36 @@ func _filter_garage(owned: bool) -> void:
 	show_screen("garage")
 	_focus_body_button("GarageOwned" if owned else "GarageAll")
 
+func _earn_for_car(id:String) -> void:
+	if not profile.transact(func():return career.set_target_car(id)):
+		notify("Не удалось сохранить цель")
+		return
+	career_tab="season"
+	show_screen("career")
+
+func _compare_garage() -> void:
+	if garage_reference<0 or garage_reference==viewed_index:
+		garage_reference=catalog.cars.find(car())
+		if garage_reference==viewed_index:garage_reference=(viewed_index+1)%catalog.cars.size()
+	preload("res://scripts/presentation/garage_compare.gd").open(self)
+
 func _garage_filmstrip() -> void:
 	UI.rule(body,Rect2(0,766,1920,314),UI.PANEL)
 	UI.rule(body,Rect2(55,766,1808,1),SEAM)
 	_menu_text(body,"Коллекция",Rect2(56,777,220,47),31,PAPER,650)
 	var count := _menu_text(body,"%d из %d в гараже" % [profile.data.ownedCars.size(),catalog.cars.size()],Rect2(280,786,395,36),19,MIST)
 	count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var sorter:=OptionButton.new()
+	sorter.name="GarageSort"
+	sorter.accessibility_name="Порядок машин"
+	for order in ["По умолчанию","Сначала доступные","По цене","По мощности","По скорости"]:
+		sorter.add_item(order)
+	sorter.select(garage_sort)
+	sorter.item_selected.connect(func(i):
+		garage_sort=i
+		show_screen("garage")
+		_focus_body_button("GarageSort"))
+	UI.place(sorter,body,Rect2(1072,777,277,46))
 	for i in 2:
 		var filter := _menu_button("Все машины" if i==0 else "В гараже",_filter_garage.bind(i==1))
 		filter.name = "GarageOwned" if i else "GarageAll"
@@ -1249,7 +1320,18 @@ func _garage_filmstrip() -> void:
 	catalog_scroll.follow_focus = true
 	UI.place(catalog_scroll,body,Rect2(56,836,1806,165))
 	catalog_rows = UI.row(catalog_scroll,12)
-	for index in catalog.cars.size():
+	var indices:=range(catalog.cars.size())
+	if garage_sort!=0:
+		var scores:=[]
+		for spec in catalog.cars:
+			var owned:bool=spec.id in profile.data.ownedCars
+			match garage_sort:
+				1:scores.append(0 if owned else 1 if career.car_status(spec.id).get("canBuy",false) else 2)
+				2:scores.append(_catalog_car_price(spec.id))
+				3:scores.append(-_current_forecast(spec).powerKw)
+				4:scores.append(-_current_forecast(spec).topKmh)
+		indices.sort_custom(func(i,j):return i<j if scores[i]==scores[j] else scores[i]<scores[j])
+	for index in indices:
 		var entry: Dictionary = catalog.cars[index]
 		if garage_owned_only and entry.id not in profile.data.ownedCars: continue
 		var focused: bool = index == viewed_index
@@ -1257,18 +1339,27 @@ func _garage_filmstrip() -> void:
 		tile.name = "Car%d" % index
 		tile.tooltip_text = entry.name
 		tile.accessibility_name = entry.name
-		tile.custom_minimum_size = Vector2(169,141)
+		tile.custom_minimum_size = Vector2(169,157)
 		tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		tile.add_theme_stylebox_override("normal",UI.box(Color("eceffd") if focused else SURFACE,UI.PRIMARY if focused else SEAM,10,2 if focused else 1))
 		catalog_rows.add_child(tile)
-		_picture(tile,"res://assets/thumbnails/%s.png" % entry.id,Rect2(3,3,163,96),false)
-		_menu_text(tile,entry.name,Rect2(7,102,135,36),14 if str(entry.name).length()>13 else 16,PAPER,630).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_picture(tile,"res://assets/thumbnails/%s.png" % entry.id,Rect2(3,3,163,90),false)
+		_menu_text(tile,entry.name,Rect2(10,94,134,30),14 if str(entry.name).length()>13 else 16,PAPER,630).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		if entry.id not in profile.data.ownedCars:
 			var lock := UI.LockIcon.new()
 			lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			UI.place(lock,tile,Rect2(144,109,17,21))
+			UI.place(lock,tile,Rect2(143,99,17,21))
 		elif entry.id == selected_car:
-			UI.glyph(tile,"check",Rect2(141,109,22,22),UI.PRIMARY)
+			UI.glyph(tile,"check",Rect2(140,99,22,22),UI.PRIMARY)
+		var sub:="Выбрана" if entry.id==selected_car else "В гараже"
+		var tone:=UI.PRIMARY if entry.id==selected_car else MIST
+		if entry.id not in profile.data.ownedCars:
+			var status:Dictionary=career.car_status(entry.id)
+			sub=UI.money(status.price)
+			if status.missingXp>0:sub+="  ·  Ур. %d"%status.level
+			elif status.canBuy:tone=Color("046347")
+		_menu_text(tile,sub,Rect2(10,124,152,27),15,tone,540)
+		tile.accessibility_name+=" · "+sub
 		if focused:
 			catalog_scroll.ensure_control_visible.call_deferred(tile)
 
@@ -1328,6 +1419,7 @@ func _garage_focus_stage(id: String) -> void:
 	var stage: Dictionary = career.event(id)
 	if stage.is_empty(): return
 	calendar_available=false
+	calendar_filter=0
 	career_tab = "events"
 	career_calendar_league = stage.leagueId
 	show_screen("career")
@@ -1841,6 +1933,11 @@ func reset_graphics_options()->void:
 	_flush_settings()
 
 func set_setting(key: String,value) -> void:
+	if key=="menu_brightness":
+		settings.menu_brightness=clampf(float(value),.6,1.)
+		_menu_exposure()
+		_save_settings()
+		return
 	if key=="quality":
 		if value not in RenderProfile.TIERS:return
 		settings.quality_auto=value=="auto"
@@ -1987,7 +2084,14 @@ func notify(message: String) -> void:
 	toast = UI.label(message,22,PAPER)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.add_theme_stylebox_override("normal",UI.box(SURFACE,SEAM,10))
-	UI.place(toast,canvas,Rect2(450,994,1020,46))
+	if screen=="workshop" and not is_instance_valid(popup):
+		var length:=clampf(UI.font(500).get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+58,310.,1260.)
+		toast.add_theme_color_override("font_color",UI.WHITE)
+		toast.add_theme_font_size_override("font_size",19)
+		toast.add_theme_stylebox_override("normal",UI.box(Color("1d283cf2"),Color.TRANSPARENT,24))
+		UI.place(toast,canvas,Rect2((1920.-length)*.5,907,length,48))
+	else:
+		UI.place(toast,canvas,Rect2(450,994,1020,46))
 	if is_instance_valid(toast_tween):
 		toast_tween.kill()
 	toast_tween = create_tween()
@@ -2117,6 +2221,14 @@ func _dismiss_room_lobby() -> void:
 	_dismiss_dialog()
 
 func _close_dialog() -> void:
+	if is_instance_valid(popup) and popup.has_meta("friends_parent"):
+		var from_pilot := popup.has_meta("pilot_parent")
+		_friends()
+		if from_pilot:popup.set_meta("pilot_parent",true)
+		return
+	if is_instance_valid(popup) and popup.has_meta("pilot_parent"):
+		_accounts()
+		return
 	if is_instance_valid(popup) and popup.has_meta("from_controls"):
 		_controls(int(popup.get_meta("from_controls")))
 		return

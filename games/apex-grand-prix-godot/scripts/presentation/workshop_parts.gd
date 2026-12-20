@@ -178,10 +178,12 @@ func _refresh() -> void:
 		note = "%s   %+d%% к заводскому уровню" % [PACKAGES[entry.key][2],gain] if tier>0 else "Заводская настройка без улучшений."
 	var description := _caption(details,note.replace("; ","  ·  "),Rect2(25,y,431,62),18,UI.SECONDARY)
 	description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_caption(details,"Прогноз после установки",Rect2(25,y+70,436,30),18,UI.TEXT,690)
+	_caption(details,"На машине" if tier==current else "После установки",Rect2(25,y+70,232,30),18,UI.TEXT,690)
+	if tier!=current:
+		_caption(details,"Сейчас   →   Прогноз",Rect2(260,y+70,197,30),16,UI.PRIMARY,630).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	_comparison(entry,next,y+105)
 	var blocked := _blocked_reason(entry)
-	var action := UI.button("Установлено" if tier==current else "Установить бесплатно" if tier<=owned else "Купить и установить",_request_install,true)
+	var action := UI.button("Установлено" if tier==current else "Установить бесплатно" if tier<=owned else "Установить за  "+UI.money(selected_option.price),_request_install,true)
 	action.disabled = tier==current or not blocked.is_empty()
 	if not blocked.is_empty(): action.text = "Недоступно"
 	action.name="InstallPart"
@@ -217,9 +219,10 @@ func _comparison(entry: Dictionary, next: Dictionary, y: int) -> void:
 		var line := y+i*37
 		var change := int(row[2])-int(row[1])
 		var good: bool = change<0 if row[0] in ["Масса","Тепловая нагрузка"] else change>0
-		_caption(details,row[0],Rect2(25,line,224,35),17,UI.SECONDARY)
-		_caption(details,"%s %s" % [row[2],row[3]],Rect2(252,line,118,35),18,UI.TEXT,660).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-		var delta := _caption(details,"%+d" % change if change else "—",Rect2(375,line,82,35),17,UI.SECONDARY if not change else UI.PRIMARY if good else Color("9d4c02"),680)
+		_caption(details,row[0],Rect2(25,line,194,35),17,UI.SECONDARY)
+		var pair := ("%s → " % row[1] if change else "") + "%s %s" % [row[2],row[3]]
+		_caption(details,pair,Rect2(221,line,163,35),17,UI.TEXT,660).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		var delta := _caption(details,"%+d" % change if change else "—",Rect2(389,line,68,35),17,UI.SECONDARY if not change else UI.PRIMARY if good else Color("9d4c02"),680)
 		delta.name="PartDelta%d"%i
 		delta.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 

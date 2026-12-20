@@ -19,6 +19,7 @@ var quote: Label
 var hint: Label
 var diagnosis: Label
 var maintenance: Button
+var due_only := false
 
 func _text(content: String, size_px: int, y: int, height: int, weight := 500) -> Label:
 	var item: Label = w._label(content,size_px,UI.TEXT,weight)
@@ -65,22 +66,35 @@ func populate(column: VBoxContainer) -> void:
 	var due := state.due()
 	maintenance.visible=not due.is_empty()
 	maintenance.disabled=w._locked()
-	maintenance.text="Плановое ТО   ·   %d   →"%due.size()
+	var total := 0
+	for key in due:total += state.price(key)
+	maintenance.text="ТО   ·   %d к замене   /   %s   →"%[due.size(),UI.money(total)]
+	if due.is_empty() or w.section!="vehicle":due_only=false
 	hint.visible=due.is_empty()
 	if w.section!="vehicle":
 		var all_parts:Button=w._action_button("Все узлы   ·   "+str(state.items.size())+" деталей   →",w._select_section.bind("vehicle"))
 		all_parts.name="AllComponents"
 		column.add_child(all_parts)
 	else:
-		var count:=UI.label("По степени износа     ·     К замене  %d"%due.size(),18,UI.SECONDARY)
-		count.name="ServiceOrder"
-		column.add_child(count)
+		var filters := UI.row(column,8)
+		var all := UI.action(filters,"ServiceOrder","Все   ·   %d"%state.items.size(),_show_due.bind(false))
+		var urgent := UI.action(filters,"OnlyDue","К замене   ·   %d"%due.size(),_show_due.bind(true))
+		UI.segment(all,not due_only)
+		UI.segment(urgent,due_only)
+		urgent.disabled=due.is_empty()
+		all.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		urgent.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var names := state.items.keys()
 	var keys := names.duplicate()
 	keys.sort_custom(func(a,b):
 		if state.loss[a]==state.loss[b]: return names.find(a)<names.find(b)
 		return state.loss[a]>state.loss[b])
+	if w.section!="vehicle" and not due.is_empty():
+		var jump := UI.action(column,"FirstDue","К замене   ·   "+str(state.items[due[0]][0])+"   →",_show_due.bind(true))
+		jump.add_theme_font_size_override("font_size",17)
+		jump.add_theme_color_override("font_color",CRITICAL)
 	for key in keys:
+		if due_only and key not in due:continue
 		var part: Array = state.items[key]
 		if w.section!="vehicle" and part[1]!=w.section: continue
 		var amount: float = state.loss[key]
@@ -98,6 +112,12 @@ func populate(column: VBoxContainer) -> void:
 		UI.plate(item,Rect2(18,54,383,4),w.GLASS_LINE,Color.TRANSPARENT,2)
 		if amount<1: UI.plate(item,Rect2(18,54,383*(1-amount),4),_tint(amount),Color.TRANSPARENT,2)
 	if not options.is_empty(): _select(active if options.has(active) else options.keys()[0])
+
+func _show_due(urgent: bool) -> void:
+	due_only = urgent
+	active = ""
+	w._select_section("vehicle")
+	if options.has(active):options[active].grab_focus()
 
 func _select(key: String) -> void:
 	active = key
@@ -122,14 +142,16 @@ func _select(key: String) -> void:
 	fill.size.x = 422*(1-amount)
 	var cost := state.price(key)
 	var missing: int = cost-int(w.app.profile.data.credits)
-	quote.text = "Стоимость замены    "+UI.money(cost)
+	quote.text = "Цена  "+UI.money(cost)
+	if missing<=0 and amount>=.001:quote.text += "     ·     Остаток  "+UI.money(-missing)
+	quote.add_theme_font_size_override("font_size",17 if quote.text.length()>32 else 20)
 	hint.text = "Стенд даёт прогноз. На трассе ресурс тратится даже при выходе и рестарте."
 	replace.disabled = w._locked() or amount<.001 or missing>0
-	replace.text = "Заменить деталь"
+	replace.text = "Заменить за  "+UI.money(cost)
 	if w._locked(): replace.text = "Закрытый парк"
 	elif amount<.001: replace.text = "Замена не нужна"
 	elif missing>0: replace.text = "Не хватает "+UI.money(missing)
-	elif key in ["oil","fluid","gearOil"]: replace.text = "Заменить"
+
 
 func _benefit(key: String) -> String:
 	# Compare the same loaded component before and after the proposed work.

@@ -21,7 +21,8 @@ func run() -> void:
 	app._select_owned_car("aurora")
 	app.show_screen("home")
 	var home := app.body.find_child("HomeTitle",true,false) as Label
-	check(home != null and home.text == "Главная","Home uses the same clear wording as the navigation")
+	var studio_model := app.body.find_child("StudioCarName",true,false) as Label
+	check(home != null and home.text == "ТВОЯ МАШИНА" and studio_model != null and studio_model.text == app.car().name,"The opening studio identifies the active car before entering career")
 	app.career_tab = "leagues"
 	app.show_screen("career")
 	await process_frame
@@ -38,7 +39,7 @@ func run() -> void:
 	var left := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	var total := app.body.find_child("LeagueRatingTotal",true,false) as Label
 	check(overview_calendar != null and rookie_stage != null and app.body.find_child("LeagueNextAction",true,false) == null,"The league overview shows its calendar without a next-step card")
-	check(left != null and left.text == "До повышения осталось 24 очков рейтинга" and total != null and total.text == "0 / 24","Prominent remaining rating distinguishes the shortfall from the target")
+	check(left != null and left.text == "До повышения ещё 24 очка" and total != null and total.text == "0 / 24","Prominent remaining rating distinguishes the shortfall from the target")
 	var elite := app.body.find_child("LeagueTile_apex-elite",true,false) as Button
 	if elite == null:
 		quit(1)
@@ -93,7 +94,7 @@ func run() -> void:
 	await process_frame
 	var season_rating := app.body.find_child("LeagueRatingRemaining",true,false) as Label
 	var season_details := app.body.find_child("SeasonLeagueDetails",true,false) as Button
-	check(season_rating != null and season_rating.text == "До повышения осталось 24 очков рейтинга" and season_details != null,"The next-race page retains a focused rating summary and a separate detailed view")
+	check(season_rating != null and season_rating.text == "До повышения ещё 24 очка" and season_details != null,"The next-race page retains a focused rating summary and a separate detailed view")
 	if season_details != null:
 		season_details.pressed.emit()
 		await process_frame
@@ -125,7 +126,7 @@ func run() -> void:
 	var silver_classes := app.body.find_child("LeagueClassSummary",true,false) as Label
 	check(silver_classes != null and silver_classes.text == "Кольцо C/B/A   ·   Драг B/A/S","Silver distinguishes circuit and drag car classes")
 	var remaining := app.body.find_child("LeagueRatingRemaining",true,false) as Label
-	check(remaining != null and remaining.text == "До повышения осталось 28 очков рейтинга","Silver shows the real 45 minus 17 rating shortfall")
+	check(remaining != null and remaining.text == "До повышения ещё 28 очков","Silver shows the real 45 minus 17 rating shortfall")
 	app.profile.data.leagueProgress.bestEventRatingPoints["silver-aurora-cup"] = 14
 	app.profile.data.leagueProgress.bestEventRatingPoints["silver-summit"] = 14
 	app.show_screen("career")

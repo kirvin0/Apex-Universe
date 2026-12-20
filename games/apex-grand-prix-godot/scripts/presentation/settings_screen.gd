@@ -8,7 +8,7 @@ const CATEGORIES = [
 	["Управление", "controls", "Коробка, обзор и сенсорный ввод"],
 	["Экран и графика", "graphics", "Полный экран, качество и FPS"],
 	["Звук", "audio", "Микшер и воспроизведение"],
-	["Интерфейс", "hud", "Что видно во время гонки"],
+	["Интерфейс", "hud", "Яркость меню, подсказки и вид из машины"],
 ]
 
 static func build(app,parent: Control,category: String = "controls") -> void:
@@ -79,6 +79,7 @@ static func _explain(fields:Control,key:String)->void:
 	title.text=info[key][0]
 	note.text=info[key][1]
 	var tips:={
+		"menu_brightness":"Приглушает только меню. Для вечера попробуй 75–85 %. Освещение трассы и яркость приборов за рулём сохранятся.",
 		"transmission":"В механическом режиме переключай передачи клавишами Shift и Ctrl или RB и LB. В драге коробка механическая. Электромобиль переключений не требует.",
 		"camera":"Начальный ракурс заезда. Чтобы сменить его на ходу, нажми C или Y на геймпаде.",
 		"touch":"Добавляет на экран руль и педали для управления касанием.",
@@ -210,7 +211,8 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 			_audio_levels(app,_group(column,"Микшер"))
 			_audio_output(app,_group(column,"Воспроизведение"))
 		"hud":
-			var display := _group(column,"Во время гонки")
+			var display := _group(column,"Меню и приборы")
+			if app.screen!="race": _slider(app,display,"Яркость меню","menu_brightness",0.6,1.0,0.05)
 			_select(app,display,"Информация в гонке","hud",[["full","Полная"],["compact","Компактная"],["minimal","Минимальная"]])
 			_slider(app,display,"Размер интерфейса гонки","hud_scale",0.8,1.3,0.05)
 			_toggle(app,display,"Мини-карта в гонке и в долине","map")

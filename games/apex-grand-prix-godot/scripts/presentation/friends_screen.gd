@@ -9,7 +9,14 @@ var net
 var tab: String
 var box: VBoxContainer
 var list: VBoxContainer
-var menu: HBoxContainer
+var menu: VBoxContainer
+var directory: HBoxContainer
+var filter_row: HBoxContainer
+var quick_filter: LineEdit
+var only_online: Button
+var guide: Label
+var viewport: ScrollContainer
+var last_page := ""
 var search: HBoxContainer
 var heading: Label
 var copy: Button
@@ -51,39 +58,65 @@ func build(owner,initial:String):
 	copy.tooltip_text="Скопировать публичный ID для друзей"
 	copy.name="FriendID"
 	bar.add_child(copy)
-	menu=UI.row(box,10)
-	for i in TABS.size():
-		var b:=UI.button(HEADINGS[i],_switch.bind(TABS[i]))
-		b.name="Tab_"+TABS[i]
-		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size.y=50
-		menu.add_child(b)
-		buttons.append(b)
 	onboard=UI.column(box,18)
-	help=UI.label("",22,UI.SECONDARY)
-	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	onboard.add_child(help)
+	var steps:=UI.row(onboard,20)
+	var primary:=UI.sheet(steps,17,26,Color("d0daec"))
+	guide=UI.line_of(primary,"",17,UI.PRIMARY,690)
+	UI.line_of(primary,"Список друзей",29,UI.TEXT,740)
+	help=UI.explanation(primary,"",20)
 	enroll_name=LineEdit.new()
 	enroll_name.name="FriendNickname"
 	enroll_name.max_length=28
-	enroll_name.placeholder_text="Имя, по которому тебя найдут"
+	enroll_name.placeholder_text="Твоё имя для поиска"
+	enroll_name.accessibility_name="Имя для друзей"
 	if not app.accounts.state.active.is_empty():enroll_name.text=app.accounts.display_name()
 	enroll_name.custom_minimum_size.y=58
-	onboard.add_child(enroll_name)
-	enable=UI.button("",_enable,true)
-	enable.name="EnableFriends"
-	enable.custom_minimum_size.y=58
-	onboard.add_child(enable)
+	primary.add_child(enroll_name)
+	primary.add_spacer(false)
+	enable=UI.action(primary,"EnableFriends","",_enable,true,56)
+	enroll_name.text_submitted.connect(func(_value):
+		if not enable.disabled:_enable())
+	var paths:=UI.sheet(steps,14,26,UI.SHEET)
 	if not in_lobby and app.screen!="race":
-		var login:=UI.button("Войти в существующий профиль",func():Cloud.connect_pilot(app))
-		login.name="ExistingProfile"
-		login.custom_minimum_size.y=54
-		onboard.add_child(login)
-		var quick:=UI.button("Войти в комнату по коду   →",app._online)
-		quick.name="PlayByCode"
-		quick.custom_minimum_size.y=54
-		onboard.add_child(quick)
-	search=UI.row(box,10)
+		UI.line_of(paths,"Есть код комнаты?",25,UI.TEXT,690)
+		UI.explanation(paths,"Присоединись к заезду без добавления в друзья.")
+		UI.action(paths,"PlayByCode","Войти по коду комнаты   →",app._online)
+		paths.add_child(HSeparator.new())
+		UI.line_of(paths,"Играл на другом ПК?",24,UI.TEXT,690)
+		UI.explanation(paths,"Верни свою карьеру и список друзей.")
+		UI.action(paths,"ExistingProfile","Войти в профиль",func():
+			var from_pilot: bool = app.popup.has_meta("pilot_parent")
+			Cloud.connect_pilot(app)
+			app.popup.set_meta("friends_parent",true)
+			if from_pilot:app.popup.set_meta("pilot_parent",true))
+	else:
+		UI.line_of(paths,"В этой комнате",24,UI.TEXT,680)
+		UI.explanation(paths,"Подключи профиль, чтобы пригласить знакомого пилота. Для входа в другой профиль сначала выйди из комнаты.")
+	directory=UI.row(box,22)
+	menu=UI.sheet(directory,9,16,Color("d4d8df"))
+	menu.get_parent().size_flags_horizontal=Control.SIZE_FILL
+	menu.get_parent().custom_minimum_size.x=331
+	for i in TABS.size():
+		var b:=UI.action(menu,"Tab_"+TABS[i],HEADINGS[i],_switch.bind(TABS[i]))
+		buttons.append(b)
+	menu.add_spacer(false)
+	if not in_lobby and app.screen!="race":
+		UI.action(menu,"FriendRoom","Комнаты и вход по коду",app._online)
+	var roster:=UI.column(directory,11)
+	roster.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	filter_row=UI.row(roster,10)
+	quick_filter=LineEdit.new()
+	quick_filter.name="FriendFilter"
+	quick_filter.placeholder_text="Имя или ID в списке друзей"
+	quick_filter.accessibility_name="Фильтр друзей"
+	quick_filter.clear_button_enabled=true
+	quick_filter.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	quick_filter.custom_minimum_size.y=52
+	filter_row.add_child(quick_filter)
+	only_online=UI.action(filter_row,"OnlineOnly","Только в сети",_filter)
+	only_online.toggle_mode=true
+	quick_filter.text_changed.connect(func(_value):_filter())
+	search=UI.row(roster,10)
 	input=LineEdit.new()
 	input.name="FriendQuery"
 	input.max_length=36
@@ -98,12 +131,12 @@ func build(owner,initial:String):
 	search.add_child(find)
 	hint=UI.label("",18,UI.SECONDARY)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(hint)
-	var viewport:=ScrollContainer.new()
+	roster.add_child(hint)
+	viewport=ScrollContainer.new()
 	viewport.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	viewport.custom_minimum_size.y=315
+	viewport.custom_minimum_size.y=436
 	viewport.follow_focus=true
-	box.add_child(viewport)
+	roster.add_child(viewport)
 	list=UI.column(viewport,9)
 	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	feedback=UI.label("",19,UI.PRIMARY)
@@ -120,8 +153,9 @@ func build(owner,initial:String):
 		if is_instance_valid(net) and net.changed.is_connected(redraw):net.changed.disconnect(redraw),CONNECT_ONE_SHOT)
 	net.message=""
 	_render()
-	app.dialog("Друзья",box,Vector2(1180,800 if net.registered() else 692))
+	app.dialog("Друзья",box,Vector2(1450,818) if net.registered() else Vector2(1350,587))
 	if net.registered():buttons[TABS.find(tab)].grab_focus()
+	elif not enroll_name.visible:enable.grab_focus()
 	elif enroll_name.visible:enroll_name.grab_focus()
 	app.popup.set_meta("friends_screen",self)
 	if in_lobby:app.popup.set_meta("friends_lobby",true)
@@ -141,6 +175,18 @@ func _enable():
 		feedback.text="Введи публичное имя пилота."
 		feedback.visible=true
 
+func _filter():
+	managing=""
+	confirm=""
+	viewport.scroll_vertical=0
+	_render()
+
+func _clear_filter():
+	quick_filter.text=""
+	only_online.button_pressed=false
+	_filter()
+	quick_filter.grab_focus()
+
 func _switch(to:String):
 	tab=to
 	managing=""
@@ -148,6 +194,7 @@ func _switch(to:String):
 	net.message=""
 	_render()
 	if tab=="search":input.grab_focus()
+	else:buttons[TABS.find(tab)].grab_focus()
 
 func _search():
 	if input.text.strip_edges().is_empty():return
@@ -202,7 +249,7 @@ func _group(text:String):
 func _person(item:Dictionary,kind:String):
 	var tag:String=item.id
 	var card:=PanelContainer.new()
-	var bg:=UI.box(Color("f0f2f7"),Color("c8cdd8"),11)
+	var bg:=UI.box(UI.SHEET,Color.TRANSPARENT,11,0)
 	bg.content_margin_left=18
 	bg.content_margin_right=15
 	bg.content_margin_top=10
@@ -213,7 +260,7 @@ func _person(item:Dictionary,kind:String):
 	var row:=UI.row(card,13)
 	var online:bool=item.get("online",false) and net.failure.is_empty()
 	var circle:=UI.label(item.name.left(1).to_upper(),23,UI.PRIMARY if online else UI.TEXT)
-	circle.add_theme_stylebox_override("normal",UI.box(Color("eceffd") if online else Color("c8cdd8"),Color.TRANSPARENT,25))
+	circle.add_theme_stylebox_override("normal",UI.box(Color("d2e8ff") if online else UI.TILE,Color.TRANSPARENT,25))
 	circle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	circle.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	circle.custom_minimum_size=Vector2(50,50)
@@ -232,6 +279,7 @@ func _person(item:Dictionary,kind:String):
 	if kind=="invites":detail=net.venue(item)+"    ·    "+detail
 	var status:=UI.label(detail,17,UI.PRIMARY if online else UI.SECONDARY)
 	status.clip_text=true
+	status.tooltip_text=detail
 	text.add_child(status)
 	if kind=="friends":
 		if managing==tag:
@@ -246,10 +294,12 @@ func _person(item:Dictionary,kind:String):
 				_btn(row,"Отозвать приглашение",_do.bind("withdraw",item),"Withdraw")
 			else:
 				var active:bool=not net.room().is_empty()
-				var invite:=_btn(row,"Пригласить" if active else "Вместе",_play.bind(item),"Invite",online)
+				var invite:=_btn(row,"Пригласить" if active else "Создать заезд",_play.bind(item),"Invite",online and active)
 				invite.disabled=not active and (app.screen=="race" or (app.online_session and not app.online_session.role.is_empty()))
 				invite.tooltip_text="Приглашение действует три минуты" if active else "Выбрать карту и создать комнату для друга"
-			_btn(row,"•••",_manage.bind(tag),"Manage").tooltip_text="Управление дружбой"
+			var manage:=_btn(row,"•••",_manage.bind(tag),"Manage")
+			manage.tooltip_text="Управление дружбой"
+			manage.accessibility_name="Управление дружбой с "+str(item.name)
 	elif kind=="invites":
 		var join:=_btn(row,"Войти",_do.bind("join",item),"Join",true)
 		join.disabled=app.screen=="race" or (app.online_session and not app.online_session.role.is_empty())
@@ -282,6 +332,9 @@ func _render():
 	var data:Dictionary=net.info
 	var slot:bool=net.connected_slot()
 	var has_key:bool=app.pilot_cloud.links.has(net.pilot)
+	var same_page:=last_page==tab
+	last_page=tab
+	var scroll_pos:=viewport.scroll_vertical if same_page else 0
 	var old_focus:Control=box.get_viewport().gui_get_focus_owner() if box.is_inside_tree() else null
 	var locator:NodePath=list.get_path_to(old_focus) if old_focus and list.is_ancestor_of(old_focus) else NodePath("")
 	for child in list.get_children():
@@ -290,41 +343,65 @@ func _render():
 	feedback.text=net.failure if not net.failure.is_empty() else net.message
 	feedback.add_theme_color_override("font_color",Color("9d4c02") if not net.failure.is_empty() else UI.PRIMARY)
 	feedback.visible=not feedback.text.is_empty()
-	menu.visible=ready
+	directory.visible=ready
+	filter_row.visible=ready and tab=="friends" and not data.get("friends",[]).is_empty()
 	copy.visible=ready
 	onboard.visible=not ready
 	list.get_parent().visible=ready
 	search.visible=ready and tab=="search"
 	hint.visible=ready
 	if not ready:
-		heading.text="Играть вместе"
+		heading.text="Как будем играть?"
+		guide.text="2   /   Публичное имя" if slot else "1   /   Подключение профиля"
 		enroll_name.visible=slot
 		if slot:
 			help.text="Другие игроки смогут найти тебя по точному имени или публичному ID. Статус в сети увидят только друзья."
 			enable.text="Подключить друзей"
 		else:
-			help.text="Включи облако, чтобы добавлять друзей и приглашать их в игру. Если у тебя уже есть код комнаты, можно сразу присоединиться."
+			help.text="Включи облако и выбери игровое имя. После этого сможешь звать друзей в заезд без обмена кодами."
 			enable.text="Сверить профиль" if has_key else "Включить облако"
 			if has_key:help.text+="\n"+app.pilot_cloud.status()
+		if slot and box.is_inside_tree() and old_focus==enable and enroll_name.text.is_empty():enroll_name.grab_focus.call_deferred()
 		enable.disabled=not app.pilot_cloud.job.is_empty() or net.job.get("action")=="enroll"
 		return
 	if not was_ready:
 		was_ready=true
+		if box.is_inside_tree():
+			var panel:=box.get_parent().get_parent().get_parent() as PanelContainer
+			if panel:
+				panel.size=Vector2(1450,818)
+				panel.position=(Vector2(1920,1080)-panel.size)*.5
+			buttons[TABS.find(tab)].grab_focus.call_deferred()
 		if data.invites.size()>0:tab="invites"
 		elif data.incoming.size()>0:tab="requests"
 	heading.text="%s     ·     В сети %d из %d" % [data.self.name,net.online(),data.friends.size()]
-	copy.text="Мой ID    "+_id(data.self.id)
+	copy.text="Скопировать ID    "+_id(data.self.id)
 	var counts:=[data.friends.size(),data.incoming.size()+data.outgoing.size(),data.invites.size(),0]
 	for i in TABS.size():
 		buttons[i].text=HEADINGS[i]+("  ·  %d" % counts[i] if counts[i] else "")
-		UI.tab(buttons[i],tab==TABS[i],20)
+		UI.segment(buttons[i],tab==TABS[i],true)
 	hint.text="Передавай друзьям только публичный ID. Личный код входа оставь у себя."
 	if tab=="friends":
 		if not net.room().is_empty():hint.text="Комната открыта. Выбери, кого пригласить в этот заезд."
 		elif app.screen=="race" or (app.online_session and not app.online_session.role.is_empty()):
 			hint.text="Приглашения доступны в комнате на автоматическом сервере, пока открыт вход."
-		elif not data.friends.is_empty():hint.text="Нажми «Вместе», выбери карту и создай комнату. Приглашение уйдёт автоматически."
-		for item in data.friends:_person(item,"friends")
+		elif not data.friends.is_empty():hint.text="Выбери друга и создай заезд. Когда комната откроется, приглашение уйдёт автоматически."
+		UI.segment(only_online,only_online.button_pressed,true)
+		var needle:=quick_filter.text.strip_edges().to_lower()
+		for live in [true,false]:
+			if not live and only_online.button_pressed:continue
+			var group:=""
+			for item in data.friends:
+				var active:bool=item.get("online",false) and net.failure.is_empty()
+				if active!=live:continue
+				if not needle.is_empty() and not needle in (str(item.name)+" "+_id(item.id)+" "+str(item.id)).to_lower():continue
+				if group.is_empty():
+					group="В сети" if live else ("Статус недоступен" if not net.failure.is_empty() else "Не в сети")
+					_group(group)
+				_person(item,"friends")
+		if list.get_child_count()==0 and not data.friends.is_empty():
+			_empty("Нет совпадений" if not needle.is_empty() else "Сейчас никого нет в сети","Вернись к полному списку или открой поиск пилотов.")
+			UI.action(list,"ResetFilter","Показать всех друзей",_clear_filter)
 		if data.friends.is_empty():_empty("С кем поедем?","Найди друга по имени или публичному ID. После подтверждения он появится здесь.","Найти пилота","search")
 	elif tab=="requests":
 		for kind in ["incoming","outgoing","blocked"]:
@@ -340,7 +417,8 @@ func _render():
 	else:
 		for item in net.matches:_person(item,"search")
 		if net.matches.is_empty() and net.searched:_empty("Никого не нашли","Проверь написание имени или попроси друга скопировать свой публичный ID.")
-		if not net.searched:_empty("Поиск по точному совпадению","Если имена совпадут, сверь ID под именем пилота.")
+		if not net.searched:_empty("Как найти друга","Введи полное имя или публичный ID. Если имена совпадут, сверь ID под именем пилота.")
+	viewport.set_deferred("scroll_vertical",scroll_pos)
 	if not locator.is_empty():
 		var restored=list.get_node_or_null(locator)
 		if restored:restored.grab_focus.call_deferred()

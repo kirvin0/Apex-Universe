@@ -89,7 +89,7 @@ func _build_garage() -> void:
 	environment_node = environment
 	var setup := Environment.new()
 	setup.background_mode = Environment.BG_COLOR
-	setup.background_color = Color("e2e8ef")
+	setup.background_color = Color("d6d7da")
 	setup.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	setup.ambient_light_color = Color("fffdfa")
 	setup.ambient_light_energy = .94

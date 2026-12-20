@@ -1,16 +1,17 @@
 extends RefCounted
 
 # Studio paper, actions and text. White and muted stay available for photography and HUD.
-const TEXT = Color("101115")
-const SECONDARY = Color("515765")
-const PRIMARY = Color("1039f5")
+const TEXT = Color("171a20")
+const SECONDARY = Color("474d57")
+const PRIMARY = Color("143ecb")
 const ON_PRIMARY = Color.WHITE
-const TILE = Color("dce3ed")
+const TILE = Color("ced1d6")
 # Cool porcelain with lower peak luminance than the studio spotlights.
-const PANEL = Color("edf1f5")
-const CANVAS = Color("e2e8ef")
-const HOVER = Color("dde5f1")
-const LINE = Color("bec9d6")
+const PANEL = Color("e7e7e7")
+const CANVAS = Color("d9dade")
+const HOVER = Color("d5dbe6")
+const LINE = Color("b4b8c2")
+const SHEET = Color("ececea")
 const WHITE = Color("f5f7fb")
 const MUTED = Color("adbbcb")
 const ACCENT = Color("85c8ff")
@@ -322,3 +323,55 @@ static func tab(item:Button,active:bool,points:int=21) -> void:
 		if state=="focus":face=box(Color.TRANSPARENT,PRIMARY,6,2)
 		item.add_theme_stylebox_override(state,face)
 		item.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PRIMARY if active or state!="normal" else SECONDARY)
+
+# Interior pages use the same type scale and spacing in containers as in the studio.
+static func sheet(parent: Node, gap := 12, margin := 22, fill := PANEL) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var face := box(fill,Color.TRANSPARENT,13,0)
+	face.set_content_margin_all(margin)
+	panel.add_theme_stylebox_override("panel",face)
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(panel)
+	return column(panel,gap)
+
+static func line_of(parent: Node, value: String, points := 20, color := TEXT, weight := 540) -> Label:
+	var item := label(value,points,color)
+	item.add_theme_font_override("font",font(weight))
+	item.clip_text = true
+	item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	item.tooltip_text = value
+	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(item)
+	return item
+
+static func explanation(parent: Node, value: String, points := 19, ink := SECONDARY) -> Label:
+	var item := label(value,points,ink)
+	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(item)
+	return item
+
+static func level_bar(parent: Node, fraction: float, ink := PRIMARY, height := 6) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = height
+	bar.step = 0.001
+	bar.max_value = 1.0
+	bar.add_theme_stylebox_override("background",rail(LINE))
+	bar.add_theme_stylebox_override("fill",rail(ink))
+	bar.value = clampf(fraction,0.,1.)
+	parent.add_child(bar)
+	return bar
+
+static func stat(parent: Node, title_text: String, value: String, points := 28) -> Label:
+	var stack := column(parent,3)
+	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line_of(stack,title_text,17,SECONDARY)
+	return line_of(stack,value,points,TEXT,695)
+
+static func action(parent: Node, id: String, caption: String, handler: Callable, strong := false, height := 52) -> Button:
+	var btn := button(caption,handler,strong)
+	btn.name = id
+	btn.custom_minimum_size.y = height
+	btn.add_theme_font_size_override("font_size",19)
+	parent.add_child(btn)
+	return btn
