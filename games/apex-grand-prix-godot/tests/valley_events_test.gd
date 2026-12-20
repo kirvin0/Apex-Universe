@@ -27,6 +27,18 @@ func _initialize():
 	t.enabled=true
 	var trip=s.journey
 	expect(t.book.starts.size()==20,"all events")
+	expect(t.book.transfers.size()==4,"four district links")
+	for key in t.book.transfers:
+		var line:PackedVector2Array=t.book.transfers[key]
+		expect(line[-1].distance_to(t.book.starts[key])<68.,"near destination "+key)
+		for i in range(1,line.size()):
+			expect(line[i-1].distance_to(line[i])<=18.,"continuous transfer "+key)
+	t.guide_to("brake",true,"cup")
+	expect(t.destination!=t.book.starts.brake and t.destination==t.book.course("brake",true).line[0],"variant start")
+	expect(t.route_alt and t.route_cup=="cup","preserve stage and variant")
+	t.dismiss("brake")
+	expect(t.route=="","cancel recommendation")
+	t.clear()
 	var old=Log.clean(null)
 	expect(old.wins.is_empty() and not old.solo and not old.quiet,"legacy pilot")
 	var deck=t.book.course("deck",false).gates[1]

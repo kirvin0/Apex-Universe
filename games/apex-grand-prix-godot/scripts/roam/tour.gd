@@ -14,6 +14,10 @@ var series:=""
 var last:=""
 var offer:=""
 var route:=""
+var destination:=Vector2.INF
+var route_alt:=false
+var route_cup:=""
+var transferring:=false
 var course:Dictionary
 var result:Dictionary={}
 var gates:Array=[]
@@ -66,6 +70,10 @@ func nearest(at:Vector2,known:=false)->String:
 func clear():
 	id=""
 	route=""
+	destination=Vector2.INF
+	route_alt=false
+	route_cup=""
+	transferring=false
 	offer=""
 	gates=[]
 	taken.clear()
@@ -74,6 +82,15 @@ func clear():
 	pilot=null
 	result={}
 	countdown=0.
+
+func guide_to(key:String,variant:bool,cup:String):
+	route=key
+	route_alt=variant
+	route_cup=cup
+	destination=book.course(key,variant).line[0]
+	offer=""
+	seen.erase(key)
+	result={}
 
 func dismiss(key:String):
 	seen[key]=true
@@ -180,6 +197,7 @@ func configure(sim):
 
 func scan_world(trip,player,p:Vector2,key:String):
 	if data.solo or trip.jobs.id!="" or peer:return
+	if seen.has("next") and player.track.seconds<seen.next:return
 	var closest:=INF
 	var found:=""
 	var plan:Dictionary
@@ -187,7 +205,9 @@ func scan_world(trip,player,p:Vector2,key:String):
 	for k in book.starts:
 		if seen.has("seen/"+k):continue
 		var distance:=p.distance_to(book.starts[k])
-		if distance>255. or distance<42.:continue
+		# The motorway loop and the runway sit in neighbouring districts.
+		# Do not activate the interchange crew from the runway spawn.
+		if distance>210. or distance<42.:continue
 		var score:=distance-36.*f.dot(p.direction_to(book.starts[k]))
 		if score>=closest:continue
 		var candidate:Dictionary=book.course(k,false)
@@ -196,7 +216,9 @@ func scan_world(trip,player,p:Vector2,key:String):
 		plan=candidate
 		closest=score
 		found=k
-	if found=="" or (seen.has("next") and player.track.seconds<seen.next):return
+	if found=="":
+		transfer(trip,player,p,f)
+		return
 	var line:PackedVector2Array=plan.line
 	if found in ["search","escort"]:line.reverse()
 	if found=="deck":line=book.deck(false)
@@ -208,6 +230,34 @@ func scan_world(trip,player,p:Vector2,key:String):
 	spawn(trip,player.track,found,line,true)
 	seen["seen/"+found]=true
 	seen.next=player.track.seconds+37.
+	peer_finish=INF
+	ambient=0.
+
+func transfer(trip,player,p:Vector2,f:Vector2):
+	# Away from the player, keep only a departure clock and road index.
+	# Once in visual range the same physical pilot drives the remaining road.
+	var best:=INF
+	var chosen:=""
+	var first:=0
+	for k in book.transfers:
+		var line:PackedVector2Array=book.transfers[k]
+		var who:int=Book.EVENTS[k][5]
+		var elapsed:=fposmod(player.track.seconds+who*25.+data.attempts*7.,161.)
+		var i:=floori(elapsed*1.35)
+		if i>=line.size()-6 or seen.get("link/"+k,-1.)>player.track.seconds:continue
+		var dist:=p.distance_to(line[i])
+		var facing:=f.dot(p.direction_to(line[i]))
+		if dist<(125. if facing>.5 else 78.) or dist>233.:continue
+		var score:=dist-34.*facing
+		if score<best:
+			best=score
+			chosen=k
+			first=i
+	if chosen=="":return
+	spawn(trip,player.track,chosen,book.transfers[chosen].slice(first),true)
+	transferring=true
+	seen["link/"+chosen]=player.track.seconds+161.
+	seen.next=player.track.seconds+45.
 	peer_finish=INF
 	ambient=0.
 
@@ -249,7 +299,7 @@ func adjust_peer(player,input,dt):
 		elif peer.speed>player.speed+clampf((delta.length()-12.)*.55,-2.,12.):
 			input.throttle=0.
 			input.brake=.22 if peer.speed>1. else 0.
-	if (id=="tandem" or (id=="" and peer_key in ["tandem","clip"])) and peer.speed>11.:
+	if (id=="tandem" or (id=="" and not transferring and peer_key in ["tandem","clip"])) and peer.speed>11.:
 		var turn:=int(pilot.along/68.)
 		var section:=fmod(pilot.along,68.)
 		var s:=1. if turn%2 else -1.
@@ -263,6 +313,7 @@ func trip_power(trip)->float:
 	return float(trip.career.car(trip._active).forecast.powerKw)
 
 func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool):
+	transferring=false
 	var event:Array=Book.EVENTS[key]
 	var info:Array=Book.PEOPLE[event[5]]
 	var car=Vehicle.new(trip.career.car(info[1]),world)
@@ -323,9 +374,9 @@ func encounter(trip,player,dt:float):
 			data.places[k]=1
 			if not data.quiet and k==key:trip.push(Book.EVENTS[k][1],"Замедлись у старта, чтобы посмотреть условия")
 			if k in Book.HIDDEN:trip._prize("Открыт новый маршрут",Book.EVENTS[k][1],55,18)
-	if route!="" and p.distance_to(book.starts[route])<30.:
+	if route!="":
 		key=route
-		distance=p.distance_to(book.starts[key])
+		distance=p.distance_to(destination)
 	elif player.ride_y>29.9 and absf(p.x+1371.)<24. and p.y>=1257. and p.y<1294.:
 		key="deck"
 		distance=0.

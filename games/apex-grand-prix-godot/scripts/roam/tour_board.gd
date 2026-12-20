@@ -41,7 +41,16 @@ func open(host,guide,drive=null,choice:="",invite:=false):
 		result=t.result
 		if not result.is_empty():choice=result.id
 		if t.id!="":choice=t.id
-		if choice==t.last:alt=t.alt;cup=t.series
+		if choice!="" and choice==t.last:
+			alt=t.alt
+			if t.series!="" and Log.series_stage(t.series,data)==choice:cup=t.series
+		if invitation and choice==t.route:
+			alt=t.route_alt
+			cup=t.route_cup
+		elif choice=="" and t.route!="":
+			choice=t.route
+			alt=t.route_alt
+			cup=t.route_cup
 	else:
 		data=Page.Ledger.read(app.profile.data).tour
 		if not nav.event_book:nav.event_book=Book.new(nav.atlas)
@@ -158,6 +167,8 @@ func card():
 		if result.series!="":
 			btn("NextStage",result.series+"   →",next_stage,864,935,432,76)
 		else:btn("Rematch","Реванш",rematch,864,935,432,76)
+	elif t and t.route==key and t.route_alt==alt and t.route_cup==cup:
+		btn("Unroute","Убрать маршрут",unroute,864,935,432,76)
 	else:btn("Route","Построить маршрут",navigate,864,935,432,76).disabled=locked!="" and not locked.begins_with("Пополни")
 	var go=btn("Go","Подтвердить старт" if confirm else "Повторить" if result.get("id","")==key else "К старту   →",start,1318,935,530,76,true,24)
 	go.disabled=locked!=""
@@ -245,15 +256,17 @@ func start():
 
 func navigate():
 	if view:
-		t.route=key
-		t.seen.erase(key)
-		t.result={}
+		t.guide_to(key,alt,cup)
 		view._resume()
 	else:
 		nav.job=""
-		nav.ticket={"route":true,"id":key}
+		nav.ticket={"route":true,"id":key,"alt":alt,"cup":cup}
 		queue_free()
 		app.enter_valley()
+
+func unroute():
+	t.dismiss(key)
+	close()
 
 func close():
 	if view:

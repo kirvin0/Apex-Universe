@@ -193,7 +193,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	if not guide.ticket.is_empty() and not crew:
 		var ticket=guide.ticket
 		guide.ticket={}
-		if ticket.route:sim.journey.tour.route=ticket.id
+		if ticket.route:sim.journey.tour.guide_to(ticket.id,ticket.alt,ticket.cup)
 		elif not sim.journey.tour.enter(sim,ticket.id,ticket.alt,ticket.cup):
 			sim.journey.push("Заезд не начат","Проверь машину и запас энергии")
 	guide.ticket={}

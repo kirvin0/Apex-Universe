@@ -28,6 +28,7 @@ const AREAS:={"works":"Стройка","factory":"Промзона","skid":"Др
 const HIDDEN:={"bays":"Под недостроенным пролётом найди три полосатые опоры и погрузочный двор.","search":"Проедь от лесопилки к старому лесовозу у развилки.","return":"Сверни с насыпи на западный берег протоки, к забытой технике.","photo":"Проверь старый спуск к лодочной станции за песчаной косой."}
 var roads:Dictionary={}
 var starts:Dictionary={}
+var transfers:Dictionary={}
 func _init(atlas:Dictionary):
 	for road in atlas.get("roads",[]):
 		var p:=PackedVector2Array()
@@ -35,6 +36,15 @@ func _init(atlas:Dictionary):
 		roads[road.id]=p
 	if roads.is_empty():return
 	for id in EVENTS:starts[id]=course(id,false).line[0]
+	# Road links from the fuel stop to the airfield, west depots to the
+	# paddock, haul road to the scales, and the lake road to the pier.
+	var apron:=lane("forecourt",1,21)
+	join(apron,lane("depots",142,162))
+	join(apron,lane("airway",79,31))
+	join(apron,lane("access-jet",1,40))
+	var haul:=lane("quarry-road",148,103)
+	join(haul,lane("pit-entry",0,43))
+	transfers={"brake":apron,"tandem":lane("depots",7,83),"survey":haul,"shore":lane("lakeside",1,61)}
 
 static func points(raw:Array)->PackedVector2Array:
 	var p:=PackedVector2Array()

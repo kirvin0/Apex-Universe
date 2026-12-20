@@ -9,11 +9,92 @@ var note
 var shell
 var turn
 var target:=""
+var destination:=Vector2.INF
 var path
 var marks:=[]
 var reference:TextureRect
 var number:=-1
 var hint:=false
+var objects:Node3D
+var placed:=""
+var beams:=[]
+
+# The sign posts, coloured flags and tread impressions are attached to the
+# world, so cockpit, mirrors and the orbit camera see the very same clues.
+func prop(batch:Array,at:Vector3,dim:Vector3,yaw:float,colour:Color):
+	batch.append([Transform3D(Basis(Vector3.UP,yaw).scaled_local(dim),at),colour])
+
+func place_clues(view,t):
+	var key:String=t.id+str(t.alt) if t.id in ["search","signals","clip"] else ""
+	if key==placed:return
+	placed=key
+	beams.clear()
+	if is_instance_valid(objects):
+		objects.visible=false
+		objects.queue_free()
+	if key=="":return
+	objects=Node3D.new()
+	view.add_child(objects)
+	var batch:=[]
+	if t.id=="search":
+		var line:PackedVector2Array=t.course.line
+		for i in range(2,line.size()-1,3):
+			var f:Vector2=line[i].direction_to(line[i+1])
+			var yaw:=atan2(f.x,f.y)
+			var q:Vector2=line[i]+f.orthogonal()*(3.25 if i%2 else -3.25)
+			var foot:=Vector3(q.x,view.field.field_height(q),q.y)
+			prop(batch,foot+Vector3.UP*.51,Vector3(.075,1.3,.085),yaw,Color("58402c"))
+			prop(batch,foot+Vector3.UP*1.1,Vector3(.43,.17,.08),yaw+.38,Color("149cff" if t.alt else "e5b261"))
+			for j in 3:
+				var twig:Vector2=q-f.orthogonal()*signf((q-line[i]).dot(f.orthogonal()))*(.38+j*.19)+f*(.33*j)
+				prop(batch,Vector3(twig.x,view.field.field_height(twig)+.085,twig.y),Vector3(.095,.12,.87-.16*j),yaw+j*.94,Color("8b633d"))
+			for side in [-1,1]:
+				for n in 11:
+					var r:Vector2=line[i]+f.orthogonal()*.78*side+f*(.28*n)
+					prop(batch,Vector3(r.x,view.field.field_height(r)+.042,r.y),Vector3(.23,.05,.13 if t.alt else .21),yaw+.32*side,Color("342820"))
+	else:
+		for i in t.gates.size():
+			var gate:Dictionary=t.gates[i]
+			if t.id=="clip" and not gate.has("front"):continue
+			var d:Vector2=gate.dir
+			var angle:=atan2(d.x,d.y)
+			for side in ([-1,1] if t.id=="signals" else [0]):
+				var p:Vector2=gate.at+d.orthogonal()*side*minf(8.,gate.r)
+				var base:=Vector3(p.x,view.field.field_height(p),p.y)
+				if not side:
+					prop(batch,base+Vector3.UP*.07,Vector3(.61,.1,1.4),angle,Color("ffb634" if gate.front else "79e7ff"))
+					continue
+				prop(batch,base+Vector3.UP*1.31,Vector3(.13,2.7,.13),angle,Color("464443"))
+				prop(batch,base+Vector3.UP*2.6,Vector3(.78,1.15,.36),angle,Color("121c21"))
+				var bar:=MeshInstance3D.new()
+				var shell:=BoxMesh.new()
+				shell.size=Vector3(.58,.68,.39)
+				bar.mesh=shell
+				var glow:=StandardMaterial3D.new()
+				glow.emission_enabled=true
+				glow.emission_energy_multiplier=3.0
+				bar.material_override=glow
+				bar.position=base+Vector3.UP*2.6
+				bar.rotation.y=angle
+				objects.add_child(bar)
+				beams.append(glow)
+	if batch.is_empty():return
+	var props:=MultiMeshInstance3D.new()
+	var mm:=MultiMesh.new()
+	var finish:=StandardMaterial3D.new()
+	finish.vertex_color_use_as_albedo=true
+	finish.vertex_color_is_srgb=true
+	finish.roughness=.91
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.use_colors=true
+	mm.mesh=BoxMesh.new()
+	mm.instance_count=batch.size()
+	for i in batch.size():
+		mm.set_instance_transform(i,batch[i][0])
+		mm.set_instance_color(i,batch[i][1])
+	props.multimesh=mm
+	props.material_override=finish
+	objects.add_child(props)
 
 func setup(view):
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -51,20 +132,26 @@ func update_signs(view):
 	var look:Vector3=-view.camera.global_basis.z
 	t.sight=Vector2(look.x,look.z).normalized()
 	var active:bool=t.id!=""
+	place_clues(view,t)
+	for i in beams.size():
+		var c:=Color("39f880" if i/2==t.current else "ffac19" if i/2==t.current+1 else "242424")
+		if beams[i].albedo_color!=c:
+			beams[i].albedo_color=c
+			beams[i].emission=c if i/2 in [t.current,t.current+1] else Color.BLACK
 	reference.visible=t.id=="photo"
 	if reference.visible and number!=t.gates[t.current].photo:
 		number=t.gates[t.current].photo
 		reference.texture=Nav.texture("lake"+str(number))
 		hint=false
-	invite.visible=not active and t.offer!="" and (not t.data.quiet or target==t.offer)
+	invite.visible=not active and t.offer!="" and (not t.data.quiet or t.route==t.offer)
 	if invite.visible:invite.text=Book.EVENTS[t.offer][1]+"    ·    Условия    Enter"
-	if t.route!="" and t.offer==t.route and not t.data.quiet:t.route=""
-	if target!=t.route:
+	if target!=t.route or destination!=t.destination:
 		target=t.route
+		destination=t.destination
 		path=null
 		if target!="":
 			path=Nav.new()
-			path.navigate(t.book.starts[target],p,car.ride_y)
+			path.navigate(destination,p,car.ride_y)
 		nav.event_line=path
 	nav.event_marks.clear()
 	marks.clear()
@@ -76,7 +163,7 @@ func update_signs(view):
 		turn.rotation=path.heading(true)
 		tag.text=Book.EVENTS[target][1]+"    ·    "+Nav.units(path.distance)
 		note.text="К месту старта    /    "+Book.AREAS[Book.EVENTS[target][0]]
-		nav.event_marks.append(t.book.starts[target])
+		nav.event_marks.append(destination)
 		return
 	if not active:
 		shell.hide()
@@ -95,7 +182,7 @@ func update_signs(view):
 		for i in range(3,t.course.line.size()-1,6):
 			var q:Vector2=t.course.line[i]
 			if p.distance_to(q)<35.:
-				marks.append([project(view,q,view.field.field_height(q)+1.2),"Синяя лента" if t.alt else "Свежая колея",Color("95e6ff"),[]])
+				marks.append([project(view,q,view.field.field_height(q)+1.6),"Синяя лента" if t.alt else "Свежая колея",Color("95e6ff"),[]])
 	var best:=INF
 	var next:=Vector2.ZERO
 	for i in targets:

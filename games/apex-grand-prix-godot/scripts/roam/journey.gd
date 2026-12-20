@@ -92,6 +92,7 @@ func preview(id:String,pro:=false)->Dictionary:
 func request(car,id:String,pro:=false)->bool:
 	if tour.id!="":return false
 	if not jobs.accept(id,pro,car,records):return false
+	tour.clear()
 	if id=="night":drift.reset()
 	push(jobs.offer.title,jobs.clue(drift))
 	return true
