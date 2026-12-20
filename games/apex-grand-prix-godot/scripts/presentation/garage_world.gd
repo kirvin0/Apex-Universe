@@ -580,8 +580,13 @@ func _camera_pose() -> void:
 	camera.transform = Transform3D(camera_basis,safe_eye - offset)
 	camera.h_offset = orbit_offset.x
 	camera.v_offset = orbit_offset.y
-	# Compensate for the shorter orbit so zoom and framing remain continuous.
-	camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(SHOWROOM_FOV * 0.5)) / fraction))
+	# The menu scales to fit 16:9. Preserve the same image within its safe
+	# rectangle on taller screens, also when a wall shortens the orbit.
+	var frame:=1.0
+	if is_inside_tree():
+		var extent:=get_viewport().get_visible_rect().size
+		if extent.x>0.0:frame=maxf(1.0,extent.y*16.0/(extent.x*9.0))
+	camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(SHOWROOM_FOV * 0.5))*frame/fraction))
 
 func view(mode: String) -> void:
 	match mode:

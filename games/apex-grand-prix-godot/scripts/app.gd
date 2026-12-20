@@ -312,6 +312,23 @@ func _layout() -> void:
 	canvas.size = Vector2(1920,1080)
 	canvas.scale = Vector2.ONE * factor
 	canvas.position = (viewport_size-Vector2(1920,1080)*factor)*0.5
+	if factor<=0.0:return
+	var shade:=canvas.get_node_or_null("MenuBackdrop") as ColorRect
+	if shade and not shade.material:
+		_cover_viewport(shade)
+	if is_instance_valid(popup):
+		var dim:=popup.get_node_or_null("DialogShade") as ColorRect
+		if dim:_cover_viewport(dim)
+	# Only adjust the orbit used by the studio. The in-car and gameplay
+	# cameras have their own lens settings.
+	if screen in ["home","garage","workshop","start"] and is_instance_valid(world) and is_instance_valid(world.camera) and not world.glass_from_cabin:
+		world._camera_pose()
+
+func _cover_viewport(rect:Control) -> void:
+	if canvas.scale.x<=0.0:return
+	var bleed:Vector2=(canvas.position/canvas.scale.x).ceil()
+	rect.position=-bleed
+	rect.size=canvas.size+bleed*2.0
 
 func _controller_changed(id:int,connected:bool) -> void:
 	menu_pad.lost(id,connected)
@@ -510,6 +527,7 @@ func _build_background_shade() -> void:
 	else:
 		shade.color = Color("faf9fa")
 	UI.place(shade,canvas,Rect2(0,0,1920,1080))
+	if screen not in stages:_cover_viewport(shade)
 
 func _menu_button(caption: String, callback: Callable, primary: bool = false) -> Button:
 	var item := UI.button(caption,callback)
@@ -1980,7 +1998,12 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	popup = Control.new()
 	popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	UI.place(popup,canvas,Rect2(0,0,1920,1080))
-	UI.rule(popup,Rect2(0,0,1920,1080),Color("191c2d82"))
+	var dim:=ColorRect.new()
+	dim.name="DialogShade"
+	dim.color=Color("191c2d82")
+	dim.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	popup.add_child(dim)
+	_cover_viewport(dim)
 	var panel := PanelContainer.new()
 	var style := UI.box(Color("ffffff"),SEAM,16)
 	style.content_margin_left = 40

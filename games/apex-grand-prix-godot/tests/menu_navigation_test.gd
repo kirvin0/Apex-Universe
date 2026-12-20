@@ -27,6 +27,22 @@ func _run() -> void:
 	app.settings.quality = "low"
 	check(app.screen=="home","Launch directly into the studio")
 
+	# Keep the preview aligned with the control canvas when a window is resized.
+	var normal=Vector2(1920,1080)
+	app.show_screen("start")
+	app._controls()
+	var panel=app.canvas.get_node("MenuBackdrop")
+	var dim=app.popup.get_node("DialogShade")
+	for extent in [Vector2(2560,1080),Vector2(1280,1024),normal]:
+		var ratio=minf(extent.x/normal.x,extent.y/normal.y)
+		app.canvas.scale=Vector2.ONE*ratio
+		app.canvas.position=(extent-normal*ratio)*0.5
+		for layer in [panel,dim]:
+			app._cover_viewport(layer)
+			check(layer.get_global_rect().grow(.1).encloses(Rect2(Vector2.ZERO,extent)),"Full backdrop "+str(extent))
+	app._close_dialog()
+	app._layout()
+	app.show_screen("home")
 	# Landing, filtered search, direct links and focus recovery.
 	var routes={}
 	for item in app.Routes.ITEMS:
