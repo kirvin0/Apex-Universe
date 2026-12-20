@@ -5,9 +5,12 @@ const TEXT = Color("101115")
 const SECONDARY = Color("515765")
 const PRIMARY = Color("1039f5")
 const ON_PRIMARY = Color.WHITE
-const TILE = Color("edf0f7")
-const PANEL = Color("ffffff")
-const LINE = Color("cbd0db")
+const TILE = Color("dce3ed")
+# Cool porcelain with lower peak luminance than the studio spotlights.
+const PANEL = Color("edf1f5")
+const CANVAS = Color("e2e8ef")
+const HOVER = Color("dde5f1")
+const LINE = Color("bec9d6")
 const WHITE = Color("f5f7fb")
 const MUTED = Color("adbbcb")
 const ACCENT = Color("85c8ff")
@@ -64,10 +67,10 @@ static func plate(parent: Control, rect: Rect2, fill: Color = PANEL, outline: Co
 
 static func segment(item: Button, active: bool, strong: bool = false) -> void:
 	item.set_meta("menu_cue","page")
-	var selected := PRIMARY if strong else Color("eceffd")
+	var selected := PRIMARY if strong else Color("d4dff8")
 	var ink := ON_PRIMARY if strong else PRIMARY
-	var base := box(selected if active else Color("ffffff"),PRIMARY if active else LINE,9)
-	var hover := box(PRIMARY.lightened(.18) if active and strong else Color("f0f2f7"),PRIMARY if active else Color("73849e"),9)
+	var base := box(selected if active else PANEL,PRIMARY if active else LINE,9)
+	var hover := box(PRIMARY.lightened(.18) if active and strong else HOVER,PRIMARY if active else Color("73849e"),9)
 	var focus := box(Color.TRANSPARENT,TEXT,9,2)
 	for face in [base,hover,focus]:
 		face.content_margin_left = 7
@@ -86,24 +89,24 @@ static func theme() -> Theme:
 	for kind in ["Label","Button","OptionButton","LineEdit","CheckBox","CheckButton","PopupMenu","ItemList"]:
 		result.set_color("font_color",kind,TEXT)
 	var surface := box(PANEL, LINE, 10)
-	var hover := box(Color("f0f2f7"), Color("75879d"), 10)
+	var hover := box(HOVER, Color("75879d"), 10)
 	var focus := box(Color.TRANSPARENT,PRIMARY,9,2)
 	for kind in ["Button","OptionButton","LineEdit"]:
 		result.set_stylebox("normal",kind,surface)
 		result.set_stylebox("hover",kind,hover)
 		result.set_stylebox("pressed",kind,selected_box())
 		result.set_stylebox("focus",kind,focus)
-		result.set_stylebox("disabled",kind,box(Color("f0f2f7"),Color("c8cdd8"),3))
+		result.set_stylebox("disabled",kind,box(HOVER,Color("c8cdd8"),3))
 		result.set_color("font_disabled_color",kind,Color("485260"))
 		result.set_color("font_focus_color",kind,TEXT)
 		result.set_color("font_hover_color",kind,TEXT)
 		result.set_color("font_pressed_color",kind,PRIMARY)
 	for kind in ["PanelContainer","Panel","PopupPanel","PopupMenu","TabContainer","ItemList"]:
 		result.set_stylebox("panel",kind,surface)
-	var field := box(Color("f0f2f7"),LINE,5)
-	result.set_stylebox("panel","PopupMenu",box(Color("ffffff"),Color("c8cdd8"),6))
+	var field := box(HOVER,LINE,5)
+	result.set_stylebox("panel","PopupMenu",box(PANEL,Color("c8cdd8"),6))
 	result.set_stylebox("normal","LineEdit",field)
-	result.set_stylebox("read_only","LineEdit",box(Color("f0f2f7"),LINE,3))
+	result.set_stylebox("read_only","LineEdit",box(HOVER,LINE,3))
 	result.set_color("font_placeholder_color","LineEdit",SECONDARY)
 	var separator := StyleBoxLine.new()
 	separator.color = LINE
@@ -116,11 +119,11 @@ static func theme() -> Theme:
 		result.set_color("font_selected_color",kind,PRIMARY)
 		result.set_color("font_unselected_color",kind,SECONDARY)
 	for kind in ["VScrollBar","HScrollBar"]:
-		result.set_stylebox("scroll",kind,rail(Color("f0f2f7")))
+		result.set_stylebox("scroll",kind,rail(HOVER))
 		result.set_stylebox("grabber",kind,rail(Color("647689")))
 		result.set_stylebox("grabber_highlight",kind,rail(SECONDARY))
 		result.set_stylebox("grabber_pressed",kind,rail(PRIMARY))
-	result.set_stylebox("panel","TooltipPanel",box(Color("ffffff"),LINE,9))
+	result.set_stylebox("panel","TooltipPanel",box(PANEL,LINE,9))
 	result.set_color("font_color","TooltipLabel",TEXT)
 	result.set_font_size("font_size","TooltipLabel",18)
 	result.set_color("icon_normal_color","OptionButton",TEXT)
@@ -154,7 +157,7 @@ static func rail(color: Color) -> StyleBoxFlat:
 	return style
 
 static func selected_box() -> StyleBoxFlat:
-	var style := box(Color("eceffd"),Color("607480"),3)
+	var style := box(Color("d4dff8"),Color("607480"),3)
 	style.border_color = PRIMARY
 	style.set_border_width_all(0)
 	style.border_width_bottom = 3

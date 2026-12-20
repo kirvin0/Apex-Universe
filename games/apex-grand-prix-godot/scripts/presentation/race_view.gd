@@ -1121,22 +1121,26 @@ func _build_hud() -> void:
 	hud = Control.new()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(hud)
-	standings_panel = _hud_plate(Rect2(HUD_LEFT,HUD_TOP,340,86),RaceInstruments.FACE,20)
+	standings_panel = RaceInstruments.floating(hud,Rect2(HUD_LEFT,HUD_TOP,301,78))
 	standings_panel.name = "PositionAndLap"
-	UI.place(UI.label("ПОЗИЦИЯ",14,UI.SECONDARY),standings_panel,Rect2(39,10,135,21))
-	position_label = _angled_label("",40,UI.PRIMARY,825)
-	UI.place(position_label,standings_panel,Rect2(32,27,64,55))
-	field_label = _angled_label("",24,UI.SECONDARY,610)
-	UI.place(field_label,standings_panel,Rect2(96,41,71,35))
-	_hud_slash(standings_panel,Vector2(163,43),48.0)
-	lap_caption = UI.label("",14,UI.SECONDARY)
-	UI.place(lap_caption,standings_panel,Rect2(201,10,119,21))
-	lap_label = _angled_label("",32,UI.TEXT,730)
-	UI.place(lap_label,standings_panel,Rect2(193,33,125,44))
-	order_panel = Control.new()
+	var place_caption := UI.label("ПОЗИЦИЯ",16)
+	UI.place(place_caption,standings_panel,Rect2(2,1,135,22))
+	position_label = _angled_label("",40,RaceInstruments.LIGHT,825)
+	UI.place(position_label,standings_panel,Rect2(0,19,64,55))
+	field_label = _angled_label("",24,RaceInstruments.COOL,620)
+	UI.place(field_label,standings_panel,Rect2(39,32,84,35))
+	_hud_slash(standings_panel,Vector2(113,37),48.0)
+	lap_caption = UI.label("",16)
+	UI.place(lap_caption,standings_panel,Rect2(142,1,125,22))
+	lap_label = _angled_label("",33,RaceInstruments.LIGHT,735)
+	UI.place(lap_label,standings_panel,Rect2(138,25,149,44))
+	for caption in [place_caption,lap_caption]:
+		caption.add_theme_font_override("font",UI.font(695))
+	for label in [place_caption,lap_caption,field_label]:
+		RaceInstruments.ink(label,RaceInstruments.COOL)
+	for label in [position_label,lap_label]:RaceInstruments.ink(label)
+	order_panel = RaceInstruments.floating(hud,Rect2(HUD_LEFT,119,230,92))
 	order_panel.name = "RaceOrder"
-	order_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UI.place(order_panel,hud,Rect2(HUD_LEFT+5,126,230,92))
 	order_names.clear()
 	order_positions.clear()
 	order_bands.clear()
@@ -1144,26 +1148,34 @@ func _build_hud() -> void:
 		var top := index*31
 		var band := ColorRect.new()
 		band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		UI.place(band,order_panel,Rect2(0,top,230,30))
+		UI.place(band,order_panel,Rect2(1,top+6,3,18))
 		order_bands.append(band)
 		var rank := _angled_label("",18,UI.ON_PRIMARY,780)
 		rank.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		UI.place(rank,order_panel,Rect2(6,top+3,36,26))
+		RaceInstruments.ink(rank)
 		order_positions.append(rank)
-		var driver := UI.label("",17,UI.ON_PRIMARY)
+		var driver := UI.label("",18)
+		driver.add_theme_font_override("font",UI.font(650))
 		driver.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		driver.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		UI.place(driver,order_panel,Rect2(50,top,168,30))
+		RaceInstruments.ink(driver)
 		order_names.append(driver)
-	timing_panel = _hud_plate(Rect2(HUD_RIGHT-287,HUD_TOP,287,86),RaceInstruments.FACE,20)
-	var timing_caption := UI.label("ВРЕМЯ ЗАЕЗДА" if sim.settings.mode == "drag" else "ВРЕМЯ КРУГА",14,UI.SECONDARY)
-	UI.place(timing_caption,timing_panel,Rect2(45,10,213,22))
+	timing_panel = RaceInstruments.floating(hud,Rect2(HUD_RIGHT-287,HUD_TOP,287,80))
+	var timing_caption := UI.label("ВРЕМЯ ЗАЕЗДА" if sim.settings.mode == "drag" else "ВРЕМЯ КРУГА",16)
+	timing_caption.add_theme_font_override("font",UI.font(690))
+	timing_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	RaceInstruments.ink(timing_caption,RaceInstruments.COOL)
+	UI.place(timing_caption,timing_panel,Rect2(0,1,284,22))
 	time_label = _angled_label("0:00.000",36,UI.TEXT,740)
-	UI.place(time_label,timing_panel,Rect2(37,30,228,48))
+	time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	RaceInstruments.ink(time_label)
+	UI.place(time_label,timing_panel,Rect2(0,21,284,48))
 	best_label = UI.label("",17,UI.WHITE)
 	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hud_shadow(best_label)
-	UI.place(best_label,timing_panel,Rect2(0,93,270,26))
+	UI.place(best_label,timing_panel,Rect2(0,72,284,26))
 	minimap = TrackMap.new()
 	minimap.name = "CircuitMap"
 	UI.place(minimap,hud,Rect2(0,0,320,186))
@@ -1199,23 +1211,27 @@ func _build_hud() -> void:
 	UI.place(center_label,hud,Rect2(695,191,530,66))
 	drift_goal_panel = null
 	if session_kind.is_empty() and sim.player.is_player and float(event.get("driftTargetSeconds",0.0)) > 0.0:
-		drift_goal_panel = _hud_plate(Rect2(48,965,345,82),RaceInstruments.FACE,20)
-		UI.place(UI.label("ВРЕМЯ В ЗАНОСЕ",15,UI.TEXT),drift_goal_panel,Rect2(25,4,284,25))
+		drift_goal_panel = RaceInstruments.floating(hud,Rect2(HUD_LEFT,965,345,82))
+		var goal_caption := UI.label("ВРЕМЯ В ЗАНОСЕ",15)
+		RaceInstruments.ink(goal_caption)
+		UI.place(goal_caption,drift_goal_panel,Rect2(0,4,284,25))
 		drift_goal_readout = _angled_label("",24,RaceInstruments.ACCENT,690)
 		drift_goal_readout.name = "DriftGoalReadout"
-		UI.place(drift_goal_readout,drift_goal_panel,Rect2(24,28,300,30))
+		RaceInstruments.ink(drift_goal_readout,RaceInstruments.GUIDE)
+		UI.place(drift_goal_readout,drift_goal_panel,Rect2(0,28,300,30))
 		drift_goal_bar = ProgressBar.new()
 		drift_goal_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		drift_goal_bar.show_percentage = false
 		drift_goal_bar.max_value = float(event.driftTargetSeconds)
 		drift_goal_bar.step = 0.0
-		drift_goal_bar.add_theme_stylebox_override("background",UI.rail(UI.LINE))
-		drift_goal_bar.add_theme_stylebox_override("fill",UI.rail(RaceInstruments.ACCENT))
-		UI.place(drift_goal_bar,drift_goal_panel,Rect2(26,65,283,7))
-	sensor_panel = _hud_plate(Rect2(48,874,480,98),RaceInstruments.FACE,22)
+		drift_goal_bar.add_theme_stylebox_override("background",UI.rail(RaceInstruments.RIM))
+		drift_goal_bar.add_theme_stylebox_override("fill",UI.rail(RaceInstruments.GUIDE))
+		UI.place(drift_goal_bar,drift_goal_panel,Rect2(0,65,283,5))
+	sensor_panel = RaceInstruments.floating(hud,Rect2(HUD_LEFT,874,480,98))
 	sensor_panel.visible = not session_kind.is_empty()
 	sensor_label = UI.label("",16,UI.TEXT)
-	UI.place(sensor_label,sensor_panel,Rect2(36,6,416,85))
+	RaceInstruments.ink(sensor_label)
+	UI.place(sensor_label,sensor_panel,Rect2(0,6,472,85))
 	pause_button = UI.button("Пауза",_pause)
 	UI.slanted(pause_button)
 	UI.place(pause_button,hud,Rect2(48,HUD_TOP,90,42))
@@ -1240,14 +1256,12 @@ func _angled_label(value: String, font_size: int, color: Color, weight: int) -> 
 	return label
 
 func _hud_shadow(label: Label) -> void:
-	label.add_theme_color_override("font_shadow_color",Color("11161bd9"))
-	label.add_theme_constant_override("shadow_offset_x",1)
-	label.add_theme_constant_override("shadow_offset_y",2)
+	RaceInstruments.ink(label)
 
 func _hud_slash(parent: Control,center: Vector2,length: float) -> void:
 	var slash := ColorRect.new()
 	slash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	slash.color = RaceInstruments.ACCENT
+	slash.color = RaceInstruments.GUIDE
 	UI.place(slash,parent,Rect2(center-Vector2(0,length*0.5),Vector2(2,length)))
 	slash.pivot_offset = Vector2(1,length*0.5)
 	slash.rotation = PI/7
@@ -1724,6 +1738,7 @@ func _update_hud() -> void:
 		instruments.show_readings(player)
 	var drag: bool = sim.settings.mode == "drag"
 	position_label.text = str(player.position)
+	field_label.position.x = 62. if player.position >= 10 else 39.
 	field_label.text = "/ %d" % sim.cars.size()
 	lap_caption.text = "ДРАГ" if drag else "КРУГ"
 	lap_label.text = "%.0f м" % sim.drag_distance_m if drag else "%d / %d" % [mini(player.lap,sim.laps),sim.laps]
@@ -1769,10 +1784,10 @@ func _update_order() -> void:
 			continue
 		shown |= 1 << index
 		var focused: bool = car == sim.player
-		order_bands[index].color = UI.PRIMARY if focused else RaceInstruments.FACE
+		order_bands[index].color = RaceInstruments.GUIDE if focused else Color.TRANSPARENT
 		order_positions[index].text = str(car.position)
-		order_positions[index].modulate = Color.WHITE if focused else UI.SECONDARY
-		order_names[index].modulate = Color.WHITE if focused else UI.TEXT
+		order_positions[index].modulate = Color("a6dbff") if focused else Color("dde5ec")
+		order_names[index].modulate = order_positions[index].modulate
 		order_names[index].text = "Ты" if car.is_player else car.driver_name
 	for index in order_names.size():
 		var present := (shown & (1 << index)) != 0
@@ -2077,9 +2092,8 @@ func apply_settings() -> void:
 		sim.settings.transmission = "manual" if sim.player.manual else "auto"
 	if hud:
 		var factor := clampf(float(app.settings.hud_scale),.8,1.3)
-		for panel in [order_panel,timing_panel,start_panel,pause_button,sensor_panel]:
+		for panel in [start_panel,pause_button]:
 			panel.scale = Vector2.ONE*factor
-		timing_panel.position.x = HUD_RIGHT-timing_panel.size.x*factor
 		start_panel.position.x = (1920-start_panel.size.x*factor)*0.5
 		center_label.add_theme_font_size_override("font_size",roundi(22*factor))
 		_update_order()
@@ -2127,6 +2141,10 @@ func _update_camera_hud() -> void:
 			finish_button.position.y += minimap.size.y*minimap.scale.y+10.
 
 func _layout_order(factor: float) -> void:
+	order_panel.scale = Vector2.ONE*factor
+	timing_panel.scale = Vector2.ONE*factor
+	timing_panel.position.x = HUD_RIGHT-timing_panel.size.x*factor
+	sensor_panel.scale = Vector2.ONE*factor
 	order_panel.position.y = standings_panel.position.y+standings_panel.size.y*factor+6
 	order_panel.size.y = 31*mini(3,sim.cars.size())
 	pause_button.position = Vector2(48,HUD_TOP)

@@ -3,6 +3,9 @@ const Book=preload("res://scripts/roam/trials.gd")
 const Page=preload("res://scripts/roam/planner.gd")
 const Nav=preload("res://scripts/roam/navigator.gd")
 const UI=Page.UI
+const HUD=preload("res://scripts/presentation/race_instruments.gd")
+var progress:Label
+var clock:Label
 var invite:Button
 var tag
 var note
@@ -101,15 +104,16 @@ func setup(view):
 	size=Vector2(1920,1080)
 	invite=Page.button(self,view.app,"Challenge","",func():view.events(view.sim.journey.tour.offer,true),Rect2(680,126,560,66),true,22)
 	invite.hide()
-	shell=UI.plate(self,Rect2(40,30,716,109),Color("fbfbfcef"),Page.LINE,9)
-	tag=Page.label(shell,"",Rect2(25,10,616,44),24,UI.PRIMARY,720)
-	note=Page.label(shell,"",Rect2(25,53,661,40),19,UI.TEXT)
-	note.clip_text=true
-	turn=Polygon2D.new()
-	turn.polygon=PackedVector2Array([Vector2(0,-16),Vector2(-12,10),Vector2(0,5),Vector2(12,10)])
-	turn.position=Vector2(668,35)
-	turn.color=UI.PRIMARY
-	shell.add_child(turn)
+	shell=HUD.floating(self,Rect2(40,30,760,84))
+	turn=HUD.pointer(shell,Vector2(14,20))
+	tag=Page.label(shell,"",Rect2(42,0,365,40),25,HUD.LIGHT,760)
+	progress=Page.label(shell,"",Rect2(418,0,150,40),23,HUD.GUIDE,735)
+	clock=Page.label(shell,"",Rect2(580,0,165,40),23,HUD.LIGHT,665)
+	note=Page.label(shell,"",Rect2(42,39,712,36),20,HUD.LIGHT,625)
+	for text in [tag,note,progress,clock]:
+		HUD.ink(text,HUD.GUIDE if text==progress else HUD.LIGHT)
+		text.clip_text=true
+		text.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	shell.hide()
 	reference=TextureRect.new()
 	reference.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -121,6 +125,23 @@ func arrange(cabin:bool,factor:float):
 	reference.scale=Vector2.ONE*minf(factor,.58 if cabin else 1.)
 	reference.position=Vector2(shell.position.x,shell.position.y+shell.size.y*factor+12.)
 	invite.position.y=30.
+
+# Size once per event. Time and checkpoint changes do not move the other fields.
+func _heading(title:String,counter:String,elapsed:String):
+	var timed:=not elapsed.is_empty()
+	if tag.text!=title or clock.visible!=timed:
+		tag.text=title
+		clock.visible=timed
+		var font:Font=tag.get_theme_font("font")
+		var extent:float=font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,25).x
+		tag.size.x=minf(365. if timed else 508.,ceilf(extent)+8.)
+		progress.position.x=tag.position.x+tag.size.x+14.
+		# Reserve enough width for all checkpoint numbers before the clock.
+		var digits:=counter.get_slice("/",1).strip_edges().length() if timed else 0
+		progress.size.x=36.+digits*31. if timed else 172.
+		clock.position.x=progress.position.x+progress.size.x+4.
+	progress.text=counter
+	clock.text=elapsed
 
 func project(view,at:Vector2,h:float)->Vector2:
 	var p:=Vector3(at.x,h,at.y)
@@ -174,7 +195,7 @@ func update_signs(view):
 	if path and not active and not invite.visible:
 		path.follow(car,sim.journey)
 		turn.rotation=path.heading(true)
-		tag.text=Book.EVENTS[target][1]+"    ·    "+Nav.units(path.distance)
+		_heading(Book.EVENTS[target][1],Nav.units(path.distance),"")
 		note.text="К месту старта    /    "+Book.AREAS[Book.EVENTS[target][0]]
 		nav.event_marks.append(destination)
 		return
@@ -222,9 +243,10 @@ func update_signs(view):
 		turn.rotation=axis.angle_to(shore)
 		turn.visible=shore.length()>55.
 		clue="Осмотри берег в радиусе 55 м" if not turn.visible else "Вдоль берега   ·   около %d м"%(roundi(shore.length()/50.)*50)
-	tag.text="%s   ·   %d / %d    ·    %.1f с"%[Book.EVENTS[t.id][1],t.taken.size(),t.gates.size(),t.time]
+	var elapsed:="%.1f с"%t.time
 	if t.id=="grand":
-		tag.text="Большое кольцо   ·   %d / %d   ·   %02d:%02d"%[t.taken.size(),t.gates.size(),int(t.time/60.),int(t.time)%60]
+		elapsed="%02d:%02d"%[int(t.time/60.),int(t.time)%60]
+	_heading(Book.EVENTS[t.id][1],"%d / %d"%[t.taken.size(),t.gates.size()],elapsed)
 	note.text="Старт через %.1f с"%t.countdown if t.countdown>0. else clue if clue!="" else t.note
 	if t._wait>0.:note.text=t.reason
 	if t.start_held:note.text="Подготовка старта…" if view.crew.net.meet.phase()=="grid" else "Старт через %.1f с"%t.countdown

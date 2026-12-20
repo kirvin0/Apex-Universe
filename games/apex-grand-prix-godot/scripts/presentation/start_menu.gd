@@ -37,9 +37,9 @@ func _action(id: String, caption: String, icon: String, rect: Rect2, method: Cal
 	item.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	item.add_theme_font_size_override("font_size",22)
 	for state in ["normal","hover","pressed","focus","disabled"]:
-		var fill := Color("ffffff")
+		var fill := UI.PANEL
 		if flat: fill = Color.TRANSPARENT
-		if state == "hover" or state == "pressed": fill = Color("f0f2f7")
+		if state == "hover" or state == "pressed": fill = UI.HOVER
 		var box := UI.box(fill,Color.TRANSPARENT if flat else BORDER,12)
 		if state == "focus":
 			box = UI.box(Color.TRANSPARENT,UI.PRIMARY,12,2)
@@ -183,7 +183,7 @@ func _refresh() -> void:
 	update_action.tooltip_text = status_line.text
 	var active: bool = updates.state in ["ready","available","release"]
 	var face := update_action.get_theme_stylebox("normal") as StyleBoxFlat
-	face.bg_color = Color("eceffd") if active else Color("ffffff")
+	face.bg_color = Color("d4dff8") if active else UI.PANEL
 	face.border_color = UI.PRIMARY if active else BORDER
 
 func _update() -> void:

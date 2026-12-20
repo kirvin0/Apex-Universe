@@ -15,7 +15,7 @@ void vertex() {
 void fragment() {
 	vec2 p = studio_point.xz;
 	float sweep = smoothstep(0.0, 0.61, length(SCREEN_UV - vec2(.5,.53)));
-	vec3 paper = mix(vec3(1.0,.993,.993), vec3(.967,.96,.966), sweep);
+	vec3 paper = mix(vec3(.939,.948,.96), vec3(.881,.902,.93), sweep);
 	// The underside and tyre contact patches stay attached to the car as the camera moves.
 	float shadow = 0.0;
 	if (abs(studio_point.y) < .001 && length(p) < 6.0) {

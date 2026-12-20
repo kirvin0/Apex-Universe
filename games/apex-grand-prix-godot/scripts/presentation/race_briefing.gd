@@ -2,7 +2,7 @@ extends RefCounted
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const CareerScreen = preload("res://scripts/presentation/career_screen.gd")
-const PANEL := Color("ffffff")
+const PANEL := UI.PANEL
 const EDGE := Color("c8cdd8")
 const LEVELS := {"easy":"Новички","normal":"Средний","hard":"Быстрые","insane":"Эксперты"}
 
@@ -29,7 +29,7 @@ static func build(app) -> void:
 	var title: Label = app._menu_text(body,event.title,Rect2(82,487,969,83),56,UI.WHITE,700)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app._menu_text(body,"%s   ·   Соперники: %d (%s)" % [format,event.opponents,LEVELS.get(difficulty,"Средний")],Rect2(86,581,970,41),22,UI.WHITE,540)
-	UI.plate(body,Rect2(906,200,163,105),Color("ffffffef"))
+	UI.plate(body,Rect2(906,200,163,105),Color(UI.PANEL,.94))
 	app._track_outline(body,venue,Rect2(922,217,131,72),UI.PRIMARY,2.4,true)
 
 	_panel(body,Rect2(56,664,1038,299))
@@ -53,7 +53,7 @@ static func build(app) -> void:
 			button.toggle_mode = true
 			button.button_group = group
 			button.button_pressed = app.transmission == id
-			button.add_theme_stylebox_override("pressed",UI.box(Color("eceffd"),UI.PRIMARY,5))
+			button.add_theme_stylebox_override("pressed",UI.box(Color("d4dff8"),UI.PRIMARY,5))
 			UI.place(button,body,Rect2(637+i*217,840,210,60))
 
 	_panel(body,Rect2(1115,180,747,783))

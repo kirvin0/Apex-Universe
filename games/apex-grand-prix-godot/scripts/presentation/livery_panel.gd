@@ -12,7 +12,7 @@ func build(owner_app,car:Dictionary):
 	choice=Style.decode(Style.read(app.settings,spec.id))
 	name="LiveryPanel"
 	UI.place(self,app.body,Rect2(1377,114,485,632))
-	UI.plate(self,Rect2(0,0,485,632),Color("ffffff"))
+	UI.plate(self,Rect2(0,0,485,632),UI.PANEL)
 	app._menu_text(self,"Внешний вид",Rect2(28,16,430,45),32,UI.TEXT,720)
 	app._garage_paints(spec,self,29,71)
 	title("ВИНИЛ",163)

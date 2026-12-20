@@ -5,7 +5,13 @@ const Energy = preload("res://scripts/engineering/race_energy.gd")
 const GLASS = preload("res://scripts/presentation/race_hud_surface.gdshader")
 const SIZE := Vector2(488,186)
 const ACCENT := UI.PRIMARY
-const FACE := Color("fbfbfcef")
+# Keep driving data over the scene. The starting lights alone use a backing.
+const WARNING := Color("ff967d")
+const LOW := Color("ffc47f")
+const LIGHT := Color("dfe7ef")
+const COOL := Color("cbd9e5")
+const GUIDE := Color("8fc8fa")
+const RIM := Color("071323b7")
 const BORDER := Color("ccd0df8a")
 const TICKS := 37
 
@@ -58,7 +64,41 @@ static func italic(weight: int = 500) -> Font:
 		italic_fonts[weight] = font
 	return italic_fonts[weight]
 
-static func surface(parent: Control, color: Color = FACE, shear: float = 20.0) -> void:
+static func floating(parent: Control, rect: Rect2) -> Control:
+	var layer := Control.new()
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.place(layer,parent,rect)
+	return layer
+
+static func ink(item: Label, color: Color = LIGHT) -> void:
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_color_override("font_color",color)
+	item.add_theme_color_override("font_outline_color",RIM)
+	item.add_theme_constant_override("outline_size",4)
+	item.add_theme_color_override("font_shadow_color",Color("06111fc0"))
+	item.add_theme_constant_override("shadow_offset_x",0)
+	item.add_theme_constant_override("shadow_offset_y",2)
+	item.add_theme_constant_override("shadow_outline_size",3)
+
+static func pointer(parent: Control, at: Vector2) -> Polygon2D:
+	var arrow := Polygon2D.new()
+	arrow.polygon = PackedVector2Array([Vector2(0,-14),Vector2(-10,11),Vector2(0,6),Vector2(10,11)])
+	arrow.position = at
+	arrow.color = GUIDE
+	arrow.antialiased = true
+	var rim := Line2D.new()
+	rim.points = arrow.polygon
+	rim.closed = true
+	rim.joint_mode = Line2D.LINE_JOINT_ROUND
+	rim.width = 3.5
+	rim.default_color = RIM
+	rim.antialiased = true
+	rim.show_behind_parent = true
+	arrow.add_child(rim)
+	parent.add_child(arrow)
+	return arrow
+
+static func surface(parent: Control, color: Color, shear: float = 20.0) -> void:
 	var panel := ColorRect.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.show_behind_parent = true
@@ -74,9 +114,15 @@ static func surface(parent: Control, color: Color = FACE, shear: float = 20.0) -
 	panel.resized.connect(update_extent)
 	update_extent.call()
 
+var strokes := PackedVector2Array()
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	surface(self,FACE,28.)
+	for i in TICKS:
+		var tick := Vector2(73.+i*11.,22.)
+		strokes.append(tick)
+		strokes.append(tick+Vector2(3.,-9.))
+
 
 func show_readings(vehicle) -> void:
 	var powertrain: Dictionary = vehicle.powertrain
@@ -113,48 +159,61 @@ func show_readings(vehicle) -> void:
 	transmission = new_transmission
 	queue_redraw()
 
+# Outline the individual characters and strokes, including their counters.
+# No screen read, blur, box or opacity change when the road passes under the HUD.
+func _text(face: Font, at: Vector2, value: String, width: float, point: int, tint: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_string_outline(face,at+Vector2(0,1.5),value,align,width,point,5,Color("030d1a96"))
+	draw_string_outline(face,at,value,align,width,point,4,RIM)
+	draw_string(face,at,value,align,width,point,tint)
+
+func _stroke(a: Vector2, b: Vector2, tone: Color, thickness := 2.) -> void:
+	draw_line(a,b,RIM,thickness+2.6,true)
+	draw_line(a,b,tone,thickness,true)
+
 func _draw() -> void:
-	# Both needle and red zone use the current powertrain's rpm scale.
 	var maximum := maxf(1000.,ceilf(redline/1000.)*1000.)
 	var fraction := clampf(engine_rpm/maximum,0.,1.)
 	var limit := maxf(.72,redline*.925/maximum)
 	var shift := fraction>=limit and not electric
+	# All ticks share one dark under-stroke, with gaps for the road to show through.
+	draw_multiline(strokes,Color("061221bc"),9.6,true)
 	for i in TICKS:
 		var ratio := float(i)/TICKS
 		var active := ratio < fraction
-		var tint := ACCENT if active else Color("c9ceda")
+		var tint := GUIDE if active else Color("afc0d0a6")
 		if not electric and ratio>=limit:
-			tint = Color("e13027") if active else Color("f6c2bf")
-		draw_rect(Rect2(36+i*11,18,9,10),tint)
+			tint = WARNING if active else Color("e6968ebf")
+		draw_line(strokes[2*i],strokes[2*i+1],tint,7.,true)
 	var step := maxi(1,ceili(maximum/8000.))
 	for k in range(0,int(maximum*.001)+1,step):
-		var x := 42.0 + k*1000./maximum*(TICKS*11.-8.)
-		draw_string(UI.font(670),Vector2(x-16,48),str(k),HORIZONTAL_ALIGNMENT_CENTER,32,14,UI.SECONDARY)
-	draw_string(italic(845),Vector2(12,121),str(speed),HORIZONTAL_ALIGNMENT_RIGHT,161,79,UI.TEXT)
-	draw_string(UI.font(665),Vector2(188,119),"км/ч",HORIZONTAL_ALIGNMENT_LEFT,58,18,UI.SECONDARY)
+		var x := 74.0 + k*1000./maximum*((TICKS-1)*11.)
+		_text(UI.font(670),Vector2(x-16,42),str(k),32,15,COOL,HORIZONTAL_ALIGNMENT_CENTER)
+	# Speed and gear have fixed baselines and never displace the units or RPM.
+	_text(italic(815),Vector2(35,119),str(speed),170,77,LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(UI.font(690),Vector2(219,116),"км/ч",60,19,COOL)
 	if pit_limit:
-		draw_string(UI.font(770),Vector2(182,87),"PIT 60",HORIZONTAL_ALIGNMENT_LEFT,-1,17,Color("ae3705"))
-	draw_colored_polygon(PackedVector2Array([Vector2(274,59),Vector2(354,59),Vector2(338,130),Vector2(258,130)]),Color("c12b22") if shift else ACCENT)
-	draw_string(italic(800),Vector2(267,115),gear,HORIZONTAL_ALIGNMENT_CENTER,76,58,UI.ON_PRIMARY)
-	draw_string(UI.font(590),Vector2(370,83),"об/мин",HORIZONTAL_ALIGNMENT_LEFT,90,16,UI.SECONDARY)
-	draw_string(italic(740),Vector2(354,117),_rpm_text(),HORIZONTAL_ALIGNMENT_RIGHT,90,25,UI.TEXT)
-	draw_line(Vector2(24,141),Vector2(443,141),UI.LINE,1.)
+		_text(UI.font(790),Vector2(214,83),"PIT 60",72,17,LOW)
+	_stroke(Vector2(281,121),Vector2(300,62),Color("b8d5ede0"),2.)
+	_text(italic(820),Vector2(300,116),gear,74,60,WARNING if shift else GUIDE,HORIZONTAL_ALIGNMENT_CENTER)
+	_text(UI.font(650),Vector2(376,80),"об/мин",100,17,COOL,HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(italic(735),Vector2(364,115),_rpm_text(),112,27,LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
+	# Maintain the same positions for charge, fuel, automatic and manual cars.
 	if fuel>=0:
 		var value := "%d %%"%fuel if electric else "%.1f л"%(fuel*.1)
-		draw_string(UI.font(585),Vector2(28,169),"Заряд" if electric else "Топливо",HORIZONTAL_ALIGNMENT_LEFT,91,17,UI.SECONDARY)
-		draw_string(UI.font(720),Vector2(116,169),value,HORIZONTAL_ALIGNMENT_LEFT,120,19,Color("b3370b") if reserve else UI.TEXT)
-	draw_string(UI.font(700),Vector2(243,169),transmission,HORIZONTAL_ALIGNMENT_RIGHT,56,17,UI.TEXT)
+		_text(UI.font(625),Vector2(68,160),"Заряд" if electric else "Топливо",91,18,COOL)
+		_text(UI.font(750),Vector2(160 if not electric else 139,160),value,110,21,LOW if reserve else LIGHT)
+	_text(UI.font(735),Vector2(297,160),transmission,70,19,LIGHT,HORIZONTAL_ALIGNMENT_CENTER)
 	if not drive.is_empty():
-		var center := Vector2(351,162)
-		draw_line(center+Vector2(0,-7),center+Vector2(0,7),UI.SECONDARY,1.8,true)
+		var center := Vector2(396,153)
+		_stroke(center+Vector2(0,-7),center+Vector2(0,7),COOL)
 		for axle in [-7,7]:
 			var driven: bool = drive=="AWD" or (drive=="FWD" and axle<0) or (drive=="RWD" and axle>0)
-			var color := ACCENT if driven else Color("9b9faa")
-			draw_line(center+Vector2(-10,axle),center+Vector2(10,axle),color,2,true)
+			var color := GUIDE if driven else Color("a4b4c3")
+			_stroke(center+Vector2(-10,axle),center+Vector2(10,axle),color)
 			for side in [-10,10]:
 				var point := center+Vector2(side,axle)
-				draw_line(point+Vector2(0,-4),point+Vector2(0,4),color,4,true)
-		draw_string(UI.font(700),Vector2(378,169),drive,HORIZONTAL_ALIGNMENT_LEFT,-1,17,UI.TEXT)
+				_stroke(point+Vector2(0,-4),point+Vector2(0,4),color,4.)
+		_text(UI.font(710),Vector2(418,160),drive,59,19,LIGHT,HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _rpm_text() -> String:
 	if engine_rpm < 1000:

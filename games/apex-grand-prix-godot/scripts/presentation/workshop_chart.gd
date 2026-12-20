@@ -1,7 +1,7 @@
 extends Control
 
-const SURFACE = Color("ffffff")
-const PLOT = Color("f6f8fc")
+const SURFACE = preload("res://scripts/presentation/ui.gd").PANEL
+const PLOT = Color("e6ebf2")
 const HAIRLINE = Color("d7dce5")
 const GRID = Color("dce2ec")
 const PAPER = Color("111321")

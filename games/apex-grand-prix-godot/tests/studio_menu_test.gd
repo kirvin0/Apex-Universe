@@ -73,12 +73,45 @@ func _check_hud() -> void:
 	race.sim = Race.Simulation.create(race.source_car,race.source_track,{"opponents":7,"laps":3})
 	race.sim.state = "racing"
 	race._build_hud()
+	check(race.instruments.find_children("*","ColorRect",true,false).is_empty(),"Tachometer has no filled backing")
+	check(race.instruments.strokes.size()==2*race.instruments.TICKS,"All RPM segments are available")
 	var nav := Navigation.new()
 	nav.driver = nav.start_point()
 	nav.navigate(nav.start_point("grove"),nav.driver)
 	var journey := Journey.new()
 	app.canvas.add_child(journey)
 	journey.setup(nav)
+	for panel in [race.standings_panel,race.timing_panel,journey.mission,journey.local,journey.series,journey.feedback]:
+		check(not panel is Panel and panel.find_children("*","ColorRect",false,false).all(func(item):return item==journey.travel_bar or item.size.x<=3.),"Floating HUD only "+str(panel.name))
+	for label in [journey.zone,journey.task_title,journey.task_note,race.lap_label,race.time_label,race.position_label]:
+		check(label.get_theme_constant("outline_size")>0 and label.get_theme_color("font_color").v<1.,"Outlined, muted HUD ink "+str(label.name))
+	check(journey.radar.relief.texture==nav.paper,"Navigator reuses the existing relief")
+	var segments:=0
+	for lane in nav.atlas.roads:
+		if lane.visible:segments+=int(lane.points.size()/2)-1
+	var paths:=0
+	var decks:=false
+	var tunnels:=false
+	for part in journey.radar.road_sections:
+		if part.kind==0:paths+=part.pts.size()-1
+		if part.kind==1:decks=true
+		if part.kind==2:tunnels=true
+	check(paths==segments and decks and tunnels,"Trace only surveyed public roads, bridges and tunnels")
+	journey.radar.refresh(.1,19.)
+	check(journey.radar.to_ui(nav.driver).is_equal_approx(journey.radar.size*.5),"Navigator centres the car")
+	var signs=preload("res://scripts/roam/tour_signs.gd").new()
+	app.canvas.add_child(signs)
+	signs.setup(race)
+	check(not signs.shell is Panel and signs.shell.find_children("*","ColorRect",false,false).is_empty(),"No opaque event card")
+	signs._heading("Большое кольцо","0 / 162","00:00")
+	var clock_x:float=signs.clock.position.x
+	for n in [1,81,161,162]:
+		signs._heading("Большое кольцо","%d / 162"%n,"04:38")
+		check(signs.progress.text.begins_with(str(n)) and signs.clock.position.x==clock_x,"Timing stable through progress changes")
+		check(signs.progress.position.x+signs.progress.get_theme_font("font").get_string_size(signs.progress.text,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x<clock_x,"Progress and clock separated")
+	signs._heading("Большое кольцо","8.3 км","")
+	check(not signs.clock.visible and signs.progress.text=="8.3 км","A route to an event has distance instead of time")
+	signs.queue_free()
 	var visor := Rect2(1640,20,250,146)
 	var safe := Rect2(20,18,1880,1044)
 	for factor in [.8,1.,1.3]:

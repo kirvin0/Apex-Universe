@@ -37,7 +37,7 @@ const DETAIL_VIEWS := {
 }
 const GLASS_LINE = Color("dce1ea")
 const INK = Color("0b1017")
-const PANEL = Color("ffffff")
+const PANEL = UI.PANEL
 const FIELD = Color("f0f2f7")
 const BLUE = Color("087775")
 const ACCENT = UI.PRIMARY
@@ -368,7 +368,7 @@ func _build_model_controls() -> void:
 	move_child(inspection,0)
 	var header := Panel.new()
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_theme_stylebox_override("panel",UI.box(Color("ffffff"),Color.TRANSPARENT,14))
+	header.add_theme_stylebox_override("panel",UI.box(UI.PANEL,Color.TRANSPARENT,14))
 	UI.place(header,inspection,Rect2(42,24,1836,80))
 	var bar := Panel.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -415,7 +415,7 @@ func _action_button(caption: String, callback: Callable, primary: bool = false) 
 	if not primary:
 		button.add_theme_stylebox_override("normal",UI.box(FIELD,GLASS_LINE,9))
 		button.add_theme_stylebox_override("hover",UI.box(Color("dce1ea"),BLUE,9))
-		button.add_theme_stylebox_override("pressed",UI.box(Color("eceffd"),ACCENT,9))
+		button.add_theme_stylebox_override("pressed",UI.box(Color("d4dff8"),ACCENT,9))
 	return button
 
 func _build_bench_panel() -> void:

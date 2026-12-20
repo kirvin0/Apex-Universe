@@ -176,7 +176,7 @@ static func _season(app,parent: Node) -> void:
 		headline.add_theme_color_override("font_color",UI.WHITE)
 		headline.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		words.add_child(headline)
-		var map := UI.plate(stage,Rect2(0,0,202,148),Color("ffffff"),UI.LINE,10)
+		var map := UI.plate(stage,Rect2(0,0,202,148),UI.PANEL,UI.LINE,10)
 		map.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		map.offset_left=-222
 		map.offset_right=-20
@@ -420,11 +420,11 @@ static func _league_tile(app,parent: Node,id: String,index: int,selected: bool,c
 	tile.name = "LeagueTile_"+id
 	tile.custom_minimum_size = Vector2(0,106)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var base := UI.box(Color("eceffd") if selected else Color("f0f2f7"),accent if selected else Color("dce1ea"),6)
+	var base := UI.box(Color("d4dff8") if selected else Color("f0f2f7"),accent if selected else Color("dce1ea"),6)
 	base.border_width_top = 3 if selected else 1
 	tile.add_theme_stylebox_override("normal",base)
 	tile.add_theme_stylebox_override("hover",UI.box(Color("f0f2f7"),accent,6))
-	tile.add_theme_stylebox_override("pressed",UI.box(Color("eceffd"),accent,6))
+	tile.add_theme_stylebox_override("pressed",UI.box(Color("d4dff8"),accent,6))
 	tile.accessibility_name = LEAGUE_NAMES[id]+" · "+("Текущая" if index == current_index else "Пройдена" if index < current_index else "Закрыта")
 	tile.tooltip_text = tile.accessibility_name
 	parent.add_child(tile)

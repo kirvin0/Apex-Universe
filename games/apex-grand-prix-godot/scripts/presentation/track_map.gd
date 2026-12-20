@@ -2,7 +2,7 @@ extends Control
 
 const DEFAULT_DRAG_DISTANCE_M := 402.336
 const UI = preload("res://scripts/presentation/ui.gd")
-const ROUTE_COLOR := Color("fcfcff")
+const ROUTE_COLOR := Color("c9d6e1")
 
 var vehicles: Array = []
 var followed_car
@@ -142,13 +142,16 @@ func _marker(car,focused: bool) -> void:
 		draw_heading(markers,point,bearing)
 	else:
 		markers.draw_circle(point,5.6,Color("111218"),true,-1,true)
-		markers.draw_circle(point,3.45,Color.WHITE,true,-1,true)
+		markers.draw_circle(point,3.45,ROUTE_COLOR,true,-1,true)
 
 static func draw_heading(layer:Control, point:Vector2, bearing:float) -> void:
-	layer.draw_circle(point,15.,Color("161d35bd"),true,-1.,true)
-	layer.draw_circle(point,13.7,Color.WHITE,true,-1.,true)
-	layer.draw_circle(point,11.5,UI.PRIMARY,true,-1.,true)
+	# A broad nose and cut-out tail remain directional on a cockpit-size map.
+	layer.draw_circle(point,19.,Color("679af837"),true,-1.,true)
 	var arrow := PackedVector2Array()
-	for vertex in [Vector2(0,-9),Vector2(-6.8,6.8),Vector2(0,3.8),Vector2(6.8,6.8)]:
+	for vertex in [Vector2(0,-14.5),Vector2(-10.2,10.2),Vector2(0,5.5),Vector2(10.2,10.2)]:
 		arrow.append(point+vertex.rotated(bearing))
-	layer.draw_colored_polygon(arrow,Color.WHITE)
+	arrow.append(arrow[0])
+	layer.draw_polyline(arrow,Color("071120f2"),7.,true)
+	layer.draw_polyline(arrow,Color("d4ecff"),3.3,true)
+	arrow.resize(4)
+	layer.draw_colored_polygon(arrow,Color("447cff"))

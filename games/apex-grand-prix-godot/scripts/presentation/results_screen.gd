@@ -6,7 +6,7 @@ const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd"
 const TrackMap = preload("res://scripts/presentation/track_map.gd")
 const CareerScreen = preload("res://scripts/presentation/career_screen.gd")
 const ACCENT := UI.PRIMARY
-const SURFACE := Color("ffffff")
+const SURFACE := UI.PANEL
 const COLUMN_WIDTHS := [78,469,212,201]
 const LEAGUE_RESULT_TEXT := {
 	"wrong-field":"Рейтинг не начислен: состав соперников не соответствует регламенту.",
@@ -295,7 +295,7 @@ static func _promotion_card(parent: VBoxContainer,app,promotion: Dictionary) -> 
 	var tint: Color = CareerScreen.LEAGUE_ACCENTS[to]
 	var hero := PanelContainer.new()
 	hero.name = "FinishLeaguePromotion"
-	var style := UI.box(Color("ffffff").lerp(tint,0.11),tint,10)
+	var style := UI.box(UI.PANEL.lerp(tint,0.11),tint,10)
 	style.border_width_top = 3
 	style.content_margin_top = 14
 	style.content_margin_bottom = 15
@@ -367,7 +367,7 @@ static func _open_champion_trophy(view) -> void:
 
 static func _result_row(table: VBoxContainer,values: Array,player: bool,heading := false,show_medal := false) -> void:
 	var band := PanelContainer.new()
-	var background := Color("eceffd") if player else SURFACE if heading else Color.TRANSPARENT
+	var background := Color("d4dff8") if player else SURFACE if heading else Color.TRANSPARENT
 	var row_style := UI.box(background,ACCENT if player else Color.TRANSPARENT,4,0)
 	row_style.set_border_width_all(1 if player else 0)
 	row_style.content_margin_left = 15
@@ -414,7 +414,7 @@ static func _title(view,eyebrow: String,heading: String) -> void:
 		fade.fill_to = Vector2(1,0.8)
 		fade.gradient = Gradient.new()
 		fade.gradient.offsets = PackedFloat32Array([0.0,0.48,1.0])
-		fade.gradient.colors = PackedColorArray([Color("ffffff"),Color("ffffffbe"),Color("ffffff")])
+		fade.gradient.colors = PackedColorArray([UI.PANEL,Color(UI.PANEL,.745),UI.PANEL])
 		var overlay := TextureRect.new()
 		overlay.texture = fade
 		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -497,7 +497,7 @@ static func _service_report(app, service) -> void:
 static func _metrics(parent: Control,values: Array) -> void:
 	var surface := Panel.new()
 	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var style := UI.box(Color("ffffff"),UI.LINE,4)
+	var style := UI.box(UI.PANEL,UI.LINE,4)
 	surface.add_theme_stylebox_override("panel",style)
 	UI.place(surface,parent,Rect2(1148,66,700,140))
 	var width := surface.size.x/values.size()
@@ -662,7 +662,7 @@ static func _qualifying_grid(parent: Control, grid: Array) -> void:
 		var band := PanelContainer.new()
 		if local: band.name = "QualifyingPlayerRow"
 		if local:
-			band.add_theme_stylebox_override("panel",UI.box(Color("eceffd"),ACCENT,4))
+			band.add_theme_stylebox_override("panel",UI.box(Color("d4dff8"),ACCENT,4))
 		else:
 			band.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
 		list.add_child(band)

@@ -4,7 +4,15 @@ const Guide=preload("res://scripts/roam/navigator.gd")
 const Jobs=preload("res://scripts/roam/jobs.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
 const ORANGE=Color("ffb55e")
-const BLUE=Color("3564ff")
+const BLUE=Color("83c3ff")
+const MAP_BLUE=Color("3564ff")
+const MINI_PAPER=preload("res://scripts/roam/navigator_paper.gdshader")
+const MINI_AMBER=Color("ffc17d")
+const SMALL_LANES={"dual":6.2,"circle":4.3,"link":4.3,"country":4.3,"alpine":4.1,"factory":3.5,
+	"trail":2.4,"runway":14.,"taxi":3.,"drift":5.3}
+var relief:TextureRect
+var road_sections:Array[Dictionary]=[]
+
 const INK=Color("0a141bee")
 const BASE=Color("eef1f7")
 const PALE=Color("dbe6ee")
@@ -38,13 +46,76 @@ func setup(guide:Guide,mini:=false,driving:=false):
 	clip_contents=true
 	mouse_filter=Control.MOUSE_FILTER_IGNORE if mini else Control.MOUSE_FILTER_STOP
 	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	if not mini:
+	if mini:
+		_prepare_roads()
+	else:
 		mouse_default_cursor_shape=Control.CURSOR_DRAG
 		mouse_exited.connect(func():
 			if hover!="":
 				hover=""
 				queue_redraw())
 	queue_redraw()
+
+func _prepare_roads():
+	# One small, filtered crop of the existing atlas, no second viewport or terrain.
+	if not relief:
+		relief=TextureRect.new()
+		relief.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		relief.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		relief.texture_repeat=CanvasItem.TEXTURE_REPEAT_DISABLED
+		relief.show_behind_parent=true
+		var shader:=ShaderMaterial.new()
+		shader.shader=MINI_PAPER
+		relief.material=shader
+		add_child(relief)
+		relief.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	relief.texture=nav.paper
+	road_sections.clear()
+	for road in nav.atlas.roads:
+		if not road.visible:continue
+		var tint:=Color("adbecb")
+		match road.kind:
+			"trail":tint=Color("b19d83")
+			"taxi","runway":tint=Color("738596")
+			"dual":tint=Color("c9d6dd")
+		_cache_road(road.points,2,SMALL_LANES.get(road.kind,3.8),tint,0)
+	for deck in nav.atlas.decks:_cache_road(deck.guide,4,5.4,Color("c5d2dc"),1)
+	for bore in nav.atlas.tunnels:_cache_road(bore.guide,4,3.5,Color("a7bcca"),2)
+
+func _cache_road(raw:Array,stride:int,width:float,tone:Color,kind:int):
+	# Short sections share endpoints. Cull in metres before submitting vertices.
+	var pts:=PackedVector2Array()
+	var bounds:=Rect2()
+	for i in range(0,raw.size(),stride):
+		var at:=Vector2(raw[i],raw[i+int(stride/2)])
+		if pts.is_empty():bounds=Rect2(at,Vector2.ZERO)
+		bounds=bounds.expand(at)
+		pts.append(at)
+		if pts.size()>=36 or i+stride>=raw.size():
+			if pts.size()>1:
+				road_sections.append({"pts":pts,"rect":bounds.grow(1.),"width":width,"tone":tone,"kind":kind})
+			pts=PackedVector2Array([at])
+			bounds=Rect2(at,Vector2.ZERO)
+
+func _roads():
+	var m:=scale_m()
+	var area:=Rect2(_placed-size*.5/m,size/m)
+	var shader:=relief.material as ShaderMaterial
+	shader.set_shader_parameter("crop",Vector4(area.position.x+2048.,area.position.y+2048.,area.size.x,area.size.y)/4096.)
+	shader.set_shader_parameter("extent",size)
+	var visible_area:=area.grow(14./m)
+	draw_set_transform(to_ui(Vector2.ZERO),0,Vector2.ONE*m)
+	for piece in road_sections:
+		if not visible_area.intersects(piece.rect):continue
+		var width:float=piece.width/m
+		draw_polyline(piece.pts,Color("101c2ad6"),width+3./m,true)
+		if piece.kind==2:
+			for i in range(0,piece.pts.size()-1,6):
+				draw_line(piece.pts[i],piece.pts[mini(i+3,piece.pts.size()-1)],piece.tone,width,true)
+		else:
+			draw_polyline(piece.pts,piece.tone,width,true)
+			if piece.kind==1:draw_polyline(piece.pts,Color("46596d"),1.9/m,true)
+	draw_set_transform(Vector2.ZERO)
 
 func refresh(dt:float,v:float):
 	if not visible:return
@@ -214,22 +285,25 @@ func _place(key:String,job_id:String):
 		c.y=where.y+43. if where.y<size.y*.5 else where.y-43.
 		box.position=c-extent
 	pick[key]=box
-	var bg:=UI.box(GLOW if hot else Color("fffffff5"),Color.WHITE if hot else Color("14234b36"),6)
+	var bg:=UI.box(GLOW if hot else Color(UI.PANEL,.96),Color.WHITE if hot else Color("14234b36"),6)
 	draw_style_box(bg,box)
 	_label(title,c,pt,UI.ON_PRIMARY if hot else UI.TEXT,font)
 	_marker(where,color,selected,"job" if is_job else "spot")
 
 func _line(curve:PackedVector2Array,tone:Color,w:float):
 	if curve.size()<=1:return
-	var pts:=PackedVector2Array()
-	pts.resize(curve.size())
-	var origin:=to_ui(Vector2.ZERO)
 	var m:=scale_m()
-	for i in curve.size():pts[i]=origin+curve[i]*m
-	draw_polyline(pts,Color("ffffffeb") if tone==BLUE else Color("03101aed"),w+3.,true)
-	draw_polyline(pts,tone,w,true)
+	var pts:=Transform2D(0.,Vector2(m,m),0.,to_ui(Vector2.ZERO))*curve
+	if small:
+		draw_polyline(pts,Color("0b1628d6"),w+3.8,true)
+		draw_polyline(pts,MINI_AMBER if tone==ORANGE else tone,w+.65,true)
+	else:
+		draw_polyline(pts,Color("ffffffeb") if tone==BLUE else Color("03101aed"),w+3.,true)
+		draw_polyline(pts,MAP_BLUE if tone==BLUE else tone,w,true)
 
 func _pin(p:Vector2,tint:Color):
+	if tint==BLUE and not small:tint=MAP_BLUE
+	if small and tint==ORANGE:tint=MINI_AMBER
 	var point:=to_ui(p)
 	var edge:=point-size*.5
 	var f:float=maxf(absf(edge.x)/(size.x*.5-23.),absf(edge.y)/(size.y*.5-23.))
@@ -237,8 +311,13 @@ func _pin(p:Vector2,tint:Color):
 		if small:
 			var d:=edge.normalized()
 			point=size*.5+edge/f
-			draw_circle(point,14.,BASE,true,-1,true)
+			draw_circle(point,13.,INK,true,-1,true)
 			draw_colored_polygon(PackedVector2Array([point+d*10.,point-d*6.+d.orthogonal()*7.,point-d*6.-d.orthogonal()*7.]),tint)
+		return
+	if small:
+		draw_circle(point,11.,INK,true,-1.,true)
+		draw_arc(point,8.5,0.,TAU,24,tint,3.4,true)
+		draw_circle(point,3.2,tint,true,-1.,true)
 		return
 	draw_circle(point,9,BASE,true,-1,true)
 	draw_circle(point,6,tint,true,-1,true)
@@ -258,11 +337,12 @@ func _route():
 	if nav.found:_line(nav.trail,Color("63edc7"),2.9)
 	if nav.pin.is_finite():
 		var trail:=nav.remaining()
+		var blue:=BLUE if small else MAP_BLUE
 		_line(trail,BLUE,5. if not small else 3.8)
 		if not trail.is_empty():
 			var first:=nav.driver if pilot else nav.start_point()
-			if first.distance_to(trail[0])>12.:draw_dashed_line(to_ui(first),to_ui(trail[0]),BLUE,2.,5.)
-			if nav.pin.distance_to(trail[-1])>9.:draw_dashed_line(to_ui(trail[-1]),to_ui(nav.pin),BLUE,2.,5.)
+			if first.distance_to(trail[0])>12.:draw_dashed_line(to_ui(first),to_ui(trail[0]),blue,2.,5.)
+			if nav.pin.distance_to(trail[-1])>9.:draw_dashed_line(to_ui(trail[-1]),to_ui(nav.pin),blue,2.,5.)
 	if nav.marker.is_finite():
 		var point:=to_ui(nav.marker)
 		var radius:float=nav.atlas.points[nav.target][2]*scale_m()
@@ -277,11 +357,13 @@ func _arrow(location:Vector2,yaw:float):
 func _draw():
 	if not nav:return
 	pick.clear()
-	draw_rect(Rect2(Vector2.ZERO,size),BASE)
-	var origin:=to_ui(-Vector2.ONE*2048.)
-	var paper_rect:=Rect2(origin,Vector2.ONE*4096.*scale_m())
-	if nav.paper:draw_texture_rect(nav.paper,paper_rect,false)
-	if not small:
+	if small:
+		_roads()
+	else:
+		draw_rect(Rect2(Vector2.ZERO,size),BASE)
+		var origin:=to_ui(-Vector2.ONE*2048.)
+		var paper_rect:=Rect2(origin,Vector2.ONE*4096.*scale_m())
+		if nav.paper:draw_texture_rect(nav.paper,paper_rect,false)
 		draw_rect(paper_rect,Color("0a132325"))
 		for i in range(-4,5):
 			var a:=to_ui(Vector2(i*500,0))
@@ -315,9 +397,10 @@ func _draw():
 	if pilot and nav.driver.is_finite():
 		_arrow(_placed if small else nav.driver,_pointer if small else nav.bearing)
 	if small:
-		draw_rect(Rect2(Vector2.ZERO,size),Color("ffffffdb"),false,3.)
-		draw_circle(Vector2(23,23),14,Color.WHITE)
-		_label("С",Vector2(23,22),17,UI.TEXT,UI.font(760))
+		# A fixed north indicator must stay legible when a road runs underneath it.
+		draw_circle(Vector2(24,24),15.,Color("101c2cda"),true,-1.,true)
+		draw_arc(Vector2(24,24),14.5,0.,TAU,36,Color("b6cede80"),1.3,true)
+		_label("С",Vector2(24,24),17,Color("d4e0ea"),UI.font(710))
 	elif pad_pointer.is_finite() and interactive:
 		var ink:=GLOW if hover!="" else Color.WHITE
 		draw_arc(pad_pointer,14.,0.,TAU,32,INK,6.,true)

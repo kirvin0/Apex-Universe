@@ -7,7 +7,7 @@ const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
 var hardware=preload("res://scripts/presentation/hardware_profile.gd").new()
 const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
 const INK = Color("ffffff")
-const SURFACE = Color("ffffff")
+const SURFACE = UI.PANEL
 const RAISED = Color("eceffd")
 const SEAM = Color("c8cdd8")
 const PAPER = Color("101115")
@@ -519,11 +519,12 @@ func _build_background_shade() -> void:
 	var stages := ["home","garage","workshop"]
 	shade.name = "MenuBackdrop"
 	material.set_shader_parameter("stage",stages.find(screen))
+	material.set_shader_parameter("paper",UI.CANVAS)
 	shade.visible = not (screen == "garage" and garage_angle == "cockpit")
 	if screen in stages:
 		shade.material = material
 	else:
-		shade.color = Color("faf9fa")
+		shade.color = UI.CANVAS
 	UI.place(shade,canvas,Rect2(0,0,1920,1080))
 	if screen not in stages:_cover_viewport(shade)
 
@@ -1085,7 +1086,7 @@ func _garage() -> void:
 		var design := _menu_button("Внешний вид   →",_toggle_design)
 		design.name = "GarageDesign"
 		UI.place(design,body,Rect2(1015,686,263,58))
-	UI.plate(body,Rect2(1377,114,485,632),Color("ffffff"))
+	UI.plate(body,Rect2(1377,114,485,632),UI.PANEL)
 	_menu_text(body,"ВЫБРАНА ДЛЯ ЗАЕЗДА" if chosen else "В КОЛЛЕКЦИИ" if owned else "ПОКУПКА МАШИНЫ",Rect2(1406,141,429,30),16,UI.PRIMARY,640)
 	_menu_text(body,"Характеристики" if chosen else "Сравнение",Rect2(1404,177,427,60),37,PAPER,665)
 	if gate_event.is_empty():
@@ -1224,7 +1225,7 @@ func _filter_garage(owned: bool) -> void:
 	_focus_body_button("GarageOwned" if owned else "GarageAll")
 
 func _garage_filmstrip() -> void:
-	UI.rule(body,Rect2(0,766,1920,314),Color("ffffff"))
+	UI.rule(body,Rect2(0,766,1920,314),UI.PANEL)
 	UI.rule(body,Rect2(55,766,1808,1),SEAM)
 	_menu_text(body,"Коллекция",Rect2(56,777,220,47),31,PAPER,650)
 	var count := _menu_text(body,"%d из %d в гараже" % [profile.data.ownedCars.size(),catalog.cars.size()],Rect2(280,786,395,36),19,MIST)
@@ -1536,7 +1537,7 @@ func _races() -> void:
 	var track_title:=_menu_text(body,venue.name,Rect2(520,549,755,76),53,UI.WHITE,740)
 	track_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	_menu_text(body,str(venue.description).trim_suffix(" · "+_track_length(venue)),Rect2(527,627,713,50),21,UI.WHITE)
-	UI.plate(body,Rect2(1072,266,202,143),Color("fffffff5"),Color.TRANSPARENT,9)
+	UI.plate(body,Rect2(1072,266,202,143),Color(UI.PANEL,.96),Color.TRANSPARENT,9)
 	_track_outline(body,venue,Rect2(1096,285,156,73),UI.PRIMARY,3.6,true)
 	_menu_text(body,"●  Старт",Rect2(1094,369,161,28),16,MIST)
 	var vehicle:=_menu_button("",_open_current_garage.bind(true))
@@ -2009,7 +2010,7 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	popup.add_child(dim)
 	_cover_viewport(dim)
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("ffffff"),SEAM,16)
+	var style := UI.box(UI.PANEL,SEAM,16)
 	style.content_margin_left = 40
 	style.content_margin_right = 40
 	style.content_margin_top = 28
