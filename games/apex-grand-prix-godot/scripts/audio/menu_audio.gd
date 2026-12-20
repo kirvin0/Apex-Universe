@@ -3,11 +3,12 @@ extends Node
 ## The Ogg streams loop in the audio mixer. Frames only drive level transitions.
 
 const DIR := "res://assets/audio/menu/"
-const TRACKS := ["stillwater","satin","contours"]
+const TRACKS := ["offset","relay","vector"]
 const KEYS := ["press","page","back","accept","engage","release","step","focus","pick","open","latch","launch"]
 const MULTIPLE_TAKES := ["press","page","pick","step","focus","latch"]
 const DEFAULT_MUSIC := .32
-const FADE := 2.4
+const FADE_IN := 1.16
+const FADE_OUT := .60
 const Model = preload("res://scripts/audio/native_audio_model.gd")
 
 var music: Array[AudioStreamPlayer] = []
@@ -30,7 +31,7 @@ var _next_click := 0
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	# Fold both the piano and close stereo contacts to mono when requested. Never change the game's Master bus.
+	# Fold the music and stereo contacts to mono when requested. Never change the game's Master bus.
 	_bus = "MenuAudio_"+str(get_instance_id())
 	AudioServer.add_bus()
 	var index := AudioServer.bus_count-1
@@ -82,7 +83,7 @@ func apply_settings(settings: Dictionary) -> void:
 	var volume = settings.get("music",DEFAULT_MUSIC)
 	if not (volume is float or volume is int) or not is_finite(float(volume)):
 		volume = DEFAULT_MUSIC
-	music_gain = mix.master*clampf(float(volume),0.,1.)*.84
+	music_gain = mix.master*clampf(float(volume),0.,1.)*.74
 	key_gain = mix.master*Model.mix_level(mix,"uiVolume")*.72
 	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(_bus),0,mix.audioOutput=="mono")
 	if key_gain<=0.: _stop_keys()
@@ -105,7 +106,9 @@ func _process(delta: float) -> void:
 		var active := focused and not audition and music_gain>0. and i==theme
 		var goal := 1. if active else 0.
 		if active and not p.playing: p.play(position[i])
-		var duration := FADE if theme>=0 and not audition else .65
+		# The three grooves have different tempos. Fade the old rhythm out
+		# faster so the two kick drums never compete at full level.
+		var duration := FADE_IN if active else FADE_OUT
 		if not focused or music_gain<=0.: duration = .14
 		level[i] = move_toward(level[i],goal,delta/duration)
 		_volume(i)
