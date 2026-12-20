@@ -24,6 +24,9 @@ varying flat vec4 tint;
 varying flat vec4 flow;
 varying flat vec4 sun;
 varying flat vec4 turn;
+// Both quantities are constant across an entire parcel, for this eye.
+varying flat vec4 cabin_eye;
+varying flat vec2 sun_phase;
 
 void vertex() {
 	float t = max(0.,sim_clock-MODEL_MATRIX[0].x);
@@ -80,11 +83,23 @@ void vertex() {
 	flow = vec4(seed,a,dust,skim);
 	sun.xyz = normalize((transpose(frame)*sun_vector)/radius);
 	sun.w = pow(max(0.,dot(-normalize(origin),sun_vector)),4.);
+	cabin_eye=vec4(0.);
+	if (cabin.w>0.) {
+		vec3 rel=INV_VIEW_MATRIX[3].xyz-cabin.xyz;
+		vec3 right=cross(nose,vec3(0.,1.,0.));
+		vec3 local_eye=vec3(dot(rel,right),rel.y-.83,dot(rel,nose));
+		if (all(lessThan(abs(local_eye),vec3(cabin.w,.812,1.41)))) {
+			cabin_eye=vec4(local_eye,cabin.w);
+		}
+	}
+	float shine=pow(sun.w,1.42);
+	sun_phase=vec2(shine,.158+.54*shine+.48*pow(shine,5.));
 	VERTEX = (VIEW_MATRIX*vec4(center+frame*(radius*cap)*step(.0001,tint.a),1.)).xyz;
 }
 
 void fragment() {
 	vec3 ray = cap-eye;
+	float ray_length=length(ray);
 	vec3 dir = normalize(ray);
 	float along = dot(cap,dir);
 	vec3 closest = cap-dir*along;
@@ -97,30 +112,26 @@ void fragment() {
 	float z = mix(CLIP_SPACE_FAR,1.,textureLod(scene_z,SCREEN_UV,0.).x);
 	vec4 at = INV_PROJECTION_MATRIX*vec4(0.,0.,z,1.);
 	float opaque = -at.z/max(.000001,at.w);
-	end = min(h,along+length(ray)*(opaque/max(.001,-VERTEX.z)-1.));
+	end = min(h,along+ray_length*(opaque/max(.001,-VERTEX.z)-1.));
 	if (end<=-h) discard;
 #endif
 	vec3 world_ray=mat3(INV_VIEW_MATRIX)*VERTEX;
-	vec3 dir_w=normalize(world_ray);
 	float first=-h;
-	if (cabin.w>.0) {
-		// Intersect the actual viewing ray with the closed cabin box.
-		// Count only the chord beyond the glass, including in the mirrors.
-		vec3 rel=INV_VIEW_MATRIX[3].xyz-cabin.xyz;
+	if (cabin_eye.w>0.) {
+		vec3 dir_w=normalize(world_ray);
 		vec3 right=cross(nose,vec3(0.,1.,0.));
-		vec3 eye_local=vec3(dot(rel,right),rel.y-.83,dot(rel,nose));
-		vec3 shell=vec3(cabin.w,.812,1.41);
-		if (all(lessThan(abs(eye_local),shell))) {
-			vec3 wd=vec3(dot(dir_w,right),dir_w.y,dot(dir_w,nose));
-			vec3 limits=(shell-sign(wd)*eye_local)/max(abs(wd),vec3(.00001));
-			float exit_m=min(limits.x,min(limits.y,limits.z));
-			first=max(first,along+length(ray)*(exit_m/max(.0001,length(world_ray))-1.));
-		}
+		vec3 wd=vec3(dot(dir_w,right),dir_w.y,dot(dir_w,nose));
+		vec3 limits=(vec3(cabin_eye.w,.812,1.41)-sign(wd)*cabin_eye.xyz)/max(abs(wd),vec3(.00001));
+		float exit_m=min(limits.x,min(limits.y,limits.z));
+		first=max(first,along+ray_length*(exit_m/max(.0001,length(world_ray))-1.));
 	}
 	if(end<=first)discard;
 	float depth=.5*(end-first);
-	vec3 matter=INV_VIEW_MATRIX[3].xyz + world_ray*(1.+(end-depth-along)/length(ray));
+	vec3 matter=INV_VIEW_MATRIX[3].xyz + world_ray*(1.+(end-depth-along)/ray_length);
 	float boundary=smoothstep(-.032,.106,matter.y-clip_heights.x)*smoothstep(.0,.22,clip_heights.y-matter.y);
+	// A zero boundary has zero opacity for both light models. Reject
+	// before sampling the turbulence volume or tracing local lighting.
+	if (boundary<=0.) discard;
 	vec3 p = closest+dir*(end-depth);
 	float seed = flow.x;
 	float age = flow.y;
@@ -177,8 +188,8 @@ void fragment() {
 	shell=mix(shell,veil,(1.-dust)*(.11+.42*stream));
 	float self_shade=exp(-max(.0,.303+facing*.97+large*.51)*depth*.664);
 	float rayleigh=.133*dot(p,sun.xyz)+.086*p.y;
-	float shine=pow(sun.w,1.42);
-	float phase=.158+.54*shine+.48*pow(shine,5.);
+	float shine=sun_phase.x;
+	float phase=sun_phase.y;
 	shade=clamp(.65+.253*curl+.179*(large-facing)+rayleigh+phase*self_shade+.18*shine*(1.-shell),.37,1.59);
 	float mist_depth=depth*smoothstep(.0,.335,h2)*(.041+.959*shell);
 	float tau=tint.a*mist_depth*1.37;

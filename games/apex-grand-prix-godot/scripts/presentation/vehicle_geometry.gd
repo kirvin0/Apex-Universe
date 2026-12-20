@@ -600,36 +600,41 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 	if float(state.body_pose_scale)<0.999 and bool(state.chassis.initialized):
 		state.chassis.q=Vector3(state.body_pitch,state.body_roll,state.body_drop)
 		state.chassis.velocity=Vector3.ZERO
-	for tag in TAGS:
+	# Pivot/spin nodes are descendants. Their motion cannot move the body.
+	var body_world := model.global_transform if model.is_inside_tree() else model.transform
+	for index in TAGS.size():
+		var tag: String = TAGS[index]
 		var corner: Dictionary=state.corners[tag]
 		var pivot: Node3D=corner.pivot
 		if is_instance_valid(pivot):
 			var travel := 0.0
 			if motion:
-				var k:=TAGS.find(tag)
-				travel=motion.stroke[k]
-				if motion.airborne or model.global_basis.y.y<.24:travel=-float(geometry.suspension_rebound)
-				elif not vehicle.dynamics.free_drive and motion.load[k]>.04:
-					var centre:Vector3=model.global_transform*corner.model_base.origin
+				travel=motion.stroke[index]
+				if motion.airborne or body_world.basis.y.y<.24:travel=-float(geometry.suspension_rebound)
+				elif not vehicle.dynamics.free_drive and motion.load[index]>.04:
+					var centre:Vector3=body_world*corner.model_base.origin
 					var road:=_surface_y(vehicle,track,tag,centre,road_hint,corner.road_cache)
-					travel=(road+float(geometry.wheel_radius)-centre.y)/maxf(.24,model.global_basis.y.y)
+					travel=(road+float(geometry.wheel_radius)-centre.y)/maxf(.24,body_world.basis.y.y)
 			elif track!=null:
-				var point: Vector3=model.global_transform*corner.model_base.origin
+				var point: Vector3=body_world*corner.model_base.origin
 				var height:=_surface_y(vehicle,track,tag,point,road_hint,corner.road_cache)
-				travel=(height+float(geometry.wheel_radius)-point.y)/maxf(0.2,model.global_basis.y.y)
+				travel=(height+float(geometry.wheel_radius)-point.y)/maxf(0.2,body_world.basis.y.y)
 			else:
 				var neutral:Vector3=state.base*corner.model_base.origin
 				var posed:Vector3=model.transform*corner.model_base.origin
 				travel=neutral.y-posed.y
 			if motion and corner.has("skins") and not corner.skins.is_empty():
-				travel-=clampf(motion.load[TAGS.find(tag)]*.008,0.,.016)
+				travel-=clampf(motion.load[index]*.008,0.,.016)
 			corner.travel=clampf(travel,-float(geometry.suspension_rebound),float(geometry.suspension_jounce))
 			if not solve_hubs:_fallback_pivot(corner,model,tag,steer)
 			pivot.set_meta("native_travel",corner.travel)
 		var spin: Node3D=corner.spin
 		if is_instance_valid(spin):
-			var rolling:float=vehicle.rolling_at(TAGS.find(tag)) if vehicle is NativeVehicle else _number(vehicle,"forward_speed")
-			corner.phase=motion.angular[TAGS.find(tag)] if motion else fmod(float(corner.phase)-rolling*dt/maxf(0.001,float(geometry.wheel_radius)),TAU)
+			if motion:
+				corner.phase=motion.angular[index]
+			else:
+				var rolling:float=vehicle.rolling_at(index) if vehicle is NativeVehicle else _number(vehicle,"forward_speed")
+				corner.phase=fmod(float(corner.phase)-rolling*dt/maxf(0.001,float(geometry.wheel_radius)),TAU)
 			spin.transform=Transform3D(Basis(Vector3.RIGHT,float(corner.phase))*corner.spin_base.basis,corner.spin_base.origin)
 	var front_tilt:float=clampf(motion.camber.x,-.11,.06) if motion else 0.
 	if solve_hubs: _apply_corner_kinematics(state,steer,true,front_tilt)

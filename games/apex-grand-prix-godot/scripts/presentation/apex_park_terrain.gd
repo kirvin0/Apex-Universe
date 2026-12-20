@@ -9,6 +9,10 @@ const TILE := 64
 const BASE := -64.0
 const SPAN := 256.0
 
+# The height map is immutable. Cache only the 49 bare tile meshes, never
+# the per-race material, tree stamps, service masks or track shoulders.
+static var _heights := PackedFloat32Array()
+static var _tiles := {}
 var samples := PackedFloat32Array()
 var size := 0
 const SHADE_SIZE := 1536
@@ -70,6 +74,10 @@ func finish_ground(material: ShaderMaterial) -> void:
 
 
 func _init() -> void:
+	if not _heights.is_empty():
+		size = ELEVATION.get_width()
+		samples = _heights
+		return
 	var image := ELEVATION.get_image()
 	size = image.get_width()
 	samples.resize(size*size)
@@ -78,6 +86,7 @@ func _init() -> void:
 			var value := image.get_pixel(x, z)
 			var encoded := roundi(value.r*255)*256 + roundi(value.g*255)
 			samples[z*size+x] = BASE + encoded*(SPAN/65535.0)
+	_heights = samples
 
 
 # Blackstone's vehicle seating samples wheel contacts in the horizontal plane.
@@ -112,11 +121,22 @@ func mount(parent: Node3D, track, material: Material) -> Node3D:
 
 
 func _mount_tile(parent: Node3D, material: Material, x0: int, z0: int) -> void:
+	var key := Vector2i(x0,z0)
+	if not _tiles.has(key):
+		_tiles[key] = _tile_geometry(x0,z0)
+	var tile := _add(parent, "MeadowTile_%d_%d" % [x0,z0], _tiles[key])
+	tile.material_override = material
+
+
+func _tile_geometry(x0: int, z0: int) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var triangles := PackedInt32Array()
 	var columns := mini(TILE, size-1-x0)+1
 	var rows := mini(TILE, size-1-z0)+1
+	vertices.resize(rows*columns)
+	normals.resize(rows*columns)
+	triangles.resize((rows-1)*(columns-1)*6)
 	for j in rows:
 		for i in columns:
 			var x := i+x0
@@ -125,14 +145,20 @@ func _mount_tile(parent: Node3D, material: Material, x0: int, z0: int) -> void:
 			var right := samples[z*size+mini(size-1, x+1)]
 			var back := samples[maxi(0, z-1)*size+x]
 			var front := samples[mini(size-1, z+1)*size+x]
-			vertices.append(Vector3(x*STEP-LIMIT, samples[z*size+x], z*STEP-LIMIT))
-			normals.append(Vector3(left-right, STEP*2, back-front).normalized())
+			var a := j*columns+i
+			vertices[a] = Vector3(x*STEP-LIMIT, samples[z*size+x], z*STEP-LIMIT)
+			normals[a] = Vector3(left-right, STEP*2, back-front).normalized()
 			if j < rows-1 and i < columns-1:
-				var a := j*columns+i
+				var offset := (j*(columns-1)+i)*6
 				var b := a+1
 				var c := a+columns
 				var d := c+1
-				triangles.append_array([a,b,c,b,d,c])
+				triangles[offset] = a
+				triangles[offset+1] = b
+				triangles[offset+2] = c
+				triangles[offset+3] = b
+				triangles[offset+4] = d
+				triangles[offset+5] = c
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -140,8 +166,7 @@ func _mount_tile(parent: Node3D, material: Material, x0: int, z0: int) -> void:
 	arrays[Mesh.ARRAY_INDEX] = triangles
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, material)
-	_add(parent, "MeadowTile_%d_%d" % [x0,z0], mesh)
+	return mesh
 
 
 func _mount_shoulders(parent: Node3D, track, material: Material) -> void:
@@ -170,9 +195,10 @@ func _mount_shoulders(parent: Node3D, track, material: Material) -> void:
 		_add(parent, "MeadowShoulder", tool.commit())
 
 
-func _add(parent: Node3D, name: String, mesh: Mesh) -> void:
+func _add(parent: Node3D, name: String, mesh: Mesh) -> MeshInstance3D:
 	var surface := MeshInstance3D.new()
 	surface.name = name
 	surface.mesh = mesh
 	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(surface, true)
+	return surface
