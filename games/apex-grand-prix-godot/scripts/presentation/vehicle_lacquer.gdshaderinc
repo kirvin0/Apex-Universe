@@ -65,7 +65,7 @@ void fragment() {
 	float coat_mask=0.;
 	float primer=0.;
 	vec2 ripple=vec2(0.);
-	if (detailed){
+	if (detailed && footprint<.00145){
 		float visible=1.-smoothstep(.00045,.00145,footprint);
 		float grain=metal_noise(floor(panel_metres*980.))-.5;
 		base*=1.+grain*visible*finish_profile.x*.13;
@@ -75,13 +75,18 @@ void fragment() {
 		vec2 uv=vec2(dot(rel.xz,mark_span[i].xy),rel.y);
 		float gap=abs(dot(rel.xz,vec2(-mark_span[i].y,mark_span[i].x)));
 		vec2 q=uv/mark_span[i].zw;
+		// Outside the mark the blend is exactly zero. Even the lowest
+		// possible streak (-.575) cannot pull a radius squared of 1.16
+		// back below 1. Avoid evaluating the two sine waves and noise.
+		float r2=dot(q,q);
+		if(gap>=.39 || r2>=1.16)continue;
 		float fill=1.-smoothstep(.185,.39,gap);
 		float trail=(uv.y+.0018*sin(25.*uv.x)+.0009*sin(51.*uv.x+q.y*2.))*169.;
 		float seed=floor(trail);
 		float streak=metal_noise(vec3(seed,floor(uv.x*6.+.5),float(i)));
 		float cut=1.-smoothstep(.04,.23,abs(fract(trail)-.45));
 		streak=mix(streak*(.49+.66*cut),.32,smoothstep(.001,.006,footprint));
-		float mask=fill*(1.-smoothstep(.27,1.,dot(q,q)+.26*streak));
+		float mask=fill*(1.-smoothstep(.27,1.,r2+.26*streak));
 		float m=mask*strike[i].w;
 		coat_mask=max(coat_mask,m*(.48+.85*streak));
 		primer=max(primer,smoothstep(.28,.65,m*streak));

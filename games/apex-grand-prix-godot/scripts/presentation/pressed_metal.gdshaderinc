@@ -20,6 +20,8 @@ void press_sheet(mat3 body, vec3 point, float flex, inout vec3 position, inout v
 			vec2 radius = vec2(.15,.115)+depth*vec2(8.5,4.7);
 			vec2 q = vec2(dot(diff,across),diff.y)/radius;
 			float t = max(0.,1.-dot(q,q));
+			// Both displacement and its gradient vanish at this boundary.
+			if (t==0. || scale==0.) continue;
 			// A smooth draw-in with zero slope at the edge, plus a subtle
 			// asymmetric fold through the deepest part of the depression.
 			float f = q.y+.23*q.x;

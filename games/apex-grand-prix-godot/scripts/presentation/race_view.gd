@@ -333,6 +333,10 @@ func _warm_probe_materials() -> void:
 		for i in car_nodes.size(): car_nodes[i].global_transform = original[i]
 
 func _warm_race_views() -> void:
+	# A Metal pipeline can first be needed when the start straight falls
+	# out of view, or the car crosses the grid probe. Present these variants
+	# behind the loading screen before starting the simulation clock.
+	var warm_sectors := FrameBudget.uses_metal() or RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var start_mode := camera_mode
 	var lenses := ["chase","hood","tv","cockpit"]
 	for lens: String in lenses:
@@ -340,7 +344,7 @@ func _warm_race_views() -> void:
 		did_position_camera = false
 		_update_visuals(0.0)
 		_update_camera_hud()
-		if lens == "chase" and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		if lens == "chase" and warm_sectors:
 			await _warm_track_views()
 		if lens == "chase" and tyre_marks:
 			if spray: spray.prime(camera)
@@ -350,7 +354,7 @@ func _warm_race_views() -> void:
 			await RenderingServer.frame_post_draw
 		# Visit both sides of the reflection boundary before the final
 		# cockpit pass, so live mirrors always open on the real grid.
-		if lens == "hood" and grid_probe and grid_probe.visible and RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		if lens == "hood" and grid_probe and grid_probe.visible and warm_sectors:
 			await _warm_probe_materials()
 		# The cockpit updates at most one mirror per frame. Give each visible
 		# mirror a first render before the grid opens, without advancing physics.

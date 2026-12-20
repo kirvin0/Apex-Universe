@@ -27,8 +27,12 @@ float ambient_contact(vec3 p,vec3 n,vec2 uv,vec2 fov,vec2 pixel,vec4 undo,int co
 	float occlusion=0.;
 	float bias=max(.0031,-p.z*.00093);
 	vec2 axis=-p.xy/(p.z*fov);
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	for(int i=0;i<count;i++){
+#else
 	for(int i=0;i<16;i++){
 		if(i>=count)break;
+#endif
 		float frac=(float(i)+1.)/float(count);
 		vec2 detour=sample_area*(frac*.15+frac*frac*.84)*view_dir;
 		view_dir=golden*view_dir;
@@ -88,9 +92,27 @@ void fragment() {
 	float far_weight=smoothstep(23.,148.,d);
 	float ao=.0;
 	if(d<148. && grade>=2 && local_shadows>.01){
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		// Choose once per draw. Each fixed count lets Metal fold the
+		// golden-angle recurrence and sample fractions at compile time.
+		if (grade>=3) {
+			ao=ambient_contact(p,n,SCREEN_UV,fov,1./VIEWPORT_SIZE,undo,16);
+		} else {
+			ao=ambient_contact(p,n,SCREEN_UV,fov,1./VIEWPORT_SIZE,undo,9);
+		}
+#else
 		ao=ambient_contact(p,n,SCREEN_UV,fov,1./VIEWPORT_SIZE,undo,grade>=3?16:9);
+#endif
 		ao*=local_shadows*(1.-.86*far_weight)*smoothstep(.13,.75,d);
 	}
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	// Circuits bind no scattering volume. With zero incident light both
+	// lobes vanish, leaving the same black contact layer and extinction.
+	if (scatter_strength<=.01) {
+		ALBEDO=vec3(0.);
+		ALPHA=1.-exp(-ao*.56);
+	} else {
+#endif
 	float grain=fract(52.982*.9993*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
 	vec2 air=vec2(.0);
 	if(d>1.3 && scatter_strength>.01) {
@@ -131,5 +153,8 @@ void fragment() {
 	vec3 radiance=(direct*light+sky*veil)/(light+veil+shade+.00001);
 	ALBEDO=OUTPUT_IS_SRGB?radiance:pow(radiance,vec3(2.2));
 	ALPHA=extinction;
+#endif
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	}
 #endif
 }

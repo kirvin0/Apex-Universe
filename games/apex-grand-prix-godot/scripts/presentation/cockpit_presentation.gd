@@ -471,10 +471,11 @@ func _mirror_interval() -> float:
 func _mirror_in_frustum(face: MeshInstance3D,planes: Array) -> bool:
 	if face==null or face.mesh==null:return false
 	var bounds: AABB=face.mesh.get_aabb()
-	var center: Vector3=face.global_transform*bounds.get_center()
+	var pose:=face.global_transform
+	var center: Vector3=pose*bounds.get_center()
 	var half: Vector3=bounds.size*.5
 	for plane: Plane in planes:
-		var extent: float=absf(plane.normal.dot(face.global_basis.x))*half.x+absf(plane.normal.dot(face.global_basis.y))*half.y+absf(plane.normal.dot(face.global_basis.z))*half.z
+		var extent: float=absf(plane.normal.dot(pose.basis.x))*half.x+absf(plane.normal.dot(pose.basis.y))*half.y+absf(plane.normal.dot(pose.basis.z))*half.z
 		if plane.distance_to(center)>extent:return false
 	return true
 
@@ -508,7 +509,10 @@ func _update_mirrors(delta: float) -> void:
 	var index:=-1
 	for entry in mirrors:
 		index+=1
-		entry.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		# UPDATE_ONCE reverts to disabled on presentation. Only cancel a
+		# request that is still pending, e.g. after a hidden window.
+		if entry.viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED:
+			entry.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		if mirror_schedule=="off":continue
 		var visible:=_mirror_in_frustum(roles[entry.role].face,planes)
 		if not visible:
@@ -722,13 +726,14 @@ func _mirror_adjustment(face: MeshInstance3D,seat: Vector3,role: String) -> Basi
 func _mirror_projection(entry: Dictionary) -> bool:
 	var face: MeshInstance3D=roles[entry.role].face
 	if face==null or face.mesh==null:return false
-	var center: Vector3=face.global_transform*face.mesh.get_aabb().get_center()
+	var pose:=face.global_transform
+	var center: Vector3=pose*face.mesh.get_aabb().get_center()
 	if not entry.has("normal"):
 		var normals: PackedVector3Array=face.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 		if normals.is_empty():return false
 		entry.normal=normals[0]
-	var normal: Vector3=(face.global_basis.inverse().transposed()*entry.normal).normalized()
-	var up: Vector3=(face.global_basis*Vector3.UP).normalized()
+	var normal: Vector3=(pose.basis.inverse().transposed()*entry.normal).normalized()
+	var up: Vector3=(pose.basis*Vector3.UP).normalized()
 	up=(up-normal*up.dot(normal)).normalized()
 	var right: Vector3=up.cross(-normal).normalized()
 	var eye: Vector3=main_camera.global_position if is_instance_valid(main_camera) else model.global_transform*Vector3(.35,1.15,-.32)

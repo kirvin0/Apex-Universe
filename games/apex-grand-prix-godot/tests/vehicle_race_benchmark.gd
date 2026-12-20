@@ -1,6 +1,8 @@
 extends SceneTree
 ## Render the production race at 1080p or --display-size without reading player saves.
 ## Use --mixed --msaa=2 --vsync --fps=60 --adaptive for a full grid with normal settings.
+## --native-fullscreen uses the actual window. --cockpit keeps the same
+## camera for the measured run. Verify OS Game Mode separately in the log.
 const RaceView = preload("res://scripts/presentation/race_view.gd")
 const Driver = preload("res://scripts/driving/native_ai.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
@@ -50,6 +52,9 @@ func run() -> void:
 	var msaa_samples := 4
 	var mixed := OS.get_cmdline_user_args().has("--mixed")
 	var vsync := OS.get_cmdline_user_args().has("--vsync")
+	var fullscreen := OS.get_cmdline_user_args().has("--native-fullscreen")
+	var cockpit := OS.get_cmdline_user_args().has("--cockpit")
+	var hard := OS.get_cmdline_user_args().has("--hard")
 	var fps_limit := 0
 	var baseline_cache := ""
 	var cache_records: Array=[]
@@ -100,28 +105,36 @@ func run() -> void:
 			cache_records.append({"id":record.id,"cache_sha256":record.cache_sha256,"source_sha256":record.source_sha256})
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	FrameBudget.apply_frame_limit(fps_limit)
-	# A fully offscreen/minimized Windows window may suppress drawing while
-	# process_frame keeps ticking. A tiny unfocusable window keeps the real
-	# display driver active; the measured race stays in its1080p SubViewport.
-	root.mode=Window.MODE_WINDOWED
-	root.borderless=true
-	root.unfocusable=true
-	root.always_on_top=true
-	root.size=Vector2i(32,32)
-	root.position=DisplayServer.screen_get_position(0)+Vector2i(DisplayServer.screen_get_size(0).x-48,48)
-	var viewport := SubViewport.new()
-	viewport.name="ProductionRaceBenchmark"
-	viewport.size=Vector2i(1920,1080)
-	if OS.get_cmdline_user_args().has("--display-size"):
-		viewport.size = DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
-		viewport.size_2d_override = Vector2i(1920,1080)
-		viewport.size_2d_override_stretch = true
-	viewport.own_world_3d=true
-	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	var viewport: Viewport = root
+	if fullscreen:
+		root.mode = Window.MODE_FULLSCREEN
+		# Allow the macOS fullscreen transition to complete before warmup.
+		for frame in 10: await process_frame
+	else:
+		# A fully offscreen/minimized Windows window may suppress drawing while
+		# process_frame keeps ticking. A tiny unfocusable window keeps the real
+		# display driver active while the race renders in its SubViewport.
+		root.mode=Window.MODE_WINDOWED
+		root.borderless=true
+		root.unfocusable=true
+		root.always_on_top=true
+		root.size=Vector2i(32,32)
+		root.position=DisplayServer.screen_get_position(0)+Vector2i(DisplayServer.screen_get_size(0).x-48,48)
+		var offscreen := SubViewport.new()
+		offscreen.name="ProductionRaceBenchmark"
+		offscreen.size=Vector2i(1920,1080)
+		if OS.get_cmdline_user_args().has("--display-size"):
+			offscreen.size = DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
+			offscreen.size_2d_override = Vector2i(1920,1080)
+			offscreen.size_2d_override_stretch = true
+		offscreen.own_world_3d=true
+		offscreen.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		viewport = offscreen
 	viewport.msaa_3d=Viewport.MSAA_DISABLED if msaa_samples==0 else Viewport.MSAA_2X if msaa_samples==2 else Viewport.MSAA_8X if msaa_samples==8 else Viewport.MSAA_4X
-	root.add_child(viewport)
+	if not fullscreen: root.add_child(viewport)
 	var app := BenchmarkApp.new()
 	app.settings.quality = quality
+	if cockpit: app.settings.camera = "cockpit"
 	app.settings.vsync = vsync
 	app.settings.fps = fps_limit
 	app.settings.adaptive = OS.get_cmdline_user_args().has("--adaptive")
@@ -150,7 +163,7 @@ func run() -> void:
 	var view := RaceView.new()
 	viewport.add_child(view)
 	var load_start := Time.get_ticks_usec()
-	await view.start(app,spec,track_data,{"opponents":7,"laps":100,"seed":1867,"difficulty":"normal","skip_countdown":true,"present_loading":true})
+	await view.start(app,spec,track_data,{"opponents":7,"laps":100,"seed":1867,"difficulty":"hard" if hard else "normal","camera":app.settings.camera,"skip_countdown":true,"present_loading":true})
 	var load_seconds := (Time.get_ticks_usec() - load_start) / 1000000.0
 	var track_instances := view.find_child("NativeTrackInstances",true,false)
 	var track_batches := track_instances.get_child_count() if track_instances else 0
@@ -179,6 +192,10 @@ func run() -> void:
 	var start := Time.get_ticks_usec()
 	var previous := start
 	var cameras: Array=[]
+	var interrupted := 0
+	var draw_pipelines := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
+	var pipeline_events: Array = []
+	var sample_start := 0.0
 	var elapsed := 0.0
 	while elapsed<warmup+duration:
 		await RenderingServer.frame_post_draw
@@ -192,11 +209,23 @@ func run() -> void:
 			view.touch_input.brake=0.8
 		var camera_mode: String = view.camera_mode
 		var next_camera: String=["chase","hood","cockpit","tv"][clampi(int(maxf(0.0,elapsed-warmup)/duration*4),0,3)]
+		if cockpit: next_camera = "cockpit"
 		if camera_mode!=next_camera:
 			view.camera_mode=next_camera
 			view.did_position_camera=false
-		if elapsed>=warmup:
-			if sampled_draw_start<0: sampled_draw_start=Engine.get_frames_drawn()-1
+		var compiled := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
+		if elapsed<warmup:
+			draw_pipelines=compiled
+		else:
+			if compiled>draw_pipelines:
+				pipeline_events.append({"frame":frames.size(),"elapsed_s":elapsed-warmup,
+					"station_m":view.sim.player.surface.s,"frame_ms":dt*1000.0,"count":compiled-draw_pipelines})
+				draw_pipelines=compiled
+			if sampled_draw_start<0:
+				sampled_draw_start=Engine.get_frames_drawn()-1
+				sample_start=Time.get_unix_time_from_system()-dt
+			if fullscreen and (root.mode!=Window.MODE_FULLSCREEN or not root.has_focus()):
+				interrupted+=1
 			if not cameras.has(camera_mode): cameras.append(camera_mode)
 			frames.append(dt*1000.0)
 			if not per_camera.has(camera_mode):per_camera[camera_mode]={"frames":0,"seconds":0.0,"times":[]}
@@ -220,6 +249,7 @@ func run() -> void:
 				for corner: Dictionary in binding.get("corners",{}).values():
 					max_travel=maxf(max_travel,absf(float(corner.get("travel",0.0))))
 	await RenderingServer.frame_post_draw
+	var sample_end:=Time.get_unix_time_from_system()
 	var capture := viewport.get_texture().get_image()
 	var color_range := Vector2(1.0,0.0)
 	for y in range(10,capture.get_height(),60):
@@ -232,7 +262,16 @@ func run() -> void:
 	var report := {"schema_version":1,"viewport":"offscreen SubViewport UPDATE_ALWAYS","resolution":[1920,1080],"vsync":false,"adaptive":false,"quality":quality,"shadows":view.sun_light.shadow_enabled,"msaa":"2x","renderer":RenderingServer.get_current_rendering_method(),"driver":RenderingServer.get_current_rendering_driver_name(),"gpu":RenderingServer.get_video_adapter_name(),"gpu_vendor":RenderingServer.get_video_adapter_vendor(),"cpu":OS.get_processor_name(),"godot":Engine.get_version_info().string,"track":track_id,"cars":view.sim.cars.size(),"asset_ids":["aurora-player","aurora-race"],"cameras":cameras,"warmup_seconds":warmup,"sample_seconds":duration,"samples":frames.size(),"frame_median_ms":percentile(frames,0.5),"frame_p95_ms":percentile(frames,0.95),"frame_p99_ms":percentile(frames,0.99),"cpu_median_ms":percentile(cpu_frames,0.5),"cpu_p95_ms":percentile(cpu_frames,0.95),"draw_calls_median":percentile(draws,0.5),"draw_calls_p95":percentile(draws,0.95),"primitives_median":percentile(primitives,0.5),"static_memory_peak_bytes":peak_memory,"video_memory_peak_bytes":peak_video_memory,"race_clock":view.sim.race_clock,"max_player_speed_kmh":max_speed,"max_player_steer_deg":rad_to_deg(max_steer),"max_player_brake":max_brake,"capture_luma_range":color_range.y-color_range.x,"rendered_image_nonblank":visual_ok,"save_profile_written":false}
 	report.rendered_frames_including_warmup=Engine.get_frames_drawn()-draw_start
 	report.rendered_frames_sampled=Engine.get_frames_drawn()-sampled_draw_start
-	report.render_sample_valid=report.rendered_frames_sampled>=frames.size()-1 and cameras.size()==4
+	report.render_sample_valid=report.rendered_frames_sampled>=frames.size()-1 and cameras.size()==(1 if cockpit else 4) and interrupted==0
+	if cockpit:report.render_sample_valid=report.render_sample_valid and cameras.has("cockpit")
+	if fullscreen:report.viewport="native fullscreen"
+	report.difficulty="hard" if hard else "normal"
+	report.fullscreen_interruptions=interrupted
+	report.draw_pipeline_events=pipeline_events
+	report.window_size_px=[root.size.x,root.size.y]
+	report.sample_start_unix=sample_start
+	report.sample_end_unix=sample_end
+	report.frames_over_60hz_budget=frames.filter(func(ms):return ms>1000.0/60.0).size()
 	report.sample_phase="RenderingServer.frame_post_draw"
 	report.window_mode=root.mode
 	report.track_prop_batches=track_batches
@@ -250,7 +289,7 @@ func run() -> void:
 	report.average_fps = frames.size()/maxf(measured_seconds,.000001)
 	report.measured_seconds = measured_seconds
 	report.load_seconds = load_seconds
-	report.resolution = [viewport.size.x, viewport.size.y]
+	report.resolution = [capture.get_width(), capture.get_height()]
 	report.internal_scale = viewport.scaling_3d_scale
 	report.adaptive = app.settings.adaptive
 	report.frame_budget_level = view.frame_budget.level
