@@ -64,6 +64,7 @@ var switches := {"lights":false,"wipers":0,"lamp":false,"hazards":false,"dim":fa
 var lamp_materials: Array=[]
 var headlight_materials: Array=[]
 var hazard_materials: Array=[]
+var last_lamp_state := -1
 var modified_surfaces: Array=[]
 var window_surfaces: Array=[]
 var status_text := ""
@@ -365,19 +366,30 @@ func _bind_windows() -> void:
 				var variance:=0.0;var covariance:=0.0
 				for p: Vector3 in local:variance+=(p.y-mean.y)*(p.y-mean.y);covariance+=(p.y-mean.y)*(p.x-mean.x)
 				var material: ShaderMaterial=source.duplicate() if source is ShaderMaterial else Glazing.finish("clear",false)
-				material.set_shader_parameter("moving_window",true)
+				# The belt is below the lowest vertex at rest. Only lowered
+				# windows need to be clipped by the moving door plane.
+				material.set_shader_parameter("moving_window",false)
+				material.set_shader_parameter("track_offset",Vector3.ZERO)
 				modified_surfaces.append({"mesh":node,"surface":surface,"original":node.get_surface_override_material(surface)})
 				node.set_surface_override_material(surface,material)
-				window_surfaces.append({"role":role,"mesh":node,"material":material,"belt":belt-.002,"track":-covariance/maxf(.000001,variance)})
+				window_surfaces.append({"role":role,"mesh":node,"material":material,"lowered":false,"belt":belt-.002,"track":-covariance/maxf(.000001,variance)})
 
 func _update_windows() -> void:
-	var up: Vector3=model.global_basis.y.normalized()
+	if window_surfaces.is_empty():return
+	var body:=model.global_transform
+	var up:=body.basis.y.normalized()
 	for entry in window_surfaces:
 		if not is_instance_valid(entry.mesh):continue
 		var role: Dictionary=roles[entry.role]
 		var drop: float=role.base.origin.y-role.node.position.y
-		var displacement: Vector3=entry.mesh.global_basis.inverse()*model.global_basis.x*(entry.track*drop)
-		var point: Vector3=model.global_transform*Vector3(0,entry.belt,0)
+		var lowered := drop != 0.0
+		if entry.lowered!=lowered:
+			entry.lowered=lowered
+			entry.material.set_shader_parameter("moving_window",lowered)
+			if not lowered:entry.material.set_shader_parameter("track_offset",Vector3.ZERO)
+		if not lowered:continue
+		var displacement: Vector3=entry.mesh.global_basis.inverse()*body.basis.x*(entry.track*drop)
+		var point: Vector3=body*Vector3(0,entry.belt,0)
 		entry.material.set_shader_parameter("track_offset",displacement)
 		entry.material.set_shader_parameter("cassette_plane",Vector4(up.x,up.y,up.z,-up.dot(point)))
 
@@ -553,8 +565,10 @@ func _pose(role: String,axis: Vector3,target: float,delta: float,response: float
 	if not roles.has(role):return
 	var entry: Dictionary=roles[role]
 	if not is_instance_valid(entry.node):return
-	entry.value=lerpf(float(entry.value),target,1-exp(-response*delta))
-	entry.node.transform=entry.base.rotated_local(axis,float(entry.value))
+	var value:=lerpf(float(entry.value),target,1-exp(-response*delta))
+	entry.value=value
+	var pose:Transform3D=entry.base.rotated_local(axis,value)
+	if entry.node.transform!=pose:entry.node.transform=pose
 
 func fit_wipers(id:String,rig:Node3D,panes:Array)->BladeRig:
 	if not blades:
@@ -636,9 +650,14 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	for role in ["window_left","window_right"]:
 		if not roles.has(role):continue
 		var entry: Dictionary=roles[role]
-		entry.value=lerpf(float(entry.value),float(switches[role]),1-exp(-5*dt))
-		entry.node.transform=entry.base
-		entry.node.position.y-=float(entry.value)*float(data(entry.node,"cockpit_travel",.48))
+		var target:=float(switches[role])
+		entry.value=lerpf(float(entry.value),target,1-exp(-5*dt))
+		# A zero-origin pane can approach the stop forever. Clamp only
+		# below a single-precision step over the full travel.
+		if dt>0. and absf(entry.value-target)<.0000001:entry.value=target
+		var pose:Transform3D=entry.base
+		pose.origin.y-=float(entry.value)*float(data(entry.node,"cockpit_travel",.48))
+		if entry.node.transform!=pose:entry.node.transform=pose
 	if trim: trim.show_inside(cockpit_visible)
 	if window_cabin_view!=cockpit_visible:
 		window_cabin_view=cockpit_visible
@@ -673,8 +692,9 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		var pivot: String=spindle if roles.has(spindle) else role
 		_pose(pivot,Vector3.BACK,(panel.fraction(role)-.5)*(1.5*PI if pivot==spindle else 3.36),dt)
 	equipment.update_panel(panel,dt)
-	equipment.update(switches,switches.hazards and fmod(elapsed,1.0)<.5)
-	_update_lights()
+	var blink:bool=switches.hazards and fmod(elapsed,1.0)<.5
+	equipment.update(switches,blink)
+	_update_lights(blink)
 	if not cockpit_visible or paused:
 		if not cockpit_visible and cockpit_mirrors_active:
 			for entry in mirrors:
@@ -683,7 +703,8 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		cockpit_mirrors_active=cockpit_visible
 		instrument_clock=.08 # Refresh immediately on the first visible frame.
 		auxiliary_clock=.04
-		for viewport in viewports:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		for viewport in viewports:
+			if viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		for entry in mirrors:entry.clock=0.0;entry.visible=false
 		return
 	if not cockpit_mirrors_active:
@@ -701,7 +722,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	if instrument_clock>=.08:
 		instrument_clock=0
 		pit_badge.visible=panel.limited
-		dashboard.set_readings(vehicle,switches.lights,switches.hazards and fmod(elapsed,1.0)<.5)
+		dashboard.set_readings(vehicle,switches.lights,blink)
 		dashboard_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 		if is_instance_valid(auxiliary_view): auxiliary_dashboard.set_readings(vehicle)
 	if auxiliary_clock>=.08 and is_instance_valid(auxiliary_view) and (instrument_clock>0.0 or dt>=.08):
@@ -762,9 +783,12 @@ func _mirror_projection(entry: Dictionary) -> bool:
 	camera.set_frustum(entry.size.y*near_plane/distance,offset,near_plane,entry.far_plane)
 	return true
 
-func _update_lights() -> void:
+func _update_lights(blink:bool) -> void:
 	for index in headlights.size():
 		var light: SpotLight3D=headlights[index]
+		if not switches.lights:
+			if light.visible:light.visible=false
+			continue
 		var side: float=-1.0 if index==0 else 1.0
 		# Keep the emitter ahead of its fascia. Pitch down from the car's
 		# sprung frame so the upper fringe meets the road near the cutoff.
@@ -773,16 +797,22 @@ func _update_lights() -> void:
 		var aim=Vector3(side*.54,.6,body_length*.5+30) if preview else lens+Vector3(side*1.35,-8.7,30.)
 		if light.light_projector:aim=lens+Vector3(side*.55,-30.*RoadOptics.DIP,30.)
 		light.look_at(model.global_transform*aim,model.global_basis.y.normalized())
-		light.visible=switches.lights
+		if not light.visible:light.visible=true
 	if is_instance_valid(cabin_light):
-		cabin_light.global_position=roles.cabin_lamp.node.global_position-model.global_basis.y*.025
-		cabin_light.visible=switches.lamp
+		if switches.lamp:
+			cabin_light.global_position=roles.cabin_lamp.node.global_position-model.global_basis.y*.025
+		if cabin_light.visible!=switches.lamp:cabin_light.visible=switches.lamp
+	# Light poses follow the car, but the emitter materials only change
+	# on a switch transition or on the next half-cycle of the indicators.
+	var state:=int(switches.lights) | (int(blink)<<1)
+	if state==last_lamp_state:return
+	last_lamp_state=state
 	for material in headlight_materials:
 		material.emission_enabled=true
 		material.emission_energy_multiplier=3.0 if switches.lights else .05
 	for material in hazard_materials:
 		material.emission_enabled=true
-		material.emission_energy_multiplier=2.8 if switches.hazards and fmod(elapsed,1.0)<.5 else .02
+		material.emission_energy_multiplier=2.8 if blink else .02
 
 func activate(role: String,step: int=0) -> bool:
 	if disposed or (not roles.has(role) and role!="lights_switch"):return false

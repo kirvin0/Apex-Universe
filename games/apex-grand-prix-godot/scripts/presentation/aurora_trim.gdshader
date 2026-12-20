@@ -20,7 +20,9 @@ uniform bool studio = false;
 uniform bool fine = true;
 uniform int hardware = 0;
 uniform mat4 rest_to_car;
-varying flat float finish;
+// Flat per triangle, just like the authored finish ID. The pigment and
+// surface response remain interpolated (including the Kerbside cage).
+varying flat vec4 finish;
 varying vec3 baked;
 varying vec3 position_in_car;
 varying vec3 car_normal;
@@ -30,7 +32,6 @@ varying vec4 surface;
 
 void vertex() {
 	int id = hardware > 0 ? hardware : int(round(COLOR.a*255.0));
-	finish = float(id);
 	baked = hardware > 0 ? vec3(.91,.34,.24) : COLOR.rgb;
 	position_in_car = (rest_to_car * vec4(VERTEX,1.)).xyz;
 	car_normal = mat3(rest_to_car) * NORMAL;
@@ -141,6 +142,13 @@ void vertex() {
 		if (id == 12) tint=vec3(.967,.664,.082);
 		if (id == 5) { tint=vec3(.14,.15,.167); surface=vec4(.30,.39,.2,.04); }
 	}
+	// Pick the grain/nap weights once for this material. The actual
+	// anisotropic texture, normal and lighting still run at full resolution.
+	bool strap = id==3 || id==18;
+	bool woven = id==2 || id==17 || strap;
+	vec2 weights = surface.x>.52 ? vec2(.044,.111) : vec2(.29,.19);
+	if (woven) weights = strap ? vec2(.23,.27) : vec2(.214,.47);
+	finish = vec4(float(id),weights,float(woven));
 	pigment = OUTPUT_IS_SRGB ? tint : pow(tint,vec3(2.2));
 }
 
@@ -148,13 +156,13 @@ void vertex() {
 // Use car-space directions, so specular bands follow the eye on inspection.
 vec3 glazing(vec3 p, vec3 r, float rough) {
 	float spread = .061 + rough*.33;
-	vec3 q = p + r * (.9 - p.x*sign(r.x))/max(.001,abs(r.x));
-	float side = 1.0-smoothstep(.195-spread,.195+spread,abs(q.y-1.144));
-	side *= 1.0-smoothstep(.837-spread,.837+spread,abs(q.z+.29));
-	float divider = 1.0-smoothstep(.018,.019+spread,abs(q.z+.675));
-	float lip = 1.0-smoothstep(.0,.024+spread,abs(q.y-1.30));
+	vec2 side_hit = p.yz + r.yz * (.9 - p.x*sign(r.x))/max(.001,abs(r.x));
+	float side = 1.0-smoothstep(.195-spread,.195+spread,abs(side_hit.x-1.144));
+	side *= 1.0-smoothstep(.837-spread,.837+spread,abs(side_hit.y+.29));
+	float divider = 1.0-smoothstep(.018,.019+spread,abs(side_hit.y+.675));
+	float lip = 1.0-smoothstep(.0,.024+spread,abs(side_hit.x-1.30));
 	side *= 1.0-.76*divider;
-	q = p + r*(.781-p.z)/max(.001,r.z);
+	vec2 q = p.xy + r.xy*(.781-p.z)/max(.001,r.z);
 	float windshield = (1.0-smoothstep(.205-spread,.205+spread,abs(q.y-1.158))) *
 		(1.0-smoothstep(.705-spread,.705+spread,abs(q.x)))*step(.0,r.z);
 	float roof = smoothstep(.5,.91,r.y);
@@ -176,8 +184,9 @@ void fragment() {
 	float radiance = dot(light.yz, studio ? vec2(.87,.55) : vec2(.73,.55));
 	float visibility = .19 + .81*occlusion;
 	vec3 incoming = vec3(1.04,.995,.95)*light.g + vec3(.78,.92,1.14)*light.b;
-	float rim = pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
-	int id = int(finish+.5);
+	float edge_cos = 1.-clamp(dot(NORMAL,VIEW),0.,1.);
+	float rim = edge_cos*edge_cos*edge_cos;
+	int id = int(finish.x+.5);
 	bool strap = id==3 || id==18;
 	bool metal = surface.x>.52;
 	float rough = surface.y;
@@ -188,10 +197,8 @@ void fragment() {
 	float nap = pattern.a;
 	float thread = pattern.b;
 	float grain = dot(pattern.rg,vec2(.71,.47));
-	float tone = grain*.29 + nap*.19;
-	if (metal) tone = .044*grain+.111*nap;
-	if (id==2 || id==17) tone = .214*thread + .47*nap;
-	if (strap) tone = .23*thread+.27*nap;
+	bool woven = finish.w>.5;
+	float tone = (woven ? thread : grain)*finish.y + nap*finish.z;
 	if (id==5 || id==6 || id==20) tone *= .39;
 	vec3 base = pigment*(1.0+tone);
 	if ((tempest || kerbside || cinder || volt) && fine && id==5) {
@@ -218,7 +225,7 @@ void fragment() {
 	}
 	if (strap && studio) base *= vec3(.91,.855,.83);
 	vec2 bump = pattern.rg;
-	if (id==2 || id==17 || strap) bump = pattern.ba;
+	if (woven) bump = pattern.ba;
 	if (metal) bump = vec2(grain*.21,nap);
 	// One staggered acoustic pattern at two physical pitches. Remove the
 	// dimple normal before the holes drop below a pixel, preserving mean tone.

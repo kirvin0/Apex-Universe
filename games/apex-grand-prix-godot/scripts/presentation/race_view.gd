@@ -1695,6 +1695,14 @@ func _on_lap_completed(car_index: int, lap_ms: float, valid: bool) -> void:
 	if car_index != 0 or session_kind != "qualifying": return
 	qualifying_lap_message = ("КРУГ ЗАСЧИТАН  ·  " + UI.format_time(lap_ms)) if valid else "КРУГ НЕ ЗАСЧИТАН  ·  пройди все сектора и не срезай"
 
+func _update_timing() -> void:
+	var player = sim.player
+	var drag:bool=sim.settings.mode=="drag"
+	var shown_time := float(sim.lap_clock) if sim.race_clock > 0 else 0.0
+	time_label.text = UI.format_time(shown_time) if shown_time > 0 else "0:00.000"
+	var best_time: float = player.drag_time_ms if drag else player.best_lap
+	best_label.text = ("Финиш  " if drag else "Лучший  ")+UI.format_time(best_time) if best_time > 0 else ""
+
 func _update_hud() -> void:
 	_update_drift_goal()
 	var player = sim.player
@@ -1709,10 +1717,8 @@ func _update_hud() -> void:
 	field_label.text = "/ %d" % sim.cars.size()
 	lap_caption.text = "ДРАГ" if drag else "КРУГ"
 	lap_label.text = "%.0f м" % sim.drag_distance_m if drag else "%d / %d" % [mini(player.lap,sim.laps),sim.laps]
-	var shown_time := float(sim.lap_clock) if sim.race_clock > 0 else 0.0
-	time_label.text = UI.format_time(shown_time) if shown_time > 0 else "0:00.000"
-	var best_time: float = player.drag_time_ms if drag else player.best_lap
-	best_label.text = ("Финиш  " if drag else "Лучший  ")+UI.format_time(best_time) if best_time > 0 else ""
+	if timing_panel.visible:
+		_update_timing()
 	if order_panel.visible:
 		_update_order()
 	_update_start_signal()
@@ -2062,7 +2068,10 @@ func _update_camera_hud() -> void:
 	order_panel.visible = not cabin and app.settings.hud == "full" and sim.cars.size() > 1
 	instruments.visible = not cabin
 	minimap.visible = not cabin and bool(app.settings.get("map",true)) and app.settings.hud != "minimal"
-	timing_panel.visible = not cabin and app.settings.hud == "full"
+	var show_times: bool = not cabin and app.settings.hud == "full"
+	# Update before the first visible frame, including a paused lens change.
+	if show_times and not timing_panel.visible:_update_timing()
+	timing_panel.visible = show_times
 	sensor_panel.visible = not cabin and not session_kind.is_empty()
 	pause_button.visible = touch
 	if is_instance_valid(finish_button): finish_button.visible = not cabin

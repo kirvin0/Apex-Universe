@@ -173,6 +173,24 @@ func test_car(spec: Dictionary) -> void:
 	check(rig.panel.adjust("base_switch") and rig.panel.values==start and not rig.panel.limited,id+" reset preview")
 	check(is_instance_valid(rig.horn) and rig.horn.stream.get_length()>.3,id+" horn sample")
 	check(rig.roles.window_left.value>.75 and rig.roles.window_right.value==0,id+" independent window travel")
+	for pane in rig.window_surfaces:
+		check(pane.material.get_shader_parameter("moving_window")==(pane.role=="window_left"),id+" clip only the lowered pane")
+	check(is_equal_approx(rig.headlight_materials[0].emission_energy_multiplier,3.),id+" switched headlamp emitter")
+	rig.activate("window_switch_left")
+	rig.activate("lights_switch")
+	rig.activate("lamp_switch")
+	var saw_on:=false
+	var saw_off:=false
+	for frame in 64:
+		rig.tick(panel.parked,.1,true)
+		var pulse:float=rig.hazard_materials[0].emission_energy_multiplier
+		saw_on=saw_on or is_equal_approx(pulse,2.8)
+		saw_off=saw_off or is_equal_approx(pulse,.02)
+	check(saw_on and saw_off,id+" indicators keep flashing while the headlamps are off")
+	check(not rig.headlights[0].visible and not rig.cabin_light.visible and is_equal_approx(rig.headlight_materials[0].emission_energy_multiplier,.05),id+" exterior and cabin lamps switch off")
+	for pane in rig.window_surfaces:
+		check(not pane.material.get_shader_parameter("moving_window") and pane.material.get_shader_parameter("track_offset")==Vector3.ZERO,id+" fully raised window returns to its unclipped rest position")
+
 	panel.view(2)
 	camera.force_update_transform()
 	var event:=InputEventMouseButton.new()

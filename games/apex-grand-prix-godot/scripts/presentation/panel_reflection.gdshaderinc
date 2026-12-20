@@ -40,19 +40,24 @@ vec4 first_hit(vec3 origin,vec3 ray,vec2 projection,vec2 origin_uv,vec4 inv){
 		float delta=surface_z(uv,inv)-sample_p.z;
 		if(delta>.0){
 			if(gap>.025 && delta<.32+(t-low)*1.21) {
+				// The refined distance stays inside [low,t]. The blend is
+				// zero throughout either excluded interval, even at the edge.
+				if(t<=.41 || low>=46.)return vec4(0.);
 				float high=t;
+				float hit_z=0.;
 				for(int j=0;j<4;j++){
 					float m=(low+high)*.5;
 					vec3 witness=origin+ray*m;
 					uv=origin_uv-projection*witness.xy/witness.z;
-					delta=surface_z(uv,inv)-witness.z;
+					hit_z=surface_z(uv,inv);
+					delta=hit_z-witness.z;
 					if(delta>.0)high=m;
 					else low=m;
 				}
 				float weight=smoothstep(.011,.096,min(span.x,span.y));
 				weight*=smoothstep(.41,1.56,low)*(1.-smoothstep(24.,46.,low));
 				weight*=1.-smoothstep(.035+.019*low,.18+.064*low,abs(delta));
-				weight*=smoothstep(.16,.82,origin.z-surface_z(uv,inv));
+				weight*=smoothstep(.16,.82,origin.z-hit_z);
 				return vec4(uv,low,weight);
 			}
 			// A foreground silhouette is not a valid hit. Allow the ray

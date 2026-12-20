@@ -46,12 +46,15 @@ vec3 reflected_venue(vec3 ray, vec3 position_world, float lod) {
 	lod = max(lod, min(footprint_lod, 6.0));
 	if (sector_position >= 0.0) {
 		int i=clamp(int(floor(sector_position)),0,15);
-		int j=(i+1)%16;
 		vec2 u=projected_cell(i,position_world,ray);
-		vec2 v=projected_cell(j,position_world,ray);
 		vec3 a=textureLod(venue_reflection,sector_uv(float(i),u,lod),lod).rgb;
-		vec3 b=textureLod(venue_reflection,sector_uv(float(j),v,lod),lod).rgb;
+		// At a capture centre the adjacent sector has zero weight. Keep
+		// the original sRGB transfer even on the single-sample path.
 		float t=smoothstep(0.,1.,fract(sector_position));
+		if(t==0.)return OUTPUT_IS_SRGB?sqrt(a*a):a;
+		int j=(i+1)%16;
+		vec2 v=projected_cell(j,position_world,ray);
+		vec3 b=textureLod(venue_reflection,sector_uv(float(j),v,lod),lod).rgb;
 		if(OUTPUT_IS_SRGB)return sqrt(mix(a*a,b*b,t));
 		return mix(a,b,t);
 	}
