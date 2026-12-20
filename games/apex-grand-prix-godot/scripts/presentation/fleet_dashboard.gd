@@ -116,21 +116,21 @@ func _draw() -> void:
 		text("КМ/Ч",Vector2(100,100),14,SILVER)
 		text(readings.gear,Vector2(413,83),54,accent)
 	elif style == "kerbside":
-		var centre:=Vector2(256,113)
-		for i in 53:
-			var f:=i/52.0
-			var v:=Vector2.from_angle(PI+.06+(PI-.12)*f)
-			var col:=RED if f*ceiling>=shift_at else accent
-			if f*ceiling>readings.rpm:col=col.darkened(.72)
-			draw_line(centre+v*88,centre+v*103,col,4.0,true)
-		for i in range(1,int(ceiling/1000)+1):
-			var dir:=Vector2.from_angle(PI+.06+(PI-.12)*i*1000./ceiling)
-			text(str(i),centre+dir*75+Vector2(0,5),14,IVORY)
-		text(readings.gear,Vector2(256,110),63,IVORY)
-		text(str(readings.speed),Vector2(70,80),52,IVORY)
-		text("КМ/Ч",Vector2(70,105),15,SILVER)
-		text(str(int(readings.rpm)),Vector2(437,54),31,accent)
-		text("ОБ/МИН",Vector2(437,72),13,SILVER)
+		var ink:=Color("c4f46f")
+		for i in 32:
+			var rpm:float=ceiling*(i+.5)/32.
+			var shade:=RED if rpm>=shift_at else Color("ffc367") if rpm>=shift_at*.86 else ink
+			draw_rect(Rect2(10+i*15.45,7,12.5,15),shade if rpm<=readings.rpm else shade.darkened(.76))
+		draw_rect(Rect2(197,31,114,90),RED if readings.rpm>=shift_at else ink)
+		var bold:=UI.font(700)
+		draw_string(bold,Vector2(198,107),readings.gear,HORIZONTAL_ALIGNMENT_CENTER,112,81,Color("101720"))
+		draw_string(bold,Vector2(5,92),str(readings.speed),HORIZONTAL_ALIGNMENT_CENTER,183,74,IVORY)
+		text("КМ/Ч",Vector2(96,116),19,SILVER)
+		draw_string(bold,Vector2(319,65),str(int(readings.rpm)),HORIZONTAL_ALIGNMENT_CENTER,116,38,IVORY)
+		text("RPM",Vector2(464,62),20,SILVER)
+		if fuel_fraction>=0:
+			text(fuel_level(),Vector2(401,97),25,fuel_tint(ink))
+			fuel_bar(333,106,155,ink,8.)
 	else:
 		var slots:=32
 		for i in slots:
@@ -149,7 +149,7 @@ func _draw() -> void:
 				_fastback_text(fuel_level(),Vector2(442,96),18,fuel_tint(accent))
 				fuel_bar(400,101,84,accent,5.)
 		"stratos": small_tank(413,109,accent)
-		"kerbside": small_tank(432,97,accent)
+		"kerbside": pass
 		_: small_tank(302,97,accent)
 	if readings.rpm >= shift_at:
 		draw_rect(Rect2(0,0,512,128),accent,false,4)

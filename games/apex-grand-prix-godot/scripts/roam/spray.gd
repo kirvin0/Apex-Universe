@@ -162,7 +162,7 @@ func sample_car(car: NativeVehicle,wheels:Dictionary,_player:NativeVehicle,delta
 		# contact cannot reset or tint the rubber already in flight.
 		var loose:Patch=state.loose[w.index]
 		_soil(car,w,loose,at,stress,wet,dt,lod)
-	if car.wall_impact>.25 and state.impact<.15:
+	if car.network_stock and car.wall_impact>.25 and state.impact<.15:
 		var momentum:=Vector3(car.vx,0.,car.vz)
 		for i in mini(32,ceili(3.+car.wall_impact*4.)):
 			var v:=momentum*rng.randf_range(-.21,.31)+Vector3(rng.randf_range(-3.,3.),rng.randf_range(-2.,3.),rng.randf_range(-3.,3.))

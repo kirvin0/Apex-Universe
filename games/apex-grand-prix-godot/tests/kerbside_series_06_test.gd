@@ -50,11 +50,11 @@ func test_enclosure(tub: MeshInstance3D) -> void:
 			coverage(tub,Vector3(x,y,.62),Vector3(x,y,.96),"footwell")
 	shell.free()
 
-func test_display(model: Node3D, spec: Dictionary) -> void:
+func test_display(model: Node3D, _spec: Dictionary) -> void:
 	# Cast through the aperture from the real eye point. Check the speed,
 	# gear, shift lights and the trip computer on the live screen.
 	var blockers: Array[Node]=[]
-	for name in ["KT06Tub","KT06Rim","KT06PodL","KT06PodR","KT06Black","KT06Cladding","KT06Purple","KT06shifter"]:
+	for name in ["KT06Tub","KT06Rim","KT06PodL","KT06PodR","KT06Black","KT06Cladding","KT06Purple","KT06shifter","KT06Navigator","KT06HubInlay"]:
 		var part:=model.find_child(name,true,false) as MeshInstance3D
 		var body:=StaticBody3D.new()
 		body.collision_layer=128
@@ -65,9 +65,14 @@ func test_display(model: Node3D, spec: Dictionary) -> void:
 		blockers.append(body)
 	for i in 3: await physics_frame
 	var face:=model.find_child("cockpit-instrument-display",true,false) as Node3D
-	var origin: Dictionary=spec.cockpit.eye
-	var eye:=model.to_global(Vector3(origin.x,origin.y,origin.z))
+	var trim=preload("res://scripts/presentation/kerbside_trim.gd")
+	var eye:=model.to_global(trim.EYE)
 	var space:=model.get_world_3d().direct_space_state
+	for lateral in [-.4,0.,.4]:
+		var ray:=PhysicsRayQueryParameters3D.create(model.to_global(trim.BONNET),model.to_global(trim.BONNET+Vector3(lateral,-.15,2.4)),128)
+		ray.hit_back_faces=true
+		rays+=1
+		check(space.intersect_ray(ray).is_empty(),"Clear road beyond the intake")
 	for mark in [Vector2(133,17),Vector2(376,17),Vector2(127,75),Vector2(255,73),
 			Vector2(389,74),Vector2(70,103),Vector2(255,106),Vector2(432,97)]:
 		var target:=face.to_global(Vector3((mark.x/512.-.5)*.292,(.5-mark.y/128.)*.08,0))

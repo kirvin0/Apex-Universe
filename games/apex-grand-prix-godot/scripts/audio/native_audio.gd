@@ -47,6 +47,95 @@ var _previous_throttle := 0.0
 var _lift_remaining := 0.0
 var _lift_boost := 0.0
 var _lift_rev := 0.0
+var air_sample:=Vector3.ZERO
+var _perspective:=0.
+var _slide:AudioStreamPlayer3D
+var _scrape_gain:=0.
+var _scrape_target:=0.
+var _slide_pitch:=1.
+var _slide_filter:=AudioEffectLowPassFilter.new()
+var _slide_position:=Vector3.ZERO
+var _impact_variation:=0
+var _hit_clock:=0.
+var _hit_strength:=0.
+
+# A single seamless friction source takes over between the initial hit
+# and release. Shape the project's gravel recording with two resonances.
+static func _sliding_loop(samples:PackedFloat32Array)->AudioStreamWAV:
+	var wave:=AudioStreamWAV.new()
+	var size:=22050
+	var bytes:=PackedByteArray()
+	bytes.resize(size*2)
+	var z:=0.
+	var old:=0.
+	var grain:=0.
+	var random:=RandomNumberGenerator.new()
+	random.seed=7451
+	for i in size:
+		var noise:=random.randf_range(-1.,1.)
+		var grit:=samples[i%samples.size()] if not samples.is_empty() else noise*.24
+		var scan:=1.52*z-.87*old+noise*.045
+		old=z
+		z=scan
+		grain=lerpf(grain,noise,.24)
+		var pulse:float=.62+.24*sin(TAU*19*i/size)+.09*sin(TAU*43*i/size)
+		var sample_value:=clampf((scan+grain*.8+grit*.72)*pulse,-.95,.95)
+		bytes.encode_s16(i*2,roundi(sample_value*32767.*smoothstep(0.,53.,minf(i,size-i))))
+	wave.format=AudioStreamWAV.FORMAT_16_BITS
+	wave.mix_rate=size
+	wave.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	wave.loop_end=size
+	wave.data=bytes
+	return wave
+
+func contact_step(dt:float):
+	_hit_clock=maxf(0.,_hit_clock-dt)
+
+func contact_reset():
+	_hit_clock=0.
+	_hit_strength=0.
+	_scrape_target=0.
+	_scrape_gain=0.
+	if _slide:_slide.stop()
+	if _impact_player:_impact_player.stop()
+
+func contact_start(e:Dictionary,dv:float,substance:String):
+	if not race_active or paused or _focus_suspended:return
+	var kind:="wall" if substance in ["steel","concrete"] else "contact"
+	var gain:=clampf((dv*.065+e.closing_mps*.015),.018,1.)
+	# Preserve the transient of the main impact during a weak rebound.
+	# A stronger strike can still take priority on the next physics step.
+	if _hit_clock>0. and gain<_hit_strength*1.35:return
+	_hit_strength=gain
+	_hit_clock=lerpf(.066,.205,gain)
+	var pitch:=float({"steel":1.17,"concrete":.88,"panel":.99,"trim":1.25,"rubber":.61,"wood":.72,"glass":1.36,"gravel":1.19}.get(substance,1.))
+	if substance in ["rubber","wood"]:kind="suspension"
+	_impact_variation=(_impact_variation+1)%5
+	_play_impact(kind,gain,e.world,pitch*(.964+_impact_variation*.019))
+
+func touch_down(strength:float,at:Vector3):
+	if race_active and _hit_clock<=0.:
+		_hit_strength=minf(.86,strength*.139)
+		_play_impact("suspension",_hit_strength,at,.83)
+		_hit_clock=.085
+
+func contact_drag(force:float,speed:float,_side:float,material:String,_dt:float):
+	_scrape_target=force
+	_slide_pitch=clampf((.66+speed*.018)*float({"steel":1.35,"concrete":.93,"panel":1.14,"wood":.62,"rubber":.52,"trim":.78,"gravel":.85}.get(material,.8)),.42,1.72)
+
+func _mix_contact(dt:float):
+	_perspective=lerpf(_perspective,1. if camera_mode=="cockpit" else 0.,1.-exp(-dt*13.))
+	if not _slide:return
+	_slide_filter.cutoff_hz=lerpf(15400.,lerpf(2350.,8200.,_open_window),_perspective)
+	_scrape_gain=lerpf(_scrape_gain,_scrape_target,1.-exp(-dt*(37. if _scrape_gain<_scrape_target else 15.)))
+	if _scrape_gain<.002:
+		if _slide.playing:_slide.stop()
+		return
+	_slide.global_position=_slide_position
+	_slide.volume_db=linear_to_db(.33*_scrape_gain*(1.-_perspective*.44))
+	_slide.pitch_scale=lerpf(_slide.pitch_scale,_slide_pitch,1.-exp(-dt*18.))
+	if not _slide.playing and not paused and not _focus_suspended:_slide.play()
+
 var _impact_cooldown := 0.0
 var _pop_cooldown := 0.0
 var _limiter_cooldown := 0.0
@@ -189,6 +278,13 @@ func _setup() -> void:
 	_impact_player.panning_strength=.68
 	_impact_player.max_polyphony=1
 	add_child(_impact_player)
+	_slide=AudioStreamPlayer3D.new()
+	_slide.bus=bus_names.impactVolume
+	_slide.attenuation_model=AudioStreamPlayer3D.ATTENUATION_DISABLED
+	_slide.panning_strength=.72
+	_slide.stream=_sliding_loop(beds[0].gravel)
+	add_child(_slide)
+	AudioServer.add_bus_effect(bus_indices.impactVolume,_slide_filter)
 	# A single spatial patch for the loudest nearby rival. All layers share a
 	# cursor and keep running through changes of grip until the patch fades.
 	for clip in Tyres.clips:
@@ -528,7 +624,8 @@ func _update_beds(car,_dt: float, race_state: String="") -> void:
 	_contact=contact
 	var state: Dictionary=voices[0].signal_state
 	var profile: Dictionary=voices[0].profile
-	var cabin: float = 0.72+0.19*profile.transfer if camera_mode=="cockpit" else 1.0
+	_mix_contact(_dt)
+	var cabin:float=lerpf(1.,.72+.19*profile.transfer,_perspective)
 	var road=beds[0]
 	var loading := clampf(absf(float(Model.value(car,"last_lat_accel",0.0)))/12.0,0.0,1.0)
 	var tread: float=(.85+contact.rough*.32+loading*.19)*(.92+profile.transfer*.13)
@@ -634,12 +731,13 @@ func _update_beds(car,_dt: float, race_state: String="") -> void:
 	gearbox.frequencies[1]=520.0+600.0*fan
 	var ambient=beds[2]
 	var air_speed := speed
+	if car is NativeVehicle:air_speed=(Vector3(car.vx,0.,car.vz)-air_sample).length()
 	if camera_mode=="tv": air_speed=minf(air_speed,7.0)
 	var wind_power := pow(clampf(air_speed/76.0,0.0,1.05),1.9)
 	var gust := 0.84+0.12*sin(elapsed*0.31)+0.055*sin(elapsed*0.79+1.2)+0.025*sin(elapsed*1.63+0.4)
-	ambient.gains[0]=.082*wind_power*gust*(lerpf(.52,1.11,_open_window) if camera_mode=="cockpit" else .86)
+	ambient.gains[0]=.082*wind_power*gust*lerpf(.86,lerpf(.52,1.11,_open_window),_perspective)
 	ambient.frequencies[0]=125.0+speed*3.7+24.0*gust
-	ambient.gains[1]=wind_power*.037*(lerpf(.14,.9,_open_window) if camera_mode=="cockpit" else .81)*gust
+	ambient.gains[1]=wind_power*.037*lerpf(.81,lerpf(.14,.9,_open_window),_perspective)*gust
 	ambient.gains[2]=ambient.gains[1]*.92
 	ambient.frequencies[2]=500.0+speed*11.0
 	ambient.rolling_pan=.58 if settings.audioOutput=="headphones" else .46
@@ -732,7 +830,7 @@ func _transients(car, dt: float) -> void:
 		if Model.value(car,"over_rev",false) and float(Model.value(car,"power_cut",1.0))<0.2 and _limiter_cooldown<=0.0 and Model.value(car,"shift_flash",0.0)<=0.0 and profile.crackle>=.36:
 			_limiter_cooldown=0.1
 			_play_event("pop:"+voices[0].profile_id,"engineVolume",clampf(profile.crackle,.15,.85))
-	var impact := float(Model.value(car,"wall_impact",0.0))
+	var impact := 0. if car is NativeVehicle and car.dynamics.ready and not car.network_stock else float(Model.value(car,"wall_impact",0.0))
 	if impact>.1 and impact>_impact_previous+.075 and _impact_cooldown<=0.0:
 		_impact_cooldown=.14
 		_play_impact("wall", impact, Model.value(car,"wall_contact",Vector3.ZERO))
@@ -814,10 +912,10 @@ func contact_event(strength: float, contact_position: Vector3 = Vector3.ZERO) ->
 	_impact_cooldown=.12
 	_play_impact("contact", strength, contact_position)
 
-func _play_impact(kind: String, strength: float, contact_position: Vector3) -> void:
+func _play_impact(kind: String, strength: float, contact_position: Vector3,variation:=1.) -> void:
 	if paused or _focus_suspended or not is_inside_tree(): return
 	var id_value := kind
-	if strength>=.23: id_value="impact-barrier" if kind=="wall" else "impact-panel"
+	if strength>=.23 and kind!="suspension": id_value="impact-barrier" if kind=="wall" else "impact-panel"
 	var clip = event_cache.get(id_value,event_cache.get(kind))
 	if clip==null: return
 	last_event=kind
@@ -830,7 +928,7 @@ func _play_impact(kind: String, strength: float, contact_position: Vector3) -> v
 	_impact_player.stream=clip
 	_impact_player.volume_db=linear_to_db(maxf(.0001,gain))
 	var mass := float(configured_spec.get("powertrain",{}).get("mass",1400.0))
-	_impact_player.pitch_scale=lerpf(1.17,.91,clampf(strength,0.0,1.0))*clampf(pow(1400.0/mass,.22),.9,1.13)
+	_impact_player.pitch_scale=variation*lerpf(1.17,.91,clampf(strength,0.0,1.0))*clampf(pow(1400.0/mass,.22),.9,1.13)
 	_impact_player.play()
 
 func update_bench(frame: Dictionary,spec: Dictionary = {}) -> void:
@@ -896,6 +994,7 @@ func set_paused(value: bool) -> void:
 	# well as live streams. The next update cues them at the current race time.
 	if value: _stop_rival_tyres()
 	if value and _impact_player: _impact_player.stop()
+	if _slide:_slide.stream_paused=paused or _focus_suspended
 	if value:
 		for player in event_players:
 			if player.bus!=bus_names.uiVolume: player.stop()
@@ -909,10 +1008,12 @@ func _set_window_focus(focused: bool) -> void:
 	if _wind: _wind.stream_paused=paused or _focus_suspended
 	if _venue_ambience: _venue_ambience.stream_paused=paused or _focus_suspended
 	if _impact_player: _impact_player.stream_paused=paused or _focus_suspended
+	if _slide:_slide.stream_paused=paused or _focus_suspended
 	if _focus_suspended: _stop_rival_tyres()
 	_listener_valid=false
 
 func stop_all() -> void:
+	contact_reset()
 	race_active=false
 	if _venue: _venue.stop()
 	if terrain_sound:terrain_sound.stop()

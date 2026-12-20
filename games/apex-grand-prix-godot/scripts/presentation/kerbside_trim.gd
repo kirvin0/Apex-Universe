@@ -4,8 +4,25 @@ extends RefCounted
 const PACK = "res://assets/interiors/kerbside-trim.glb"
 const DAY = "res://assets/interiors/kerbside-daylight.png"
 const Interior = preload("res://scripts/presentation/aurora_trim.gd")
+const EYE := Vector3(.323,1.356,-.172)
+const BONNET := Vector3(0,1.356,.878)
 const DIALS = ["fan","temperature","distribution"]
 const BUTTONS = ["lights","wipers","dim","lamp","hazard"]
+
+static func frame_camera(frame:Dictionary,mode:String,pose:Transform3D,anchor:Vector3)->void:
+	# Apply framing before orbit and obstacle correction, keeping the live
+	# suspension, look controls, speed-dependent lens and horizon stabilizer.
+	if mode=="chase":
+		var offset:Vector3=anchor-frame.position
+		frame.position+=Vector3(offset.x*.115,.54,offset.z*.115)
+		frame.target.y+=.19
+	elif mode=="cockpit":
+		frame.target-=pose.basis.y*1.14
+		frame.fov-=1.
+	elif mode=="hood":
+		frame.target-=pose.basis.y*.79
+		frame.fov-=5.
+
 const AXES = {
 	"shifter":Vector3(0,.626,.174),
 	"handbrake":Vector3(-.113,.584,.058),
@@ -95,4 +112,6 @@ static func install(shell: Node3D, garage: bool) -> void:
 		part.material_override=finish
 		pivot.add_child(part)
 		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if id=="Tub" or id=="Rim":
+			preload("res://scripts/presentation/kerbside_hardware.gd").fit(part,id=="Rim")
 	parts.free()

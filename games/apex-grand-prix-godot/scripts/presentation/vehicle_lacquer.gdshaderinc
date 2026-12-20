@@ -14,10 +14,22 @@ uniform vec4 finish_profile = vec4(.48, .21, .14, .75);
 uniform vec4 ground_plane = vec4(0.0,1.0,0.0,0.0);
 varying vec3 world_position;
 varying float panel;
+varying vec3 panel_metres;
+uniform mat4 body_from_world;
+uniform int mark_count=0;
+uniform vec4 strike[6];
+uniform vec4 mark_span[6];
+
+float metal_noise(vec3 p){
+	p=fract(p*vec3(.1031,.1030,.0973));
+	p+=dot(p,p.yzx+33.33);
+	return fract((p.x+p.y)*p.z);
+}
 
 void vertex() {
 	vec4 point = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	world_position = point.xyz;
+	panel_metres=(body_from_world*point).xyz;
 	panel = dot(point, ground_plane) / finish_profile.w;
 }
 
@@ -39,6 +51,40 @@ void fragment() {
 	float coat = .103 + .66 * edge * edge * edge;
 	vec3 base = paint_color.rgb;
 	if (has_base_map) { base *= texture(base_map, UV).rgb; }
+	// Sub-millimetre aluminium flakes are integrated to their mean beyond
+	// the pixel footprint. Noise is locked to the panel, including in mirrors.
+	float footprint=max(length(dFdx(panel_metres)),length(dFdy(panel_metres)));
+	float coat_mask=0.;
+	float primer=0.;
+	vec2 ripple=vec2(0.);
+	if (detailed){
+		float visible=1.-smoothstep(.00045,.00145,footprint);
+		float grain=metal_noise(floor(panel_metres*980.))-.5;
+		base*=1.+grain*visible*finish_profile.x*.13;
+	}
+	for(int i=0;i<mark_count;++i){
+		vec3 rel=panel_metres-strike[i].xyz;
+		vec2 uv=vec2(dot(rel.xz,mark_span[i].xy),rel.y);
+		float gap=abs(dot(rel.xz,vec2(-mark_span[i].y,mark_span[i].x)));
+		vec2 q=uv/mark_span[i].zw;
+		float fill=1.-smoothstep(.185,.39,gap);
+		float seed=floor((uv.y+.003*sin(24.*uv.x))*156.);
+		float streak=metal_noise(vec3(seed,floor(uv.x*6.+.5),float(i)));
+		streak=mix(streak,.47,smoothstep(.002,.011,footprint));
+		float mask=fill*(1.-smoothstep(.27,1.,dot(q,q)+.26*streak));
+		float m=mask*strike[i].w;
+		coat_mask=max(coat_mask,m*(.48+.85*streak));
+		primer=max(primer,smoothstep(.28,.65,m*streak));
+		ripple+=m*vec2(q.x*.072,q.y*.145);
+	}
+	if (coat_mask>.001){
+		vec3 tangent=normalize(cross(n,up)+vec3(.00001));
+		n=normalize(n+tangent*ripple.x+up*ripple.y);
+		NORMAL=n;
+		edge=1.-clamp(dot(n,VIEW),0.,1.);
+		base=mix(base,from_scene(vec3(.051,.049,.048)),clamp(coat_mask*.74,0.,1.));
+		base=mix(base,from_scene(vec3(.42,.41,.38)),primer*.92);
+	}
 	vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, n));
 	float blur=studio?.58:mix(.51,1.32,smoothstep(.14,.29,finish_profile.y));
 	vec3 radiance=reflected_venue(ray,world_position,detailed?blur:2.8);
@@ -51,6 +97,8 @@ void fragment() {
 		ROUGHNESS = detailed ? finish_profile.y : .32;
 		SPECULAR = .46;
 		EMISSION = radiance * (coat + base * (.14 + .14 * shoulder)) * occlusion;
+		CLEARCOAT=detailed?.48:.12;
+		CLEARCOAT_ROUGHNESS=sqrt(.021+min(.12,.27*dot(fwidth(n),fwidth(n))));
 	} else {
 		// Supply incident energy to the renderer's split-sum GGX evaluation.
 		// The dielectric topcoat shares its Fresnel between base and reflection.
@@ -78,6 +126,10 @@ void fragment() {
 		CLEARCOAT=.66*clarity;
 		CLEARCOAT_ROUGHNESS=sqrt(.038+variance);
 #endif
+		float worn=clamp(coat_mask,0.,1.);
+		CLEARCOAT*=1.-worn;
+		ROUGHNESS=mix(ROUGHNESS,.77,worn);
+		METALLIC=mix(METALLIC,.14,worn);
 		AO=occlusion;
 #ifdef LOCAL_BORE
 		vec4 cell=irradiance_cell(world_position,length(VERTEX));

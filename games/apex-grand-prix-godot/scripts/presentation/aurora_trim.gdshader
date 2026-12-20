@@ -95,10 +95,26 @@ void vertex() {
 		if (id==2) tint=vec3(.152,.154,.161);
 	}
 	if (kerbside) {
-		if (id==3 || id==18) tint=vec3(.46,.933,.095);
-		if (id==5) { tint=vec3(.17,.18,.194); surface=vec4(.45,.32,.11,.015); }
-		if (id==12) tint=vec3(.45,.74,.19);
-		if (id==2) tint=vec3(.165,.173,.183);
+		vec3 p=position_in_car;
+		if (id==1) { tint=vec3(.117,.139,.161); surface=vec4(.06,.61,.41,.035); }
+		if (id==2) { tint=vec3(.187,.202,.215); surface=vec4(.0,.83,.62,.47); }
+		if (id==3 || id==18) {
+			tint=vec3(.61,.837,.156);
+			// Powder-coated cage, foam above the windscreen, fabric belts.
+			if (p.y>1.41 || abs(p.x)>.50 || p.z<-.65) {
+				tint=vec3(.29,.397,.141);
+				surface=vec4(.43,.34,.10,.01);
+				if (p.y>1.43 && p.z>0.) {
+					tint=vec3(.089,.104,.116);
+					surface=vec4(.0,.8,.41,.06);
+				}
+			}
+		}
+		if (id==4) tint=vec3(.072,.086,.102);
+		if (id==5) { tint=vec3(.223,.26,.285); surface=vec4(.51,.33,.13,.012); }
+		if (id==7) tint=vec3(.48,.52,.57);
+		if (id==12) tint=vec3(.60,.79,.19);
+		if (id==17) tint=vec3(.119,.14,.15);
 	}
 	if (pinnacle) {
 		if (id==3 || id==18) { tint=vec3(.015,.63,.604); surface=vec4(.015,.67,.34,.19); }
@@ -206,7 +222,7 @@ void fragment() {
 	if (metal) bump = vec2(grain*.21,nap);
 	// One staggered acoustic pattern at two physical pitches. Remove the
 	// dimple normal before the holes drop below a pixel, preserving mean tone.
-	if (volt && (id==17 || id==16 || id==13) && fine) {
+	if ((volt || kerbside) && (id==17 || id==16 || id==13) && fine) {
 		vec2 cell=uv*(id==17 ? 24.0 : 32.0);
 		float footprint=length(fwidth(cell));
 		float fade=1.-smoothstep(.26,.87,footprint);
@@ -262,13 +278,19 @@ void fragment() {
 		if (strap) bounce*=.69;
 	}
 	if (studio && metal) bounce *= .88;
+	if (kerbside) {
+		if (metal) bounce*=vec3(.65,.71,.76);
+		if (strap) bounce*=.48;
+		if (id==3 && position_in_car.y>1.43 && position_in_car.z>0.) bounce*=.4;
+		if (id==2) bounce+=vec3(.017,.023,.029)*rim*visibility;
+	}
 	if (id==20) bounce += vec3(.16);
 	if (volt) {
 		if (id==12) bounce+=vec3(.006,.278,.27)*visibility;
 		if (id==19 || id==13) bounce*=.48;
 		if (strap) bounce*=.62;
 	}
-	if (volt || (pinnacle && !stratos && !gtr)) {
+	if (volt || kerbside || (pinnacle && !stratos && !gtr)) {
 		// Brushed faces catch a narrow streak across the satin finish.
 		if (id==7) {
 			float line=1.-smoothstep(.0,.23,abs(reflected.y-.17));

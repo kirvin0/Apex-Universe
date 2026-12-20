@@ -63,6 +63,14 @@ func set_readings(vehicle) -> void:
 		"draw":Dashboard.number(electric,"driveKw")if electric is Dictionary else 0,
 		"limit":Dashboard.number(electric,"limitKw")if electric is Dictionary else 0,
 		"regen":Dashboard.number(electric,"regenKw")if electric is Dictionary else 0}
+	if car_id=="kerbside":
+		# Requested centre split and measured wheelspin are different signals.
+		# Ignore braking slip and near-zero creeping with no appreciable work.
+		var direction:float=-1. if vehicle.get("reverse") else 1.
+		var speed:=maxf(1.7,absf(Dashboard.number(vehicle,"forward_speed")))
+		for key in ["kap_f","kap_r"]:
+			var slip:=Dashboard.number(vehicle,key)*direction
+			readings[key]=smoothstep(.19,.62,slip)*smoothstep(.5,2.4,slip*speed)
 	if volt_screens:volt_screens.sample(readings,thermal)
 	queue_redraw()
 func text(value: String,y: float,size: int=17,color: Color=Color("e3e8ec")) -> void:
@@ -89,6 +97,30 @@ func _tempest() -> void:
 		draw_rect(Rect2(x,136,222,11),Color("35363a"))
 		draw_rect(Rect2(x,136,2.22*amount,11),Color("ff5539") if i else gold)
 
+func _rally() -> void:
+	var lime:=Color("c4f46f")
+	var silver:=Color("bed2df")
+	var bold:=UI.font(700)
+	var h:=screen_size.y
+	var front:=roundi(readings.front)
+	# Front is always on the left. The amber end markers belong to the
+	# spinning axle, so changing the dial never pretends that grip changed.
+	for i in 2:
+		var x:=12+i*289
+		var slip:float=readings.kap_r if i else readings.kap_f
+		var ink:=silver if i else lime
+		draw_rect(Rect2(491 if i else 10,10,9,h*.31),Color("29363a").lerp(Color("ff9f35"),slip))
+		draw_string(bold,Vector2(x+11,h*.31),["ПЕРЕД","ЗАД"][i],HORIZONTAL_ALIGNMENT_LEFT,102,25,ink)
+		draw_string(bold,Vector2(x+105,h*.32),"%d%%"%[100-front if i else front],HORIZONTAL_ALIGNMENT_CENTER,85,36,Color.WHITE)
+		var value:float=readings.coolant if i else readings.oil
+		var hot:=value>(115. if i else 131.)
+		draw_string(UI.font(500),Vector2(15+i*253,h*.88),["МАСЛО","ОХЛ."][i],HORIZONTAL_ALIGNMENT_LEFT,108,27,silver)
+		draw_string(bold,Vector2(112+i*253,h*.89),Dashboard.temperature(value),HORIZONTAL_ALIGNMENT_CENTER,130,34,Color("ff7143") if hot else Color.WHITE)
+	draw_string(bold,Vector2(206,h*.30),"AWD",HORIZONTAL_ALIGNMENT_CENTER,100,29,Color("97abb6"))
+	for i in 20:
+		draw_rect(Rect2(12+i*24.5,h*.43,21,h*.102),lime if i*5<front else silver)
+	draw_rect(Rect2(254,h*.396,4,h*.18),Color.WHITE)
+
 func _draw() -> void:
 	if readings.is_empty():return
 	draw_rect(Rect2(Vector2.ZERO,screen_size),Color("080b0e"))
@@ -103,10 +135,7 @@ func _draw() -> void:
 	elif car_id=="tempest":
 		_tempest()
 	elif car_id=="kerbside":
-		var lime:=Color("bdff61")
-		text("AWD   %.0f / %.0f %%"%[readings.front,100-readings.front],h*.26,39,lime)
-		text("МАСЛО   "+Dashboard.temperature(readings.oil),h*.58,38,lime)
-		text("ОХЛ.        "+Dashboard.temperature(readings.coolant),h*.90,38,lime)
+		_rally()
 	elif car_id in ["stratos","apex-gt"]:
 		for i in 3:
 			var value:float=readings[["oil","coolant","brakes"][i]]

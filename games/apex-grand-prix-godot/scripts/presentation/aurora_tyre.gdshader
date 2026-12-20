@@ -5,12 +5,15 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 // and add moulded sidewall ribs and transverse sipes between the channels.
 varying vec3 radial;
 
+#include "res://scripts/presentation/contact_patch.gdshaderinc"
 void vertex() {
+	float squash;
+	VERTEX=contact_shape(VERTEX,MODEL_MATRIX,squash);
 	radial = VERTEX;
 }
 
-float rib(float radius, float centre, float width, float footprint) {
-	return 1.0 - smoothstep(width, width + footprint, abs(radius - centre));
+float rib(float radial_m, float centre, float width, float footprint) {
+	return 1.0 - smoothstep(width, width + footprint, abs(radial_m - centre));
 }
 
 uniform bool driving=false;
@@ -23,7 +26,7 @@ void fragment() {
 	float mould = rib(r,.268,.0008,footprint) + rib(r,.301,.00085,footprint);
 	float bead = rib(r,.259,.0011,footprint) + rib(r,.297,.0004,footprint);
 	float phase = angle * 57. + 13. * shoulder + (radial.x > 0.0 ? .5 : 0.);
-	float coverage = 1.0 - smoothstep(.08,.51,fwidth(phase));
+	float coverage = (1.0 - smoothstep(.08,.51,fwidth(phase)))*(1.-smoothstep(27.,89.,spin_rate));
 	float groove = (1.0 - smoothstep(.024,.068,abs(fract(phase) - .5))) * coverage;
 	float shoulder_cut = groove * smoothstep(.019,.084,shoulder) * (1.0 - flank);
 	float side = .85 + .25 * smoothstep(.263,.30,r) - .35 * bead + .32 * mould;

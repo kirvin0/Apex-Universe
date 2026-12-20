@@ -13,7 +13,7 @@ static func sense(c,d,dt:float)->void:
 	var r:=Vector2(-f.y,f.x)
 	var centre:=Vector2(c.pos.x,c.pos.z)
 	var support:float=c.powertrain.effects.get("damperSupport",1.)*c.thermal.damperFactor
-	d.clearance=.0005*(v.rideF+v.rideR)
+	d.clearance=c.clearance if d.free_drive else .0005*(v.rideF+v.rideR)
 	d.ground=c.track.height(centre) if d.free_drive else c.surface.y
 	var ax:=0.
 	var az:=0.

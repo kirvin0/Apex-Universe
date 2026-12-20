@@ -325,6 +325,11 @@ func _surface_tests(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
 	var outward := Vector3(road.rx[car.surface.index],0.,road.rz[car.surface.index])
 	car.wall_contact = car.pos+outward*1.05
 	car.wall_impact = .8
+	# Local contacts belong to 06A. Only a stock network replica uses the legacy impulse.
+	fx.reset_session()
+	fx.sample_car(car,wheels,car,.001)
+	check(fx.batches[1].cursor == 0,"no duplicate wall burst on the local solver")
+	car.network_stock = true
 	fx.reset_session()
 	fx.sample_car(car,wheels,car,.001)
 	var burst := fx.batches[1].cursor
@@ -340,6 +345,7 @@ func _surface_tests(fx: Spray, car: NativeVehicle, wheels: Dictionary) -> void:
 		check(outermost>.60 and outermost<.75,"sparks start on the track side of the barrier")
 	fx.sample_car(car,wheels,car,.001)
 	check(burst > 4 and fx.batches[1].cursor == burst,"one burst for one impact")
+	car.network_stock = false
 	for quality: String in ["low","medium","high","cinematic"]:
 		fx.configure(quality)
 		fx.reset_session()

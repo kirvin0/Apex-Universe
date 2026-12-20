@@ -153,8 +153,8 @@ func view(which: int) -> void:
 				camera.fov=71
 				camera.rotate_object_local(Vector3.RIGHT,.064)
 			elif car.id=="kerbside":
-				camera.fov=74
-				camera.rotate_object_local(Vector3.RIGHT,.07)
+				camera.fov=65
+				camera.look_at_from_position(Vector3(.278,1.32,-.35),Vector3(.191,1.057,.425))
 			elif car.id in ["stratos","apex-gt"]:
 				camera.fov=71
 				camera.rotate_object_local(Vector3.RIGHT,.063)
@@ -184,8 +184,8 @@ func view(which: int) -> void:
 				camera.fov=54
 				camera.look_at_from_position(Vector3(.000,1.083,-.738),Vector3(0,.808,.392))
 			elif car.id=="kerbside":
-				camera.fov=55
-				camera.look_at_from_position(Vector3(0,1.307,-.716),Vector3(0,1.020,.39))
+				camera.fov=53
+				camera.look_at_from_position(Vector3(-.052,1.336,-.70),Vector3(.046,.971,.39))
 			elif car.id=="apex-gt":
 				camera.fov=58
 				camera.look_at_from_position(Vector3(.026,.993,-.71),Vector3(-.052,.604,.365))
@@ -225,8 +225,8 @@ func view(which: int) -> void:
 				camera.fov=50
 				camera.look_at_from_position(Vector3(-.220,1.097,-.390),Vector3(-.014,.643,.15))
 			elif car.id=="kerbside":
-				camera.fov=52
-				camera.look_at_from_position(Vector3(-.288,1.258,-.422),Vector3(-.056,.812,.156))
+				camera.fov=54
+				camera.look_at_from_position(Vector3(-.407,1.276,-.423),Vector3(-.058,.984,.194))
 			elif car.id=="apex-gt":
 				camera.fov=47
 				camera.look_at_from_position(Vector3(-.258,.822,-.255),Vector3(.028,.595,.229))
@@ -259,8 +259,8 @@ func view(which: int) -> void:
 				camera.fov=68
 				camera.look_at_from_position(Vector3(-.06,1.146,.288),Vector3(0,.748,-.532))
 			elif car.id=="kerbside":
-				camera.fov=67
-				camera.look_at_from_position(Vector3(0,1.22,.31),Vector3(0,.94,-.49))
+				camera.fov=71
+				camera.look_at_from_position(Vector3(-.064,1.19,.347),Vector3(.011,.96,-.49))
 			elif car.id in ["stratos","apex-gt"]:
 				camera.fov=68
 				camera.look_at_from_position(Vector3(-.062,.971,.29),Vector3(0,.644,-.581))

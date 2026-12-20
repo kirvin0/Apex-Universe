@@ -854,6 +854,8 @@ func _exit_tree() -> void:
 	_restore_port_viewport()
 
 func _build_cars() -> void:
+	if sim is NativeRace and not sim.contacts_sampled.is_connected(_sample_contacts):
+		sim.contacts_sampled.connect(_sample_contacts)
 	if is_instance_valid(cockpit_presentation):
 		if is_instance_valid(cabin_hint): cabin_hint.queue_free()
 		cockpit_presentation.shutdown()
@@ -965,6 +967,7 @@ func _append_car(vehicle,index:int) -> void:
 			cabin.free()
 	var paints := {}
 	var tail_lights := {}
+	var reverse_lights:={}
 	for mesh: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
 		for surface in mesh.mesh.get_surface_count() if mesh.mesh else 0:
 			var original := mesh.get_active_material(surface) as StandardMaterial3D
@@ -979,6 +982,14 @@ func _append_car(vehicle,index:int) -> void:
 					tail.emission_energy_multiplier = .42
 					tail_lights[original] = tail
 				mesh.set_surface_override_material(surface,tail_lights[original])
+			elif original and original.resource_name=="lamp_reverseLens":
+				if not reverse_lights.has(original):
+					var white:=original.duplicate() as StandardMaterial3D
+					white.emission_enabled=true
+					white.emission=Color("f1f8ff")
+					white.emission_energy_multiplier=0.
+					reverse_lights[original]=white
+				mesh.set_surface_override_material(surface,reverse_lights[original])
 			elif original and original.resource_name == "exterior_paint":
 				if not paints.has(original):
 					var color: Color = original.albedo_color
@@ -992,6 +1003,9 @@ func _append_car(vehicle,index:int) -> void:
 	if vehicle.is_player and is_instance_valid(cockpit_presentation):
 		cockpit_presentation.fit_wipers(id,binding.model,glass)
 	Assets.finish_wheels(visual, id, true)
+	var trim=preload("res://scripts/presentation/shell_trim.gd")
+	trim.install(binding.model,id,false)
+	if vehicle.is_player:trim.tyres(binding)
 	if contact_finish:
 		binding.contact_finish=contact_finish
 		var geometry: Dictionary = binding.geometry
@@ -1004,6 +1018,10 @@ func _append_car(vehicle,index:int) -> void:
 	if network_session:binding.seat_key=_seat_key(vehicle)
 	binding.tail_lights = tail_lights.values()
 	binding.braking = false
+	binding.reversing=false
+	binding.reverse_lights=reverse_lights.values()
+	if id=="aurora" and binding.reverse_lights.is_empty():binding.reverse_lights.append(trim.reverse_insert(binding.model))
+	binding.wear=preload("res://scripts/presentation/contact_finish.gd").new()
 	if sector_atlas:
 		var finishes := glass.duplicate()
 		finishes.append(mirrors)
@@ -1243,7 +1261,7 @@ func _audio() -> void:
 	native_audio = preload("res://scripts/audio/native_audio.gd").new()
 	add_child(native_audio)
 	native_audio.configure(source_car,app.settings)
-	sim.player_contact.connect(native_audio.contact_event)
+	if sim.player and sim.player.network_stock:sim.player_contact.connect(native_audio.contact_event)
 
 func _update_audio_monitor() -> void:
 	if not is_instance_valid(audio_monitor) or not audio_monitor.visible: return
@@ -1345,8 +1363,6 @@ func _process(delta: float) -> void:
 			if reset_hold>=.65:
 				pulses.reset=true
 				reset_hold=-1.
-	if spray and sim is NativeRace and not sim.contacts_sampled.is_connected(_sample_contacts):
-		sim.contacts_sampled.connect(_sample_contacts)
 	controls = _driving_input(pad)
 	controls.merge(pulses,true)
 	pulses.clear()
@@ -1384,6 +1400,7 @@ func _process(delta: float) -> void:
 	if render_timing:render_spans[1]=Time.get_ticks_usec()-present_start
 	_update_hud()
 	if native_audio:
+		native_audio.air_sample=spray.air._channel(sim.player.pos,spray.air.ambient(sim.player.pos)) if spray else Vector3.ZERO
 		native_audio.set_paused(sim.state=="paused" or is_instance_valid(pause_panel))
 		native_audio.apply_camera(camera_mode)
 		native_audio.update_vehicle(sim.player,sim.cars,delta,{
@@ -1443,6 +1460,12 @@ func _update_car_finishes(wheels: Dictionary, vehicle) -> void:
 		for i in 4:
 			weight[i]=smoothstep(.007,.161,float(vehicle.wheel_load_ratio[i])*float(vehicle.contact[i/2]))
 		wheels.contact_finish.set_shader_parameter("support",weight)
+	if wheels.has("wear"):
+		wheels.wear.draw(wheels)
+		if vehicle.reverse!=wheels.reversing:
+			wheels.reversing=vehicle.reverse
+			for lamp in wheels.reverse_lights:
+				lamp.emission_energy_multiplier=2.15 if vehicle.reverse else 0.
 	var braking: bool = vehicle.brake_pressure > .06
 	if braking != wheels.braking:
 		wheels.braking = braking
@@ -1450,7 +1473,16 @@ func _update_car_finishes(wheels: Dictionary, vehicle) -> void:
 			tail.emission_energy_multiplier = 2.73 if braking else .42
 
 func _sample_contacts(dt:float) -> void:
-	if not spray or not sim.player or is_instance_valid(pause_panel):return
+	if not sim.player or is_instance_valid(pause_panel):return
+	for i in mini(sim.cars.size(),wheel_nodes.size()):
+		var pair=wheel_nodes[i].get("samples")
+		if not pair or not pair.capture(sim.cars[i],dt):continue
+		if i==player_index:
+			camera_motion.impact(pair.b.shock,pair.b.twist)
+		if wheel_nodes[i].has("wear"):
+			var local:=i==player_index
+			wheel_nodes[i].wear.collect(sim.cars[i],pair,dt,native_audio if local else null,spray,local,sim.cars[i].pos.distance_squared_to(sim.player.pos)<3025.)
+	if not spray:return
 	if not spray.steps and not spray.overlay and "--moterrain-fx-debug" in OS.get_cmdline_user_args():
 		spray.debug_view(self,true)
 	spray.fixed_tick(dt,sim.cars,wheel_nodes,sim.player,frame_budget.level)
@@ -1468,7 +1500,7 @@ func _update_visuals(delta: float) -> void:
 		if not spray.air.terrain:CircuitWind.sample_air(spray.air)
 		spray.present(sim.player,cabin_view,sim.accumulator)
 	var phase:=0.0
-	if moving and camera_mode=="chase" and sim is NativeRace and sim.state=="racing":
+	if sim is NativeRace and sim.state in ["racing","paused"] and (camera_mode=="chase" or wheel_nodes[player_index].get("samples") and wheel_nodes[player_index].samples.step>=0):
 		phase=clampf(sim.accumulator,0.,NativeRace.FIXED_STEP)
 	for index in sim.cars.size():
 		var vehicle = sim.cars[index]
@@ -1524,14 +1556,25 @@ func _update_visuals(delta: float) -> void:
 	if camera_mode=="cockpit" and source_car.id=="stratos":local_eye=wheel_nodes[player_index].model.get_meta(&"stratos_eye",local_eye)
 	if camera_mode=="cockpit" and source_car.id=="pinnacle":local_eye=wheel_nodes[player_index].model.get_meta(&"pinnacle_eye",local_eye)
 	if camera_mode=="cockpit" and source_car.id=="volt":local_eye=preload("res://scripts/presentation/volt_trim.gd").EYE
+	const RallyCabin=preload("res://scripts/presentation/kerbside_trim.gd")
+	if source_car.id=="kerbside":
+		local_eye=RallyCabin.BONNET if camera_mode=="hood" else RallyCabin.EYE
 	var visual_delta:=0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta
-	var frame: Dictionary=camera_motion.sample(camera_mode,car_nodes[player_index].global_transform,transform,local_eye,Vector3(player.vx,0,player.vz),player.speed_kmh/3.6,visual_delta,not did_position_camera,float(source_car.body.L))
+	var motion=wheel_nodes[player_index].get("motion")
+	camera_motion.motion=motion
+	if app:camera_motion.settings=app.settings
+	var dims:=get_viewport().get_visible_rect().size
+	camera_motion.aspect=dims.x/maxf(1.,dims.y)
+	var velocity:Vector3=motion.velocity if motion else Vector3(player.vx,0,player.vz)
+	var frame: Dictionary=camera_motion.sample(camera_mode,car_nodes[player_index].global_transform,transform,local_eye,velocity,velocity.length() if motion else player.speed_kmh/3.6,visual_delta,not did_position_camera,float(source_car.body.L))
+	if source_car.id=="kerbside":RallyCabin.frame_camera(frame,camera_mode,transform,camera_motion.anchor)
 	var device:=_primary_gamepad()
 	var looking:=Vector2.ZERO
 	if visual_delta>0. and device>=0:looking=orbit.stick(device)
 	if camera_mode=="chase":
 		orbit.orbit(frame,camera_motion.anchor,visual_delta,looking,device>=0 and Input.is_joy_button_pressed(device,JOY_BUTTON_RIGHT_STICK))
 	if terrain_lens:terrain_lens.adjust(frame,camera_mode,player,visual_delta,not did_position_camera)
+	elif camera_mode=="chase" and sim is NativeRace and motion:camera_motion.circuit(frame,sim.track,player,visual_delta)
 	var target: Vector3=frame.target
 	camera_position=frame.position
 	if camera_mode=="tv" and not terrain_lens:

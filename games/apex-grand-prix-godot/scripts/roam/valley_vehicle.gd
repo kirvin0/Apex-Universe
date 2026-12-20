@@ -24,6 +24,7 @@ var _roughness:=0.
 
 func place_at(x:float,z:float,heading:float) -> void:
 	track.prepare(INF)
+	clearance=Wheel.tray_height(spec.id,setup.values)
 	super(x,z,heading)
 	wheels.clear()
 	for i in 4:
@@ -72,7 +73,7 @@ func step(dt:float,input:Dictionary) -> void:
 		w.locate(self,dt)
 		if not _ready_wheels:w.rolling_speed=forward_speed
 	_ready_wheels=true
-	clearance=(setup.values.rideF+setup.values.rideR)*.0005
+	clearance=Wheel.tray_height(spec.id,setup.values)
 	super(dt,controls)
 	track.ruts.pass_wheels(wheels,dt,track)
 	if intrusion_force>.05 and _undertray.depth>.005:

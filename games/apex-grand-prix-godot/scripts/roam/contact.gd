@@ -57,9 +57,16 @@ var slip_m := 0.
 var damping := 0.
 var footprint_y:=0.
 var reach:=0.
+var terrain_tread:=false
+
+# KT06 has a recessed sump guard and taller tyres. Keep the suspension
+# adjusters relative to the stock ride height, including asymmetric rake.
+static func tray_height(id:String,values:Dictionary)->float:
+	return (values.rideF+values.rideR)*.0005+(.074 if id=="kerbside" else 0.)
 
 func _init(i: int, vehicle) -> void:
 	index=i
+	terrain_tread=vehicle.spec.id=="kerbside"
 	front=i<2
 	var body: Dictionary=vehicle.spec.body
 	var pair:Dictionary=axles.get(vehicle.spec.id,{})
@@ -223,13 +230,20 @@ func _yielding_ground(flotation: float, speed: float, dt: float) -> void:
 	stiffness/=maxf(.045,patch.yielding)
 	stiffness*=clampf(1.+(.5-patch.wet)*.47,.56,1.3)*(.83+.31*flotation)
 	var contact0:=contact_length
+	# Flexible shoulders lengthen the patch on a yielding bed. A dense
+	# substrate, high pressure or a tyre unloaded in the air cannot float.
+	var shoulder:=0.
+	if terrain_tread:
+		shoulder=patch.yielding*smoothstep(.012,.097,patch.depth)*(1.-.55*patch.packed)
+		shoulder*=lerpf(1.12,.64,smoothstep(19.,37.,pressure))
+		contact0+=minf(.072,contact0*.52)*shoulder
 	var dynamic := 1./(1.+.037*speed+.0014*speed*speed)
 	var residual:=maxf(0.,patch.depth-patch.rut)
 	# Pressure and contact area depend on each other. A short damped iteration
 	# uses the loaded footprint plus the arc pressing against the material.
 	var sink:=minf(residual,.046)
 	for iteration in 4:
-		contact_length=contact0+1.06*sqrt(maxf(0.,sink*(2.*radius-sink)))
+		contact_length=contact0+(1.06+.35*shoulder)*sqrt(maxf(0.,sink*(2.*radius-sink)))
 		bearing=load_n*.001/(width*contact_length)
 		var equilibrium:=minf(residual,pow(bearing*dynamic/stiffness,1./patch.exponent))
 		sink=lerpf(sink,equilibrium,.66)
@@ -249,6 +263,15 @@ func _yielding_ground(flotation: float, speed: float, dt: float) -> void:
 	var soft := patch.yielding*smoothstep(.001,.029,patch.depth)
 	var disturbed:=1.-.36*patch.churn+.18*patch.packed
 	var limit:=(patch.cohesion/maxf(bearing,.1)+patch.friction)*disturbed*(.87+.28*flotation)
+	if terrain_tread:
+		# Open transverse blocks carry soil against the rear face of the lug.
+		# The lateral edges are shorter. Churned slurry and flooding reduce
+		# purchase; contact work and the friction ellipse are still solved once.
+		var engagement:=shoulder*smoothstep(.002,.026,trench+patch.rut)
+		var release:=1.-.44*patch.churn-.24*smoothstep(.025,.20,patch.water)
+		var bite:=engagement*release*(.062+.131*patch.clay+.041*patch.sand)
+		limit+=bite
+		mu+=Vector2(bite,.52*bite)*rubber*coating_factor()
 	# Reach the harder foundation when the soft layer has been squeezed out.
 	limit+=.14*smoothstep(.72,1.,patch.rut/patch.depth)*(1.-patch.clay)
 	mu.x=lerpf(mu.x,minf(mu.x,limit*rubber*coating_factor()),soft)

@@ -275,6 +275,7 @@ func _wheel(model: Node3D, id: String) -> void:
 	if gtr_panel: mount=Vector3(.126,.003,-.024)
 	if sr_panel: mount=Vector3(.126,.012,-.007)
 	if pv_panel: mount=Vector3(.095,.005,-.015)
+	if kt_panel: mount=Vector3(.106,.002,-.018)
 	if tx_panel: mount=Vector3(.093,-.002,-.018)
 	if rs_panel: mount=Vector3(.102,0,-.015)
 	if gt_panel: mount=Vector3(.103,.030,-.019)
@@ -374,6 +375,13 @@ func _instruments(model: Node3D,id: String) -> void:
 		for i in 4:
 			var key: String=["lights","wipers","dim","lamp"][i]
 			_led(key+"_switch",Vector3(.096-.048*i,.733,.375) if cn_panel else Vector3(.024-.057*i,.962,.438))
+			if kt_panel:
+				attached.append(_legend(frame,Vector3(.024-.057*i,.980,.441),["ФАРЫ","ЩЁТКИ","ЭКРАН","СВЕТ"][i],.0085))
+		if kt_panel:
+			attached.append(_legend(frame,Vector3(-.351,.995,.468),"K E R B S I D E",.018))
+			var badge:=_legend(frame,Vector3(-.349,.968,.468),"T U R B O    /    4 W D",.010)
+			badge.modulate=Color("c4ef61")
+			attached.append(badge)
 		return
 	if gtr_panel:
 		for i in 3:
