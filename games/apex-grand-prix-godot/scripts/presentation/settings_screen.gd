@@ -111,6 +111,8 @@ static func _explain(fields:Control,key:String)->void:
 		"gfx_glow":"Добавляет мягкое свечение вокруг ярких бликов и источников света.",
 		"gfx_water":"Искажение изображения под поверхностью воды заметнее при проезде брода.",
 		"gfx_deband":"Уменьшает заметные полосы на плавных переходах цвета, например на небе.",
+		"music":"Фоновая музыка звучит в меню, гараже и на карте. Во время заезда и проверки двигателя она затихает.",
+		"ui":"Громкость кнопок, переключателей и сигналов заезда. Музыка регулируется отдельно.",
 		"audio_range":"Ночной режим уменьшает разницу между тихими и громкими звуками.",
 		"audio_output":"Выбери вариант под свои наушники или колонки. Моно объединяет левый и правый каналы.",
 		"audio_preset":"Сравни баланс звука кнопкой «Проверить звучание» на этой странице.",
@@ -126,7 +128,7 @@ static func _explain(fields:Control,key:String)->void:
 	for field:Control in fields.find_children("Setting_*","Control",true,false):
 		var id:=str(field.name).trim_prefix("Setting_")
 		var description:String=tips.get(id,field.tooltip_text)
-		if key=="audio" and field is HSlider:
+		if key=="audio" and field is HSlider and not tips.has(id):
 			description="Настрой громкость и сравни результат на стенде «Проверить звучание»."
 		if description==field.accessibility_name:description=""
 		var show_hint:=func():
@@ -428,10 +430,10 @@ static func _graphics_tabs(app,parent:Control,fields:HBoxContainer,scroll:Scroll
 	activate.call(app.graphics_page)
 
 static func _audio_levels(app,column: VBoxContainer) -> void:
-	column.add_theme_constant_override("separation",5)
-	_slider(app,column,"Общая громкость","master",0,1,0.01)
-	for bus in [["engine","Двигатель"],["rivals","Соперники"],["gearbox","Трансмиссия"],["tyres","Шины и дорога"],["impact","Удары"],["ambient","Окружение"],["ui","Интерфейс"]]:
-		_slider(app,column,bus[1],bus[0],0,1,0.01)
+	column.add_theme_constant_override("separation",3)
+	_slider(app,column,"Общая громкость","master",0,1,0.01,43)
+	for bus in [["engine","Двигатель"],["rivals","Соперники"],["gearbox","Трансмиссия"],["tyres","Шины и дорога"],["impact","Удары"],["ambient","Окружение"],["music","Музыка меню"],["ui","Интерфейс"]]:
+		_slider(app,column,bus[1],bus[0],0,1,0.01,43)
 
 static func _audio_output(app,column: VBoxContainer) -> void:
 	_select(app,column,"Качество звука","audio_quality",[["low","Низкое"],["medium","Среднее"],["high","Высокое"],["auto","Автоматически"]])
@@ -445,6 +447,8 @@ static func _audio_output(app,column: VBoxContainer) -> void:
 static func _audio_bench(app) -> void:
 	var bench = load("res://scripts/audio/audio_bench.gd").new()
 	app.add_child(bench)
+	app._menu_audio.set_audition(true)
+	bench.tree_exiting.connect(app._menu_audio.set_audition.bind(false),CONNECT_ONE_SHOT)
 	bench.open(app.catalog.cars,app.settings)
 
 
@@ -484,7 +488,7 @@ static func _select(app,parent:Node,title:String,key:String,values:Array)->Optio
 	selector.item_selected.connect(func(index: int):app.set_setting(key,selector.get_item_metadata(index)))
 	return selector
 
-static func _slider(app,parent: Node,title: String,key: String,minimum: float,maximum: float,step: float) -> void:
+static func _slider(app,parent: Node,title: String,key: String,minimum: float,maximum: float,step: float,height: int = 47) -> void:
 	var row := _field(parent,title)
 	var slider := HSlider.new()
 	slider.name = "Setting_"+key
@@ -493,7 +497,7 @@ static func _slider(app,parent: Node,title: String,key: String,minimum: float,ma
 	slider.max_value = maximum
 	slider.step = step
 	slider.value = float(app.settings.get(key,1.0))
-	slider.custom_minimum_size = Vector2(232,47)
+	slider.custom_minimum_size = Vector2(232,height)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(slider)
 	var value := UI.label("%d%%" % roundi(slider.value*100),20,UI.PRIMARY)

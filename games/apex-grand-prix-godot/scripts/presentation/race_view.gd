@@ -1807,7 +1807,7 @@ func _input(event_input: InputEvent) -> void:
 
 func _cabin_feedback() -> void:
 	if is_instance_valid(cabin_hint): cabin_hint.hide()
-	if is_instance_valid(native_audio): native_audio.ui_event("click")
+	app._menu_sound("latch")
 	app.notify(cockpit_presentation.status_text)
 	get_viewport().set_input_as_handled()
 
@@ -1818,6 +1818,7 @@ func _unhandled_input(event_input: InputEvent) -> void:
 		return
 	if event_input is InputEventJoypadButton and event_input.pressed:
 		if event_input.button_index==JOY_BUTTON_START or (event_input.button_index==JOY_BUTTON_B and is_instance_valid(pause_panel)):
+			app._menu_sound("back" if is_instance_valid(pause_panel) else "open")
 			if is_instance_valid(pause_panel):_resume()
 			else:_pause()
 			get_viewport().set_input_as_handled()
@@ -1903,6 +1904,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 		return
 	match CockpitPresentation.Keys.physical(event_input):
 		KEY_ESCAPE:
+			app._menu_sound("back" if is_instance_valid(pause_panel) else "open")
 			if is_instance_valid(pause_panel): _resume()
 			else: _pause()
 		KEY_C:

@@ -134,7 +134,10 @@ var tab := "settings"
 var expert := false
 var heat := false
 var exploded := false
-var running := false
+var running := false:
+	set(value):
+		running = value
+		if app and is_instance_valid(app._menu_audio): app._menu_audio.set_audition(value)
 var working_view := false
 var pose_dirty := true
 var bench
@@ -1760,6 +1763,7 @@ func _update_readings(frame: Dictionary) -> void:
 			inspection_readings.text = "%s   %s\n%s   %s" % [reading_titles[0].text,reading_values[0].text,reading_titles[1].text,reading_values[1].text]
 
 func _exit_tree() -> void:
+	if running: running = false
 	_release_inputs()
 	if app and is_instance_valid(app.world): app.world.working=false
 

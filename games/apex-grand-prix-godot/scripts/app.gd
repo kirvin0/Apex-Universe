@@ -73,7 +73,8 @@ class MenuIcon extends Control:
 						draw_line(leaf,leaf+Vector2(side*3, -5),tint,stroke,true)
 				draw_line(Vector2(12,28),Vector2(22,28),tint,stroke,true)
 var catalog: Dictionary
-var _menu_audio: Node
+const MenuAudio = preload("res://scripts/audio/menu_audio.gd")
+var _menu_audio: MenuAudio
 var profile
 var pilot_cloud := preload("res://scripts/domain/pilot_cloud.gd").new()
 var social := preload("res://scripts/domain/pilot_social.gd").new()
@@ -180,6 +181,8 @@ func _ready() -> void:
 	world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
 	layer = CanvasLayer.new()
 	add_child(layer)
+	_menu_audio = MenuAudio.new()
+	add_child(_menu_audio)
 	canvas = Control.new()
 	canvas.name = "NativeInterface"
 	canvas.theme = UI.theme()
@@ -218,7 +221,7 @@ func _load_player() -> bool:
 	settings_path = directory.path_join("settings.json")
 	practice_history_path = directory.path_join("practice-history.json")
 	career = load("res://scripts/domain/native_career.gd").new(catalog,profile.data)
-	settings = {"car":"aurora","quality":"high","fps":60,"camera":"chase","hud":"full","hud_scale":1.0,"camera_inertia":1.0,"camera_shake":1.0,"camera_fov":1.0,"camera_horizon":1.0,"master":0.75,"engine":0.8,"rivals":0.8,"gearbox":0.7,"tyres":0.6,"impact":0.8,"ambient":0.5,"ui":0.55,"reduced_motion":false,"transmission":"auto","touch":false,"touch_style":"buttons","adaptive":true,"map":true,"notices":true,"window_mode":"window","vsync":true,"audio_quality":"auto","audio_output":"speakers","audio_range":"full","audio_preset":"standard"}
+	settings = {"car":"aurora","quality":"high","fps":60,"camera":"chase","hud":"full","hud_scale":1.0,"camera_inertia":1.0,"camera_shake":1.0,"camera_fov":1.0,"camera_horizon":1.0,"master":0.75,"engine":0.8,"rivals":0.8,"gearbox":0.7,"tyres":0.6,"impact":0.8,"ambient":0.5,"music":MenuAudio.DEFAULT_MUSIC,"ui":0.55,"reduced_motion":false,"transmission":"auto","touch":false,"touch_style":"buttons","adaptive":true,"map":true,"notices":true,"window_mode":"window","vsync":true,"audio_quality":"auto","audio_output":"speakers","audio_range":"full","audio_preset":"standard"}
 	if OS.has_feature(RenderProfile.LOCAL):
 		# Only the standalone entry point supplies this first-run preference.
 		# Stored display choices below always win on the next launch.
@@ -412,17 +415,13 @@ func clear_controls() -> void:
 	catalog_rows = null
 
 func _menu_sound(kind: String) -> void:
-	if float(settings.get("master",.75))*float(settings.get("ui",.55))<.001: return
-	if not is_instance_valid(_menu_audio):
-		_menu_audio=preload("res://scripts/audio/native_audio.gd").new()
-		add_child(_menu_audio)
-	_menu_audio.apply_settings(settings)
-	_menu_audio.ui_event(kind)
+	if is_instance_valid(_menu_audio): _menu_audio.sound(kind)
 
 # On Metal a hidden garage still leaves the full Retina MSAA viewport
 # running. Only flat menu screens can skip the main 3D pass. A race needs
 # it too, even though its garage is always hidden.
 func _set_stage(showroom: bool, driving: bool) -> void:
+	_menu_audio.enter("race" if driving else screen,settings)
 	world.set_stage_active(showroom)
 	if FrameBudget.uses_metal():
 		get_viewport().disable_3d = not (showroom or driving)
@@ -438,7 +437,6 @@ func show_screen(next: String) -> void:
 			# newly learned preset after that restoration, before the next draw.
 			get_tree().process_frame.connect(_apply_learned_profile,CONNECT_ONE_SHOT)
 			_save_settings()
-	if is_instance_valid(body) and screen!=next: _menu_sound("select")
 	if screen == "workshop" and is_instance_valid(workshop):
 		workshop._flush_pending()
 	var changed := not is_instance_valid(body) or screen != next
@@ -531,6 +529,7 @@ func _build_background_shade() -> void:
 
 func _menu_button(caption: String, callback: Callable, primary: bool = false) -> Button:
 	var item := UI.button(caption,callback)
+	if primary: item.set_meta("menu_cue","accept")
 	item.add_theme_font_size_override("font_size",20)
 	item.add_theme_stylebox_override("normal",UI.box(UI.PRIMARY if primary else SURFACE,UI.PRIMARY if primary else SEAM,10))
 	item.add_theme_stylebox_override("hover",UI.box(UI.PRIMARY.lightened(0.12) if primary else RAISED,UI.PRIMARY,10))
@@ -1374,7 +1373,6 @@ func _catalog_car_price(id: String) -> float:
 	return 0
 
 func _view_car(index: int) -> void:
-	if index!=viewed_index: _menu_sound("click")
 	var id: String = catalog.cars[index].id
 	var owned: bool = id in profile.data.ownedCars
 	if index == viewed_index and (id == selected_car or not owned):
@@ -1782,6 +1780,7 @@ func _set_camera(value: String) -> void:
 	show_screen("settings")
 func _set_volume(value: float, bus: String) -> void:
 	settings[bus] = value
+	_menu_audio.apply_settings(settings)
 	_save_settings()
 func _save_settings() -> void:
 	if settings_save_timer:
@@ -1861,6 +1860,11 @@ func set_setting(key: String,value) -> void:
 		_flush_settings()
 		return
 	settings[key] = value
+	if key in ["music","master","ui","audio_preset","audio_output"]:
+		_menu_audio.apply_settings(settings)
+		if key=="music" or not is_instance_valid(race_view):
+			_save_settings()
+			return
 	if key in ["camera_inertia","camera_shake","camera_horizon","camera_fov"]:
 		_flush_settings()
 		return
@@ -2190,10 +2194,14 @@ func _controls(page_index:int=0) -> void:
 	groups.get_child(page_index).grab_focus()
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_K and event.is_command_or_control_pressed() and screen!="race" and not is_instance_valid(popup):
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_K and (event.is_command_or_control_pressed() or event.ctrl_pressed) and screen!="race" and not is_instance_valid(popup):
+		_menu_sound("open")
 		Routes.search(self)
 		get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(_menu_audio) and (screen!="race" or is_instance_valid(popup) or
+			(is_instance_valid(race_view) and (is_instance_valid(race_view.pause_panel) or race_view.results_shown))):
+		_menu_audio.navigation(event)
 	if menu_pad.handle(self,event):
 		get_viewport().set_input_as_handled()
 		return
@@ -2206,6 +2214,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if is_instance_valid(popup):
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			_menu_sound("back")
 			_close_dialog()
 			get_viewport().set_input_as_handled()
 		return
@@ -2228,6 +2237,7 @@ func _input(event: InputEvent) -> void:
 		world.orbit_camera(event.relative)
 		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and screen != "race":
+		_menu_sound("back")
 		_back_from_menu()
 		get_viewport().set_input_as_handled()
 

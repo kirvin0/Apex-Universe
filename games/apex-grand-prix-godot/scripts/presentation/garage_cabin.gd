@@ -314,7 +314,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		operated=Rig.Keys.dispatch(rig,app.settings,event)
 	if operated:
 		hint.hide()
-		app._menu_sound("click")
+		app._menu_sound("latch")
 		app.notify(rig.status_text)
 		get_viewport().set_input_as_handled()
 

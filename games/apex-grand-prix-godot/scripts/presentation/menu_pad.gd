@@ -58,11 +58,16 @@ func handle(app,event:InputEvent)->bool:
 	device=event.device
 	if event is InputEventJoypadButton:
 		if event.button_index==JOY_BUTTON_B:
-			if popup:app._close_dialog()
-			elif not driving:app._back_from_menu()
+			if popup:
+				app._menu_sound("back")
+				app._close_dialog()
+			elif not driving:
+				app._menu_sound("back")
+				app._back_from_menu()
 			else:return false
 			return true
 		if not popup and not driving and event.button_index==JOY_BUTTON_BACK:
+			app._menu_sound("open")
 			app.Routes.search(app)
 			return true
 		if not popup:
@@ -70,15 +75,19 @@ func handle(app,event:InputEvent)->bool:
 			if page:
 				match event.button_index:
 					JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_RIGHT_SHOULDER:
+						app._menu_sound("page")
 						page._cycle(1 if event.button_index==JOY_BUTTON_RIGHT_SHOULDER else -1)
 						return true
 					JOY_BUTTON_RIGHT_STICK:
+						app._menu_sound("pick")
 						page.chart.pad_select()
 						return true
 					JOY_BUTTON_X:
+						app._menu_sound("release")
 						page.chart.pin(Vector2.INF)
 						return true
 			if event.button_index==JOY_BUTTON_Y and app.screen in ["home","valley"]:
+				app._menu_sound("open")
 				app._online()
 				return true
 	var accept:=event.is_action_pressed("ui_accept")

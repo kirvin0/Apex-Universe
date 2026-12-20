@@ -63,6 +63,7 @@ static func plate(parent: Control, rect: Rect2, fill: Color = PANEL, outline: Co
 	return panel
 
 static func segment(item: Button, active: bool, strong: bool = false) -> void:
+	item.set_meta("menu_cue","page")
 	var selected := PRIMARY if strong else Color("eceffd")
 	var ink := ON_PRIMARY if strong else PRIMARY
 	var base := box(selected if active else Color("ffffff"),PRIMARY if active else LINE,9)
@@ -193,6 +194,7 @@ static func button(text: String, callback: Callable, primary: bool = false) -> B
 	item.custom_minimum_size.y = 44
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if primary:
+		item.set_meta("menu_cue","accept")
 		item.add_theme_stylebox_override("normal", box(PRIMARY, PRIMARY, 6))
 		item.add_theme_stylebox_override("hover", box(PRIMARY.darkened(.13), PRIMARY.darkened(.13), 9))
 		item.add_theme_stylebox_override("pressed", box(PRIMARY.darkened(.2), PRIMARY.darkened(.2), 9))
@@ -306,6 +308,7 @@ static func row_action(item:Button,icon:String,selected:bool=false,height:int=60
 	if not icon.is_empty():glyph(item,icon,Rect2(17,(height-28)*.5,28,28),PRIMARY if selected else TEXT)
 
 static func tab(item:Button,active:bool,points:int=21) -> void:
+	item.set_meta("menu_cue","page")
 	item.add_theme_font_size_override("font_size",points)
 	item.add_theme_font_override("font",font(690 if active else 535))
 	for state in ["normal","hover","pressed","focus"]:

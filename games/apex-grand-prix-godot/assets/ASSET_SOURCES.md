@@ -46,3 +46,7 @@ These local texture maps are used by the race surface and infield. Poly Haven re
 - **Leafy Grass** — author Charlotte Baglioni — [asset page](https://polyhaven.com/a/leafy_grass), CC0. Diffuse, OpenGL normal, and roughness maps are bundled at 1K and 2K.
 - **Scuba Suede** — photography by colormass, processing by Rico Cilliers — [asset page](https://polyhaven.com/a/scuba_suede), CC0. Diffuse, OpenGL normal, and roughness maps are bundled at 1K and used for desktop high-quality cockpit upholstery.
 - License details: [Poly Haven CC0 terms](https://polyhaven.com/license).
+
+## Menu audio
+
+The three instrumental scores and twelve interface sounds under `audio/menu` were composed and synthesized for MOTERRAIN. The [offline synthesis scripts and rendering instructions](../../../tools/godot-assets/menu_audio/) reproduce the bank without external samples.
