@@ -128,8 +128,12 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 			_slider(app,display,"Размер интерфейса гонки","hud_scale",0.8,1.3,0.05)
 			_toggle(app,display,"Карта трассы","map")
 			_toggle(app,display,"Гоночные уведомления","notices")
-			var motion := _group(column,"Движение")
-			_toggle(app,motion,"Уменьшить движение интерфейса","reduced_motion")
+			_toggle(app,display,"Уменьшить движение интерфейса","reduced_motion")
+			var rig:=_group(column,"Камера")
+			_slider(app,rig,"Инерция камеры","camera_inertia",0.,1.,.05)
+			_slider(app,rig,"Расширение обзора на скорости","camera_fov",0.,1.,.05)
+			_slider(app,rig,"Тряска и удары","camera_shake",0.,1.,.05)
+			_slider(app,rig,"Стабилизация горизонта","camera_horizon",0.,1.,.05)
 
 const MODES:=[["auto","По профилю"],["on","Включено"],["off","Выключено"]]
 const LEVELS:=[["auto","По профилю"],["low","Низкое"],["medium","Среднее"],["high","Высокое"],["cinematic","Кинематографическое"]]

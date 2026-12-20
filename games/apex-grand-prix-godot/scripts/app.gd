@@ -206,7 +206,7 @@ func _load_player() -> bool:
 	settings_path = directory.path_join("settings.json")
 	practice_history_path = directory.path_join("practice-history.json")
 	career = load("res://scripts/domain/native_career.gd").new(catalog,profile.data)
-	settings = {"car":"aurora","quality":"high","fps":60,"camera":"chase","hud":"full","hud_scale":1.0,"master":0.75,"engine":0.8,"rivals":0.8,"gearbox":0.7,"tyres":0.6,"impact":0.8,"ambient":0.5,"ui":0.55,"reduced_motion":false,"transmission":"auto","touch":false,"touch_style":"buttons","adaptive":true,"map":true,"notices":true,"window_mode":"window","vsync":true,"audio_quality":"auto","audio_output":"speakers","audio_range":"full","audio_preset":"standard"}
+	settings = {"car":"aurora","quality":"high","fps":60,"camera":"chase","hud":"full","hud_scale":1.0,"camera_inertia":1.0,"camera_shake":1.0,"camera_fov":1.0,"camera_horizon":1.0,"master":0.75,"engine":0.8,"rivals":0.8,"gearbox":0.7,"tyres":0.6,"impact":0.8,"ambient":0.5,"ui":0.55,"reduced_motion":false,"transmission":"auto","touch":false,"touch_style":"buttons","adaptive":true,"map":true,"notices":true,"window_mode":"window","vsync":true,"audio_quality":"auto","audio_output":"speakers","audio_range":"full","audio_preset":"standard"}
 	if OS.has_feature(RenderProfile.LOCAL):
 		# Only the standalone entry point supplies this first-run preference.
 		# Stored display choices below always win on the next launch.
@@ -1583,6 +1583,9 @@ func set_setting(key: String,value) -> void:
 		_flush_settings()
 		return
 	settings[key] = value
+	if key in ["camera_inertia","camera_shake","camera_horizon","camera_fov"]:
+		_flush_settings()
+		return
 	if key == "sync_mode":
 		settings.vsync = value != "off"
 	elif key == "vsync":

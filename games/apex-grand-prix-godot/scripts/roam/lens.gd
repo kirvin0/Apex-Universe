@@ -19,7 +19,7 @@ static func _ceiling(grid:Grid,p:Vector2,body:float)->float:
 	var deck:=grid.structures.elevation(grid.structures.bridges,p)
 	return minf(tunnel,deck-1.6) if deck>body+3. else tunnel
 
-static func _cut(grid:Grid,subject:Vector3,wanted:Vector3,body:float,terrain:bool)->float:
+static func _cut(grid:Grid,subject:Vector3,wanted:Vector3,body:float,terrain:bool,radius:=.345)->float:
 	var length:=wanted.distance_to(subject)
 	var divisions:=maxi(2,ceili(length/(.58 if length<14. else 1.24)))
 	var close:=minf(.65,1.3/maxf(.01,length))
@@ -28,7 +28,7 @@ static func _cut(grid:Grid,subject:Vector3,wanted:Vector3,body:float,terrain:boo
 		if fraction<close:continue
 		var point:=subject.lerp(wanted,fraction)
 		var xz:=Vector2(point.x,point.z)
-		if (terrain and point.y<_floor(grid,xz,body)+.38) or point.y>_ceiling(grid,xz,body)-.31 or grid.obstacles.correction(xz,Vector2.ZERO,0.,.345,point.y-.31,point.y+.31)!=Vector2.ZERO:
+		if (terrain and point.y<_floor(grid,xz,body)+radius) or point.y>_ceiling(grid,xz,body)-radius or grid.obstacles.correction(xz,Vector2.ZERO,0.,radius+.055,point.y-radius,point.y+radius)!=Vector2.ZERO:
 			return clampf(fraction-.58/maxf(.01,length),0.,1.)
 	return 1.
 
@@ -61,7 +61,7 @@ func adjust(frame:Dictionary,mode:String,car,delta:float,reset:bool):
 	var centre:Vector3=frame.get("pivot",car.pos) if mode=="chase" else car.pos
 	reset=reset or frame.get("reset",false)
 	var body:float=car.ride_y
-	var subject:=centre+Vector3.UP*minf(1.37,float(car.spec.body.H) if car.spec.body.has("H") else 1.23)
+	var subject:=centre+Vector3.UP*clampf(float(car.spec.body.get("H",.52))+.65,1.05,1.37)
 	if mode=="tv":
 		frame.position=_broadcast(grid,car,subject,reset)
 		frame.fov=clampf(rad_to_deg(2.*atan(3.92/maxf(1.,subject.distance_to(frame.position)))),13.,61.)
@@ -79,7 +79,7 @@ func adjust(frame:Dictionary,mode:String,car,delta:float,reset:bool):
 	rear.y=maxf(body+up+.52,rear.y+history.y*.67)
 	rear.y=minf(body+6.,rear.y)
 	look.y+=history.z*.70
-	var limit:=_cut(grid,subject,rear,body,true)
+	var limit:=_cut(grid,subject,rear,body,true,frame.get("radius",.48))
 	if reset:shoulder=1.
 	shoulder=minf(limit,lerpf(shoulder,1.,1.-exp(-3.9*delta)))
 	var partial:=subject.lerp(rear,shoulder)

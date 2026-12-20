@@ -70,7 +70,8 @@ func _initialize():
 	for lap in 3:
 		if lap>1 and c.car_status(id).canBuy:break
 		trial("night",true)
-		expect(trial("forest",true,false,10.2,2.),"A forest drive")
+		# Keep the approach clear of the tree at the first wooded bend.
+		expect(trial("forest",true,false,8.6,1.8),"A forest drive")
 		if lap==0:expect(sim.journey.records.found,"First discovery")
 		expect(trial("pit",true,true,14.4,2.4),"A hill climb")
 		expect(trial("range",true,true,13.2,2.4),"Fuel challenge")

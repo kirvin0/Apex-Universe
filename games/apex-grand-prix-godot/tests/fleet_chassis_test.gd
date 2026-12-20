@@ -41,6 +41,17 @@ func run() -> void:
 		for frame in 90:Geometry.ground_carrier(carrier,binding,car,road);Geometry.apply(binding,car,1.0/60,road)
 		check(float(binding.body_pitch)<-.001,"Actual acceleration raises nose "+str(spec.id))
 		check(maximum<.003,"Imported wheel centers retain rendered-road contact "+str(spec.id)+": "+str(maximum))
+		if binding.geometry.has("steering_hardpoints") and binding.geometry.authored:
+			# The steering hardpoint must follow the inclined upright, even
+			# for opposite jounce on the two sides at steering lock.
+			for lean in [-.065,-.026,0.,.025]:
+				for command in [-.41,0.,.41]:
+					binding.corners.fl.travel=.032
+					binding.corners.fr.travel=-.026
+					Geometry._apply_corner_kinematics(binding,command,true,lean)
+					Geometry._apply_links(binding)
+					check(binding.steering_reachable and binding.max_constraint_residual<.0005,
+						"Rigid steering at camber "+str(lean)+" and lock "+str(command)+" "+str(spec.id))
 		report.append({"car":spec.id,"authored_links":binding.geometry.authored,"max_contact_error_m":maximum})
 		carrier.free()
 		await process_frame

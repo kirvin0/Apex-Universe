@@ -426,7 +426,7 @@ func sample_car(car: NativeVehicle, wheels: Dictionary, player: NativeVehicle, d
 	state.budget(dt,CAP[tier])
 	var base := 0 if local else 2
 	var lod := 1.-smoothstep(reach*.55,reach,distance)
-	if car.wall_impact > .16 and car.wall_impact > state.impact+.065 and edge:
+	if car.network_stock and car.wall_impact > .16 and car.wall_impact > state.impact+.065 and edge:
 		_scrape(car, batches[base+1],lod)
 	state.impact = car.wall_impact
 	var idle := state.impact < .05
@@ -631,6 +631,17 @@ func _emit_patch(state: Source, car: NativeVehicle, i: int, base: int, kind: int
 	p.previous = at
 	p.old_dir=p.input.throw_vector
 
+
+func contact_chips(car:NativeVehicle,e:Dictionary,n:int,local:bool):
+	if batches.is_empty():return
+	var batch:Batch=batches[1 if local or batches.size()<4 else 3]
+	var normal:=Vector3(e.normal_xz.x,0.,e.normal_xz.y)
+	var travel:=Vector3(car.vx,0.,car.vz)
+	travel-=normal*travel.dot(normal)
+	for k in n:
+		var v:=normal*rng.randf_range(.47,1.86)+travel*rng.randf_range(-.18,.21)
+		v.y=rng.randf_range(-.37,2.52)
+		batch.emit(e.world+normal*.055,v,clock,rng.randf_range(.11,.35),rng.randf_range(.010,.022),Color(1.,.49,.12,1.),0.)
 
 func _impact_origin(car: NativeVehicle, inward: Vector3) -> Vector3:
 	var contact := car.wall_contact

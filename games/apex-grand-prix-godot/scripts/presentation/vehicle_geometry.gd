@@ -303,6 +303,8 @@ static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 	var coordinate_frame := _contract_node(model)
 	if coordinate_frame!=null: model=coordinate_frame
 	var state := {"model":model,"base":model.transform,"geometry":resolve(model,spec),"corners":{},"steering":model.find_child("cockpit_steering",true,false),"shell":model.find_child("Shell",true,false),"driver":[],"pads":[],"links":[],"max_constraint_residual":0.0,"rack_travel":0.0,"pose_targets":{},"steering_reachable":true,"unreachable_steering_frames":0,"body_pose_scale":1.0,"body_pose_reachable":true}
+	state.samples=preload("res://scripts/presentation/vehicle_samples.gd").new()
+	state.motion=null
 	state.kinematics=[]
 	state.chassis=VisualChassis.create(spec)
 	state.body_pitch=0.0
@@ -402,17 +404,24 @@ static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track,phase:f
 	# chase rig. Ghosts already have a pose interpolated by the network feed.
 	# Do this before sampling the road, without writing into the simulation.
 	var in_valley:bool=track is NativeTrack and track.mode=="roam"
-	if phase>0. and vehicle is NativeVehicle and not vehicle.ghost and not (in_valley and vehicle.remote) and not state.placement_changed:
+	state.motion=state.samples.at_phase(vehicle,phase) if vehicle is NativeVehicle and state.has("samples") else null
+	var motion=state.motion
+	if motion:
+		position=motion.pos
+		yaw=motion.yaw
+		state.placement_changed=state.placement_changed or state.samples.snapped
+		state.samples.snapped=false
+	elif phase>0. and vehicle is NativeVehicle and not vehicle.ghost and not (in_valley and vehicle.remote) and not state.placement_changed:
 		position.x+=vehicle.vx*phase
 		position.z+=vehicle.vz*phase
 		yaw+=vehicle.omega*phase
 		if in_valley:position.y+=vehicle.ride_velocity*phase
 	# Only assign the final carrier transform. An intermediate pose dirties
 	# every child (the meshes, lights and every wheel) twice.
-	if in_valley and vehicle is NativeVehicle:
+	if (in_valley or motion!=null) and vehicle is NativeVehicle:
 		var shell=vehicle.dynamics.shell
-		var pose:Transform3D=shell.body_pose(position,yaw,vehicle.g_pitch,vehicle.g_roll)
-		if phase>0. and not vehicle.ghost and vehicle.dynamics.landing_time>0.:
+		var pose:Transform3D=shell.body_pose(position,yaw,motion.pitch if motion else vehicle.g_pitch,motion.lean if motion else vehicle.g_roll)
+		if in_valley and (phase>0. or motion!=null) and not vehicle.ghost and vehicle.dynamics.landing_time>0.:
 			pose.origin.y+=maxf(0.,shell.terrain_depth(track,pose))
 		carrier.global_transform=pose
 	elif track==null or in_valley:
@@ -420,10 +429,10 @@ static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track,phase:f
 	if track==null:return
 	# In the valley the sprung pose also includes jumps and contact with
 	# the floor. Grounding to a ribbon here would pull the body back down.
-	if in_valley:
+	if in_valley or motion!=null:
 		state.chassis.support_height=position.y
 		state.road_height=position.y
-		state.chassis.road_speed=vehicle.ride_velocity
+		state.chassis.road_speed=vehicle.ride_velocity if in_valley else vehicle.dynamics.vertical
 		return
 	var heading:=Basis(Vector3.UP,-yaw)
 	var surface=vehicle.get("surface")
@@ -566,15 +575,25 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 	var model: Node3D=state.model
 	if not is_instance_valid(model): return
 	var geometry: Dictionary=state.geometry
-	var steer := _number(vehicle,"steer")
+	var motion=state.get("motion")
+	var steer:float=motion.steer if motion else _number(vehicle,"steer")
 	var dt := clampf(delta,0.0,0.1)
 	var solve_hubs:bool=geometry.authored and geometry.has("corners") and geometry.has("steering_hardpoints")
 	var surface=vehicle.get("surface")
 	# Physics already tracks the current route segment, including at crossings.
 	# Reuse its bounded nearest search for the nearby presentation wheel samples.
 	var road_hint := int(surface.get("index",-1)) if surface is Dictionary else -1
-	var pose:Dictionary=VisualChassis.update(state.chassis,vehicle,dt,geometry)
-	_fit_body_pose(state,vehicle,track,road_hint,pose)
+	var pose:Dictionary
+	if motion:
+		# The carrier already holds the supported rigid pose, including flight
+		# and inversion. Do not ground the hull a second time on the ribbon.
+		model.transform=state.base
+		state.body_pose_scale=1.
+		state.body_pose_reachable=true
+		pose={"pitch":0.,"roll":0.,"drop":0.}
+	else:
+		pose=VisualChassis.update(state.chassis,vehicle,dt,geometry)
+		_fit_body_pose(state,vehicle,track,road_hint,pose)
 	state.body_pitch=float(pose.pitch)*float(state.body_pose_scale)
 	state.body_roll=float(pose.roll)*float(state.body_pose_scale)
 	state.body_drop=float(pose.drop)*float(state.body_pose_scale)
@@ -586,7 +605,15 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 		var pivot: Node3D=corner.pivot
 		if is_instance_valid(pivot):
 			var travel := 0.0
-			if track!=null:
+			if motion:
+				var k:=TAGS.find(tag)
+				travel=motion.stroke[k]
+				if motion.airborne or model.global_basis.y.y<.24:travel=-float(geometry.suspension_rebound)
+				elif not vehicle.dynamics.free_drive and motion.load[k]>.04:
+					var centre:Vector3=model.global_transform*corner.model_base.origin
+					var road:=_surface_y(vehicle,track,tag,centre,road_hint,corner.road_cache)
+					travel=(road+float(geometry.wheel_radius)-centre.y)/maxf(.24,model.global_basis.y.y)
+			elif track!=null:
 				var point: Vector3=model.global_transform*corner.model_base.origin
 				var height:=_surface_y(vehicle,track,tag,point,road_hint,corner.road_cache)
 				travel=(height+float(geometry.wheel_radius)-point.y)/maxf(0.2,model.global_basis.y.y)
@@ -594,15 +621,30 @@ static func apply(state: Dictionary, vehicle, delta: float, track = null, solve_
 				var neutral:Vector3=state.base*corner.model_base.origin
 				var posed:Vector3=model.transform*corner.model_base.origin
 				travel=neutral.y-posed.y
+			if motion and corner.has("skins") and not corner.skins.is_empty():
+				travel-=clampf(motion.load[TAGS.find(tag)]*.008,0.,.016)
 			corner.travel=clampf(travel,-float(geometry.suspension_rebound),float(geometry.suspension_jounce))
 			if not solve_hubs:_fallback_pivot(corner,model,tag,steer)
 			pivot.set_meta("native_travel",corner.travel)
 		var spin: Node3D=corner.spin
 		if is_instance_valid(spin):
 			var rolling:float=vehicle.rolling_at(TAGS.find(tag)) if vehicle is NativeVehicle else _number(vehicle,"forward_speed")
-			corner.phase=fmod(float(corner.phase)-rolling*dt/maxf(0.001,float(geometry.wheel_radius)),TAU)
+			corner.phase=motion.angular[TAGS.find(tag)] if motion else fmod(float(corner.phase)-rolling*dt/maxf(0.001,float(geometry.wheel_radius)),TAU)
 			spin.transform=Transform3D(Basis(Vector3.RIGHT,float(corner.phase))*corner.spin_base.basis,corner.spin_base.origin)
-	if solve_hubs: _apply_corner_kinematics(state,steer,true)
+	var front_tilt:float=clampf(motion.camber.x,-.11,.06) if motion else 0.
+	if solve_hubs: _apply_corner_kinematics(state,steer,true,front_tilt)
+	if motion:
+		for i in 4:
+			var corner:Dictionary=state.corners[TAGS[i]]
+			if not is_instance_valid(corner.pivot):continue
+			var angle:float=clampf(motion.camber[i/2],-.11,.06)*(-1. if i%2==0 else 1.)
+			# On an articulated front end the tie-rod solver has already
+			# inclined the steering pickup and the complete upright together.
+			if i>=2 or not solve_hubs or not state.steering_reachable:
+				corner.pivot.rotate_object_local(Vector3.BACK,angle)
+			if corner.has("skins"):
+				var rate:=absf(vehicle.rolling_at(i))/maxf(.1,geometry.wheel_radius)
+				preload("res://scripts/presentation/shell_trim.gd").patch(corner,motion.load[i],rate)
 	if state.has("active_wing") and vehicle.get("wing_angle")!=null:
 		state.active_wing.rotation.x=deg_to_rad(clampf(_number(vehicle,"wing_angle",10.0),0.,20.))
 	if is_instance_valid(state.steering):
@@ -707,8 +749,10 @@ class TieRod:
 		var second := wrapf(phase+arc,-PI,PI)
 		return first if absf(first)<absf(second) else second
 
-static func _rod(hub: Vector3, points: Dictionary)->TieRod:
-	return TieRod.new(hub,_vector(points.inner),_vector(points.outer)-_vector(points.hub),float(points.length))
+static func _rod(hub: Vector3, points: Dictionary, tilt:=0.)->TieRod:
+	var lever:=_vector(points.outer)-_vector(points.hub)
+	if tilt!=0.:lever=lever.rotated(Vector3.BACK,tilt)
+	return TieRod.new(hub,_vector(points.inner),lever,float(points.length))
 
 static func anti_roll_joint(pivot: Vector3, rest_joint: Vector3, upper: Vector3, link_length: float) -> Dictionary:
 	var first := pow(rest_joint.y-pivot.y,2.0)+pow(rest_joint.z-pivot.z,2.0)
@@ -746,7 +790,7 @@ static func _steering_sample(left_rod: TieRod, right_rod: TieRod, rack: float, c
 	if left==null or right==null: return null
 	return {"angles":{"fl":left,"fr":right},"error":(float(left)+float(right))*0.5+center_angle,"rack":rack}
 
-static func solve_steering(geometry: Dictionary, center_angle: float, travels: Dictionary, previous_rack: float = 0.0) -> Dictionary:
+static func solve_steering(geometry: Dictionary, center_angle: float, travels: Dictionary, previous_rack: float = 0.0, front_tilt:=0.) -> Dictionary:
 	if not geometry.has("steering_hardpoints"): return {"reachable":false}
 	var hubs := {}
 	var arms := {}
@@ -756,8 +800,8 @@ static func solve_steering(geometry: Dictionary, center_angle: float, travels: D
 		hubs[tag]=corner.hub
 		arms[tag]=corner
 	var points: Dictionary=geometry.steering_hardpoints
-	var left_rod:=_rod(hubs.fl,points.fl)
-	var right_rod:=_rod(hubs.fr,points.fr)
+	var left_rod:=_rod(hubs.fl,points.fl,-front_tilt)
+	var right_rod:=_rod(hubs.fr,points.fr,front_tilt)
 	var solution=null
 	var rack := clampf(previous_rack,-0.16,0.16)
 	# Warm-start Newton keeps ordinary race updates bounded to a few evaluations.
@@ -806,12 +850,12 @@ static func _fallback_pivot(corner:Dictionary, model:Node3D,tag:String,steer:flo
 
 # Resolve the final pivot before writing it. The unarticulated pose is
 # still used for older imports or an unreachable assembly.
-static func _apply_corner_kinematics(state: Dictionary, center_steer: float, deferred_pose:=false) -> void:
+static func _apply_corner_kinematics(state: Dictionary, center_steer: float, deferred_pose:=false, front_tilt:=0.) -> void:
 	var geometry: Dictionary=state.geometry
 	if not geometry.has("corners") or not geometry.has("steering_hardpoints"): return
 	var travels := {}
 	for tag in TAGS: travels[tag]=state.corners[tag].travel
-	var steering := solve_steering(geometry,center_steer,travels,float(state.rack_travel))
+	var steering := solve_steering(geometry,center_steer,travels,float(state.rack_travel),front_tilt)
 	state.steering_reachable=bool(steering.reachable)
 	if not steering.reachable:
 		state.unreachable_steering_frames=int(state.unreachable_steering_frames)+1
@@ -829,7 +873,9 @@ static func _apply_corner_kinematics(state: Dictionary, center_steer: float, def
 			continue
 		var desired: Transform3D=corner.model_base
 		desired.origin+=arm.shift
-		if tag.begins_with("f"): desired.basis=Basis(Vector3.UP,float(steering.angles[tag]))*desired.basis
+		if tag.begins_with("f"):
+			var tilt:float=-front_tilt if tag=="fl" else front_tilt
+			desired.basis=Basis(Vector3.UP,float(steering.angles[tag]))*Basis(Vector3.BACK,tilt)*desired.basis
 		corner.pivot.transform=_parent_inverse(corner.parent_frame,model)*desired
 
 static func _apply_links(state: Dictionary) -> void:

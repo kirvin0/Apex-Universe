@@ -77,7 +77,7 @@ static func build(view,rows: Array) -> void:
 			var speed := float(row.get("dragTrapSpeedKmh",0.0))
 			final_column = "%.0f км/ч" % speed if speed > 0.0 else "—"
 		var local: bool = row.get("is_player",false) and not spectator
-		var pilot_name := app.accounts.display_name() if local and has_champion_medal else "Ты" if local else str(row.name)
+		var pilot_name: String = app.accounts.display_name() if local and has_champion_medal else "Ты" if local else str(row.name)
 		_result_row(table,["%02d" % row.position,pilot_name,UI.format_time(row.get("finish_time",row.get("race_time_ms",0))),final_column],local,false,local and has_champion_medal)
 	var panel := PanelContainer.new()
 	UI.place(UI.label("Наблюдение" if spectator else "Прогресс пилота",32),view.overlay,Rect2(1174,287,674,50))

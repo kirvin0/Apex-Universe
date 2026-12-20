@@ -496,6 +496,9 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 			animated_nodes.append(node)
 
 	if assembly_section in ["","vehicle"]:
+		if assembly_section.is_empty():
+			var contract=preload("res://scripts/presentation/vehicle_geometry.gd")._contract_node(current_model)
+			preload("res://scripts/presentation/shell_trim.gd").install(contract if contract else current_model,current_id,true)
 		preload("res://assets/native_assets.gd").finish_wheels(current_model, current_id)
 		car_glass = Glazing.apply(current_model, true, STUDIO_CAPTURE, Glazing.mirror_finish(STUDIO_CAPTURE, true))
 		_bind_paint()
