@@ -25,6 +25,9 @@ var result:Dictionary={}
 var origin:Vector2
 var invitation:=false
 var seed:=0
+var party
+var version:=-1
+var refresh_at:=0.
 
 func open(host,guide,drive=null,choice:="",invite:=false):
 	app=host
@@ -33,6 +36,7 @@ func open(host,guide,drive=null,choice:="",invite:=false):
 	invitation=invite
 	name="ValleyEvents"
 	if view:
+		if view.crew:party=view.crew.events
 		trip=view.sim.journey
 		t=trip.tour
 		data=t.data
@@ -85,6 +89,12 @@ func draw_page():
 		remove_child(panel)
 		panel.queue_free()
 	panel=UI.plate(self,Rect2(0,0,1920,1080),Color("0a1019fc"),Color.TRANSPARENT,0)
+	if party:
+		version=party.race.changed+party.revision
+		var race=party.race
+		if not race.state.is_empty() and (party.mine() or party.dismissed!=race.token()):
+			room_page(race)
+			return
 	text("СВОБОДНАЯ ЕЗДА     /     BLACKSTONE VALLEY",72,44,890,30,18,ACC,730)
 	text("События долины",68,78,930,78,58,FG,780)
 	btn("Back","Продолжить поездку" if view else "Назад",close,1550,62,298,66)
@@ -113,7 +123,10 @@ func draw_page():
 		btn("Next","›",flip.bind(1),271,893,71,51)
 	btn("Nearest","Ближайшее",select.bind(nearby()),533,893,235,51)
 	btn("Quiet","Приглашения   ·   "+("выкл" if data.quiet else "вкл"),toggle.bind("quiet"),72,970,328,58)
-	btn("Drivers","Экипажи   ·   "+("выкл" if data.solo else "вкл"),toggle.bind("solo"),416,970,352,58)
+	if party:
+		var room=btn("Round","Заезд комнаты" if not party.race.state.is_empty() else "В комнате   ·   %d / 4"%party.net.pilots.size(),show_room,416,970,352,58)
+		room.disabled=party.race.state.is_empty()
+	else:btn("Drivers","Экипажи   ·   "+("выкл" if data.solo else "вкл"),toggle.bind("solo"),416,970,352,58)
 	UI.rule(panel,Rect2(810,188,1,840),Color("304050"))
 	if key=="":return
 	card()
@@ -161,6 +174,17 @@ func card():
 	text("%s     ·     %s     ·     %s"%[car.name,tank.display(),locked if locked!="" else "Переезд к старту без ремонта и дозаправки"],864,804,976,49,21,Page.AMBER if locked!="" else DIM)
 	if active:
 		btn("Abandon","Отменить заезд",abandon,864,935,454,76)
+		return
+	if party:
+		var busy:bool=party.race.phase() in party.race.LIVE or not party.consent.is_empty()
+		if party.race.phase()=="done" and party.race.deadline-party.net.now>56.:
+			busy=true
+			refresh_at=party.race.deadline-56.
+		text("В комнате уже собирается группа" if party.race.phase() in party.race.LIVE else "Вместе — пройти всем. Соперничество — показать лучший результат.",864,855,990,45,20,ACC)
+		if t.route==key:btn("Unroute","Убрать маршрут",unroute,864,935,275,76)
+		else:btn("Route","Маршрут",navigate,864,935,275,76).disabled=locked!=""
+		btn("Team","Вместе",create_round.bind("team"),1152,935,292,76,true,23).disabled=busy or locked!=""
+		btn("Versus","Соперничество",create_round.bind("versus"),1457,935,391,76,false,23).disabled=busy or locked!=""
 		return
 	if result.get("id","")==key:
 		text(("Победа" if result.won else "Реванш")+"   ·   %.2f с   ·   "%result.time+result.detail+("   ·   +%d CR   +%d XP"%[result.cash.x,result.cash.y] if result.won else ""),864,855,990,45,21,ACC if result.won else Page.AMBER,690)
@@ -270,7 +294,109 @@ func unroute():
 
 func close():
 	if view:
+		if party and not party.consent.is_empty() and not party.prepared:party.leave(view.sim)
 		if invitation:t.dismiss(key)
-		t.result={}
+		if not party or not party.prepared:t.result={}
 		view._resume()
 	else:queue_free()
+
+func _process(_delta):
+	if not party or not visible or is_queued_for_deletion():return
+	if version!=party.race.changed+party.revision or (refresh_at>0. and party.net.now>=refresh_at):
+		refresh_at=0.
+		draw_page()
+
+func create_round(mode:String):
+	if not party.offer(view.sim,key,alt,cup,mode):app.notify("Не удалось собрать группу. Проверь связь и условия заезда")
+	draw_page()
+
+func show_room():
+	party.dismissed=""
+	draw_page()
+
+func browse():
+	party.dismissed=party.race.token()
+	draw_page()
+
+func join_room():
+	if not party.join(view.sim):app.notify("Не удалось присоединиться. Проверь условия заезда")
+	draw_page()
+
+func exit_round():
+	party.leave(view.sim)
+	draw_page()
+
+func start_round():
+	party.race.request(party.net,"start")
+
+func room_page(race):
+	var r:Dictionary=race.state
+	var mine:bool=party.mine()
+	var owner:bool=r.owner==party.net.you
+	var finished:bool=r.phase=="done"
+	var team:bool=r.mode=="team"
+	var e:Array=Book.EVENTS[r.key]
+	var rows:Array=race.ranked()
+	var eligible:String=party.blocked(view.sim,r)
+	var title:="Вместе" if team else "Соперничество"
+	var how:="Зачёт и награда, если задание выполнят все." if team else "Побеждает лучший результат с учётом штрафов."
+	if r.phase=="invite":title+="   /   Сбор группы"
+	elif r.phase=="grid":title+="   /   На старте"
+	elif finished:
+		if team:title="Командная победа" if race.team_win() else "Команда не прошла этап"
+		elif rows[0].status!="ok":title="Без победителя"
+		elif rows.size()>1 and rows[1].status=="ok" and rows[1].score==rows[0].score:title="Ничья"
+		else:title="Победитель   ·   "+rows[0].name
+	text("BLACKSTONE VALLEY     /     "+("КОМАНДА" if team else "СОПЕРНИЧЕСТВО"),84,56,1260,32,19,ACC,750)
+	text(title,80,97,1450,85,54,FG,780)
+	btn("Back","К машине",close,1534,76,293,66).disabled=mine and r.phase in ["invite","grid"]
+	UI.rule(panel,Rect2(84,215,1744,1),Page.LINE)
+	text(Book.AREAS[e[0]].to_upper()+"    /    "+("МАСТЕРСТВО" if r.alt else "ОСНОВНОЙ"),86,281,744,38,19,ACC,740)
+	text(e[1],82,329,801,72,44,FG,760)
+	Page.paragraph(panel,e[7] if r.alt else e[2],Rect2(86,424,753,133),26,FG)
+	text("УСЛОВИЯ ЗАЧЁТА",86,583,740,35,18,DIM,690)
+	var rule:String={"survey":"Короче маршрут — выше место.","brake":"Чем меньше ошибка торможения, тем лучше.","match":"Сравниваем отклонения по секторам.","pace":"Сравниваем отклонения по секторам."}.get(r.key,"Меньше итоговое время — выше место.")
+	Page.paragraph(panel,how+" "+rule,Rect2(86,630,755,101),23,FG)
+	if r.cup!="":
+		var same:bool=Log.series_stage(r.cup,data)==r.key
+		var stage:String="Этап серии" if same else "Вне личной серии"
+		if finished and t.result.get("round","")==r.token and t.result.get("series","")!="":stage=t.result.series
+		text(Book.SERIES[r.cup][0]+"   ·   "+stage,86,751,798,42,22,ACC)
+	text("ПИЛОТЫ     /     %d ИЗ 4"%rows.size(),951,280,490,42,19,DIM,720)
+	text("РЕЗУЛЬТАТ" if finished else "СТАТУС",1521,280,290,42,19,DIM,720)
+	for i in rows.size():
+		var item:Dictionary=rows[i]
+		var y:=334+i*110
+		var own:bool=is_same(item,race.row(party.net.you))
+		UI.rule(panel,Rect2(950,y,873,1),Page.LINE)
+		text("%02d"%(i+1),954,y+15,63,74,25,DIM,650)
+		text(item.name+("   ·   Ты" if own else ""),1026,y+15,476,74,26,ACC if own else FG,670)
+		text(party.summary(item),1521,y+15,293,74,26,FG,650)
+	UI.rule(panel,Rect2(84,817,1744,1),Page.LINE)
+	var hint:="Ждём старта. После подтверждения вся группа переедет к старту."
+	if finished:
+		hint="Итоги заезда"
+		if t.result.get("round","")==r.token:
+			hint=t.result.detail
+			if t.result.won:hint+="    ·    +%d CR   +%d XP"%[t.result.cash.x,t.result.cash.y]
+		btn("Browse","К событиям",browse,85,930,340,76)
+		if r.cup!="" and t.result.get("round","")==r.token and not t.result.get("series","").is_empty():
+			btn("NextStage","К серии   →",func():party.dismissed=r.token;next_stage(),1390,930,438,76,true,24)
+		else:btn("Retry","Повторить   →",func():party.dismissed=r.token;select(r.key);alt=r.alt;draw_page(),1390,930,438,76,true,24)
+	elif r.phase=="invite":
+		if mine:
+			btn("Withdraw","Отменить сбор" if owner else "Выйти из группы",exit_round,85,930,340,76)
+			if owner:
+				hint="Ждём второго пилота. Пригласи друга в комнату." if party.net.pilots.size()==1 else "Ждём подтверждения от другого пилота." if rows.size()<2 else "Можно стартовать или дождаться остальных пилотов."
+				btn("Launch","Общий старт   →",start_round,1390,930,438,76,true,24).disabled=rows.size()<2
+		else:
+			hint=eligible if eligible!="" else "После подтверждения дождись старта на этом экране. Машина переедет к старту."
+			btn("Browse","Пропустить",browse,85,930,340,76)
+			btn("Join","Я готов",join_room,1390,930,438,76,true,24).disabled=eligible!="" or not party.consent.is_empty()
+	elif mine:
+		hint="Заезд идёт. Пауза не останавливает время."
+		btn("Withdraw","Выйти из заезда",exit_round,85,930,340,76)
+	else:
+		hint="Старт уже состоялся. Можно присоединиться к следующему заезду."
+		btn("Browse","К событиям",browse,85,930,340,76)
+	text(hint,86,836,1736,61,23,Page.AMBER if not mine and eligible!="" and r.phase=="invite" else FG,620)

@@ -212,7 +212,8 @@ func update_signs(view):
 	tag.text="%s   ·   %d / %d    ·    %.1f с"%[Book.EVENTS[t.id][1],t.taken.size(),t.gates.size(),t.time]
 	note.text="Старт через %.1f с"%t.countdown if t.countdown>0. else clue if clue!="" else t.note
 	if t._wait>0.:note.text=t.reason
-	if t._state.pause>0.:note.text="Ян прокладывает колею   ·   %.1f с"%t._state.pause
+	if t.start_held:note.text="Подготовка старта…" if view.crew.net.meet.phase()=="grid" else "Старт через %.1f с"%t.countdown
+	elif t._state.pause>0.:note.text="Ян прокладывает колею   ·   %.1f с"%t._state.pause
 	if t.id=="signals" and t.current+1<t.gates.size():
 		var g:Dictionary=t.gates[t.current+1]
 		nav.event_marks.append(g.at)

@@ -6,11 +6,11 @@ config/name="MOTERRAIN"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/APEX Grand Prix"
 config/custom_user_dir_name.linux="godot/app_userdata/APEX Grand Prix"
-config/version="2.1.11"
-config/version.moterrain_local="2.1.11-local.06B.2"
+config/version="2.1.12"
+config/version.moterrain_local="2.1.12-local.06B.2"
 ; Only the Windows game loads its local choice before display creation.
 config/project_settings_override.moterrain_windows="user://moterrain-renderer.cfg"
-config/custom_user_dir_name.moterrain_local="Godot/app_userdata/MOTERRAIN-06B-2111"
+config/custom_user_dir_name.moterrain_local="Godot/app_userdata/MOTERRAIN-06B-2112"
 config/icon="res://assets/brand/icon.png"
 boot_splash/bg_color=Color(0.0824, 0.102, 0.1294, 1)
 boot_splash/image="res://assets/brand/boot-wordmark.png"

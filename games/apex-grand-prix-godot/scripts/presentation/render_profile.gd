@@ -154,7 +154,7 @@ static func validate_start() -> bool:
 	if OS.has_feature(LOCAL):
 		# Separate local lines have separate pilots. Never accept a retail
 		# profile, even when the working directory is a different install.
-		if OS.get_user_data_dir().get_file() not in ["MOTERRAIN Forward Local","MOTERRAIN-06B-2111"]:
+		if OS.get_user_data_dir().get_file() not in ["MOTERRAIN Forward Local","MOTERRAIN-06B-2112"]:
 			push_error("Missing local profile isolation. Game stopped before save access.")
 			return false
 		if expected.is_empty() and method != "forward_plus":

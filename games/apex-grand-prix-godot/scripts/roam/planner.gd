@@ -139,9 +139,8 @@ func build(application,guide:Guide,drive_view=null)->void:
 	var title:=label(self,"Свободная езда",Rect2(45,76,697,85),62,TEXT,790)
 	title.add_theme_font_override("font",UI.display_font())
 	UI.rule(self,Rect2(50,224,680,1),LINE)
-	var third:bool=not live or not view.crew
-	var width:=214 if third else 340
-	if third:button(self,app,"Tour","События долины",events,Rect2(480,165,250,57),false,21)
+	var width:=214
+	button(self,app,"Tour","События долины",events,Rect2(480,165,250,57),false,21)
 	for i in 2:
 		var t:=button(self,app,"SelectSites" if i==0 else "SelectJobs","Места старта" if i==0 else "Задания",_tab.bind(i==1),Rect2(50+i*width,165,width,58),false,21)
 		for state in ["normal","pressed","hover"]:
