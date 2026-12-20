@@ -156,8 +156,12 @@ func _loading_screen(track_data: Dictionary, car_name: String, drag_distance_m: 
 	loading_card = ColorRect.new()
 	loading_card.color = Color("101d29")
 	UI.place(loading_card, app.canvas, Rect2(0,0,1920,1080))
+	var path := "res://assets/venues/%s.webp" % track_data.id
+	var has_photo := ResourceLoader.exists(path)
+	if has_photo:
+		preload("res://scripts/presentation/race_photo.gd").loading_background(loading_card,load(path))
 	var layout := TrackMap.new()
-	UI.place(layout,loading_card,Rect2(870,140,820,495))
+	UI.place(layout,loading_card,Rect2(1350,69,470,274) if has_photo else Rect2(870,140,820,495))
 	layout.configure(track_data,[],null,drag_distance_m)
 	var stripe := ColorRect.new()
 	stripe.color = RaceInstruments.ACCENT

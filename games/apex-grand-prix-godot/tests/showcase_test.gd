@@ -44,6 +44,31 @@ func check_photos(id: String, swatch: int, minimum: int) -> void:
 		count+=1
 	check(count>=minimum,"Expected venue photos on "+app.screen)
 
+func check_loading_photos() -> void:
+	var race := preload("res://scripts/presentation/race_view.gd").new()
+	race.app = app
+	for track in app.catalog.tracks:
+		race._loading_screen(track,app.car().name,402.336)
+		var still := race.loading_card.get_node_or_null("VenuePhoto") as TextureRect
+		check(still != null and still.texture.resource_path == "res://assets/venues/%s.webp" % track.id,"Loading photo "+track.id)
+		check(still != null and still.texture.get_size() == Vector2(1920,1080),"Full HD "+track.id)
+		check(race.loading_bar != null and race.loading_stage != null,"Loading progress "+track.id)
+		race.loading_card.free()
+	race.free()
+	app.show_screen("valley")
+	var drive := preload("res://scripts/roam/free_drive_view.gd").new()
+	# This test only builds the card, so start() never parents the atmosphere to a camera.
+	drive.add_child(drive.atmosphere)
+	drive.app = app
+	drive.guide = app.valley_nav
+	for site in drive.guide.sites:
+		drive.guide.select(site)
+		drive._loading_screen({},app.car().name,0.0)
+		var still := drive.loading_card.get_node_or_null("VenuePhoto") as TextureRect
+		check(still != null and still.texture.get_size() == Vector2(1920,1080),"Valley loading photo "+site)
+		drive.loading_card.free()
+	drive.free()
+
 func _run() -> void:
 	var isolated := OS.get_environment("APEX_ISOLATED_ROOT").replace("\\","/").to_lower()
 	if isolated.is_empty() or not OS.get_user_data_dir().replace("\\","/").to_lower().begins_with(isolated+"/"):
@@ -130,6 +155,7 @@ func _run() -> void:
 				app.body.get_node("Paint%d"%s).pressed.emit()
 				expect(id,s)
 			await process_frame
+	check_loading_photos()
 	print("Showcase checks ",checks,", failures ",failures)
 	app.show_screen("home")
 	await process_frame

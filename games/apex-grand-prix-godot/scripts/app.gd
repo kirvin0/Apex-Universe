@@ -1292,12 +1292,16 @@ func _races() -> void:
 		UI.place(tile,body,Rect2(56+index*(width+12),777,width,158))
 		var preview := Rect2(4,4,width-8,150)
 		_venue_picture(tile,entry.id,preview)
-		UI.rule(tile,preview,Color("11162283") if current else Color("070d18ac"))
+		UI.rule(tile,preview,Color("11162224") if current else Color("070d184a"))
 		_photo_shade(tile,preview)
 		_track_outline(tile,entry,Rect2(21,19,108,58),UI.ACCENT if current else PAPER,3.3)
 		var distance := _menu_text(tile,_track_length(entry),Rect2(130,20,width-149,39),18,PAPER,600)
 		distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_menu_text(tile,entry.name,Rect2(18,94,width-36,53),26,UI.ACCENT if current else PAPER,650)
+		distance.add_theme_color_override("font_outline_color",Color("07101bc9"))
+		distance.add_theme_constant_override("outline_size",4)
+		var title_width := UI.font(650).get_string_size(entry.name,HORIZONTAL_ALIGNMENT_LEFT,-1,26).x
+		var title_size := clampi(floori(26*(width-38)/maxf(1,title_width)),19,26)
+		_menu_text(tile,entry.name,Rect2(18,94,width-36,53),title_size,UI.ACCENT if current else PAPER,650)
 	if is_drag:
 		var rules := _menu_text(body,"Жди зелёного: ранний газ — штраф.",Rect2(57,944,563,36),19,UI.GOLD,600)
 		rules.name = "DragSetupRules"

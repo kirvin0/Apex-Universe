@@ -49,22 +49,7 @@ func _loading_screen(_track:Dictionary,car_name:String,_drag:float):
 	loading_card.name="Arriving"
 	loading_card.color=Color("0c131d")
 	UI.place(loading_card,app.canvas,Rect2(0,0,1920,1080))
-	var still:=TextureRect.new()
-	still.texture=guide.texture("photo-"+guide.chosen)
-	still.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	still.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	still.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	UI.place(still,loading_card,Rect2(0,0,1920,1080))
-	var shade:=TextureRect.new()
-	var gradient:=Gradient.new()
-	gradient.colors=PackedColorArray([Color("08101b87"),Color("08101b09"),Color("08101bd7"),Color("07101bfc")])
-	gradient.offsets=PackedFloat32Array([0.,.37,.78,1.])
-	var cover:=GradientTexture2D.new()
-	cover.gradient=gradient
-	cover.fill_from=Vector2.ZERO
-	cover.fill_to=Vector2.DOWN
-	shade.texture=cover
-	UI.place(shade,loading_card,Rect2(0,0,1920,1080))
+	preload("res://scripts/presentation/race_photo.gd").loading_background(loading_card,guide.texture("photo-"+guide.chosen))
 	app._car_stripes(loading_card,Vector2(88,76),24)
 	Planner.label(loading_card,"СВОБОДНАЯ ЕЗДА",Rect2(142,62,860,52),23,UI.WHITE,760)
 	Planner.label(loading_card,"BLACKSTONE VALLEY",Rect2(88,691,720,47),24,UI.ACCENT,740)

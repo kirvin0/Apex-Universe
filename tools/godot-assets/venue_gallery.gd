@@ -2,7 +2,8 @@ extends "res://tests/apex_park_v2_capture.gd"
 ## Offline photography for the launcher and native menus. Run from an isolated
 ## imported game with --rendering-method forward_plus and --script <this path>.
 ## Set APEX_BENCH_TRACK to each circuit ID and APEX_RENDER_OUTPUT to a staging
-## directory. Copy fleet/ to art/installer and showcase/ to the game's assets/cars/.
+## directory. Copy fleet/ to art/installer, showcase/ to the game's assets/cars/
+## and venues/ to assets/ for the race loading screens.
 ## -- --track-only skips regenerating the launcher photos at the Park.
 const Palette = preload("res://scripts/app.gd")
 var venue := OS.get_environment("APEX_BENCH_TRACK")
@@ -20,7 +21,7 @@ func run() -> void:
 	if venue not in STATION or Palette.PAINTS.size()!=10:
 		quit(2)
 		return
-	for folder in ["fleet","showcase/"+venue]:
+	for folder in ["fleet","showcase/"+venue,"venues"]:
 		DirAccess.make_dir_recursive_absolute(output.path_join(folder))
 	Engine.max_fps = 15
 	RenderingServer.render_loop_enabled = false
@@ -67,6 +68,7 @@ func run() -> void:
 		var data := FileAccess.open(output.path_join("fleet/cars.json"),FileAccess.WRITE)
 		data.store_line(JSON.stringify(roster,"  "))
 		data.close()
+	await photograph_course()
 	print("Photographed ",cars.size()," cars and ",Palette.PAINTS.size()," finishes each.")
 	RenderingServer.render_loop_enabled = true
 	viewport.queue_free()
@@ -75,7 +77,8 @@ func run() -> void:
 
 func position_car(station: float) -> Transform3D:
 	var f: Dictionary = view.sim.track.at(station)
-	view.sim.player.place_at(f.x, f.z, atan2(-f.tx,f.tz))
+	var lateral := -2.6 if venue == "drag-strip" else 0.0
+	view.sim.player.place_at(f.x+f.rx*lateral, f.z+f.rz*lateral, atan2(-f.tx,f.tz))
 	view._update_visuals(0.0)
 	return view.car_nodes[view.player_index].global_transform
 
@@ -91,26 +94,56 @@ func frame(paint: int, spec: Dictionary) -> Image:
 
 # The top half is the 16:9 stock photo. Each additional finish occupies
 # one cell in the lower half, aligned to the centre third of the original.
-const STATION := {"apex-park":24,"sierra-alta":45,"port-aurora":78,"drag-strip":42}
+const STATION := {"apex-park":-62,"sierra-alta":1280,"port-aurora":160,"drag-strip":324}
+const EYE := {"apex-park":Vector3(-3.3,1.31,-9.94),"sierra-alta":Vector3(-3.85,1.23,-10.0),
+	"port-aurora":Vector3(3.55,1.34,-10.05),"drag-strip":Vector3(-3.15,1.51,-9.74)}
 const LOCATIONS := {"aurora":1410,"veloce":551,"nord":930,"tempest":936,"pinnacle":1410,
 	"kerbside":518,"cinder":554,"volt":1420,"stratos":936,"apex-gt":550}
+
+# X = distance along the route, Y = height, Z = lateral offset, in metres.
+# Loading cards have a separate composition, with open space for the route.
+const SCENIC := {
+	"apex-park":[Vector3(-92,14,-4),Vector3(-27,1,0),38],
+	"sierra-alta":[Vector3(900,3,4),Vector3(955,1,0),38],
+	"port-aurora":[Vector3(638,13,-5),Vector3(517,10,49),32],
+	"drag-strip":[Vector3(-9,1.6,-4),Vector3(33,1,0),40],
+}
+
+func station_at(distance: float) -> float:
+	if venue == "drag-strip": return view.sim.track.drag_start_s + distance
+	return fposmod(distance,view.sim.track.length)
+
+func course_point(offset: Vector3) -> Vector3:
+	var f: Dictionary = view.sim.track.at(station_at(offset.x))
+	return Vector3(f.x+f.rx*offset.z,f.y+offset.y,f.z+f.rz*offset.z)
+
+func photograph_course() -> void:
+	viewport.size = Vector2i(1920,1080)
+	var composition: Array = SCENIC[venue]
+	position_car(station_at(composition[0].x))
+	view.car_nodes[view.player_index].hide()
+	view.camera.attributes = null
+	view.camera.h_offset = 0
+	view.camera.fov = composition[2]
+	view.camera.look_at_from_position(course_point(composition[0]),course_point(composition[1]))
+	for i in 16: await draw_frame()
+	var still := viewport.get_texture().get_image()
+	still.convert(Image.FORMAT_RGB8)
+	if still.save_webp(output.path_join("venues/%s.webp"%venue),true,.95) != OK: failed=true
 
 func photograph(spec: Dictionary) -> void:
 	var cam := view.camera
 	cam.attributes = null
 	viewport.size = Vector2i(1920,1080)
-	var station := float(STATION[venue])
-	if venue == "drag-strip":
-		station += view.sim.track.drag_start_s
-	var rig := position_car(station)
-	cam.fov = 43.5
+	var rig := position_car(station_at(STATION[venue]))
+	cam.fov = 39.5
 	cam.h_offset = 0
-	cam.global_position = rig * Vector3(2.5,2.1,-10.25)
-	cam.look_at(rig * Vector3(-.12,.58,-.4))
+	cam.global_position = rig * EYE[venue]
+	cam.look_at(rig * Vector3(0,.70,0))
 	# Wait for the track's material and shadow passes before the first exposure.
 	if spec.id == "aurora":
 		for i in 24: await draw_frame()
-	var size := Vector2i(1536,864) if venue == "apex-park" else Vector2i(1152,648)
+	var size := Vector2i(1536,864)
 	var cell := size / 3
 	var atlas := Image.create_empty(size.x,size.y*2,false,Image.FORMAT_RGB8)
 	for paint in Palette.PAINTS.size():
@@ -123,7 +156,7 @@ func photograph(spec: Dictionary) -> void:
 			var origin := Vector2i((paint-1)%3,3+(paint-1)/3)*cell
 			atlas.blit_rect(picture,Rect2i(cell,cell),origin)
 	var dest := output.path_join("showcase/%s/%s.webp"%[venue,spec.id])
-	if atlas.save_webp(dest,true,.91) != OK: failed=true
+	if atlas.save_webp(dest,true,.94) != OK: failed=true
 	if venue=="apex-park" and not "--track-only" in OS.get_cmdline_user_args():
 		viewport.size = Vector2i(1920,784)
 		rig = position_car(LOCATIONS[spec.id])
