@@ -83,6 +83,7 @@ try {
             'res://tests/rival_pace_test.gd',
             'res://scripts/driving/tests/test_source_parity.gd',
             'res://tests/vehicle_handling_test.gd',
+            'res://tests/physics_06a/handling.gd',
             'res://tests/vehicle_geometry_test.gd',
             'res://tests/vehicle_geometry_profile_test.gd',
             'res://tests/vehicle_render_batch_test.gd',

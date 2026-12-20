@@ -141,12 +141,18 @@ func tyre_pair(c,axle:int,speed:float,compound:Dictionary)->float:
 		grip+=w.rubber*.5
 	return grip
 
-func steer(current:float,target:float)->float:
+func steer(current:float,target:float,speed:float,lateral:float)->float:
 	# Return and countersteer start on the very next physics tick. Analogue
 	# and digital demand pass through the same bounded steering rack.
 	var crossing:=current*target<0.
 	var releasing:=absf(target)<absf(current)
 	var rate:=6.8 if crossing else 5.2 if releasing else 4.7
+	# Limit only the rate of applying large lock at speed. A small stick
+	# correction, releasing the rack or steering into a slide stays quick.
+	if not crossing and not releasing:
+		var correcting:=smoothstep(.4,2.,lateral*signf(target))
+		var road_rate:=clampf(42./maxf(1.,speed)-.5,.85,4.7)
+		rate=lerpf(road_rate,rate,correcting)
 	var tau:=.041 if crossing else .062 if releasing else .083
 	return move_toward(current,lerpf(current,target,1.-exp(-dt/tau)),dt*rate)
 

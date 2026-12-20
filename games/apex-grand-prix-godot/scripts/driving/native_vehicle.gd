@@ -452,7 +452,7 @@ func step(dt: float,input: Dictionary) -> void:
 	var speed_abs := speed
 	steer_input=_control(input,"steer",-1.0,1.0)
 	var target_steer:=steer_input*max_steer_angle(phys,speed_abs)
-	steer=lerpf(steer,target_steer,1.0-exp(-11.0*dt)) if network_stock else dynamics.steer(steer,target_steer)
+	steer=lerpf(steer,target_steer,1.0-exp(-11.0*dt)) if network_stock else dynamics.steer(steer,target_steer,speed_abs,lateral_speed)
 	surface=track.project(pos.x,pos.z,surface.index)
 	off_track=clampf((absf(surface.lateral)-track.half_width)/(track.apron-track.half_width),0.0,1.0)
 	var surface_grip := lerpf(1.0,0.38,off_track*(1.0-phys.offroad*0.75))

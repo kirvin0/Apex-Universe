@@ -79,12 +79,23 @@ func _init(i: int, vehicle) -> void:
 	rest=9.81*.5*(vehicle.lr if front else vehicle.lf)/vehicle.phys.wb
 	weight=rest
 
+# Inner and outer fronts roll on different radii in a tight bend. Blend
+# towards parallel steering at speed as lateral slip takes over. The same
+# geometry orients the footprint samples and the force basis.
+static func ackermann(speed:float)->float:
+	return 1.-smoothstep(4.,15.,speed)
+
 func locate(car, dt:float) -> void:
 	var point:Vector3=car.pos+car.forward*z+car.right*x
 	previous=patch.at
 	car.track.sample(Vector2(point.x,point.z),patch)
 	previous_axis=direction
-	direction=Vector2(-sin(car.yaw+(car.steer if front else 0.)),cos(car.yaw+(car.steer if front else 0.)))
+	var speed:float=car.speed
+	direction=Vector2(car.forward.x,car.forward.z)
+	if front:
+		var sine:=sin(car.steer)
+		var cosine:float=cos(car.steer)-x*ackermann(speed)*sine/car.phys.wb
+		direction=(direction*cosine+Vector2(car.right.x,car.right.z)*sine).normalized()
 	if not initialized:previous_axis=direction
 	_footprint(car.track)
 	var span:=envelope(car.track.ruts,patch.at,patch.dh)
@@ -95,7 +106,6 @@ func locate(car, dt:float) -> void:
 		initialized=true
 	pressure=car.wheel_tyre_pressure[index]
 	temperature=car.wheel_tyre_temp[index]
-	var speed:float=car.speed
 	var touch:=smoothstep(.0,.018,patch.water)
 	var film:=maxf(touch,patch.wet*.65)
 	# Free water leaves the tread with both time and rolling distance.

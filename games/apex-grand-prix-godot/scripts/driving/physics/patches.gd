@@ -9,12 +9,15 @@ const G:=9.81
 static func prepare(car:NativeVehicle,d:NativeVehicle.Dynamics)->void:
 	var f:Vector3=car.forward
 	var r:Vector3=car.right
-	var steered:=f*cos(car.steer)+r*sin(car.steer)
+	var sine:=sin(car.steer)
+	var cosine:=cos(car.steer)
+	var rack:float=Wheel.ackermann(car.speed)*sine/car.phys.wb
 	var rotation:Vector3=f*(-d.pitch_rate*d.shell.cg)+r*(-d.roll_rate*d.shell.cg)
 	for w:Wheel in d.wheels:
 		var i:=w.index
 		var normal:=w.patch.normal
-		var axis:Vector3=(steered if w.front else f).slide(normal).normalized()
+		var line:Vector3=f*(cosine-w.x*rack)+r*sine if w.front else f
+		var axis:Vector3=line.slide(normal).normalized()
 		var lateral:=axis.cross(normal).normalized()
 		var point_v:=rotation
 		point_v.y=d.vertical-w.arm*d.pitch_rate-w.x*d.roll_rate+d.stroke_rate[i]
@@ -25,6 +28,31 @@ static func prepare(car:NativeVehicle,d:NativeVehicle.Dynamics)->void:
 		d.axis[i]=Vector2(f.dot(axis),r.dot(axis))
 		d.side[i]=Vector2(f.dot(lateral),r.dot(lateral))
 		w.direction=Vector2(axis.x,axis.z).normalized()
+
+# Predict lateral use from the same curve as patch_force. Actual fy
+# falls during wheelspin, so using it alone would release the limiter.
+# The remaining longitudinal fraction is sqrt(1 - sin(phase)^2).
+static func longitudinal_reserve(w:Wheel,k:float,shape:float)->float:
+	var phase:=minf(PI*.5,shape*atan(k*absf(w.alpha)/shape))
+	# The controller may still request a small amount of torque at the
+	# limit. Combined slip below enforces the full ellipse in all cases.
+	return w.normal*w.mu.x*maxf(.14,cos(phase))
+
+static func corner_drive(demand:float,a:Wheel,b:Wheel,k:float,shape:float,assist:float)->float:
+	if demand<=0. or assist<=0.:return demand
+	var angle:=maxf(absf(a.alpha),absf(b.alpha))
+	if angle<.012:return demand
+	var soft:=.5*(a.patch.yielding+b.patch.yielding)
+	# Loose ground requires wheelspin to mobilise the soil's shear strength.
+	var gain:=assist*smoothstep(.012,.065,angle)*(1.-soft)
+	# Front slip angle also includes the driver's rack angle. Preserve
+	# tractive effort at full lock and let wheel-speed feedback handle spin.
+	if a.front:gain*=.45
+	if gain<=0.:return demand
+	var reserve:=longitudinal_reserve(a,k,shape)+longitudinal_reserve(b,k,shape)
+	# Limit requested torque before the differential. Never allocate new
+	# grip, redirect a wheel force or turn the chassis towards the road.
+	return lerpf(demand,minf(demand,reserve),gain)
 
 # Four combined-slip patches, with their own rotation rates. Use the local
 # tangent stiffness as an implicit term at low speeds: explicit integration
@@ -54,6 +82,9 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 		drive_rear*=1.-drift
 		drive_front*=1.-smoothstep(.42,.98,drift)
 	var wheels:=d.wheels
+	var assist:=tc_strength*(2.-tc_strength)*(1.-drift)*smoothstep(3.,10.,long)
+	if drive_front>0.:drive_front=corner_drive(drive_front,wheels[0],wheels[1],t.kf,t.sf,assist)
+	if drive_rear>0.:drive_rear=corner_drive(drive_rear,wheels[2],wheels[3],t.kr,t.sr,assist)
 	var axes:=d.axis
 	var sides:=d.side
 	var offsets:=d.velocity_offset
@@ -104,7 +135,10 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 		var softness:=w.patch.yielding*smoothstep(.001,.036,w.patch.depth)
 		var angle:float=-atan2(transverse,denominator) if w.normal>0. else 0.
 		var relax:float=t.relaxF if front else t.relaxR
-		w.alpha=lerpf(w.alpha,angle,1.-exp(-sd/clampf(relax/denominator,.012,.115)))
+		# A fixed relaxation length near standstill keeps the old force
+		# through a reversal. Bound the carcass response at walking pace.
+		var max_time:=lerpf(.016,.115,smoothstep(2.,15.,denominator))
+		w.alpha=lerpf(w.alpha,angle,1.-exp(-sd/clampf(relax/denominator,.012,max_time))) if w.normal>0. else 0.
 		var axle_drive:float=drive_front if front else drive_rear
 		var demand:=axle_drive*.5
 		if absf(axle_drive)>.005:
@@ -115,8 +149,8 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 			var spin:=maxf(0.,slip_ratio*signf(axle_drive)-lerpf(.09,.17,softness))
 			# Retain a common driveline cut on asymmetric wheelspin. An
 			# open diff cannot independently supply full torque to the dry
-			# tyre. Preserve the driver's deliberate power oversteer.
-			var tc:float=tc_strength*(1.-smoothstep(.11,.35,absf(w.alpha))*.85*requested)*(1.-drift)
+			# tyre. Steering alone is not a request to disable traction control.
+			var tc:float=tc_strength*(1.-drift)
 			var mate:=maxf(0.,old_slips[i^1]*signf(axle_drive)-.12)
 			var common:=mate*(1.-lock_fraction)*(1.-softness)
 			demand/=1.+tc*maxf(spin,common)*lerpf(4.3,2.95,softness)
@@ -132,6 +166,13 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 				if not front:
 					var cornering:=smoothstep(.055,.20,absf(w.alpha))
 					hold*=1.-cornering*(.68 if t.absMode==0 else .30)
+					# Account for the engine already braking this rear tyre.
+					# Only reduce service pressure, never the handbrake.
+					if roll>0. and absf(w.alpha)>.025:
+						var room:=longitudinal_reserve(w,t.kr,t.sr)+minf(0.,demand)
+						var modulation:=smoothstep(.025,.10,absf(w.alpha))*(1.-softness)
+						if t.absMode!=0:modulation*=.35
+						hold=lerpf(hold,clampf(room/braking,0.,hold),modulation)
 			car.brake_modulation+=(1.-hold)*.25
 			braking*=hold
 			brake_return+=braking
