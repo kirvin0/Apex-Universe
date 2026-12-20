@@ -9,10 +9,11 @@ const SIERRA_GRAIN = preload("res://assets/tracks/sierra-alta-stone-grain.png")
 static func apply_sky(material: ShaderMaterial, track_id: String) -> void:
 	if track_id not in CIRCUITS:
 		return
-	# Port Aurora uses the authored procedural marine sky in race_view.gd. Its
-	# old overcast HDR panorama flattens the horizon and washes out the working
-	# harbour, so keep it out of both the visible sky and the lighting cubemap.
+	# Port Aurora grades the visible cloud layer independently of the light probe.
 	if track_id == "port-aurora":
+		var port_sky := preload("res://scripts/roam/materials.gd").new()
+		material.set_shader_parameter("alpine_atlas",port_sky.daylight())
+		material.set_shader_parameter("port_evening",true)
 		return
 	# Only the visible sky uses the valley cloud atlas. The reflection pass
 	# keeps the circuit's original lighting and captured surroundings.
@@ -83,6 +84,7 @@ static func attach(view: Node3D, circuit: Node3D, track_id: String) -> Node3D:
 		if track_id == "port-aurora" and item.name == "AcrossEstuaryTown":
 			var windows := ShaderMaterial.new()
 			windows.shader = preload("res://scripts/presentation/port_aurora_skyline.gdshader")
+			windows.set_shader_parameter("estuary",preload("res://assets/tracks/port-aurora-estuary.png"))
 			item.material_override = windows
 	if track_id == "apex-park":
 		var park_terrain := circuit.find_child("APEXParkTerrain", true, false)

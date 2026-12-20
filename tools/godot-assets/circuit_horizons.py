@@ -45,18 +45,6 @@ SCENERY = {
         "snow": (295, 430),
         "seed": 1643,
     },
-    "port-aurora": {
-        "near": (920, 0, [(3, 35, 18), (54, 46, 22), (122, 70, 21),
-                           (164, 37, 17), (204, 65, 16), (278, 31, 16), (323, 33, 17)]),
-        "far": (1770, 12, [(36, 110, 26), (86, 165, 21), (136, 108, 24),
-                              (191, 87, 22), (265, 55, 18), (329, 94, 25)]),
-        "near_palette": ("8596a2","a6afb4","738995"),
-        "far_palette": ("98a8b5","b7b9ba","8f9fae"),
-        "rugged": .20,
-        "snow": None,
-        "seed": 3211,
-        "estuary": True,
-    },
 }
 
 
@@ -159,20 +147,11 @@ def ridge(name, layer, radius, base, peaks, palette, settings, material, terrain
         offset = 1.0 + .045*math.sin(5*a+.6*layer)+.018*math.cos(13*a-.7)
         height = hills(a,base,peaks,shape_rugged,layer)
         windswept = (.5+.5*math.sin(22*a + layer))**1.4
-        if settings.get("estuary") and layer==0:
-            # Leave genuine open-water channels between headlands. Part of
-            # this decorative shore sits below sea level rather than blocking
-            # the entire bay with one dark wall.
-            channel = max(math.exp(-(angular_delta(a,math.radians(gap))/.19)**2)
-                          for gap in (104,253))
-            height = lerp(height,-19.0,channel)
         for b,(rad, elev) in enumerate(bands):
             zone = b/(len(bands)-1)
             phase = b/subdivisions
             r = radius * (rad*offset+.016*math.cos(a*17+2.7*phase))
             h = max(14,height)*elev + math.sin(a*20+.7*phase)*shape_rugged*(0 if b in [0,5] else 15)
-            if settings.get("estuary") and layer==0:
-                h = min(h, -5.+max(0.,height)*max(0.,elev))
             ravine = .5+.5*math.sin(33*a + zone*5.7 + 1.15*math.cos(a*11+zone))
             ribs = .5+.5*math.cos(49*a-zone*8.6+1.6*math.sin(a*17-zone*1.4))
             if alp:
@@ -345,50 +324,6 @@ def mountain_horizon(settings, material):
     return mesh_colored("FarMountainMassifs", vertices, faces, shades, material)
 
 
-def box(vertices, faces, shades, x, y, xw, yw, height, offset, c, rotation=0.0):
-    n=len(vertices)
-    ux,uy=math.cos(rotation),math.sin(rotation)
-    vertices.extend([(x+sx*xw*ux-sy*yw*uy,y+sx*xw*uy+sy*yw*ux,h+offset)
-                     for h in (0,height) for sx,sy in ((-1,-1),(1,-1),(1,1),(-1,1))])
-    faces.extend(tuple(n+i for i in f) for f in [(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7),(4,5,6,7)])
-    shades.extend([c]*8)
-
-
-def harbor_town(material):
-    # Broken low coastal town across the estuary. Tall silos form a separate
-    # industrial cluster. No copy of gameplay cranes or horizon-wide city wall.
-    vertices, faces, shades = [], [], []
-    rng=np.random.default_rng(92)
-    for azimuth, count, hband, radius in [(28,26,(17,53),805),(152,13,(18,43),795),
-                                          (213,22,(21,69),778),(300,14,(15,42),816)]:
-        for i in range(count):
-            a=math.radians(azimuth +(i/(count-1)-.5)*29 + rng.uniform(-.45,.45))
-            r=radius+rng.uniform(-43,46)
-            h=rng.uniform(*hband)
-            c=color(rng.choice(["637a8c","7e8d94","8e9799","718498","82929b"]))
-            x,y=r*math.cos(a),r*math.sin(a)
-            scale=rng.uniform(8,19)
-            box(vertices,faces,shades,x,y,scale,scale*.62,h,2.,c)
-            if i%7==3:
-                box(vertices,faces,shades,x,y,scale*.32,scale*.26,h*.16,h+2.,hmix(c,color("9c9993"),.30))
-    # A two-bay working bridge links the remote headland with the outer quays.
-    # It is one high-contrast angular landmark among lower building shapes.
-    angle=math.radians(257)
-    r=800.
-    x,y=r*math.cos(angle),r*math.sin(angle)
-    tangent=angle+math.pi/2
-    tx,ty=math.cos(tangent),math.sin(tangent)
-    box(vertices,faces,shades,x,y,112.,5.6,4.2,21.,color("73818b"),tangent)
-    for along in (-75.,-32.,32.,75.):
-        x1,y1=x+tx*along,y+ty*along
-        box(vertices,faces,shades,x1,y1,2.1,3.8,25.,0.,color("7c8991"),tangent)
-    for along in (-43.,43.):
-        x1,y1=x+tx*along,y+ty*along
-        box(vertices,faces,shades,x1,y1,4.1,2.7,51.,0.,color("6a7c8b"),tangent)
-        box(vertices,faces,shades,x1,y1,3.0,8.0,4.1,46.,color("83929b"),tangent)
-    return mesh_colored("AcrossEstuaryTown",vertices,faces,shades,material)
-
-
 def landscape(key,settings):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     material=bpy.data.materials.new("Baked atmospheric light / vertex color")
@@ -412,8 +347,6 @@ def landscape(key,settings):
         ridge("FarLandscape",far_layer,*settings["far"],settings["far_palette"],settings,material)
     if ground is not None:
         conifer_horizon(ground,settings,material)
-    if key=="port-aurora":
-        harbor_town(material)
     bpy.context.view_layer.objects.active=near
     near.select_set(True)
     bpy.context.scene.unit_settings.system="METRIC"
@@ -427,5 +360,8 @@ def landscape(key,settings):
 
 if __name__=="__main__":
     key=sys.argv[sys.argv.index("--")+1]
-    settings=SCENERY[key]
-    landscape(key,settings)
+    if key == "port-aurora":
+        import runpy
+        runpy.run_path(str(Path(__file__).with_name("aurora_estuary.py")), run_name="__main__")
+    else:
+        landscape(key, SCENERY[key])

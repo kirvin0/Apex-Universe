@@ -16,6 +16,7 @@ uniform sampler2D visible_sky : source_color, filter_linear_mipmap, repeat_enabl
 uniform bool use_baked = false;
 uniform sampler2D cirrus : filter_linear_mipmap, repeat_enable;
 uniform bool park_day_grade = false;
+uniform bool port_evening = false;
 uniform bool alpine_day = false;
 uniform sampler2D alpine_atlas : filter_linear_mipmap, repeat_enable;
 uniform bool draw_clouds = true;
@@ -48,7 +49,7 @@ vec3 park_daylight(vec3 photo, vec3 ray) {
 void sky() {
 	float elevation = EYEDIR.y;
 	vec3 sky_color;
-	if (alpine_day && !AT_CUBEMAP_PASS) {
+	if ((alpine_day || port_evening) && !AT_CUBEMAP_PASS) {
 		// Lower half of the Blackstone atlas is the broken-cloud hemisphere.
 		float turn = (atan(EYEDIR.x+.00001,EYEDIR.z)-atan(sun_direction.x,sun_direction.z))/TAU;
 		float h = clamp(elevation,0.,1.);
@@ -63,6 +64,13 @@ void sky() {
 		vec3 day = mix(blue+min(photo,vec3(1.))*.091,cloud,draw_clouds ? vapor : 0.);
 		day = mix(day,vec3(1.34,1.22,1.05),glow*.52);
 		sky_color = mix(vec3(.81,.915,1.02),day,smoothstep(.02,.29,h));
+		if (port_evening) {
+			vec3 dusk = mix(vec3(.047,.149,.27),vec3(.50,.47,.49),exp(-3.7*h));
+			vec3 bank = mix(vec3(.24,.232,.31),vec3(1.35,.91,.578),smoothstep(.19,1.43,luma));
+			dusk = mix(dusk,bank,draw_clouds ? vapor*.87 : 0.);
+			dusk += vec3(.96,.50,.214)*glow;
+			sky_color = mix(vec3(1.04,.647,.353)+glow*vec3(.55,.35,.15),dusk,smoothstep(.005,.235,h));
+		}
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 		sky_color = pow(max(sky_color/(1.+.32*sky_color),vec3(0.)),vec3(.455));
 #endif

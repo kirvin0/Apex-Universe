@@ -22,12 +22,9 @@ const WORKSITE_OFFSETS := [Vector2(792.0, 60.0), Vector2(1640.0, 40.0), Vector2(
 const QUAY_SURFACE = preload("res://scripts/presentation/port_aurora_quay.gdshader")
 const HARBOR_WATER := """
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley;
-uniform vec4 deep_water : source_color = vec4(0.075, 0.19, 0.235, 1.0);
-uniform vec4 light_water : source_color = vec4(0.23, 0.40, 0.43, 1.0);
-uniform vec4 reflected_sky : source_color = vec4(0.38, 0.53, 0.53, 1.0);
-uniform vec4 dusk_glint : source_color = vec4(0.92, 0.81, 0.63, 1.0);
+render_mode cull_disabled, unshaded, fog_disabled;
 uniform sampler2D water_normal : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D estuary : filter_linear_mipmap, repeat_disable;
 uniform bool fine_ripple = false;
 varying vec2 world_xz;
 
@@ -37,30 +34,36 @@ void vertex() {
 
 void fragment() {
 	vec2 p = world_xz;
-	vec2 water_uv = p * 0.018 + vec2(TIME * 0.006, -TIME * 0.0025);
-	vec3 ripple = texture(water_normal, water_uv).rgb * 2.0 - 1.0;
-	// Keep normals broad and shallow: distant water must not alias into bright
-	// checker-like highlights on the compatibility renderer.
-	float ripple_scale = fine_ripple ? 0.32 : 0.22;
-	vec3 tangent_normal = normalize(vec3(ripple.xy * ripple_scale, max(ripple.z, 0.2)));
-	vec3 world_normal = normalize(vec3(tangent_normal.x, tangent_normal.z, tangent_normal.y));
-	NORMAL = normalize(mat3(VIEW_MATRIX) * world_normal);
-	float crest = clamp(0.5 + (ripple.x + ripple.y) * 0.28, 0.0, 1.0);
-	vec3 tint = mix(deep_water.rgb, light_water.rgb, 0.38 + 0.16 * crest);
-	float fresnel = pow(1.0 - max(dot(normalize(NORMAL), normalize(VIEW)), 0.0), 4.0);
-	tint = mix(tint, reflected_sky.rgb, fresnel * 0.24);
-	// Original seawall is at world Z=276.62. Tint the shallower water without
-	// extra geometry, transparency or a full-screen reflection pass.
-	float seawall_distance = p.y - 276.62;
-	float shallows = 1.0 - smoothstep(0.0, 42.0 + crest * 3.0, seawall_distance);
-	float foam = 1.0 - smoothstep(0.18, 2.05, abs(seawall_distance - 1.45 - (crest - 0.5) * 0.7));
-	tint = mix(tint, vec3(0.17, 0.31, 0.32), shallows * 0.42);
-	tint = mix(tint, vec3(0.76, 0.82, 0.76), foam * 0.24);
-	tint += dusk_glint.rgb * (1.0 - world_normal.y) * (0.018 + 0.012 * crest);
-	ALBEDO = tint;
-	ROUGHNESS = 0.50 + crest * 0.04;
-	METALLIC = 0.0;
-	SPECULAR = 0.32;
+	vec2 flow = vec2(.005,-.002)*TIME;
+	vec2 chart = p/3072.+.5;
+	float gust = texture(estuary,chart).b;
+	vec2 wind = mat2(vec2(.927,.375),vec2(-.375,.927))*p;
+	vec2 chop = texture(water_normal,wind*vec2(.019,.059)+flow+gust*.61).xy*2.-1.;
+	vec2 swell = texture(water_normal,p.yx*.0069-flow*.31+gust).yx*2.-1.;
+	if (fine_ripple) {
+		chop += .45*(texture(water_normal,wind*vec2(.031,.153)-flow).xy*2.-1.);
+	}
+	vec3 ray = normalize(vec3(p.x,-2.2,p.y)-CAMERA_POSITION_WORLD);
+	float depth = length(p-CAMERA_POSITION_WORLD.xz);
+	float fresnel = pow(1.-clamp(-ray.y,0.,1.),3.);
+	float wave = dot(chop,vec2(.51,.78));
+	float band = clamp(.42+.12*swell.x+.11*swell.y+.19*wave+.82*(gust-.5),0.,1.);
+	vec3 sea = mix(vec3(.083,.218,.268),vec3(.255,.472,.479),band);
+	sea = mix(sea,vec3(.63,.679,.675),fresnel*.58);
+	// The precomputed shore footprint anchors hulls to the water.
+	vec2 shadow = textureLod(estuary,chart+chop*.0017,1.).rg;
+	float nearby = textureLod(estuary,chart+chop*.0025,3.).g;
+	sea *= 1.-.29*shadow.r-.30*nearby;
+	sea += vec3(.095,.115,.107)*shadow.g*max(0.,wave);
+	float wall = abs(p.y-276.62);
+	float shoal = (1.-smoothstep(0.,47.,wall))*(1.-smoothstep(788.,814.,abs(p.x)));
+	sea += vec3(.064,.118,.089)*shoal;
+	sea += vec3(.24,.22,.17)*shoal*(1.-smoothstep(.25,1.9,abs(wall-2.6-wave)));
+	float sun = pow(max(0.,dot(normalize(ray.xz+vec2(.0001)),vec2(-.809,.588))),16.);
+	float glitter = smoothstep(.12,.58,wave+.25*swell.x);
+	sea += vec3(.48,.295,.13)*sun*(.23+glitter)*(.32+.68*fresnel);
+	sea = mix(sea,vec3(.84,.765,.682),smoothstep(880.,2460.,depth));
+	ALBEDO = OUTPUT_IS_SRGB ? sea : pow(sea,vec3(2.2));
 }
 """
 
@@ -77,8 +80,19 @@ static func _dress_water(circuit: Node3D, detailed: bool) -> bool:
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	material.set_shader_parameter("water_normal", PORT_WATER_NORMAL)
+	material.set_shader_parameter("estuary",preload("res://assets/tracks/port-aurora-estuary.png"))
 	material.set_shader_parameter("fine_ripple", detailed)
+	# Continue the same waterline behind the quay and into all side channels.
+	var sea := PlaneMesh.new()
+	sea.size = Vector2(6200.,6200.)
+	water.mesh = sea
+	water.transform = Transform3D(Basis.IDENTITY, Vector3(0.,-2.2,0.))
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	water.material_override = material
+	var wall := circuit.find_child("port-seawall",true,false) as MeshInstance3D
+	if wall:
+		# End the old 3.5 km wall at the two ends of the 1608 m quay.
+		wall.scale.x = 1608. / 3500.
 	return true
 
 static func _dress_quays(circuit: Node3D, detailed: bool) -> bool:
@@ -143,11 +157,10 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var far := authored_containers.get(distant_container_names[i]) as Mesh
 		distant_containers.append(far if far else fallback)
 	var detailed := quality in ["high", "cinematic"]
-	var skyline := ShaderMaterial.new()
-	skyline.shader = preload("res://scripts/presentation/port_aurora_skyline.gdshader")
+	# The original north block row is superseded by the Blender skyline.
 	for batch in circuit.find_children("*","MultiMeshInstance3D",true,false):
 		if str(batch.get_meta("source_name","")).begins_with("port-industrial-skyline"):
-			batch.material_override = skyline
+			batch.hide()
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
 	var runoff_surfaces := _dress_runoff(circuit, detailed)
