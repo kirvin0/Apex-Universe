@@ -13,6 +13,7 @@ var career
 var records:Dictionary={}
 var drift:=Slide.new()
 var jobs:=Jobs.new()
+var tour
 var echo:=preload("res://scripts/roam/echo_trail.gd").new()
 var session_credits:=0
 var session_xp:=0
@@ -46,6 +47,7 @@ func _init(profile,c,world)->void:
 	store=profile
 	career=c
 	records=Ledger.read(store.data)
+	tour=preload("res://scripts/roam/tour.gd").new(world,records)
 	_generation=records.generation
 	jobs.survey(world)
 
@@ -88,7 +90,9 @@ func preview(id:String,pro:=false)->Dictionary:
 	return Jobs.quote(id,pro,_active,records)
 
 func request(car,id:String,pro:=false)->bool:
+	if tour.id!="":return false
 	if not jobs.accept(id,pro,car,records):return false
+	tour.clear()
 	if id=="night":drift.reset()
 	push(jobs.offer.title,jobs.clue(drift))
 	return true
@@ -99,6 +103,7 @@ func cancel()->void:
 	push("Задание отменено","Можно продолжать поездку")
 
 func relocate()->void:
+	tour.clear()
 	echo.reset()
 	drift.reset()
 	jobs.discovery=0
@@ -161,7 +166,8 @@ func tick(car,dt:float)->void:
 	_dirty=true
 	var hit:bool=car.wall_impact>.01
 	var chain:=drift.step(car,dt,hit,jobs.running and jobs.id=="night",records.districts)
-	_finish_chain(chain)
+	if tour.id=="":_finish_chain(chain)
+	tour.tick(self,car,dt)
 	var job:=jobs.step(car,dt,hit,chain)
 	_finish_job(job)
 	if echo.step(Vector2(car.pos.x,car.pos.z),dt,car.airborne) and not records.signal_found:

@@ -139,8 +139,11 @@ func build(application,guide:Guide,drive_view=null)->void:
 	var title:=label(self,"Свободная езда",Rect2(45,76,697,85),62,TEXT,790)
 	title.add_theme_font_override("font",UI.display_font())
 	UI.rule(self,Rect2(50,224,680,1),LINE)
+	var third:bool=not live or not view.crew
+	var width:=214 if third else 340
+	if third:button(self,app,"Tour","События долины",events,Rect2(480,165,250,57),false,21)
 	for i in 2:
-		var t:=button(self,app,"SelectSites" if i==0 else "SelectJobs","Места старта" if i==0 else "Задания",_tab.bind(i==1),Rect2(50+i*340,165,340,58),false,23)
+		var t:=button(self,app,"SelectSites" if i==0 else "SelectJobs","Места старта" if i==0 else "Задания",_tab.bind(i==1),Rect2(50+i*width,165,width,58),false,21)
 		for state in ["normal","pressed","hover"]:
 			t.add_theme_stylebox_override(state,UI.box(Color("1d2b37") if state!="normal" else Color.TRANSPARENT,Color.TRANSPARENT,7))
 		tabs.append(t)
@@ -148,6 +151,10 @@ func build(application,guide:Guide,drive_view=null)->void:
 	panel.size=size
 	panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	refresh()
+
+func events():
+	if live:view.events()
+	elif not app.canvas.has_node("ValleyEvents"):load("res://scripts/roam/tour_board.gd").new().open(app,nav)
 
 func _create_map():
 	chart.name="Destinations"
@@ -247,7 +254,7 @@ func refresh():
 	for i in tabs.size():
 		var selected:bool=mission==(i==1)
 		tabs[i].add_theme_color_override("font_color",LIME if selected else SOFT)
-	UI.rule(panel,Rect2(50+340*int(mission),222,340,3),LIME)
+	UI.rule(panel,Rect2(50+tabs[0].size.x*int(mission),222,tabs[0].size.x,3),LIME)
 	chart.queue_redraw()
 	if not live and nav.pin.is_finite():chart.pin(nav.pin)
 	var active:bool=live and not view.sim.journey.jobs.id.is_empty()

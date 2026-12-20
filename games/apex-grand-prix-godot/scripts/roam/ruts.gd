@@ -44,6 +44,35 @@ var generation:=0
 func queue_cell(key:Vector2i):
 	if outgoing.size()<16384:outgoing[key]=true
 
+func reset_corridor(line:PackedVector2Array,radius:float):
+	# A private timed run can grade the sand along the haul road. Never
+	# replace the convoy field or roll back ground outside the route.
+	if shared:return
+	var changed:=false
+	var pages:=cold.duplicate()
+	pages.merge(hot)
+	for id:Vector2i in pages:
+		var centre:=(Vector2(id)+Vector2.ONE*.5)*(SIZE*STEP)
+		var near:=false
+		for p in line:
+			if centre.distance_squared_to(p)<pow(radius+3.,2.):near=true;break
+		if not near:continue
+		hot.erase(id)
+		if cold.has(id):
+			var slot:Vector3i=cold[id]
+			if slot.x>=0:
+				if not _holes.has(slot.z):_holes[slot.z]=[]
+				_holes[slot.z].append(slot.x*BLOCK)
+			cold.erase(id)
+		if pending.has(id):
+			pending_bytes-=pending[id].size()
+			pending.erase(id)
+		if _recent_id==id:_recent=null
+		changed=true
+	if changed:
+		generation+=1
+		edited+=1
+
 func reset_session():
 	generation+=1
 	cut_m3=0.

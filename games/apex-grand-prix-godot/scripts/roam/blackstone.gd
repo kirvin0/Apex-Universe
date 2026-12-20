@@ -9,6 +9,7 @@ var structures:=Corridors.new()
 var level:=INF
 var road_points:=PackedVector3Array()
 var areas:Array[Dictionary]=[]
+var yards:=preload("res://scripts/roam/yards.gd").new()
 var load_error:=""
 
 # Static, solid wood remains load-bearing under an eroded trail. Unoccupied
@@ -53,6 +54,7 @@ static func survey() -> Dictionary:
 func visible_bed() -> PackedByteArray:
 	var visible:=unpack("altitude",size*size*4).to_float32_array()
 	_drift(visible)
+	for i in yards.cut:visible[i]-=yards.cut[i]
 	return visible.to_byte_array()
 
 func _drift(bed:PackedFloat32Array)->bool:
@@ -120,6 +122,10 @@ func open(load_art:=true) -> bool:
 			route.append(Vector2(line.points[i],line.points[i+1]))
 		line.path=route
 		routes[line.id]=line
+	yards=preload("res://scripts/roam/yards.gd").new()
+	yards.install(self)
+	for line in atlas.roads:
+		var route:PackedVector2Array=line.path
 		if line.bed>Ground.CONCRETE or not line.visible:continue
 		for i in range(2,route.size()-1,4):
 			var dir:=(route[i+1]-route[i-1]).normalized()
