@@ -75,6 +75,8 @@ func sample(now:float)->Array:
 			if i in [10,13,14,20,21]:continue
 			o[i]=lerpf(a[i],b[i],f)
 		o[3]=lerp_angle(a[3]*.0001,b[3]*.0001,f)*10000.
+		# A roll through +/- PI stays on its roof between snapshots.
+		o[7]=lerp_angle(a[7]*.001,b[7]*.001,f)*1000.
 		return o
 	var out:=b.duplicate()
 	var lead:=maxf(0.,t-buffer.back().at)
@@ -110,8 +112,8 @@ func pose(car,p:Array,dt:float):
 	car.refresh_frames()
 	car.vx=p[4]*.01
 	car.vz=p[5]*.01
-	car.g_pitch=clampf(p[6]*.001,-1.,1.)
-	car.g_roll=clampf(-p[7]*.001,-1.,1.)
+	car.g_pitch=lerpf(car.g_pitch,clampf(p[6]*.001,-1.25,1.25),blend)
+	car.g_roll=wrapf(lerp_angle(car.g_roll,-p[7]*.001,blend),-PI,PI)
 	car.steer=clampf(p[8]*.001,-1.,1.)
 	car.rpm=clampf(p[9]*.001,0.,1.)
 	car.gear=clampi(int(p[10]),1,int(car.powertrain.gears))
@@ -128,6 +130,12 @@ func pose(car,p:Array,dt:float):
 	car.ar_rel=clampf(p[19]*.001,-2.,2.)
 	car.remote_parked=parked
 	car.track.prepare(car.ride_y)
+	# Two valid endpoint poses can still interpolate below a crest.
+	var shell=car.dynamics.shell
+	if shell.tipped(car.g_pitch,car.g_roll):
+		var body:Transform3D=shell.body_pose(car.pos,car.yaw,car.g_pitch,car.g_roll)
+		car.pos.y+=maxf(0.,shell.terrain_depth(car.track,body))
+		car.ride_y=car.pos.y
 	for w in car.wheels:
 		w.locate(car,dt)
 		var j:int=22+w.index*8

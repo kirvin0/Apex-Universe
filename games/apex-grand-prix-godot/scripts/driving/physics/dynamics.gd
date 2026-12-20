@@ -36,6 +36,7 @@ var pitch_rate:=0.
 var tyre_support:=9.81
 var floor_load:=0.
 var floor_drag:=.48
+var landing_time:=0.
 var airborne:=false
 var solids:=false
 var banks:=false
@@ -78,6 +79,7 @@ func reset(c)->void:
 	pitch_rate=0.
 	roll_rate=0.
 	floor_load=0.
+	landing_time=0.
 	tyre_support=9.81
 	airborne=false
 	slope=Vector2.ZERO
@@ -167,6 +169,14 @@ func integrate(c,v_long:float,v_lat:float,t:Dictionary)->void:
 	Sweep.advance(c,dt)
 	c.pos.y=height
 	c._resolve_wall(dt)
+	# The sweep can move the car uphill or turn it onto a bank after
+	# the spring and impact step. Keep the final render / send pose safe.
+	if landing_time>0. and (start!=Vector2(c.pos.x,c.pos.z) or heading!=c.yaw):
+		Suspension.terrain_support(c,self,dt)
+		c.pos.y=height
+		c.ride_y=height
+		c.ride_velocity=vertical
+		c.airborne=airborne
 	c.g_pitch=tilt
 	c.g_roll=lean
 	c.pitch=0.

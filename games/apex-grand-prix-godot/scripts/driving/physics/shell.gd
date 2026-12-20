@@ -29,6 +29,8 @@ var radius:float
 var offset:float
 var cg:float
 var wheelbase:float
+var supports:=PackedVector3Array()
+var reactions:=PackedVector4Array()
 
 func configure(c)->void:
 	var b:Dictionary=c.spec.body
@@ -49,6 +51,61 @@ func configure(c)->void:
 	# its axle split, approximate the sprung CG from sill and roof height.
 	var ride:float=(c.setup.values.rideF+c.setup.values.rideR)*.0005
 	cg=clampf(roof*.34+ride-.10-(.055 if c.powertrain.electric else 0.),.33,.68)
+	_build_supports(ride)
+
+# Samples in the same model frame as the GLB. Keep the two bumper rows
+# separate from the roof and the wide part of the flanks. A rolled car
+# can land on either end even when its centre is metres above the road.
+func _build_supports(ride:float)->void:
+	supports.clear()
+	for z:float in [-tail,nose]:
+		for x:float in [cut-width,0.,width-cut]:
+			supports.append(Vector3(x,ride,z))
+			supports.append(Vector3(x,roof*(.57 if z<0. else .45),z))
+	for side:float in [-1.,1.]:
+		for z:float in [-tail+cut,0.,nose-cut]:
+			supports.append(Vector3(width*side,ride,z))
+			supports.append(Vector3(width*side,roof*.52,z))
+		for z:float in [back,(back+brow)*.5,brow]:
+			supports.append(Vector3(top*side,roof,z))
+	for z:float in [back,(back+brow)*.5,brow]:
+		supports.append(Vector3(0.,roof,z))
+	reactions.resize(supports.size())
+
+func tipped(tilt:float,lean:float)->bool:
+	# Leave working springs, rut sinkage and the compliant undertray in
+	# charge on ordinary gradients (including a 30% sandy climb).
+	return absf(tilt)>.36 or absf(lean)>.25
+
+func body_pose(at:Vector3,yaw:float,tilt:float,lean:float)->Transform3D:
+	var b:=Basis.from_euler(Vector3(tilt,-yaw,lean))
+	# ride_y measures the CG minus its standing height. Rotate the model
+	# around that CG, blending out for the ordinary sprung wheel pose.
+	var weight:=maxf(smoothstep(.30,.36,absf(tilt)),smoothstep(.16,.25,absf(lean)))
+	if weight>0.:
+		var pivot:=Vector3(0.,cg,offset)*weight
+		at+=pivot.rotated(Vector3.UP,-yaw)-b*pivot
+	return Transform3D(b,at)
+
+# Positive depth means penetration. The visual extrapolator and remote
+# playback may also query this without modifying the physical contacts.
+func terrain_depth(track,pose:Transform3D,record:=false)->float:
+	var deepest:=-INF
+	var pitch_axis:=pose.basis.z.y
+	var cp:=sqrt(maxf(.0001,1.-pitch_axis*pitch_axis))
+	for i in supports.size():
+		var vertex:=supports[i]
+		var point:=pose*vertex
+		var depth:float=track.height(Vector2(point.x,point.z))-point.y
+		deepest=maxf(deepest,depth)
+		if record:
+			# Partial derivatives of point.y for Godot YXZ Euler angles.
+			var h:=vertex.y-cg
+			var up:=pose.basis.x.y*vertex.x+pose.basis.y.y*h
+			var dp:=up*pitch_axis/cp-cp*(vertex.z-offset)
+			var dr:=pose.basis.y.y*vertex.x-pose.basis.x.y*h
+			reactions[i]=Vector4(depth,dp,dr,0.)
+	return deepest
 
 func polygon(p:Vector2,f:Vector2,lean:float,height:float=0.)->PackedVector2Array:
 	var r:=Vector2(-f.y,f.x)

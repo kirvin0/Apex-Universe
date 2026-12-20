@@ -137,6 +137,13 @@ static func sense(c,d,dt:float)->void:
 		c.plate_point=plate
 		vertical-=d.vertical*minf(6.,c.immersion*14.)
 	var grade_rate:float=-(az*c.forward_speed+ax*c.lateral_speed)
+	# Retain the hull through impact and rebound, even if the car has
+	# already rotated back onto its wheels. A steady downhill run has
+	# vertical velocity but no closing speed relative to the grade.
+	if d.free_drive:
+		d.landing_time=maxf(0.,d.landing_time-dt)
+		if ((d.airborne or normal_sum<.1) and grade_rate-d.vertical>2.) or d.height<d.ground-.32:
+			d.landing_time=.35
 	var intrusion:float=bed-base-d.clearance
 	if intrusion>0. and ca>.7:
 		var closing:float=grade_rate+arm*d.pitch_rate-d.vertical
@@ -164,7 +171,11 @@ static func sense(c,d,dt:float)->void:
 	d.height+=d.vertical*dt
 	d.tilt=clampf(d.tilt+d.pitch_rate*dt,-1.25,1.25)
 	d.lean=wrapf(d.lean+d.roll_rate*dt,-PI,PI)
-	if absf(d.lean)>.25:side_and_roof(c,d,dt)
+	if d.free_drive:
+		if absf(d.tilt)>=1.25 and d.tilt*d.pitch_rate>0.:d.pitch_rate=0.
+		if d.shell.tipped(d.tilt,d.lean):d.landing_time=.35
+		if d.landing_time>0.:terrain_support(c,d,dt)
+	elif absf(d.lean)>.25:side_and_roof(c,d,dt)
 	d.airborne=normal_sum<.1 and d.floor_load<.1
 	d.low=d.clearance
 	d.high=d.shell.roof
@@ -180,6 +191,41 @@ static func sense(c,d,dt:float)->void:
 		c.pitch_rate=d.pitch_rate
 		c.roll_rate=d.roll_rate
 		c.airborne=d.airborne
+
+static func terrain_support(c,d,dt:float)->void:
+	var shell=d.shell
+	var pose:Transform3D=shell.body_pose(Vector3(c.pos.x,d.height,c.pos.z),c.yaw,d.tilt,d.lean)
+	var depth:float=shell.terrain_depth(c.track,pose,true)
+	if depth<0.:return
+	# Split position correction from impact response. Even an already
+	# buried pose is recovered without converting its depth into velocity.
+	d.height+=depth
+	var ip:float=d.mass/d.pitch_inertia
+	var ir:float=d.mass/d.roll_inertia
+	var total:=0.
+	# The same normal impulse acts on heave, pitch and roll. Bound the
+	# accumulated impulse at each point, so a later roof contact can
+	# redistribute the load without bouncing off the first corner.
+	for iteration in 5:
+		for i in shell.reactions.size():
+			var contact:Vector4=shell.reactions[i]
+			if depth-contact.x>.006:continue
+			var a:=contact.y
+			var b:=contact.z
+			var closing:float=-(d.vertical+d.pitch_rate*a+d.roll_rate*b)
+			var j:=maxf(-contact.w,closing/(1.+a*a*ip+b*b*ir))
+			if is_zero_approx(j):continue
+			contact.w+=j
+			shell.reactions[i]=contact
+			d.vertical+=j
+			d.pitch_rate+=j*a*ip
+			d.roll_rate+=j*b*ir
+			total+=j
+	d.pitch_rate=move_toward(d.pitch_rate,0.,.023*total)
+	d.roll_rate=move_toward(d.roll_rate,0.,.023*total)
+	d.floor_load+=total/dt
+	d.floor_drag=.34
+	if total>0.:d.airborne=false
 
 static func side_and_roof(c,d,dt:float)->void:
 	# Solve the lowest corner of the rotated sill / shoulder / roof. The

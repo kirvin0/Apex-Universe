@@ -401,20 +401,26 @@ static func ground_carrier(carrier:Node3D,state:Dictionary,vehicle,track,phase:f
 	# Resolve the same sub-tick pose for the visible car, wheel contacts and
 	# chase rig. Ghosts already have a pose interpolated by the network feed.
 	# Do this before sampling the road, without writing into the simulation.
-	if phase>0. and vehicle is NativeVehicle and not vehicle.ghost and not state.placement_changed:
+	var in_valley:bool=track is NativeTrack and track.mode=="roam"
+	if phase>0. and vehicle is NativeVehicle and not vehicle.ghost and not (in_valley and vehicle.remote) and not state.placement_changed:
 		position.x+=vehicle.vx*phase
 		position.z+=vehicle.vz*phase
 		yaw+=vehicle.omega*phase
-		if track is NativeTrack and track.mode=="roam":
-			position.y+=vehicle.ride_velocity*phase
+		if in_valley:position.y+=vehicle.ride_velocity*phase
 	# Only assign the final carrier transform. An intermediate pose dirties
 	# every child (the meshes, lights and every wheel) twice.
-	if track==null or (track is NativeTrack and track.mode=="roam"):
+	if in_valley and vehicle is NativeVehicle:
+		var shell=vehicle.dynamics.shell
+		var pose:Transform3D=shell.body_pose(position,yaw,vehicle.g_pitch,vehicle.g_roll)
+		if phase>0. and not vehicle.ghost and vehicle.dynamics.landing_time>0.:
+			pose.origin.y+=maxf(0.,shell.terrain_depth(track,pose))
+		carrier.global_transform=pose
+	elif track==null or in_valley:
 		carrier.global_transform=Transform3D(Basis.from_euler(Vector3(_number(vehicle,"g_pitch"),-yaw,_number(vehicle,"g_roll"))),position)
 	if track==null:return
 	# In the valley the sprung pose also includes jumps and contact with
 	# the floor. Grounding to a ribbon here would pull the body back down.
-	if track is NativeTrack and track.mode=="roam":
+	if in_valley:
 		state.chassis.support_height=position.y
 		state.road_height=position.y
 		state.chassis.road_speed=vehicle.ride_velocity
