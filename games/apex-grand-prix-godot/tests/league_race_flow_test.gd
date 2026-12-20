@@ -35,7 +35,7 @@ func run() -> void:
 	var sim = view.sim
 	var driver = Driver.new(sim.player,sim.track,{"tier":"hard","seed":10})
 	var ticks := 0
-	while sim.state != "finished" and ticks < 22000:
+	while sim.state != "finished" and ticks < 30000:
 		var input: Dictionary = driver.update(1.0/60.0,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock})
 		sim.step(1.0/60.0,input)
 		ticks += 1

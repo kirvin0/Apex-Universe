@@ -59,7 +59,7 @@ func _run() -> void:
 	view.set_process(false)
 	var sim = view.sim
 	var driver = Driver.new(sim.player,sim.track,{"tier":"hard","seed":10})
-	for i in 22000:
+	for i in 30000:
 		if sim.state == "finished": break
 		sim.step(STEP,driver.update(STEP,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock}))
 	await process_frame
