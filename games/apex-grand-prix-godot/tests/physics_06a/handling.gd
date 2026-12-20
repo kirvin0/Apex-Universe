@@ -98,6 +98,27 @@ func parking(id:String) -> void:
 	lab.rows[id+"/parking"] = [scrub,rebound,lock]
 	lab.expect(lock>0.5 and scrub<0.24 and rebound<0.18,id+" parking without scrubbing or oscillation")
 
+func steering_centre(id:String) -> void:
+	# Release from a previous turn for a second, then give a 100 ms tap
+	# at 130 km/h. The sign of a sub-microradian residual must not change
+	# the response once the car is running straight.
+	var rack = lab.create(id,Rig.Strip.new()).dynamics
+	rack.dt = DT
+	var speed := 130.0/3.6
+	var target := Rig.Car.max_steer_angle(lab.fleet[id].phys,speed)
+	for direction in [-1.0,1.0]:
+		var straight := 0.0
+		var returned : float = -direction*target
+		for i in 60:
+			returned = rack.steer(returned,0.,speed,0.)
+		lab.expect(absf(returned)<0.000001,id+" return to centre")
+		for i in 6:
+			straight = rack.steer(straight,direction*target,speed,0.)
+			returned = rack.steer(returned,direction*target,speed,0.)
+			lab.expect(absf(straight-returned)<0.00001,id+" consistent tap after release")
+		var catch : float = rack.steer(0.,direction*target,speed,direction*2.5)
+		lab.expect(absf(catch)>absf(rack.steer(0.,direction*target,speed,0.)),id+" fast correction in a slide")
+
 func transitions(id:String) -> void:
 	for name in ["lane","trail"]:
 		var car = lab.create(id,Rig.Strip.new(),24.0)
@@ -151,6 +172,7 @@ func run() -> void:
 	corner_limits()
 	for id in lab.fleet:
 		parking(id)
+		steering_centre(id)
 		transitions(id)
 		var exit := turn(id,"exit")
 		var bend := turn(id,"bend")

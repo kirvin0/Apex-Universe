@@ -144,17 +144,26 @@ func tyre_pair(c,axle:int,speed:float,compound:Dictionary)->float:
 func steer(current:float,target:float,speed:float,lateral:float)->float:
 	# Return and countersteer start on the very next physics tick. Analogue
 	# and digital demand pass through the same bounded steering rack.
-	var crossing:=current*target<0.
+	var remaining:=dt
+	if current*target<0.:
+		# Use the fast unwind only up to centre. Exponential return leaves
+		# tiny signed angles even on a straight. Giving those a full tick
+		# of fast opposite lock made identical taps depend on the last bend.
+		var to_centre:=maxf(absf(current)/6.8,.041*log(1.+absf(current)/absf(target)))
+		if to_centre>=dt:
+			return move_toward(current,lerpf(current,target,1.-exp(-dt/.041)),dt*6.8)
+		remaining-=to_centre
+		current=0.
 	var releasing:=absf(target)<absf(current)
-	var rate:=6.8 if crossing else 5.2 if releasing else 4.7
+	var rate:=5.2
 	# Limit only the rate of applying large lock at speed. A small stick
 	# correction, releasing the rack or steering into a slide stays quick.
-	if not crossing and not releasing:
+	if not releasing:
 		var correcting:=smoothstep(.4,2.,lateral*signf(target))
 		var road_rate:=clampf(42./maxf(1.,speed)-.5,.85,4.7)
-		rate=lerpf(road_rate,rate,correcting)
-	var tau:=.041 if crossing else .062 if releasing else .083
-	return move_toward(current,lerpf(current,target,1.-exp(-dt/tau)),dt*rate)
+		rate=lerpf(road_rate,4.7,correcting)
+	var tau:=.062 if releasing else .083
+	return move_toward(current,lerpf(current,target,1.-exp(-remaining/tau)),remaining*rate)
 
 func integrate(c,v_long:float,v_lat:float,t:Dictionary)->void:
 	# Static service brake balances the grade only on supported wheels.
