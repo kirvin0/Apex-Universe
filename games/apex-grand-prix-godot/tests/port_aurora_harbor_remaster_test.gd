@@ -12,6 +12,32 @@ func check(ok: bool, label: String) -> void:
 	if not ok:
 		failures+=1
 		push_error(label)
+func check_cargo_yard(circuit: Node3D, track: NativeTrack) -> void:
+	var yard := circuit.get_node_or_null("PortAuroraVenue/CargoYard") as Node3D
+	check(yard != null, "The working cargo yard is loaded")
+	if not yard: return
+	check(yard.find_children("*","CollisionObject3D",true,false).is_empty(), "Yard is scenery only")
+	for key in ["Transit01", "Wharf04", "GrainElevator", "WestCheck", "ChicaneLift", "RailSiding"]:
+		check(yard.find_child(key,true,false) is MeshInstance3D, "Missing port section "+key)
+	var coating: Material
+	for section: MeshInstance3D in yard.find_children("*","MeshInstance3D",true,false):
+		if not coating: coating = section.material_override
+		check(section.is_visible_in_tree() and section.mesh.get_surface_count()==1
+			and section.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			and coating is ShaderMaterial and section.material_override==coating,
+			"Yard shares one finish without dynamic shadows: "+String(section.name))
+		# Compare the entire projected box (including long rail spans) with every
+		# route sample. A corner-only check can miss the apex of a hairpin.
+		var rect := section.global_transform * section.mesh.get_aabb()
+		var safe := true
+		for i in track.n:
+			var dx := track.px[i] - clampf(track.px[i],rect.position.x,rect.end.x)
+			var dz := track.pz[i] - clampf(track.pz[i],rect.position.z,rect.end.z)
+			if dx*dx + dz*dz < (track.apron+1.) * (track.apron+1.):
+				safe = false
+				break
+		check(safe, "Yard stays outside the racing apron: "+String(section.name))
+
 func _run() -> void:
 	check(FileAccess.get_file_as_string(Route).replace("\r\n", "\n").sha256_text()=="33cd4babe90762f6212192f3355bd2729a19449cfd97dfe367c5896c932a201a","Protected route")
 	check(FileAccess.get_sha256(Course)=="e4cf9b91080432521b3edfa24a38bfb5e442fea080926abc0f4a39ee3a50e0c1","Protected native road and collision")
@@ -52,6 +78,7 @@ func _run() -> void:
 		check(imported_batches.size() == 26 and imported_instances == 981,
 			"Port static scenery is submitted in 26 distance-aware spatial batches without losing any of its 981 instances")
 		var info:=Venue.attach(circuit,track,preset)
+		check_cargo_yard(circuit,track)
 		var total: Dictionary=info.whole_lap
 		var art:=circuit.get_node("PortAuroraVenue/HarborWholeLap") as Node3D
 		check(total.sectors.size()==5 and Array(total.sectors).all(func(amount):return amount>=3),"Distinct assets are used around all five sectors")

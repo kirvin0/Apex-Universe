@@ -135,6 +135,22 @@ static func _dress_runoff(circuit: Node3D, detailed: bool) -> int:
 	return edited
 
 
+static func _cargo_yard(venue: Node3D) -> void:
+	# Batches have local origins for frustum culling and imported mesh LODs.
+	# Keep them visible from the high overview, including the rear of the yard.
+	var source := load("res://assets/tracks/port-aurora-harbor-yard.glb") as PackedScene
+	var yard := source.instantiate() as Node3D
+	yard.name = "CargoYard"
+	var coating := ShaderMaterial.new()
+	coating.shader = preload("res://scripts/presentation/port_aurora_yard.gdshader")
+	coating.set_shader_parameter("grain_map", HarborArt.GRAIN)
+	coating.set_shader_parameter("shade_map", load("res://assets/tracks/port-aurora-harbor-yard-shade.png"))
+	for section: MeshInstance3D in yard.find_children("*", "MeshInstance3D", true, false):
+		section.material_override = coating
+		section.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	venue.add_child(yard)
+
+
 static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var venue := Node3D.new()
 	venue.name = "PortAuroraVenue"
@@ -157,9 +173,11 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var far := authored_containers.get(distant_container_names[i]) as Mesh
 		distant_containers.append(far if far else fallback)
 	var detailed := quality in ["high", "cinematic"]
-	# The original north block row is superseded by the Blender skyline.
+	_cargo_yard(venue)
+	# Transit 01–04 occupy the four original warehouse footprints.
 	for batch in circuit.find_children("*","MultiMeshInstance3D",true,false):
-		if str(batch.get_meta("source_name","")).begins_with("port-industrial-skyline"):
+		var source := str(batch.get_meta("source_name",""))
+		if source.begins_with("port-industrial-skyline") or source.begins_with("port-waterfront-warehouses"):
 			batch.hide()
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
@@ -167,62 +185,65 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	_paint_inner_aprons(circuit,detailed)
 	var harbor := HarborArt.attach(venue,track,quality)
 	var batches := {}
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 740389
 	# The near side of the opening straight is a working cargo yard. The sea
 	# side remains open between the cranes so the waterfront is still visible.
-	for station in range(85, 835, 23 if detailed else 35):
-		for lane in range(3 if detailed else 2):
-			var s := float(station) + rng.randf_range(-5.0, 5.0)
-			var off := -31.0 - lane * 12.0
-			if HarborArt.reserves_plot(s,off): continue
-			var pose := _roadside(track,s,off)
-			if not track.clear_of_samples(pose.origin.x, pose.origin.z, 14.0):
-				continue
-			pose.origin.y = 1.38 + (2.78 if lane == 2 and station % 3 == 0 else 0.0)
-			pose.basis = pose.basis.rotated(Vector3.UP, rng.randf_range(-0.08, 0.08))
-			_queue(batches, "Container%d" % (posmod(station / 23 + lane, 4)), pose)
-	# Group boxes in working blocks separated by visible service aisles.
-	# East transshipment has deeper stacks. The south fuel shore is open;
-	# the return to customs has small inspection blocks near its sheds.
-	var yards := [
-		Vector4(967, 1130, -1, 3), Vector4(1188, 1358, 1, 3),
-		Vector4(1500, 1624, -1, 1), Vector4(1790, 1940, -1, 1),
-		Vector4(2248, 2350, 1, 2), Vector4(2450, 2580, 1, 2),
+	# Authored boxes have their pivot at the floor. Align every tier with its
+	# supporting box, including when the simplified container mesh is selected.
+	const FLOOR := -.12
+	const TIER := 2.55
+	const ROWS := [-30., -33.4, -48., -51.4]
+	for start in [92, 161, 231, 345, 415, 505, 564, 653, 729, 786]:
+		for bay in 3:
+			var s := float(start + bay * 13)
+			for lane in 4:
+				var off: float = ROWS[lane]
+				if HarborArt.reserves_plot(s, off): continue
+				if lane >= 2 and (absf(s-320.) < 31. or absf(s-620.) < 31.): continue
+				var pose := _roadside(track, s, off)
+				if not track.clear_of_samples(pose.origin.x, pose.origin.z, 23.): continue
+				var kind := posmod(start + bay + lane, 4)
+				var tiers := 1 + posmod(start + bay*2 + lane, 2 if lane == 0 else 3)
+				for tier in tiers:
+					pose.origin.y = FLOOR + TIER * tier
+					_queue(batches, "Container%d" % posmod(kind + tier, 4), pose)
+	# Axis-aligned reservations for the hairpins. Following each road tangent
+	# here used to fold the stacks together or put them inside the light poles.
+	# Each entry gives the first slot, number of bays, rows and stack height.
+	var slots := [
+		[376, 87, 4, 3, 3], [383, 111, 4, 2, 2], [393, 136, 3, 1, 3],
+		[387, 17, 3, 2, 2], [389, -21, 2, 3, 3],
+		[218, -178, 5, 1, 2], [20, -178, 3, 1, 2], [-85, -180, 4, 1, 2],
+		[-377, -60, 1, 1, 2], [-520, -42, 3, 3, 2], [-550, 63, 2, 2, 2],
 	]
-	for yard: Vector4 in yards:
-		var step := 20 if detailed else 27
-		for station in range(int(yard.x), int(yard.y), step):
-			var bay := (station - int(yard.x)) / step
-			if bay % 4 == 3:
-				continue
-			for lane in mini(int(yard.w), 2 if not detailed else 3):
-				var s := float(station) + rng.randf_range(-.65, .65)
-				var offset := yard.z * (28.0 + lane * 6.8)
-				if HarborArt.reserves_plot(s,offset) or (offset>0.0 and absf(s-939.0)<25.0 and absf(offset-42.0)<13.0): continue
-				var pose := _roadside(track, s, offset)
-				if not track.clear_of_samples(pose.origin.x, pose.origin.z, 23.0):
-					continue
-				pose.origin.y = 1.38
-				_queue(batches, "Container%d" % posmod(bay + lane, 4), pose)
-				if yard.w == 3 and (bay + lane) % 4 != 0:
-					pose.origin.y += 2.77
-					_queue(batches, "Container%d" % posmod(bay + lane + 1, 4), pose)
-					if detailed and lane == 2 and bay % 4 == 1:
-						pose.origin.y += 2.77
-						_queue(batches, "Container2", pose)
+	for plot: Array in slots:
+		for bay in int(plot[2]):
+			for lane in int(plot[3]):
+				var x := float(plot[0]) + bay * 13.1
+				var z := float(plot[1]) + lane * 3.4
+				if not track.clear_of_samples(x, z, 27.0): continue
+				var tiers := maxi(1, int(plot[4]) - posmod(bay + lane, 2))
+				for tier in tiers:
+					var at := Vector3(x, FLOOR + tier * TIER, z)
+					var kind := posmod(int(plot[0]) + bay + tier + lane, 4)
+					_queue(batches, "Container%d" % kind, Transform3D(Basis(Vector3.UP, PI*.5), at))
 	var total := 0
+	# Match the paint depth of the new gantries without tinting other props
+	# that use the same material in the imported equipment library.
+	var enamel := material.duplicate() as StandardMaterial3D
+	enamel.vertex_color_is_srgb = false
+	enamel.albedo_color = Color(.76,.77,.78)
 	var container_draw_batches := 0
 	for key in batches:
 		var entry: Dictionary = batches[key]
 		var kind := int(entry.kind)
 		if detailed:
-			_batch_instances(venue, entry.poses, containers[kind], key + "_Near", 105.0, entry.center)
+			_batch_instances(venue, entry.poses, containers[kind], key + "_Near", 105.0, entry.center).material_override = enamel
 			var far_node := _batch_instances(venue, entry.poses, distant_containers[kind], key + "_Far", 470.0, entry.center)
+			far_node.material_override = enamel
 			far_node.visibility_range_begin = 105.0
 			container_draw_batches += 2
 		else:
-			_batch_instances(venue, entry.poses, distant_containers[kind], key + "_Far", 360.0, entry.center)
+			_batch_instances(venue, entry.poses, distant_containers[kind], key + "_Far", 360.0, entry.center).material_override = enamel
 			container_draw_batches += 1
 		total += entry.poses.size()
 	var crane := authored_containers.get("HarborRailCraneDetail") as Mesh
