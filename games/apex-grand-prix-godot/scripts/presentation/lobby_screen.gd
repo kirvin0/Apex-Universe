@@ -287,7 +287,7 @@ func _config() -> Dictionary:
 	var mode:String="roam" if mode_valley else track.get("mode","circuit")
 	var chosen:String=car_select.get_item_metadata(car_select.selected)
 	return {"server_url":server_edit.text.strip_edges(),"name":name_edit.text.strip_edges() if not name_edit.text.strip_edges().is_empty() else "Пилот",
-		"sync_grid":app.has_method("start_online_race"),"room":room_edit.text.strip_edges().to_upper(),"car_id":chosen,"paint":app.paint_index(chosen) if app.has_method("paint_index") else 0,"host_plays":host_plays.button_pressed,
+		"sync_grid":app.has_method("start_online_race"),"room":room_edit.text.strip_edges().to_upper(),"car_id":chosen,"paint":app.paint_index(chosen) if app.has_method("paint_index") else 0,"style":app.style_index(chosen) if app.has_method("style_index") else 0,"host_plays":host_plays.button_pressed,
 		"track_id":"blackstone-valley" if mode_valley else track.id,"mode":mode,"site":_site(),"laps":app.laps,"opponents":0 if mode=="drag" else app.opponents,"difficulty":app.difficulty,"transmission":app.transmission}
 
 func _create() -> void:

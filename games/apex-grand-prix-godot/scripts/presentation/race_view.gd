@@ -892,7 +892,12 @@ static func _car_scene(vehicle)->String:
 	var variant:="player" if vehicle.is_player or vehicle.online_driver else "race"
 	return "res://assets/cars/%s-%s.glb"%[vehicle.spec.id,variant]
 
+const Livery=preload("res://scripts/presentation/livery.gd")
+
 func _update_paint(vehicle,binding:Dictionary,index:int):
+	if binding.get("display_style",-1)!=vehicle.style_index:
+		binding.display_style=vehicle.style_index
+		Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index)
 	if binding.get("display_paint",-1)==index:return
 	vehicle.paint_index=index
 	binding.display_paint=index
@@ -1020,6 +1025,9 @@ func _append_car(vehicle,index:int) -> void:
 	if sim.track.mode == "roam":
 		binding.landscape_finishes = paints.values() + [mirrors] + glass
 	binding.shell_paints = paints.values()
+	if vehicle.is_player:vehicle.style_index=Livery.read(app.settings,id)
+	binding.display_style=vehicle.style_index
+	Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index)
 	binding.press_panel=panel
 	binding.press_material=panel_finish
 	binding.rest_mesh=rest_mesh
@@ -1060,7 +1068,7 @@ func _seat_key(vehicle)->String:
 
 func _roster_signature() -> String:
 	var entries: Array = []
-	for vehicle in sim.cars:entries.append([_seat_key(vehicle),vehicle.paint_index])
+	for vehicle in sim.cars:entries.append([_seat_key(vehicle),vehicle.paint_index,vehicle.style_index])
 	return JSON.stringify(entries)
 
 func _sync_grid_models() -> void:

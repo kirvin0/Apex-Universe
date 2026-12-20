@@ -82,6 +82,7 @@ func _init(native_race,net_link,data_catalog: Dictionary,opts: Dictionary = {}) 
 		if car.is_player:
 			car.online_driver=true
 			car.paint_index=int(_input_scalar(options,"paint",0.,9.))
+			car.style_index=Livery.valid(options.get("style"))
 		car.nid=1 if car.is_player else 99+i
 	if role=="host":
 		if not host_plays and race.player!=null:
@@ -128,7 +129,7 @@ func take_over(peers:Array) -> void:
 		car.remote=car.online_driver
 		if car.remote:
 			var id:int=connections[car.nid]
-			seats[id]={"id":id,"nid":car.nid,"name":car.driver_name,"car":car.spec.id,"paint":car.paint_index,
+			seats[id]={"id":id,"nid":car.nid,"name":car.driver_name,"car":car.spec.id,"paint":car.paint_index,"style":car.style_index,
 				"re":"","sync_grid":false,"wheel_physics":wheel_physics}
 			car.remote_age=0.
 			car.remote_input={"brake":1.}
@@ -190,13 +191,17 @@ func _peer_changed(message: Dictionary) -> void:
 	if role=="host" and message.get("ev","")=="leave": release(int(message.get("id",0)))
 
 func send_hello() -> void:
-	link.send({"k":"hey","re":return_id,"fv":WHEEL_PHYSICS_VERSION,"gr":1 if options.get("sync_grid",false) else 0,"n":link.name,"c":options.get("car",race.player.spec.id),"p":int(options.get("paint",0))},"host")
+	link.send({"k":"hey","re":return_id,"fv":WHEEL_PHYSICS_VERSION,"gr":1 if options.get("sync_grid",false) else 0,"n":link.name,"c":options.get("car",race.player.spec.id),"p":int(options.get("paint",0)),"style":options.get("style",0)},"host")
 
-func set_paint(value:int):
+const Livery=preload("res://scripts/presentation/livery.gd")
+
+func set_paint(value:int,style:int=0):
+	options.style=Livery.valid(style)
 	options.paint=clampi(value,0,9)
 	if role=="client":
-		if link.online:link.send({"k":"meta","p":options.paint},"host")
-	elif race.player and race.player.is_player and race.player.paint_index!=options.paint:
+		if link.online:link.send({"k":"meta","p":options.paint,"style":options.style},"host")
+	elif race.player and race.player.is_player and (race.player.paint_index!=options.paint or race.player.style_index!=options.style):
+		race.player.style_index=options.style
 		race.player.paint_index=options.paint
 		publish()
 
@@ -234,7 +239,7 @@ func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 		return {}
 	var spec := _spec_by_id(str(meta.get("car","veloce")))
 	if spec.is_empty(): return {}
-	var seat := {"id":connection_id,"nid":Codec.seat_nid(connection_id),"name":str(meta.get("name","игрок")).left(14),"car":spec.id,"paint":int(_input_scalar(meta,"paint",0.,9.))}
+	var seat := {"id":connection_id,"nid":Codec.seat_nid(connection_id),"name":str(meta.get("name","игрок")).left(14),"car":spec.id,"paint":int(_input_scalar(meta,"paint",0.,9.)),"style":Livery.valid(meta.get("style"))}
 	# Old clients use the modulo-900 suggestion. A second assignment
 	# with the same residue must never replace a currently active pilot.
 	while race.car_by_nid(seat.nid)!=null:seat.nid=1000+(int(seat.nid)+1-1000)%900
@@ -259,6 +264,7 @@ func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 	car.remote=true
 	car.online_driver=true
 	car.paint_index=seat.paint
+	car.style_index=seat.style
 	car.network_stock=not wheel_physics
 	car.manual=not car.powertrain.electric and race.settings.get("transmission","auto")=="manual"
 	if not recovering:
@@ -307,7 +313,7 @@ func release(connection_id: int,notify:bool=true) -> void:
 func roster_message(to_connection: int = 0) -> Dictionary:
 	var entries: Array=[]
 	for car in race.grid_cars():
-		entries.append({"i":car.nid,"k":"r" if car.remote else "l" if car.is_player else "a","n":car.driver_name,"c":car.spec.id,"p":car.paint_index})
+		entries.append({"i":car.nid,"k":"r" if car.remote else "l" if car.is_player else "a","n":car.driver_name,"c":car.spec.id,"p":car.paint_index,"style":car.style_index})
 	return {"k":"ros","s":entries,"g":{"ack":1,"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else seats.get(to_connection,{}).get("nid",Codec.seat_nid(to_connection))}
 
 func publish() -> void:
@@ -394,7 +400,7 @@ func receive(data: Dictionary,from: int = 0) -> void:
 func _receive_host(data: Dictionary,from: int) -> void:
 	match str(data.get("k","")):
 		"hey":
-			var seat := claim(from,{"re":data.get("re"),"fv":data.get("fv",1),"gr":data.get("gr",0),"name":data.get("n","игрок"),"car":data.get("c","veloce"),"paint":data.get("p",0)})
+			var seat := claim(from,{"re":data.get("re"),"fv":data.get("fv",1),"gr":data.get("gr",0),"name":data.get("n","игрок"),"car":data.get("c","veloce"),"paint":data.get("p",0),"style":data.get("style",0)})
 			if not seat.is_empty():
 				link.send(roster_message(from),from)
 				link.send(snapshot_message(),from)
@@ -433,7 +439,9 @@ func _receive_host(data: Dictionary,from: int) -> void:
 			if car==null:return
 			if data.has("n"):car.driver_name=str(data.n).left(14)
 			if data.has("p"):car.paint_index=int(_input_scalar(data,"p",0.,9.))
-			if seat.name!=car.driver_name or seat.paint!=car.paint_index:
+			if data.has("style"):car.style_index=Livery.valid(data.style)
+			if seat.name!=car.driver_name or seat.paint!=car.paint_index or seat.style!=car.style_index:
+				seat.style=car.style_index
 				seat.name=car.driver_name
 				seat.paint=car.paint_index
 				publish()
@@ -520,6 +528,7 @@ func _accept_roster(data: Dictionary) -> void:
 		car.driver_name=str(entry.get("n","игрок")).left(14)
 		car.online_driver=entry.get("k","a") in ["r","l"]
 		car.paint_index=int(_input_scalar(entry,"p",0.,9.))
+		car.style_index=Livery.valid(entry.get("style"))
 		car.is_player=car.nid==you
 		car.ghost=not car.is_player
 		car.remote=car.ghost

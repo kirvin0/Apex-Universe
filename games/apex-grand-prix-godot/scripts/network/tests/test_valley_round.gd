@@ -56,12 +56,13 @@ func setup():
 func connect_room():
 	var h=sessions[0]
 	var c=sessions[1]
-	h.host({"server_url":url,"mode":"roam","car_id":"aurora","name":"Мира"})
+	h.host({"server_url":url,"mode":"roam","car_id":"aurora","name":"Мира","style":214})
 	await wait_for(func():return h.status=="waiting")
-	c.join({"server_url":url,"room":h.room,"car_id":"aurora","name":"Ян"})
+	c.join({"server_url":url,"room":h.room,"car_id":"aurora","name":"Ян","style":53})
 	await wait_for(func():return c.net.you==2)
 	h.start()
 	await wait_for(func():return c.net.launched)
+	check(h.net.pilots[2].style==53 and c.net.pilots[1].style==214,"Independent liveries in a shared valley")
 	for x in sessions:parties.append(Party.new(x.net))
 
 func grid_check():
@@ -78,6 +79,7 @@ func grid_check():
 				var wide:bool=key in ["brake","match","clip","signals","loads"]
 				var offset:float=i-1.5 if wide else -.5 if i%2==0 else .5
 				check(t.enter(s,key,alt,"",offset*2.85,5.8 if i>=2 and not wide else 0.),"Online grid "+key)
+				if key=="grand":check(t.peer==null and t.gates.size()==162,"Online circuit uses human opponents")
 				var pos=t.pos(s.player)
 				check(s.track.obstacles.available(pos,s.player.ride_y,1.1),"Grid blocked "+key+" seat "+str(i+1)+" "+str(pos))
 				t.clear()
@@ -149,12 +151,37 @@ func drive(mode:String,owner:int,abort:=false):
 		pulse()
 		if i%6==0:await process_frame
 
+func long_round():
+	# Use the live relay with an elapsed-time fixture, not a 19-minute sleep.
+	var h=parties[0]
+	var c=parties[1]
+	var count:int=sims[0].journey.tour.book.course("grand",false).gates.size()
+	check(h.offer(sims[0],"grand",false,"","versus"),"Open valley loop")
+	await wait_for(func():return c.race.phase()=="invite")
+	check(c.join(sims[1]),"Join valley loop")
+	await wait_for(func():return h.race.ranked().size()==2)
+	check(h.race.request(h.net,"start"),"Start valley loop")
+	await wait_for(func():return c.race.phase()=="grid")
+	for party in parties:check(party.race.request(party.net,"loaded",{"total":count}),"Send checkpoint count")
+	await wait_for(func():return c.race.phase()=="run")
+	check(c.race.deadline-c.net.now>3200.,"Long race clock reaches the guest")
+	h.race.start_at=h.net.now-1200.
+	check(h.race.request(h.net,"finish",{"gates":count,"won":true,"time":1100000,"score":1104000}),"Long result accepted")
+	check(c.race.request(c.net,"finish",{"gates":count,"won":true,"time":1102000,"score":1102000}),"Guest result submitted")
+	await wait_for(func():return c.race.phase()=="done")
+	check(c.race.row(1).time==1100000 and c.race.ranked()[0].score==1102000,"Rank by penalized time after 1000 seconds")
+	for j in 2:parties[j].release(sims[j],false)
+	for i in 258:
+		pulse()
+		if i%6==0:await process_frame
+
 func run():
 	if not setup():quit(2);return
 	await connect_room()
 	if not errors:await drive("team",1)
 	if not errors:await drive("versus",0)
 	if not errors:await drive("team",1,true)
+	if not errors:await long_round()
 	if not errors:await four_pilots()
 	if not errors:grid_check()
 	for x in sessions:x.leave()

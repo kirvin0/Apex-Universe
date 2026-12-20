@@ -16,6 +16,8 @@ var event_book
 var trip_number:=0
 var event_line
 var event_marks:=[]
+var event_course:=PackedVector2Array()
+var event_sample:=0
 var pro:=false
 var pin:=FAR
 var focus:=Vector2.ZERO

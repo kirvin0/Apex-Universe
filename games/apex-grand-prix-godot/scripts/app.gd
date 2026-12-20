@@ -129,6 +129,7 @@ var briefing_opener := ""
 var weekend
 var online_session
 var settings_save_timer: Timer
+var garage_design := false
 var garage_owned_only := false
 var garage_from_races := false
 var garage_cabin: Node
@@ -422,6 +423,7 @@ func show_screen(next: String) -> void:
 	):
 		funding_route = {}
 	if next != "garage":
+		garage_design = false
 		garage_owned_only = false
 		garage_entry_event = ""
 		garage_entry_car = ""
@@ -860,6 +862,10 @@ func _menu_footer(hint: String) -> void:
 	UI.rule(body,Rect2(56,1012,1806,1),SEAM)
 	_menu_text(body,hint,Rect2(57,1024,1090,43),16,MIST)
 
+func _toggle_design() -> void:
+	garage_design = not garage_design
+	show_screen("garage")
+
 func _garage() -> void:
 	var spec: Dictionary = catalog.cars[viewed_index]
 	var owned: bool = spec.id in profile.data.ownedCars
@@ -889,6 +895,16 @@ func _garage() -> void:
 		UI.place(angle,body,Rect2(835+index*151,143,140,51))
 	_menu_text(body,"Мышь — поворот   ·   Колесо — масштаб",Rect2(57,716,820,34),18,MIST)
 
+	if not owned: garage_design = false
+	if garage_design:
+		preload("res://scripts/presentation/livery_panel.gd").new().build(self,spec)
+		_garage_filmstrip()
+		_menu_footer("Esc  ·  К характеристикам")
+		return
+	if owned:
+		var design := _menu_button("Внешний вид   →",_toggle_design)
+		design.name = "GarageDesign"
+		UI.place(design,body,Rect2(1015,686,263,58))
 	UI.plate(body,Rect2(1377,114,485,632),Color("101620ee"))
 	_menu_text(body,"ВЫБРАНА ДЛЯ ЗАЕЗДА" if chosen else "В КОЛЛЕКЦИИ" if owned else "ПОКУПКА МАШИНЫ",Rect2(1406,141,429,30),16,UI.GOLD,640)
 	_menu_text(body,"Характеристики",Rect2(1404,177,427,60),37,PAPER,665)
@@ -974,11 +990,11 @@ func _garage() -> void:
 	_garage_filmstrip()
 	_menu_footer("Esc  ·  Вернуться к заезду" if garage_from_races else "Esc  ·  Главная")
 
-func _garage_paints(spec: Dictionary) -> void:
+func _garage_paints(spec: Dictionary, parent: Control = body, x: int = 1406, y: int = 480) -> void:
 	var names := ["Заводской","Кармин","Янтарь","Бирюзовый","Синий","Фиолетовый","Жемчуг","Графит","Зелёный","Оранжевый"]
 	var selected := clampi(int(settings.get("paints",{}).get(spec.id,0)),0,PAINTS.size()-1)
-	_menu_text(body,"Цвет кузова",Rect2(1406,480,250,32),20,PAPER,620)
-	var label := _menu_text(body,names[selected],Rect2(1614,481,216,30),18,MIST)
+	_menu_text(parent,"Цвет кузова",Rect2(x,y,250,32),20,PAPER,620)
+	var label := _menu_text(parent,names[selected],Rect2(x+208,y+1,216,30),18,MIST)
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	var row := ButtonGroup.new()
 	for i in PAINTS.size():
@@ -998,11 +1014,10 @@ func _garage_paints(spec: Dictionary) -> void:
 			face.set_content_margin_all(0)
 			swatch.add_theme_stylebox_override(state,face)
 		swatch.pressed.connect(func():
-			if selected_car==spec.id:
-				set_paint(i)
-				label.text=names[i]
+			set_paint(i,spec.id)
+			label.text=names[i]
 		)
-		UI.place(swatch,body,Rect2(1406+43*i,530,36,36))
+		UI.place(swatch,parent,Rect2(x+43*i,y+39,36,36))
 
 func _filter_garage(owned: bool) -> void:
 	garage_owned_only=owned
@@ -1719,17 +1734,23 @@ func paint_color(id: String, swatch: int = -1) -> Color:
 	var index := paint_index(id) if swatch<0 else clampi(swatch,0,PAINTS.size()-1)
 	return Color.hex((int(PAINTS[index]) if index>0 else int(car(id).get("color",0x67A8E8)))*256+255)
 
+const Livery = preload("res://scripts/presentation/livery.gd")
+
+func style_index(id: String) -> int:
+	return Livery.read(settings,id)
+
 func _apply_paint(id: String) -> void:
 	var swatch := paint_index(id)
 	world.paint(paint_color(id,swatch),swatch)
+	Livery.apply(world.showroom_paints,car(id),style_index(id))
 
-func set_paint(index: int) -> void:
+func set_paint(index: int, id: String = selected_car) -> void:
 	if not settings.get("paints") is Dictionary:
 		settings.paints = {}
-	settings.paints[selected_car] = clampi(index,0,PAINTS.size()-1)
-	if online_session and online_session.net and not online_session.valley and online_session.config.get("car_id")==selected_car:
-		online_session.update_paint(paint_index(selected_car))
-	_apply_paint(selected_car)
+	settings.paints[id] = clampi(index,0,PAINTS.size()-1)
+	if online_session and online_session.net and not online_session.valley and online_session.config.get("car_id")==id:
+		online_session.update_paint(paint_index(id),style_index(id))
+	_apply_paint(id)
 	_save_settings()
 
 func notify(message: String) -> void:
@@ -1962,6 +1983,8 @@ func _back_from_menu() -> void:
 		show_screen(valley_return)
 	elif screen == "garage" and garage_angle == "cockpit":
 		_set_garage_angle("body")
+	elif screen == "garage" and garage_design:
+		_toggle_design()
 	elif screen == "garage" and garage_from_races:
 		_return_to_race_setup()
 	elif screen == "workshop":

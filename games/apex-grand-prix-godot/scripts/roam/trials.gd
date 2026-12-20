@@ -2,6 +2,7 @@ extends RefCounted
 ## Stable IDs, world coordinates, route alternatives and skill contracts.
 const PEOPLE:=[["Мира","nord","Позднее торможение"],["Лев","veloce","Широкая дуга"],["Ян","kerbside","Плотный грунт"],["Кира","cinder","Смешанная линия"]]
 const EVENTS:={
+	"grand":["factory","Большое кольцо","Из промзоны через город на перевал. Пересеки лес, выйди на объездную и вернись к старту через карьер.","Асфальт и грунт","Промзона",0,900,"Обратный круг через карьер и спуск с перевала"],
 	"deck":["works","Верхний ярус","Опереди Миру через каркас или по внешней дуге, пройди верхний ярус и спустись под пролёт.","Бетон и щебень","Под путепроводом",0,42,"Мира срезает через каркас"],
 	"bays":["works","Бетонная связка","Пройди три пролёта со стороны стрелок в любом порядке и остановись в боксе.","Щебень","Бокс ЖБИ",0,70,"Обратная сторона и новый бокс"],
 	"signals":["factory","Смена ворот","Следи за зелёным сигналом и выбирай нужный въезд между складами.","Бетон","Восточные ворота",3,55,"Выезд со склада через северный створ"],
@@ -85,6 +86,37 @@ func road_gate(name:String,i:int,d:int,width:float):
 static func on_line(line:PackedVector2Array,i:int,width:float)->Dictionary:
 	return gate(line[i],line[i+1]-line[i-1],width)
 
+# Start and finish on the freight road. Use the actual road samples so
+# the rival, timing gates and navigation follow the same bends.
+func valley_loop(reverse:bool,gates:Array)->PackedVector2Array:
+	var line:=lane("freight",86,122)
+	for leg in [["central",49,1],["oak",28,29],["oak",1,12],["pass",0,603],
+			["timberline",1,245],["bypass",633,0],["south",7,19],
+			["return-west",1,215],["moraine",33,0],["dock",24,16],
+			["quarry-road",150,137],["freight",1,86]]:
+		join(line,lane(leg[0],leg[1],leg[2]))
+	if reverse:line.reverse()
+	var finish:=line.size()-1
+	# Run-out keeps the pilot driving through the timing line.
+	line.append_array(line.slice(1,5))
+	var travelled:=0.
+	var spacing:=0.
+	var bend:=0.
+	for i in range(1,finish+1):
+		var segment:=line[i]-line[i-1]
+		travelled+=segment.length()
+		spacing+=segment.length()
+		bend+=absf(segment.angle_to(line[i+1]-line[i]))
+		if i!=finish and (finish-i<5 or spacing<48. or (spacing<155. and bend<.65)):continue
+		var checkpoint:=on_line(line,i,12.)
+		checkpoint.distance=travelled
+		checkpoint.sample=i
+		if i==finish:checkpoint.label="ФИНИШ"
+		gates.append(checkpoint)
+		spacing=0.
+		bend=0.
+	return line
+
 func course(id:String,alt:bool)->Dictionary:
 	var line:=PackedVector2Array()
 	var gates:=[]
@@ -92,6 +124,9 @@ func course(id:String,alt:bool)->Dictionary:
 	var free:=0
 	var limit:=float(EVENTS[id][6])*3.6
 	match id:
+		"grand":
+			line=valley_loop(alt,gates)
+			rival=line
 		"deck":
 			line=deck(not alt)
 			rival=deck(alt)

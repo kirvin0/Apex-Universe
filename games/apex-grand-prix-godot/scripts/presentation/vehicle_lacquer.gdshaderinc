@@ -8,6 +8,45 @@ uniform vec4 paint_color : source_color = vec4(1.0);
 uniform sampler2D base_map : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform bool has_base_map = false;
 uniform bool detailed = true;
+// Pattern, scale, inverse half-width and inverse half-length of this model.
+uniform vec4 vinyl_layout = vec4(0.,1.,1.,1.);
+uniform vec4 vinyl_color : source_color = vec4(1.);
+uniform float satin = 0.;
+
+float vinyl_band(float coordinate, float radius, float aa) {
+	return 1. - smoothstep(radius-aa, radius+aa, abs(coordinate));
+}
+
+float vinyl_mask(vec3 local, float belt, float footprint) {
+	float x=local.x*vinyl_layout.z;
+	float z=local.z*vinyl_layout.w;
+	float size_factor=vinyl_layout.y;
+	float aa=clamp(footprint*.7,.001,.075);
+	float side=smoothstep(.64,.83,abs(x));
+	float mask=0.;
+	if (vinyl_layout.x<1.5) {
+		// Twin centre stripes with separate fine coachlines.
+		float lane=abs(x)/size_factor;
+		mask=max(vinyl_band(lane-.146,.115,aa),vinyl_band(lane-.306,.015,aa));
+	} else if (vinyl_layout.x<2.5) {
+		float offset=(x+.39)/size_factor;
+		mask=max(vinyl_band(offset,.13,aa),vinyl_band(offset-.206,.031,aa));
+	} else if (vinyl_layout.x<3.5) {
+		float slash=z-.38*abs(x)+.27*(belt-1.)+.24;
+		float taper=size_factor*smoothstep(-.85,.88,belt-.48*abs(x));
+		mask=max(vinyl_band(slash,.078*taper,aa),max(vinyl_band(slash-.207,.055*taper,aa),vinyl_band(slash+.207,.043*taper,aa)));
+	} else if (vinyl_layout.x<4.5) {
+		float h=(belt-.66)*.79;
+		vec2 uv=vec2(local.z,h)/(.145*size_factor);
+		vec2 cell=abs(fract(uv*.5)-.5)-.25;
+		float tile=smoothstep(-aa,aa,cell.x)*2.-1.;
+		mask=side*vinyl_band(h,.287*size_factor,aa)*(.5+tile*(smoothstep(-aa,aa,cell.y)-.5));
+	} else {
+		float h=(belt-.58-.16*smoothstep(.05,.7,z))/size_factor;
+		mask=side*max(1.-smoothstep(.0,.0+aa*2.,h),vinyl_band(h-.089,.025,aa));
+	}
+	return mask*(1.-smoothstep(.045,.15,footprint));
+}
 uniform float local_specular = 1.0;
 // Metallic base, clear coat roughness, shoulder curvature, belt height (m).
 uniform vec4 finish_profile = vec4(.48, .21, .14, .75);
@@ -62,6 +101,10 @@ void fragment() {
 	// Sub-millimetre aluminium flakes are integrated to their mean beyond
 	// the pixel footprint. Noise is locked to the panel, including in mirrors.
 	float footprint=max(length(dFdx(panel_metres)),length(dFdy(panel_metres)));
+	if (vinyl_layout.x>.5) {
+		float coverage=vinyl_mask(panel_metres,panel,footprint);
+		base=mix(base,vinyl_color.rgb*mix(.17,1.,smoothstep(-1.,.32,joint)),coverage);
+	}
 	float coat_mask=0.;
 	float primer=0.;
 	vec2 ripple=vec2(0.);
@@ -102,7 +145,7 @@ void fragment() {
 	}
 	vec3 ray = normalize(mat3(INV_VIEW_MATRIX) * reflect(-VIEW, n));
 	float blur=studio?.58:mix(.51,1.32,smoothstep(.14,.29,finish_profile.y));
-	vec3 radiance=reflected_venue(ray,world_position,detailed?blur:2.8);
+	vec3 radiance=reflected_venue(ray,world_position,detailed?blur+satin*1.6:2.8);
 	// The underside receives less sky light. Keep broad coloured metallic
 	// reflections separate from the sharp, colourless dielectric finish.
 	float occlusion = 1.0 - .44 * rocker - .16 * (1.0 - shoulder) * flank;
@@ -111,7 +154,7 @@ void fragment() {
 		METALLIC = finish_profile.x;
 		ROUGHNESS = detailed ? finish_profile.y : .32;
 		SPECULAR = .46;
-		EMISSION = radiance * (coat + base * (.14 + .14 * shoulder)) * occlusion;
+		EMISSION = radiance * (coat + base * (.14 + .14 * shoulder)) * occlusion * (1.-.84*satin);
 		CLEARCOAT=detailed?.48:.12;
 		CLEARCOAT_ROUGHNESS=sqrt(.021+min(.12,.27*dot(fwidth(n),fwidth(n))));
 	} else {
@@ -159,4 +202,7 @@ void fragment() {
 #endif
 #endif
 	}
+	ROUGHNESS=max(ROUGHNESS,satin*.73);
+	CLEARCOAT*=1.-satin*.96;
+	METALLIC*=1.-satin*.77;
 }

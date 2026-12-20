@@ -153,6 +153,12 @@ func update_signs(view):
 			path=Nav.new()
 			path.navigate(destination,p,car.ride_y)
 		nav.event_line=path
+	if t.id=="grand":
+		# Share the packed course and draw just the nearby bends on the HUD.
+		nav.event_course=t.course.line
+		nav.event_sample=t.gates[t.current-1].sample if t.current>0 else 0
+	elif not nav.event_course.is_empty():
+		nav.event_course=PackedVector2Array()
 	nav.event_marks.clear()
 	marks.clear()
 	queue_redraw()
@@ -210,6 +216,8 @@ func update_signs(view):
 		turn.visible=shore.length()>55.
 		clue="Осмотри берег в радиусе 55 м" if not turn.visible else "Вдоль берега   ·   около %d м"%(roundi(shore.length()/50.)*50)
 	tag.text="%s   ·   %d / %d    ·    %.1f с"%[Book.EVENTS[t.id][1],t.taken.size(),t.gates.size(),t.time]
+	if t.id=="grand":
+		tag.text="Большое кольцо   ·   %d / %d   ·   %02d:%02d"%[t.taken.size(),t.gates.size(),int(t.time/60.),int(t.time)%60]
 	note.text="Старт через %.1f с"%t.countdown if t.countdown>0. else clue if clue!="" else t.note
 	if t._wait>0.:note.text=t.reason
 	if t.start_held:note.text="Подготовка старта…" if view.crew.net.meet.phase()=="grid" else "Старт через %.1f с"%t.countdown
