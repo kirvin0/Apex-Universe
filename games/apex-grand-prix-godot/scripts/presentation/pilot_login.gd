@@ -16,7 +16,7 @@ var back: Callable
 var login_name: String
 var recovery_available: bool
 
-func _note(text: String, color := UI.MUTED) -> Label:
+func _note(text: String, color := UI.SECONDARY) -> Label:
 	var item := UI.label(text, 20, color)
 	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(item)
@@ -67,7 +67,7 @@ func build(owner_app, action: String, login: String, is_owner: bool, go_back: Ca
 	elif mode == "setup":
 		_note("Один раз задай логин и пароль для этого пилота. С ними можно войти на любом ПК. Друзья по-прежнему увидят только игровое имя.")
 	else:
-		_note("Логин   ·   " + login, UI.ACCENT)
+		_note("Логин   ·   " + login, UI.PRIMARY)
 		_note("На других ПК, где ты входил по паролю, потребуется войти заново. Исходный ключ восстановления продолжит работать.")
 	if entering or mode == "setup":
 		username = _field("PilotUsername", "Логин", "Твой логин" if entering else "От 3 до 32 символов, без пробелов", false)
@@ -86,7 +86,7 @@ func build(owner_app, action: String, login: String, is_owner: bool, go_back: Ca
 		confirmation.text_submitted.connect(_enter)
 	else:
 		password.text_submitted.connect(_enter)
-	error = _note("",Color("ffb486"))
+	error = _note("",Color("9d4c02"))
 	error.name = "AccountError"
 	caption = {"login":"Войти и загрузить прогресс", "setup":"Сохранить логин и пароль",
 		"change":"Сменить пароль", "reset":"Задать новый пароль"}[mode]

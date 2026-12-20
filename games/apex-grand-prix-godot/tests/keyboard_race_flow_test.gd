@@ -57,7 +57,7 @@ func run() -> void:
 	root.size = Vector2i(1280,720)
 	app.settings.quality = "low"
 	app.settings.reduced_motion = true
-	check(await tab_to("Свободный заезд"),"Tab reaches Free Race from the paddock")
+	check(await tab_to("Гонка на трассе"),"Tab reaches Free Race from the paddock")
 	await key(KEY_ENTER)
 	check(app.screen=="races","Enter opens race setup")
 	if app.screen!="races":

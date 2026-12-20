@@ -33,7 +33,7 @@ func build(owner_screen) -> void:
 	size = Vector2(1920,1080)
 	visible = false
 
-func _caption(parent: Control, text: String, rect: Rect2, pixels: int, color: Color = UI.WHITE, weight: int = 550) -> Label:
+func _caption(parent: Control, text: String, rect: Rect2, pixels: int, color: Color = UI.TEXT, weight: int = 550) -> Label:
 	var label := UI.label(text,pixels,color)
 	label.add_theme_font_override("font",UI.font(weight))
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -78,8 +78,8 @@ func open_section() -> void:
 	isolated = false
 	_set_entries()
 	UI.plate(self,Rect2(54,277,482,661))
-	_caption(self,"Каталог",Rect2(80,296,280,48),31,UI.WHITE,730)
-	_caption(self,"%02d" % entries.size(),Rect2(384,299,122,42),22,UI.MUTED).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	_caption(self,"Каталог",Rect2(80,296,280,48),31,UI.TEXT,730)
+	_caption(self,"%02d" % entries.size(),Rect2(384,299,122,42),22,UI.SECONDARY).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	listing = ScrollContainer.new()
 	listing.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	listing.follow_focus=true
@@ -95,9 +95,9 @@ func open_section() -> void:
 		button.name = "Category_"+entry.key
 		button.custom_minimum_size = Vector2(0,89)
 		button.accessibility_name = entry.label
-		UI.glyph(button,entry.key if entry.key in ["induction","internals","cooling","clutch","transmission","tyres","aero"] else entry.assembly,Rect2(22,28,32,32),UI.MUTED)
-		_caption(button,entry.label,Rect2(75,12,322,34),21,UI.WHITE,650)
-		_caption(button,"",Rect2(75,49,332,26),16,UI.MUTED).name="InstalledPart"
+		UI.glyph(button,entry.key if entry.key in ["induction","internals","cooling","clutch","transmission","tyres","aero"] else entry.assembly,Rect2(22,28,32,32),UI.SECONDARY)
+		_caption(button,entry.label,Rect2(75,12,322,34),21,UI.TEXT,650)
+		_caption(button,"",Rect2(75,49,332,26),16,UI.SECONDARY).name="InstalledPart"
 		column.add_child(button)
 		category_buttons.append(button)
 	details = Control.new()
@@ -146,7 +146,7 @@ func _refresh() -> void:
 		UI.segment(category_buttons[i],i==selected)
 		var status := category_buttons[i].get_node("InstalledPart") as Label
 		status.text = active.name
-		status.add_theme_color_override("font_color",UI.ACCENT if i==selected else UI.MUTED)
+		status.add_theme_color_override("font_color",UI.PRIMARY if i==selected else UI.SECONDARY)
 	for child in details.get_children():
 		details.remove_child(child)
 		child.queue_free()
@@ -155,7 +155,7 @@ func _refresh() -> void:
 	workshop.section_title.text=entry.label
 	_style_part(entry)
 	UI.plate(details,Rect2(0,0,482,661))
-	_caption(details,"ПАКЕТ УЛУЧШЕНИЙ" if entry.package else "ВАРИАНТЫ ДЕТАЛИ",Rect2(24,18,407,32),17,UI.ACCENT,730)
+	_caption(details,"ПАКЕТ УЛУЧШЕНИЙ" if entry.package else "ВАРИАНТЫ ДЕТАЛИ",Rect2(24,18,407,32),17,UI.PRIMARY,730)
 	var selected_option: Dictionary = entry.options[tier]
 	for option in entry.options:
 		var level := int(option.tier)
@@ -167,8 +167,8 @@ func _refresh() -> void:
 		tile.tooltip_text="%s · %s" % [option.name,label]
 		UI.segment(tile,active)
 		UI.place(tile,details,Rect2(22,61+level*62,438,53))
-		_caption(tile,option.name,Rect2(14,3,277,46),17,UI.WHITE,610)
-		_caption(tile,label,Rect2(288,3,134,46),16,UI.ACCENT if level==current or active else UI.MUTED,610).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		_caption(tile,option.name,Rect2(14,3,277,46),17,UI.TEXT,610)
+		_caption(tile,label,Rect2(288,3,134,46),16,UI.PRIMARY if level==current or active else UI.SECONDARY,610).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	var y: int = 61+entry.options.size()*62
 	var note: String = selected_option.get("description","")
 	if entry.package:
@@ -176,9 +176,9 @@ func _refresh() -> void:
 		var data := Tuning.tuned_car(workshop.spec,next.installed)
 		var gain := roundi(100*(float(data.phys[physics_key])/maxf(.0001,float(workshop.spec.phys[physics_key]))-1))
 		note = "%s   %+d%% к заводскому уровню" % [PACKAGES[entry.key][2],gain] if tier>0 else "Заводская настройка без улучшений."
-	var description := _caption(details,note.replace("; ","  ·  "),Rect2(25,y,431,62),18,UI.MUTED)
+	var description := _caption(details,note.replace("; ","  ·  "),Rect2(25,y,431,62),18,UI.SECONDARY)
 	description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_caption(details,"Прогноз после установки",Rect2(25,y+70,436,30),18,UI.WHITE,690)
+	_caption(details,"Прогноз после установки",Rect2(25,y+70,436,30),18,UI.TEXT,690)
 	_comparison(entry,next,y+105)
 	var blocked := _blocked_reason(entry)
 	var action := UI.button("Установлено" if tier==current else "Установить бесплатно" if tier<=owned else "Купить и установить",_request_install,true)
@@ -191,7 +191,7 @@ func _refresh() -> void:
 		if tier==current: hint = "Выбери другой вариант для сравнения"
 		elif tier<=owned: hint = "Деталь уже в коллекции"
 		else: hint = "После покупки останется "+UI.money(workshop.app.profile.data.credits-selected_option.price)
-	_caption(details,hint,Rect2(22,535,438,32),17,Color("ffbb77") if not blocked.is_empty() else UI.MUTED).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_caption(details,hint,Rect2(22,535,438,32),17,Color("9d4c02") if not blocked.is_empty() else UI.SECONDARY).horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	UI.place(action,details,Rect2(22,575,438,62))
 
 func _comparison(entry: Dictionary, next: Dictionary, y: int) -> void:
@@ -217,9 +217,9 @@ func _comparison(entry: Dictionary, next: Dictionary, y: int) -> void:
 		var line := y+i*37
 		var change := int(row[2])-int(row[1])
 		var good: bool = change<0 if row[0] in ["Масса","Тепловая нагрузка"] else change>0
-		_caption(details,row[0],Rect2(25,line,224,35),17,UI.MUTED)
-		_caption(details,"%s %s" % [row[2],row[3]],Rect2(252,line,118,35),18,UI.WHITE,660).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-		var delta := _caption(details,"%+d" % change if change else "—",Rect2(375,line,82,35),17,UI.MUTED if not change else UI.ACCENT if good else Color("ffac80"),680)
+		_caption(details,row[0],Rect2(25,line,224,35),17,UI.SECONDARY)
+		_caption(details,"%s %s" % [row[2],row[3]],Rect2(252,line,118,35),18,UI.TEXT,660).horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		var delta := _caption(details,"%+d" % change if change else "—",Rect2(375,line,82,35),17,UI.SECONDARY if not change else UI.PRIMARY if good else Color("9d4c02"),680)
 		delta.name="PartDelta%d"%i
 		delta.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 
@@ -243,7 +243,7 @@ func _request_install() -> void:
 	var dialog := VBoxContainer.new()
 	dialog.custom_minimum_size.x=684
 	dialog.add_theme_constant_override("separation",19)
-	dialog.add_child(UI.label("%s   /   %s" % [workshop.spec.name,entry.label],20,UI.MUTED))
+	dialog.add_child(UI.label("%s   /   %s" % [workshop.spec.name,entry.label],20,UI.SECONDARY))
 	dialog.add_child(UI.label(option.name,28))
 	dialog.add_child(UI.label("Баланс после покупки   "+UI.money(workshop.app.profile.data.credits-option.price),21))
 	var confirm := UI.button("Купить и установить за "+UI.money(option.price),_purchase.bind(entry.key,tier),true)
@@ -292,7 +292,7 @@ func _style_part(entry: Dictionary) -> void:
 			var key := source.get_instance_id()*2+int(detail)
 			if not materials.has(key):
 				var mat := source.duplicate() as StandardMaterial3D
-				mat.albedo_color=source.albedo_color.lerp(Color("c2f448") if detail else Color("4a586d"),.87 if detail else .46)
+				mat.albedo_color=source.albedo_color.lerp(Color("1039f5") if detail else Color("4a586d"),.87 if detail else .46)
 				mat.metallic=.48 if detail else mat.metallic
 				mat.roughness=.29 if detail else clampf(mat.roughness,.24,.62)
 				materials[key]=mat
@@ -355,7 +355,7 @@ func _apply_focus() -> void:
 				if group is Node3D: group.visible=true
 				group=group.get_parent()
 	workshop.pose_dirty=false
-	workshop.app.world.contact_shadow.visible=not isolated
+	workshop.app.world.contact_shadow.visible=not isolated and workshop.app.world.assembly_section=="vehicle"
 	workshop._refit_model()
 	if workshop.spec.id in workshop.Detail.WHEELBASE:
 		var select: String = entries[selected].key

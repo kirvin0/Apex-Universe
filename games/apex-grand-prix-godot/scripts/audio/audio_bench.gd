@@ -114,7 +114,7 @@ func open(cars: Array, settings: Dictionary) -> void:
 		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		actions.add_child(button)
 	UI.segment(run_button,true,true)
-	telemetry=UI.label("",14,UI.MUTED)
+	telemetry=UI.label("",14,UI.SECONDARY)
 	column.add_child(telemetry)
 	audio=Audio.new()
 	add_child(audio)

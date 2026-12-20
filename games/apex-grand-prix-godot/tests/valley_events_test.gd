@@ -86,8 +86,13 @@ func _initialize():
 		expect(profile.data.credits==balance,"no pay "+key)
 		t.clear()
 		expect(t.enter(s,key),"retry "+key)
+		var prior_penalty:float=t.penalty
+		var stage_before:int=t.gates.size()
 		s.respawn()
-		expect(t.id=="" and profile.data.credits==balance,"recover "+key)
+		expect(t.id==key and t.penalty>prior_penalty and t.gates.size()==stage_before,"recover in place with a penalty "+key)
+		expect(profile.data.credits==balance and t.prev==Vector2(s.player.pos.x,s.player.pos.z),"no payout or phantom gate on recovery "+key)
+		s.restart()
+		expect(t.id=="","explicit restart leaves event "+key)
 		for alt in [false,true]:
 			expect(t.enter(s,key,alt),"variant "+key)
 			if t.id=="":continue

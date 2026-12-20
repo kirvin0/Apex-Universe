@@ -35,14 +35,14 @@ func build(owner_app) -> void:
 	left.custom_minimum_size.x=574
 	left.add_theme_constant_override("separation",10)
 	right.size_flags_horizontal=SIZE_EXPAND_FILL
-	left.add_child(UI.label("НА ТРАССЕ     /     "+spec.name.to_upper(),18,UI.GOLD))
-	right.add_child(UI.label("ОБОРУДОВАНИЕ",18,UI.MUTED))
+	left.add_child(UI.label("НА ТРАССЕ     /     "+spec.name.to_upper(),18,UI.PRIMARY))
+	right.add_child(UI.label("ОБОРУДОВАНИЕ",18,UI.SECONDARY))
 	for role in DriverPanel.DIALS+DriverPanel.BUTTONS:
 		var row:=UI.row(left,8)
 		var title:=UI.label(panel.caption(role),19)
 		title.size_flags_horizontal=SIZE_EXPAND_FILL
 		row.add_child(title)
-		var value:=UI.label(panel.reading(role) if role!=DriverPanel.RESET else "",17,UI.MUTED)
+		var value:=UI.label(panel.reading(role) if role!=DriverPanel.RESET else "",17,UI.SECONDARY)
 		value.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(value)
 		if role in DriverPanel.DIALS:
@@ -103,7 +103,7 @@ func _refresh(message: String=INFO) -> void:
 		var suffix := "−   " if action.ends_with("-") else ("+   " if action.ends_with("+") else "")
 		buttons[action].text="…" if recording==action else suffix+Keys.legend(keys[action])
 	feedback.text=message
-	feedback.add_theme_color_override("font_color",UI.GOLD if recording else Color("b0c1d2"))
+	feedback.add_theme_color_override("font_color",UI.PRIMARY if recording else Color("485260"))
 
 func _reset() -> void:
 	keys=Keys.defaults()

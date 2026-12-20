@@ -16,7 +16,7 @@ static func build(app) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
 	content.add_theme_constant_override("separation",18)
-	var overview := UI.label("Файл JSON содержит гараж, прогресс карьеры, настройки и архив практики.",20,UI.MUTED)
+	var overview := UI.label("Файл JSON содержит гараж, прогресс карьеры, настройки и архив практики.",20,UI.SECONDARY)
 	overview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(overview)
 
@@ -49,7 +49,7 @@ static func _transfer_section(parent: Node,title: String,description: String) ->
 	parent.add_child(panel)
 	var section := UI.column(panel,12)
 	section.add_child(UI.label(title,28))
-	var body := UI.label(description,20,UI.MUTED)
+	var body := UI.label(description,20,UI.SECONDARY)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size.y = 54
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL

@@ -2,8 +2,8 @@ extends Control
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const Wear = preload("res://scripts/engineering/part_wear.gd")
-const WARN = Color("ffbf68")
-const CRITICAL = Color("ff8470")
+const WARN = Color("9d4c02")
+const CRITICAL = Color("b42820")
 var w
 var state: Wear
 var active := ""
@@ -21,7 +21,7 @@ var diagnosis: Label
 var maintenance: Button
 
 func _text(content: String, size_px: int, y: int, height: int, weight := 500) -> Label:
-	var item: Label = w._label(content,size_px,UI.WHITE,weight)
+	var item: Label = w._label(content,size_px,UI.TEXT,weight)
 	UI.place(item,self,Rect2(30,y,422,height))
 	return item
 
@@ -31,7 +31,7 @@ func build(workshop) -> void:
 	UI.place(self,w,Rect2(1384,277,482,661))
 	UI.plate(self,Rect2(0,0,482,661),w.PANEL,w.GLASS_LINE)
 	unit = _text("",16,26,28,650)
-	unit.modulate = UI.ACCENT
+	unit.modulate = UI.PRIMARY
 	label = _text("",27,56,48,660)
 	reading = _text("",52,115,74,670)
 	condition = _text("",18,132,52,610)
@@ -47,7 +47,7 @@ func build(workshop) -> void:
 	UI.rule(self,Rect2(30,396,422,1),w.GLASS_LINE)
 	hint = _text("",17,410,70)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	hint.modulate = UI.MUTED
+	hint.modulate = UI.SECONDARY
 	maintenance = w._action_button("",_maintenance)
 	maintenance.name="PlannedMaintenance"
 	UI.place(maintenance,self,Rect2(30,415,422,56))
@@ -82,7 +82,7 @@ func populate(column: VBoxContainer) -> void:
 		item.accessibility_name = "%s, осталось %.1f %%"%[part[0],100-amount*100]
 		column.add_child(item)
 		options[key] = item
-		var title: Label = w._label(part[0],16 if str(part[0]).length()>23 else 18,UI.WHITE,550)
+		var title: Label = w._label(part[0],16 if str(part[0]).length()>23 else 18,UI.TEXT,550)
 		UI.place(title,item,Rect2(17,9,306,39))
 		var value: Label = w._label("%.1f %%"%(100-100*amount),18,_tint(amount),610)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -162,7 +162,7 @@ func _maintenance() -> void:
 	var content := VBoxContainer.new()
 	content.custom_minimum_size.x=684
 	content.add_theme_constant_override("separation",10)
-	content.add_child(UI.label("Все узлы  ·  Осталось не больше 30 % ресурса",19,UI.MUTED))
+	content.add_child(UI.label("Все узлы  ·  Осталось не больше 30 % ресурса",19,UI.SECONDARY))
 	var scroll := ScrollContainer.new()
 	var keys := state.due()
 	scroll.custom_minimum_size.y=minf(310,keys.size()*42)
@@ -184,7 +184,7 @@ func _maintenance() -> void:
 		total+=state.price(key)
 	var cash: int=w.app.profile.data.credits
 	var message := "После замены останется "+UI.money(cash-total) if cash>=total else "Не хватает "+UI.money(total-cash)+". Детали можно менять по одной."
-	content.add_child(UI.label(message,19,UI.MUTED))
+	content.add_child(UI.label(message,19,UI.SECONDARY))
 	var button := UI.button("Заменить всё за "+UI.money(total),_pay_all.bind(state,keys),true)
 	button.name="ConfirmMaintenance"
 	button.disabled=total>cash or keys.is_empty()
@@ -208,9 +208,9 @@ func _confirm() -> void:
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation",18)
 	content.add_child(UI.label(w.spec.name+"   /   "+label.text,23))
-	content.add_child(UI.label("Ресурс    %s   →   100 %%"%reading.text,21,UI.ACCENT))
+	content.add_child(UI.label("Ресурс    %s   →   100 %%"%reading.text,21,UI.PRIMARY))
 	var cost := state.price(active)
-	content.add_child(UI.label("Останется  "+UI.money(w.app.profile.data.credits-cost),20,UI.MUTED))
+	content.add_child(UI.label("Останется  "+UI.money(w.app.profile.data.credits-cost),20,UI.SECONDARY))
 	var buy := UI.button("Заменить за "+UI.money(cost),_pay.bind(state,active),true)
 	buy.name = "ConfirmReplacement"
 	buy.custom_minimum_size.y = 58

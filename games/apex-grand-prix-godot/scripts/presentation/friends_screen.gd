@@ -60,7 +60,7 @@ func build(owner,initial:String):
 		menu.add_child(b)
 		buttons.append(b)
 	onboard=UI.column(box,18)
-	help=UI.label("",22,UI.MUTED)
+	help=UI.label("",22,UI.SECONDARY)
 	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	onboard.add_child(help)
 	enroll_name=LineEdit.new()
@@ -90,7 +90,7 @@ func build(owner,initial:String):
 	find.name="SearchPilot"
 	find.custom_minimum_size.x=168
 	search.add_child(find)
-	hint=UI.label("",18,UI.MUTED)
+	hint=UI.label("",18,UI.SECONDARY)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(hint)
 	var viewport:=ScrollContainer.new()
@@ -100,7 +100,7 @@ func build(owner,initial:String):
 	box.add_child(viewport)
 	list=UI.column(viewport,9)
 	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	feedback=UI.label("",19,UI.ACCENT)
+	feedback=UI.label("",19,UI.PRIMARY)
 	feedback.clip_text=true
 	box.add_child(feedback)
 	var back:=UI.button("К комнате",app._close_dialog)
@@ -151,7 +151,7 @@ static func _id(tag:String)->String:
 func _empty(title:String,sub:String,cta:String="",go:String=""):
 	var stack:=UI.column(list,10)
 	stack.add_child(UI.label(title,25))
-	var msg:=UI.label(sub,19,UI.MUTED)
+	var msg:=UI.label(sub,19,UI.SECONDARY)
 	msg.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	stack.add_child(msg)
 	if not cta.is_empty():
@@ -187,14 +187,14 @@ func _btn(row:Control,text:String,action:Callable,key:String,strong:=false)->But
 	return btn
 
 func _group(text:String):
-	var header:=UI.label(text,18,UI.MUTED)
+	var header:=UI.label(text,18,UI.SECONDARY)
 	header.custom_minimum_size.y=30
 	list.add_child(header)
 
 func _person(item:Dictionary,kind:String):
 	var tag:String=item.id
 	var card:=PanelContainer.new()
-	var bg:=UI.box(Color("1d2833"),Color("334351"),11)
+	var bg:=UI.box(Color("f0f2f7"),Color("c8cdd8"),11)
 	bg.content_margin_left=18
 	bg.content_margin_right=15
 	bg.content_margin_top=10
@@ -204,8 +204,8 @@ func _person(item:Dictionary,kind:String):
 	list.add_child(card)
 	var row:=UI.row(card,13)
 	var online:bool=item.get("online",false) and net.failure.is_empty()
-	var circle:=UI.label(item.name.left(1).to_upper(),23,UI.ACCENT if online else UI.WHITE)
-	circle.add_theme_stylebox_override("normal",UI.box(Color("32423b") if online else Color("313f52"),Color.TRANSPARENT,25))
+	var circle:=UI.label(item.name.left(1).to_upper(),23,UI.PRIMARY if online else UI.TEXT)
+	circle.add_theme_stylebox_override("normal",UI.box(Color("eceffd") if online else Color("c8cdd8"),Color.TRANSPARENT,25))
 	circle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	circle.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	circle.custom_minimum_size=Vector2(50,50)
@@ -222,7 +222,7 @@ func _person(item:Dictionary,kind:String):
 	if kind=="friends":
 		detail=("Нет данных" if not net.failure.is_empty() else ("В сети" if online else "Не в сети"))+"    ·    "+detail
 	if kind=="invites":detail=net.venue(item)+"    ·    "+detail
-	var status:=UI.label(detail,17,UI.ACCENT if online else UI.MUTED)
+	var status:=UI.label(detail,17,UI.PRIMARY if online else UI.SECONDARY)
 	status.clip_text=true
 	text.add_child(status)
 	if kind=="friends":
@@ -254,8 +254,8 @@ func _person(item:Dictionary,kind:String):
 	elif kind=="outgoing":_btn(row,"Отменить",_do.bind("cancel",item),"Cancel")
 	elif kind=="blocked":_btn(row,"Разблокировать",_do.bind("unblock",item),"Unblock")
 	elif kind=="search":
-		if net._contains(net.info,"friends","id",tag):row.add_child(UI.label("Уже в друзьях",18,UI.MUTED))
-		elif net._contains(net.info,"outgoing","id",tag):row.add_child(UI.label("Заявка отправлена",18,UI.MUTED))
+		if net._contains(net.info,"friends","id",tag):row.add_child(UI.label("Уже в друзьях",18,UI.SECONDARY))
+		elif net._contains(net.info,"outgoing","id",tag):row.add_child(UI.label("Заявка отправлена",18,UI.SECONDARY))
 		elif net._contains(net.info,"incoming","id",tag):_btn(row,"Принять заявку",_do.bind("accept",item),"Accept",true)
 		else:_btn(row,"Добавить в друзья",_do.bind("request",item),"Request",true)
 
@@ -280,7 +280,7 @@ func _render():
 		list.remove_child(child)
 		child.queue_free()
 	feedback.text=net.failure if not net.failure.is_empty() else net.message
-	feedback.add_theme_color_override("font_color",Color("ffbf89") if not net.failure.is_empty() else UI.ACCENT)
+	feedback.add_theme_color_override("font_color",Color("9d4c02") if not net.failure.is_empty() else UI.PRIMARY)
 	feedback.visible=not feedback.text.is_empty()
 	menu.visible=ready
 	copy.visible=ready

@@ -89,10 +89,10 @@ func _build_garage() -> void:
 	environment_node = environment
 	var setup := Environment.new()
 	setup.background_mode = Environment.BG_COLOR
-	setup.background_color = Color("10151d")
+	setup.background_color = Color("fbfafb")
 	setup.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	setup.ambient_light_color = Color("b8cfe5")
-	setup.ambient_light_energy = .52
+	setup.ambient_light_color = Color("fffdfa")
+	setup.ambient_light_energy = .94
 	var sky := Sky.new()
 	var studio_sky := ShaderMaterial.new()
 	studio_sky.shader = preload("res://scripts/presentation/studio_radiance.gdshader")
@@ -111,9 +111,8 @@ func _build_garage() -> void:
 	stage_floor = ShaderMaterial.new()
 	stage_floor.shader = preload("res://scripts/presentation/showroom_floor.gdshader")
 	stage_floor.set_shader_parameter("display_gain",preload("res://scripts/presentation/display_transfer.gd").gain(garage_environment))
-	stage_floor.set_shader_parameter("concrete",load("res://assets/materials/floor-albedo.jpg"))
 	var floor_plane := PlaneMesh.new()
-	floor_plane.size = Vector2(52,52)
+	floor_plane.size = Vector2(240,240)
 	var floor_node := MeshInstance3D.new()
 	floor_node.name = "ShowroomFloor"
 	floor_node.mesh = floor_plane
@@ -142,7 +141,7 @@ func _build_garage() -> void:
 	key_light = key
 	key.position = Vector3(3.5,4.6,2.9)
 	key.light_color = Color("fff0dc")
-	key.light_energy = 3.7
+	key.light_energy = 4.65
 	key.light_specular = .82
 	key.spot_range = 17
 	key.spot_angle = 65
@@ -166,7 +165,7 @@ func _build_garage() -> void:
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0,3,-4)
 	fill.omni_range = 12
-	fill.light_energy = 0.75
+	fill.light_energy = 1.06
 	fill.light_specular = 0.15
 	fill.light_color = Color("bdcbdc")
 	garage_root.add_child(fill)
@@ -199,6 +198,21 @@ func _build_garage() -> void:
 	probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	probe.visible=RenderProfile.native_probe()
 	garage_root.add_child(probe)
+	# Keep the paddock in the reflection probe, including the selected paint.
+	# The main camera sees a continuous white cyclorama on layer 1.
+	for node in garage_root.find_children("*","GeometryInstance3D",true,false):
+		if node != floor_node:
+			node.layers = 4
+	var sweep := MeshInstance3D.new()
+	var shell := SphereMesh.new()
+	shell.flip_faces = true
+	shell.radius = 49.0
+	shell.height = 98.0
+	sweep.mesh = shell
+	sweep.name = "StudioSweep"
+	sweep.material_override = stage_floor
+	sweep.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	garage_root.add_child(sweep)
 	_build_contact_shadow()
 	_build_floor_reflection()
 

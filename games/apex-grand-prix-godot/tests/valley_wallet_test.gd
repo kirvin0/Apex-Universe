@@ -70,12 +70,25 @@ func surface_jobs():
 			drive.journey.cancel()
 			check(drive.player.pos==position and store.data.credits==balance and drive.state=="racing","No teleport or penalty")
 	check(drive.travel(world.spawn("pit")) and drive.request_job("pit"),"Request climb")
+	var previous_time:float=drive.journey.jobs.seconds
 	drive.respawn()
-	check(drive.journey.jobs.id=="" and drive.journey.records.wins.is_empty(),"No rescue reward")
+	check(drive.journey.jobs.id=="pit" and drive.journey.jobs.seconds>previous_time,"Rescue keeps the climb with a time penalty")
+	check(drive.journey.records.wins.is_empty(),"No rescue reward")
+	drive.journey.cancel()
 	check(drive.request_job("forest") and not drive.journey.jobs.running and drive.journey.jobs.target_id()=="camp","Approach en route")
 	drive.journey.cancel()
 	var advanced:=drive.journey.preview("range",true)
 	check(Jobs.quote("range",true,"volt",drive.journey.records).unit=="кВт·ч" and advanced.goal<drive.journey.preview("range").goal,"EV and combustion budget")
+
+# Keep the payout / retry fixture on a clean line with the current Aurora.
+# The shorter steering reversal in the route benchmark clips a barrier.
+func wallet_pilot():
+	var pilot:=Routes.Slalom.new()
+	pilot.period=48
+	pilot.tug=15
+	pilot.magnitude=1.
+	pilot.power=.8
+	return pilot
 
 func drift():
 	var j:=drive.journey
@@ -83,7 +96,7 @@ func drift():
 	check(drive.travel(start),"Factory")
 	var cr:=float(store.data.credits)
 	var xp:=float(store.data.xp)
-	var pilot:=Routes.Slalom.new()
+	var pilot=wallet_pilot()
 	for i in 1100:
 		drive.step(DT,pilot.controls(drive.player))
 		if j.records.chains>0:break
@@ -97,7 +110,7 @@ func drift():
 	check(store.load_from(path) and drive.save_drive() and store.data.credits==cr+gain and Ledger.read(store.data).chains==1,"Reload without duplicate")
 	for i in 6:
 		drive.travel(start)
-		pilot=Routes.Slalom.new()
+		pilot=wallet_pilot()
 		var old:=int(j.records.chains)
 		for k in 850:
 			drive.step(DT,pilot.controls(drive.player))
@@ -110,7 +123,8 @@ func drift():
 	drive.travel(start)
 	drive.request_job("night")
 	drive.step(DT,{"reset":true})
-	check(j.jobs.id=="" and j.records.wins.is_empty(),"Reset aborts a live chain")
+	check(j.jobs.id=="night" and j.jobs.seconds>=12. and not j.drift.entered and j.records.wins.is_empty(),"Reset clears the slide but keeps the job and adds time")
+	j.cancel()
 
 class FailingProfile extends NativeProfile:
 	var refuse:=false
@@ -130,7 +144,7 @@ func atomic():
 	var start:=world.spawn("factory")
 	check(active.start_profile(world,fresh,c,"aurora",start) and old.start_profile(world,fresh,c,"aurora",start),"Open fault rig")
 	fresh.refuse=true
-	var pilot:=Routes.Slalom.new()
+	var pilot=wallet_pilot()
 	for i in 930:
 		active.step(DT,pilot.controls(active.player))
 		if active.journey.overdue:break

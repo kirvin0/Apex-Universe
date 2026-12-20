@@ -58,7 +58,7 @@ func _loading_screen(_track:Dictionary,car_name:String,_drag:float):
 	var nameplate:=car_name
 	if guide.job!="":nameplate+="     /     "+Planner.Jobs.TITLE[guide.job]
 	Planner.label(loading_card,nameplate,Rect2(89,848,1680,55),29,UI.WHITE,550)
-	loading_stage=Planner.label(loading_card,"",Rect2(89,953,886,44),20,Planner.SOFT)
+	loading_stage=Planner.label(loading_card,"",Rect2(89,953,886,44),20,UI.MUTED)
 	Planner.label(loading_card,"M    Карта           R    На дорогу           Esc    Пауза",Rect2(1060,950,770,48),20,UI.WHITE,605,true)
 	loading_bar=ProgressBar.new()
 	loading_bar.show_percentage=false
@@ -438,7 +438,7 @@ func _build_hud():
 	display.setup(guide)
 	if crew:crew.build(self)
 	minimap=display.radar
-	pause_button=Planner.button(hud,app,"PauseDrive","Пауза",_pause,Rect2(1654,441,221,62))
+	pause_button=Planner.button(hud,app,"PauseDrive","Пауза",_pause,Rect2(1654,393,221,62))
 
 	_forecourt=guide.start_point("fuel")+Vector2(0.,-29.)
 	_at_pump=Planner.button(hud,app,"AtPump","",_serve,Rect2(754,191,412,60),false,21)
@@ -489,18 +489,29 @@ func _update_hud():
 	display.render(sim,maxf(0.,sim.clock-_last_stamp))
 	_last_stamp=sim.clock
 	_show_pump()
+	# Match keyboard precedence and never stack two prompts on the same spot.
+	var online_invite:bool=crew!=null and crew.events.prompt.visible
+	var busy:bool=display.mission.visible or display.series.visible or event_signs.shell.visible
+	var prompt_y:=30. if not busy else 181.
+	if online_invite:
+		crew.events.prompt.position.y=prompt_y
+	if event_signs.invite.visible:
+		event_signs.invite.visible=not online_invite and not _at_pump.visible
+		event_signs.invite.position.y=prompt_y
+	if _at_pump.visible:
+		_at_pump.position.y=prompt_y+(74. if online_invite else 0.)
 	if sim.journey.overdue or field.ruts.blocked():_pause()
 
 func _update_camera_hud():
 	if not is_instance_valid(display):return
 	display.arrange(camera_mode,app.settings)
-	instruments.visible=camera_mode!="cockpit"
-	instruments.scale=Vector2.ONE*clampf(float(app.settings.hud_scale),.5,1.58)
+	instruments.arrange(camera_mode=="cockpit",display.touch,float(app.settings.hud_scale))
 	pause_button.visible=display.touch
-	instruments.position=Vector2(1920,HUD_BOTTOM)-instruments.size*instruments.scale
-	if display.touch:
-		instruments.scale=Vector2.ONE*minf(instruments.scale.x,1.12)
-		instruments.position=Vector2(960,1065)-instruments.size*instruments.scale*Vector2(.5,1.)
+	if is_instance_valid(event_signs):
+		event_signs.arrange(display.cockpit,display.scale_ui)
+	if crew:
+		crew.arrange(display.cockpit,display.touch)
+
 
 func _apply_shadow_budget(quality:String):
 	if not sun_light:return

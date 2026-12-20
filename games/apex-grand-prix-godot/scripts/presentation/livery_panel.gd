@@ -12,8 +12,8 @@ func build(owner_app,car:Dictionary):
 	choice=Style.decode(Style.read(app.settings,spec.id))
 	name="LiveryPanel"
 	UI.place(self,app.body,Rect2(1377,114,485,632))
-	UI.plate(self,Rect2(0,0,485,632),Color("101620f5"))
-	app._menu_text(self,"Внешний вид",Rect2(28,16,430,45),32,UI.WHITE,720)
+	UI.plate(self,Rect2(0,0,485,632),Color("ffffff"))
+	app._menu_text(self,"Внешний вид",Rect2(28,16,430,45),32,UI.TEXT,720)
 	app._garage_paints(spec,self,29,71)
 	title("ВИНИЛ",163)
 	options(0,Style.PATTERNS,193,2)
@@ -36,7 +36,7 @@ func build(owner_app,car:Dictionary):
 	groups[0][choice.x].grab_focus()
 
 func title(caption:String,y:int):
-	app._menu_text(self,caption,Rect2(29,y,422,24),16,UI.GOLD,640)
+	app._menu_text(self,caption,Rect2(29,y,422,24),16,UI.PRIMARY,640)
 
 func options(group:int,names:Array,y:int,columns:int):
 	var w:=435./columns
@@ -58,7 +58,7 @@ func refresh():
 			for state in ["normal","hover","pressed","focus","disabled"]:
 				var color:=Color(Style.INKS[i])
 				if b.disabled:color=color.darkened(.65)
-				var edge:=UI.WHITE if state in ["hover","focus"] else UI.ACCENT if active else Color("556375")
+				var edge:=UI.TEXT if state in ["hover","focus"] else UI.PRIMARY if active else Color("556375")
 				var face:=UI.box(color,edge,5,3 if active or state=="focus" else 1)
 				if state=="focus":face.draw_center=false
 				face.set_content_margin_all(0)

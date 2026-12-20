@@ -2,8 +2,8 @@ extends Control
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const Energy = preload("res://scripts/engineering/race_energy.gd")
-const WARN := Color("ffbe66")
-const DIM := Color("a6b1c2")
+const WARN := Color("9d4c02")
+const DIM := Color("485260")
 var app
 var trip: Energy
 var launch: Callable
@@ -53,7 +53,7 @@ static func refresh(button: Button, model: Energy) -> void:
 		title="Зарядить" if model.electric else "Заправить"
 	button.text = "%s   ·   %s   ↗"%[title,model.display()]
 	button.tooltip_text = "Зарядная станция" if model.electric else "Заправка"
-	button.add_theme_color_override("font_color",WARN if low else UI.ACCENT)
+	button.add_theme_color_override("font_color",WARN if low else UI.PRIMARY)
 
 static func open(owner_app, model: Energy, start := Callable(), purchase:=Callable(),on_filled:=Callable()) -> void:
 	var card = new()
@@ -65,7 +65,7 @@ static func open(owner_app, model: Energy, start := Callable(), purchase:=Callab
 	card.active_profile=owner_app.profile
 	card.build()
 
-func _text(value: String, x: int, y: int, width: int, height: int, size_px: int, color: Color=UI.WHITE, right:=false) -> Label:
+func _text(value: String, x: int, y: int, width: int, height: int, size_px: int, color: Color=UI.TEXT, right:=false) -> Label:
 	var label := UI.label(value,size_px,color)
 	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	if right: label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
@@ -83,14 +83,14 @@ func build() -> void:
 	_text("В батарее" if trip.electric else "В баке",0,0,320,26,18,DIM)
 	_text("%.1f / %d %s"%[trip.left,trip.capacity,trip.unit],0,28,396,58,37)
 	_text("%s   ·   %.2f км"%[venue.name,trip.kms],350,0,550,26,18,DIM,true)
-	goal = _text("На дистанцию с запасом   %.0f %s"%[trip.recommended,trip.unit],396,31,504,49,22,UI.WHITE,true)
+	goal = _text("На дистанцию с запасом   %.0f %s"%[trip.recommended,trip.unit],396,31,504,49,22,UI.TEXT,true)
 	if launch.is_valid(): goal.modulate=WARN
-	UI.plate(self,Rect2(0,98,900,18),Color("2a3442"),Color.TRANSPARENT,5)
+	UI.plate(self,Rect2(0,98,900,18),Color("dce1ea"),Color.TRANSPARENT,5)
 	plan_fill = UI.plate(self,Rect2(0,98,900,18),Color("5a9079"),Color.TRANSPARENT,5)
-	meter = UI.plate(self,Rect2(0,98,900,18),UI.ACCENT,Color.TRANSPARENT,5)
+	meter = UI.plate(self,Rect2(0,98,900,18),UI.PRIMARY,Color.TRANSPARENT,5)
 	meter.size.x=trip.fraction()*900
 	meter.visible=trip.left>0
-	UI.rule(self,Rect2(clampf(900.0*trip.recommended/trip.capacity,1,897),92,2,30),UI.WHITE)
+	UI.rule(self,Rect2(clampf(900.0*trip.recommended/trip.capacity,1,897),92,2,30),UI.TEXT)
 	var full := trip.capacity-trip.left<=Energy.EMPTY
 	slider=HSlider.new()
 	slider.name="FillLevel"
@@ -116,20 +116,20 @@ func build() -> void:
 	var stats := "Средний расход   %.1f %s/100 км"%[trip.history,trip.unit] if trip.history>0 else "Ориентир   %.1f %s/100 км"%[trip.target,trip.unit]
 	_text(stats,0,285,515,30,18,DIM)
 	_text("%d CR за 1 %s     ·     Баланс  %s"%[trip.rate,trip.unit,UI.money(app.profile.data.credits)],430,285,470,30,18,DIM,true)
-	UI.plate(self,Rect2(0,336,900,116),Color("202b34"),Color("334351"),10)
+	UI.plate(self,Rect2(0,336,900,116),Color("f0f2f7"),Color("c8cdd8"),10)
 	if free_drive:
-		_text("Свободная езда",22,343,850,33,21,UI.ACCENT)
+		_text("Свободная езда",22,343,850,33,21,UI.PRIMARY)
 		_text("Расчёт на 9 км. На бездорожье и в заносе запас уходит быстрее.",22,378,856,30,18)
 		_text("Заправиться можно и в пути. Открой паузу и вызови команду.",22,411,856,30,18,DIM)
 	elif trip.route in Energy.CIRCUITS:
 		var count := int(trip.awards.get(trip.route,0))
 		var next := "Максимальный тариф" if count>=7 else "До %d %%   ·   осталось %d"%[50 if count<3 else 65,(3 if count<3 else 7)-count]
-		_text("Экономичный финиш   /   возврат %d %%"%trip.rebate_percent(),22,345,540,36,21,UI.ACCENT)
+		_text("Экономичный финиш   /   возврат %d %%"%trip.rebate_percent(),22,345,540,36,21,UI.PRIMARY)
 		_text(next,527,345,351,36,17,DIM,true)
 		_text("Финишируй в первой половине пелотона без контактов, срезок и возвратов.",22,381,850,28,18)
 		_text("Лимит на гонку   %.2f %s. Возврат до 8 %% от награды за финиш."%[trip.kms*trip.target*.01,trip.unit],22,409,850,28,18,DIM)
 	else:
-		_text("Драг   /   402 м",22,351,850,36,21,UI.ACCENT)
+		_text("Драг   /   402 м",22,351,850,36,21,UI.PRIMARY)
 		_text("Для короткого заезда хватит минимального запаса. Бонус действует в кольцевых гонках.",22,393,861,36,18,DIM)
 	buy=app._menu_button("",_pay,true)
 	buy.name="ConfirmFuel"

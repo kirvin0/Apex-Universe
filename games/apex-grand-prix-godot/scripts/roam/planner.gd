@@ -8,12 +8,12 @@ const Ledger=preload("res://scripts/roam/ledger.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
 const Energy=preload("res://scripts/engineering/race_energy.gd")
 const Station=preload("res://scripts/presentation/fuel_station.gd")
-const TEXT=Color("f6f9fd")
-const SOFT=Color("b1c2cf")
-const LIME=UI.ACCENT
-const BLUE=Atlas.BLUE
-const AMBER=Atlas.ORANGE
-const LINE=Color("364451")
+const TEXT=UI.TEXT
+const SOFT=UI.SECONDARY
+const PRIMARY=UI.PRIMARY
+const BLUE=UI.PRIMARY
+const AMBER=Color("9d4c02")
+const LINE=UI.LINE
 const WIDTH=780.
 var app
 var view
@@ -100,7 +100,7 @@ static func vehicles(app_root,change:Callable):
 			origin=entry
 			app_root._active_button(entry)
 		thumbnail(app_root,entry,id,Rect2(10,11,166,86))
-		label(entry,car.name,Rect2(188,18,238,38),24,LIME if present else TEXT,710)
+		label(entry,car.name,Rect2(188,18,238,38),24,PRIMARY if present else TEXT,710)
 		label(entry,"%s    ·    %s"%[car.powertrain.drive,t.display()],Rect2(188,57,237,32),18,SOFT)
 	app_root.dialog("Мои машины",content,Vector2(1014,316+125*(ceili(content.get_child_count()/2.)-1)))
 	if origin:origin.grab_focus()
@@ -127,16 +127,16 @@ func build(application,guide:Guide,drive_view=null)->void:
 			nav.mission(jobs.id)
 			nav.pro=jobs.pro
 	_create_map()
-	UI.rule(self,Rect2(0,0,WIDTH,size.y),Color("101720"))
-	UI.rule(self,Rect2(WIDTH,0,1,size.y),Color("344454"))
+	UI.rule(self,Rect2(0,0,WIDTH,size.y),UI.PANEL)
+	UI.rule(self,Rect2(WIDTH,0,1,size.y),UI.LINE)
 	app._car_stripes(self,Vector2(48,45),20)
-	label(self,"BLACKSTONE VALLEY",Rect2(89,35,426,35),19,LIME,720)
+	label(self,"BLACKSTONE VALLEY",Rect2(89,35,426,35),19,PRIMARY,720)
 	if not live:
 		var friends:=button(self,app,"ValleyFriends","С друзьями",app._online,Rect2(491,22,239,57),false,21)
 		friends.tooltip_text="Создать комнату здесь или присоединиться по коду"
 	else:
 		label(self,"4 × 4 км",Rect2(450,35,280,35),19,SOFT,540,true)
-	var title:=label(self,"Свободная езда",Rect2(45,76,697,85),62,TEXT,790)
+	var title:=label(self,"Открытый мир",Rect2(45,76,697,85),62,TEXT,790)
 	title.add_theme_font_override("font",UI.display_font())
 	UI.rule(self,Rect2(50,224,680,1),LINE)
 	var width:=214
@@ -144,7 +144,7 @@ func build(application,guide:Guide,drive_view=null)->void:
 	for i in 2:
 		var t:=button(self,app,"SelectSites" if i==0 else "SelectJobs","Места старта" if i==0 else "Задания",_tab.bind(i==1),Rect2(50+i*width,165,width,58),false,21)
 		for state in ["normal","pressed","hover"]:
-			t.add_theme_stylebox_override(state,UI.box(Color("1d2b37") if state!="normal" else Color.TRANSPARENT,Color.TRANSPARENT,7))
+			t.add_theme_stylebox_override(state,UI.box(UI.TILE if state!="normal" else Color.TRANSPARENT,Color.TRANSPARENT,7))
 		tabs.append(t)
 	add_child(panel)
 	panel.size=size
@@ -173,9 +173,9 @@ func _create_map():
 	north.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	var point:=Polygon2D.new()
 	point.polygon=PackedVector2Array([Vector2(34,66),Vector2(42,94),Vector2(34,88),Vector2(26,94)])
-	point.color=LIME
+	point.color=PRIMARY
 	tool.add_child(point)
-	UI.plate(self,Rect2(963,918,766,54),Color("09111af0"),Color("45627588"),12)
+	UI.plate(self,Rect2(963,918,766,54),UI.PANEL,UI.LINE,12)
 	destination_note=label(self,"",Rect2(976,923,740,44),18,SOFT,525)
 	destination_note.name="MapHint"
 	destination_note.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -186,7 +186,7 @@ func _legend():
 		destination_note.text="До метки  ·  "+Guide.units(nav.distance)+"       ПКМ   Убрать метку"
 		destination_note.add_theme_color_override("font_color",BLUE)
 	else:
-		destination_note.text="Нажми на карту для метки         ·         Масштаб колёсиком мыши"
+		destination_note.text="ЛКМ  ·  Поставить метку          Колесо  ·  Масштаб"
 		destination_note.add_theme_color_override("font_color",TEXT)
 
 func _tab(jobs:bool):
@@ -252,8 +252,8 @@ func refresh():
 	chart.missions=mission
 	for i in tabs.size():
 		var selected:bool=mission==(i==1)
-		tabs[i].add_theme_color_override("font_color",LIME if selected else SOFT)
-	UI.rule(panel,Rect2(50+tabs[0].size.x*int(mission),222,tabs[0].size.x,3),LIME)
+		tabs[i].add_theme_color_override("font_color",PRIMARY if selected else SOFT)
+	UI.rule(panel,Rect2(50+tabs[0].size.x*int(mission),222,tabs[0].size.x,3),PRIMARY)
 	chart.queue_redraw()
 	if not live and nav.pin.is_finite():chart.pin(nav.pin)
 	var active:bool=live and not view.sim.journey.jobs.id.is_empty()
@@ -262,10 +262,10 @@ func refresh():
 	var title:String=Jobs.TITLE[nav.job] if mission else site.name
 	var i:int=Jobs.JOBS.find(nav.job) if mission else nav.sites.keys().find(nav.chosen)
 	var n:=Jobs.JOBS.size() if mission else nav.sites.size()
-	var tag:=label(panel,"%02d   /   %02d"%[i+1,n],Rect2(72,269,153,31),18,TEXT,720)
+	var tag:=label(panel,"%02d   /   %02d"%[i+1,n],Rect2(72,269,153,31),18,UI.WHITE,720)
 	tag.add_theme_constant_override("outline_size",6)
 	tag.add_theme_color_override("font_outline_color",Color("03101d62"))
-	label(panel,title,Rect2(72,332 if mission else 455,524,61),37,TEXT,750)
+	label(panel,title,Rect2(72,332 if mission else 455,524,61),37,UI.WHITE,750)
 	for j in 2:
 		var id:String=["Previous","Next"][j]
 		icon(panel,app,id,["chevron_left","chevron_right"][j],_cycle.bind(-1 if j==0 else 1),Vector2(600+j*57,339 if mission else 463),["Назад по списку","Вперёд по списку"][j],50)
@@ -276,7 +276,7 @@ func refresh():
 			var option:=button(panel,app,"Regular" if not j else "Advanced",["Базовый","Сложный"][j],_difficulty.bind(j==1),Rect2(50+j*170,415,160,50),false,18)
 			if nav.pro==(j==1):app._active_button(option)
 			option.disabled=locked and nav.pro!=(j==1)
-		label(panel,"+%d CR   /   +%d XP"%[offer.credits,offer.xp],Rect2(397,415,331,50),23,LIME,720,true)
+		label(panel,"+%d CR   /   +%d XP"%[offer.credits,offer.xp],Rect2(397,415,331,50),23,PRIMARY,720,true)
 		var detail:=paragraph(panel,offer.description,Rect2(52,483,680,90),20,TEXT)
 		detail.add_theme_constant_override("line_spacing",3)
 		var hint:String=offer.start
@@ -308,7 +308,7 @@ func _garage():
 	var rubber:String={"sport":"Спортивные","soft":"Мягкие","hard":"Жёсткие","road":"Дорожные"}.get(setup.compound,"Спортивные")
 	var hp:=roundi(app._current_forecast(car).powerKw/app.tuning.KW_PER_METRIC_HP)
 	label(selector,"%s   ·   %d л.с.   ·   %s шины"%[car.powertrain.drive,hp,rubber],Rect2(234,58,420,32),18,SOFT)
-	UI.glyph(selector,"chevron_right",Rect2(629,39,26,26),LIME if models>1 else SOFT)
+	UI.glyph(selector,"chevron_right",Rect2(629,39,26,26),PRIMARY if models>1 else SOFT)
 	var tune:=button(panel,app,"ValleyTune","",app._quick_workshop,Rect2(50,762,308,67))
 	tune.accessibility_name="Тюнинг и шины"
 	UI.glyph(tune,"workshop",Rect2(28,20,27,27),SOFT)
@@ -318,12 +318,12 @@ func _garage():
 	pump.accessibility_name="Зарядка" if trip.electric else "Заправка"
 	UI.glyph(pump,"power" if trip.electric else "tank",Rect2(27,20,26,26),AMBER if trip.fraction()<.12 else SOFT)
 	label(pump,pump.accessibility_name,Rect2(73,0,161,65),21,TEXT,610)
-	label(pump,trip.display(),Rect2(195,0,140,65),21,AMBER if trip.fraction()<.12 else LIME,645,true)
+	label(pump,trip.display(),Rect2(195,0,140,65),21,AMBER if trip.fraction()<.12 else PRIMARY,645,true)
 
 func _live_summary(active:bool):
 	var data=view.sim.journey
 	label(panel,app.car().name,Rect2(51,631,410,52),28,TEXT,700)
-	label(panel,data.energy.display(),Rect2(490,631,236,52),24,LIME,660,true)
+	label(panel,data.energy.display(),Rect2(490,631,236,52),24,PRIMARY,660,true)
 	var line:=""
 	if active:
 		line="%s  ·  %s"%[data.jobs.offer.title,data.jobs.clue(data.drift)]

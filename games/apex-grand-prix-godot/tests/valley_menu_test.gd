@@ -142,7 +142,7 @@ func _test():
 	view.pause_panel.get_node("RetryTerrain").pressed.emit()
 	check(s.state=="racing" and s.player.pos==centre and not prior.blocked(),"Continue with the original profile")
 	await key(KEY_C)
-	check(view.camera_mode=="cockpit" and not view.instruments.visible and not view.display.pulse.visible,"No extra dials")
+	check(view.camera_mode=="cockpit" and not view.instruments.visible and view.display.pulse.visible,"Visor navigation without duplicate dials")
 	for m in ["hood","tv","chase"]:
 		await key(KEY_C)
 		check(view.camera_mode==m and view.instruments.visible,"Camera "+m)
@@ -161,7 +161,7 @@ func _test():
 	check(g.target=="lower" and g.marker.is_finite(),"Point to the bottom of the quarry")
 	await key(KEY_C)
 	view._update_hud()
-	check(view.display.needle.visible and not view.display.pulse.visible,"No extra dials under navigation")
+	check(view.display.needle.visible and view.display.pulse.visible,"Mission cue and compact navigator in the cockpit")
 	var offset:=Vector2(g.marker.x-s.player.pos.x,g.marker.y-s.player.pos.z)
 	var heading:=Vector2(s.player.forward.x,s.player.forward.z).angle_to(offset)
 	check(absf(angle_difference(heading,view.display.needle.rotation))<.003,"Bearing relative to the cabin")
@@ -171,8 +171,13 @@ func _test():
 	check(g.linked_target=="lower" and g.route.size()>12 and g.distance>offset.length(),"Road itinerary to the marked start")
 	await key(KEY_M)
 	view._update_hud()
-	check(view.display.needle.visible and view.display.needle.color==view.display.Atlas.BLUE,"Road itinerary with the minimap hidden")
+	app.settings.map=false
+	view._update_camera_hud()
+	view._update_hud()
+	check(not view.display.pulse.visible and view.display.needle.visible and view.display.needle.color==view.display.Atlas.BLUE,"Road itinerary with the minimap hidden")
 	await key(KEY_ESCAPE)
+	app.settings.map=true
+	view._update_camera_hud()
 	var at=s.player.pos
 	view.pause_panel.find_child("Abandon",true,false).pressed.emit()
 	check(j.jobs.id=="" and s.player.pos==at and s.state=="racing","Cancel here")
@@ -194,9 +199,12 @@ func _test():
 	menu.chart.pin(Vector2.INF)
 	await key(KEY_M)
 	var before=j.energy.left
+	check(j.tour.enter(s,"brake"),"Start a valley event without an active job")
 	await key(KEY_ESCAPE)
+	check(not view.pause_panel.has_node("Abandon"),"An event does not expose a nonexistent job")
 	var before_reset=s.resets
 	view.pause_panel.get_node("TowDrive").pressed.emit()
+	check(j.tour.id=="brake" and j.tour.penalty>0.,"Return to the road preserves an active event")
 	await key(KEY_ESCAPE)
 	view.pause_panel.get_node("RestartDrive").pressed.emit()
 	check(s.state=="racing" and j.energy.left==before and s.resets==before_reset+2,"Tow and restart cannot undo fuel consumption")

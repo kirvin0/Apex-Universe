@@ -13,8 +13,8 @@ const CATEGORIES = [
 
 static func build(app,parent: Control,category: String = "controls") -> void:
 	UI.place(UI.title("Настройки",57),parent,Rect2(52,119,851,80))
-	UI.glyph(parent,"check",Rect2(1429,151,23,23),UI.ACCENT)
-	var save_status := UI.label("Изменения сохраняются автоматически",18,UI.MUTED)
+	UI.glyph(parent,"check",Rect2(1429,151,23,23),UI.PRIMARY)
+	var save_status := UI.label("Изменения сохраняются автоматически",18,UI.SECONDARY)
 	save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UI.place(save_status,parent,Rect2(1461,144,395,42))
 	var current: Array
@@ -29,7 +29,7 @@ static func build(app,parent: Control,category: String = "controls") -> void:
 		for state in ["normal","hover","pressed","focus"]:
 			choice.get_theme_stylebox(state).content_margin_left=82
 		choice.add_theme_font_size_override("font_size",23)
-		UI.glyph(choice,entry[1],Rect2(27,30,30,30),UI.ACCENT if active else UI.MUTED)
+		UI.glyph(choice,entry[1],Rect2(27,30,30,30),UI.PRIMARY if active else UI.SECONDARY)
 		UI.place(choice,parent,Rect2(56,240+index*105,404,90))
 	UI.rule(parent,Rect2(56,690,404,1))
 	var transfer := UI.button("Сохранение и перенос   ↗",app._save_transfer)
@@ -40,7 +40,7 @@ static func build(app,parent: Control,category: String = "controls") -> void:
 	UI.place(guide,parent,Rect2(56,804,404,63))
 	UI.place(UI.label(current[0],36),parent,Rect2(513,235,1276,58))
 	var description:=RenderProfile.device_label() if category=="graphics" else str(current[2])
-	UI.place(UI.label(description,19,UI.MUTED),parent,Rect2(515,296,1272,40))
+	UI.place(UI.label(description,19,UI.SECONDARY),parent,Rect2(515,296,1272,40))
 	var scroll := ScrollContainer.new()
 	scroll.name = "SettingsFields"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -59,8 +59,8 @@ static func build(app,parent: Control,category: String = "controls") -> void:
 		"audio":"Проверка звучания позволяет послушать выбранную машину до старта.",
 		"hud":"Размер и состав приборов применятся к следующему заезду."
 	}
-	UI.place(UI.label("Esc   ·   Меню" if app.settings_from_start else "Esc   ·   Главная",18,UI.MUTED),parent,Rect2(58,1000,390,44))
-	UI.place(UI.label(tips[category],19,UI.MUTED),parent,Rect2(515,1000,1343,44))
+	UI.place(UI.label("Esc   ·   Меню" if app.settings_from_start else "Esc   ·   Главная",18,UI.SECONDARY),parent,Rect2(58,1000,390,44))
+	UI.place(UI.label(tips[category],19,UI.SECONDARY),parent,Rect2(515,1000,1343,44))
 
 static func _change_category(app,parent: Control,category: String) -> void:
 	for child in parent.get_children():
@@ -98,7 +98,7 @@ static func _group(parent: Node,title: String) -> VBoxContainer:
 	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(panel)
 	var fields := UI.column(panel,12)
-	fields.add_child(UI.label(title,28,UI.WHITE))
+	fields.add_child(UI.label(title,28,UI.TEXT))
 	return fields
 
 static func _category_controls(app,column: BoxContainer,category: String) -> void:
@@ -126,7 +126,7 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 			var display := _group(column,"Во время гонки")
 			_select(app,display,"Информация в гонке","hud",[["full","Полная"],["compact","Компактная"],["minimal","Минимальная"]])
 			_slider(app,display,"Размер интерфейса гонки","hud_scale",0.8,1.3,0.05)
-			_toggle(app,display,"Карта трассы","map")
+			_toggle(app,display,"Мини-карта в гонке и в долине","map")
 			_toggle(app,display,"Гоночные уведомления","notices")
 			_toggle(app,display,"Уменьшить движение интерфейса","reduced_motion")
 			var rig:=_group(column,"Камера")
@@ -143,10 +143,10 @@ const PAGES:=[["display","Экран"],["detail","Детализация"],["lig
 static func _renderer(app,column:VBoxContainer,in_drive:bool)->void:
 	var actual:=RenderingServer.get_current_rendering_driver_name()
 	if not RenderProfile.launcher() or actual not in RenderProfile.DRIVERS:
-		column.add_child(UI.label(RenderProfile.device_label(),17,UI.MUTED))
+		column.add_child(UI.label(RenderProfile.device_label(),17,UI.SECONDARY))
 		return
 	var api:=_picker(column,"Графический API","renderer",APIS,RenderProfile.selected_driver())
-	var state:=UI.label("",17,UI.MUTED)
+	var state:=UI.label("",17,UI.SECONDARY)
 	state.name="RendererState"
 	state.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	state.custom_minimum_size=Vector2(200,26)
@@ -219,7 +219,7 @@ static func _graphics_basic(app,boxes:BoxContainer,in_drive:bool)->void:
 	var scale:=_select(app,adjust,"Масштаб 3D","gfx_scale",[["auto","По профилю"],["50","50%"],["67","67%"],["75","75%"],["85","85%"],["100","100% · исходный"],["115","115%"],["125","125%"]])
 	_select(app,adjust,"Фильтрация текстур","gfx_aniso",[["auto","×4 · стандарт"],["1","Без анизотропии"],["2","×2"],["8","×8"],["16","×16"]])
 	_toggle(app,adjust,"Адаптивное качество","adaptive")
-	var status:=UI.label("",17,UI.ACCENT)
+	var status:=UI.label("",17,UI.PRIMARY)
 	status.name="RenderResolution"
 	adjust.add_child(status)
 	var refresh:=func():
@@ -298,7 +298,7 @@ static func _graphics_light(app,boxes:BoxContainer)->void:
 		_select(app,surface,"Влажная плёнка","gfx_film",MODES)
 		_select(app,surface,"Преломление воды","gfx_water",MODES)
 		_select(app,surface,"Сглаживание градиентов","gfx_deband",MODES)
-	var hint:=UI.label("SSAO, SSIL и SSR увеличивают нагрузку на видеокарту. Отражения кузова и затенение дороги оценивайте в заезде." if rd else "SSR, SSAO, SSIL и PCSS доступны в режиме Forward+.",17,UI.MUTED)
+	var hint:=UI.label("SSAO, SSIL и SSR увеличивают нагрузку на видеокарту. Отражения кузова и затенение дороги оценивайте в заезде." if rd else "SSR, SSAO, SSIL и PCSS доступны в режиме Forward+.",17,UI.SECONDARY)
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size=Vector2(200,56)
 	surface.add_child(hint)
@@ -368,7 +368,7 @@ static func _field(parent: Node,title: String) -> BoxContainer:
 	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(divider)
 	var row := UI.row(parent,16)
-	var label := UI.label(title,20,UI.WHITE)
+	var label := UI.label(title,20,UI.TEXT)
 	label.custom_minimum_size = Vector2(200,40)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -409,7 +409,7 @@ static func _slider(app,parent: Node,title: String,key: String,minimum: float,ma
 	slider.custom_minimum_size = Vector2(232,47)
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(slider)
-	var value := UI.label("%d%%" % roundi(slider.value*100),20,UI.GOLD)
+	var value := UI.label("%d%%" % roundi(slider.value*100),20,UI.PRIMARY)
 	value.custom_minimum_size.x = 58
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
@@ -438,8 +438,8 @@ static func _switch_style(toggle: CheckButton, enabled: bool) -> void:
 	toggle.text = "Вкл." if enabled else "Выкл."
 	toggle.add_theme_font_size_override("font_size",18)
 	for state in ["normal","pressed","hover","hover_pressed"]:
-		var panel := UI.box(Color("2a3829") if enabled else UI.TILE,UI.ACCENT if state.begins_with("hover") else UI.LINE,9)
+		var panel := UI.box(Color("eceffd") if enabled else UI.TILE,UI.PRIMARY if state.begins_with("hover") else UI.LINE,9)
 		panel.content_margin_left=12
 		panel.content_margin_right=12
 		toggle.add_theme_stylebox_override(state,panel)
-	toggle.add_theme_color_override("font_pressed_color",UI.ACCENT)
+	toggle.add_theme_color_override("font_pressed_color",UI.PRIMARY)

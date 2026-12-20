@@ -1,12 +1,12 @@
 extends Control
 ## All readouts use the same fixed-step frame as the assembly and the sound engine.
 const UI = preload("res://scripts/presentation/ui.gd")
-const LIME = UI.ACCENT
-const BLUE = Color("7acaff")
-const AMBER = Color("ffc165")
-const RED = Color("ff785f")
-const FAINT = Color("34404f")
-const MUTED = Color("a6b6c8")
+const LIME = UI.PRIMARY
+const BLUE = Color("164fa1")
+const AMBER = Color("9d4c02")
+const RED = Color("b42820")
+const FAINT = Color("dce1ea")
+const MUTED = Color("485260")
 var gas: Button
 var brake: Button
 var up: Button
@@ -100,8 +100,8 @@ func _draw_meter(meter: Control) -> void:
 	var value: float=state.thermal[key]
 	var threshold: float=limits.hot[key]
 	var shade := _temperature_color(key)
-	if shade==UI.WHITE: shade=BLUE
-	meter.draw_string(normal,Vector2(0,20),labels[key],HORIZONTAL_ALIGNMENT_LEFT,width*.49,17,UI.WHITE)
+	if shade==UI.TEXT: shade=BLUE
+	meter.draw_string(normal,Vector2(0,20),labels[key],HORIZONTAL_ALIGNMENT_LEFT,width*.49,17,UI.TEXT)
 	meter.draw_string(normal,Vector2(width*.49,20),"Предел  %.0f °C"%threshold,HORIZONTAL_ALIGNMENT_RIGHT,width*.51,16,MUTED)
 	meter.draw_rect(Rect2(0,35,width,5),FAINT)
 	meter.draw_rect(Rect2(0,35,width*clampf(value/threshold,0,1),5),shade)
@@ -115,7 +115,7 @@ func _temperature_color(key: String) -> Color:
 	var temperature: float=state.thermal.get(key,0)
 	if temperature>=limits.hot.get(key,INF): return RED
 	if temperature>=limits.warm.get(key,INF): return AMBER
-	return UI.WHITE
+	return UI.TEXT
 
 func _draw() -> void:
 	if state.is_empty() or motor.is_empty(): return
@@ -126,7 +126,7 @@ func _draw() -> void:
 	var caption: String="Скорость роликов" if discs else "Обороты"
 	_text(Vector2(0,21),200,caption,16,MUTED)
 	var display := "%d" % roundi(value)
-	_text(Vector2(-2,72),210,display,51,UI.WHITE,false,true)
+	_text(Vector2(-2,72),210,display,51,UI.TEXT,false,true)
 	var dx := heavy.get_string_size(display,HORIZONTAL_ALIGNMENT_LEFT,-1,51).x
 	_text(Vector2(dx+10,71),105,"км/ч" if discs else "об/мин",17,MUTED)
 	var secondary := "Усилие" if discs else "Мощность" if engine else "Редуктор" if motor.electric else "Передача"
@@ -144,7 +144,7 @@ func _draw() -> void:
 		draw_rect(Rect2(x,167,194*fraction,3),LIME if index==0 else BLUE)
 	if not up.visible:
 		var auxiliary := "Пик   %.0f км/ч" % peak if discs else "Пик   %.0f л.с." % peak
-		_text(Vector2(0,205),202,auxiliary,18,UI.WHITE)
+		_text(Vector2(0,205),202,auxiliary,18,UI.TEXT)
 		var detail := "Возврат   %.1f кВт" % state.regenKw
 		if engine: detail="Нагрузка   %d %%" % roundi(state.pedalBrake*100)
 		if discs: detail="Баланс   %d / %d" % [roundi(state.brakeBias),100-roundi(state.brakeBias)]
@@ -184,7 +184,7 @@ func _draw() -> void:
 		shade=RED
 	elif active:
 		for key in (["brakes"] if discs else ["motor","inverter","gearbox"] if motor.electric else ["coolant","oil","gearbox","clutch"]):
-			if _temperature_color(key)!=UI.WHITE:
+			if _temperature_color(key)!=UI.TEXT:
 				tip="Высокая температура  ·  %.0f °C" % state.thermal[key]
 				shade=_temperature_color(key)
 				break

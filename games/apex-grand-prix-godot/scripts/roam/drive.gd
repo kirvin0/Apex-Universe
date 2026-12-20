@@ -82,8 +82,7 @@ func place(where: Vector3) -> void:
 
 func respawn(_car=null) -> void:
 	if not save_drive():return
-	var source:=Vector3(player.pos.x,player.pos.y,player.pos.z)
-	var destination:=track.recovery(Vector2(player.pos.x,player.pos.z))
+	var destination:Vector3=track.recovery(Vector2(player.pos.x,player.pos.z))
 	if journey:journey.recover(player,destination)
 	resets+=1
 	place(destination)

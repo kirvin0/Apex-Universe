@@ -6,12 +6,12 @@ const GarageWorld = preload("res://scripts/presentation/garage_world.gd")
 const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
 var hardware=preload("res://scripts/presentation/hardware_profile.gd").new()
 const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
-const INK = Color("0c1017")
-const SURFACE = Color("1b222e")
-const RAISED = Color("2c3849")
-const SEAM = Color("394659")
-const PAPER = Color("f7f9ff")
-const MIST = Color("b2bfd2")
+const INK = Color("ffffff")
+const SURFACE = Color("ffffff")
+const RAISED = Color("eceffd")
+const SEAM = Color("c8cdd8")
+const PAPER = Color("101115")
+const MIST = Color("485260")
 const QUARTER_MILE_M = 402.336
 
 class MenuIcon extends Control:
@@ -191,10 +191,11 @@ func _ready() -> void:
 	updates.changed.connect(_update_notice)
 	if "--garage" in OS.get_cmdline_user_args():
 		screen = "garage"
-	elif "--menu" in OS.get_cmdline_user_args() or (get_tree().current_scene == self and "--home" not in OS.get_cmdline_user_args()):
+	elif "--menu" in OS.get_cmdline_user_args():
 		screen = "start"
-		if updates.state=="idle" and OS.has_feature("template"):
-			updates.request()
+	# Normal launches open the driving hub. Esc still exposes the pilot and update menu.
+	if screen in ["start","home"] and updates.state=="idle" and OS.has_feature("template"):
+		updates.request()
 	show_screen(screen)
 
 	if account_error or not accounts.readable:
@@ -487,24 +488,27 @@ func _build_background_shade() -> void:
 	shade.name = "MenuBackdrop"
 	material.set_shader_parameter("stage",stages.find(screen))
 	shade.visible = not (screen == "garage" and garage_angle == "cockpit")
-	shade.material = material
+	if screen in stages:
+		shade.material = material
+	else:
+		shade.color = Color("faf9fa")
 	UI.place(shade,canvas,Rect2(0,0,1920,1080))
 
 func _menu_button(caption: String, callback: Callable, primary: bool = false) -> Button:
 	var item := UI.button(caption,callback)
 	item.add_theme_font_size_override("font_size",20)
-	item.add_theme_stylebox_override("normal",UI.box(UI.GOLD if primary else SURFACE,UI.GOLD if primary else SEAM,10))
-	item.add_theme_stylebox_override("hover",UI.box(UI.GOLD.lightened(0.12) if primary else RAISED,UI.GOLD,10))
-	item.add_theme_stylebox_override("pressed",UI.box(UI.GOLD.darkened(0.12) if primary else RAISED,UI.GOLD,10,2))
-	item.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,Color("f2ffd7"),10,2))
-	item.add_theme_stylebox_override("disabled",UI.box(INK,SEAM,10))
+	item.add_theme_stylebox_override("normal",UI.box(UI.PRIMARY if primary else SURFACE,UI.PRIMARY if primary else SEAM,10))
+	item.add_theme_stylebox_override("hover",UI.box(UI.PRIMARY.lightened(0.12) if primary else RAISED,UI.PRIMARY,10))
+	item.add_theme_stylebox_override("pressed",UI.box(UI.PRIMARY.darkened(0.12) if primary else RAISED,UI.PRIMARY,10,2))
+	item.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,PAPER,10,2))
+	item.add_theme_stylebox_override("disabled",UI.box(UI.TILE,SEAM,10))
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		item.add_theme_color_override(state,INK if primary else PAPER)
 	return item
 
 func _active_button(item: Button) -> void:
-	item.add_theme_stylebox_override("normal",UI.box(RAISED,UI.GOLD,10))
-	item.add_theme_color_override("font_color",UI.GOLD)
+	item.add_theme_stylebox_override("normal",UI.box(RAISED,UI.PRIMARY,10))
+	item.add_theme_color_override("font_color",UI.PRIMARY)
 
 func _menu_text(parent: Node, title: String, rect: Rect2, size: int, color: Color = PAPER, weight: int = 500) -> Label:
 	var label := UI.label(title,size,color)
@@ -516,6 +520,7 @@ func _menu_text(parent: Node, title: String, rect: Rect2, size: int, color: Colo
 func _picture(parent: Control, path: String, rect: Rect2, cover: bool = false) -> TextureRect:
 	var image := TextureRect.new()
 	image.texture = load(path)
+	if path == "res://assets/brand/logo.png": image.self_modulate = PAPER
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -539,8 +544,8 @@ func _menu_icon(parent: Control, kind: String, origin: Vector2, tint: Color = PA
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(icon)
 
-func _car_stripes(parent: Control, origin: Vector2, height: float, color: Color = UI.GOLD) -> void:
-	var tones := [Color("5b736e"),Color("8fb943"),color]
+func _car_stripes(parent: Control, origin: Vector2, height: float, color: Color = UI.PRIMARY) -> void:
+	var tones := [Color("b8c5ff"),Color("6985ff"),color]
 	for index in tones.size():
 		var stripe := Polygon2D.new()
 		stripe.position = origin+Vector2(index*height*0.31,0)
@@ -553,35 +558,47 @@ func _build_header() -> void:
 	top = Control.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(top)
-	UI.rule(top,Rect2(0,0,1920,84),Color("0b0f16fa"))
-	UI.rule(top,Rect2(0,83,1920,1),Color("323b49"))
+	if screen != "home":
+		UI.rule(top,Rect2(0,0,1920,84),SURFACE)
+		UI.rule(top,Rect2(0,83,1920,1),SEAM)
 	var menu := UI.button("",show_screen.bind("start"))
 	menu.name = "Menu_start"
 	menu.accessibility_name = "Общее меню"
 	menu.tooltip_text = "Меню, профили, обновления и выход"
 	menu.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	menu.add_theme_stylebox_override("hover",UI.box(RAISED,RAISED,8))
-	menu.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,UI.ACCENT,8,2))
-	UI.place(menu,top,Rect2(22,12,215,60))
-	UI.glyph(menu,"menu",Rect2(9,17,26,26),MIST)
-	_picture(menu,"res://assets/brand/logo.png",Rect2(48,11,155,37))
-	UI.rule(top,Rect2(253,27,1,30),SEAM)
+	menu.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,UI.PRIMARY,8,2))
+	if screen=="home":
+		UI.place(menu,top,Rect2(36,9,270,66))
+		_picture(menu,"res://assets/brand/logo.png",Rect2(8,3,254,60))
+		var prefs := _flat_link("",show_screen.bind("settings"))
+		prefs.name = "Menu_settings"
+		prefs.accessibility_name = "Настройки"
+		prefs.tooltip_text = "Настройки"
+		UI.glyph(prefs,"settings",Rect2(13,13,34,34),PAPER)
+		UI.place(prefs,top,Rect2(1106,12,60,60))
+	else:
+		UI.place(menu,top,Rect2(22,12,215,60))
+		UI.glyph(menu,"menu",Rect2(9,17,26,26),MIST)
+		_picture(menu,"res://assets/brand/logo.png",Rect2(48,11,155,37))
+		UI.rule(top,Rect2(253,27,1,30),SEAM)
 	var sections := [["home","Главная",148],["races","Гонки",125],["garage","Гараж",133],["workshop","Тюнинг",148],["career","Карьера",158],["settings","Настройки",181]]
+	if screen=="home": sections.clear()
 	var x := 275
 	for entry in sections:
 		var id: String = entry[0]
 		var current := screen == id or screen == "briefing" and id == "career"
 		var button := _menu_button(entry[1],_open_menu_section.bind(id))
 		button.name = "Menu_"+id
-		var text_color := UI.ACCENT if current else MIST
+		var text_color := UI.PRIMARY if current else PAPER
 		for state in ["normal","hover","pressed","focus"]:
-			var face := UI.box(Color("222d24") if current else Color.TRANSPARENT if state == "normal" else RAISED,Color.TRANSPARENT,10,0)
+			var face := UI.box(Color("eceffd") if current else Color.TRANSPARENT if state == "normal" else RAISED,Color.TRANSPARENT,10,0)
 			face.content_margin_left = 48
 			face.content_margin_right = 6
 			if state=="focus":
 				face.draw_center=false
 				face.set_border_width_all(2)
-				face.border_color=UI.WHITE
+				face.border_color=UI.TEXT
 			button.add_theme_stylebox_override(state,face)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.add_theme_font_override("font",UI.font(680 if current else 530))
@@ -606,9 +623,9 @@ func _build_header() -> void:
 	pilot_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	pilot_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_menu_icon(pilot,"chevron",Vector2(192,13))
-	UI.rule(top,Rect2(1660,23,1,36),Color("617281"))
+	UI.rule(top,Rect2(1660,23,1,36),Color("c8cdd8"))
 	var balance := UI.money(profile.data.credits)
-	_menu_icon(top,"coins",Vector2(1681,25),UI.ACCENT,1.0)
+	_menu_icon(top,"coins",Vector2(1681,25),UI.PRIMARY,1.0)
 	wallet = _menu_text(top,balance,Rect2(1714,12,156,57),22,PAPER,650)
 	wallet.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	wallet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -627,8 +644,8 @@ func _build_pilot_level() -> void:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.show_percentage = false
 	bar.max_value = 1.0
-	bar.add_theme_stylebox_override("background",UI.rail(Color("465561")))
-	bar.add_theme_stylebox_override("fill",UI.rail(UI.GOLD))
+	bar.add_theme_stylebox_override("background",UI.rail(Color("dce1ea")))
+	bar.add_theme_stylebox_override("fill",UI.rail(UI.PRIMARY))
 	bar.value = UI.pilot_level_fraction(progress)
 	UI.place(bar,top,Rect2(1220,40,180,4))
 
@@ -685,85 +702,138 @@ func _current_forecast(spec: Dictionary) -> Dictionary:
 	var setup: Dictionary = career.active_setup(spec.id)
 	return tuning.forecast(tuning.tuned_car(spec,setup.installed),setup)
 
+func _flat_link(label_text: String, action: Callable, symbol: String = "") -> Button:
+	var button := _menu_button(label_text,action)
+	for key in ["normal","hover","pressed","focus"]:
+		var face := UI.box(Color.TRANSPARENT if key in ["normal","focus"] else RAISED,UI.PRIMARY if key=="focus" else Color.TRANSPARENT,8,2)
+		face.content_margin_left = 53 if symbol else 12
+		face.content_margin_right = 12
+		button.add_theme_stylebox_override(key,face)
+	if symbol:
+		UI.glyph(button,symbol,Rect2(14,15,28,28),PAPER)
+	button.add_theme_font_override("font",UI.font(625))
+	return button
+
 func _home() -> void:
-	var menu := _menu_button("Обновление готово" if updates.state=="ready" else "Меню    Esc",show_screen.bind("start"))
+	var menu := _flat_link("Обновление готово" if updates.state=="ready" else "Меню    Esc",show_screen.bind("start"),"menu")
 	menu.name = "HomeMenu"
-	menu.add_theme_font_size_override("font_size",19)
-	UI.place(menu,body,Rect2(1625,117,239,52))
+	UI.place(menu,body,Rect2(788,13,277,58))
+	menu.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var controls := _flat_link("Управление",_controls,"controls")
+	controls.name = "HomeControls"
+	UI.place(controls,body,Rect2(539,13,207,58))
+	var friends := _flat_link("Друзья",_friends,"friends")
+	friends.name = "HomeFriends"
+	UI.place(friends,body,Rect2(337,13,187,58))
+	var refresh_friends := func():
+		friends.text = "Друзья" if social.count()==0 else "Друзья  +%d"%social.count()
+	refresh_friends.call()
+	social.changed.connect(refresh_friends)
+	friends.tree_exiting.connect(func():
+		if is_instance_valid(social) and social.changed.is_connected(refresh_friends):
+			social.changed.disconnect(refresh_friends),CONNECT_ONE_SHOT)
+
 	var selected := car()
-	var forecast := _current_forecast(selected)
-	_car_stripes(body,Vector2(64,184),23)
-	var home := _menu_text(body,"Главная",Rect2(109,181,300,31),18,UI.ACCENT,725)
+	var estimate := _current_forecast(selected)
+	var home := _menu_text(body,"Главная",Rect2(55,102,200,40),18,MIST,570)
 	home.name = "HomeTitle"
-	home.uppercase = true
-	var title_size := 92 if selected.name.length() < 11 else 73
-	var title := _menu_text(body,selected.name,Rect2(52,220,780,119),title_size,PAPER,820)
+	var title := _menu_text(body,selected.name,Rect2(238,108,1444,151),116,PAPER,860)
+	title.name = "StudioCarName"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_menu_text(body,"%s    /    %s" % [selected.klass,selected.powertrain.drive],Rect2(66,349,580,44),25,MIST,520)
-	var stats := [["Мощность","%d л.с." % roundi(forecast.powerKw/tuning.KW_PER_METRIC_HP)],["Скорость","%d км/ч" % roundi(forecast.topKmh)],["Масса","%d кг" % roundi(forecast.mass)]]
-	for i in stats.size():
-		var x := 66+i*190
-		_menu_text(body,stats[i][0],Rect2(x,434,182,32),19,MIST)
-		_menu_text(body,stats[i][1],Rect2(x-1,469,183,45),30,PAPER,680)
-		if i<2: UI.rule(body,Rect2(x+162,441,1,67),SEAM)
-	var garage := _menu_button("Все машины",_open_current_garage)
-	garage.name = "HomeGarage"
-	UI.place(garage,body,Rect2(64,562,216,62))
-	var tune := _menu_button("Тюнинг   ↗",_quick_workshop)
-	tune.name = "HomeWorkshop"
-	UI.place(tune,body,Rect2(293,562,211,62))
-	FuelStation.shortcut(self,body,Rect2(64,640,440,56))
+	var owned := _studio_cars()
+	if owned.size()>1:
+		for side in [-1,1]:
+			var index := posmod(owned.find(selected_car)+side,owned.size())
+			var id := str(owned[index])
+			var arrow := _flat_link("",_studio_select.bind(id,side))
+			arrow.name = "PreviousCar" if side<0 else "NextCar"
+			arrow.accessibility_name = ("Предыдущая машина  " if side<0 else "Следующая машина  ")+str(car(id).name)
+			arrow.tooltip_text = str(car(id).name)
+			UI.place(arrow,body,Rect2(170 if side<0 else 1630,375,120,128))
+			UI.glyph(arrow,"chevron_left" if side<0 else "chevron_right",Rect2(17,21,86,86),PAPER)
+	var stats := "%d л.с.     /     %s     /     %d кг     /     %d км/ч" % [
+		roundi(estimate.powerKw/tuning.KW_PER_METRIC_HP),selected.powertrain.drive,roundi(estimate.mass),roundi(estimate.topKmh)]
+	var specs := _menu_text(body,stats,Rect2(284,661,1352,57),27,PAPER,560)
+	specs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	specs.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+	var count := 0
 	if profile.data.get("service",{}).has(selected_car):
 		var state := preload("res://scripts/engineering/part_wear.gd").new(selected_car,career.active_setup(selected_car),profile.data.service)
-		var count := state.due().size()
-		if count>0:
-			var due := _menu_button("Пора в сервис   ·   "+str(count)+"   →",_open_service)
-			due.name="DueService"
-			due.add_theme_color_override("font_color",Color("ffb64a"))
-			UI.place(due,body,Rect2(64,708,440,54))
-	var first_race := int(profile.data.races) == 0 and _first_race_shortcut()
-	if not first_race:
-		var next := career.next_season_event(selected_car) as Dictionary
-		_career_ticket(next.get("event",{}),selected_car,false)
-	for i in 2:
-		var action := _menu_button("",_open_free_race if not i else open_valley)
-		action.name = "HomePrepareRace" if not i else "HomeValley"
-		action.accessibility_name = "Свободный заезд" if not i else "Свободная езда"
-		UI.place(action,body,Rect2(1106,815+i*110,424,94))
-		UI.glyph(action,"races" if not i else "valley",Rect2(24,28,36,36),UI.ACCENT)
-		UI.glyph(action,"arrow",Rect2(371,31,27,27),MIST)
-		_menu_text(action,action.accessibility_name,Rect2(81,11,289,38),24,PAPER,680)
-		_menu_text(action,"Трасса, круги и соперники" if not i else "Blackstone Valley",Rect2(81,50,290,31),17,MIST)
-	for i in 2:
-		var action := _menu_button("",_online if i==0 else _controls)
-		action.accessibility_name = "С друзьями" if i==0 else "Управление"
-		UI.glyph(action,"friends" if i==0 else "controls",Rect2(26,31,30,30),UI.ACCENT if i==0 else MIST)
-		_menu_text(action,action.accessibility_name,Rect2(78,28,222,39),23,PAPER,610)
-		if i==0:
-			var badge:=_menu_text(action,"",Rect2(253,26,54,42),18,UI.ACCENT,640)
-			var refresh_badge:=func():badge.text=("+%d" % social.count()) if social.count() else ""
-			refresh_badge.call()
-			social.changed.connect(refresh_badge)
-			badge.tree_exiting.connect(func():
-				if is_instance_valid(social) and social.changed.is_connected(refresh_badge):social.changed.disconnect(refresh_badge),CONNECT_ONE_SHOT)
-		UI.place(action,body,Rect2(1546,815+i*110,318,94))
+		count = state.due().size()
+	var tools := [
+		["HomeGarage","Все машины","vehicle",_open_current_garage,274],
+		["HomeWorkshop","Тюнинг","workshop",_quick_workshop,223],
+		["DueService" if count else "HomeService","Сервис  ·  %d"%count if count else "Сервис","service",_open_service,237]]
+	var x := 349
+	for entry in tools:
+		var action := _flat_link(entry[1],entry[3],entry[2])
+		action.name = entry[0]
+		action.add_theme_font_size_override("font_size",25)
+		if action.name=="DueService":
+			action.add_theme_color_override("font_color",Color("a14b04"))
+			action.tooltip_text = "Деталей к замене  ·  %d"%count
+		UI.place(action,body,Rect2(x,758,entry[4],58))
+		x += int(entry[4])+24
+		UI.rule(body,Rect2(x,769,1,36),SEAM)
+		x += 24
+	var fuel := FuelStation.shortcut(self,body,Rect2(x,758,344,58))
+	fuel.add_theme_font_size_override("font_size",23)
+	for key in ["normal","hover","pressed","focus"]:
+		fuel.add_theme_stylebox_override(key,body.get_node("HomeGarage").get_theme_stylebox(key))
+	UI.glyph(fuel,"power" if selected.powertrain.get("electric",false) else "tank",Rect2(14,15,28,28),PAPER)
+	_drive_row(body)
+
+func _studio_cars() -> Array[String]:
+	var ids: Array[String] = []
+	for model in catalog.cars:
+		if model.id in profile.data.ownedCars:
+			ids.append(model.id)
+	return ids
+
+func _studio_select(id: String, side: int) -> void:
+	if screen!="home" or id not in _studio_cars(): return
+	var target := "PreviousCar" if side<0 else "NextCar"
+	var follow: bool = body.get_node(NodePath(target)).has_focus()
+	_select_owned_car(id)
+	show_screen("home")
+	if follow: _focus_body_button(target)
+
+# Shared by the pilot menu and the garage landing page. Only the career
+# shortcut changes for a new driver who can enter the introductory race.
+func _drive_row(parent: Control) -> void:
+	UI.rule(parent,Rect2(56,868,1808,1),SEAM)
+	_mode_link(parent,0,"HomePrepareRace","races","Гонка на трассе","Круги, драг и практика",_open_free_race)
+	if parent==body:
+		if int(profile.data.races)!=0 or not _first_race_shortcut():
+			var next := career.next_season_event(selected_car) as Dictionary
+			_career_ticket(next.get("event",{}),selected_car,false)
+	else:
+		_mode_link(parent,1,"Career","career","Карьера","Лиги, этапы и награды",_open_career_next)
+	_mode_link(parent,2,"HomeValley" if parent==body else "FreeDrive","valley","Открытый мир","Blackstone Valley",open_valley)
+	_mode_link(parent,3,"HomeOnline","friends","С друзьями","Создать комнату или войти",_online)
+
+func _mode_link(parent: Control,index: int,id: String,icon: String,caption: String,detail: String,method: Callable) -> Button:
+	var action := _flat_link("",method)
+	action.name = id
+	action.accessibility_name = caption
+	var primary := index==0 and parent==body
+	var tint := UI.ON_PRIMARY if primary else PAPER
+	if primary: UI.slanted(action,true)
+	UI.place(action,parent,Rect2(47+index*462,913,444,117))
+	UI.glyph(action,icon,Rect2(36,30,57,57),tint)
+	_menu_text(action,caption,Rect2(116,17,316,49),32,tint,735).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var sub := _menu_text(action,detail,Rect2(117,67,305,34),19,UI.ON_PRIMARY if primary else MIST,490)
+	sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return action
 
 func _career_ticket(event: Dictionary, entry_car: String, first: bool) -> void:
-	var venue := track(str(event.get("trackId",track_id)))
-	var action := _menu_button("",_start_first_race.bind(event,entry_car) if first else _open_career_next)
-	action.name = "HomeFirstRace" if first else "HomeResumeCareer"
+	var detail := "Первый заезд  ·  "+str(car(entry_car).name) if first else str(event.get("title","Лиги и события"))
+	var action := _mode_link(body,1,"HomeFirstRace" if first else "HomeResumeCareer","career","Карьера",detail,
+		_start_first_race.bind(event,entry_car) if first else _open_career_next)
 	action.accessibility_name = "Первый заезд: "+str(event.get("title","")) if first else "Продолжить карьеру"
-	UI.place(action,body,Rect2(56,815,1034,204))
-	_venue_picture(action,venue.id,Rect2(11,11,308,182))
-	_photo_shade(action,Rect2(11,11,308,182))
-	_menu_text(action,venue.name,Rect2(29,142,276,40),23,PAPER,690)
-	_menu_text(action,"ПЕРВЫЙ ЗАЕЗД" if first else "КАРЬЕРА",Rect2(353,29,395,28),17,UI.ACCENT,750)
-	var name_label := _menu_text(action,str(event.get("title","Чемпионат")),Rect2(350,69,390,56),34,PAPER,710)
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_menu_text(action,car(entry_car).name+"    /    "+_track_length(venue),Rect2(353,141,400,34),19,MIST)
-	UI.plate(action,Rect2(763,68,240,68),UI.ACCENT,Color.TRANSPARENT,10)
-	_menu_text(action,"На старт" if first else "Продолжить",Rect2(789,86,167,35),23,INK,730)
-	UI.glyph(action,"arrow",Rect2(946,89,27,27),INK)
+	action.tooltip_text = str(event.get("title","Лиги и события")) if first else "Продолжить карьеру"
 
 func _open_service() -> void:
 	workshop_section="vehicle"
@@ -837,11 +907,11 @@ func _frame_home_camera(id: String) -> void:
 	var bounds: Dictionary = world.car_manifest.get(id,{}).get("bounds",{})
 	var length := float(bounds.get("max",[0,1.5,2.2])[2])-float(bounds.get("min",[0,0,-2.2])[2])
 	var roof := float(bounds.get("max",[0,1.5,2.2])[1])
-	world.distance = 6.73+(length-4.4)*0.70
-	world.height = 1.96
-	world.orbit = 0.33
-	world.camera_target = Vector3(0,roof*0.56,0)
-	world.orbit_offset = Vector2(-1.04,-0.43)
+	world.distance = clampf(length*1.56,6.20,8.85)
+	world.height = 1.54
+	world.orbit = -.59
+	world.camera_target = Vector3(0,roof*.49,0)
+	world.orbit_offset = Vector2(0,-world.distance*.047)
 	world._camera_pose()
 
 func _photo_shade(parent: Control, rect: Rect2) -> void:
@@ -878,18 +948,18 @@ func _garage() -> void:
 		var back := _menu_button("‹   К коллекции",_set_garage_angle.bind("body"))
 		back.name = "CockpitReturn"
 		UI.place(back,body,Rect2(55,110,220,53))
-		_menu_text(body,spec.name+"   /   Салон",Rect2(298,114,530,48),23,PAPER,650).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_menu_text(body,spec.name+"   /   Салон",Rect2(298,114,530,48),23,UI.WHITE,650).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		garage_cabin = preload("res://scripts/presentation/garage_cabin.gd").new()
 		body.add_child(garage_cabin)
 		garage_cabin.setup(self,spec)
 		back.grab_focus()
 		return
-	_menu_text(body,"ГАРАЖ",Rect2(56,112,290,32),18,UI.GOLD,620)
+	_menu_text(body,"ГАРАЖ",Rect2(56,112,290,32),18,UI.PRIMARY,620)
 	_menu_text(body,spec.name,Rect2(52,142,790,92),66,PAPER,730)
 	_menu_text(body,spec.klass,Rect2(57,233,657,38),24,MIST)
 	for index in 3:
 		var id: String = ["body","side","cockpit"][index]
-		var angle := _menu_button(["Кузов","Профиль","Салон"][index],_set_garage_angle.bind(id))
+		var angle := _menu_button(["Кузов","Вид сбоку","Салон"][index],_set_garage_angle.bind(id))
 		angle.add_theme_font_size_override("font_size",18)
 		garage_angles[id] = angle
 		if id == garage_angle:
@@ -907,11 +977,11 @@ func _garage() -> void:
 		var design := _menu_button("Внешний вид   →",_toggle_design)
 		design.name = "GarageDesign"
 		UI.place(design,body,Rect2(1015,686,263,58))
-	UI.plate(body,Rect2(1377,114,485,632),Color("101620ee"))
-	_menu_text(body,"ВЫБРАНА ДЛЯ ЗАЕЗДА" if chosen else "В КОЛЛЕКЦИИ" if owned else "ПОКУПКА МАШИНЫ",Rect2(1406,141,429,30),16,UI.GOLD,640)
+	UI.plate(body,Rect2(1377,114,485,632),Color("ffffff"))
+	_menu_text(body,"ВЫБРАНА ДЛЯ ЗАЕЗДА" if chosen else "В КОЛЛЕКЦИИ" if owned else "ПОКУПКА МАШИНЫ",Rect2(1406,141,429,30),16,UI.PRIMARY,640)
 	_menu_text(body,"Характеристики",Rect2(1404,177,427,60),37,PAPER,665)
 	if not gate_event.is_empty():
-		var context := _menu_text(body,"Для этапа: "+str(gate_event.title),Rect2(1406,239,430,31),17,UI.GOLD)
+		var context := _menu_text(body,"Для этапа: "+str(gate_event.title),Rect2(1406,239,430,31),17,UI.PRIMARY)
 		context.name = "GarageCareerStage"
 		context.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		context.tooltip_text = str(gate_event.title)
@@ -943,7 +1013,7 @@ func _garage() -> void:
 		var price: float = float(status.get("price",_catalog_car_price(spec.id)))
 		var level_met := int(status.playerLevel) >= int(status.level)
 		var licence := "Уровень %d · допуск получен" % int(status.level) if level_met else "Уровень %d · ещё %d XP" % [int(status.level),int(status.missingXp)]
-		var gate := _menu_text(body,licence,Rect2(1406,482,428,36),20,PAPER if level_met else UI.GOLD,580)
+		var gate := _menu_text(body,licence,Rect2(1406,482,428,36),20,PAPER if level_met else UI.PRIMARY,580)
 		gate.name = "GaragePilotRequirement"
 		var funds := "Цена "+UI.money(price) if status.missingCredits == 0 else "Не хватает "+UI.money(status.missingCredits)
 		if status.missingCredits > 0 and not gate_event.is_empty():
@@ -1011,7 +1081,7 @@ func _garage_paints(spec: Dictionary, parent: Control = body, x: int = 1406, y: 
 		var color := Color.hex(int(spec.color if i==0 else PAINTS[i])*256+255)
 		for state in ["normal","hover","pressed","hover_pressed","focus"]:
 			var selected_state: bool = state in ["pressed","hover_pressed"]
-			var face := UI.box(color,UI.ACCENT if selected_state else SEAM if state=="normal" else UI.WHITE,18,3 if selected_state else 1)
+			var face := UI.box(color,UI.PRIMARY if selected_state else SEAM if state=="normal" else UI.TEXT,18,3 if selected_state else 1)
 			if state=="focus": face.draw_center=false
 			face.set_content_margin_all(0)
 			swatch.add_theme_stylebox_override(state,face)
@@ -1029,7 +1099,7 @@ func _filter_garage(owned: bool) -> void:
 	_focus_body_button("GarageOwned" if owned else "GarageAll")
 
 func _garage_filmstrip() -> void:
-	UI.rule(body,Rect2(0,766,1920,314),Color("0c1018fb"))
+	UI.rule(body,Rect2(0,766,1920,314),Color("ffffff"))
 	UI.rule(body,Rect2(55,766,1808,1),SEAM)
 	_menu_text(body,"Коллекция",Rect2(56,777,220,47),31,PAPER,650)
 	var count := _menu_text(body,"%d из %d в гараже" % [profile.data.ownedCars.size(),catalog.cars.size()],Rect2(280,786,395,36),19,MIST)
@@ -1063,7 +1133,7 @@ func _garage_filmstrip() -> void:
 		tile.accessibility_name = entry.name
 		tile.custom_minimum_size = Vector2(247,141)
 		tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		tile.add_theme_stylebox_override("normal",UI.box(Color("28372a") if focused else SURFACE,UI.ACCENT if focused else SEAM,10,2 if focused else 1))
+		tile.add_theme_stylebox_override("normal",UI.box(Color("eceffd") if focused else SURFACE,UI.PRIMARY if focused else SEAM,10,2 if focused else 1))
 		catalog_rows.add_child(tile)
 		_picture(tile,"res://assets/thumbnails/%s.png" % entry.id,Rect2(3,3,241,98),true)
 		_menu_text(tile,entry.name,Rect2(13,102,201,36),19,PAPER,630).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1072,7 +1142,7 @@ func _garage_filmstrip() -> void:
 			lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			UI.place(lock,tile,Rect2(218,109,17,21))
 		elif entry.id == selected_car:
-			UI.glyph(tile,"check",Rect2(211,109,22,22),UI.ACCENT)
+			UI.glyph(tile,"check",Rect2(211,109,22,22),UI.PRIMARY)
 		if focused:
 			catalog_scroll.ensure_control_visible.call_deferred(tile)
 
@@ -1293,8 +1363,8 @@ func _race_field(caption: String, y: int, values: Array, labels: Array, selected
 		item.accessibility_name = caption+" "+str(labels[index])
 		item.add_theme_font_size_override("font_size",17)
 		item.add_theme_stylebox_override("normal",UI.box(INK,SEAM,10))
-		item.add_theme_stylebox_override("pressed",UI.box(UI.GOLD,UI.GOLD,10))
-		item.add_theme_stylebox_override("hover_pressed",UI.box(UI.GOLD.lightened(0.08),UI.GOLD,10))
+		item.add_theme_stylebox_override("pressed",UI.box(UI.PRIMARY,UI.PRIMARY,10))
+		item.add_theme_stylebox_override("hover_pressed",UI.box(UI.PRIMARY.lightened(0.08),UI.PRIMARY,10))
 		for state in ["normal","hover","pressed","focus"]:
 			var style := item.get_theme_stylebox(state).duplicate() as StyleBoxFlat
 			style.content_margin_left = 6
@@ -1315,16 +1385,16 @@ func _races() -> void:
 	var venue := track()
 	var is_drag := str(venue.mode) == "drag"
 	var electric := bool(car().powertrain.get("electric",false))
-	_menu_text(body,"ГОНКИ",Rect2(56,107,420,32),18,UI.GOLD,620)
+	_menu_text(body,"ГОНКИ",Rect2(56,107,420,32),18,UI.PRIMARY,620)
 	_menu_text(body,"Свободный заезд",Rect2(53,135,1251,81),62,PAPER,720)
 	var photo := Rect2(56,232,1242,460)
 	_venue_picture(body,venue.id,photo)
 	_photo_shade(body,photo)
-	_menu_text(body,_track_mode(venue).to_upper()+"   /   "+_track_length(venue),Rect2(85,521,785,37),20,UI.GOLD,650)
-	_menu_text(body,venue.name,Rect2(80,555,816,82),69,PAPER,725)
-	_menu_text(body,str(venue.description).trim_suffix(" · "+_track_length(venue)),Rect2(86,638,838,38),22,PAPER)
-	UI.plate(body,Rect2(973,443,300,222),Color("0b1019d9"))
-	_track_outline(body,venue,Rect2(1004,467,236,133),UI.GOLD,3.8,true)
+	_menu_text(body,_track_mode(venue).to_upper()+"   /   "+_track_length(venue),Rect2(85,521,785,37),20,UI.WHITE,650)
+	_menu_text(body,venue.name,Rect2(80,555,816,82),69,UI.WHITE,725)
+	_menu_text(body,str(venue.description).trim_suffix(" · "+_track_length(venue)),Rect2(86,638,838,38),22,UI.WHITE)
+	UI.plate(body,Rect2(973,443,300,222),Color("fffffff5"))
+	_track_outline(body,venue,Rect2(1004,467,236,133),UI.PRIMARY,3.8,true)
 	_menu_text(body,"●  Точка старта",Rect2(1000,617,245,30),17,MIST)
 
 	_menu_text(body,"Трассы",Rect2(55,713,520,55),34,PAPER,650)
@@ -1335,23 +1405,23 @@ func _races() -> void:
 		tile.name = "Venue%d" % index
 		tile.accessibility_name = entry.name
 		tile.tooltip_text = entry.description
-		tile.add_theme_stylebox_override("normal",UI.box(RAISED if current else SURFACE,UI.GOLD if current else SEAM,5,2 if current else 1))
+		tile.add_theme_stylebox_override("normal",UI.box(RAISED if current else SURFACE,UI.PRIMARY if current else SEAM,5,2 if current else 1))
 		var width: float = (1242.0-12.0*(catalog.tracks.size()-1))/catalog.tracks.size()
 		UI.place(tile,body,Rect2(56+index*(width+12),777,width,158))
 		var preview := Rect2(4,4,width-8,150)
 		_venue_picture(tile,entry.id,preview)
 		UI.rule(tile,preview,Color("11162224") if current else Color("070d184a"))
 		_photo_shade(tile,preview)
-		_track_outline(tile,entry,Rect2(21,19,108,58),UI.ACCENT if current else PAPER,3.3)
-		var distance := _menu_text(tile,_track_length(entry),Rect2(130,20,width-149,39),18,PAPER,600)
+		_track_outline(tile,entry,Rect2(21,19,108,58),UI.WHITE,3.3)
+		var distance := _menu_text(tile,_track_length(entry),Rect2(130,20,width-149,39),18,UI.WHITE,600)
 		distance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		distance.add_theme_color_override("font_outline_color",Color("07101bc9"))
 		distance.add_theme_constant_override("outline_size",4)
 		var title_width := UI.font(650).get_string_size(entry.name,HORIZONTAL_ALIGNMENT_LEFT,-1,26).x
 		var title_size := clampi(floori(26*(width-38)/maxf(1,title_width)),19,26)
-		_menu_text(tile,entry.name,Rect2(18,94,width-36,53),title_size,UI.ACCENT if current else PAPER,650)
+		_menu_text(tile,entry.name,Rect2(18,94,width-36,53),title_size,UI.WHITE,650)
 	if is_drag:
-		var rules := _menu_text(body,"Жди зелёного: ранний газ — штраф.",Rect2(57,944,563,36),19,UI.GOLD,600)
+		var rules := _menu_text(body,"Жди зелёного: ранний газ — штраф.",Rect2(57,944,563,36),19,UI.PRIMARY,600)
 		rules.name = "DragSetupRules"
 		var shifts := "Передачи переключать не нужно." if electric else "Вверх: Shift / RB   ·   Вниз: Ctrl / LB"
 		var controls := _menu_text(body,shifts,Rect2(642,944,656,36),19,MIST)
@@ -1368,7 +1438,7 @@ func _races() -> void:
 		_build_race_options(is_drag,electric)
 	else:
 		_build_race_summary(is_drag,electric)
-	var payout := _menu_text(body,"",Rect2(1373,808,452,28),18,UI.GOLD,620)
+	var payout := _menu_text(body,"",Rect2(1373,808,452,28),18,UI.PRIMARY,620)
 	payout.name = "FreeRacePayout"
 	payout.mouse_filter = Control.MOUSE_FILTER_PASS
 	payout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1463,7 +1533,7 @@ func _toggle_race_options() -> void:
 
 func _options(parent: Node, caption: String, values: Array, selected: String, callback: Callable, labels: Array = []) -> void:
 	var row := UI.row(parent,12)
-	var title := UI.label(caption,20,UI.MUTED)
+	var title := UI.label(caption,20,UI.SECONDARY)
 	title.custom_minimum_size.x = 170
 	row.add_child(title)
 	for index in values.size():
@@ -1519,7 +1589,7 @@ func _settings() -> void:
 	load("res://scripts/presentation/settings_screen.gd").build(self,body)
 
 func _legacy_settings_layout() -> void:
-	UI.place(UI.label("НАСТРОЙКИ",25,UI.MUTED),body,Rect2(70,150,900,42))
+	UI.place(UI.label("НАСТРОЙКИ",25,UI.SECONDARY),body,Rect2(70,150,900,42))
 	UI.place(UI.label("Твоя игра. Твои настройки.",54),body,Rect2(66,203,1500,80))
 	var panel := _panel(Rect2(70,340,1120,605))
 	_options(panel,"Графика",["low","medium","high","cinematic"],settings.quality,_set_quality,["Низкая","Средняя","Высокая","Кино"])
@@ -1527,7 +1597,7 @@ func _legacy_settings_layout() -> void:
 	_options(panel,"Камера",["chase","hood","cockpit","tv"],settings.camera,_set_camera,["Сзади","Капот","Салон","ТВ"])
 	for bus in [["master","Общая громкость"],["engine","Двигатель"],["tyres","Шины"],["ui","Интерфейс"]]:
 		var row := UI.row(panel,20)
-		var label := UI.label(bus[1],22,UI.MUTED)
+		var label := UI.label(bus[1],22,UI.SECONDARY)
 		label.custom_minimum_size.x = 300
 		row.add_child(label)
 		var slider := HSlider.new()
@@ -1778,14 +1848,14 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	popup = Control.new()
 	popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	UI.place(popup,canvas,Rect2(0,0,1920,1080))
-	UI.rule(popup,Rect2(0,0,1920,1080),Color("080b10d9"))
+	UI.rule(popup,Rect2(0,0,1920,1080),Color("191c2d82"))
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("141b25"),SEAM,16)
+	var style := UI.box(Color("ffffff"),SEAM,16)
 	style.content_margin_left = 40
 	style.content_margin_right = 40
 	style.content_margin_top = 28
 	style.content_margin_bottom = 35
-	style.shadow_color = Color("00000080")
+	style.shadow_color = Color("00051920")
 	style.shadow_size = 28
 	style.shadow_offset = Vector2(0,20)
 	panel.add_theme_stylebox_override("panel",style)
@@ -1919,7 +1989,7 @@ func _controls() -> void:
 		["В гараже", [["Вращать модель","Перетаскивание мышью","Правый стик"],["Масштаб машины или карты","Колесо мыши","RT / LT · R2 / L2"],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""]]]
 	]
 	for section: Array in sections:
-		var heading := UI.label(section[0],24,UI.GOLD)
+		var heading := UI.label(section[0],24,UI.PRIMARY)
 		heading.custom_minimum_size.y = 48
 		content.add_child(heading)
 		for binding: Array in section[1]:
@@ -1954,7 +2024,7 @@ func _input(event: InputEvent) -> void:
 	# Godot moves focus relative to an existing owner. Seed it on the first
 	# navigation event, without marking any control during mouse-only play.
 	if screen in ["home","races"] and is_instance_valid(body) and get_viewport().gui_get_focus_owner() == null:
-		if event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
+		if event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev") or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
 			var target := "HomePrepareRace" if screen == "home" else "Venue%d" % catalog.tracks.find(track())
 			var button := body.get_node_or_null(NodePath(target)) as Button
 			if button:
@@ -2008,7 +2078,7 @@ func _build_showroom_input() -> void:
 	surface.gui_input.connect(_showroom_input)
 	match screen:
 		"start": UI.place(surface,body,Rect2(692,162,1228,696))
-		"home": UI.place(surface,body,Rect2(548,93,1372,710))
+		"home": UI.place(surface,body,Rect2(96,248,1728,410))
 		"garage": UI.place(surface,body,Rect2(52,221,1280,539))
 		"workshop": UI.place(surface,body,Rect2(538,327,859,312))
 
@@ -2040,6 +2110,7 @@ func _leave_workshop() -> void:
 	show_screen(destination)
 	match destination:
 		"home": _focus_body_button("HomeWorkshop")
+		"start": _focus_body_button("Workshop")
 		"settings","career": top.get_node("Menu_workshop").grab_focus()
 		"briefing": _focus_body_button("BriefingWorkshop")
 		"races": _focus_body_button("FreeRaceWorkshop")
