@@ -2,6 +2,7 @@ extends RefCounted
 ## Site art only. Original course, gates, runoff collision and sea geometry stay intact.
 const PACK := "res://assets/tracks/port-aurora-harbor-"
 const GROUND = preload("res://scripts/presentation/port_aurora_harbor_ground.gdshader")
+const SHOULDER = preload("res://scripts/presentation/port_aurora_shoulder.gdshader")
 const PAVEMENT = preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader")
 const GRAIN = preload("res://assets/tracks/port-aurora-concrete-grain.png")
 const ASPHALT_AGGREGATE = preload("res://assets/tracks/port-aurora-asphalt-aggregate.png")
@@ -151,6 +152,7 @@ static func attach(venue: Node3D, track, quality: String) -> Dictionary:
 	venue.add_child(root)
 	var detailed:=quality in ["high","cinematic"]
 	var counts:=PackedInt32Array([0,0,0,0,0])
+	var shoulders := _shoulders(root,track,detailed)
 	var apron := _apron(root,track,detailed)
 	var buildings:=_meshes("buildings")
 	var building_count:=0
@@ -215,7 +217,7 @@ static func attach(venue: Node3D, track, quality: String) -> Dictionary:
 	var watercraft := _waterside(root, _meshes("watercraft"))
 	var bollards:=_bollards(root,track,works.get("HarborDockBollard") as Mesh,quality)
 	root.set_meta("sector_counts",counts)
-	return {"sectors":counts,"apron_tiles":apron,"buildings":building_count,"skyline":panorama,"fixtures":fixtures,"gantry":span,"bollards":bollards,"watercraft":watercraft,"public_assets":public_assets}
+	return {"sectors":counts,"shoulder_tiles":shoulders,"apron_tiles":apron,"buildings":building_count,"skyline":panorama,"fixtures":fixtures,"gantry":span,"bollards":bollards,"watercraft":watercraft,"public_assets":public_assets}
 
 
 static func _public_frontage(root: Node3D, track, counts: PackedInt32Array, detailed: bool) -> Vector2i:
@@ -294,6 +296,48 @@ static func _apron(root: Node3D,track,detailed: bool) -> int:
 		strip.set_material(mat)
 		var mesh:=strip.commit()
 		_add(root,mesh,"HarborApron_%04d"%start,Transform3D.IDENTITY,385.0)
+		tiles+=1
+	return tiles
+
+
+static func _shoulders(root: Node3D,track,detailed: bool) -> int:
+	var near := maxf(float(track.half_width)+float(track.kerb_width)+.15,9.65)
+	var far := minf(float(track.apron)-.18,15.82)
+	if far<=near: return 0
+	var mat:=ShaderMaterial.new()
+	mat.shader=SHOULDER
+	mat.set_shader_parameter("grain_map",GRAIN)
+	mat.set_shader_parameter("detailed",detailed)
+	var tiles:=0
+	var length:=roundi(track.length)
+	for start: int in range(0,length,150):
+		var end:=mini(start+150,length)
+		var strip:=SurfaceTool.new()
+		strip.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var total:=0
+		for station: int in range(start,end,3):
+			var next:=minf(float(station+3),float(end))
+			if next<=float(station): continue
+			for side: float in [-1.0,1.0]:
+				var a:=_pose(track,station,side*near,0.0,-.012).origin
+				var b:=_pose(track,next,side*near,0.0,-.012).origin
+				var c:=_pose(track,next,side*far,0.0,-.012).origin
+				var d:=_pose(track,station,side*far,0.0,-.012).origin
+				var uv: Array[Vector2]=[Vector2(0.0,float(station)),Vector2(0.0,next),Vector2(far-near,next),Vector2(far-near,float(station))]
+				var points: Array[Vector3]=[a,b,c,d]
+				var order := [0,1,2,0,2,3] if side>0.0 else [0,2,1,0,3,2]
+				for index: int in order:
+					strip.set_uv(uv[index])
+					strip.set_normal(Vector3.UP)
+					strip.add_vertex(points[index])
+				total+=6
+		if total==0: continue
+		strip.set_material(mat)
+		var node:=_add(root,strip.commit(),"HarborShoulder_%04d"%start,Transform3D.IDENTITY,420.0)
+		node.set_meta("station_start_m",start)
+		node.set_meta("station_end_m",end)
+		node.set_meta("inner_edge_m",near)
+		node.set_meta("outer_edge_m",far)
 		tiles+=1
 	return tiles
 

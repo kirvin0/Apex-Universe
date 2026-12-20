@@ -13,18 +13,16 @@ void fragment(){
 	float s=UV.y*11.0;
 	float coarse=sin(world_p.x*.079)*sin(world_p.z*.11);
 	float grit=detailed ? texture(grain_map,world_p.xz*.57).r : .28;
-	float gates=smoothstep(830.0,894.0,s)*(1.0-smoothstep(1010.0,1050.0,s))
-		+smoothstep(1220.0,1270.0,s)*(1.0-smoothstep(1400.0,1460.0,s))
-		+smoothstep(2030.0,2080.0,s)*(1.0-smoothstep(2198.0,2240.0,s));
 	float zone=smoothstep(290.0,500.0,s)*(1.0-smoothstep(790.0,920.0,s));
-	float concrete=.163+.021*coarse+.38*(grit-.28);
-	vec3 base=concrete*mix(vec3(.96,.96,.91),vec3(.88,.96,.95),zone);
-	float join=mask_bar(5.0,mod(s,10.0),.035);
-	float tire_weather=.05*sin(world_p.z*.167+world_p.x*.051)
-		+.027*sin(world_p.x*.32+world_p.z*.054);
-	base*=1.0-join*.14+tire_weather;
-	float hazard=mask_bar(1.63,mod(s+7.0*x,3.8),.19)*smoothstep(.59,.66,x)*(1.0-smoothstep(.87,.94,x))*gates;
-	float guide=mask_bar(.71,x,.008)*(1.0-smoothstep(2.62,3.0,mod(s,7.5)))*(.61+zone*.3);
-	ALBEDO=mix(base,vec3(.46,.345,.13),clamp(hazard*.68+guide*.51,0.0,.73));
-	ROUGHNESS=.96;
+	// Port Aurora has paved service verges. Keep their finish cool and even;
+	// aggregate and panel joints provide detail without grass, sand or yellow patches.
+	float concrete=.206+.008*coarse+.20*(grit-.28);
+	vec3 base=concrete*mix(vec3(.91,.93,.93),vec3(.87,.92,.93),zone);
+	float expansion=mask_bar(0.0,mod(s+1.15*floor(x/2.3),9.0),.045);
+	float panel=mask_bar(0.0,mod(x,2.3),.028);
+	float joint=clamp(expansion*.18+panel*.075,0.0,.24);
+	float soft_wear=.995+.006*sin(world_p.z*.083+world_p.x*.047);
+	ALBEDO=base*(1.0-joint)*soft_wear;
+	ROUGHNESS=.98;
+	SPECULAR=.08;
 }
