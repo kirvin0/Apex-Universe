@@ -182,7 +182,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
 	var runoff_surfaces := _dress_runoff(circuit, detailed)
-	_paint_inner_aprons(circuit,detailed)
+	_paint_port_shoulders(circuit,detailed)
 	var harbor := HarborArt.attach(venue,track,quality)
 	var batches := {}
 	# The near side of the opening straight is a working cargo yard. The sea
@@ -783,8 +783,11 @@ static func _freighter(material: Material, detailed: bool) -> Mesh:
 		_box(tool, Vector3(side*3.1,5.16,59.15), Vector3(0.37,0.65,8.0), Color("ded6bd"))
 	return _finish(tool, material)
 
-static func _paint_inner_aprons(circuit: Node3D,detailed: bool) -> void:
-	var layout: Array = [["Mesh_006",0.0],["Mesh_007",2.209090948]]
+static func _paint_port_shoulders(circuit: Node3D,detailed: bool) -> void:
+	# Refinish the narrow edge strips and the wider paved runoffs as one local
+	# Port Aurora concrete surface. These are visual meshes; route and kerbs stay intact.
+	var layout: Array = [["Mesh_006",0.0],["Mesh_007",2.209090948],
+		["Mesh_008",1.463636399],["Mesh_009",1.463636399]]
 	for entry: Array in layout:
 		var mesh:=circuit.find_child(entry[0],true,false) as MeshInstance3D
 		if not mesh: continue
