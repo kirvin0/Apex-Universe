@@ -32,6 +32,9 @@ static func open(d:Dictionary,id:String)->bool:
 static func code(id:String,alt:bool)->String:
 	return id+("/2" if alt else "/1")
 
+static func lap_time(ms:int)->String:
+	return "%d:%02d.%03d"%[int(ms/60000),int(ms/1000)%60,ms%1000]
+
 static func quote(id:String,alt:bool,d:Dictionary)->Vector2i:
 	var cr:=roundi(Book.EVENTS[id][6]*(3.25 if alt else 2.85))
 	if d.last==id:cr=roundi(cr*.76)
@@ -46,13 +49,17 @@ static func admit(id:String,alt:bool,d:Dictionary,car:Dictionary,tank)->String:
 	if car.is_empty():return "Выбери машину из гаража"
 	var target:float=(120. if alt else 100.) if id=="brake" else 68. if id=="roll" else 0.
 	if float(car.get("forecast",{}).get("topKmh",0.))<target:return "Нужна машина быстрее %d км/ч"%roundi(target)
+	if id=="grand" and tank:
+		# 19.5 km at this powertrain's reference consumption, plus 25% reserve.
+		var minimum:=ceilf(tank.reference*.195*1.25)
+		if tank.left<minimum:return "Пополни запас до %.0f %s для полного круга"%[minimum,tank.unit]
 	if not tank or tank.left<maxf(.15,Book.EVENTS[id][6]*.005):return "Пополни запас энергии перед стартом"
 	return ""
 
 static func series_stage(key:String,d:Dictionary)->String:
 	return Book.SERIES[key][int(d.series.get(key,{}).get("stage",0))+1]
 
-static func award(d:Dictionary,id:String,alt:bool,group:String,metric:int,margin:float,series:String,clean_run:bool)->Dictionary:
+static func award(d:Dictionary,id:String,alt:bool,group:String,metric:int,margin:float,series:String,clean_run:bool,against_driver:=true)->Dictionary:
 	var cash:=quote(id,alt,d)
 	var once:=medal(id,alt,d)
 	var key:=code(id,alt)
@@ -62,13 +69,14 @@ static func award(d:Dictionary,id:String,alt:bool,group:String,metric:int,margin
 	d.wins[key]=int(d.wins.get(key,0))+1
 	d.last=id
 	if d.lost==id:d.lost=""
-	var person:=str(Book.EVENTS[id][5])
-	var history:Dictionary=d.people.get(person,{})
-	history.met=1
-	history.wins=history.get("wins",0)+1
-	history.lead=maxi(history.get("lead",0),roundi(margin*1000.))
-	if clean_run:history.clean=history.get("clean",0)+1
-	d.people[person]=history
+	if against_driver:
+		var person:=str(Book.EVENTS[id][5])
+		var history:Dictionary=d.people.get(person,{})
+		history.met=1
+		history.wins=history.get("wins",0)+1
+		history.lead=maxi(history.get("lead",0),roundi(margin*1000.))
+		if clean_run:history.clean=history.get("clean",0)+1
+		d.people[person]=history
 	var text:=""
 	if series!="" and series_stage(series,d)==id:
 		var s:Dictionary=d.series.get(series,{})

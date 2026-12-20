@@ -159,6 +159,10 @@ func configure(sim):
 	if id=="shore":course.opposite=book.road_gate("reed-gate",52,-1 if alt else 1,14.)
 	course.delay=(1.65 if id=="deck" else .6)+handicap
 	match id:
+		"grand":
+			course.delay=.25 if alt else 1.15
+			course.pace=38. if alt else 29.
+			if online:course.rival=PackedVector2Array()
 		"rut":
 			if not online:sim.track.ruts.reset_corridor(course.line,10.)
 			course.delay=0.
@@ -339,6 +343,8 @@ func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool):
 	var lat:float=[3.9,4.4,3.55,3.8][event[5]]
 	pilot=Driver.new()
 	pilot.stop_at_end=practice
+	if key=="grand" and not practice:pilot.lane_offset=2.3
+	if key=="grand" and alt:lat=5.1
 	if key in ["shore","catch"]:lat=2.6
 	pilot.lay(line,speed+skill,lat+skill)
 	if key=="shore" and not practice and alt:
@@ -403,10 +409,16 @@ func advance_peer(player,dt:float):
 	if delayed>0.:
 		delayed-=dt
 		return
-	var input:Dictionary=pilot.controls(peer)
 	var peer_before:=pos(peer)
+	if id=="grand":
+		# Keep a passing lane open while the cars are close. Ease back to
+		# the racing line when clear, without moving the physical vehicle.
+		var gap:=peer_before.distance_to(pos(player))
+		var goal:=2.3*(1.-smoothstep(20.,40.,gap))
+		pilot.lane_offset=move_toward(pilot.lane_offset,goal,dt*1.65)
+	var input:Dictionary=pilot.controls(peer)
 	if pilot.along>pilot.total-2.:
-		if peer_finish==INF and id not in ["deck","chase","shore","roll","catch"]:peer_finish=time
+		if peer_finish==INF and id not in ["grand","deck","chase","shore","roll","catch"]:peer_finish=time
 		input={"handbrake":true,"brake":.75 if peer.speed>1. else 0.}
 	else:
 		stalled=stalled+dt if peer.speed<.55 and input.throttle>.2 else .0
@@ -421,7 +433,7 @@ func advance_peer(player,dt:float):
 			input.throttle=0.
 			input.brake=.46
 	peer.step(dt,input)
-	if id in ["deck","chase","shore","roll","catch"] and not is_finite(peer_finish):
+	if id in ["grand","deck","chase","shore","roll","catch"] and not is_finite(peer_finish):
 		var finish_gate:Dictionary=course.opposite if id=="shore" else gates.back()
 		if pass_gate(finish_gate,peer_before,pos(peer),peer.ride_y) and pilot.along>pilot.total*.75:
 			peer_finish=time
@@ -523,6 +535,13 @@ func progress(trip,car,dt)->bool:
 	var gap:=p.distance_to(pos(peer)) if peer else 0.
 	var g:Dictionary=gates[current]
 	match id:
+		"grand":
+			var remaining:float=gates.back().distance-g.distance+p.distance_to(g.at)
+			note="До финиша %.1f км"%(remaining*.001) if remaining>=1000. else "До финиша %d м"%roundi(remaining)
+			if peer:
+				var lead:float=gates.back().distance-remaining-pilot.along
+				note+="   ·   "+("Мира на финише" if is_finite(peer_finish) else "Отрыв %d м"%roundi(lead) if lead>=0. else "Мира впереди на %d м"%roundi(-lead))
+			if penalty>0.:note+="   ·   +%d с"%roundi(penalty)
 		"deck":
 			note=["Заезд на правую рампу","Поверни налево на верхней площадке","Спуск по второй рампе","К финишу под пролётом"][current]
 		"bays":
@@ -687,8 +706,8 @@ func complete(trip,car):
 	var detail:=reason if reason!="" else "Чистая линия"
 	var fail:=""
 	match id:
-		"deck","chase","shore","roll","catch":
-			if penalty>0. and not is_finite(peer_finish) and not s.has("crossed"):
+		"grand","deck","chase","shore","roll","catch":
+			if peer and penalty>0. and not is_finite(peer_finish) and not s.has("crossed"):
 				s.crossed=time
 				return
 			if time+penalty>=peer_finish:
@@ -737,11 +756,13 @@ func settle_result(trip):
 	var metric:float=result.metric
 	if won:
 		var margin:=maxf(.0,peer_finish-time) if is_finite(peer_finish) else maxf(0.,(pilot.total-pilot.along)/maxf(4.,peer.speed)) if peer else .0
-		var award:=Log.award(data,key,alt,_start_car,roundi(metric*1000),margin,series,bumps==0)
+		var award:=Log.award(data,key,alt,_start_car,roundi(metric*1000),margin,series,bumps==0,key!="grand" or not online)
 		result.merge(award,true)
 		trip._prize(Book.EVENTS[key][1],detail,award.cash.x,award.cash.y)
 	else:
 		data.lost=key
+		trip._dirty=true
+		if key=="grand" and online:return
 		var person:=str(Book.EVENTS[key][5])
 		var history:Dictionary=data.people.get(person,{})
 		history.loss=history.get("loss",0)+1

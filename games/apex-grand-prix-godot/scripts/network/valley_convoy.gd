@@ -36,6 +36,7 @@ var _sequence:=0
 var _awaiting:=true
 var _closing:=false
 var _last_car:=""
+const Livery=preload("res://scripts/presentation/livery.gd")
 var _last_paint:=-1
 var _last_change:Dictionary={}
 var _last_received:Dictionary={}
@@ -49,7 +50,7 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	for item in Map.survey().launch:sites[item.id]=true
 	if config.get("site","") in sites:location=config.site
 	_last_paint=_paint(config.get("paint"))
-	me={"i":1,"c":config.car_id,"k":"l","n":link.name,"p":_last_paint}
+	me={"i":1,"c":config.car_id,"k":"l","n":link.name,"p":_last_paint,"style":Livery.valid(config.get("style"))}
 	_last_car=me.c
 	link.welcome_received.connect(_welcome)
 	link.terrain_received.connect(soil.receive)
@@ -117,7 +118,7 @@ static func _paint(index)->int:
 
 func _hello():
 	_next_hello=now+1.6
-	link.send({"k":"valley","v":1,"re":_handle,"slot":me.i,"n":me.n,"c":me.c,"p":me.p},"host")
+	link.send({"k":"valley","v":1,"re":_handle,"slot":me.i,"n":me.n,"c":me.c,"p":me.p,"style":me.style},"host")
 
 func _host_lost():
 	_lost({})
@@ -190,7 +191,7 @@ func _claim(data:Dictionary,source:int):
 		while pilots.has(slot):slot+=1
 	var title:=str(data.get("n","")).strip_edges().left(14).replace("\n"," ").replace("\r"," ")
 	sources[source]=slot
-	pilots[slot]={"i":slot,"k":"r","c":data.c,"p":_paint(data.get("p")),"n":title if title!="" else "Пилот %d"%slot}
+	pilots[slot]={"i":slot,"k":"r","c":data.c,"p":_paint(data.get("p")),"style":Livery.valid(data.get("style")),"n":title if title!="" else "Пилот %d"%slot}
 	_publish()
 
 static func _integer(number,limit:int)->bool:
@@ -205,7 +206,7 @@ func _list(data:Dictionary):
 		if not pilot is Dictionary or not _integer(pilot.get("i"),LIMIT) or not ids.has(pilot.get("c")):return
 		var slot:=int(pilot.i)
 		if accepted.has(slot) or not pilot.get("n") is String:return
-		accepted[slot]={"i":slot,"n":pilot.n.left(14).replace("\n"," ").replace("\r"," "),"c":pilot.c,"p":_paint(pilot.get("p")),"k":"r"}
+		accepted[slot]={"i":slot,"n":pilot.n.left(14).replace("\n"," ").replace("\r"," "),"c":pilot.c,"p":_paint(pilot.get("p")),"style":Livery.valid(pilot.get("style")),"k":"r"}
 	if not accepted.has(1) or not accepted.has(int(data.you)):return
 	if not _terrain_welcome.is_empty():
 		var trip=data.get("trip","")
@@ -241,7 +242,8 @@ func _receive(data:Dictionary,source:int):
 		var slot:int=sources[source]
 		if k=="valley-car" and ids.has(data.get("c")):
 			var paint:=_paint(data.get("p"))
-			if data.c==pilots[slot].c and paint==pilots[slot].p:return
+			var style:=Livery.valid(data.get("style"))
+			if data.c==pilots[slot].c and paint==pilots[slot].p and style==pilots[slot].style:return
 			if now-_last_change.get(slot,-3.)<1.:
 				link.send({"k":"valley-retry"},source)
 				return
@@ -249,6 +251,7 @@ func _receive(data:Dictionary,source:int):
 			if pilots[slot].c!=data.c:feeds.erase(slot)
 			pilots[slot].c=data.c
 			pilots[slot].p=paint
+			pilots[slot].style=style
 			_publish()
 			return
 		if k=="valley-pose" and launched and _accept(slot,data):
@@ -292,13 +295,14 @@ func offer(car,parked:bool):
 	if now<_due:
 		soil.flush(link,now)
 		return
-	if car.spec.id!=_last_car or car.paint_index!=_last_paint:
+	if car.spec.id!=_last_car or car.paint_index!=_last_paint or car.style_index!=me.style:
 		_last_car=car.spec.id
 		_last_paint=_paint(car.paint_index)
 		me.c=_last_car
 		me.p=_last_paint
+		me.style=Livery.valid(car.style_index)
 		if role=="host":_publish()
-		else:link.send({"k":"valley-car","c":_last_car,"p":me.p},"host")
+		else:link.send({"k":"valley-car","c":_last_car,"p":me.p,"style":me.style},"host")
 	# Skip a superseded pose if TCP is already busy. Never replay a
 	# backlog of stale inputs after a stall.
 	var period:=.20 if parked else .04

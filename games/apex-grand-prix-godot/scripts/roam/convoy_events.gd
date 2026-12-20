@@ -180,7 +180,9 @@ func summary(r:Dictionary)->String:
 		"loaded":return "На старте"
 		"left":return "Выбыл"
 		"out":return "Сход"
-		"ok":return ("%.3f м" if race.state.key in ["survey","brake"] else "%.3f с")%(r.score*.001)
+		"ok":
+			if race.state.key=="grand":return Log.lap_time(int(r.score))
+			return ("%.3f м" if race.state.key in ["survey","brake"] else "%.3f с")%(r.score*.001)
 	return "%d / %d"%[r.gates,r.total]
 
 func tick(view):

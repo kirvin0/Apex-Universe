@@ -45,7 +45,7 @@ func play(client:bool,opening:float):
 	var host=session("host")
 	var s=session("client") if client else host
 	if client:
-		host.net.receive({"k":"hey","n":"Guest","c":"volt","fv":2},7)
+		host.net.receive({"k":"hey","n":"Guest","c":"volt","fv":Net.WHEEL_PHYSICS_VERSION},7)
 		s.net.receive(host.net.roster_message(7))
 		host.link.messages.clear()
 	host.net.start()

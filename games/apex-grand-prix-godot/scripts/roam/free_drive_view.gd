@@ -91,6 +91,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	source_track=track_data
 	guide=app.valley_nav
 	guide.event_line=null
+	guide.event_course=PackedVector2Array()
 	guide.event_marks.clear()
 	guide.trip_number+=1
 	race_options=options.duplicate(true)
@@ -226,6 +227,7 @@ func _prepare_car():
 	if crew:
 		sim.player.online_driver=true
 		sim.player.paint_index=app.paint_index(sim.player.spec.id)
+		sim.player.style_index=Livery.read(app.settings,sim.player.spec.id)
 	await _build_cars()
 	Shine.bind(wheel_nodes[player_index].landscape_finishes,terrain,camera.environment,quality_key)
 	for finish in wheel_nodes[player_index].landscape_finishes:

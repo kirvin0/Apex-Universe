@@ -810,10 +810,10 @@ func _apply_sierra_frame_budget(quality: String) -> void:
 		sierra_saved_msaa=viewport.msaa_3d
 		sierra_viewport_captured=true
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var scale:=target_scale(sierra_saved_scaling_scale,quality,adaptive_level) if RenderProfile.option("scale").is_empty() else sierra_saved_scaling_scale
+	var scale:=target_scale(sierra_saved_scaling_scale,quality,adaptive_level) if not RenderProfile.pinned("scale") else sierra_saved_scaling_scale
 	viewport.scaling_3d_mode=sierra_saved_scaling_mode if is_equal_approx(scale,sierra_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale=scale
-	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
+	var manual_aa:=RenderProfile.pinned("aa") or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
 	viewport.msaa_3d=Viewport.MSAA_DISABLED if not manual_aa and (quality=="low" or adaptive_level>=2) else sierra_saved_msaa
 
 func _restore_sierra_viewport() -> void:
@@ -834,10 +834,10 @@ func _apply_port_frame_budget(quality: String) -> void:
 		port_saved_msaa=viewport.msaa_3d
 		port_viewport_captured=true
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var scale:=target_scale(port_saved_scaling_scale,quality,adaptive_level) if RenderProfile.option("scale").is_empty() else port_saved_scaling_scale
+	var scale:=target_scale(port_saved_scaling_scale,quality,adaptive_level) if not RenderProfile.pinned("scale") else port_saved_scaling_scale
 	viewport.scaling_3d_mode=port_saved_scaling_mode if is_equal_approx(scale,port_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale=scale
-	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
+	var manual_aa:=RenderProfile.pinned("aa") or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
 	viewport.msaa_3d=Viewport.MSAA_DISABLED if not manual_aa and (quality=="low" or adaptive_level>=2) else port_saved_msaa
 
 func _restore_port_viewport() -> void:
@@ -892,7 +892,12 @@ static func _car_scene(vehicle)->String:
 	var variant:="player" if vehicle.is_player or vehicle.online_driver else "race"
 	return "res://assets/cars/%s-%s.glb"%[vehicle.spec.id,variant]
 
+const Livery=preload("res://scripts/presentation/livery.gd")
+
 func _update_paint(vehicle,binding:Dictionary,index:int):
+	if binding.get("display_style",-1)!=vehicle.style_index:
+		binding.display_style=vehicle.style_index
+		Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index)
 	if binding.get("display_paint",-1)==index:return
 	vehicle.paint_index=index
 	binding.display_paint=index
@@ -1020,6 +1025,9 @@ func _append_car(vehicle,index:int) -> void:
 	if sim.track.mode == "roam":
 		binding.landscape_finishes = paints.values() + [mirrors] + glass
 	binding.shell_paints = paints.values()
+	if vehicle.is_player:vehicle.style_index=Livery.read(app.settings,id)
+	binding.display_style=vehicle.style_index
+	Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index)
 	binding.press_panel=panel
 	binding.press_material=panel_finish
 	binding.rest_mesh=rest_mesh
@@ -1060,7 +1068,7 @@ func _seat_key(vehicle)->String:
 
 func _roster_signature() -> String:
 	var entries: Array = []
-	for vehicle in sim.cars:entries.append([_seat_key(vehicle),vehicle.paint_index])
+	for vehicle in sim.cars:entries.append([_seat_key(vehicle),vehicle.paint_index,vehicle.style_index])
 	return JSON.stringify(entries)
 
 func _sync_grid_models() -> void:

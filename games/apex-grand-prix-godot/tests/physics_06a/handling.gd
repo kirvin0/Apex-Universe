@@ -168,7 +168,66 @@ func corner_limits() -> void:
 		lab.expect(lab.rows["capacity/"+state]<stock*0.96,state+" must reduce cornering")
 	lab.expect(lab.rows["capacity/gravel"]<lab.rows["capacity/wet"],"loose gravel vs wet road")
 
+func loose_turn_and_abs() -> void:
+	for id in ["tempest","pinnacle","kerbside"]:
+		var tc:=turn(id,"exit",Ground.GRAVEL)
+		var raw:=turn(id,"exit",Ground.GRAVEL,0.)
+		lab.expect(tc.peak<13. and tc.settled<2.1 and tc.v>12.,id+" gravel recovery")
+		lab.expect(raw.spin>tc.spin,id+" TC can still be removed on gravel")
+		lab.rows[id+"/gravel"]=[tc,raw]
+	for mode in [0,2]:
+		var road:=Rig.Yard.new()
+		road.surface=Ground.MUD
+		var c=lab.create("tempest",road,20.)
+		c.is_player=true
+		c.enable_driver_panel().abs_mode=mode
+		c.begin_service({})
+		var lock_ticks:=0
+		for i in 120:
+			c.step(DT,{"brake":1.})
+			for w in c.wheels:
+				if w.normal>.02 and w.hub_speed>5. and w.kappa<-.72:
+					lock_ticks+=1
+					break
+		lab.rows["mud/abs/"+str(mode)]=[lock_ticks,c.speed]
+		lab.expect(c.speed<15. and (lock_ticks<5 if mode==0 else lock_ticks>10),"ABS mode "+str(mode))
+
+func circuit_verges() -> void:
+	var surfaces=preload("res://scripts/driving/physics/circuit_surface.gd")
+	var road=preload("res://scripts/driving/native_track.gd").new(JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/apex-park.json")))
+	# Force one bend and one straight without relying on the first corner's radius.
+	road.radius=PackedFloat64Array([90.,500.])
+	var patch:=Ground.Patch.new()
+	var travel:=[]
+	for offset in [7.,7.4,8.,9.7,10.8,-10.8,6.]:
+		surfaces.sample(patch,road,0,451.,offset,.25,.25)
+		travel.append(patch.kind)
+		if offset==7.4:lab.expect(patch.grip.x<1. and patch.grip.x>.938,"partial footprint over kerb")
+	lab.expect(travel==[Ground.ROAD,Ground.CONCRETE,Ground.CONCRETE,Ground.GRAVEL,Ground.GRAVEL,Ground.GRASS,Ground.ROAD],"kerb, tapered trap and opposite turf")
+	lab.expect(patch.grip==Vector2.ONE and patch.rolling==0.,"return to clean road")
+	surfaces.sample(patch,road,1,451.,8.,.25,.25)
+	lab.expect(patch.kind==Ground.GRASS,"no kerb on straight")
+	road.id="port-aurora"
+	surfaces.sample(patch,road,1,451.,10.8,.25,.25)
+	lab.expect(patch.kind==Ground.CONCRETE and patch.yielding==0.,"harbour apron")
+	for id in ["apex-park","port-aurora","sierra-alta","drag-strip"]:
+		var native=preload("res://scripts/driving/native_track.gd").new(JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/%s.json"%id)))
+		var location=native.at(77.)
+		var c=lab.create("aurora",native)
+		var border:float=native.half_width+native.kerb_width
+		for offset:float in [border,0.]:
+			c.place_at(location.x+location.rx*offset,location.z+location.rz*offset,atan2(-location.tx,location.tz))
+			c.step(DT,{})
+			var left=c.dynamics.wheels[0].patch
+			var right=c.dynamics.wheels[1].patch
+			if offset>0.:
+				lab.expect(right.kind!=Ground.ROAD and left.grip.x>=right.grip.x,id+" single-side verge")
+			else:
+				lab.expect(left.grip==Vector2.ONE and right.grip==Vector2.ONE,id+" clean return")
+
 func run() -> void:
+	circuit_verges()
+	loose_turn_and_abs()
 	corner_limits()
 	for id in lab.fleet:
 		parking(id)

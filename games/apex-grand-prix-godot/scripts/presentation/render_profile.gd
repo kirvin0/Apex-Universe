@@ -42,6 +42,7 @@ const CHOICES := {
 }
 const FORWARD_ONLY := ["pcss","glow","ssil","film","water","lenses","detail","deband"]
 static var _choices:Dictionary={}
+static var _automatic:Dictionary={}
 static var generation:=0
 
 static func retail()->bool:
@@ -82,8 +83,9 @@ static func selected_driver()->String:
 static func launcher()->bool:
 	return retail() or (option("launcher")=="local" and OS.has_feature("windows"))
 
-static func set_options(settings:Dictionary)->void:
+static func set_options(settings:Dictionary,auto_scale:="",auto_aa:="")->void:
 	var next:Dictionary={}
+	var automatic:Dictionary={}
 	if not matched():
 		var rd:=forward()
 		for key:String in CHOICES:
@@ -91,9 +93,16 @@ static func set_options(settings:Dictionary)->void:
 			if value=="auto" or value not in CHOICES[key]:continue
 			if not rd and (key in FORWARD_ONLY or value in ["engine","hybrid"]):continue
 			next[key]=value
-		if not rd and str(settings.get("compatibility_aa","auto")) in ["0","2","4","8"]:
-			next["aa"]=str(settings.compatibility_aa)
-	if next!=_choices:
+		var preferred:=str(settings.get("forward_aa" if rd else "compatibility_aa","auto"))
+		var temporal_mode:=rd and (preferred in FSR or preferred in FSR3 or preferred in DLSS)
+		if not next.has("scale") and not temporal_mode and auto_scale in CHOICES.scale:
+			automatic["scale"]=auto_scale
+		if not rd and preferred in ["0","2","4","8"]:
+			next["aa"]=preferred
+		elif preferred=="auto" and auto_aa in ["0","2","4","8"]:
+			automatic["aa"]=auto_aa
+	if next!=_choices or automatic!=_automatic:
+		_automatic=automatic
 		_choices=next
 		generation+=1
 
@@ -148,7 +157,13 @@ static func option(key: String, fallback := "") -> String:
 			if arg.begins_with("--render-"):
 				var pair := arg.trim_prefix("--render-").split("=", true, 1)
 				_args[pair[0]] = pair[1] if pair.size()==2 else "on"
-	return _args.get(key, _choices.get(key,fallback))
+	return _args.get(key, _choices.get(key,_automatic.get(key,fallback)))
+
+# Command-line and player overrides are fixed. A learned baseline is not
+# a manual override of the race's temporary adaptive budget.
+static func pinned(key:String)->bool:
+	if not _parsed:option(key)
+	return _args.has(key) or _choices.has(key)
 
 static func forward() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"

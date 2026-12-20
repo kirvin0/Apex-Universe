@@ -129,6 +129,7 @@ var briefing_opener := ""
 var weekend
 var online_session
 var settings_save_timer: Timer
+var garage_design := false
 var garage_owned_only := false
 var garage_from_races := false
 var garage_cabin: Node
@@ -312,7 +313,8 @@ func _controller_changed(id:int,connected:bool) -> void:
 
 func _process(delta: float) -> void:
 	if screen=="race" and settings.get("quality_auto",false) and is_instance_valid(race_view) and race_view.sim and race_view.sim.state=="racing" and not is_instance_valid(race_view.pause_panel) and get_window().has_focus():
-		hardware.drive(get_viewport(),delta)
+		hardware.drive(get_viewport(),race_view.frame_budget.level>0)
+	elif screen=="race":hardware.stop()
 	menu_pad.tick(self,delta)
 	if is_instance_valid(popup) and popup.has_meta("room_exit") and (not online_session or not online_session.last_participant()):
 		_resolve_room_exit(false)
@@ -402,9 +404,10 @@ func _set_stage(showroom: bool, driving: bool) -> void:
 func show_screen(next: String) -> void:
 	if screen=="race" and next!="race":
 		var last:String=settings.quality
+		var generation:=RenderProfile.generation
 		_calibrate_display()
-		hardware.settle(settings)
-		if settings.quality!=last:
+		if hardware.settle(settings):hardware.apply_options(settings)
+		if settings.quality!=last or generation!=RenderProfile.generation:
 			# The departing race restores its viewport on tree exit. Apply the
 			# newly learned preset after that restoration, before the next draw.
 			get_tree().process_frame.connect(_apply_learned_profile,CONNECT_ONE_SHOT)
@@ -422,6 +425,7 @@ func show_screen(next: String) -> void:
 	):
 		funding_route = {}
 	if next != "garage":
+		garage_design = false
 		garage_owned_only = false
 		garage_entry_event = ""
 		garage_entry_car = ""
@@ -860,6 +864,10 @@ func _menu_footer(hint: String) -> void:
 	UI.rule(body,Rect2(56,1012,1806,1),SEAM)
 	_menu_text(body,hint,Rect2(57,1024,1090,43),16,MIST)
 
+func _toggle_design() -> void:
+	garage_design = not garage_design
+	show_screen("garage")
+
 func _garage() -> void:
 	var spec: Dictionary = catalog.cars[viewed_index]
 	var owned: bool = spec.id in profile.data.ownedCars
@@ -889,6 +897,16 @@ func _garage() -> void:
 		UI.place(angle,body,Rect2(835+index*151,143,140,51))
 	_menu_text(body,"Мышь — поворот   ·   Колесо — масштаб",Rect2(57,716,820,34),18,MIST)
 
+	if not owned: garage_design = false
+	if garage_design:
+		preload("res://scripts/presentation/livery_panel.gd").new().build(self,spec)
+		_garage_filmstrip()
+		_menu_footer("Esc  ·  К характеристикам")
+		return
+	if owned:
+		var design := _menu_button("Внешний вид   →",_toggle_design)
+		design.name = "GarageDesign"
+		UI.place(design,body,Rect2(1015,686,263,58))
 	UI.plate(body,Rect2(1377,114,485,632),Color("101620ee"))
 	_menu_text(body,"ВЫБРАНА ДЛЯ ЗАЕЗДА" if chosen else "В КОЛЛЕКЦИИ" if owned else "ПОКУПКА МАШИНЫ",Rect2(1406,141,429,30),16,UI.GOLD,640)
 	_menu_text(body,"Характеристики",Rect2(1404,177,427,60),37,PAPER,665)
@@ -974,11 +992,11 @@ func _garage() -> void:
 	_garage_filmstrip()
 	_menu_footer("Esc  ·  Вернуться к заезду" if garage_from_races else "Esc  ·  Главная")
 
-func _garage_paints(spec: Dictionary) -> void:
+func _garage_paints(spec: Dictionary, parent: Control = body, x: int = 1406, y: int = 480) -> void:
 	var names := ["Заводской","Кармин","Янтарь","Бирюзовый","Синий","Фиолетовый","Жемчуг","Графит","Зелёный","Оранжевый"]
 	var selected := clampi(int(settings.get("paints",{}).get(spec.id,0)),0,PAINTS.size()-1)
-	_menu_text(body,"Цвет кузова",Rect2(1406,480,250,32),20,PAPER,620)
-	var label := _menu_text(body,names[selected],Rect2(1614,481,216,30),18,MIST)
+	_menu_text(parent,"Цвет кузова",Rect2(x,y,250,32),20,PAPER,620)
+	var label := _menu_text(parent,names[selected],Rect2(x+208,y+1,216,30),18,MIST)
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 	var row := ButtonGroup.new()
 	for i in PAINTS.size():
@@ -998,11 +1016,10 @@ func _garage_paints(spec: Dictionary) -> void:
 			face.set_content_margin_all(0)
 			swatch.add_theme_stylebox_override(state,face)
 		swatch.pressed.connect(func():
-			if selected_car==spec.id:
-				set_paint(i)
-				label.text=names[i]
+			set_paint(i,spec.id)
+			label.text=names[i]
 		)
-		UI.place(swatch,body,Rect2(1406+43*i,530,36,36))
+		UI.place(swatch,parent,Rect2(x+43*i,y+39,36,36))
 
 func _filter_garage(owned: bool) -> void:
 	garage_owned_only=owned
@@ -1665,7 +1682,6 @@ func _resize_window()->void:
 		DisplayServer.window_set_position(desk.position+(desk.size-size)/2)
 
 func _apply_display_settings() -> void:
-	RenderProfile.set_options(settings)
 	if DisplayServer.get_name()!="headless":
 		var current := DisplayServer.window_get_mode()
 		RenderProfile.display(bool(settings.get("hdr_output",false)))
@@ -1689,15 +1705,17 @@ func _apply_learned_profile()->void:
 func _refresh_display_profile()->void:
 	if DisplayServer.get_name()=="headless" or _calibrated_size==DisplayServer.window_get_size():return
 	var last:String=settings.quality
+	var generation:=RenderProfile.generation
 	_calibrate_display()
-	if settings.quality!=last:
+	if settings.quality!=last or generation!=RenderProfile.generation:
 		world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
 
 func _calibrate_display()->void:
-	if not is_inside_tree() or get_viewport()!=get_window() or DisplayServer.get_name()=="headless":return
-	var size:=DisplayServer.screen_get_size(DisplayServer.window_get_current_screen()) if settings.window_mode=="fullscreen" else DisplayServer.window_get_size()
-	_calibrated_size=size
-	hardware.configure(settings,size)
+	if is_inside_tree() and get_viewport()==get_window() and DisplayServer.get_name()!="headless":
+		var size:=DisplayServer.screen_get_size(DisplayServer.window_get_current_screen()) if settings.window_mode=="fullscreen" else DisplayServer.window_get_size()
+		_calibrated_size=size
+		hardware.configure(settings,size)
+	hardware.apply_options(settings)
 
 func _sync_window_mode_selectors() -> void:
 	for surface in [body,race_view]:
@@ -1719,17 +1737,23 @@ func paint_color(id: String, swatch: int = -1) -> Color:
 	var index := paint_index(id) if swatch<0 else clampi(swatch,0,PAINTS.size()-1)
 	return Color.hex((int(PAINTS[index]) if index>0 else int(car(id).get("color",0x67A8E8)))*256+255)
 
+const Livery = preload("res://scripts/presentation/livery.gd")
+
+func style_index(id: String) -> int:
+	return Livery.read(settings,id)
+
 func _apply_paint(id: String) -> void:
 	var swatch := paint_index(id)
 	world.paint(paint_color(id,swatch),swatch)
+	Livery.apply(world.showroom_paints,car(id),style_index(id))
 
-func set_paint(index: int) -> void:
+func set_paint(index: int, id: String = selected_car) -> void:
 	if not settings.get("paints") is Dictionary:
 		settings.paints = {}
-	settings.paints[selected_car] = clampi(index,0,PAINTS.size()-1)
-	if online_session and online_session.net and not online_session.valley and online_session.config.get("car_id")==selected_car:
-		online_session.update_paint(paint_index(selected_car))
-	_apply_paint(selected_car)
+	settings.paints[id] = clampi(index,0,PAINTS.size()-1)
+	if online_session and online_session.net and not online_session.valley and online_session.config.get("car_id")==id:
+		online_session.update_paint(paint_index(id),style_index(id))
+	_apply_paint(id)
 	_save_settings()
 
 func notify(message: String) -> void:
@@ -1962,6 +1986,8 @@ func _back_from_menu() -> void:
 		show_screen(valley_return)
 	elif screen == "garage" and garage_angle == "cockpit":
 		_set_garage_angle("body")
+	elif screen == "garage" and garage_design:
+		_toggle_design()
 	elif screen == "garage" and garage_from_races:
 		_return_to_race_setup()
 	elif screen == "workshop":

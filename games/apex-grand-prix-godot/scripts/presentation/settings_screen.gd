@@ -197,7 +197,7 @@ static func _graphics_basic(app,boxes:BoxContainer,in_drive:bool)->void:
 	profiles.push_front(["auto","Авто · "+_grade_name(suggestion)])
 	var preset:=_picker(adjust,"Профиль графики","quality",profiles,"auto" if automatic else app.settings.quality)
 	preset.item_selected.connect(func(i:int):app.set_setting("quality",preset.get_item_metadata(i)))
-	preset.tooltip_text="Авто выбирает профиль по ПК и времени кадров. Уточнения применяются между заездами. Ручные параметры сохраняются."
+	preset.tooltip_text="Авто подбирает качество, масштаб 3D и сглаживание под лимит FPS. Уточнения применяются между заездами. Ручные настройки имеют приоритет."
 	var key:="forward_aa" if RenderProfile.forward() else "compatibility_aa"
 	var modes:=[["auto","По профилю"],["0","Выключено"],["2","MSAA ×2"],["4","MSAA ×4"],["8","MSAA ×8"]]
 	if RenderProfile.forward():
@@ -228,11 +228,15 @@ static func _graphics_basic(app,boxes:BoxContainer,in_drive:bool)->void:
 		preset.set_item_text(0,"Авто · "+_grade_name(app.hardware.recommended))
 		scale.disabled=mode in RenderProfile.FSR or mode in RenderProfile.FSR3 or mode in RenderProfile.DLSS
 		var index:=0
-		var output:Vector2i=app.get_viewport().size
+		var output:Vector2i=app.hardware.scene_size(app.get_viewport().size)
 		var resolution:=Vector2(output)*ratio
 		if mode in RenderProfile.DLSS:resolution=Vector2(RenderProfile.dlss_size(mode,output))
 		var chosen:=str(roundi(100.*resolution.x/maxi(1,output.x))) if scale.disabled else str(app.settings.get("gfx_scale","auto"))
-		scale.set_item_text(0,chosen+"%" if scale.disabled else "По профилю")
+		var auto_profile:bool=app.settings.get("quality_auto",false)
+		var scale_title:="По профилю"
+		if scale.disabled:scale_title=chosen+"%"
+		elif auto_profile and chosen=="auto":scale_title="Авто · %d%%"%roundi(ratio*100.)
+		scale.set_item_text(0,scale_title)
 		for i in scale.item_count:
 			if scale.get_item_metadata(i)==chosen:index=i
 		scale.select(index)
@@ -241,11 +245,14 @@ static func _graphics_basic(app,boxes:BoxContainer,in_drive:bool)->void:
 		if mode in RenderProfile.FSR3:sample="FSR 3"
 		if mode in RenderProfile.DLSS:sample="DLAA" if mode=="dlaa" else "DLSS"
 		status.text="%d × %d   ·   %s"%[roundi(resolution.x),roundi(resolution.y),sample]
-		if app.settings.get("quality_auto",false):
-			status.text+="   ·   "+("По замерам" if app.hardware.measured else "По ПК")
+		if auto_profile:
+			status.text+="   ·   Цель %d FPS   ·   "%roundi(app.hardware.target)+("По замерам" if app.hardware.measured else "По ПК")
 	for choice in [aa,scale,preset,screen.find_child("Setting_fps",true,false),screen.find_child("Setting_sync_mode",true,false)]:
 		if not choice:continue
 		choice.item_selected.connect(func(_i:int):refresh.call())
+	for key_name in ["vsync","adaptive","hdr_output"]:
+		var toggle:=boxes.find_child("Setting_"+key_name,true,false) as CheckButton
+		if toggle:toggle.toggled.connect(func(_value:bool):refresh.call())
 	var viewport:Viewport=app.get_viewport()
 	viewport.size_changed.connect(refresh)
 	status.tree_exiting.connect(func():

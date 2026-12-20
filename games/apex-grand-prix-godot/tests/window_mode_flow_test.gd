@@ -70,6 +70,20 @@ func run() -> void:
 	while is_instance_valid(parent) and not parent is ScrollContainer:
 		parent = parent.get_parent()
 	check(parent is ScrollContainer and parent.get_global_rect().encloses(option.get_global_rect()),"Full screen is reachable without scrolling on 16:9")
+	if not native:
+		# Use a fixed display to exercise both the actual settings menu and
+		# the render viewport without resizing a developer's physical screen.
+		app.hardware.configure_device(app.settings,Vector2i(2880,1800),"Apple M1",true,8,8,"metal","Apple M1",60.,"mobile")
+		var profile:=app.body.find_child("Setting_quality",true,false) as OptionButton
+		var scale:=app.body.find_child("Setting_gfx_scale",true,false) as OptionButton
+		var status:=app.body.find_child("RenderResolution",true,false) as Label
+		profile.select(0)
+		profile.item_selected.emit(0)
+		check(app.settings.quality_auto and is_equal_approx(root.scaling_3d_scale,.67) and root.msaa_3d==Viewport.MSAA_2X,"Auto sets 67% and 2x in the actual game")
+		check("67%" in scale.get_item_text(0) and "60 FPS" in status.text,"Graphics menu shows the selected automatic scale and frame goal")
+		profile.select(3)
+		profile.item_selected.emit(3)
+		check(not app.settings.quality_auto and is_equal_approx(root.scaling_3d_scale,1.) and "67%" not in scale.get_item_text(0),"Manual High restores native scale and its label")
 	option.select(1)
 	option.item_selected.emit(1)
 	check(await wait_mode(DisplayServer.WINDOW_MODE_FULLSCREEN),"Choosing full screen switches the Windows window mode")

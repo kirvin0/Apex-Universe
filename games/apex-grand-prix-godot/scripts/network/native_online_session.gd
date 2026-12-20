@@ -93,7 +93,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок"),"opponent_specs":catalog.get("cars",[])}
 	race=Race.create(car_spec,track_data,race_settings)
 	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","MOTERRAIN"),"relays":relays,"handoff":true})
-	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"host_plays":config.get("host_plays",true)})
+	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"style":config.get("style",0),"host_plays":config.get("host_plays",true)})
 	net.status_changed.connect(_status)
 	net.roster_changed.connect(_roster_changed)
 	link.leadership_changed.connect(_leadership)
@@ -189,10 +189,11 @@ func _browse_closed(_info: Dictionary,endpoint: String) -> void:
 	_finish_browser(endpoint)
 	if net==null and _browsers.is_empty() and not _browse_ok:_status("browse-failed")
 
-func update_paint(value:int)->void:
+func update_paint(value:int,style:int=0)->void:
 	if not net or valley:return
 	config.paint=clampi(value,0,9)
-	net.set_paint(config.paint)
+	config.style=style
+	net.set_paint(config.paint,style)
 
 func start() -> void:
 	if role=="host" and connected and net!=null: net.start()

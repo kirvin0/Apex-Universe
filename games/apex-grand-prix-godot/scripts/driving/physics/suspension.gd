@@ -4,7 +4,7 @@ extends RefCounted
 ## has no second path to tyre loads through the visual suspension.
 const G:=9.81
 const Sweep=preload("res://scripts/driving/physics/sweep.gd")
-const Ground=preload("res://scripts/roam/ground.gd")
+const Circuit=preload("res://scripts/driving/physics/circuit_surface.gd")
 const Wheel=preload("res://scripts/roam/contact.gd")
 
 static func sense(c:NativeVehicle,d:NativeVehicle.Dynamics,dt:float)->void:
@@ -33,11 +33,11 @@ static func sense(c:NativeVehicle,d:NativeVehicle.Dynamics,dt:float)->void:
 			if "rx" in c.track:
 				var j:int=c.surface.index
 				across+=(p-centre).dot(Vector2(c.track.rx[j],c.track.rz[j]))
-			var edge:=clampf((absf(across)-c.track.half_width)/maxf(.1,c.track.apron-c.track.half_width),0.,1.)
-			w.patch.kind=Ground.GRASS if edge>.12 else Ground.ROAD
-			w.patch.ground=w.patch.kind
-			w.patch.rolling=Ground.SURFACE[Ground.GRASS][2]*edge
-			w.patch.grip=Vector2.ONE*lerpf(1.,.38,edge*(1.-c.phys.offroad*.75))
+			var station:float=c.surface.s
+			if c.track is NativeTrack and absf(across)>c.track.half_width-w.width:
+				var j:int=c.surface.index
+				station=fposmod(station+(p-centre).dot(Vector2(c.track.tx[j],c.track.tz[j])),c.track.length)
+			Circuit.sample(w.patch,c.track,c.surface.index,station,across,w.width,c.phys.offroad)
 			w.pressure=c.wheel_tyre_pressure[w.index]
 		elif d.solids:
 			w.footprint_y=Sweep.kerb(c.track,w.patch.at,w.footprint_y,w.radius)

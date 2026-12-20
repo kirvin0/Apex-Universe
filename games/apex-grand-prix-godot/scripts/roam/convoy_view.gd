@@ -83,6 +83,7 @@ func _add(view,slot:int):
 	car.remote=true
 	car.online_driver=true
 	car.paint_index=int(who.get("p",0))
+	car.style_index=int(who.get("style",0))
 	car.num=slot
 	view._append_car(car,view.sim.cars.size())
 	view.sim.cars.append(car)
@@ -129,6 +130,7 @@ func tick(view,delta:float):
 		else:
 			var pilot:Dictionary=net.pilots[slot]
 			other.driver_name=pilot.n
+			other.style_index=int(pilot.get("style",0))
 			view._update_paint(other,view.wheel_nodes[i],int(pilot.get("p",0)))
 			near[slot]=other
 	# Finish at most one incoming vehicle per frame. Already-present cars,

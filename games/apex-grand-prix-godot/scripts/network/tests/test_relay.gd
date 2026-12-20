@@ -46,8 +46,8 @@ func run() -> void:
 	var client_link=Link.new({"url":relay_url,"role":"client","room":room,"name":"Native client","autoReconnect":false})
 	var host_race=Race.create(catalog.cars[0],catalog.tracks[0],{"opponents":0})
 	var client_race=Race.create(catalog.cars[0],catalog.tracks[0],{"opponents":0})
-	var host=Network.new(host_race,host_link,catalog,{"role":"host","paint":7})
-	var client=Network.new(client_race,client_link,catalog,{"role":"client","car":"volt","paint":1})
+	var host=Network.new(host_race,host_link,catalog,{"role":"host","paint":7,"style":539})
+	var client=Network.new(client_race,client_link,catalog,{"role":"client","car":"volt","paint":1,"style":21})
 	check(host_link.open(),"Native host opens WebSocketPeer")
 	var start := Time.get_ticks_msec()
 	while host_link.welcome.is_empty() and Time.get_ticks_msec()-start<4000:
@@ -73,6 +73,7 @@ func run() -> void:
 		await create_timer(0.005).timeout
 	var remote=host_race.car_by_nid(client.you)
 	check(remote!=null and remote.paint_index==1 and client_race.car_by_nid(1).paint_index==7,"Circuit peers keep independent garage paint")
+	check(remote!=null and remote.style_index==21 and client_race.car_by_nid(1).style_index==539,"Circuit liveries reach both peers")
 	check(remote!=null and remote.speed>2.0,"Authoritative host drives the remote car from real WebSocket inputs")
 	check(client.snapshots>30 and host.sent>30,"Snapshots and inputs flow repeatedly at configured cadence")
 	check(client_race.state=="racing" and client_race.race_clock>2.0,"Guest follows host state and clock")

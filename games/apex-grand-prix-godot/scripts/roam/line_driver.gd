@@ -8,6 +8,7 @@ var cursor:=0
 var along:=0.
 var total:=0.
 var offset:=0.
+var lane_offset:=0.
 var max_error:=0.
 var highest:=0.
 var maximum:=18.
@@ -66,6 +67,9 @@ func controls(car)->Dictionary:
 	highest=maxf(highest,car.speed)
 	var look:=maxf(5.3,car.speed*.62+1.6)
 	var goal:=sample(along+look)
+	if lane_offset!=0.:
+		var tangent:=sample(along).direction_to(goal)
+		goal+=tangent.orthogonal()*lane_offset
 	var f:=Vector2(car.forward.x,car.forward.z)
 	var dest:=goal-p
 	var e:=f.angle_to(dest)

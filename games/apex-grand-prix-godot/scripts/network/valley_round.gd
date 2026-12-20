@@ -6,6 +6,7 @@ const CHANNEL:="valley-round-1"
 const FINISHED:=["ok","out","left"]
 const LIVE:=["invite","grid","run"]
 const MAX_SLOTS:=4
+const MAX_ROUND_MS:=3300000 # 900 s × 3.6 plus grid and reporting time
 var state:Dictionary={}
 var serial:=0
 var changed:=0
@@ -126,7 +127,7 @@ func command(net,slot:int,msg:Dictionary)->bool:
 					r.gates=int(msg.gates)
 					_dirty=true
 					return true
-				if not msg.get("won") is bool or not number(msg.get("score"),99999999) or not number(msg.get("time"),1000000):return false
+				if not msg.get("won") is bool or not number(msg.get("score"),99999999) or not number(msg.get("time"),MAX_ROUND_MS):return false
 				if msg.won and (msg.gates!=r.total or msg.time<1000 or msg.time>(net.now-start_at+2.)*1000.):return false
 				r.gates=int(msg.gates)
 				r.time=int(msg.time)
@@ -161,7 +162,7 @@ func publish(net):
 	_next=net.now+2.
 	if net.sources.is_empty():return
 	net.link.send({"k":CHANNEL,"op":"snapshot","seq":serial,"info":state,
-		"wait":clampi(roundi((start_at-net.now)*1000.),0,4000),"ttl":clampi(roundi((deadline-net.now)*1000.),0,1000000)})
+		"wait":clampi(roundi((start_at-net.now)*1000.),0,4000),"ttl":clampi(roundi((deadline-net.now)*1000.),0,MAX_ROUND_MS)})
 
 func receive(net,d:Dictionary,source:int):
 	if net.role=="host":
@@ -172,7 +173,7 @@ func receive(net,d:Dictionary,source:int):
 		return
 	if source!=0 or d.get("op")!="snapshot" or not number(d.get("seq"),2147483647) or d.seq<=serial:return
 	var x=d.get("info")
-	if not x is Dictionary or not number(d.get("wait"),4000) or not number(d.get("ttl"),1000000):return
+	if not x is Dictionary or not number(d.get("wait"),4000) or not number(d.get("ttl"),MAX_ROUND_MS):return
 	if not x.is_empty():
 		if not valid_event(x) or x.get("phase") not in ["invite","grid","run","done"]:return
 		if not x.get("rows") is Dictionary or x.rows.size()>MAX_SLOTS or not number(x.get("owner"),4) or not x.rows.has(str(int(x.owner))):return
@@ -180,7 +181,7 @@ func receive(net,d:Dictionary,source:int):
 			var r=x.rows[i]
 			if i not in ["1","2","3","4"] or not r is Dictionary or not r.get("name") is String or r.name.length()>32:return
 			if r.get("status") not in ["ready","loaded","driving","ok","out","left"]:return
-			if not number(r.get("total"),512) or not number(r.get("gates"),r.total) or not number(r.get("time"),1000000) or not number(r.get("score"),99999999):return
+			if not number(r.get("total"),512) or not number(r.get("gates"),r.total) or not number(r.get("time"),MAX_ROUND_MS) or not number(r.get("score"),99999999):return
 			for field in ["gates","total","time","score"]:r[field]=int(r[field])
 		if x.phase=="run" and (token()!=x.token or phase()!="run"):
 			start_at=net.now+maxf(0.,d.wait*.001-clampf(net.link.rtt*.0005,0.,.35))

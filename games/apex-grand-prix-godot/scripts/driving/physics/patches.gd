@@ -34,17 +34,26 @@ static func prepare(car:NativeVehicle,d:NativeVehicle.Dynamics)->void:
 # The remaining longitudinal fraction is sqrt(1 - sin(phase)^2).
 static func longitudinal_reserve(w:Wheel,k:float,shape:float)->float:
 	var phase:=minf(PI*.5,shape*atan(k*absf(w.alpha)/shape))
+	var capacity:=w.normal*w.mu.x
+	if w.patch.yielding>0. and w.patch.depth>.001:
+		# Predict the shear that a rolling patch can sustain at the TC
+		# target. Using instantaneous shear alone would prevent the very
+		# first application of torque to fresh ground.
+		var soft:=w.patch.yielding*smoothstep(.001,.036,w.patch.depth)
+		var target:=lerpf(.09,.17,soft)
+		var travel:=maxf(w.shear,target*w.contact_length)
+		capacity*=1.-soft*.66*exp(-travel/w.patch.janosi)
 	# The controller may still request a small amount of torque at the
 	# limit. Combined slip below enforces the full ellipse in all cases.
-	return w.normal*w.mu.x*maxf(.14,cos(phase))
+	return capacity*maxf(.14,cos(phase))
 
 static func corner_drive(demand:float,a:Wheel,b:Wheel,k:float,shape:float,assist:float)->float:
 	if demand<=0. or assist<=0.:return demand
 	var angle:=maxf(absf(a.alpha),absf(b.alpha))
 	if angle<.012:return demand
-	var soft:=.5*(a.patch.yielding+b.patch.yielding)
-	# Loose ground requires wheelspin to mobilise the soil's shear strength.
-	var gain:=assist*smoothstep(.012,.065,angle)*(1.-soft)
+	# The speed gate in solve leaves digging out and slow climbs alone.
+	# At speed, a loose surface still has a finite lateral budget.
+	var gain:=assist*smoothstep(.012,.065,angle)
 	# Front slip angle also includes the driver's rack angle. Preserve
 	# tractive effort at full lock and let wheel-speed feedback handle spin.
 	if a.front:gain*=.45
@@ -82,7 +91,8 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 		drive_rear*=1.-drift
 		drive_front*=1.-smoothstep(.42,.98,drift)
 	var wheels:=d.wheels
-	var assist:=tc_strength*(2.-tc_strength)*(1.-drift)*smoothstep(3.,10.,long)
+	var at_speed:=smoothstep(3.,10.,long)
+	var assist:=tc_strength*(2.-tc_strength)*(1.-drift)*at_speed
 	if drive_front>0.:drive_front=corner_drive(drive_front,wheels[0],wheels[1],t.kf,t.sf,assist)
 	if drive_rear>0.:drive_rear=corner_drive(drive_rear,wheels[2],wheels[3],t.kr,t.sr,assist)
 	var axes:=d.axis
@@ -152,7 +162,7 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 			# tyre. Steering alone is not a request to disable traction control.
 			var tc:float=tc_strength*(1.-drift)
 			var mate:=maxf(0.,old_slips[i^1]*signf(axle_drive)-.12)
-			var common:=mate*(1.-lock_fraction)*(1.-softness)
+			var common:=mate*(1.-lock_fraction)*(1.-softness*(1.-at_speed))
 			demand/=1.+tc*maxf(spin,common)*lerpf(4.3,2.95,softness)
 		var braking:float=t.brake*.5*(t.brakeBias if front else 1.-t.brakeBias)
 		if front and w.x*turn<0.:
@@ -160,7 +170,16 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 		if braking>.0001 and not car.reverse:
 			var hold:=1.
 			if t.absMode!=2 and absf(roll)>1.5:
-				hold=1./(1.+maxf(0.,-slip_ratio*signf(roll)-.118)*(11. if t.absMode==0 else 4.))
+				var slip:=-slip_ratio*signf(roll)
+				hold=1./(1.+maxf(0.,slip-.118)*(11. if t.absMode==0 else 4.))
+				# A proportional valve alone leaves residual pressure even at
+				# full lock. Dump it beyond the tyre peak and relieve overrun
+				# torque on the driven wheels during a service stop. The
+				# independent lever is applied after this controller.
+				if t.absMode==0:
+					var release:=smoothstep(.20+.05*softness,.51+.08*softness,slip)
+					hold*=1.-release
+					if demand*roll<0.:demand*=1.-release
 				# During trail braking leave lateral authority at the unloaded
 				# rear. This releases hydraulic pressure, never adds grip.
 				if not front:
@@ -170,7 +189,7 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 					# Only reduce service pressure, never the handbrake.
 					if roll>0. and absf(w.alpha)>.025:
 						var room:=longitudinal_reserve(w,t.kr,t.sr)+minf(0.,demand)
-						var modulation:=smoothstep(.025,.10,absf(w.alpha))*(1.-softness)
+						var modulation:=smoothstep(.025,.10,absf(w.alpha))*(1.-softness*(1.-at_speed))
 						if t.absMode!=0:modulation*=.35
 						hold=lerpf(hold,clampf(room/braking,0.,hold),modulation)
 			car.brake_modulation+=(1.-hold)*.25

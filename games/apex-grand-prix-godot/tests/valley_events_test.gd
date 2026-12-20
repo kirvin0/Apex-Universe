@@ -26,7 +26,28 @@ func _initialize():
 	var t=s.journey.tour
 	t.enabled=true
 	var trip=s.journey
-	expect(t.book.starts.size()==20,"all events")
+	# Optional full-length regression with two vehicles, using only driving
+	# inputs. Run this script with -- --grand-lap to include the slow lap.
+	if OS.get_cmdline_user_args().has("--grand-lap"):
+		var balance=profile.data.credits
+		var fuel=trip.energy.left
+		if not t.enter(s,"grand"):quit(1);return
+		var driver=Driver.new().lay(t.course.line,36.,5.1)
+		for frame in 74000:
+			s.step(1./60.,driver.controls(s.player))
+			if t.id=="":break
+		print("VALLEY LAP ",t.result," fuel spent ",fuel-trip.energy.left," distance ",t.metres)
+		expect(t.result.get("won",false) and t.taken.size()==162,"All timing lines and a clean pass")
+		expect(t.metres>19000. and trip.energy.left<fuel,"Full distance on the original tank")
+		expect(profile.data.credits==balance+2635 and t.result.get("cash")==Vector2i(2635,817),"First victory prize")
+		quit(1 if failed else 0)
+		return
+	expect(t.book.starts.size()==Book.EVENTS.size() and t.book.starts.has("grand"),"all events")
+	expect(Log.lap_time(1102407)=="18:22.407","long lap display")
+	var full=trip.energy.left
+	trip.energy.left=5.
+	expect(not t.enter(s,"grand"),"fuel reserve for 19.5 km")
+	trip.energy.left=full
 	expect(t.book.transfers.size()==4,"four district links")
 	for key in t.book.transfers:
 		var line:PackedVector2Array=t.book.transfers[key]
@@ -72,6 +93,9 @@ func _initialize():
 			if t.id=="":continue
 			var car=s.player
 			var line=t.course.line
+			if key=="grand":
+				expect(t.peer!=null and t.gates.back().at==line[0],"closed circuit with rival")
+				expect(absf(t.gates.back().distance-19500.)<50. and t.gates.size()<512,"valley perimeter")
 			var maxd:=0.
 			for i in range(1,line.size()):maxd=maxf(maxd,line[i].distance_to(line[i-1]))
 			expect(maxd<=15.,"continuous "+key+str(alt))

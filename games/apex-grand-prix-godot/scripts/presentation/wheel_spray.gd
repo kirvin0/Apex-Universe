@@ -3,7 +3,7 @@ extends Node3D
 ## CPU parcels carry optical mass. Per-view shading and fine fragments run on the GPU.
 
 const Road = preload("res://scripts/presentation/rendered_road.gd")
-const Park = preload("res://scripts/presentation/track_visual_polish.gd")
+const Circuit = preload("res://scripts/driving/physics/circuit_surface.gd")
 const Profile=preload("res://scripts/presentation/render_profile.gd")
 const CLUSTERED=preload("res://scripts/presentation/tyre_plume_clustered.gdshader")
 const CLOUD = preload("res://scripts/presentation/tyre_plume.gdshader")
@@ -377,14 +377,11 @@ func _ground(road: Dictionary) -> int:
 	# The verges are dressed on top of the exported apron. A generic
 	# off_track value would miss a single wheel and confuse paint with gravel.
 	if absf(road.lateral) <= track.half_width: return Ground.TARMAC
-	match track.id:
-		"apex-park": return Ground.GRAVEL if Park.on_gravel(road.s, road.lateral) else Ground.TURF
-		"port-aurora": return Ground.CONCRETE
-		"sierra-alta":
-			var lateral := absf(road.lateral)
-			return Ground.TURF if lateral >= 7.8 and lateral < 12.3 and road.y < 80. else Ground.GRAVEL
-		"drag-strip": return Ground.DIRT
-	return Ground.TURF if track.theme == "park" else Ground.GRAVEL
+	match Circuit.verge(track.id,track.theme,road.s,road.lateral,road.get("y",0.)):
+		Circuit.Ground.CONCRETE: return Ground.CONCRETE
+		Circuit.Ground.GRAVEL: return Ground.GRAVEL
+		Circuit.Ground.DIRT: return Ground.DIRT
+	return Ground.TURF
 
 
 # Slip is measured by the force solver per axle. Heat, normal load, support

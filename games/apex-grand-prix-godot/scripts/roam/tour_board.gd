@@ -108,6 +108,7 @@ func draw_page():
 		var selected:bool=item==key and (tab!=2 or cup==Book.SERIES.keys()[i])
 		var line:String=e[1] if Log.open(data,item) else "Неизвестный маршрут"
 		var sub:String=Book.AREAS[e[0]]+"   /   "+e[3]
+		if item=="grand":sub+="   /   19,5 км"
 		if tab==1:sub=["Рядом","Ещё один шанс","Попробуй новое"][i]+"   ·   "+sub
 		if tab==2:
 			var group=Book.SERIES.keys()[i]
@@ -153,6 +154,7 @@ func card():
 	var goal:String=e[2]
 	if alt:
 		goal=goal.replace("на восток","на запад").replace("100 км/ч","120 км/ч")
+		if key=="grand":goal="Обратный круг через карьер, южную развязку и лес. Спустись с перевала и финишируй в промзоне."
 		if key=="tandem":goal="Веди Льва в парном заносе, сделай перекладку и выровняйся на выходе."
 		if key=="shore":goal="Обойди озеро с запада через лес и держись настила на северной насыпи."
 	Page.paragraph(panel,goal,Rect2(864,335,979,85),25,FG)
@@ -161,13 +163,20 @@ func card():
 	var code=Log.code(key,alt)+"/"+car.id
 	var pb:float=float(data.best.get(code,0))*.001
 	var stats:=[["ПОКРЫТИЕ",e[3]],["ОРИЕНТИР","~ %d с   ·   "%e[6]+("Сложно" if alt else "Средне" if e[6]>=65 else "Легко")],["ФИНИШ",e[4]],["НАГРАДА","%d CR   /   %d XP"%[cash.x+bonus,cash.y+roundi(bonus*.31)]],["РЕКОРД  ·  "+car.name,("%.2f м" if key in ["survey","brake"] else "%.2f с")%pb if pb>0. else "Нет результата"],["ЭКИПАЖ",person[0]+"   ·   "+app.car(person[1]).name]]
+	if key=="grand":
+		stats[1]=["ДИСТАНЦИЯ","19,5 км   ·   1 круг"]
+		if pb>0.:stats[4][1]=Log.lap_time(roundi(pb*1000.))
+		if party:stats[5]=["СОПЕРНИКИ","Пилоты комнаты"]
 	for i in stats.size():
 		var x:=864+i%3*332
 		var y:=438+i/3*95
 		text(stats[i][0],x,y,320,29,16,DIM,680)
 		text(stats[i][1],x,y+28,325,42,22,FG,630)
 	UI.rule(panel,Rect2(864,634,980,1),Page.LINE)
-	text("%s     ·     Победы %d    /    Поражения %d    /    Отрыв %.1f с"%[person[2],person_data.get("wins",0),person_data.get("loss",0),person_data.get("lead",0)*.001],864,647,975,45,20,DIM)
+	if key=="grand":
+		var hint:="В соперничестве награда за финиш, место по времени. За контакт +4 с." if party else "Опереди Миру по времени с учётом штрафов. За контакт +4 с."
+		text(hint,864,647,975,45,20,DIM)
+	else:text("%s     ·     Победы %d    /    Поражения %d    /    Отрыв %.1f с"%[person[2],person_data.get("wins",0),person_data.get("loss",0),person_data.get("lead",0)*.001],864,647,975,45,20,DIM)
 	var unlocked:bool=data.wins.has(Log.code(key,false))
 	btn("Variant","Основной" if alt else "Мастерство",variant,864,712,205,58).disabled=not unlocked
 	Page.paragraph(panel,("После победы   ·   " if not unlocked else "")+e[7],Rect2(1096,704,750,78),21,Page.AMBER)
@@ -187,7 +196,8 @@ func card():
 		btn("Versus","Соперничество",create_round.bind("versus"),1457,935,391,76,false,23).disabled=busy or locked!=""
 		return
 	if result.get("id","")==key:
-		text(("Победа" if result.won else "Реванш")+"   ·   %.2f с   ·   "%result.time+result.detail+("   ·   +%d CR   +%d XP"%[result.cash.x,result.cash.y] if result.won else ""),864,855,990,45,21,ACC if result.won else Page.AMBER,690)
+		var timing:=Log.lap_time(roundi(result.time*1000.)) if key=="grand" else "%.2f с"%result.time
+		text(("Победа" if result.won else "Реванш")+"   ·   "+timing+"   ·   "+result.detail+("   ·   +%d CR   +%d XP"%[result.cash.x,result.cash.y] if result.won else ""),864,855,990,45,21,ACC if result.won else Page.AMBER,690)
 		if result.series!="":
 			btn("NextStage",result.series+"   →",next_stage,864,935,432,76)
 		else:btn("Rematch","Реванш",rematch,864,935,432,76)

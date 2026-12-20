@@ -32,6 +32,7 @@ var ghost := false
 # carry the garage finish and the complete exterior package.
 var online_driver := false
 var paint_index := 0
+var style_index := 0
 var driver
 var remote_input: Dictionary = {"brake":1.0}
 var remote_age := 0.0
