@@ -272,7 +272,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 			if spec.get("id","")=="apex-gt":eye=model.get_meta(&"gtr_eye",eye)
 			if spec.get("id","")=="stratos":eye=model.get_meta(&"stratos_eye",eye)
 			if spec.get("id","")=="pinnacle":eye=model.get_meta(&"pinnacle_eye",eye)
-			if spec.get("id","")=="kerbside":eye=preload("res://scripts/presentation/kerbside_trim.gd").EYE
+			if spec.get("id","")=="kerbside" and model.find_child("KT06Tub",true,false):eye=preload("res://scripts/presentation/kerbside_trim.gd").EYE
 			entry.optical_adjustment=_mirror_adjustment(face,eye,role)
 		mirrors.append(entry)
 		_configure_mirror_target(entry)

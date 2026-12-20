@@ -16,6 +16,9 @@ varying vec3 world_position;
 varying float panel;
 varying vec3 panel_metres;
 uniform mat4 body_from_world;
+#include "res://scripts/presentation/pressed_metal.gdshaderinc"
+uniform bool sheet=false;
+varying float joint;
 uniform int mark_count=0;
 uniform vec4 strike[6];
 uniform vec4 mark_span[6];
@@ -30,6 +33,11 @@ void vertex() {
 	vec4 point = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	world_position = point.xyz;
 	panel_metres=(body_from_world*point).xyz;
+	joint = sheet ? COLOR.g - COLOR.b : 1.;
+	if (press_count>0 && sheet) {
+		press_sheet(mat3(body_from_world*MODEL_MATRIX),panel_metres,COLOR.r,VERTEX,NORMAL);
+		world_position=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	}
 	panel = dot(point, ground_plane) / finish_profile.w;
 }
 
@@ -49,7 +57,7 @@ void fragment() {
 	NORMAL = n;
 	float edge = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
 	float coat = .103 + .66 * edge * edge * edge;
-	vec3 base = paint_color.rgb;
+	vec3 base = paint_color.rgb * mix(.12,.83,smoothstep(-1.,0.,joint))*mix(1.,1./.83,smoothstep(.0,.56,joint));
 	if (has_base_map) { base *= texture(base_map, UV).rgb; }
 	// Sub-millimetre aluminium flakes are integrated to their mean beyond
 	// the pixel footprint. Noise is locked to the panel, including in mirrors.
@@ -68,9 +76,11 @@ void fragment() {
 		float gap=abs(dot(rel.xz,vec2(-mark_span[i].y,mark_span[i].x)));
 		vec2 q=uv/mark_span[i].zw;
 		float fill=1.-smoothstep(.185,.39,gap);
-		float seed=floor((uv.y+.003*sin(24.*uv.x))*156.);
+		float trail=(uv.y+.0018*sin(25.*uv.x)+.0009*sin(51.*uv.x+q.y*2.))*169.;
+		float seed=floor(trail);
 		float streak=metal_noise(vec3(seed,floor(uv.x*6.+.5),float(i)));
-		streak=mix(streak,.47,smoothstep(.002,.011,footprint));
+		float cut=1.-smoothstep(.04,.23,abs(fract(trail)-.45));
+		streak=mix(streak*(.49+.66*cut),.32,smoothstep(.001,.006,footprint));
 		float mask=fill*(1.-smoothstep(.27,1.,dot(q,q)+.26*streak));
 		float m=mask*strike[i].w;
 		coat_mask=max(coat_mask,m*(.48+.85*streak));

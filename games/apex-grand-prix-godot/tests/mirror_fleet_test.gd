@@ -34,13 +34,19 @@ func run() -> void:
 		var custom: Dictionary=catalog.cars.filter(func(c):return c.id=="pinnacle").front().duplicate()
 		custom["cabin_kit"]=quality
 		cars.append(custom)
+	var rally: Dictionary=catalog.cars.filter(func(c):return c.id=="kerbside").front().duplicate()
+	rally["cabin_kit"]="rally"
+	cars.append(rally)
 	for spec: Dictionary in cars:
 		check(Assets.PAINT_PROFILES.has(spec.id),spec.id+" has an assigned paint calibration")
 		var mirror:=Glazing.mirror_finish(venue,false)
 		var model: Node3D=load("res://assets/cars/%s-player.glb"%spec.id).instantiate()
 		root.add_child(model)
 		Assets.apply_source_visibility(model)
-		if spec.has("cabin_kit"):
+		if spec.get("cabin_kit","")=="rally":
+			preload("res://scripts/presentation/kerbside_body.gd").install(model,false)
+			check(model.find_child("KT06Tub",true,false)!=null,"Kerbside installed cabin present")
+		elif spec.has("cabin_kit"):
 			preload("res://scripts/presentation/pinnacle_body.gd").install(model,false,spec.cabin_kit)
 			check(model.find_child("PV05Tub",true,false)!=null,"Pinnacle "+spec.cabin_kit+" kit installed")
 		Glazing.apply(model,false,venue,mirror)
@@ -51,7 +57,8 @@ func run() -> void:
 		rig.isolate_player_from_mirrors()
 		var e: Dictionary=spec.cockpit.eye
 		var seat:=Vector3(e.x,e.y,e.z)
-		if spec.has("cabin_kit"):seat=preload("res://scripts/presentation/pinnacle_trim.gd").EYE
+		if spec.get("cabin_kit","")=="rally":seat=preload("res://scripts/presentation/kerbside_trim.gd").EYE
+		elif spec.has("cabin_kit"):seat=preload("res://scripts/presentation/pinnacle_trim.gd").EYE
 		check(rig.mirrors.size()==(2 if spec.id=="stratos" else 3),"%s retains its installed mirror hardware"%spec.id)
 		for preset in ["low","medium","high","cinematic"]:
 			rig.configure_quality(preset)

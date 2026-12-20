@@ -6,7 +6,7 @@ config/name="MOTERRAIN"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/APEX Grand Prix"
 config/custom_user_dir_name.linux="godot/app_userdata/APEX Grand Prix"
-config/version="2.1.12"
+config/version="2.1.13"
 config/version.moterrain_local="2.1.11-valley.1"
 ; Only the Windows game loads its local choice before display creation.
 config/project_settings_override.moterrain_windows="user://moterrain-renderer.cfg"

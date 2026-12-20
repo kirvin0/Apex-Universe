@@ -5,6 +5,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, shadows_disabled;
 uniform sampler2D spatters : filter_linear_mipmap,repeat_enable;
 #include "res://scripts/roam/deposit.gdshaderinc"
+#include "res://scripts/presentation/pressed_metal.gdshaderinc"
 uniform vec3 wheelbase;
 uniform vec4 mud;
 uniform vec4 damp;
@@ -16,6 +17,10 @@ varying vec3 local;
 varying vec3 local_n;
 void vertex() {
 	local=deposit_frame(VERTEX,1.);
+	if (press_count>0) {
+		mat3 axes=transpose(mat3(deposit_x.xyz,deposit_y.xyz,deposit_z.xyz));
+		press_sheet(axes,local,COLOR.r,VERTEX,NORMAL);
+	}
 	local_n=normalize(deposit_frame(NORMAL,0.));
 	// A submillimetre offset prevents equal-Z rejection on packed wheels.
 	VERTEX+=NORMAL*.00029;
