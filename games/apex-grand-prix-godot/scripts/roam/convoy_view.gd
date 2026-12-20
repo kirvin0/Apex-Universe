@@ -7,6 +7,7 @@ const Page=preload("res://scripts/roam/planner.gd")
 const Optics=preload("res://scripts/roam/optics.gd")
 var session
 var net
+var events
 var tags:Dictionary={}
 var strip:Panel
 var state:Label
@@ -16,6 +17,7 @@ var models:=preload("res://scripts/roam/convoy_models.gd").new()
 func _init(channel):
 	session=channel
 	net=channel.net
+	events=preload("res://scripts/roam/convoy_events.gd").new(net)
 
 func meeting(field,origin:Vector3)->Vector3:
 	if net.you<=1:return origin
@@ -39,6 +41,7 @@ func offset(field,origin:Vector3,slot:int)->Vector3:
 	return origin
 
 func build(view):
+	events.build(view)
 	strip=UI.plate(view.hud,Rect2(1547,318,324,49),Color("0a141de8"),Color("cbe4f02b"),6)
 	strip.name="ConvoyStatus"
 	strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -63,6 +66,9 @@ func _remove(view,i:int):
 		tags.erase(id)
 
 func forget(view):
+	events.leave(view.sim)
+	view.sim.journey.tour.peer=null
+	view.meet_visuals()
 	while view.sim.cars.size()>1:_remove(view,view.sim.cars.size()-1)
 	view.guide.friends.clear()
 	for tag in tags.values():
@@ -97,6 +103,7 @@ func _add(view,slot:int):
 
 func tick(view,delta:float):
 	var sim=view.sim
+	events.tick(view)
 	var parked:bool=sim.state!="racing" or is_instance_valid(view.pause_panel)
 	net.offer(sim.player,parked)
 	sim.player.nid=net.you
@@ -115,6 +122,7 @@ func tick(view,delta:float):
 	# Preserve the local cockpit, instruments and audio during joins/swaps.
 	for i in range(sim.cars.size()-1,0,-1):
 		var other=sim.cars[i]
+		if other==view.visual_peer:continue
 		var slot:int=other.nid
 		if slot not in poses or net.pilots[slot].c!=other.spec.id:
 			_remove(view,i)
@@ -149,6 +157,7 @@ func project(view):
 	var factor:=minf(screen.x/1920.,screen.y/1080.)
 	for i in range(1,view.sim.cars.size()):
 		var car=view.sim.cars[i]
+		if car==view.visual_peer or not tags.has(car.nid):continue
 		var pt:Vector3=car.pos+Vector3.UP*2.35
 		var tag:Label=tags[car.nid]
 		var distance:float=car.pos.distance_to(view.sim.player.pos)
@@ -168,7 +177,7 @@ func panel(view,parent:Control):
 	Page.button(box,view.app,"ConvoyFriends","Друзья",func():view.app._friends("friends"),Rect2(146,139,154,64))
 	var detail:=Page.label(box,"",Rect2(32,69,542,53),21,UI.WHITE,535)
 	var friend:=Page.button(box,view.app,"MeetFriend","К другу",_meet.bind(view),Rect2(309,139,264,64),true)
-	friend.disabled=view.guide.friends.is_empty() or view._depleted() or view.sim.journey.jobs.id!=""
+	friend.disabled=view.guide.friends.is_empty() or view._depleted() or view.sim.journey.jobs.id!="" or events.mine()
 	if view.sim.journey.jobs.id!="":detail.text="Для встречи сначала заверши задание."
 	elif view.guide.friends.is_empty():detail.text="Друг может войти по коду во время поездки."
 	else:
@@ -176,7 +185,7 @@ func panel(view,parent:Control):
 		detail.text="Встреча на дороге рядом с пилотом "+nameplate
 
 func _meet(view):
-	if view.guide.friends.is_empty() or view.sim.journey.jobs.id!="":return
+	if view.guide.friends.is_empty() or view.sim.journey.jobs.id!="" or events.mine():return
 	var person:Dictionary=view.guide.friends.values()[0]
 	var road:Vector3=view.field.recovery(person.at)
 	if person.at.distance_to(Vector2(road.x,road.z))<5.:

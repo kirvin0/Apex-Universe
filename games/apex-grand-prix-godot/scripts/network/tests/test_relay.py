@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+import tempfile
 
 project = Path(__file__).resolve().parents[3]
 legacy = project.parent / "apex-grand-prix"
@@ -27,14 +28,18 @@ server = TestRelay(("127.0.0.1", 0), functools.partial(relay.Handler, directory=
 thread = threading.Thread(target=server.serve_forever, daemon=True)
 thread.start()
 engine = os.environ.get("GODOT_EXE", r"D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe")
+rounds = "--rounds" in sys.argv
+scenario = "test_valley_round" if rounds else "test_relay"
 try:
-    result = subprocess.run(
-        [engine, "--headless", "--path", str(project), "--script", "res://scripts/network/tests/test_relay.gd", "--", f"ws://127.0.0.1:{server.server_port}/ws"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
-    )
+    with tempfile.TemporaryDirectory(prefix="valley-peer-") as home:
+        env = dict(os.environ, APPDATA=home, LOCALAPPDATA=home, XDG_DATA_HOME=home, APEX_ISOLATED_ROOT=home)
+        result = subprocess.run(
+            [engine, "--headless", "--path", str(project), "--script", f"res://scripts/network/tests/{scenario}.gd", "--", f"ws://127.0.0.1:{server.server_port}/ws"],
+            env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180 if rounds else 60,
+        )
     print(result.stdout, end="")
     print(result.stderr, end="", file=sys.stderr)
-    exit_code = result.returncode or (1 if "SCRIPT ERROR" in result.stderr else 0)
+    exit_code = result.returncode or int("ERROR:" in result.stderr or (rounds and "VALLEY ONLINE " not in result.stdout))
 finally:
     with relay.Registry.lock:
         for room in list(relay.Registry.rooms.values()):

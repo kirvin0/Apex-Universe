@@ -10,6 +10,7 @@ const TITLE:="Blackstone Valley"
 signal status_changed(value:String)
 signal roster_changed(value:Dictionary)
 var link
+var meet:=preload("res://scripts/network/valley_round.gd").new()
 var soil:=preload("res://scripts/network/valley_terrain.gd").new()
 var role:String
 var ids:Dictionary={}
@@ -58,6 +59,7 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	link.closed.connect(_lost)
 
 func take_over(peers:Array):
+	meet.reset()
 	role="host"
 	you=1
 	me.i=1
@@ -77,6 +79,7 @@ func take_over(peers:Array):
 	_publish()
 
 func follow_leader(returning:bool):
+	meet.reset()
 	role="client"
 	feeds.clear()
 	_last_received.clear()
@@ -121,6 +124,7 @@ func _host_lost():
 	status_changed.emit("host-gone")
 
 func _lost(_info:Dictionary):
+	meet.reset()
 	soil.disconnected()
 	_awaiting=true
 	feeds.clear()
@@ -138,6 +142,8 @@ func _peer(event:Dictionary):
 	if not sources.has(source):return
 	var slot:int=sources[source]
 	sources.erase(source)
+	meet.depart(self,slot)
+	meet._last_packet.erase(source)
 	_rejoin.erase(source)
 	pilots.erase(slot)
 	feeds.erase(slot)
@@ -221,6 +227,9 @@ func _list(data:Dictionary):
 
 func _receive(data:Dictionary,source:int):
 	var k=data.get("k")
+	if k==meet.CHANNEL:
+		if launched and not _awaiting:meet.receive(self,data,source)
+		return
 	if role=="host":
 		if k=="valley":
 			_claim(data,source)
@@ -274,6 +283,7 @@ func step(dt:float,_controls:Dictionary={}):
 	now+=maxf(0.,dt)
 	link.poll(dt)
 	if _awaiting or not link.online:return
+	if launched:meet.tick(self)
 	if role=="client" and not you and now>_next_hello:_hello()
 
 func offer(car,parked:bool):

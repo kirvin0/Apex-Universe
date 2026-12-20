@@ -1,0 +1,188 @@
+extends SceneTree
+## Two independent native sessions over the actual relay, with separate
+## profiles, maps and cars. Uses the real fixed-step brake challenge.
+const Session=preload("res://scripts/network/native_online_session.gd")
+const Party=preload("res://scripts/roam/convoy_events.gd")
+const Profile=preload("res://scripts/domain/native_profile.gd")
+const Career=preload("res://scripts/domain/native_career.gd")
+const Driver=preload("res://scripts/roam/line_driver.gd")
+const World=preload("res://scripts/roam/blackstone.gd")
+const Drive=preload("res://scripts/roam/drive.gd")
+var sessions:Array=[]
+var parties:Array=[]
+var sims:Array=[]
+var catalog:Dictionary
+var errors:=0
+var checks:=0
+var url:String
+
+func _initialize():
+	call_deferred("run")
+
+func check(ok:bool,what:String):
+	checks+=1
+	if not ok:
+		push_error(what)
+		errors+=1
+
+func pulse():
+	for x in sessions:x.step(1./60.)
+
+func wait_for(fn:Callable):
+	for i in 250:
+		pulse()
+		if fn.call():return
+		await create_timer(.004).timeout
+	check(false,"Relay timeout: "+str(parties[0].race.state))
+
+func setup():
+	var iso:=OS.get_environment("APEX_ISOLATED_ROOT").replace("\\","/").to_lower()
+	if iso=="" or not OS.get_user_data_dir().replace("\\","/").to_lower().begins_with(iso+"/"):return false
+	url=OS.get_cmdline_user_args()[0]
+	catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	for i in 2:
+		var w=World.new()
+		if not w.open(false):return false
+		var p=Profile.new(catalog)
+		p.path="user://pair-%d-%d.json"%[i,Time.get_ticks_usec()]
+		var s=Drive.new()
+		if not s.start_profile(w,p,Career.new(catalog,p.data),"aurora",w.spawn("works")):return false
+		s.journey.tour.enabled=true
+		s.journey.tour.online=true
+		sims.append(s)
+		sessions.append(Session.new(catalog))
+	return true
+
+func connect_room():
+	var h=sessions[0]
+	var c=sessions[1]
+	h.host({"server_url":url,"mode":"roam","car_id":"aurora","name":"Мира"})
+	await wait_for(func():return h.status=="waiting")
+	c.join({"server_url":url,"room":h.room,"car_id":"aurora","name":"Ян"})
+	await wait_for(func():return c.net.you==2)
+	h.start()
+	await wait_for(func():return c.net.launched)
+	for x in sessions:parties.append(Party.new(x.net))
+
+func grid_check():
+	# Admission fixtures only. Do not mark the courses complete.
+	var s=sims[0]
+	var t=s.journey.tour
+	var original=t.data.duplicate(true)
+	var cash=s.journey.store.data.credits
+	for key in t.book.EVENTS:
+		t.data.places[key]=1
+		t.data.wins[key+"/1"]=1
+		for alt in [false,true]:
+			for i in 4:
+				var wide:bool=key in ["brake","match","clip","signals","loads"]
+				var offset:float=i-1.5 if wide else -.5 if i%2==0 else .5
+				check(t.enter(s,key,alt,"",offset*2.85,5.8 if i>=2 and not wide else 0.),"Online grid "+key)
+				var pos=t.pos(s.player)
+				check(s.track.obstacles.available(pos,s.player.ride_y,1.1),"Grid blocked "+key+" seat "+str(i+1)+" "+str(pos))
+				t.clear()
+	t.data.clear()
+	t.data.merge(original)
+	s.save_drive()
+	check(s.journey.store.data.credits==cash,"No award for placing a car")
+
+func drive(mode:String,owner:int,abort:=false):
+	var h=parties[0]
+	var c=parties[1]
+	var a=parties[owner]
+	var b=parties[1-owner]
+	var old=sims[1-owner].resets
+	var before=[sims[0].journey.store.data.credits,sims[1].journey.store.data.credits]
+	check(a.offer(sims[owner],"brake",false,"cup" if mode=="team" else "",mode),"Offer by either seat")
+	await wait_for(func():return b.race.phase()=="invite")
+	check(not h.race.command(h.net,owner+1,{"op":"start","token":h.race.token()}),"Need two participants")
+	b.tick_drive(sims[1-owner],false)
+	check(sims[1-owner].resets==old,"No teleport on invitation")
+	check(b.join(sims[1-owner]),"Join")
+	await wait_for(func():return a.mine() and b.mine() and h.race.ranked().size()==2 and c.race.ranked().size()==2)
+	check(not h.race.command(h.net,2-owner,{"op":"start","token":h.race.token()}),"Only organizer starts")
+	check(a.race.request(a.net,"start"),"Start sent for the acknowledged token")
+	var drivers:=[null,null]
+	var starts:=[0,0]
+	var finished:=[false,false]
+	for i in 3400:
+		pulse()
+		for j in 2:
+			var s=sims[j]
+			var t=s.journey.tour
+			var party=parties[j]
+			var transition=party.tick_drive(s,false)
+			if transition=="grid":drivers[j]=Driver.new().lay(t.course.line,32.,3.)
+			if transition=="done":finished[j]=true
+			if not drivers[j] or t.id=="":continue
+			if not t.start_held and not starts[j]:starts[j]=i
+			if j==1 and abort and starts[j] and i-starts[j]>110:
+				party.leave(s)
+				finished[j]=true
+				continue
+			var gas=drivers[j].controls(s.player)
+			var dst=(t.gates[1].at-t.pos(s.player)).dot(t.course.gates[1].dir)
+			if dst<s.player.speed*s.player.speed/15.+2.+j*3. or dst<1.:
+				gas.throttle=0.
+				gas.brake=1. if s.player.speed>.45 else .0
+			s.step(1./60.,gas)
+		if finished.all(func(value):return value):break
+		if i%4==0:await process_frame
+	print("ROUND ",mode," abort=",abort," starts=",starts," ",h.race.state)
+	check(finished==[true,true] and starts[0]>0 and absi(starts[0]-starts[1])<=12,"Bounded countdown skew and completion")
+	await wait_for(func():return c.race.phase()=="done")
+	check(h.race.ranked()==c.race.ranked(),"Identical result order")
+	check(h.race.team_win()!=abort,"Team needs every finish")
+	for j in 2:
+		var s=sims[j]
+		var t=s.journey.tour
+		var delta=s.journey.store.data.credits-before[j]
+		check(delta==0 if abort else delta>0,"Only successful drives award credit")
+		if not abort:
+			t.settle_result(s.journey)
+			s.save_drive()
+			check(s.journey.store.data.credits==before[j]+delta,"No double reward")
+			if mode=="team":check(t.data.series.cup.stage==1,"Series advancement")
+			if mode=="versus":check(h.race.ranked()[0].score<h.race.ranked()[1].score,"Lower error wins")
+	check(not h.race.command(h.net,2,{"op":"finish","token":h.race.token()}),"Replay rejected")
+	for i in 258:
+		pulse()
+		if i%6==0:await process_frame
+
+func run():
+	if not setup():quit(2);return
+	await connect_room()
+	if not errors:await drive("team",1)
+	if not errors:await drive("versus",0)
+	if not errors:await drive("team",1,true)
+	if not errors:await four_pilots()
+	if not errors:grid_check()
+	for x in sessions:x.leave()
+	print("VALLEY ONLINE ",checks," checks, ",errors," failures")
+	quit(1 if errors else 0)
+
+func four_pilots():
+	var lead=sessions[0]
+	var first=parties[0]
+	check(first.offer(sims[0],"deck",false,"","versus"),"Open another event")
+	for i in [3,4]:
+		var guest=Session.new(catalog)
+		sessions.append(guest)
+		guest.join({"server_url":url,"room":lead.room,"car_id":"aurora","name":"Пилот "+str(i)})
+		await wait_for(func():return guest.net.you==i and guest.net.meet.phase()=="invite")
+		check(guest.net.meet.request(guest.net,"join"),"Late joiner can opt in before grid")
+	check(parties[1].join(sims[1]),"Second driver")
+	await wait_for(func():return first.race.ranked().size()==4)
+	first.race.request(lead.net,"start")
+	await wait_for(func():return sessions.all(func(x):return x.net.meet.phase()=="grid"))
+	for i in 3:sessions[i].net.meet.request(sessions[i].net,"loaded",{"total":4})
+	for i in 15:
+		pulse()
+		await process_frame
+	check(first.race.phase()=="grid","Missing fourth car holds the countdown")
+	sessions[3].leave()
+	sessions.pop_back()
+	await wait_for(func():return first.race.phase()=="")
+	check(sessions[1].connected and lead.connected,"Grid cancelled without closing the room")
+	first.leave(sims[0])
+	parties[1].leave(sims[1])

@@ -8,6 +8,9 @@ const Vehicle=preload("res://scripts/roam/valley_vehicle.gd")
 var book
 var data:Dictionary
 var enabled:=false
+var online:=false
+var team_pending:=false
+var start_held:=false
 var id:=""
 var alt:=false
 var series:=""
@@ -68,6 +71,8 @@ func nearest(at:Vector2,known:=false)->String:
 	return target
 
 func clear():
+	team_pending=false
+	start_held=false
 	id=""
 	route=""
 	destination=Vector2.INF
@@ -97,7 +102,7 @@ func dismiss(key:String):
 	if route==key:route=""
 	offer=""
 
-func enter(sim,key:String,variant:=false,cup:="")->bool:
+func enter(sim,key:String,variant:=false,cup:="",lateral:=0.,back:=0.)->bool:
 	var trip=sim.journey
 	if not enabled or id!="" or trip.jobs.id!="" or not book.starts.has(key):return false
 	if Log.admit(key,variant,data,sim.player.spec,trip.energy)!="":return false
@@ -105,6 +110,11 @@ func enter(sim,key:String,variant:=false,cup:="")->bool:
 	var plan:Dictionary=book.course(key,variant)
 	var driver=Driver.new().lay(plan.line)
 	var origin=driver.departure()
+	if online and (lateral!=0. or back!=0.):
+		var axis:Vector2=plan.line[0].direction_to(plan.line[1])
+		var offset:Vector2=axis.orthogonal()*lateral-axis*back
+		origin.x+=offset.x
+		origin.z+=offset.y
 	if not sim.travel(origin):return false
 	clear()
 	id=key
@@ -142,6 +152,7 @@ func enter(sim,key:String,variant:=false,cup:="")->bool:
 func configure(sim):
 	var handicap:=0.
 	if series!="":handicap=clampf(data.series.get(series,{}).get("score",0)*.01,0.,1.8)
+	if online:handicap=0.
 	var pace:float=trip_power(sim.journey)
 	_state={"spent":0.,"speed":0.,"last":0.,"beat":0.,"error":0.,"smooth":0.,"deep":0.,"spin":0.,"loss":[0.,0.],"hits":0,"style":0.,"side":0,"switch":false,"close":0.,"form":0.,"lead":0.,"peak":0.,"pause":0.,"photo":0.,"trace":[],"gap":0.,"bias":handicap,"reference":0.,"measures":[],"minimum":clampf(10.+pace*.018,11.,21.)}
 	course.pace={"deck":13.,"tandem":15.,"chase":17.5,"rut":12.,"escort":14.,"shore":21. if alt else 11.,"roll":32.,"catch":16.}.get(id,16.)
@@ -149,7 +160,7 @@ func configure(sim):
 	course.delay=(1.65 if id=="deck" else .6)+handicap
 	match id:
 		"rut":
-			sim.track.ruts.reset_corridor(course.line,10.)
+			if not online:sim.track.ruts.reset_corridor(course.line,10.)
 			course.delay=0.
 			course.rival=course.rival.slice(1)
 			_state.pause=3.
@@ -323,6 +334,7 @@ func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool):
 	var best:Dictionary=data.people.get(str(event[5]),{})
 	var rate:float=clampf(trip_power(trip)/600.,.2,1.)
 	var skill:=minf(.65,best.get("clean",0)*.06+rate*.22)
+	if online:skill=.22
 	var speed:=float(course.get("pace",13.)) if not practice else 14.
 	var lat:float=[3.9,4.4,3.55,3.8][event[5]]
 	pilot=Driver.new()
@@ -343,6 +355,7 @@ func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool):
 	stuck=0.
 
 func control(input:Dictionary,dt:float)->Dictionary:
+	if start_held:return {"handbrake":true,"brake":0.,"throttle":0.}
 	if id=="" or (countdown<=0. and _state.get("pause",.0)<=0.):return input
 	countdown=maxf(0.,countdown-dt)
 	return {"handbrake":true,"brake":.0,"throttle":0.}
@@ -355,7 +368,7 @@ func encounter(trip,player,dt:float):
 	var key:=nearest(p)
 	if key=="":return
 	var distance:=p.distance_to(book.starts[key])
-	scan_world(trip,player,p,key)
+	if not online:scan_world(trip,player,p,key)
 	if peer and pos(peer).distance_to(p)<82.:
 		var person:=str(Book.EVENTS[peer_key][5])
 		var history:Dictionary=data.people.get(person,{})
@@ -435,12 +448,13 @@ static func pass_gate(g:Dictionary,a:Vector2,b:Vector2,y:float)->bool:
 func tick(trip,car,dt:float):
 	if not enabled:return
 	if id=="":
+		if online and not result.is_empty():return
 		if result.is_empty():encounter(trip,car,dt)
 		if peer:
 			ambient+=dt
 			if ambient<110.:advance_peer(car,dt)
 		return
-	if countdown>0.:return
+	if start_held or countdown>0.:return
 	if _state.has("crossed"):
 		time+=dt
 		advance_peer(car,dt)
@@ -708,6 +722,19 @@ func finish(trip,success:bool,detail:String,metric:=0.):
 	trip.drift.reset()
 	var won:=success and metres>12. and time>1. and taken.size()==gates.size()
 	result={"id":key,"won":won,"detail":detail,"time":time,"metric":metric,"cash":Vector2i.ZERO,"series":"","record":false,"bonus":0}
+	if team_pending:
+		trip._dirty=true
+		return
+	settle_result(trip)
+
+func settle_result(trip):
+	if result.is_empty() or result.has("settled"):return
+	result.settled=true
+	team_pending=false
+	var key:String=result.id
+	var won:bool=result.won
+	var detail:String=result.detail
+	var metric:float=result.metric
 	if won:
 		var margin:=maxf(.0,peer_finish-time) if is_finite(peer_finish) else maxf(0.,(pilot.total-pilot.along)/maxf(4.,peer.speed)) if peer else .0
 		var award:=Log.award(data,key,alt,_start_car,roundi(metric*1000),margin,series,bumps==0)
