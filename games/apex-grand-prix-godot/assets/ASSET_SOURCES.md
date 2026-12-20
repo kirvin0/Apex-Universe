@@ -49,4 +49,4 @@ These local texture maps are used by the race surface and infield. Poly Haven re
 
 ## Menu audio
 
-The three instrumental scores and twelve interface sounds under `audio/menu` were composed and synthesized for MOTERRAIN. The [offline synthesis scripts and rendering instructions](../../../tools/godot-assets/menu_audio/) reproduce the bank without external samples.
+The original music and stereo interface bank in `audio/menu` use a combination of synthesis and processed CC0 recordings. See the [credits, source links and rendering instructions](../../../tools/godot-assets/menu_audio/) for the Versilian Community Sample Library piano and the mechanical sounds by ASMR_Tingles, Audy_Leonard, greatsoundstube and Joao_Janz.

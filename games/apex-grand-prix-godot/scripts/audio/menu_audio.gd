@@ -5,12 +5,15 @@ extends Node
 const DIR := "res://assets/audio/menu/"
 const TRACKS := ["stillwater","satin","contours"]
 const KEYS := ["press","page","back","accept","engage","release","step","focus","pick","open","latch","launch"]
+const MULTIPLE_TAKES := ["press","page","pick","step","focus","latch"]
 const DEFAULT_MUSIC := .32
 const FADE := 2.4
 const Model = preload("res://scripts/audio/native_audio_model.gd")
 
 var music: Array[AudioStreamPlayer] = []
 var keys: Dictionary = {}
+var takes: Dictionary = {}
+var _last_take: Dictionary = {}
 var voices: Array[AudioStreamPlayer] = []
 var position := [0.,0.,0.]
 var level := [0.,0.,0.]
@@ -27,8 +30,8 @@ var _next_click := 0
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
-	# A mono fold-down belongs only to the score. Never change the game's Master bus.
-	_bus = "MenuMusic_"+str(get_instance_id())
+	# Fold both the piano and close stereo contacts to mono when requested. Never change the game's Master bus.
+	_bus = "MenuAudio_"+str(get_instance_id())
 	AudioServer.add_bus()
 	var index := AudioServer.bus_count-1
 	AudioServer.set_bus_name(index,_bus)
@@ -47,8 +50,11 @@ func _ready() -> void:
 		music.append(player)
 	for key in KEYS:
 		keys[key] = load(DIR+key+".wav")
+		if key in MULTIPLE_TAKES:
+			takes[key] = [keys[key],load(DIR+key+"-2.wav"),load(DIR+key+"-3.wav")]
 	for i in 4:
 		var player := AudioStreamPlayer.new()
+		player.bus = _bus
 		add_child(player)
 		voices.append(player)
 	get_tree().node_added.connect(_watch)
@@ -56,6 +62,9 @@ func _ready() -> void:
 	set_process(false)
 
 func _exit_tree() -> void:
+	set_process(false)
+	for p in music: p.stop()
+	_stop_keys()
 	var index := AudioServer.get_bus_index(_bus)
 	if index>0: AudioServer.remove_bus(index)
 
@@ -89,6 +98,7 @@ func _volume(i: int) -> void:
 	music[i].volume_linear = music_gain*smoothstep(0.,1.,level[i])
 
 func _process(delta: float) -> void:
+	if get_parent().is_queued_for_deletion(): return
 	var fading := false
 	for i in music.size():
 		var p := music[i]
@@ -128,9 +138,17 @@ func sound(kind: String) -> void:
 		_next_tick = now+100
 	var voice := voices[_next_voice]
 	_next_voice = (_next_voice+1)%voices.size()
-	voice.stream = keys[kind]
+	# Repeated actions use different physical contacts. Always keep the
+	# initial sound predictable and never play the same take twice in a row.
+	if takes.has(kind):
+		var take := 0
+		if _last_take.has(kind): take = (int(_last_take[kind])+_rng.randi_range(1,2))%3
+		_last_take[kind] = take
+		voice.stream = takes[kind][take]
+	else:
+		voice.stream = keys[kind]
 	voice.volume_linear = key_gain*_rng.randf_range(.94,1.)
-	voice.pitch_scale = _rng.randf_range(.968,1.032) if tick else _rng.randf_range(.987,1.013)
+	voice.pitch_scale = _rng.randf_range(.987,1.013)
 	voice.play()
 
 # Listen only to descendants of this app, including newly built popups and pause

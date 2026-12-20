@@ -1,6 +1,6 @@
 """MOTERRAIN • original menu score. Render offline using NumPy, SciPy, SoundFile.
-Usage: python score.py output_directory [0|1|2]. All time offsets are in quarter notes.
-No sampled instruments. The mix, reflections and hall all wrap at the exact bar line.
+Usage: python score.py output_directory note_directory [0|1|2]. All time offsets are in quarter notes.
+Steinway B, VCSL close microphones, soft strikes. The mix, reflections and hall all wrap at the exact bar line.
 """
 
 import sys
@@ -37,91 +37,135 @@ CHANGES = [
     "B F G D6 E Ds G A6 B C D G6 E F B A9 G D B F E Ds G6 A",
     "D6 G E B A6 G D A D G6 B F E Ds G A9 B A G6 Ds E G D A",
 ]
-# Handwritten phrases resting across bars. Local time, MIDI pitch, strength, hold.
-THEMES = [
+# Two gestures share a rhythm. The first opens upwards and the reply folds back
+# to D. Harmonic variants and pauses keep the theme out of the way of the UI.
+SIGN = [
+    (0, 62, 0.74, 2.4),
+    (0.64, 69, 0.79, 2.6),
+    (2.07, 66, 0.66, 2.8),
+    (3.40, 64, 0.64, 2.5),
+    (3.98, 59, 0.58, 2.7),
+    (5.10, 62, 0.73, 4.0),
+]
+ECHO = [
+    (0, 62, 0.6, 1.8),
+    (0.65, 69, 0.64, 2.75),
+    (2.09, 66, 0.56, 2.6),
+    (4.42, 71, 0.52, 1.62),
+    (6.06, 69, 0.46, 2.73),
+]
+TURN = [
+    (0, 64, 0.67, 2.13),
+    (0.65, 71, 0.69, 2.59),
+    (2.08, 69, 0.58, 2.35),
+    (3.42, 66, 0.55, 2.64),
+    (3.98, 62, 0.5, 2.23),
+    (5.12, 64, 0.55, 3.8),
+]
+LOW = [
+    (0, 57, 0.58, 2.34),
+    (0.68, 64, 0.64, 2.63),
+    (2.06, 62, 0.61, 2.15),
+    (4.36, 59, 0.45, 2.45),
+    (5.20, 54, 0.43, 3.0),
+]
+AIR = [(0, 69, 0.52, 3.33), (1.60, 73, 0.41, 2.24), (2.83, 71, 0.46, 3.31), (5.02, 66, 0.45, 2.66)]
+REPLY = [(0, 64, 0.60, 2.72), (0.57, 59, 0.48, 2.48), (1.72, 62, 0.58, 3.01)]
+# Entry in quarter notes, phrase, dynamic. Never re-trigger on a selection.
+SCORE = [
     [
-        [
-            (1.52, 69, 0.65, 1.3),
-            (3.04, 73, 0.56, 0.58),
-            (3.82, 71, 0.71, 2.1),
-            (6.56, 66, 0.39, 1),
-            (9.05, 64, 0.61, 2.9),
-            (12.48, 62, 0.44, 1.6),
-        ],
-        [
-            (0.54, 66, 0.51, 1.9),
-            (2.93, 69, 0.66, 1.3),
-            (5.5, 73, 0.57, 1.8),
-            (7.81, 71, 0.58, 2),
-            (11.52, 69, 0.44, 1.6),
-            (14.52, 64, 0.38, 0.9),
-        ],
-        [
-            (2.53, 71, 0.62, 1.8),
-            (4.5, 69, 0.53, 0.73),
-            (5.36, 66, 0.65, 1.9),
-            (8.42, 64, 0.54, 1.4),
-            (10.02, 66, 0.49, 3.8),
-        ],
-        [
-            (0.84, 62, 0.5, 2.1),
-            (3.45, 64, 0.39, 1.1),
-            (4.88, 69, 0.63, 2.8),
-            (8.5, 66, 0.56, 2.2),
-            (11.54, 64, 0.39, 0.66),
-            (12.56, 62, 0.57, 2.5),
-        ],
-        [
-            (1.5, 69, 0.48, 1.2),
-            (2.97, 73, 0.47, 1.5),
-            (4.49, 71, 0.67, 2.8),
-            (8.9, 69, 0.52, 1.3),
-            (10.5, 66, 0.54, 2.9),
-        ],
-        [(2.57, 64, 0.45, 1.7), (5.49, 66, 0.47, 1.1), (7.44, 69, 0.54, 3.7), (13.94, 71, 0.35, 0.77)],
-        [
-            (1.44, 73, 0.6, 1.6),
-            (3.21, 74, 0.45, 0.61),
-            (3.86, 71, 0.61, 2.2),
-            (7.54, 69, 0.54, 1.9),
-            (10.01, 66, 0.59, 3.5),
-        ],
-        [(0.5, 64, 0.51, 1.7), (2.95, 62, 0.53, 2.25), (6.46, 59, 0.4, 1.4), (10.5, 62, 0.38, 2.4)],
+        (2.8, SIGN, 1.0),
+        (13.45, REPLY, 0.69),
+        (25.7, LOW, 0.85),
+        (37.86, AIR, 0.82),
+        (51.24, ECHO, 0.84),
+        (68.5, TURN, 0.9),
+        (85.46, REPLY, 0.81),
+        (98.8, SIGN, 0.96),
+        (112.4, AIR, 0.71),
+        (126.5, LOW, 0.76),
+        (146.9, TURN, 0.87),
+        (165.05, ECHO, 0.78),
+        (180.42, REPLY, 0.59),
+        (194.8, SIGN, 0.96),
+        (215.82, LOW, 0.74),
+        (229.68, REPLY, 0.78),
+        (245.2, REPLY, 0.54),
     ],
     [
-        [
-            (0.8, 66, 0.6, 0.7),
-            (2.57, 69, 0.58, 0.5),
-            (3.51, 64, 0.46, 1.8),
-            (6.55, 61, 0.38, 0.5),
-            (8.04, 62, 0.47, 1.66),
-            (11.54, 66, 0.4, 0.92),
-        ],
-        [
-            (1, 59, 0.47, 0.7),
-            (2.57, 62, 0.47, 0.7),
-            (4.07, 66, 0.48, 1.55),
-            (8.77, 64, 0.6, 0.84),
-            (10.54, 61, 0.48, 0.8),
-            (12.57, 57, 0.48, 1.76),
-        ],
-        [
-            (2.51, 69, 0.56, 0.5),
-            (3.53, 71, 0.51, 1.35),
-            (6.54, 66, 0.51, 1.36),
-            (9.55, 64, 0.51, 0.68),
-            (10.54, 61, 0.4, 0.7),
-            (12.05, 64, 0.5, 1.71),
-        ],
-        [(1.55, 66, 0.5, 0.5), (2.54, 64, 0.46, 0.9), (4.04, 62, 0.47, 2.15), (9.46, 59, 0.54, 2.22)],
+        (4.5, LOW, 0.75),
+        (16.5, SIGN, 0.84),
+        (37.54, REPLY, 0.92),
+        (56.52, TURN, 0.78),
+        (76.58, ECHO, 0.96),
+        (90.56, LOW, 0.8),
+        (117.52, SIGN, 0.9),
+        (141.1, AIR, 0.77),
+        (150.55, REPLY, 0.83),
+        (174.57, TURN, 0.79),
     ],
     [
-        [(1.06, 64, 0.5, 1.8), (4.1, 69, 0.61, 2.25), (7.55, 66, 0.43, 1.55), (10.9, 71, 0.49, 2.53)],
-        [(0.09, 71, 0.58, 2.2), (3.53, 69, 0.4, 0.7), (5.02, 66, 0.5, 2.4), (11.88, 64, 0.59, 2.65)],
-        [(2.06, 62, 0.58, 2.05), (5.51, 66, 0.48, 1.9), (8.68, 71, 0.48, 3.07), (13.45, 69, 0.41, 1.88)],
-        [(2.04, 69, 0.59, 2.3), (5.51, 66, 0.47, 2.41), (10.01, 64, 0.53, 2.8), (13.47, 62, 0.42, 1.64)],
+        (4.4, REPLY, 0.69),
+        (19.4, SIGN, 0.83),
+        (41.1, LOW, 0.89),
+        (56.9, AIR, 0.87),
+        (74.7, TURN, 0.82),
+        (99.4, SIGN, 0.92),
+        (119.5, REPLY, 0.81),
+        (136.7, AIR, 0.77),
+        (151.5, LOW, 0.85),
+        (163.5, ECHO, 0.68),
+        (181.5, REPLY, 0.68),
     ],
 ]
+NOTES = {}
+
+
+def piano(note, beats):
+    # The close pair is summed for a centred attack, then sent to a stereo room.
+    if note not in NOTES:
+        nearest = min((42, *range(46, 77, 2)), key=lambda n: abs(note - n))
+        x, sr = sf.read(note_dir / (str(nearest) + ".wav"), frames=RATE * 7, dtype="float32")
+        assert sr == RATE
+        y = x.mean(axis=1)
+        if nearest != note:
+            y = signal.resample_poly(y, 944, 1000)
+        y = filt(filt(y, 78, "highpass"), 3430)
+        y *= 0.425 / (np.std(y[: RATE // 2]) + 0.00001)
+        NOTES[note] = np.tanh(0.98 * y)
+    x = NOTES[note]
+    t = clock(min(len(x) / RATE, beats * step + 1.6))
+    return x[: len(t)] * gate(t, 0.006, beats * step, 0.43)
+
+
+def identity():
+    for start, phrase, level in SCORE[track]:
+        for j, (offset, note, vel, duration) in enumerate(phrase):
+            pos = start + offset + rng.uniform(-0.015, 0.015)
+            strength = vel * level
+            x = piano(note, duration)
+            play(wet, pos, x, strength * [0.345, 0.251, 0.275][track], 0.02 + (note - 64) * 0.015)
+            # A soft, delayed harmonic catches only the tail of the key.
+            y = instrument(note + 12, 1.5, "tine", 0.36)
+            t = clock(len(y) / RATE)
+            play(
+                wet,
+                pos + 0.035,
+                y * (1 - np.exp(-6 * t)),
+                strength * [0.036, 0.025, 0.052][track],
+                (-1) ** j * 0.45,
+            )
+            if track == 1:
+                play(wet, pos + 0.01, instrument(note, 1.7, "nylon", 0.52), strength * 0.121, 0.19)
+            if track == 2:
+                play(wet, pos + 0.72, x, strength * 0.051, -0.41)
+            if j == 1 and phrase in (SIGN, TURN, ECHO):
+                swell = piano(note + 12, 1.4)[::-1]
+                play(wet, pos - len(swell) / RATE / step, swell, 0.045 * level, -0.42)
+            if j == 5 and phrase == SIGN:
+                # The answer quietly blooms into its fifth, then disappears.
+                play(wet, pos + 0.04, piano(57, 3.1), strength * 0.076, -0.26)
+                play(wet, pos + 0.83, piano(74, 1.96), strength * 0.047, 0.44)
 
 
 def clock(seconds):
@@ -156,6 +200,8 @@ def play(buf, beat, sample, gain, pan=0):
 
 
 def instrument(note, hold, mode, v):
+    if mode == "piano":
+        return piano(note, hold)
     # Felt, tine and palm-muted nylon all have damped partials, soundboard and key contact.
     f = hz(note + rng.normal(0, 0.026))
     t = clock(hold * step + 1.85)
@@ -243,7 +289,7 @@ def space(bus):
         t = clock([5.8, 3.7, 6.8][track])
         ir = noise(t, 270, 5150) * np.exp(-6.3 * t / t[-1]) * (1 - np.exp(-t * 13))
         ir[: round(RATE * 0.035)] = 0
-        ir *= 0.46 / np.linalg.norm(ir)
+        ir *= 0.56 / np.linalg.norm(ir)
         for ms in (32, 47, 63, 105, 143):
             ir[round((ms + rng.uniform(-6, 6)) * RATE / 1000)] = rng.uniform(0.053, 0.102)
         y = signal.oaconvolve(bus[:, i] * 0.6 + bus[:, 1 - i] * 0.4, ir)
@@ -261,8 +307,8 @@ def compose():
         bass, keys = HARMONY[name]
         pos = 8 * i
         level = 0.94 - 0.16 * np.cos(i * TAU / len(profile) * 3 + 0.36)
-        chord_pad(pos, [bass + 12] + keys, [0.072, 0.045, 0.080][track] * level)
-        play(mix, pos + 0.025, instrument(bass, 6.86 if track != 1 else 2.81, "bass", 1), 0.434 * level)
+        chord_pad(pos, [bass + 12] + keys, [0.048, 0.044, 0.062][track] * level)
+        play(mix, pos + 0.025, instrument(bass, 6.86 if track != 1 else 2.81, "bass", 1), 0.352 * level)
         if track == 1:
             for delay, pitch, length, amount in [
                 (3.54, 12, 0.48, 0.21),
@@ -277,14 +323,14 @@ def compose():
         for j, key in enumerate(keys):
             if j == 3 and i % 3 == 0:
                 continue
-            mode = ["felt", "tine", "nylon"][track]
+            mode = ["piano", "tine", "nylon"][track]
             offset = chord_at + j * [0.044, 0.019, 0.507][track] + rng.uniform(0, 0.035)
             v = rng.uniform(0.75, 1.04)
             play(
                 wet,
                 pos + offset,
                 instrument(key, [3.55, 1.56, 3][track], mode, v),
-                v * [0.139, 0.183, 0.141][track],
+                v * [0.092, 0.154, 0.089][track],
                 (j - 1.5) * 0.16,
             )
         if i % 4 != 3 or track == 1:
@@ -295,25 +341,11 @@ def compose():
                     wet,
                     pos + delay,
                     instrument(key, 1.65, "tine" if track != 2 else "nylon", 0.8),
-                    0.089 + rng.uniform(0, 0.039),
+                    [0.052, 0.088, 0.062][track] + rng.uniform(0, 0.025),
                     -0.32 + j * 0.29,
                 )
-        if i % 2 == 0:
-            motif = THEMES[track][(i // 2) % len(THEMES[track])]
-            for delay, note, g, d in motif:
-                mode = ["felt", "nylon", "tine"][track] if i % 8 != 4 else ["tine", "tine", "felt"][track]
-                play(
-                    wet,
-                    pos + delay + rng.uniform(-0.027, 0.027),
-                    instrument(note, d, mode, g),
-                    g * [0.308, 0.355, 0.282][track],
-                    0.09 + rng.uniform(-0.13, 0.14),
-                )
-                if g > 0.52 and i % 4 == 0:
-                    y = instrument(note + 12, 1.25, "tine", 0.44)[::-1]
-                    play(wet, pos + delay - len(y) / RATE / step, y, 0.042, -0.53)
         if track == 1 or (track == 0 and 5 <= i < 27) or (track == 2 and 8 <= i < 16):
-            strength = 1 if track == 1 else (0.41 if track == 0 else 0.30)
+            strength = 1 if track == 1 else (0.23 if track == 0 else 0.30)
             for k in (0, 4):
                 brush(pos + k, "toe", 0.365 * strength)
                 if track == 1:
@@ -329,7 +361,7 @@ def compose():
                         strength * rng.uniform(0.03, 0.065),
                     )
         # Small, changing answering gestures. Let some chords ring without them.
-        if (track == 0 and i in (0, 3, 7, 9, 10, 14, 17, 20, 23, 26, 28, 30)) or track in (1, 2):
+        if (track == 0 and i in (3, 7, 9, 10, 14, 17, 20, 23, 26, 28, 30)) or track in (1, 2):
             line = [
                 [2.53, 3.54, 5.06],
                 [1.56, 2.29, 3.51, 5.54, 7.53],
@@ -346,14 +378,15 @@ def compose():
                     wet,
                     pos + offset,
                     partial,
-                    [0.041, 0.066, 0.059][track] * rng.uniform(0.73, 1.15),
+                    [0.026, 0.044, 0.022][track] * rng.uniform(0.73, 1.15),
                     (-1) ** k * 0.45,
                 )
         # Filtered noise, like the distant swell of tires on a wet roadway.
         t = clock(11.9)
         for side in (-1, 1):
             y = (noise(t, 290, 1300) + 0.57 * noise(t, 4100, 8900)) * np.sin(t * np.pi / t[-1]) ** 2
-            play(wet, pos - 3 + rng.uniform(-1, 1), y, rng.uniform(0.002, 0.0042), side * 0.88)
+            play(wet, pos - 3 + rng.uniform(-1, 1), y, rng.uniform(0.0014, 0.0032), side * 0.88)
+    identity()
     space(wet)
     out = mix + wet
 
@@ -370,10 +403,27 @@ def compose():
     return out
 
 
+def signature():
+    # An isolated reference for the theme, not a second sting on menu entry.
+    global mix, wet
+    mix = np.zeros((10 * RATE, 2), dtype="f")
+    wet = np.zeros_like(mix)
+    for k, (off, note, vel, duration) in enumerate(SIGN):
+        pos = 0.84 + off
+        play(wet, pos, piano(note, duration), vel * 0.4, (note - 64) * 0.014)
+        play(wet, pos + 0.04, instrument(note + 12, 1.3, "tine", 0.34), vel * 0.027, (-1) ** k * 0.45)
+    space(wet)
+    out = mix + wet
+    out[: RATE // 3] *= np.linspace(0, 1, RATE // 3)[:, None]
+    out[-RATE * 2 :] *= np.linspace(1, 0, RATE * 2)[:, None]
+    return out * 0.65 / abs(out).max()
+
+
 if __name__ == "__main__":
+    note_dir = Path(sys.argv[2])
     directory = Path(sys.argv[1])
     directory.mkdir(exist_ok=True, parents=True)
-    for track in [int(sys.argv[2])] if len(sys.argv) > 2 else range(3):
+    for track in [int(sys.argv[3])] if len(sys.argv) > 3 else range(3):
         step = 60 / BPM[track]
         rng = np.random.default_rng(11641 + track)
         mix = np.zeros((round(BARS[track] * 4 * step * RATE), 2), dtype="f")
@@ -383,3 +433,6 @@ if __name__ == "__main__":
         result = np.tanh(result * 1.12) * 0.91
         print(TITLES[track], result.shape, abs(result).max(), result[0] - result[-1], flush=True)
         sf.write(directory / (TITLES[track] + ".wav"), result, RATE, subtype="PCM_24")
+
+        if track == 0:
+            sf.write(directory / "signature.wav", signature(), RATE, subtype="PCM_24")

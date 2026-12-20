@@ -55,7 +55,10 @@ func _run() -> void:
 	_check_hud()
 	app.queue_free()
 	await process_frame
-	await process_frame
+	# Pending stops are released on the audio thread, not the next UI frame.
+	# In headless mode many frames can pass before even one mixer callback.
+	var deadline := Time.get_ticks_msec()+120
+	while Time.get_ticks_msec()<deadline: await process_frame
 	print("STUDIO HUD ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)
 

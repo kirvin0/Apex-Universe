@@ -44,8 +44,10 @@ func _run() -> void:
 	await process_frame
 	for player in deck.music: _loop(player.stream)
 	for key in Menu.KEYS:
-		var clip := deck.keys[key] as AudioStreamWAV
-		check(clip!=null and clip.mix_rate==44100 and clip.loop_mode==AudioStreamWAV.LOOP_DISABLED and clip.get_length()<.55,"Short one-shot "+key)
+		var variants: Array = deck.takes.get(key,[deck.keys[key]])
+		check(variants.size()==(3 if key in Menu.MULTIPLE_TAKES else 1),"Variant count "+key)
+		for clip: AudioStreamWAV in variants:
+			check(clip!=null and clip.stereo and clip.mix_rate==44100 and clip.loop_mode==AudioStreamWAV.LOOP_DISABLED and clip.get_length()<.55,"Short stereo contact "+key)
 	deck._process(3.)
 	check(deck.theme==0 and deck.music[0].playing and not deck.is_processing(),"Stable home state")
 	var original := deck.music[0].get_stream_playback()
@@ -75,6 +77,10 @@ func _run() -> void:
 		check(fields.get_v_scroll_bar().max_value<=fields.size.y,"All menu mixer controls fit")
 		for i in 12: slider.value = .4+.01*i
 		check(deck.voices[1].stream==deck.keys.step and deck.voices[2].stream==null,"Slider burst throttled")
+		ready_at = Time.get_ticks_msec()+95
+		while Time.get_ticks_msec()<ready_at: await process_frame
+		slider.value = .6
+		check(deck.voices[2].stream in deck.takes.step and deck.voices[2].stream!=deck.voices[1].stream,"Consecutive detents have different contacts")
 		slider.value = 0.
 		deck._process(.3)
 		check(not deck.music[0].playing and deck.key_gain>0.,"Music mute leaves UI available")
@@ -116,7 +122,10 @@ func _run() -> void:
 	check(deck.music.all(func(p):return not p.playing) and not deck.is_processing(),"No menu playback in race")
 	app.queue_free()
 	await process_frame
-	await process_frame
+	# Pending stops are released on the audio thread, not the next UI frame.
+	# In headless mode many frames can pass before even one mixer callback.
+	var deadline := Time.get_ticks_msec()+120
+	while Time.get_ticks_msec()<deadline: await process_frame
 	check(AudioServer.bus_count==before,"Menu bus released")
 	print("MENU AUDIO ",checks," checks, ",failures," failures")
 	quit(1 if failures else 0)
