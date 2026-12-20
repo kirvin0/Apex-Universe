@@ -442,13 +442,36 @@ def berth(x,z,hand,code):
         for j in range(10):
             p.beam((3+j*2.2,s*1.2,11.1+j*2.355+(j%2)*2.9),
                    (5.2+j*2.2,s*1.2,13.455+j*2.355+(1-j%2)*2.9),.29,GOLD)
-        # Walkway, two rails and a short stair on the service side.
-        p.beam((-1,6.45*s,13),(24,6.45*s,35),.25,STEEL,.38)
-        p.beam((-1,6.45*s,14.1),(24,6.45*s,36.1),.10,GOLD)
-        p.beam((-1,6.45*s,12.3),(24,6.45*s,34.3),.10,GOLD)
-        for j in range(1,10):
-            p.beam((j*2.4,6.45*s,13.2+j*2.36),(j*2.4,6.45*s,14.2+j*2.36),.10,GOLD)
-        p.sign(-8,s*5.15,12,code,2.4,s)
+        # Bolt the inspection walk directly to each side of the lattice.
+        for j in range(11):
+            a=3+j*2.2
+            level=11.1+j*2.355
+            p.beam((a,1.2*s,level),(a,2.25*s,level),.15,STEEL)
+            p.beam((a,2.17*s,level),(a,2.17*s,level+1.12),.068,GOLD)
+        p.beam((3,1.77*s,11.12),(25,1.77*s,34.67),.91,STEEL,.13)
+        for up in (.56,1.12):
+            p.beam((3,2.17*s,11.1+up),(25,2.17*s,34.65+up),.078,GOLD)
+        # Motor intake louvers, cab sunshades and the counterweight gallery.
+        p.box(-8.98,5.055*s,11.48,4.92,.17,3.98,INK)
+        for j in range(8):
+            p.box(-9,5.18*s,11.62+j*.44,4.72,.24,.14,STEEL)
+        p.sign(-8.96,s*5.42,12.71,code,1.64,s)
+        p.box(-5.4,s*5.53,10.96,13.8,1.41,.2,STEEL)
+        for u in (-11.99,-9,-6,-3,0,1.38):
+            p.box(u,6.17*s,11.14,.095,.095,1.12,GOLD)
+            p.beam((u,4.35*s,9.95),(u,6.12*s,10.96),.17,STEEL)
+        for up in (11.72,12.25):
+            p.box(-5.4,6.17*s,up,13.65,.084,.085,GOLD)
+        for u in (1.55,3.17,4.83,6.44):
+            p.box(u,3.06*s,12,.14,.17,4.07,INK)
+        p.box(4,3.21*s,15.78,5.52,.88,.18,TEAL)
+        p.box(4,3.08*s,12.05,5.2,.25,.79,TEAL)
+    p.box(-12.03,0,11.62,.12,8.52,3.45,STEEL)
+    for j in range(8):
+        p.box(-12.16,0,11.81+j*.4,.26,8.15,.105,INK)
+    for j in range(4):
+        p.box(-9.0,-3+j*2,16.0,4.53,1.46,.38,STEEL)
+        p.box(-9.0,-3+j*2,16.38,4.16,1.06,.08,INK)
     p.box(25,0,35.6,1.5,3.6,2.2,OXIDE)
     p.box(25,0,12,1.6,4.2,1,GOLD,HAZARD)
     p.finish()

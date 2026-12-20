@@ -107,29 +107,36 @@ static func _dress_quays(circuit: Node3D, detailed: bool) -> bool:
 
 
 static func _dress_runoff(circuit: Node3D, detailed: bool) -> int:
-	# Leave the existing asphalt and painted kerb untouched. Darken the
-	# coarse apron and the reflective yellow rail so the road edge reads.
+	# Finish the original continuous strips, including the space beside the kerbs.
+	# There is no second surface or visibility transition over the concrete.
 	var edited := 0
-	var finishes: Dictionary = {}
-	for title in ["Mesh_006", "Mesh_007", "Mesh_008", "Mesh_009", "Mesh_010", "Mesh_012"]:
+	var shoulder := ShaderMaterial.new()
+	shoulder.shader = preload("res://scripts/presentation/port_aurora_shoulder.gdshader")
+	shoulder.set_shader_parameter("grain_map", HarborArt.GRAIN)
+	shoulder.set_shader_parameter("detailed", detailed)
+	var apron := ShaderMaterial.new()
+	apron.shader = preload("res://scripts/presentation/port_aurora_apron_paint.gdshader")
+	apron.set_shader_parameter("grain_map", HarborArt.GRAIN)
+	apron.set_shader_parameter("across_start", 1.463636399)
+	apron.set_shader_parameter("detailed", detailed)
+	for title in ["Mesh_006", "Mesh_007", "Mesh_008", "Mesh_009"]:
 		var item := circuit.find_child(title, true, false) as MeshInstance3D
-		if not item or not item.mesh:
-			continue
+		if not item: continue
+		item.set_surface_override_material(0, shoulder if title in ["Mesh_006","Mesh_007"] else apron)
+		edited += 1
+	for title in ["Mesh_010", "Mesh_012"]:
+		var item := circuit.find_child(title, true, false) as MeshInstance3D
+		if not item or not item.mesh: continue
 		var source := item.mesh.surface_get_material(0) as StandardMaterial3D
-		if not source:
-			continue
-		var key := source.get_instance_id()
-		var coating: StandardMaterial3D = finishes.get(key)
-		if coating == null:
-			coating = source.duplicate() as StandardMaterial3D
-			var rail: bool = title in ["Mesh_010", "Mesh_012"]
-			var tint := Color(.74,.67,.68) if rail else Color(.77,.80,.83)
-			coating.albedo_color *= tint
-			coating.roughness = .95 if rail else 1.0
-			coating.metallic_specular = .14
-			if not detailed:
-				coating.normal_enabled = false
-			finishes[key] = coating
+		if not source: continue
+		var coating := source.duplicate() as StandardMaterial3D
+		coating.roughness = .95
+		coating.metallic_specular = .14
+		coating.normal_enabled = false
+		coating.texture_repeat = true
+		coating.detail_enabled = true
+		coating.detail_albedo = preload("res://assets/tracks/port-aurora-seawall.png")
+		coating.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		item.set_surface_override_material(0, coating)
 		edited += 1
 	return edited
@@ -174,15 +181,19 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		distant_containers.append(far if far else fallback)
 	var detailed := quality in ["high", "cinematic"]
 	_cargo_yard(venue)
+	# Retire the two original box hoists and the three instanced ones behind
+	# the replacement rail cranes. These meshes contain only hoist parts.
+	for index in range(23,35):
+		var hoist := circuit.find_child("Mesh_%03d" % index,true,false) as MeshInstance3D
+		if hoist: hoist.hide()
 	# Transit 01–04 occupy the four original warehouse footprints.
 	for batch in circuit.find_children("*","MultiMeshInstance3D",true,false):
 		var source := str(batch.get_meta("source_name",""))
-		if source.begins_with("port-industrial-skyline") or source.begins_with("port-waterfront-warehouses"):
+		if source.begins_with("venue-architecture") or source.begins_with("port-industrial-skyline") or source.begins_with("port-waterfront-warehouses"):
 			batch.hide()
 	var textured_water := _dress_water(circuit, detailed)
 	var textured_quay := _dress_quays(circuit, detailed)
 	var runoff_surfaces := _dress_runoff(circuit, detailed)
-	_paint_port_shoulders(circuit,detailed)
 	var harbor := HarborArt.attach(venue,track,quality)
 	var batches := {}
 	# The near side of the opening straight is a working cargo yard. The sea
@@ -250,7 +261,8 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 	var detailed_crane_available := crane != null
 	if not crane:
 		crane = _crane(material)
-	var crane_silhouette := _crane(material)
+	var crane_silhouette := authored_containers.get("HarborRailCraneLOD") as Mesh
+	if not crane_silhouette: crane_silhouette = _crane(material)
 	var pier := _pier(material)
 	var crane_count := 0
 	for station in [35.0, 190.0, 460.0, 735.0]:
@@ -297,12 +309,15 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		var pose := _roadside(track, station, 58.0)
 		if track.clear_of_samples(pose.origin.x, pose.origin.z, 31.0):
 			_add(venue, tanks, pose, "FuelDepot", 760.0)
-	var lamp := _floodlight(material)
+	_park_freight(venue, track, authored_containers, detailed)
+	var lamp := authored_containers.get("QuayLightBank") as Mesh
+	if not lamp: lamp = _floodlight(material)
 	var lamp_batches := {}
 	for station in range(55, 2660, 105 if detailed else 145):
 		for side in [-1.0, 1.0]:
 			if HarborArt.reserves_plot(float(station),side*21.5): continue
 			var pose := _roadside(track, float(station), side * 21.5)
+			pose.basis = pose.basis.rotated(Vector3.UP, -side * PI * .5)
 			if track.clear_of_samples(pose.origin.x, pose.origin.z, 12.0):
 				_queue(lamp_batches, "Floodlight", pose)
 	var lamp_count := 0
@@ -351,6 +366,30 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		"plate": Color("e8e8df"), "ink": Color("101b21"), "stripe": SAFETY, "post": INK,
 	})
 	return {"containers": total, "container_batches": container_draw_batches, "container_cells": batches.size(), "cranes": crane_count, "floodlights": lamp_count, "floodlight_batches": lamp_batches.size(), "warehouses": warehouse_count, "braking_boards": boards, "textured_water": textured_water, "textured_quay": textured_quay, "worksites": worksites, "runoff_surfaces": runoff_surfaces,"whole_lap":harbor}
+
+static func _park_freight(venue: Node3D, track, equipment: Dictionary, detailed: bool) -> void:
+	# Leave the viewing gaps between cranes and the passenger shelters open.
+	# Bays are offset from both the quay bollards and the floodlight foundations.
+	var layouts := {
+		"QuayReefer": [130,-210,-440,-620,820,-950,1060,-1150,-2010,-2550],
+		"QuayTanker": [290,1380,-1510,1680,1890,-2330],
+	}
+	for kind: String in layouts:
+		var mesh := equipment.get(kind) as Mesh
+		if not mesh: continue
+		var batches := {}
+		for bay: int in layouts[kind]:
+			var pose := _roadside(track, absi(bay), signi(bay)*24.4)
+			if bay < 0: pose.basis = pose.basis.rotated(Vector3.UP, PI)
+			pose.origin.y = -.116
+			if HarborArt.clears(track, pose, mesh.get_aabb(), 1.1):
+				_queue(batches, kind, pose)
+		for key: String in batches:
+			var entry: Dictionary = batches[key]
+			var batch := _batch_instances(venue, entry.poses, mesh, key, 250.0 if detailed else 166.0, entry.center)
+			batch.visibility_range_end_margin = 18.0
+			preload("res://scripts/presentation/render_profile.gd").soften_distance(batch)
+
 
 static func _roadside(track, station: float, offset: float) -> Transform3D:
 	var frame: Dictionary = track.at(station)
@@ -690,10 +729,11 @@ static func _loading_crane(material: Material, detailed: bool) -> Mesh:
 	var light_teal := Color("73b9b2")
 	# Four feet on the quay; the long boom cantilevers seaward over the deck.
 	for x in [-12.0, 10.0]:
+		_box(tool, Vector3(x, 33.25, 0), Vector3(3.0, 1.8, 11.6), teal)
 		for z in [-9.0, 9.0]:
 			_box(tool, Vector3(x, 0.75, z), Vector3(3.1, 1.45, 3.4), INK)
 			_beam(tool, Vector3(x, 1, z), Vector3(x, 34, z * 0.52), 1.65, teal)
-			_beam(tool, Vector3(x, 9.5, z), Vector3(x, 28, -z * 0.63), 0.67, light_teal)
+			_beam(tool, Vector3(x, 9.5, z * .876), Vector3(x, 28, -z * .607), 0.67, light_teal)
 		_box(tool, Vector3(x, 14.5, 0), Vector3(1.7, 0.8, 15.0), teal)
 	_box(tool, Vector3(-6, 34, 0), Vector3(65, 2.8, 4.4), teal)
 	_box(tool, Vector3(-6, 35.6, 0), Vector3(65, 0.55, 4.5), light_teal)
@@ -710,10 +750,11 @@ static func _loading_crane(material: Material, detailed: bool) -> Mesh:
 	for z in [-1.7, -0.6, 0.6, 1.7]:
 		_box(tool, Vector3(-34.55, 14.36, z), Vector3(0.075, 2.13, 0.17), Color("eb966b"))
 	if detailed:
-		for i in range(-5, 6):
-			var x := i * 5.1
+		for i in range(12):
+			var x := -37.9 + i * 5.1
 			for z in [-2.25, 2.25]:
-				_beam(tool, Vector3(x, 33.05, z), Vector3(x+2.6, 35.12, z), 0.24, light_teal)
+				_beam(tool, Vector3(x, 33.05, z), Vector3(x+2.55, 35.12, z), 0.24, light_teal)
+				_beam(tool, Vector3(x+2.55,35.12,z), Vector3(x+5.1,33.05,z), .19, STEEL)
 	return _finish(tool, material)
 
 static func _freighter(material: Material, detailed: bool) -> Mesh:
@@ -782,18 +823,3 @@ static func _freighter(material: Material, detailed: bool) -> Mesh:
 		_box(tool, Vector3(side*6.8,5.16,48.2), Vector3(0.37,0.65,12.0), Color("ded6bd"))
 		_box(tool, Vector3(side*3.1,5.16,59.15), Vector3(0.37,0.65,8.0), Color("ded6bd"))
 	return _finish(tool, material)
-
-static func _paint_port_shoulders(circuit: Node3D,detailed: bool) -> void:
-	# Refinish the narrow edge strips and the wider paved runoffs as one local
-	# Port Aurora concrete surface. These are visual meshes; route and kerbs stay intact.
-	var layout: Array = [["Mesh_006",0.0],["Mesh_007",2.209090948],
-		["Mesh_008",1.463636399],["Mesh_009",1.463636399]]
-	for entry: Array in layout:
-		var mesh:=circuit.find_child(entry[0],true,false) as MeshInstance3D
-		if not mesh: continue
-		var m:=ShaderMaterial.new()
-		m.shader=preload("res://scripts/presentation/port_aurora_apron_paint.gdshader")
-		m.set_shader_parameter("grain_map",HarborArt.GRAIN)
-		m.set_shader_parameter("detailed",detailed)
-		m.set_shader_parameter("across_start",entry[1])
-		mesh.set_surface_override_material(0,m)
