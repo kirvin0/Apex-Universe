@@ -9,7 +9,7 @@ var jitter:=.010
 var last_at:=-1.
 const Clock=preload("res://scripts/network/playback_clock.gd")
 var clock:=Clock.new()
-var source_ms:=0
+var source_ms:=-1
 var discontinuity:=true
 
 static func pack(car,parked:bool)->Array:
@@ -38,7 +38,8 @@ func push(q:int,now:float,pose:Array,stamp:int=0)->bool:
 		var period:=.20 if pose[21] else .04
 		var gap:=now-last_at
 		var prior:Array=buffer.back().p
-		var jumped:=Vector2(pose[0]-prior[0],pose[2]-prior[2]).length()>maxf(1900.,12500.*gap)
+		var travel_time:=maxf(gap,clampf((stamp-source_ms)*.001,0.,.65))
+		var jumped:=Vector2(pose[0]-prior[0],pose[2]-prior[2]).length()>maxf(1900.,12500.*travel_time)
 		if prior[20]!=pose[20] or jumped or gap>.65:
 			buffer.clear()
 			discontinuity=true
@@ -47,8 +48,10 @@ func push(q:int,now:float,pose:Array,stamp:int=0)->bool:
 			# Use intervals, never assume common clocks. Older clients only
 			# provide a sequence number. Ten poses delivered by one TCP read
 			# must retain their spacing instead of sharing the arrival time.
-			if source_ms>0 and stamp>source_ms and stamp-source_ms<=650:
-				period=(stamp-source_ms)*.001
+			if prior[21]!=pose[21]:
+				period=clampf(gap,.016,.20)
+			elif source_ms>=0 and stamp>source_ms and stamp-source_ms<=650:
+				period=Clock.interval(stamp-source_ms)
 			elif q-sequence<=6:period*=q-sequence
 			if not pose[21]:jitter=lerpf(jitter,minf(.18,absf(gap-period)),.14)
 			at=Clock.stamp(now,buffer.back().at,period)
@@ -61,9 +64,23 @@ func push(q:int,now:float,pose:Array,stamp:int=0)->bool:
 
 func sample(now:float)->Array:
 	if buffer.is_empty() or now-last_at>4.:return []
-	var target:=now-clampf(.050+1.6*jitter,.065,.185)
+	# On a steady road a short projection is safe. A rolling or inverted
+	# car needs both endpoints to preserve the roof/ground transition.
+	var latest:Array=buffer.back().p
+	var tumbling:bool=absf(latest[6])>650. or absf(latest[7])>650.
+	var target:=now-clampf(.015+1.35*jitter,.065 if tumbling else .016,.185)
 	var age:=maxf(0.,target-buffer.back().at)
 	var t:=clock.sample(now,now-target,buffer.back().at)
+	var result:=clock.present(_read(t),buffer.back().at,true)
+	# Suppress emissions on a stale connection without discarding the
+	# velocity that produced the last extrapolated position.
+	if age>.24:
+		result[4]=0
+		result[5]=0
+		result[21]=1
+	return result
+
+func _read(t:float)->Array:
 	while buffer.size()>2 and buffer[1].at<=t:buffer.pop_front()
 	var a:Array=buffer[0].p
 	var b:Array=buffer.back().p
@@ -91,10 +108,6 @@ func sample(now:float)->Array:
 	var path:=Vector2(b[4],b[5]).rotated(turn*.5)*lead
 	out[0]+=path.x
 	out[2]+=path.y
-	if age>.24:
-		out[4]=0
-		out[5]=0
-		out[21]=1
 	return out
 
 func pose(car,p:Array,dt:float):
@@ -105,13 +118,15 @@ func pose(car,p:Array,dt:float):
 	if jump:
 		discontinuity=false
 		car.place_at(point.x,point.z,facing)
-	var blend:=1. if jump else 1.-exp(-36.*dt)
-	car.pos=car.pos.lerp(point,blend)
+	# Position already belongs to the interpolated world clock. Filtering
+	# it a second time makes the apparent velocity depend on frame time.
+	car.pos=point
 	car.ride_y=car.pos.y
-	car.yaw=lerp_angle(car.yaw,facing,blend)
+	car.yaw=facing
 	car.refresh_frames()
 	car.vx=p[4]*.01
 	car.vz=p[5]*.01
+	var blend:=1. if jump or dt<=0. else 1.-exp(-36.*dt)
 	car.g_pitch=lerpf(car.g_pitch,clampf(p[6]*.001,-1.25,1.25),blend)
 	car.g_roll=wrapf(lerp_angle(car.g_roll,-p[7]*.001,blend),-PI,PI)
 	car.steer=clampf(p[8]*.001,-1.,1.)

@@ -5,25 +5,95 @@ extends RefCounted
 var read_at:=-INF
 var sampled_at:=-INF
 
+# Keep the raw estimate separate from the display residual. Only a
+# correction of an extrapolated pose is blended, never normal driving.
+var previous_time:=-INF
+var previous_latest:=-INF
+var previous_point:=Vector3.ZERO
+var previous_speed:=Vector3.ZERO
+var previous_yaw:=0.
+var previous_rate:=0.
+var residual:=Vector3.ZERO
+var angle_residual:=0.
+
 func reset():
 	read_at=-INF
 	sampled_at=-INF
+	previous_time=-INF
+	previous_latest=-INF
+	residual=Vector3.ZERO
+	angle_residual=0.
+	previous_rate=0.
 
-static func stamp(now:float,previous:float,interval:float)->float:
-	var target:=previous+interval
-	# Small corrections follow drift without turning a short network stall
-	# into a new baseline. A burst can span hundreds of milliseconds.
-	var correction:=clampf((now-target)*.04,-.006,.002)
-	return maxf(previous+.001,clampf(target+correction,now-.62,now+.06))
+# Restore the fixed-step interval when the only error is rounding two
+# millisecond stamps. Keep arbitrary rates (including legacy 25 Hz) intact.
+static func interval(ms:int)->float:
+	var seconds:=ms*.001
+	var ticks:=roundf(seconds*60.)/60.
+	return ticks if absf(ticks-seconds)<.0008 else seconds
+
+static func stamp(now:float,previous:float,period:float)->float:
+	var expected:=previous+period
+	# Arrival times include two render loops and TCP batching. A slew of at
+	# most 0.6% follows clock drift without stretching neighbouring packets.
+	var skew:=now-expected
+	var correction:=clampf(skew*.012,-period*.006,period*.006)
+	return maxf(previous+.001,clampf(expected+correction,now-.70,now+.070))
 
 func sample(now:float,lag:float,latest:float)->float:
 	var target:=now-lag
 	var age:=target-latest
-	# Coasting decelerates after 80 ms. Never project more than 206 ms
-	# through an outage. Catch up with a bounded rate when traffic resumes.
 	if age>.080:target=latest+.080+.126*(1.-exp(-7.94*(age-.080)))
 	if is_finite(sampled_at):
-		target=clampf(target,read_at,read_at+maxf(0.,now-sampled_at)*1.48)
+		var dt:=maxf(0.,now-sampled_at)
+		# Adapt speed, not position. A new latency estimate must never freeze
+		# a frame or advance the entire change in a single render tick.
+		var error:=target-(read_at+dt)
+		var rate:=clampf(error*1.35,-.038,.038)
+		# Only a real stall justifies faster catch-up. Coast to a bounded
+		# stop if packets cease, with no backwards scrub on recovery.
+		rate+=clampf((error-.065)*2.8,0.,.40)
+		var coast:=latest+.080+.126*(1.-exp(-7.94*maxf(0.,age-.080)))
+		target=maxf(read_at,minf(read_at+dt*(1.+rate),coast))
 	sampled_at=now
 	read_at=target
 	return target
+
+# Poses are in centimetres. The open world also has a vertical axis.
+func present(p:Array,latest:float,roam:bool)->Array:
+	var x:=0 if roam else 1
+	var scale:=10000. if roam else 1000.
+	var point:=Vector3(p[x],p[1] if roam else 0.,p[2])
+	var yaw:=float(p[3])/scale
+	var dt:=maxf(0.,read_at-previous_time)
+	var rate:=0.
+	var lift:=0.
+	if dt<.15:
+		if previous_time>previous_latest+.002 and latest>previous_latest:
+			# The new curve can disagree with our old projection (braking,
+			# turning or landing while packets were missing). Retain only
+			# this difference and ease it away in simulation time.
+			var correction:=previous_point+previous_speed*dt-point
+			var turn:=wrapf(previous_yaw+previous_rate*dt-yaw,-PI,PI)
+			if correction.length_squared()>4.:residual=(residual+correction).limit_length(1200.)
+			if absf(turn)>.002:angle_residual=clampf(angle_residual+turn,-PI,PI)
+		elif dt>.0001:
+			rate=clampf(wrapf(yaw-previous_yaw,-PI,PI)/dt,-3.5,3.5)
+			lift=clampf((point.y-previous_point.y)/dt,-1500.,1500.)
+		var gain:=1.-exp(-12.*dt)
+		residual-=(residual*gain).limit_length(950.*dt)
+		angle_residual-=clampf(angle_residual*gain,-1.65*dt,1.65*dt)
+	else:
+		residual=Vector3.ZERO
+		angle_residual=0.
+	previous_time=read_at
+	previous_latest=latest
+	previous_point=point
+	previous_yaw=yaw
+	previous_speed=Vector3(p[4],lift,p[5])
+	previous_rate=rate
+	p[x]+=residual.x
+	if roam:p[1]+=residual.y
+	p[2]+=residual.z
+	p[3]+=angle_residual*scale
+	return p

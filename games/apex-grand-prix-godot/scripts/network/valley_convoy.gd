@@ -311,7 +311,10 @@ func offer(car,parked:bool):
 	if link.socket and link.socket.get_current_outbound_buffered_amount()>3500:return
 	_sequence+=1
 	var pose:=Motion.pack(car,parked)
-	if link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":roundi(now*1000.),"p":pose},"all" if role=="host" else "host"):
+	# The pose was produced on a physics tick, not in this render frame.
+	# During a pause that clock stops, so keep parked heartbeats on wall time.
+	var stamp:=roundi((now if parked else car.track.seconds)*1000.)
+	if link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":stamp,"p":pose},"all" if role=="host" else "host"):
 		if soil.grid.shared:
 			soil.anchor(pose)
 			soil.flush(link,now)

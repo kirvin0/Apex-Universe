@@ -89,6 +89,27 @@ static func apply_wheel_sample(race, sample: Variant) -> void:
 		car.wheel_tyre_wear[i]=float(sample[off+3])/10000.0
 	car.refresh_tyre_averages()
 
+# Sparse reliable contact events use local impact coordinates, so a moving
+# guest hears/sees the hit at the right panel even on a delayed connection.
+static func encode_hit(e:Dictionary)->Array:
+	return [e.b,int(e.surface=="rubber"),e.local.x,e.local.y,e.local.z,
+		e.normal_xz.x,e.normal_xz.y,e.before_xz.x,e.before_xz.y,
+		e.after_xz.x,e.after_xz.y,e.impulse_xz.x,e.impulse_xz.y]
+
+static func decode_hit(v:Variant)->Dictionary:
+	if not v is Array or v.size()!=13:return {}
+	for x in v:
+		if not (x is int or x is float) or not is_finite(x):return {}
+	var p:=Vector3(v[2],v[3],v[4])
+	var n:=Vector2(v[5],v[6])
+	var before:=Vector2(v[7],v[8])
+	var after:=Vector2(v[9],v[10])
+	var j:=Vector2(v[11],v[12])
+	if v[0]<1 or v[0]>=2000 or p.length()>8. or absf(n.length_squared()-1.)>.01:return {}
+	if before.length()>400. or after.length()>400. or j.length()>1000000.:return {}
+	return {"b":int(v[0]),"surface":"rubber" if v[1]==1 else "car","local":p,
+		"n":n,"before":before,"after":after,"j":j}
+
 static func valid_car(value) -> bool:
 	if not value is Array or value.size()!=WIDTH: return false
 	for field in value:
@@ -188,7 +209,11 @@ class Feed:
 				buffer.clear()
 				clock.reset()
 			elif span>0:
-				at=Clock.stamp(now*.001,buffer.back().at*.001,span*.001)*1000.
+				at=Clock.stamp(now*.001,buffer.back().at*.001,Clock.interval(span))*1000.
+			elif source_ms>=0 and stamp==source_ms:
+				# A second broadcast of the same physics tick can contain
+				# fresher telemetry but is not a second movement sample.
+				at=buffer.pop_back().at
 		received=now
 		source_ms=stamp
 		var frame := value.duplicate()
@@ -200,6 +225,9 @@ class Feed:
 		if buffer.is_empty(): return []
 		var newest: Dictionary=buffer[-1]
 		var at:=clock.sample(now*.001,lag*.001,newest.at*.001)*1000.
+		return clock.present(_read(at,newest),newest.at*.001,false)
+
+	func _read(at:float,newest:Dictionary)->Array:
 		if at>=newest.at:
 			var ahead := minf(206.0,at-newest.at)
 			var output: Array=newest.value.duplicate()

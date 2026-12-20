@@ -51,7 +51,7 @@ var flight:=0.
 
 func capture(c,dt:float)->bool:
 	var d=c.dynamics
-	if c.ghost or c.remote or not d.ready or c.network_stock or d.wheels.size()!=4:
+	if c.ghost or (c.remote and d.free_drive) or not d.ready or c.network_stock or d.wheels.size()!=4:
 		step=-1
 		return false
 	var placement:=int(c.get_meta(&"visual_placement",0))

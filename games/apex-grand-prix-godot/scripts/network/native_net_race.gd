@@ -24,6 +24,7 @@ var feeds: Dictionary = {}
 var you := 0
 var elapsed := 0.0
 var last_snap := -1.0
+var suspended_seconds:=0.
 var host_down := false
 var snapshots := 0
 var sent := 0
@@ -33,13 +34,15 @@ var input_rate := 30.0
 var lag := 100.0
 var auto_lag := true
 var jitter := 0.0
-var last_gap := 50.0
+var last_stamp := -1
 var send_accumulator := 0.0
 var input_accumulator := 0.0
 var pending_pulses := 0
 var prediction=preload("res://scripts/network/native_prediction.gd").new()
 var acknowledgments:Dictionary={}
 var wants_ack:=false
+var hit_serial:=0
+var last_hit:=0
 # One random handle per play session, sent only to the host. A relay
 # connection number changes on a retry and must not identify a driver.
 const RETURN_SECONDS:=18.
@@ -72,6 +75,7 @@ func _init(native_race,net_link,data_catalog: Dictionary,opts: Dictionary = {}) 
 	lag=clampf(float(options.get("lag",100.0)),0.0,200.0)
 	wheel_physics=role=="host"
 	race.network_role=role
+	race.remote_contact.connect(_send_hit)
 	link.msg_received.connect(receive)
 	link.peer_changed.connect(_peer_changed)
 	link.welcome_received.connect(_welcome)
@@ -99,6 +103,7 @@ func take_over(peers:Array) -> void:
 	# Promote the existing simulation. Keep the driver's car, race clock,
 	# order, tyres and lap history. Only the departed host loses a car.
 	role="host"
+	_reset_hits()
 	race.network_role=role
 	options.role=role
 	host_plays=true
@@ -121,7 +126,7 @@ func take_over(peers:Array) -> void:
 			race.cars.erase(car)
 			continue
 		if feeds.has(car.nid):
-			var state:Array=feeds[car.nid].sample(elapsed*1000.,0.)
+			var state:Array=feeds[car.nid].buffer.back().value
 			if not state.is_empty():
 				Codec.apply_pose(car,state)
 				Codec.apply_book(car,state,race.track,race.settings.mode)
@@ -148,6 +153,7 @@ func take_over(peers:Array) -> void:
 
 func follow_leader(returning:bool) -> void:
 	role="client"
+	_reset_hits()
 	race.network_role=role
 	options.role=role
 	last_host_tick=-1
@@ -170,6 +176,7 @@ func _welcome(_message: Dictionary) -> void:
 	else: status_changed.emit("waiting")
 
 func _link_closed(info: Dictionary) -> void:
+	_reset_hits()
 	if role=="client":
 		host_down=true
 		ready_request=0
@@ -315,7 +322,7 @@ func roster_message(to_connection: int = 0) -> Dictionary:
 	var entries: Array=[]
 	for car in race.grid_cars():
 		entries.append({"i":car.nid,"k":"r" if car.remote else "l" if car.is_player else "a","n":car.driver_name,"c":car.spec.id,"p":car.paint_index,"style":car.style_index})
-	return {"k":"ros","s":entries,"g":{"ack":1,"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else seats.get(to_connection,{}).get("nid",Codec.seat_nid(to_connection))}
+	return {"k":"ros","s":entries,"g":{"ack":1,"hits":int(wheel_physics),"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else seats.get(to_connection,{}).get("nid",Codec.seat_nid(to_connection))}
 
 func publish() -> void:
 	for connection_id in seats: link.send(roster_message(connection_id),connection_id)
@@ -452,24 +459,53 @@ static func _input_scalar(data: Dictionary,key: String,minimum: float,maximum: f
 	if not (value is float or value is int) or not is_finite(float(value)): return 0.0
 	return clampf(value,minimum,maximum)
 
+func _reset_hits()->void:
+	# Keep stale ghosts non-solid until the replacement host negotiates.
+	if role!="client":race.host_contacts=false
+	race.confirmed_contacts.clear()
+	last_hit=0
+
+func _send_hit(e:Dictionary)->void:
+	if role!="host" or not wheel_physics or not link.online:return
+	for id in seats:
+		if seats[id].nid!=e.a:continue
+		hit_serial+=1
+		# Unlike replaceable snapshots, a begin event must survive TCP batching.
+		link.send({"k":"hit","i":e.a,"n":hit_serial,"v":Codec.encode_hit(e)},id)
+		return
+
+func _receive_hit(data:Dictionary)->void:
+	if not race.host_contacts or race.player==null or data.get("i")!=you:return
+	var serial:=int(_input_scalar(data,"n",0.,2147483647.))
+	if serial<=last_hit or race.confirmed_contacts.size()>=32:return
+	var hit:=Codec.decode_hit(data.get("v"))
+	if hit.is_empty() or hit.b==you or race.car_by_nid(hit.b)==null:return
+	last_hit=serial
+	race.confirmed_contacts.append(hit)
+	prediction.contact_time=.26
+
 func _receive_client(data: Dictionary) -> void:
 	match str(data.get("k","")):
 		"ros": _accept_roster(data)
 		"snap": _accept_snapshot(data)
+		"hit": _receive_hit(data)
 		"ev": event_received.emit(data)
 		"c":
 			match str(data.get("c","")):
 				"menu":
+					race.confirmed_contacts.clear()
 					ready_request=0
 					waiting_count=0
 					feeds.clear()
 					race._set_state("idle")
 				"grid":
+					race.confirmed_contacts.clear()
 					ready_request=int(_input_scalar(data,"rd",0.,2147483647.))
 					waiting_count=1 if ready_request>0 else 0
 					prediction.reset()
 					feeds.clear()
 					last_host_tick=-1
+					last_snap=-1.
 					race.place_on_grid()
 					# place_on_grid resets authoritative finished flags before the new countdown.
 					race._set_state("countdown")
@@ -488,6 +524,8 @@ func _accept_roster(data: Dictionary) -> void:
 	roster=data.duplicate(true)
 	you=incoming_you
 	wants_ack=config.get("ack")==1
+	race.host_contacts=wants_ack and config.get("hits")==1 and config.get("fv")==WHEEL_PHYSICS_VERSION
+	if not race.host_contacts or not running:race.confirmed_contacts.clear()
 	host_down=false
 	if identical:
 		roster_changed.emit(roster)
@@ -508,7 +546,11 @@ func _accept_roster(data: Dictionary) -> void:
 	race.drag_distance_m=float(config.get("dm",402.336))
 	race.cars.clear()
 	race.ai.clear()
-	if not running:feeds.clear()
+	if not running:
+		feeds.clear()
+		# A seat claimed mid-race is placed by the host independently of
+		# grid order. The first local input must use that exact transform.
+		awaiting_pose=true
 	race.player=null
 	for entry in data.s:
 		if not entry is Dictionary: continue
@@ -556,6 +598,10 @@ func snapshot_message(include_wheels: bool = true) -> Dictionary:
 		var contact: Array=[]
 		for car in race.cars: contact.append(Codec.encode_contact(car))
 		message.fx=contact
+		var spin:Dictionary={}
+		for car in race.cars:
+			if car.remote:spin[str(car.nid)]=roundi(car.omega*1000.)
+		if not spin.is_empty():message.spin=spin
 	if wheel_physics and include_wheels:
 		var tyres: Array=[]
 		for car in race.cars:
@@ -580,13 +626,18 @@ func _accept_snapshot(message: Dictionary) -> void:
 	waiting_count=int(_input_scalar(message,"wg",0.,8.))
 	var now := elapsed*1000.0
 	var stamp:=int(_input_scalar(message,"ms",0.,2147483647.)) if message.has("ms") else host_tick*10
-	var gap := now-last_snap if last_snap>=0.0 else 50.0
-	jitter=lerpf(jitter,absf(gap-last_gap),1.0-exp(-0.25))
-	last_gap=gap
+	if last_snap<0. or last_stamp<0 or stamp<last_stamp or now-last_snap>650.:
+		jitter=0.
+	elif stamp>last_stamp:
+		var variation:=absf((now-last_snap)-(stamp-last_stamp))
+		jitter=lerpf(jitter,minf(variation,150.),.12)
+	last_stamp=stamp
 	last_snap=now
 	host_down=false
 	snapshots+=1
-	if auto_lag: lag=clampf(42.0+jitter*1.6,42.0,130.0)
+	# On a steady link project at most part of a send interval instead
+	# of keeping every displayed opponent several metres behind.
+	if auto_lag:lag=clampf(13.+jitter*1.35,13.,130.)
 	race.race_clock=float(message.get("rc",0))/1000.0
 	race.drag_go_at=float(message.get("dg",0))/1000.0
 	race.laps=int(message.get("lp",race.laps))
@@ -611,18 +662,22 @@ func _accept_snapshot(message: Dictionary) -> void:
 		Codec.apply_book(car,value,race.track,race.settings.mode)
 		if car.is_player and wants_ack and message.get("a") is Dictionary and new_state=="racing":
 			var ticket:=int(_input_scalar(message.a,str(car.nid),0.,2147483647.))
-			prediction.acknowledge(car,ticket,value)
+			var spin:Variant=message.get("spin")
+			var omega:=_input_scalar(spin,str(car.nid),-20000.,20000.)*.001 if spin is Dictionary and spin.has(str(car.nid)) else INF
+			prediction.acknowledge(car,ticket,value,omega)
 		if not feeds.has(car.nid): feeds[car.nid]=Codec.Feed.new()
-		feeds[car.nid].push(now,value,fx[i] if with_contact and car.ghost else null,stamp)
+		feeds[car.nid].push(now-suspended_seconds*1000.,value,fx[i] if with_contact and car.ghost else null,stamp)
 	if wheel_physics and message.get("ty",null) is Array and message.ty.size()<=race.cars.size():
 		for sample in message.ty: Codec.apply_wheel_sample(race,sample)
 	if new_state=="finished" and not was_finished: race.race_finished.emit(race.results())
 
 func _pose_cars(dt: float) -> void:
+	if race.state=="paused":return
+	var now:=(elapsed-suspended_seconds)*1000.
 	for nid in feeds:
 		var car=race.car_by_nid(nid)
 		if car==null: continue
-		var posed: Array=feeds[nid].sample(elapsed*1000.0,lag)
+		var posed: Array=feeds[nid].sample(now,lag)
 		if posed.is_empty(): continue
 		if car.is_player and wants_ack and race.state=="racing" and not car.finished and (prediction.supported or prediction.serial-prediction.confirmed<30):
 			prediction.correct(car,dt)
@@ -634,13 +689,16 @@ func _pose_cars(dt: float) -> void:
 		else:
 			Codec.apply_pose(car,posed)
 			# No repeated spray from frozen poses during a connection loss.
-			car.remote_parked=elapsed*1000.-feeds[nid].received>maxf(lag+120.,300.)
+			car.remote_parked=now-feeds[nid].received>maxf(lag+120.,300.)
 		Codec.apply_book(car,posed,race.track,race.settings.mode)
 	if race.player!=null: race.lap_clock=maxf(0.0,(race.race_clock-race.player.lap_start)*1000.0)
 
 func step(dt: float,controls: Dictionary = {}) -> void:
 	if not is_finite(dt) or dt<=0.0: return
 	elapsed+=dt
+	# Socket timeouts still use real time. Rendering and prediction cannot
+	# consume three seconds of movement while the host is on pause.
+	if role=="client" and (race.state=="paused" or waiting_count>0):suspended_seconds+=dt
 	link.poll(dt)
 	if role=="host":
 		if not parked_seats.is_empty():
@@ -669,7 +727,7 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 			send_accumulator=minf(send_accumulator-1.0/rate,1.0/rate)
 			broadcast()
 	else:
-		if waiting_count>0 and race.state=="countdown":
+		if race.state=="paused" or (waiting_count>0 and race.state=="countdown"):
 			pending_pulses=0
 			_pose_cars(dt)
 			return
@@ -694,6 +752,9 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 			pending_pulses=0
 
 func stop() -> void:
+	_reset_hits()
+	race.host_contacts=false
+	if race.remote_contact.is_connected(_send_hit):race.remote_contact.disconnect(_send_hit)
 	link.close()
 	race.network_role=""
 	for car in race.cars: car.network_stock=false

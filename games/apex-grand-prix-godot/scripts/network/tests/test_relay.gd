@@ -110,6 +110,20 @@ func run() -> void:
 	smoke.free()
 	carrier.free()
 	marks.free()
+	# Exercise targeted reliable contact delivery on the same socket as
+	# replaceable motion snapshots. No client-side geometric hit is needed.
+	var impacts:=[0]
+	client_race.player_contact.connect(func(_value,_point):impacts[0]+=1)
+	var lead=host_race.player
+	remote.place_at(lead.pos.x-lead.forward.x*3.,lead.pos.z-lead.forward.z*3.,lead.yaw)
+	remote.vx=lead.vx+lead.forward.x*12.
+	remote.vz=lead.vz+lead.forward.z*12.
+	host.step(1./60.,{})
+	start=Time.get_ticks_msec()
+	while impacts[0]==0 and Time.get_ticks_msec()-start<2000:
+		client.step(1./60.,{})
+		await create_timer(.005).timeout
+	check(impacts[0]==1 and client_race.player.impact>.1,"Host-confirmed body impact arrives through the real relay")
 	client.stop()
 	# The relay drains its writer and socket before announcing a departure.
 	# Wait on the real transport, independent of the platform's frame cadence.

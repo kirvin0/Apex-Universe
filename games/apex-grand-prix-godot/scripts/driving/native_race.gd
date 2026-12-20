@@ -11,6 +11,7 @@ signal state_changed(new_state: String)
 signal lap_completed(car_index: int,lap_ms: float,valid: bool)
 signal race_finished(final_results: Array)
 signal body_contact(sample: Dictionary)
+signal remote_contact(sample: Dictionary)
 signal player_contact(strength: float, contact_position: Vector3)
 var track
 var cars: Array = []
@@ -33,6 +34,10 @@ var accumulator := 0.0
 var seed_value := 1
 var rng_state := 1
 var network_role := ""
+# Only a host advertising this capability owns car-to-car impulses.
+# Walls and road contacts always stay on the local physics step.
+var host_contacts:=false
+var confirmed_contacts:Array[Dictionary]=[]
 var pending_pulses := {}
 var session_stats := {}
 var telemetry: Array = []
@@ -422,6 +427,7 @@ func _publish_contacts(car)->void:
 	d.finish(car)
 	for e in d.begins:
 		_emit_body_contact(car,e)
+		if e.b!=0 and car.remote and network_role=="host":remote_contact.emit(e)
 		if car!=player or e.b==0:continue
 		var strength:=minf(1.,e.closing_mps/13.)
 		player_contact.emit(strength,e.world)
@@ -433,7 +439,18 @@ func _publish_contacts(car)->void:
 
 func resolve_collisions() -> void:
 	if not cars.is_empty() and not cars[0].network_stock:
-		Vehicle.Sweeps.group(cars,FIXED_STEP)
+		if network_role=="client" and host_contacts:
+			# Ghosts are in the past. Solving against them as infinitely
+			# heavy obstacles applies a second, often opposite, impulse.
+			# Replay feedback on the fixed step for service, camera, audio
+			# and damage. Only prediction reconciles the velocity change.
+			for hit in confirmed_contacts:
+				var pos:Vector3=player.pos+player.right*hit.local.x+player.forward*hit.local.z
+				player.dynamics.record(player,"car:"+str(hit.b),hit.b,hit.surface,
+					Vector2(pos.x,pos.z),player.pos.y+hit.local.y,hit.n,hit.before,hit.after,hit.j)
+			confirmed_contacts.clear()
+		else:
+			Vehicle.Sweeps.group(cars,FIXED_STEP)
 		for car in cars:
 			if not car.ghost:_publish_contacts(car)
 		return
