@@ -23,5 +23,12 @@ vec3 day_radiance(vec3 d,float spread){
 	c=mix(c,min(c,vec3(1.63,1.43,1.13)),hot);
 	vec3 hills=mix(vec3(.082,.099,.123),vec3(.37,.431,.505),smoothstep(-.10,.01,d.y));
 	c=mix(hills,min(c,vec3(9.)),smoothstep(-.008,.074,d.y));
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// The vault, glass, damp surfaces and the lake share this response.
+	// Retain cloud whites and the warm low solar quadrant.
+	float clear_air=smoothstep(.015,.39,d.y)*(1.-smoothstep(.59,.97,mu));
+	float blue=clamp(2.4*(c.b-c.r),0.,1.);
+	c*=mix(vec3(1.),vec3(.59,.82,1.083),clear_air*blue);
+#endif
 	return c;
 }

@@ -141,6 +141,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		elif kind == "groundcover": range_end = 109.0 if quality in ["high","cinematic"] else (76.0 if quality=="medium" else 48.0)
 		node.visibility_range_end = range_end
 		node.visibility_range_end_margin = 18.0
+		preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
 		node.set_meta("sierra_base_visibility_begin",0.0)
 		node.set_meta("sierra_base_visibility_end",range_end)
 		node.set_meta("sierra_visibility_kind",kind)

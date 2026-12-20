@@ -115,6 +115,7 @@ static func attach(venue: Node3D, track, terrain, quality: String, finish: Mater
 		node.transform = pose
 		node.visibility_range_end = entry[4]
 		node.visibility_range_end_margin = 18.0
+		preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if entry[5] and quality in ["high","cinematic"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_meta("whole_lap_district",entry[3])
 		node.set_meta("station_m",entry[1])

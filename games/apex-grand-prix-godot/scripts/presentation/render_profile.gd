@@ -120,6 +120,17 @@ static func option(key: String, fallback := "") -> String:
 static func forward() -> bool:
 	return RenderingServer.get_current_rendering_method() == "forward_plus"
 
+# Terminal scenery only. A paired near/far LOD must keep its exact seam.
+# Godot brackets the cut distance by +/- margin. Preserve an authored
+# hysteresis band. When adding a new band keep the old range fully opaque.
+static func soften_distance(node: GeometryInstance3D, extra: float = 0.0) -> void:
+	if not forward() or node.visibility_range_end <= 0.0: return
+	if node.visibility_range_end_margin <= 0.0 and extra > 0.0:
+		node.visibility_range_end += extra
+		node.visibility_range_end_margin = extra
+	if node.visibility_range_end_margin > 0.0:
+		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
 static func compatibility() -> bool:
 	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
 

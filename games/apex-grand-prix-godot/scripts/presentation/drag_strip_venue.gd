@@ -257,6 +257,7 @@ static func _add_scenery(parent: Node3D, tool: SurfaceTool, finish: Material, ti
 	node.transform = pose
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = distant
+	preload("res://scripts/presentation/render_profile.gd").soften_distance(node, 18.0)
 	parent.add_child(node)
 
 

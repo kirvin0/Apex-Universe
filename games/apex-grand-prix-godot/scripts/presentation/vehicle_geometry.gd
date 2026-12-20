@@ -302,7 +302,7 @@ class Link:
 static func bind(model: Node3D, spec: Dictionary) -> Dictionary:
 	var coordinate_frame := _contract_node(model)
 	if coordinate_frame!=null: model=coordinate_frame
-	var state := {"model":model,"base":model.transform,"geometry":resolve(model,spec),"corners":{},"steering":model.find_child("cockpit_steering",true,false),"shell":model.find_child("Shell",true,false),"driver":[],"pads":[],"links":[],"max_constraint_residual":0.0,"rack_travel":0.0,"steering_reachable":true,"unreachable_steering_frames":0,"body_pose_scale":1.0,"body_pose_reachable":true}
+	var state := {"model":model,"base":model.transform,"geometry":resolve(model,spec),"corners":{},"steering":model.find_child("cockpit_steering",true,false),"shell":model.find_child("Shell",true,false),"driver":[],"pads":[],"links":[],"max_constraint_residual":0.0,"rack_travel":0.0,"pose_targets":{},"steering_reachable":true,"unreachable_steering_frames":0,"body_pose_scale":1.0,"body_pose_reachable":true}
 	state.kinematics=[]
 	state.chassis=VisualChassis.create(spec)
 	state.body_pitch=0.0
@@ -484,19 +484,31 @@ static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -
 	var parent_node := model.get_parent() as Node3D
 	var parent := parent_node.global_transform if parent_node else Transform3D.IDENTITY
 	var neutral := parent*base
-	var targets := {}
+	var desired := _body_transform(base,angles,drop,1.0)
+	var posed := parent*desired
+	var denominator:=maxf(0.2,posed.basis.y.y)
+	var geometry:Dictionary=state.geometry
+	var low_stop:=-float(geometry.suspension_rebound)-0.00000001
+	var high_stop:=float(geometry.suspension_jounce)+0.00000001
+	var fits:=true
+	var targets:Dictionary=state.pose_targets
+	targets.clear()
 	for tag in TAGS:
 		var corner: Dictionary=state.corners[tag]
 		if not is_instance_valid(corner.pivot): continue
 		var point: Vector3=neutral*corner.model_base.origin
-		targets[tag]=point.y
+		var height:=point.y
 		if track!=null:
-			targets[tag]=_surface_y(vehicle,track,tag,point,road_hint,corner.road_cache)+float(state.geometry.wheel_radius)
-	var desired := _body_transform(base,angles,drop,1.0)
-	var target_travels := _body_travels(state,desired,parent,targets)
+			height=_surface_y(vehicle,track,tag,point,road_hint,corner.road_cache)+float(geometry.wheel_radius)
+		targets[tag]=height
+		var hub:Vector3=posed*corner.model_base.origin
+		var travel:=(height-hub.y)/denominator
+		if travel<low_stop or travel>high_stop:fits=false
 	state.body_pose_scale=1.0
 	state.body_pose_reachable=true
-	if _travels_fit(target_travels,state.geometry):
+	# Most frames are inside the hard stops. Only construct the extra
+	# travel dictionaries when a constrained pose actually needs solving.
+	if fits:
 		model.transform=desired
 		return
 	var neutral_travels := _body_travels(state,base,parent,targets)
@@ -504,7 +516,23 @@ static func _fit_body_pose(state: Dictionary, vehicle, track, road_hint: int = -
 		state.body_pose_reachable=false
 		state.body_pose_scale=0.0
 		model.transform=base
+		# The carrier samples level hubs first. At a sharp kerb its tilt can
+		# put one hub on a different triangle. Refit the visual support plane
+		# to the four measured heights only if all four hard stops then fit.
+		if track is NativeTrack and track.mode!="roam" and neutral_travels.size()==4:
+			var front:float=(neutral_travels.fl+neutral_travels.fr)*.5
+			var rear:float=(neutral_travels.rl+neutral_travels.rr)*.5
+			var left:float=(neutral_travels.fl+neutral_travels.rl)*.5
+			var right:float=(neutral_travels.fr+neutral_travels.rr)*.5
+			var slope:=Vector3(-atan2(front-rear,geometry.wheelbase),0.,atan2(left-right,geometry.track))
+			var fit:=_body_transform(base,slope,-(front+rear)*.5,1.)
+			var centre:=Vector3(0.,geometry.wheel_center_y,0.)
+			fit.origin+=base.basis*centre-fit.basis*centre
+			if _travels_fit(_body_travels(state,fit,parent,targets),geometry):
+				model.transform=fit
+				state.body_pose_reachable=true
 		return
+	var target_travels := _body_travels(state,desired,parent,targets)
 	var amount := 1.0
 	for tag in target_travels:
 		var start := float(neutral_travels[tag])
@@ -643,24 +671,38 @@ static func lower_arm_hub(geometry: Dictionary, tag: String, travel: float) -> D
 	var hub: Vector3=_expected_center(geometry,tag)+shift
 	return {"reachable":true,"joint":joint,"hub":hub,"shift":shift}
 
-static func _knuckle_angle(hub: Vector3, points: Dictionary, rack: float):
-	var inner := _vector(points.inner)
-	var lever := _vector(points.outer)-_vector(points.hub)
-	# Keep the rack displacement in scalar double precision. A Vector3 addition
-	# rounds it to float32, preventing 1e-8 convergence and forcing a full scan.
-	var dx := float(hub.x)-float(inner.x)-rack
-	var dz := float(hub.z)-float(inner.z)
-	var dy := float(hub.y)-float(inner.y)+float(lever.y)
-	var a := dx*lever.x+dz*lever.z
-	var b := dx*lever.z-dz*lever.x
-	var k := (pow(float(points.length),2.0)-dx*dx-dz*dz-dy*dy-lever.x*lever.x-lever.z*lever.z)*0.5
-	var denominator := sqrt(a*a+b*b)
-	if denominator<0.0000000001 or absf(k)>denominator+0.0000000001: return null
-	var arc := acos(clampf(k/denominator,-1.0,1.0))
-	var phase := atan2(b,a)
-	var first := wrapf(phase-arc,-PI,PI)
-	var second := wrapf(phase+arc,-PI,PI)
-	return first if absf(first)<absf(second) else second
+# The hub, tie rod and inner mounting point do not move during a rack
+# solve. Prepare them once for the Newton probes and any bracketing pass.
+class TieRod:
+	var x: float
+	var dz: float
+	var dy: float
+	var lever: Vector3
+	var length_sq: float
+
+	func _init(hub: Vector3, inner: Vector3, arm: Vector3, length: float):
+		x=float(hub.x)-float(inner.x)
+		dz=float(hub.z)-float(inner.z)
+		dy=float(hub.y)-float(inner.y)+float(arm.y)
+		lever=arm
+		length_sq=pow(length,2.0)
+
+	func angle(rack: float):
+		# Keep rack arithmetic in scalar double precision for 1e-8 convergence.
+		var dx:=x-rack
+		var a := dx*lever.x+dz*lever.z
+		var b := dx*lever.z-dz*lever.x
+		var k := (length_sq-dx*dx-dz*dz-dy*dy-lever.x*lever.x-lever.z*lever.z)*0.5
+		var denominator := sqrt(a*a+b*b)
+		if denominator<0.0000000001 or absf(k)>denominator+0.0000000001: return null
+		var arc := acos(clampf(k/denominator,-1.0,1.0))
+		var phase := atan2(b,a)
+		var first := wrapf(phase-arc,-PI,PI)
+		var second := wrapf(phase+arc,-PI,PI)
+		return first if absf(first)<absf(second) else second
+
+static func _rod(hub: Vector3, points: Dictionary)->TieRod:
+	return TieRod.new(hub,_vector(points.inner),_vector(points.outer)-_vector(points.hub),float(points.length))
 
 static func anti_roll_joint(pivot: Vector3, rest_joint: Vector3, upper: Vector3, link_length: float) -> Dictionary:
 	var first := pow(rest_joint.y-pivot.y,2.0)+pow(rest_joint.z-pivot.z,2.0)
@@ -692,9 +734,9 @@ static func _rocker_pose(d: Dictionary, travel: Vector3) -> Transform3D:
 	var rotation:=Basis(Quaternion((joint-pivot).normalized(),(end-pivot).normalized()))
 	return Transform3D(rotation,pivot-rotation*pivot)
 
-static func _steering_sample(points: Dictionary, hubs: Dictionary, rack: float, center_angle: float):
-	var left=_knuckle_angle(hubs.fl,points.fl,rack)
-	var right=_knuckle_angle(hubs.fr,points.fr,rack)
+static func _steering_sample(left_rod: TieRod, right_rod: TieRod, rack: float, center_angle: float):
+	var left=left_rod.angle(rack)
+	var right=right_rod.angle(rack)
 	if left==null or right==null: return null
 	return {"angles":{"fl":left,"fr":right},"error":(float(left)+float(right))*0.5+center_angle,"rack":rack}
 
@@ -708,16 +750,18 @@ static func solve_steering(geometry: Dictionary, center_angle: float, travels: D
 		hubs[tag]=corner.hub
 		arms[tag]=corner
 	var points: Dictionary=geometry.steering_hardpoints
+	var left_rod:=_rod(hubs.fl,points.fl)
+	var right_rod:=_rod(hubs.fr,points.fr)
 	var solution=null
 	var rack := clampf(previous_rack,-0.16,0.16)
 	# Warm-start Newton keeps ordinary race updates bounded to a few evaluations.
 	for iteration in range(12):
-		var sample=_steering_sample(points,hubs,rack,center_angle)
+		var sample=_steering_sample(left_rod,right_rod,rack,center_angle)
 		if sample==null: break
 		if absf(float(sample.error))<0.00000001:
 			solution=sample
 			break
-		var probe=_steering_sample(points,hubs,rack+0.00001,center_angle)
+		var probe=_steering_sample(left_rod,right_rod,rack+0.00001,center_angle)
 		if probe==null: break
 		var derivative := (float(probe.error)-float(sample.error))/0.00001
 		if absf(derivative)<0.000001: break
@@ -725,7 +769,7 @@ static func solve_steering(geometry: Dictionary, center_angle: float, travels: D
 	if solution==null:
 		var previous=null
 		for index in range(321):
-			var current=_steering_sample(points,hubs,-0.16+index*0.001,center_angle)
+			var current=_steering_sample(left_rod,right_rod,-0.16+index*0.001,center_angle)
 			if current==null:
 				previous=null
 				continue
@@ -736,11 +780,11 @@ static func solve_steering(geometry: Dictionary, center_angle: float, travels: D
 				var low: Dictionary=previous
 				var high: Dictionary=current
 				for iteration in range(36):
-					var middle=_steering_sample(points,hubs,(float(low.rack)+float(high.rack))*0.5,center_angle)
+					var middle=_steering_sample(left_rod,right_rod,(float(low.rack)+float(high.rack))*0.5,center_angle)
 					if middle==null: break
 					if float(low.error)*float(middle.error)<=0.0: high=middle
 					else: low=middle
-				solution=_steering_sample(points,hubs,(float(low.rack)+float(high.rack))*0.5,center_angle)
+				solution=_steering_sample(left_rod,right_rod,(float(low.rack)+float(high.rack))*0.5,center_angle)
 				break
 			previous=current
 	if solution==null: return {"reachable":false}

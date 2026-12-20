@@ -127,7 +127,37 @@ func survey():
 			if c.fixed_survey and c.outcrop>0.:exposed+=1
 	check(exact and changed>0 and exposed>0,"Cached bathymetry tracks rut cuts and exposed rocks during grid shifts")
 
+func approach():
+	var full:=Ground.Patch.new()
+	var bed:=Ground.BedSample.new()
+	for a in Ground.SURFACE.size():
+		for b in Ground.SURFACE.size():
+			full.material(a,b,.367,.2,1.23,.053)
+			bed.material(a,b,.367,.2,1.23,.053)
+			check(full.depth==bed.depth and full.water==bed.water,"Survey matches blended contact")
+	var world:=FixedPond.new()
+	var first:=Basin.new()
+	var direct:=Basin.new()
+	var velocity:=Vector2(4.,0.)
+	for row in Basin.N/2:
+		first._approach(world,-velocity*.38,velocity)
+		check(first._survey.size()<=(row+1)*Basin.N*2,"Bounded survey")
+	check(first._survey.size()==Basin.N*Basin.N/2 and not first.active,"Only fixed beds are cached")
+	# Dig a fresh rut after the approach. A cached bed must not freeze it.
+	var drive=Drive.new()
+	drive.open(world,cars[0],Vector3(-1.,0.,-1.25))
+	for tick in 18:drive.step(DT,{"throttle":.81})
+	for centre in [Vector2.ZERO,Vector2(.44,-.9),Vector2(-1.3,1.1)]:
+		for water in [first,direct]:
+			water.shift(world,centre)
+			water.pulse(centre,Vector2.LEFT,.32,.5)
+			water.solve(world,centre)
+		check(first.pixels==direct.pixels and first.influx==direct.influx and first.runoff==direct.runoff and first.volume()==direct.volume(),"Cached entry preserves flux and depth")
+	first.reset()
+	check(first._survey.is_empty() and not first.active,"Reset clears approach")
+
 func _initialize():
+	approach()
 	survey()
 	pond(false)
 	pond(true)

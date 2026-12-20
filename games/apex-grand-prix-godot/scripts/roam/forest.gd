@@ -21,7 +21,11 @@ var sun_bytes:PackedByteArray
 var payload:PackedByteArray
 var bins:=[{},{},{},{},{}]
 var shadows:=true
-var active:Dictionary={}
+# Keep each family independently resident. No whole-valley rebuild when
+# the car has only crossed the next scrub or shadow refresh boundary.
+var _resident:Array[Dictionary]=[{},{},{},{},{}]
+var _centres:Array[Vector2]=[Vector2.INF,Vector2.INF,Vector2.INF,Vector2.INF,Vector2.INF]
+var _next:=1
 var spare:Array[MultiMeshInstance3D]=[]
 var last:=Vector2.INF
 var distances:Vector4
@@ -250,31 +254,34 @@ func _trim(p:Vector2):
 	live_count+=tree_count
 
 var trace_stream:=preload("res://scripts/presentation/render_profile.gd").enabled("stream",false)
-func _refresh(p:Vector2):
+func _refresh(p:Vector2,family:int):
 	var start:=Time.get_ticks_usec() if trace_stream else 0
-	last=p
+	_centres[family]=p
+	var active:Dictionary=_resident[family]
 	var need:Dictionary={}
-	for family in range(1,5 if shadows else 4):
-		var set:Dictionary=bins[family]
-		var stride:float=STEPS[family]
-		var radius:float=225. if family==4 else distances[family]+21.
-		var cell:=(p+Vector2(2048.,2048.))/stride
-		var pad:=5 if family==1 else 0
-		var low:=Vector2i((cell-Vector2.ONE*radius/stride).floor()).max(-Vector2i.ONE*pad)
-		var high:=Vector2i((cell+Vector2.ONE*radius/stride).floor()).min(Vector2i.ONE*(int(4096./stride)+pad))
-		var limit:=radius*radius
-		for z in range(low.y,high.y+1):
-			for x in range(low.x,high.x+1):
-				var tile:=Vector2i(x,z)
-				if not set.has(tile):continue
-				var d:=((cell-Vector2(tile)-Vector2(.5,.5)).abs()-Vector2(.5,.5)).max(Vector2.ZERO)*stride
-				if d.length_squared()>limit:continue
-				var band:=7 if family==4 else family
-				if family==1 and d.length_squared()>980.*980.:band=6
-				if family==3:
-					var f:=d.length()/distances.x
-					band+=0 if f<.89 else 1 if f<3.12 else 2
-				need[Vector3i(x,band,z)]=set[tile]
+	var set:Dictionary={} if family==4 and not shadows else bins[family]
+	var stride:float=STEPS[family]
+	var radius:float=225. if family==4 else distances[family]+21.
+	var cell:=(p+Vector2(2048.,2048.))/stride
+	var pad:=5 if family==1 else 0
+	var low:=Vector2i((cell-Vector2.ONE*radius/stride).floor()).max(-Vector2i.ONE*pad)
+	var high:=Vector2i((cell+Vector2.ONE*radius/stride).floor()).min(Vector2i.ONE*(int(4096./stride)+pad))
+	var limit:=radius*radius
+	for z in range(low.y,high.y+1):
+		for x in range(low.x,high.x+1):
+			var tile:=Vector2i(x,z)
+			if not set.has(tile):continue
+			var d:=((cell-Vector2(tile)-Vector2(.5,.5)).abs()-Vector2(.5,.5)).max(Vector2.ZERO)*stride
+			if d.length_squared()>limit:continue
+			var band:=7 if family==4 else family
+			# Hold finer meshes across reversals without delaying the upgrade.
+			if family==1 and d.length_squared()>980.*980.:
+				if d.length_squared()>1012.*1012. or not active.has(Vector3i(x,1,z)):band=6
+			if family==3:
+				var f:=d.length()/distances.x
+				if f>=.89 and (f>=1.15 or not active.has(Vector3i(x,3,z))):
+					band=4 if f<3.12 or (f<3.48 and active.has(Vector3i(x,4,z))) else 5
+			need[Vector3i(x,band,z)]=set[tile]
 	var collected:=Time.get_ticks_usec() if trace_stream else 0
 	var old_n:=active.size()
 	var spawned:=0
@@ -307,7 +314,20 @@ func follow(world:Vector3):
 	var p:=Vector2(world.x,world.z)
 	verge.follow(p)
 	for m in [material,silhouettes,occluders,outcrop]:m.set_shader_parameter("focus",p)
-	if p.distance_squared_to(last)>196.:_refresh(p)
+	# Stagger the four passes. Never let a centre lag by more than the
+	# original 14 m, even on a long frame or when crossing several cells.
+	var step2:=p.distance_squared_to(last)
+	if step2>196.:
+		for family in range(1,5):_refresh(p,family)
+		_next=1
+		last=p
+	else:
+		if step2>=3.5*3.5:
+			_refresh(p,_next)
+			_next=1 if _next==4 else _next+1
+			last=p
+		for family in range(1,5):
+			if p.distance_squared_to(_centres[family])>196.:_refresh(p,family)
 	if p.distance_squared_to(last_fine)>UPDATE_M*UPDATE_M:_trim(p)
 
 func configure(quality:String):

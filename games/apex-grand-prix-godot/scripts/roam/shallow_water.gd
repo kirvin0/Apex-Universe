@@ -36,7 +36,12 @@ var revision:=0
 var active:=false
 var vacant:=0.
 var _time:=0.
-var _sample:=Ground.Patch.new()
+var _sample:=Ground.BedSample.new()
+# Fixed samples only. No cached ruts, mass, deck selection or wave state.
+var _survey:Dictionary[Vector2i,Cell]={}
+var _survey_start:=Vector2i.ZERO
+var _survey_row:=N
+var _survey_until:=0.
 var _events:Array[Vector4]=[]
 var turns:=0
 var runoff:=.0
@@ -52,6 +57,9 @@ func reset()->void:
 	active=false
 	start=Vector2i(-200000,-200000)
 	_events.clear()
+	_survey.clear()
+	_survey_row=N
+	_survey_until=.0
 	pixels.fill(.0)
 	revision+=1
 	vacant=.0
@@ -73,6 +81,36 @@ func _surface(world,c:Cell)->float:
 	var cut:float=world.ruts.delta(c.at)
 	return c.bed+(maxf(c.outcrop,cut) if c.outcrop>0. else cut)
 
+func _bed(world,key:Vector2i)->Cell:
+	var c:=Cell.new()
+	c.at=Vector2(key)*PITCH
+	c.bed=world.base_height(c.at)
+	world.base_material(c.at,_sample)
+	c.rest=_sample.water
+	c.active_bed=_sample.depth>.0
+	c.fixed_survey=world.static_water_bed(c.at)
+	if c.fixed_survey:c.outcrop=world.exposure(c.at)
+	return c
+
+# Spread the first 576 static samples across the approach to a waterline.
+# Misses (turns, teleport, variable decks) use the ordinary synchronous path.
+func _approach(world,pos:Vector2,velocity:Vector2)->void:
+	if _survey_row>=N:
+		if world.seconds<_survey_until or velocity.length_squared()<1.:return
+		_survey_until=world.seconds+.1
+		var target:=pos+velocity*.38
+		world.base_material(target+velocity.normalized()*1.8,_sample)
+		if _sample.water<=.0005:return
+		_survey_start=Vector2i((target/PITCH).round())-HALF
+		_survey.clear()
+		_survey_row=0
+	for y in range(_survey_row,_survey_row+2):
+		for x in N:
+			var key:=_survey_start+Vector2i(x,y)
+			var c:=_bed(world,key)
+			if c.fixed_survey:_survey[key]=c
+	_survey_row+=2
+
 func shift(world,p:Vector2)->void:
 	var corner:=Vector2i((p/PITCH).round())-HALF
 	if start==corner:return
@@ -86,14 +124,9 @@ func shift(world,p:Vector2)->void:
 			if u>=0 and v>=0 and u<N and v<N:
 				c=cells[u+v*N]
 			else:
-				c=Cell.new()
-				c.at=Vector2(corner+Vector2i(x,y))*PITCH
-				c.bed=world.base_height(c.at)
-				world.base_material(c.at,_sample)
-				c.rest=_sample.water
-				c.active_bed=_sample.depth>.0
-				c.fixed_survey=world.static_water_bed(c.at)
-				if c.fixed_survey:c.outcrop=world.exposure(c.at)
+				var key:=corner+Vector2i(x,y)
+				c=_survey.get(key) if not _survey.is_empty() else null
+				if not c:c=_bed(world,key)
 				c.bottom=_surface(world,c)
 				c.depth=maxf(.0,c.rest+c.bed-c.bottom) if c.rest>.0 else .0
 				influx+=c.depth*PITCH*PITCH
@@ -106,6 +139,8 @@ func shift(world,p:Vector2)->void:
 	_other=swap
 	start=corner
 	active=true
+	if not _survey.is_empty():_survey.clear()
+	_survey_row=N
 
 # Hydrostatic reconstruction over the higher bed blocks flow over dry
 # ridges. Each of four faces can remove at most 22% of its donor; no
@@ -185,7 +220,9 @@ func advance(world,car,dt:float)->void:
 	for w in car.wheels:
 		if w.patch.base_water>.0005:near=true
 	if near:vacant=.0
-	elif not active:return
+	elif not active:
+		_approach(world,pos,Vector2(car.vx,car.vz))
+		return
 	else:
 		vacant+=DT
 		if vacant>4.5 or (Vector2(start+HALF)*PITCH).distance_squared_to(pos)>60.:

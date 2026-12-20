@@ -70,6 +70,7 @@ func configure(quality:String):
 		for tile:MeshInstance3D in group.boxes:
 			tile.visibility_range_end=far*reach if far else 0.
 			tile.visibility_range_end_margin=36. if far else 0.
+			preload("res://scripts/presentation/render_profile.gd").soften_distance(tile)
 	for m:ShaderMaterial in surfaces.values():m.set_shader_parameter("grade",maxi(0,["low","medium","high","cinematic"].find(quality)))
 
 func build(ground:Ground,quality:String)->bool:

@@ -120,4 +120,5 @@ func configure(quality:String):
 		var tile:=tiles[i]
 		tile.visibility_range_end=reach[i]*[.45,.65,.83,1.][grade]
 		tile.visibility_range_end_margin=42.
+		preload("res://scripts/presentation/render_profile.gd").soften_distance(tile)
 		tile.lod_bias=[.37,.6,.84,1.1][grade]

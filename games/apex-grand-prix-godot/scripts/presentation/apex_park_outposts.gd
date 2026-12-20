@@ -86,6 +86,7 @@ static func attach(venue: Node3D, track, terrain, quality: String) -> int:
 		prop.transform = pose
 		prop.visibility_range_end = 145. if small else 235. if DISTRICTS.GEAR.has(id) else 420.
 		prop.visibility_range_end_margin = 12.
+		preload("res://scripts/presentation/render_profile.gd").soften_distance(prop)
 		prop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality in ["high","cinematic"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(prop)
 		terrain.shade_ground(pose.origin,maxf(box.size.x,box.size.z)*.68)

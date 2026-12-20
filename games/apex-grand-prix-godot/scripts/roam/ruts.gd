@@ -315,7 +315,7 @@ var ejected_m3:=0.
 var front_m3:=0.
 var _front:=PackedFloat32Array()
 var _slots:=[null,null,null,null]
-var _edge:=Ground.Patch.new()
+var _edge:=Ground.BedSample.new()
 var _keys:=PackedVector2Array()
 var _weights:=PackedFloat32Array()
 
@@ -360,7 +360,9 @@ func _bank(key:Vector2,w:Wheel,offer:float,world,thrown:bool)->float:
 	var x:=int(key.x)
 	var z:=int(key.y)
 	var m:=w.patch
-	if world and (w.edge_blend or thrown):
+	# Every rim key has already passed imprint's material and exposure
+	# tests at this exact grid position. Only airborne material lands elsewhere.
+	if world and thrown:
 		world.base_material(key*STEP,_edge)
 		if _edge.depth<.002 or world.exposure(key*STEP)>.0:return .0
 	var p:=page_at(tile(x,z),true)

@@ -7,7 +7,6 @@ uniform sampler2D normal_map : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform sampler2D line_map : filter_linear, repeat_enable;
 uniform float lap_length = 2935.0;
 uniform float half_width = 5.8;
-uniform bool use_bump = true;
 uniform vec4 surface_tint : source_color = vec4(1.0);
 uniform bool matte_track_finish = true;
 void fragment() {
@@ -44,9 +43,16 @@ void fragment() {
 	float binder=clamp(tone,.083,.218);
 	ALBEDO*=.91*clamp(binder/.157,.52,1.35);
 #endif
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	IRRADIANCE=verge_light;
+	RADIANCE=binder_response(UV.y*6.,datum,offset,NORMAL,VIEW,mat3(INV_VIEW_MATRIX),ALBEDO,ROUGHNESS,SPECULAR);
+#endif
 	if (paint_edges) {
 		vec4 paint = road_edge(UV * 6.0, half_width);
 		ALBEDO = mix(ALBEDO, mix(vec3(.26,.292,.302), paint.rgb * vec3(.78,.83,.88), .42), paint.a);
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+		RADIANCE.a*=1.-paint.a;
+#endif
 		ROUGHNESS = mix(ROUGHNESS, .9, paint.a);
 	}
 }

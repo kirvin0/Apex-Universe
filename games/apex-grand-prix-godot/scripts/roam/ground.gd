@@ -38,6 +38,13 @@ const SOIL := [
 	[ 21., 1930., 1.04, 3.7, .49, .028, .32]
 ]
 
+# Survey and berm queries only consume these two scalar depths. Keep the
+# heightfield blend, bridge selection and precision identical to a tyre.
+class BedSample extends Patch:
+	func material(a: int, b: int, w: float, _moisture: float, layer: float, water_depth: float) -> void:
+		water = maxf(0,water_depth)
+		depth = lerpf(SURFACE[a][5],SURFACE[b][5],w)*layer
+
 class Patch:
 	var at := Vector2.ZERO
 	var height := 0.0

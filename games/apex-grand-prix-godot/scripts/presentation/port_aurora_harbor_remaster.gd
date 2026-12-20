@@ -139,6 +139,7 @@ static func _add(parent: Node3D, mesh: Mesh, name: String, pose: Transform3D, di
 	node.transform=pose
 	node.visibility_range_end=distance
 	node.visibility_range_end_margin=14.0
+	preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	return node
@@ -245,6 +246,7 @@ static func _public_frontage(root: Node3D, track, counts: PackedInt32Array, deta
 		if detailed:
 			var node := _add(root,near,"%s_%d"%[species,s],pose,84.0)
 			node.visibility_range_end_margin=0.0
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 			node.set_meta("station_m",s)
 		var node := _add(root,far,"%sFar_%d"%[species,s],pose,199.0)
 		node.visibility_range_begin=84.0 if detailed else 0.0

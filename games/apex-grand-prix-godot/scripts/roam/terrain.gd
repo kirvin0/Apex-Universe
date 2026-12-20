@@ -276,14 +276,23 @@ static func _mesh(box:Rect2i,hole:int) -> ArrayMesh:
 		for x in range(box.position.x,box.end.x+1):
 			var k:=(z-box.position.y)*stride+x-box.position.x
 			vertices[k]=Vector3(x,0.,z)
-			if x==box.end.x or z==box.end.y:continue
-			if hole>0 and x>=-hole and x<hole and z>=-hole and z<hole:continue
-			index.push_back(k)
-			index.push_back(k+1)
-			index.push_back(k+stride)
-			index.push_back(k+1)
-			index.push_back(k+stride+1)
-			index.push_back(k+stride)
+	# A complete row is wider than the post-transform cache. Walk narrow
+	# strips so adjacent quads reuse all five displaced height samples.
+	# Keep the winding, diagonal, shared vertices and every ring seam intact.
+	const STRIP:=10
+	for left in range(box.position.x,box.end.x,STRIP):
+		var right:=mini(left+STRIP,box.end.x)
+		for z in range(box.position.y,box.end.y):
+			var row:=(z-box.position.y)*stride-box.position.x
+			for x in range(left,right):
+				if x>=-hole and x<hole and z>=-hole and z<hole:continue
+				var k:=row+x
+				index.push_back(k)
+				index.push_back(k+1)
+				index.push_back(k+stride)
+				index.push_back(k+1)
+				index.push_back(k+stride+1)
+				index.push_back(k+stride)
 	var arrays:=[]
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=vertices

@@ -132,6 +132,7 @@ static func attach(root: Node3D, track, quality: String, terrain = null) -> void
 		layer.multimesh = draw
 		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if batch.shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		layer.visibility_range_end = batch.range
+		preload("res://scripts/presentation/render_profile.gd").soften_distance(layer, 14.0)
 		if is_tree and batch.prototype != "WoodlandCanopy": layer.lod_bias = .82
 		palette.add_child(layer)
 	palette.set_meta("prototypes",meshes.size())

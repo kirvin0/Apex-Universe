@@ -64,13 +64,30 @@ Micro surface_detail(vec3 p,vec2 id,float d,vec3 n,float breakup) {
 	// A second orientation is sampled only nearby. The rotation is undone
 	// on its normal. Low spatial frequencies are baked in survey space.
 	vec2 dx=dFdx(at),dy=dFdy(at);
+	// Keep roughness all the way to the horizon. Pigment and normal are
+	// fully replaced by the surveyed layers beyond the landscape blend.
+	bool paired=b!=a && blend>.001;
+	if (d>=156.) {
+		Micro far_bed;
+		far_bed.ratio=vec3(1.);
+		far_bed.dn=vec2(0.);
+		float s=BEDS[a].w;
+		far_bed.pbr=textureGrad(occlusion,vec3(at/s,float(a)),dx/s,dy/s).rgb;
+		if(paired){
+			s=BEDS[b].w;
+			vec3 other=textureGrad(occlusion,vec3(at/s,float(b)),dx/s,dy/s).rgb;
+			far_bed.pbr=mix(far_bed.pbr,other,blend);
+		}
+		return far_bed;
+	}
+	if(paired && blend>=1.)return quarry(b,at,dx,dy);
 	Micro m=quarry(a,at,dx,dy);
-	if (b!=a && blend>.001) {
+	if (paired) {
 		Micro next=quarry(b,at,dx,dy);
 		m.ratio=mix(m.ratio,next.ratio,blend);
 		m.dn=mix(m.dn,next.dn,blend);
 		m.pbr=mix(m.pbr,next.pbr,blend);
-	} else if (grade>=2 && d<89.) {
+	} else if (grade>=2 && d<89. && breakup>.19) {
 		mat2 spin=mat2(vec2(.686,-.7276),vec2(.7276,.686));
 		Micro other=quarry(a,spin*at*1.314,spin*dx*1.314,spin*dy*1.314);
 		float w=(1.-smoothstep(47.,89.,d))*smoothstep(.19,.81,breakup)*.77;

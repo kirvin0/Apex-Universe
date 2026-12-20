@@ -18,18 +18,22 @@ static func environment(library:Library,quality:String)->Environment:
 	env.ambient_light_sky_contribution=.764
 	env.ambient_light_color=Color("d6dfe5")
 	# Retain a cooler shaded side in HDR. Exposure is still shared with mirrors.
-	env.ambient_light_energy=.725 if Film.forward() else 1.108
+	env.ambient_light_energy=.695 if Film.forward() else 1.108
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure=1.
 	# GL writes a shadowed light and the base pass separately. Reserve
 	# headroom for their combined shoulder on white hangars and bodywork.
-	env.tonemap_white=6.9 if Film.compatibility() else 5.10
+	env.tonemap_white=6.9 if Film.compatibility() else (5.8 if Film.forward() else 5.10)
 	env.fog_enabled=true
 	env.fog_density=.000151
 	env.fog_aerial_perspective=.21
 	env.fog_light_color=Color("a0b7ce")
 	env.fog_light_energy=.635
+	if Film.forward():
+		env.fog_density=.000108
+		env.fog_light_color=Color("9fbede")
+		env.fog_aerial_perspective=.32
 	env.fog_sky_affect=.0
 	env.fog_sun_scatter=.069
 	Film.environment(env,quality,true)
@@ -40,9 +44,11 @@ static func sun(light:DirectionalLight3D,quality:String):
 	light.light_color=Color("ffe6c4")
 	match RenderingServer.get_current_rendering_method():
 		"gl_compatibility": light.light_energy=1.29
-		"forward_plus": light.light_energy=3.30
+		"forward_plus":
+			light.light_energy=3.77
+			light.light_color=Color("ffdeaa")
 		_: light.light_energy=1.56
-	light.light_specular=.81
+	light.light_specular=.93 if Film.forward() else .81
 	light.light_angular_distance=.53
 	light.shadow_enabled=quality!="low"
 	light.shadow_bias=.028

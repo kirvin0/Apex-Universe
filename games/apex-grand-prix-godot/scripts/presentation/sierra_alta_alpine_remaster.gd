@@ -160,6 +160,7 @@ static func _object(root: Node3D, mesh: Mesh, name: String, tr: Transform3D, dis
 	node.transform=tr
 	node.visibility_range_end=distance
 	node.visibility_range_end_margin=12.0
+	preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
 	node.set_meta("sierra_base_visibility_begin",node.visibility_range_begin)
 	node.set_meta("sierra_base_visibility_end",distance)
 	var kind := "landmark"
@@ -425,6 +426,7 @@ static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m:
 	node.set_meta("sierra_base_visibility_end",to_m)
 	node.set_meta("sierra_visibility_kind",kind)
 	node.visibility_range_end_margin=0.0 if kind == "near_tree" else 18.0
+	preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 

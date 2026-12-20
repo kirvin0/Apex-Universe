@@ -92,6 +92,7 @@ static func _place(parent: Node3D,label: String,model: Mesh,pose: Transform3D,fa
 	instance.transform = pose
 	instance.visibility_range_end = far
 	instance.visibility_range_end_margin = 18.0
+	preload("res://scripts/presentation/render_profile.gd").soften_distance(instance)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	return instance
