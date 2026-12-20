@@ -550,7 +550,11 @@ static func _actions(view, qualified_for_race := false, new_league: String = "")
 			button.name = "FinishOpenNewLeague"
 		if item[1] == "qualified-race":
 			button.name = "StartQualifiedRace"
-		UI.slanted(button,primary)
+		if primary:
+			UI.slanted(button,true)
+		else:
+			var icons:={"home":"home","career":"career","garage":"garage","restart":"refresh","workshop":"workshop"}
+			UI.row_action(button,icons.get(item[1],""),false,59)
 		button.custom_minimum_size = Vector2(316 if primary else 216,59)
 		actions.add_child(button)
 		if primary:

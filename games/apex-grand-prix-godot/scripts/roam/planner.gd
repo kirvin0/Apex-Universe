@@ -140,7 +140,9 @@ func build(application,guide:Guide,drive_view=null)->void:
 	title.add_theme_font_override("font",UI.display_font())
 	UI.rule(self,Rect2(50,224,680,1),LINE)
 	var width:=214
-	button(self,app,"Tour","События долины",events,Rect2(480,165,250,57),false,21)
+	var board:=button(self,app,"Tour","События   ↗",events,Rect2(480,165,250,58),false,21)
+	board.tooltip_text="Испытания, серии, рекорды и соревнования"
+	UI.tab(board,false)
 	for i in 2:
 		var t:=button(self,app,"SelectSites" if i==0 else "SelectJobs","Места старта" if i==0 else "Задания",_tab.bind(i==1),Rect2(50+i*width,165,width,58),false,21)
 		for state in ["normal","pressed","hover"]:
@@ -252,8 +254,7 @@ func refresh():
 	chart.missions=mission
 	for i in tabs.size():
 		var selected:bool=mission==(i==1)
-		tabs[i].add_theme_color_override("font_color",PRIMARY if selected else SOFT)
-	UI.rule(panel,Rect2(50+tabs[0].size.x*int(mission),222,tabs[0].size.x,3),PRIMARY)
+		UI.tab(tabs[i],selected,21)
 	chart.queue_redraw()
 	if not live and nav.pin.is_finite():chart.pin(nav.pin)
 	var active:bool=live and not view.sim.journey.jobs.id.is_empty()
@@ -262,9 +263,8 @@ func refresh():
 	var title:String=Jobs.TITLE[nav.job] if mission else site.name
 	var i:int=Jobs.JOBS.find(nav.job) if mission else nav.sites.keys().find(nav.chosen)
 	var n:=Jobs.JOBS.size() if mission else nav.sites.size()
-	var tag:=label(panel,"%02d   /   %02d"%[i+1,n],Rect2(72,269,153,31),18,UI.WHITE,720)
-	tag.add_theme_constant_override("outline_size",6)
-	tag.add_theme_color_override("font_outline_color",Color("03101d62"))
+	var list:=button(panel,app,"SiteList",("Все задания" if mission else "Все места")+"    %02d / %02d   ↓"%[i+1,n],_index,Rect2(68,267,255,48),false,17)
+	list.tooltip_text="Выбрать задание из списка" if mission else "Выбрать место из списка"
 	label(panel,title,Rect2(72,332 if mission else 455,524,61),37,UI.WHITE,750)
 	for j in 2:
 		var id:String=["Previous","Next"][j]
@@ -290,6 +290,47 @@ func refresh():
 	if not live:_garage()
 	else:_live_summary(active)
 	_actions(active)
+
+func _index():
+	var items:=VBoxContainer.new()
+	items.custom_minimum_size.x=1040
+	var grid:=GridContainer.new()
+	grid.columns=2
+	grid.add_theme_constant_override("h_separation",16)
+	grid.add_theme_constant_override("v_separation",10)
+	items.add_child(grid)
+	var selected:Button
+	var sites:Array=Jobs.SITE.values() if mission else nav.sites.keys()
+	for key in sites:
+		var site:Dictionary=nav.sites[key]
+		var job=Jobs.SITE.find_key(key) if mission else null
+		var title:String=Jobs.TITLE[job] if mission else site.name
+		var row:=UI.button("",_jump.bind(key))
+		row.name="Destination_"+str(key)
+		row.accessibility_name=title
+		row.custom_minimum_size=Vector2(510,86)
+		var current:bool=key==nav.chosen
+		UI.row_action(row,"",current,86)
+		grid.add_child(row)
+		UI.glyph(row,"check" if current else "locator",Rect2(16,26,32,32),PRIMARY if current else SOFT)
+		label(row,title,Rect2(65,7,434,37),22,PRIMARY if current else TEXT,650)
+		var distance:=Guide.units(nav.start_point(key).distance_to(nav.driver if live else nav.start_point()))
+		var caption:String="Выбрано" if current else distance+" по прямой"
+		if mission:
+			var offer=Jobs.quote(job,nav.pro,app.selected_car,records)
+			caption="%s    ·    %d CR    /    %d XP"%[site.name,offer.credits,offer.xp]
+		label(row,caption,Rect2(66,44,432,33),17,SOFT)
+		if current:selected=row
+	app.dialog("Задания долины" if mission else "Места старта",items)
+	if selected:selected.grab_focus()
+
+func _jump(key:String):
+	app._dismiss_dialog()
+	if nav.zoom>1.01:
+		nav.focus=nav.start_point(key)
+		chart.confine()
+	_selected(key)
+	panel.get_node("SiteList").grab_focus()
 
 func _difficulty(advanced:bool):
 	if live and view.sim.journey.jobs.id==nav.job:return
@@ -359,6 +400,7 @@ func _actions(active:bool):
 	var back_button:=button(panel,app,"PlanBack",back,_back,Rect2(50,867,211,78),false,22)
 	back_button.tooltip_text="Esc"
 	primary=button(panel,app,"ValleyGo",go,_go,Rect2(275,867,455,78),true,25)
+	UI.slanted(primary,true)
 	if live and active and mission and not ongoing:
 		primary.disabled=true
 		primary.tooltip_text="Сначала закончи текущее задание или откажись от него"

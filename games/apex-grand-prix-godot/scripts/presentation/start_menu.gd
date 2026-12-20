@@ -56,6 +56,7 @@ func build(owner_app) -> void:
 	name = "StartMenu"
 	size = Vector2(1920,1080)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UI.rule(self,Rect2(0,0,1920,1080),UI.PANEL)
 	app._picture(self,"res://assets/brand/logo.png",Rect2(86,54,332,77))
 	version_line = _label("",Rect2(901,55,616,32),21,UI.TEXT,650,true)
 	status_line = _label("",Rect2(786,91,731,40),19,PALE,490,true)
@@ -65,34 +66,51 @@ func build(owner_app) -> void:
 	app.updates.changed.connect(_refresh)
 	_refresh()
 	_pilot()
-	var proceed := UI.button("На главную",app.show_screen.bind("home"),true)
+	var proceed := UI.button("К машине",app.show_screen.bind("home"),true)
 	proceed.name = "Continue"
 	proceed.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	proceed.add_theme_font_size_override("font_size",32)
 	proceed.add_theme_font_override("font",UI.font(760))
 	UI.slanted(proceed,true)
 	UI.place(proceed,self,Rect2(88,539,536,86))
+	_label(str(app.car().name),Rect2(91,485,532,40),22,UI.PRIMARY,650)
 	UI.glyph(proceed,"arrow",Rect2(464,25,42,42),UI.ON_PRIMARY)
-	app._drive_row(self)
-	# Keep the original one-step pad shortcut to Blackstone Valley.
-	proceed.focus_neighbor_bottom = proceed.get_path_to(get_node("FreeDrive"))
-	get_node("FreeDrive").focus_neighbor_top = get_node("FreeDrive").get_path_to(proceed)
+
 	_action("Players","Профили","friends",Rect2(88,644,259,66),app._accounts)
 	_action("SavePlayer","Сохранить","save",Rect2(365,644,259,66),_save)
 	saved_line = _label("",Rect2(90,720,564,39),18,PALE)
 	saved_line.name = "SaveStatus"
 	_saved_at()
-	_action("Preferences","Настройки","settings",Rect2(69,770,236,66),app.show_screen.bind("settings"),true)
-	_action("QuitGame","Выйти из игры","power",Rect2(327,770,274,66),_confirm.bind(false),true)
-	var car: Dictionary = app.car()
-	var title := _label(str(car.name),Rect2(649,161,1216,112),84,UI.TEXT,780)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font",UI.display_font())
-	var garage := _action("Garage","Все машины","vehicle",Rect2(831,748,256,68),app._open_current_garage,true)
-	garage.add_theme_font_size_override("font_size",23)
-	_action("Workshop","Тюнинг","workshop",Rect2(1119,748,217,68),app._quick_workshop,true)
-	_action("Service","Сервис","service",Rect2(1358,748,210,68),app._open_service,true)
-	_action("Friends","Друзья","friends",Rect2(1584,748,207,68),app._friends,true)
+	_action("Backup","Сохранение и перенос","save",Rect2(70,796,551,62),app._save_transfer,true)
+	_action("QuitGame","Выйти из игры","power",Rect2(70,938,551,62),_confirm.bind(false),true)
+	UI.rule(self,Rect2(677,181,1,811),BORDER)
+	UI.place(UI.title("Все разделы",52),self,Rect2(736,164,535,85))
+	var routes=preload("res://scripts/presentation/menu_routes.gd")
+	var search:=_action("Find","Поиск по меню        Ctrl + K","search",Rect2(1390,170,445,62),routes.search.bind(app))
+	search.add_theme_font_size_override("font_size",21)
+	var columns:=[
+		["Заезды",["race","HomePrepareRace","Трасса, круги и практика"],["season","Career","Этапы, очки и награды"],["valley","FreeDrive","Blackstone Valley"],["online","HomeOnline","Создать комнату или войти"],["friends","Friends","Приглашения и заявки"]],
+		["Автомобиль",["garage","Garage","Коллекция и покупка"],["design","GarageStyle","Цвет кузова и винил"],["tune","Workshop","Настройка узлов"],["bench","Bench","Проверка машины"],["service","Service","Износ и замена деталей"]],
+		["Настройки",["controls","Preferences","Камера, руль и коробка"],["bindings","Guide","Клавиатура и геймпад"],["graphics","Display","Качество и частота кадров"],["audio","Audio","Микшер и устройства"],["hud","Interface","Приборы и мини-карта"]]]
+	for j in columns.size():
+		var x:=735+j*377
+		_label(columns[j][0].to_upper(),Rect2(x,276,360,36),18,UI.PRIMARY,720)
+		UI.rule(self,Rect2(x,330,346,2),UI.TEXT)
+		for i in range(1,columns[j].size()):
+			var link:Array=columns[j][i]
+			var route:Array=routes.ITEMS.filter(func(r):return r[0]==link[0])[0]
+			var action:=UI.button("",routes.go.bind(app,link[0]))
+			action.name=link[1]
+			action.accessibility_name=route[1]
+			UI.row_action(action,"",false,109)
+			var y:=341+(i-1)*131
+			UI.place(action,self,Rect2(x-10,y,360,109))
+			UI.glyph(action,route[4],Rect2(11,21,32,32))
+			app._menu_text(action,route[1],Rect2(58,19,300,42),23,UI.TEXT,685)
+			app._menu_text(action,link[2],Rect2(58,63,302,35),18,PALE)
+			UI.rule(self,Rect2(x,y+118,346,1),BORDER)
+	proceed.focus_neighbor_bottom = proceed.get_path_to(get_node("FreeDrive"))
+	get_node("FreeDrive").focus_neighbor_top = get_node("FreeDrive").get_path_to(proceed)
 	proceed.grab_focus()
 
 func _pilot() -> void:

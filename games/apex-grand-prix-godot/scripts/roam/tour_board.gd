@@ -98,7 +98,9 @@ func draw_page():
 	text("СВОБОДНАЯ ЕЗДА     /     BLACKSTONE VALLEY",72,44,890,30,18,ACC,730)
 	text("События долины",68,78,930,78,58,FG,780)
 	btn("Back","Продолжить поездку" if view else "Назад",close,1550,62,298,66)
-	for i in 3:btn("List"+str(i),["Все события","Для тебя","Серии"][i],section.bind(i),72+235*i,185,223,56,tab==i)
+	for i in 3:
+		var category=btn("List"+str(i),["Все события","Для тебя","Серии"][i],section.bind(i),72+235*i,185,223,56)
+		UI.tab(category,tab==i)
 	var start:=page*6
 	for i in range(start,mini(start+6,list.size())):
 		var item:String=list[i]
@@ -114,14 +116,22 @@ func draw_page():
 			var group=Book.SERIES.keys()[i]
 			line=Book.SERIES[group][0]
 			sub="Этап %d/3   ·   %s    ·   %d очков"%[data.series.get(group,{}).get("stage",0)+1,e[1],data.series.get(group,{}).get("score",0)]
+		b.accessibility_name=line+"   "+sub
+		UI.row_action(b,"",selected,93)
 		if selected:UI.rule(b,Rect2(0,9,4,75),ACC)
+		else:UI.rule(b,Rect2(25,92,646,1),Page.LINE)
 		Page.label(b,line,Rect2(25,11,626,38),25,ACC if selected else FG,690)
 		Page.label(b,sub,Rect2(26,51,635,30),18,DIM)
 		if data.favorite==item:Page.label(b,"★",Rect2(631,18,40,44),24,ACC)
 	if list.size()>6:
-		btn("Prev","‹",flip.bind(-1),72,893,71,51)
-		text("%d    /    %d"%[page+1,ceili(list.size()/6.)],169,893,100,51)
-		btn("Next","›",flip.bind(1),271,893,71,51)
+		var pages:=ceili(list.size()/6.)
+		var step:=minf(72.,316.0/pages)
+		btn("Prev","‹",flip.bind(-1),72,893,54,51).accessibility_name="Предыдущая страница"
+		for i in pages:
+			var number=btn("Page%d"%i,str(i+1),flip.bind(i-page),131+i*step,893,step-4,51)
+			number.accessibility_name="Страница %d из %d"%[i+1,pages]
+			UI.tab(number,i==page)
+		btn("Next","›",flip.bind(1),131+step*pages,893,54,51).accessibility_name="Следующая страница"
 	btn("Nearest","Ближайшее",select.bind(nearby()),533,893,235,51)
 	btn("Quiet","Приглашения   ·   "+("выкл" if data.quiet else "вкл"),toggle.bind("quiet"),72,970,328,58)
 	if party:
@@ -205,6 +215,7 @@ func card():
 		btn("Unroute","Убрать маршрут",unroute,864,935,432,76)
 	else:btn("Route","Построить маршрут",navigate,864,935,432,76).disabled=locked!="" and not locked.begins_with("Пополни")
 	var go=btn("Go","Подтвердить старт" if confirm else "Повторить" if result.get("id","")==key else "К старту   →",start,1318,935,530,76,true,24)
+	UI.slanted(go,true)
 	go.disabled=locked!=""
 	if not go.disabled:go.grab_focus()
 
@@ -233,8 +244,11 @@ func section(i):
 	if list.size():select(list[0])
 
 func flip(d):
+	if d==0:return
 	page=posmod(page+d,ceili(list.size()/6.))
 	select(list[page*6])
+	var indicator=panel.get_node_or_null("Page%d"%page)
+	if indicator:indicator.grab_focus()
 
 func select(k):
 	if not list.has(k):tab=0;list=Book.EVENTS.keys()

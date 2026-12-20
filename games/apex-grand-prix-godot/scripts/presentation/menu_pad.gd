@@ -16,7 +16,7 @@ func lost(id:int,connected:bool):
 	if not connected and id==device:device=-1
 
 static func _planner(app):
-	if app.screen=="valley" and is_instance_valid(app.body):
+	if app.screen=="valley" and is_instance_valid(app.body) and not app.canvas.has_node("ValleyEvents"):
 		return app.body.get_node_or_null("ValleyPlan")
 	if app.screen=="race" and is_instance_valid(app.race_view) and is_instance_valid(app.race_view.pause_panel):
 		return app.race_view.pause_panel.get_node_or_null("ValleyPlan")
@@ -33,6 +33,10 @@ static func _seed(app,scope:Control):
 			"races":preferred="Venue%d"%app.catalog.tracks.find(app.track())
 			"start":preferred="Continue"
 			"valley":preferred="ValleyGo"
+			"garage":preferred="CockpitReturn" if app.garage_angle=="cockpit" else "Car%d"%app.viewed_index
+			"settings":preferred="SettingsTab_"+app.settings_page
+			"career":preferred="CareerTab_"+app.career_tab
+			"briefing":preferred="BriefingStart"
 			"workshop":preferred="WorkshopBack"
 	elif scope.has_meta("lobby_controller"):preferred="OnlineMap"
 	if preferred!="":
@@ -57,6 +61,9 @@ func handle(app,event:InputEvent)->bool:
 			if popup:app._close_dialog()
 			elif not driving:app._back_from_menu()
 			else:return false
+			return true
+		if not popup and not driving and event.button_index==JOY_BUTTON_BACK:
+			app.Routes.search(app)
 			return true
 		if not popup:
 			var page=_planner(app)

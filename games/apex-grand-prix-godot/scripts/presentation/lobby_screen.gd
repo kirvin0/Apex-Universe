@@ -29,6 +29,25 @@ var invite_entry: VBoxContainer
 var browser_section: VBoxContainer
 var room_actions: HBoxContainer
 var planned_friend: Dictionary = {}
+var selected_model:TextureRect
+var selected_name:Label
+var drive_type:Label
+var trip_heading:Label
+var last_model:=""
+
+func _show_selected(_slot:int=-1):
+	if not is_instance_valid(selected_model) or not is_instance_valid(car_select) or car_select.selected<0:return
+	var id:String=car_select.get_item_metadata(car_select.selected)
+	if id==last_model:return
+	last_model=id
+	selected_name.text=car_select.get_item_text(car_select.selected)
+	var path:="res://assets/thumbnails/"+id+".png"
+	selected_model.texture=load(path) if ResourceLoader.exists(path) else null
+	for car in app.catalog.cars:
+		if car.id==id:
+			drive_type.text=str(car.get("powertrain",{}).get("drive",""))
+			break
+
 
 func invite_on_create(person: Dictionary):
 	planned_friend=person
@@ -55,7 +74,7 @@ func _field(parent: Node,title: String,control: Control) -> void:
 
 func _section(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("ffffff"),UI.LINE,12)
+	var style := UI.box(Color("f3f5f9") if not title.is_empty() else UI.PANEL,Color.TRANSPARENT,9,0)
 	style.content_margin_left = 21
 	style.content_margin_right = 21
 	style.content_margin_top = 17
@@ -82,13 +101,14 @@ func _build(owner_app) -> void:
 		session.config["name"]=str(app.social.info.self.name).left(14)
 
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(1050,534)
+	scroll.custom_minimum_size = Vector2(1110,590)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	content = UI.column(scroll,16)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var details := UI.row(content,16)
-	var entry := _section(details,"Пилот и машина")
+	var entry := _section(details,"Создать комнату")
+	trip_heading=entry.get_child(0)
 	entry.custom_minimum_size.x = 460
 	if app.has_method("enter_valley"):
 		mode_valley=app.screen=="valley" or session.valley
@@ -120,6 +140,7 @@ func _build(owner_app) -> void:
 
 	car_select = OptionButton.new()
 	car_select.name = "OnlineCar"
+	car_select.item_selected.connect(_show_selected)
 	_cars()
 	_field(entry,"Машина",car_select)
 
@@ -141,6 +162,24 @@ func _build(owner_app) -> void:
 
 	var room := _section(details,"")
 	room.custom_minimum_size.x = 505
+	var preview:=UI.row(room,17)
+	selected_model=TextureRect.new()
+	selected_model.name="SelectedVehicle"
+	selected_model.custom_minimum_size=Vector2(175,91)
+	selected_model.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	selected_model.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	selected_model.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	preview.add_child(selected_model)
+	var words:=UI.column(preview,4)
+	words.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	words.add_child(UI.label("ТВОЯ МАШИНА",15,UI.PRIMARY))
+	selected_name=UI.title("",29)
+	words.add_child(selected_name)
+	drive_type=UI.label("",17,UI.SECONDARY)
+	words.add_child(drive_type)
+	_show_selected()
+	room.add_child(HSeparator.new())
 	var room_header := UI.row(room,10)
 	room_label = UI.label("",27)
 	room_label.name = "OnlineRoomStatus"
@@ -187,11 +226,12 @@ func _build(owner_app) -> void:
 	room_actions.add_child(leave_button)
 
 	invite_entry = UI.column(room,5)
+	invite_entry.add_child(UI.label("Код от друга",18,UI.SECONDARY))
 	var connection := UI.row(invite_entry,9)
 	room_edit = LineEdit.new()
 	room_edit.name = "OnlineRoom"
 	room_edit.max_length = 8
-	room_edit.placeholder_text = "Код приглашения"
+	room_edit.placeholder_text = "Введи код"
 	room_edit.text = session.room
 	room_edit.custom_minimum_size = Vector2(196,46)
 	room_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -209,6 +249,9 @@ func _build(owner_app) -> void:
 	var browser_row := UI.row(browser_section,10)
 	rooms_select = OptionButton.new()
 	rooms_select.name = "OnlineRooms"
+	rooms_select.fit_to_longest_item=false
+	rooms_select.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	rooms_select.custom_minimum_size=Vector2(230,49)
 	rooms_select.accessibility_name = "Найденные комнаты"
 	rooms_select.item_selected.connect(_choose_room)
 	rooms_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -218,7 +261,8 @@ func _build(owner_app) -> void:
 	browser_row.add_child(refresh)
 
 	var server_options := CheckButton.new()
-	server_options.text = "Другой адрес сервера"
+	server_options.text = "Указать сервер вручную"
+	server_options.tooltip_text="Оставь выключенным для автоматического подключения и приглашений"
 	content.add_child(server_options)
 	var address := UI.column(content,4)
 	server_edit = LineEdit.new()
@@ -244,6 +288,8 @@ func _build(owner_app) -> void:
 	_render_status(session.status)
 	_render_roster(session.roster)
 	_render_rooms(session.rooms)
+	if is_instance_valid(mode_select) and not mode_select.disabled:mode_select.grab_focus()
+	elif start_button.visible and not start_button.disabled:start_button.grab_focus()
 
 func _cars():
 	var chosen:String=session.config.get("car_id",app.selected_car) if not session.role.is_empty() else app.selected_car
@@ -254,6 +300,7 @@ func _cars():
 		car_select.add_item(spec.name)
 		car_select.set_item_metadata(car_select.item_count-1,spec.id)
 		if spec.id==chosen:car_select.select(car_select.item_count-1)
+	_show_selected()
 
 func _choose_map(id:String):
 	for i in mode_select.item_count:
@@ -328,6 +375,7 @@ func _refresh() -> void:
 func _choose_room(index: int) -> void:
 	var code := str(rooms_select.get_item_metadata(index))
 	if not code.is_empty(): room_edit.text=code
+	if not code.is_empty():join_button.grab_focus()
 
 func _start() -> void:
 	session.start()
@@ -361,6 +409,7 @@ func _render_status(value: String) -> void:
 	if mode_valley and value=="waiting" and session.role=="host":status_label.text="Приглашай друзей. К поездке можно присоединиться и после выезда."
 	if mode_valley and value=="waiting" and session.role=="client" and not session.connected:status_label.text="Комната пока недоступна. Проверь код. Повторяем подключение…"
 	var has_room: bool = not session.role.is_empty() and (session.connected or value in ["connecting","joining","waiting","retry","waiting-for-host","countdown","racing","paused","finished"])
+	trip_heading.text="Твой экипаж" if has_room else "Создать комнату"
 	room_label.text = "Комната "+session.room if has_room and not session.room.is_empty() else "Войти в комнату"
 	status_label.visible = value != "off"
 	invite_entry.visible = not has_room
@@ -411,7 +460,7 @@ func _render_roster(value: Dictionary) -> void:
 func _render_rooms(values: Array) -> void:
 	if not is_instance_valid(rooms_select): return
 	rooms_select.clear()
-	rooms_select.add_item("Нажми «Обновить список»" if values.is_empty() else "Выбери комнату")
+	rooms_select.add_item("Обнови список" if values.is_empty() else "Выбери комнату")
 	rooms_select.set_item_metadata(0,"")
 	for room_data in values:
 		var code := str(room_data.get("code",room_data.get("room","")))

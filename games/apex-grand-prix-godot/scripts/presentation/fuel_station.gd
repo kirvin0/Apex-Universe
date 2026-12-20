@@ -99,7 +99,7 @@ func build() -> void:
 	slider.max_value=trip.capacity
 	slider.editable=not full
 	slider.focus_mode=Control.FOCUS_ALL
-	slider.accessibility_name="Запас после заправки"
+	slider.accessibility_name="Заряд после пополнения" if trip.electric else "Запас после заправки"
 	UI.place(slider,self,Rect2(0,127,900,32))
 	slider.value_changed.connect(_preview)
 	var extra := 10.0 if not trip.electric else 20.0
@@ -111,8 +111,16 @@ func build() -> void:
 		item.disabled=value<=trip.left+Energy.EMPTY
 		options.append([item,value])
 		UI.place(item,self,Rect2(i*305,177,290,52))
+	if full:
+		slider.hide()
+		for entry in options:entry[0].hide()
+		var status:=_text("Батарея полностью заряжена" if trip.electric else "Бак полон",0,148,900,59,27,UI.PRIMARY)
+		status.name="FullStatus"
+		status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	amount = _text("",0,240,500,40,22)
+	amount.visible=not full
 	money = _text("",440,240,460,40,19,DIM,true)
+	money.visible=not full
 	var stats := "Средний расход   %.1f %s/100 км"%[trip.history,trip.unit] if trip.history>0 else "Ориентир   %.1f %s/100 км"%[trip.target,trip.unit]
 	_text(stats,0,285,515,30,18,DIM)
 	_text("%d CR за 1 %s     ·     Баланс  %s"%[trip.rate,trip.unit,UI.money(app.profile.data.credits)],430,285,470,30,18,DIM,true)
@@ -145,7 +153,14 @@ func build() -> void:
 	_text("",0,456,900,37,17,WARN).name="Guidance"
 	_choose(trip.recommended if trip.left<trip.recommended else minf(trip.capacity,trip.left+extra))
 	app.dialog(title,self)
-	if not buy.disabled: buy.grab_focus()
+	if full and not launch.is_valid():
+		buy.hide()
+		var close:Button=app._menu_button("Готово",app._close_dialog,true)
+		close.name="StationDone"
+		UI.slanted(close,true)
+		UI.place(close,self,Rect2(0,499,900,62))
+		close.grab_focus()
+	elif not buy.disabled:buy.grab_focus()
 
 func _choose(value: float) -> void:
 	slider.set_value_no_signal(value)

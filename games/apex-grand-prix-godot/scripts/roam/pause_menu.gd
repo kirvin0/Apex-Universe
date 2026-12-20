@@ -60,9 +60,11 @@ func build(view):
 	else:
 		next=Page.button(self,app,"ContinueDrive","Продолжить",view._resume,Rect2(52,y,598,79),true,26)
 		Page.label(next,"Esc",Rect2(454,0,108,77),18,UI.ON_PRIMARY,630,true)
+	UI.slanted(next,true)
 	next.grab_focus()
 	y+=101
 	var link:=Page.button(self,app,"Atlas","",view.open_atlas,Rect2(52,y,598,68))
+	UI.row_action(link,"",true,68)
 	link.accessibility_name="Карта и задания"
 	UI.glyph(link,"map",Rect2(26,21,26,26),PRIMARY)
 	Page.label(link,"Карта и задания",Rect2(76,0,430,68),23,LIGHT,620)
@@ -84,6 +86,10 @@ func build(view):
 	y+=78
 	Page.button(self,app,"DriveSetup","Настройки",view._settings,Rect2(52,y,290,64),false,21)
 	Page.button(self,app,"DriveKeys","Управление",app._controls,Rect2(355,y,295,64),false,21)
+	for pair in [["SwitchDrive","vehicle"],["TowDrive","locator"],["RestartDrive","refresh"],["DriveSetup","settings"],["DriveKeys","controls"]]:
+		var entry:=get_node(pair[0]) as Button
+		UI.row_action(entry,pair[1],false,64)
+		entry.add_theme_font_size_override("font_size",21)
 	y+=88
 	var info:="М   Карта      ·      F7   Колёса      ·      F9   Частота кадров"
 	if dry:

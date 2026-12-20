@@ -15,6 +15,9 @@ func _ring(x: float, y: float, radius: float) -> void:
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO,0.0,size/24.0)
 	match symbol:
+		"search":
+			draw_arc(Vector2(10,10),7,0,TAU,32,ink,1.8,true)
+			_path([15,15,21,21])
 		"valley":
 			_path([2,19,10,5,14,12,17,8,23,19,2,19])
 			_path([7,10,10,12,12,10])

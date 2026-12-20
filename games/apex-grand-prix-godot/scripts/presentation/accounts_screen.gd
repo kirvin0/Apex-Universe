@@ -10,9 +10,9 @@ static func build(app) -> void:
 	var content := VBoxContainer.new()
 	content.custom_minimum_size.x = 1054
 	content.add_theme_constant_override("separation",18)
-	var options := UI.row(content,18)
+	var options := UI.row(content,22)
 	var selection := _section(options)
-	selection.add_child(UI.label("Выбор пилота",28))
+	selection.add_child(UI.label("На этом компьютере",26))
 	var data: Dictionary = app.profile.data
 	var stats := "Уровень %d   ·   Заезды %d   ·   Победы %d" % [app.career.level(data.xp),data.races,data.wins]
 	selection.add_child(UI.label(stats,18,UI.SECONDARY))
@@ -90,15 +90,19 @@ static func build(app) -> void:
 	creation.add_child(create)
 
 	var cloud := _section(content)
+	content.move_child(cloud.get_parent(),0)
 	var sync_row := UI.row(cloud,14)
 	var state := UI.label(app.pilot_cloud.status(),19,UI.SECONDARY)
 	state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	state.clip_text = true
 	Cloud.watch(app,state,func(): state.text = app.pilot_cloud.status())
-	sync_row.add_child(state)
+	var synced:=UI.column(sync_row,4)
+	synced.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	synced.add_child(UI.label("Онлайн-профиль",23))
+	synced.add_child(state)
 	sync_row.add_child(UI.button("Друзья",func(): app._friends()))
-	sync_row.add_child(UI.button("Моё облако",func(): Cloud.open(app),true))
-	var login := UI.button("Войти в профиль",func(): Cloud.connect_pilot(app))
+	sync_row.add_child(UI.button("Моё облако",func(): Cloud.open(app),not active.is_empty()))
+	var login := UI.button("Войти в профиль",func(): Cloud.connect_pilot(app),active.is_empty())
 	login.name = "OpenLogin"
 	sync_row.add_child(login)
 	var backup := _section(content)
@@ -109,11 +113,11 @@ static func build(app) -> void:
 	if not active.is_empty():
 		actions.add_child(UI.button("Сохранить копию",func(): Transfer._choose_export(app)))
 	actions.add_child(UI.button("Восстановить профиль",func(): _restore_dialog(app)))
-	app.dialog("Профили пилотов",content,Vector2(1164,782))
+	app.dialog("Профили пилотов",content,Vector2(1280,874))
 
 static func _section(parent: Node) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("f0f2f7"),UI.LINE,12)
+	var style := UI.box(Color("f3f5f9"),Color.TRANSPARENT,9,0)
 	style.content_margin_left = 23
 	style.content_margin_right = 23
 	style.content_margin_top = 20

@@ -72,11 +72,17 @@ func build(owner,initial:String):
 	onboard.add_child(enroll_name)
 	enable=UI.button("",_enable,true)
 	enable.name="EnableFriends"
+	enable.custom_minimum_size.y=58
 	onboard.add_child(enable)
 	if not in_lobby and app.screen!="race":
 		var login:=UI.button("Войти в существующий профиль",func():Cloud.connect_pilot(app))
 		login.name="ExistingProfile"
+		login.custom_minimum_size.y=54
 		onboard.add_child(login)
+		var quick:=UI.button("Войти в комнату по коду   →",app._online)
+		quick.name="PlayByCode"
+		quick.custom_minimum_size.y=54
+		onboard.add_child(quick)
 	search=UI.row(box,10)
 	input=LineEdit.new()
 	input.name="FriendQuery"
@@ -114,7 +120,9 @@ func build(owner,initial:String):
 		if is_instance_valid(net) and net.changed.is_connected(redraw):net.changed.disconnect(redraw),CONNECT_ONE_SHOT)
 	net.message=""
 	_render()
-	app.dialog("Друзья",box,Vector2(1180,800))
+	app.dialog("Друзья",box,Vector2(1180,800 if net.registered() else 692))
+	if net.registered():buttons[TABS.find(tab)].grab_focus()
+	elif enroll_name.visible:enroll_name.grab_focus()
 	app.popup.set_meta("friends_screen",self)
 	if in_lobby:app.popup.set_meta("friends_lobby",true)
 	net.refresh()
@@ -289,13 +297,13 @@ func _render():
 	search.visible=ready and tab=="search"
 	hint.visible=ready
 	if not ready:
-		heading.text="Общий список друзей на всех твоих устройствах"
+		heading.text="Играть вместе"
 		enroll_name.visible=slot
 		if slot:
 			help.text="Другие игроки смогут найти тебя по точному имени или публичному ID. Статус в сети увидят только друзья."
 			enable.text="Подключить друзей"
 		else:
-			help.text="Сначала включи облако для текущего пилота. Оно сохранит карьеру и гараж. Для игры по коду комнаты облако не требуется."
+			help.text="Включи облако, чтобы добавлять друзей и приглашать их в игру. Если у тебя уже есть код комнаты, можно сразу присоединиться."
 			enable.text="Сверить профиль" if has_key else "Включить облако"
 			if has_key:help.text+="\n"+app.pilot_cloud.status()
 		enable.disabled=not app.pilot_cloud.job.is_empty() or net.job.get("action")=="enroll"
@@ -309,7 +317,7 @@ func _render():
 	var counts:=[data.friends.size(),data.incoming.size()+data.outgoing.size(),data.invites.size(),0]
 	for i in TABS.size():
 		buttons[i].text=HEADINGS[i]+("  ·  %d" % counts[i] if counts[i] else "")
-		UI.segment(buttons[i],tab==TABS[i])
+		UI.tab(buttons[i],tab==TABS[i],20)
 	hint.text="Передавай друзьям только публичный ID. Личный код входа оставь у себя."
 	if tab=="friends":
 		if not net.room().is_empty():hint.text="Комната открыта. Выбери, кого пригласить в этот заезд."

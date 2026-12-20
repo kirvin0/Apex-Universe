@@ -286,3 +286,33 @@ static func money(amount: float) -> String:
 			result += " "
 		result += source[i]
 	return result + " CR"
+
+# Flat action rows and underlined tabs share the same focus treatment on all pages.
+static func row_action(item:Button,icon:String,selected:bool=false,height:int=60) -> void:
+	item.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	item.custom_minimum_size.y=height
+	item.add_theme_font_size_override("font_size",22)
+	for state in ["normal","hover","pressed","focus"]:
+		var fill:=Color("e9eeff") if selected else Color.TRANSPARENT
+		if state in ["hover","pressed"]:fill=Color("e5ebfa")
+		var face:=box(fill,Color.TRANSPARENT,8,0)
+		if state=="focus":
+			face=box(Color.TRANSPARENT,PRIMARY,8,2)
+			face.draw_center=false
+		face.content_margin_left=62 if icon!="" else 18
+		face.content_margin_right=12
+		item.add_theme_stylebox_override(state,face)
+		item.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PRIMARY if selected or state!="normal" else TEXT)
+	if not icon.is_empty():glyph(item,icon,Rect2(17,(height-28)*.5,28,28),PRIMARY if selected else TEXT)
+
+static func tab(item:Button,active:bool,points:int=21) -> void:
+	item.add_theme_font_size_override("font_size",points)
+	item.add_theme_font_override("font",font(690 if active else 535))
+	for state in ["normal","hover","pressed","focus"]:
+		var face:=box(Color("ecf0ff") if state in ["hover","pressed"] else Color.TRANSPARENT,PRIMARY if active else LINE,0,0)
+		face.border_width_bottom=4 if active else 1
+		face.content_margin_left=6
+		face.content_margin_right=6
+		if state=="focus":face=box(Color.TRANSPARENT,PRIMARY,6,2)
+		item.add_theme_stylebox_override(state,face)
+		item.add_theme_color_override("font_color" if state=="normal" else "font_"+state+"_color",PRIMARY if active or state!="normal" else SECONDARY)

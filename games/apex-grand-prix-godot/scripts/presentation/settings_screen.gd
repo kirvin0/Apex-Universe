@@ -12,55 +12,128 @@ const CATEGORIES = [
 ]
 
 static func build(app,parent: Control,category: String = "controls") -> void:
-	UI.place(UI.title("Настройки",57),parent,Rect2(52,119,851,80))
-	UI.glyph(parent,"check",Rect2(1429,151,23,23),UI.PRIMARY)
-	var save_status := UI.label("Изменения сохраняются автоматически",18,UI.SECONDARY)
-	save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(save_status,parent,Rect2(1461,144,395,42))
-	var current: Array
+	app.settings_page=category
+	UI.rule(parent,Rect2(0,84,446,996),UI.PANEL)
+	UI.rule(parent,Rect2(445,84,1,996))
+	UI.place(UI.title("Настройки",48),parent,Rect2(44,131,390,69))
+	var current:Array
 	for index in CATEGORIES.size():
-		var entry: Array=CATEGORIES[index]
-		var active: bool=category==entry[1]
-		if active: current=entry
+		var entry:Array=CATEGORIES[index]
+		var active:bool=category==entry[1]
+		if active:current=entry
 		var choice:=UI.button(entry[0],_change_category.bind(app,parent,entry[1]))
 		choice.name="SettingsTab_"+entry[1]
-		choice.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		UI.segment(choice,active)
-		for state in ["normal","hover","pressed","focus"]:
-			choice.get_theme_stylebox(state).content_margin_left=82
-		choice.add_theme_font_size_override("font_size",23)
-		UI.glyph(choice,entry[1],Rect2(27,30,30,30),UI.PRIMARY if active else UI.SECONDARY)
-		UI.place(choice,parent,Rect2(56,240+index*105,404,90))
-	UI.rule(parent,Rect2(56,690,404,1))
-	var transfer := UI.button("Сохранение и перенос   ↗",app._save_transfer)
-	transfer.name = "SettingsSaveTransfer"
-	UI.place(transfer,parent,Rect2(56,721,404,63))
-	var guide := UI.button("Управление и клавиши",app._controls)
-	guide.name="SettingsBindings"
-	UI.place(guide,parent,Rect2(56,804,404,63))
-	UI.place(UI.label(current[0],36),parent,Rect2(513,235,1276,58))
-	var description:=RenderProfile.device_label() if category=="graphics" else str(current[2])
-	UI.place(UI.label(description,19,UI.SECONDARY),parent,Rect2(515,296,1272,40))
+		UI.row_action(choice,entry[1],active,73)
+		UI.place(choice,parent,Rect2(34,246+index*84,375,73))
+	UI.rule(parent,Rect2(47,614,346,1))
+	var links:=[["SettingsBindings","Клавиши и геймпад","menu",app._controls],["SettingsCabin","Кнопки салона","vehicle",app._cabin_keys],["SettingsSaveTransfer","Перенос сохранения","save",app._save_transfer]]
+	for i in links.size():
+		var link:=UI.button(links[i][1],links[i][3])
+		link.name=links[i][0]
+		UI.row_action(link,links[i][2])
+		link.add_theme_font_size_override("font_size",20)
+		UI.place(link,parent,Rect2(34,645+i*72,375,60))
+	var destinations:={"start":"Все разделы","home":"На главную","races":"К выбору трассы","workshop":"В мастерскую","garage":"В гараж","valley":"К карте долины","briefing":"К условиям заезда","career":"К карьере"}
+	var back:=UI.button(destinations.get(app.settings_origin,"На главную"),app._back_from_menu)
+	back.name="SettingsBack"
+	UI.row_action(back,"chevron_left")
+	UI.place(back,parent,Rect2(34,958,375,60))
+	UI.place(UI.label("НАСТРОЙКИ",17,UI.PRIMARY),parent,Rect2(516,133,532,33))
+	UI.place(UI.title(current[0],51),parent,Rect2(509,168,921,78))
+	var description:=str(current[2])
+	UI.place(UI.label(description,19,UI.SECONDARY),parent,Rect2(515,250,1240,37))
+	UI.glyph(parent,"check",Rect2(1490,136,24,24),UI.PRIMARY)
+	UI.place(UI.label("Автоматическое сохранение",19,UI.SECONDARY),parent,Rect2(1528,135,333,37))
 	var scroll := ScrollContainer.new()
 	scroll.name = "SettingsFields"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	UI.place(scroll,parent,Rect2(512,363,1352,585))
+	UI.place(scroll,parent,Rect2(512,389 if category=="graphics" else 321,1352,501 if category=="graphics" else 569))
 	var fields := UI.row(scroll,22)
 	fields.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if category=="graphics":
 		_graphics_tabs(app,parent,fields,scroll)
 	else:
 		_category_controls(app,fields,category)
-	UI.rule(parent,Rect2(56,978,1808,1))
-	var tips := {
-		"controls":"Во время гонки клавиша C переключает камеры. Параметры управления можно менять в паузе.",
-		"graphics":"F11   ·   Экран       F9   ·   FPS       Сброс возвращает графические эффекты к выбранному профилю.",
-		"audio":"Проверка звучания позволяет послушать выбранную машину до старта.",
-		"hud":"Размер и состав приборов применятся к следующему заезду."
-	}
-	UI.place(UI.label("Esc   ·   Меню" if app.settings_from_start else "Esc   ·   Главная",18,UI.SECONDARY),parent,Rect2(58,1000,390,44))
-	UI.place(UI.label(tips[category],19,UI.SECONDARY),parent,Rect2(515,1000,1343,44))
+	UI.rule(parent,Rect2(515,911,1345,1))
+	var context:=UI.label("",21,UI.TEXT)
+	context.name="FieldTopic"
+	UI.place(context,parent,Rect2(516,932,1290,40))
+	var hint:=UI.label("",19,UI.SECONDARY)
+	hint.name="FieldHelp"
+	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	UI.place(hint,parent,Rect2(516,976,1295,82))
+	_explain(fields,category)
+
+# The help area stays still as focus travels. Mouse and pad share descriptions.
+static func _explain(fields:Control,key:String)->void:
+	var screen:=fields.get_parent().get_parent()
+	var title:=screen.get_node_or_null("FieldTopic") as Label
+	var note:=screen.get_node_or_null("FieldHelp") as Label
+	if not title or not note:return
+	var info:={
+		"controls":["За рулём","Меняй камеру кнопкой C или Y на геймпаде. Справочник слева показывает управление для каждого режима."],
+		"graphics":["Изображение","Выбери профиль качества или настрой отдельные эффекты. Значения «По профилю» меняются вместе с ним."],
+		"audio":["Звук машины","В проверке звучания можно послушать двигатель и шины выбранной машины до старта."],
+		"hud":["Вид из салона","В салоне мини-карта находится справа вверху. В минимальном режиме она скрыта даже при включённой настройке карты."]}
+	title.text=info[key][0]
+	note.text=info[key][1]
+	var tips:={
+		"transmission":"В механическом режиме переключай передачи клавишами Shift и Ctrl или RB и LB. В драге коробка механическая. Электромобиль переключений не требует.",
+		"camera":"Начальный ракурс заезда. Чтобы сменить его на ходу, нажми C или Y на геймпаде.",
+		"touch":"Добавляет на экран руль и педали для управления касанием.",
+		"touch_style":"Выбери отдельные кнопки поворота или виртуальный руль при включённом сенсорном управлении.",
+		"hud":"Минимальный режим скрывает карту. В салоне данные приборной панели не дублируются поверх дороги.",
+		"map":"Карта появится в гонках и Blackstone Valley. В салоне она переместится в верхний правый угол. В минимальном режиме карта скрыта.",
+		"hud_scale":"Размер приборов и карты меняется вместе. В салоне размер карты ограничен, чтобы сохранить обзор.",
+		"camera_shake":"Уменьши значение, если в поворотах или на неровностях трудно следить за дорогой.",
+		"camera_horizon":"Повышай значение, чтобы при крене машины горизонт оставался ровнее.",
+		"camera_inertia":"При меньшем значении камера быстрее следует за машиной в поворотах.",
+		"camera_fov":"При нуле угол обзора остаётся постоянным при ускорении.",
+		"reduced_motion":"Сокращает анимацию переходов между экранами меню.",
+		"notices":"Показывает короткие сообщения о ходе заезда.",
+		"quality":"Профиль задаёт базовое качество. Индивидуальные значения в детализации и освещении сохраняют приоритет.",
+		"renderer":"Для смены графического API перезапусти игру. В режиме OpenGL часть эффектов недоступна.",
+		"window_size":"Размер окна применяется в оконном режиме. В полном экране игра использует разрешение монитора.",
+		"sync_mode":"Синхронизация помогает убрать разрывы изображения. При выборе лимита кадров учитывай частоту монитора.",
+		"vsync":"Согласует показ кадров с обновлением монитора, чтобы избежать разрывов изображения.",
+		"forward_aa":"Сглаживает края машин, ограждений и разметки. Проверяй результат в движении, особенно в поворотах.",
+		"compatibility_aa":"Сглаживает края машин и разметки. При высоких значениях возрастает нагрузка на видеокарту.",
+		"adaptive":"Разрешает игре подстраивать качество во время заезда с учётом времени кадра.",
+		"gfx_aniso":"Повышает чёткость разметки и текстур трассы, которые видны под острым углом.",
+		"gfx_shadow-tier":"Управляет качеством солнечных теней на трассе и автомобилях.",
+		"gfx_forest":"Качество деревьев и травы особенно заметно при поездке по лесу в Blackstone Valley.",
+		"gfx_surfaces":"Влияет на оформление грунта и воды. Сцепление шин задаётся физикой покрытия.",
+		"gfx_air":"Солнечные лучи заметнее, когда свет проходит сквозь объекты на трассе.",
+		"gfx_detail":"Добавляет мелкий рельеф на сухом грунте, особенно заметный при низком положении камеры.",
+		"gfx_mirror-tier":"Чёткость отражения важна при езде из салона. Зеркалам нужны дополнительные проходы отрисовки.",
+		"gfx_marks":"Качество следов, которые оставляют колёса на трассе.",
+		"gfx_glow":"Добавляет мягкое свечение вокруг ярких бликов и источников света.",
+		"gfx_water":"Искажение изображения под поверхностью воды заметнее при проезде брода.",
+		"gfx_deband":"Уменьшает заметные полосы на плавных переходах цвета, например на небе.",
+		"audio_range":"Ночной режим уменьшает разницу между тихими и громкими звуками.",
+		"audio_output":"Выбери вариант под свои наушники или колонки. Моно объединяет левый и правый каналы.",
+		"audio_preset":"Сравни баланс звука кнопкой «Проверить звучание» на этой странице.",
+		"window_mode":"Полноэкранный режим использует разрешение монитора. F11 переключает режим окна.",
+		"fps":"Ограничивает частоту кадров. Текущую частоту можно посмотреть в заезде клавишей F9.",
+		"gfx_scale":"Меняет разрешение трёхмерной сцены. При активном масштабировании метод сам задаёт разрешение.",
+		"gfx_reflection":"Экранные отражения SSR используют видимую часть сцены. Гибридный режим добавляет панораму окружения.",
+		"gfx_mirrors":"Можно отдать приоритет центральному зеркалу или разделить ресурсы между зеркалами.",
+		"gfx_particles":"Влияет на детализацию дыма, пыли и брызг у колёс. Особенно заметно в группе машин.",
+		"gfx_contact":"Затенение усиливает глубину стыков и контакт машины с дорогой. SSAO требует больше ресурсов.",
+		"gfx_ssil":"Добавляет рассеянный свет от видимых поверхностей и повышает нагрузку на видеокарту.",
+		"gfx_pcss":"Смягчает края теней по мере удаления от объекта. Увеличивает нагрузку на видеокарту."}
+	for field:Control in fields.find_children("Setting_*","Control",true,false):
+		var id:=str(field.name).trim_prefix("Setting_")
+		var description:String=tips.get(id,field.tooltip_text)
+		if key=="audio" and field is HSlider:
+			description="Настрой громкость и сравни результат на стенде «Проверить звучание»."
+		if description==field.accessibility_name:description=""
+		var show_hint:=func():
+			title.text=field.accessibility_name if not description.is_empty() else info[key][0]
+			note.text=description if not description.is_empty() else info[key][1]
+		field.focus_entered.connect(show_hint)
+		field.mouse_entered.connect(show_hint)
 
 static func _change_category(app,parent: Control,category: String) -> void:
 	for child in parent.get_children():
@@ -71,24 +144,45 @@ static func _change_category(app,parent: Control,category: String) -> void:
 	if selected:
 		selected.grab_focus()
 
-static func build_controls(app,parent: Node,width: float = 820) -> void:
-	var tabs := TabContainer.new()
-	tabs.custom_minimum_size = Vector2(width,565 if width > 900 else 490)
-	parent.add_child(tabs)
-	for category in CATEGORIES:
-		var scroll := ScrollContainer.new()
-		scroll.name = category[0]
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		scroll.follow_focus = true
-		tabs.add_child(scroll)
-		var column := UI.column(scroll,16)
-		column.custom_minimum_size.x = width-52
-		_category_controls(app,column,category[1])
-	parent.add_child(UI.button("Сохранение и перенос",app._save_transfer))
+# Pause uses the same fields and preset setters. Don't build hidden pages
+# or offer a rendering API restart in the middle of a race.
+static func build_controls(app,parent: Node,width: float = 1310) -> void:
+	var tabs:=UI.row(parent,8)
+	var scroll:=ScrollContainer.new()
+	scroll.custom_minimum_size=Vector2(width,486)
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus=true
+	parent.add_child(scroll)
+	var fields:=UI.row(scroll,24)
+	fields.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var select:=func(id:String):
+		for child in fields.get_children():
+			fields.remove_child(child)
+			child.queue_free()
+		for item in tabs.get_children():
+			UI.tab(item,item.name=="DriveTab_"+id,19)
+		match id:
+			"graphics":_graphics_basic(app,fields,true)
+			"detail":_graphics_detail(app,fields)
+			"light":_graphics_light(app,fields)
+			_:_category_controls(app,fields,id)
+		scroll.scroll_vertical=0
+	for entry in [["Управление","controls"],["Экран","graphics"],["Детализация","detail"],["Свет и эффекты","light"],["Звук","audio"],["Интерфейс","hud"]]:
+		var button:=UI.button(entry[0],select.bind(entry[1]))
+		button.name="DriveTab_"+entry[1]
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		tabs.add_child(button)
+	select.call("controls")
+	var links:=UI.row(parent,12)
+	for entry in [["Кнопки салона","vehicle",app._cabin_keys],["Справочник управления","menu",app._controls],["Сохранение и перенос","save",app._save_transfer]]:
+		var button:=UI.button(entry[0],entry[2])
+		UI.row_action(button,entry[1])
+		button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		links.add_child(button)
 
 static func _group(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL,UI.LINE,14)
+	var style := UI.box(UI.PANEL,Color.TRANSPARENT,9,0)
 	style.content_margin_left = 25
 	style.content_margin_right = 25
 	style.content_margin_top = 24
@@ -110,15 +204,6 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 			var touch := _group(column,"Сенсорный экран")
 			_toggle(app,touch,"Показывать сенсорное управление","touch")
 			_select(app,touch,"Сенсорный руль","touch_style",[["buttons","Кнопки"],["wheel","Руль"]])
-			var links := UI.row(driving,16)
-			links.add_child(UI.button("Клавиши салона  →",app._cabin_keys))
-			var help := UI.button("Справочник управления  →",app._controls)
-			help.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			links.add_child(help)
-		"graphics":
-			_graphics_basic(app,column,true)
-			_graphics_detail(app,column)
-			_graphics_light(app,column)
 		"audio":
 			_audio_levels(app,_group(column,"Микшер"))
 			_audio_output(app,_group(column,"Воспроизведение"))
@@ -316,12 +401,14 @@ static func _graphics_tabs(app,parent:Control,fields:HBoxContainer,scroll:Scroll
 	var tabs:=HBoxContainer.new()
 	tabs.add_theme_constant_override("separation",10)
 	tabs.name="GraphicsTabs"
-	UI.place(tabs,parent,Rect2(1024,252,840,58))
+	UI.place(tabs,parent,Rect2(513,305,1349,59))
 	var pages:Array[Button]=[]
 	var activate:=func(key:String):
 		for index in pages.size():
-			UI.segment(pages[index],key==PAGES[index][0])
+			UI.tab(pages[index],key==PAGES[index][0],20)
+		app.graphics_page=key
 		_graphics_page(app,fields,key)
+		_explain(fields,"graphics")
 		scroll.scroll_vertical=0
 	for entry:Array in PAGES:
 		var b:=UI.button(str(entry[1]),activate.bind(entry[0]))
@@ -338,7 +425,7 @@ static func _graphics_tabs(app,parent:Control,fields:HBoxContainer,scroll:Scroll
 	reset.add_theme_font_size_override("font_size",19)
 	reset.custom_minimum_size.x=168
 	tabs.add_child(reset)
-	activate.call("display")
+	activate.call(app.graphics_page)
 
 static func _audio_levels(app,column: VBoxContainer) -> void:
 	column.add_theme_constant_override("separation",5)

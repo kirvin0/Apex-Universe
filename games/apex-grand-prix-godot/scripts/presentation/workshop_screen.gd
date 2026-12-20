@@ -151,6 +151,7 @@ var plotted_samples := 0
 var status: Label
 var forecast_values: Array[Label] = []
 var display_buttons: Array[Button] = []
+var guide_button:Button
 var pane: Control
 var undo_stack: Array = []
 var redo_stack: Array = []
@@ -252,8 +253,9 @@ func _build_navigation() -> void:
 	var car_title := UI.title(spec.name,43)
 	car_title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	UI.place(car_title,self,Rect2(51,124,430,60))
-	var tabs := [["settings","Регулировки",189],["parts","Детали",148],["bench","Стенд",146],["saved","Наборы",148],["inspection","Допуск",146],["history","История",156]]
-	if Wear.supports(spec.id): tabs.append(["service","Сервис",144])
+	var tabs := [["settings","Настройка",175],["parts","Детали",142],["bench","Стенд",129]]
+	if Wear.supports(spec.id): tabs.append(["service","Сервис",143])
+	tabs.append_array([["inspection","Допуск",151],["saved","Наборы",150],["history","История",170]])
 	var x := 474
 	for entry in tabs:
 		var action := _action_button(entry[1],_select_tab.bind(entry[0]))
@@ -266,7 +268,7 @@ func _build_navigation() -> void:
 	back.name = "WorkshopBack"
 	back.tooltip_text = "Вернуться туда, откуда открыта мастерская"
 	UI.place(back,self,Rect2(1642,114,224,50))
-	UI.plate(self,Rect2(54,186,1812,67),Color("f0f2f7"),Color("f0f2f7"),10)
+	UI.plate(self,Rect2(54,186,1812,67),UI.PANEL,Color.TRANSPARENT,8)
 	for index in SECTIONS.size():
 		var item: Array = SECTIONS[index]
 		var button := _action_button("      "+str(item[1]),_select_section.bind(item[0]))
@@ -542,17 +544,22 @@ func _layout_bench() -> void:
 func _build_footer() -> void:
 	UI.rule(self,Rect2(54,959,1812,1),GLASS_LINE)
 	UI.glyph(self,"check",Rect2(58,997,22,22),ACCENT)
-	UI.place(_label("Автосохранение включено",18,UI.SECONDARY),self,Rect2(94,994,327,37))
-	UI.place(_action_button("Сохранить набор",_save_dialog),self,Rect2(431,983,209,48))
-	undo_button = _action_button("↶",_undo)
+	UI.place(_label("Автосохранение",18,UI.SECONDARY),self,Rect2(92,994,212,37))
+	guide_button=_action_button("Найти настройку",_find_parameter)
+	guide_button.name="FindParameter"
+	guide_button.tooltip_text="Перейти к параметру машины по его названию"
+	UI.place(guide_button,self,Rect2(853,981,293,54))
+
+	UI.place(_action_button("Сохранить набор",_save_dialog),self,Rect2(303,981,224,54))
+	undo_button = _action_button("Отмена",_undo)
 	undo_button.accessibility_name = "Отменить изменение"
 	undo_button.tooltip_text = "Отменить изменение · Ctrl+Z / ⌘Z"
-	UI.place(undo_button,self,Rect2(656,983,51,48))
-	redo_button = _action_button("↷",_redo)
+	UI.place(undo_button,self,Rect2(539,981,141,54))
+	redo_button = _action_button("Повтор",_redo)
 	redo_button.accessibility_name = "Повторить изменение"
 	redo_button.tooltip_text = "Повторить изменение · Ctrl+Y / ⇧⌘Z"
-	UI.place(redo_button,self,Rect2(716,983,51,48))
-	UI.place(_action_button("Практика",_start_session.bind("practice")),self,Rect2(1195,983,208,48))
+	UI.place(redo_button,self,Rect2(690,981,141,54))
+	UI.place(_action_button("На трассу",_start_session.bind("practice")),self,Rect2(1195,983,208,48))
 	var destination: String = {"garage":"в гараж","home":"на главную","settings":"в настройки","career":"в карьеру","valley":"к карте"}.get(app.workshop_return,"к заезду")
 	var done := _action_button("Готово   ·   "+destination,app._leave_workshop,true)
 	done.name = "WorkshopDone"
@@ -561,11 +568,11 @@ func _build_footer() -> void:
 
 func _mark_panel_tab(button: Button, active: bool) -> void:
 	var main := button in tab_buttons.values()
-	var fill := Color.TRANSPARENT if main or not active else Color("eceffd")
-	var background := UI.box(fill,Color.TRANSPARENT,0 if main else 7,0)
-	if main and active:
-		background.border_color=ACCENT
-		background.border_width_bottom=3
+	if main:
+		UI.tab(button,active,20)
+		return
+	var fill := Color("e6ecff") if active else Color.TRANSPARENT
+	var background := UI.box(fill,Color.TRANSPARENT,7,0)
 	var hover := background.duplicate() as StyleBoxFlat
 	hover.bg_color = Color("dce1ea")
 	button.add_theme_stylebox_override("normal",background)
@@ -574,10 +581,9 @@ func _mark_panel_tab(button: Button, active: bool) -> void:
 	button.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,Color("485260"),7,1))
 	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		button.add_theme_color_override(key,ACCENT if active else UI.SECONDARY if key=="font_color" else UI.TEXT)
-	if not main:
-		var icon = section_glyphs[section_buttons.find_key(button)]
-		icon.ink=ACCENT if active else UI.SECONDARY
-		icon.queue_redraw()
+	var icon = section_glyphs[section_buttons.find_key(button)]
+	icon.ink=ACCENT if active else UI.SECONDARY
+	icon.queue_redraw()
 
 # Keep the live assembly, camera selector and the test clock. The only
 # change is the inspection viewport and the surrounding controls.
@@ -638,7 +644,7 @@ func _arrange_stage() -> void:
 		pane.size.y=500 if charts_open else 558
 	settings_layer.visible=not browsing
 	parts.visible=browsing
-	UI.segment(done_button,not (browsing or charts_open or DEFAULT_MODE[section] in Bench.MANUAL_PROGRAMS),true)
+	UI.slanted(done_button,true)
 	expand_charts.visible=charts_open
 	expand_model.visible=charts_open or tab=="settings"
 	for chart in charts: chart.visible=charts_open
@@ -649,6 +655,7 @@ func _arrange_stage() -> void:
 	input.position=Vector2(546,340)
 	input.size=Vector2(828,300 if charts_open else 508)
 	pane_caption.text={"service":"Ресурс","saved":"Мои наборы","history":"История практики","inspection":"Техосмотр"}.get(tab,"Настройки узла")
+	if guide_button:guide_button.disabled=running or inspection.visible
 	for key in tab_buttons: _mark_panel_tab(tab_buttons[key],key==tab)
 
 func _assembly_title(id: String) -> void:
@@ -890,6 +897,75 @@ func _render_panel() -> void:
 	panel_scroll.set_deferred("scroll_vertical",scroll_position)
 	_update_actions()
 
+func _find_parameter(query:String="")->void:
+	if running or inspection.visible:return
+	var form:=VBoxContainer.new()
+	form.add_theme_constant_override("separation",17)
+	var find:=LineEdit.new()
+	find.name="ParameterSearch"
+	find.custom_minimum_size=Vector2(978,57)
+	find.placeholder_text="Название параметра или узла"
+	find.clear_button_enabled=true
+	form.add_child(find)
+	var scroll:=ScrollContainer.new()
+	scroll.follow_focus=true
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y=466
+	form.add_child(scroll)
+	var list:=UI.column(scroll,3)
+	list.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var filter_items:=func(text:String):
+		var shown:=0
+		for row:Button in list.get_children():
+			row.visible=str(row.get_meta("query")).contains(text.strip_edges().to_lower().replace("ё","е"))
+			if row.visible:shown+=1
+		form.get_node("Empty").visible=shown==0
+		scroll.scroll_vertical=0
+	for param:Dictionary in spec.schema:
+		var id:String={"diff":"gearing","tyres":"chassis","aero":"chassis"}.get(param.section,param.section)
+		if not section_buttons.has(id):id="vehicle"
+		var title:String=param.label
+		if param.key=="ecu" and service_panel:title="Мощность мотора"
+		var category:String=section_buttons[id].accessibility_name
+		var option:=UI.button(title,_locate.bind(id,param.key))
+		option.name="Find_"+str(param.key)
+		option.set_meta("query",(title+" "+category+" "+param.label+" "+param.key).to_lower().replace("ё","е"))
+		option.tooltip_text=param.help
+		UI.row_action(option,id,false,56)
+		option.add_theme_font_size_override("font_size",19)
+		option.clip_text=true
+		option.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		for state in ["normal","hover","pressed","focus"]:
+			option.get_theme_stylebox(state).content_margin_right=278
+		list.add_child(option)
+		var unit:=UI.label(category+"    →",18,UI.SECONDARY)
+		unit.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		UI.place(unit,option,Rect2(680,16,230,31))
+	var empty:=UI.label("Параметр не найден. Попробуй другое название.",20,UI.SECONDARY)
+	empty.name="Empty"
+	form.add_child(empty)
+	find.text_changed.connect(filter_items)
+	find.text_submitted.connect(func(_value):
+		for row in list.get_children():
+			if row.visible:
+				row.pressed.emit()
+				return)
+	find.text=query
+	filter_items.call(query)
+	app.dialog("Настройки машины",form,Vector2(1120,797))
+	find.grab_focus()
+	find.select_all()
+
+func _locate(id:String,key:String)->void:
+	app._dismiss_dialog()
+	expert=expert or key not in SIMPLE
+	if tab!="settings":_select_tab("settings")
+	_select_section(id)
+	var control:=pane.find_child("Adjust_"+key,true,false) as HSlider
+	if control:
+		control.grab_focus()
+		panel_scroll.ensure_control_visible.call_deferred(control)
+
 func _parameters(column: VBoxContainer) -> void:
 	var heading := UI.row(column,8)
 	var presets := OptionButton.new()
@@ -988,6 +1064,7 @@ func _parameter_row(column: VBoxContainer, parameter: Dictionary, caption: Strin
 		help.modulate = ACCENT
 		help.tooltip_text = "Можно менять во время теста. " + parameter.help
 	var slider := HSlider.new()
+	slider.name="Adjust_"+str(parameter.key)
 	slider.custom_minimum_size.y=26
 	slider.min_value = parameter.min
 	slider.max_value = parameter.max
@@ -1132,7 +1209,9 @@ func _saved(column: VBoxContainer) -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		actions.add_child(button)
 	var entries: Array = app.career.saved_setups(app.selected_car)
-	if entries.is_empty(): _paragraph(column,"Нажми «Сохранить набор», чтобы вернуться к этим настройкам после заезда.")
+	if entries.is_empty():
+		_paragraph(column,"Сохрани текущие настройки машины, чтобы после заезда вернуться к ним или сравнить с другим набором.")
+		column.add_child(_action_button("Сохранить первый набор",_save_dialog,true))
 	for index in entries.size():
 		var entry: Dictionary = entries[index]
 		column.add_child(HSeparator.new())
@@ -1260,6 +1339,8 @@ func _inspection(column: VBoxContainer) -> void:
 	var report: Dictionary=app.career.inspect_entry(app.selected_car,str(app.active_event.get("id","")),setup)
 	column.add_child(_label("Допуск получен" if report.ok else "Нужны изменения",25,UI.PRIMARY))
 	_paragraph(column,report.rule.name)
+	if not report.ok:
+		column.add_child(_action_button("Перейти к настройке",_select_tab.bind("settings")))
 	for check in report.checks:
 		column.add_child(_label(("✓ " if check.ok else "— ")+check.name,19,UI.TEXT if check.ok else UI.PRIMARY))
 		_paragraph(column,check.detail)
@@ -1269,7 +1350,8 @@ func _history(column: VBoxContainer) -> void:
 	var records:=Telemetry.load_history(path if path is String else "user://practice-history.json")
 	var filtered:=records.filter(func(record):return record.car==app.selected_car)
 	if filtered.is_empty():
-		_paragraph(column,"После практики здесь появятся реальные измерения машины и сравнение с заводской комплектацией.")
+		_paragraph(column,"После практики здесь появятся время круга, максимальная скорость и сравнение с заводской машиной.")
+		column.add_child(_action_button("Начать практику   →",_start_session.bind("practice"),true))
 	for index in range(filtered.size()-1,-1,-1):
 		var record: Dictionary=filtered[index]
 		column.add_child(_label("%s · %.0f с" % [app.track(str(record.track)).name,float(record.get("time",0))],21,UI.PRIMARY))
@@ -1375,6 +1457,7 @@ func _update_forecast() -> void:
 	_update_actions()
 
 func _update_actions() -> void:
+	if guide_button:guide_button.disabled=running or inspection.visible
 	undo_button.disabled = undo_stack.is_empty() or running
 	redo_button.disabled = redo_stack.is_empty() or running
 

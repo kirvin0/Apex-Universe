@@ -16,22 +16,32 @@ static func build(app) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(content)
 	content.add_theme_constant_override("separation",18)
-	var overview := UI.label("Файл JSON содержит гараж, прогресс карьеры, настройки и архив практики.",20,UI.SECONDARY)
+	var overview := UI.label("В копию входят гараж, карьера, настройки и история практики. Перед загрузкой другого сохранения создай копию текущего.",20,UI.SECONDARY)
 	overview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	content.add_child(overview)
 
 	var actions := UI.row(content,18)
 	var import_section := _transfer_section(actions,"Загрузить сохранение","Заменяет текущую карьеру после проверки выбранного файла.")
 	var import_button := UI.button("Импортировать JSON",_choose_import.bind(app))
-	UI.slanted(import_button,true)
+	UI.slanted(import_button)
 	import_section.add_child(import_button)
 
 	var export_section := _transfer_section(actions,"Создать копию","Сохраняет текущую карьеру в отдельном файле для переноса или восстановления.")
 	var export_button := UI.button("Экспортировать JSON",_choose_export.bind(app))
-	UI.slanted(export_button)
+	UI.slanted(export_button,true)
+	actions.move_child(export_section.get_parent(),0)
 	export_section.add_child(export_button)
 
 	var browser := _transfer_section(content,"Перенос из браузера","Открой страницу переноса в том же браузере и по тому же адресу, где играл. Скачай JSON и выбери его при импорте.")
+	var web:Control=browser.get_parent()
+	web.hide()
+	var legacy:=UI.button("Перенос из браузера    ↓",func():
+		web.visible=not web.visible)
+	legacy.name="BrowserTransfer"
+	content.add_child(legacy)
+	content.move_child(legacy,web.get_index())
+	legacy.pressed.connect(func():
+		legacy.text="Свернуть    ↑" if web.visible else "Перенос из браузера    ↓")
 	var origins := UI.row(browser,12)
 	origins.add_child(UI.button("127.0.0.1:8123  ↗",func(): OS.shell_open("http://127.0.0.1:8123/save-transfer.html")))
 	origins.add_child(UI.button("localhost:8123  ↗",func(): OS.shell_open("http://localhost:8123/save-transfer.html")))
@@ -39,7 +49,7 @@ static func build(app) -> void:
 
 static func _transfer_section(parent: Node,title: String,description: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("1a304544"),UI.LINE,12)
+	var style := UI.box(Color("f3f5f9"),Color.TRANSPARENT,8,0)
 	style.content_margin_left = 23
 	style.content_margin_right = 23
 	style.content_margin_top = 19

@@ -13,10 +13,10 @@ const LEAGUE_STYLE := {
 	"apex-elite":"Бриллиантовый уровень · финальный сезон против сильнейших соперников.",
 }
 const TABS := [
-	["season","Обзор","Чемпионат","Следующий этап и твой прогресс в лиге."],
-	["events","Календарь","Календарь заездов","Рейтинговые очки ведут к повышению. На каждом этапе считается лучший финиш; чистый заезд может дать +1."],
-	["leagues","Лиги и призы","Лиги MOTERRAIN","Выбери лигу, посмотри условия и выйди на зачётный этап."],
-	["contracts","Контракты","Задания и спонсоры","Задания и спонсоры дают кредиты и опыт во время обычных гонок."],
+	["season","Мой сезон","Следующий заезд","Следующий этап и твой прогресс в лиге."],
+	["events","Календарь","Календарь заездов","В рейтинг идёт лучший финиш на каждом этапе. Чистый заезд может принести ещё одно очко."],
+	["leagues","Лиги и призы","Лиги и награды","Выбери лигу, посмотри условия и выйди на зачётный этап."],
+	["contracts","Контракты","Задания и спонсоры","Сегодня на трассе   /   Выбери заезд с соперниками. За каждое задание награда начисляется автоматически один раз в день."],
 	["venues","Медали трасс","Медали трасс","Гоняйся с соперниками на одной трассе. Каждая новая медаль приносит кредиты и опыт."],
 	["profile","Досье пилота","Результаты пилота","Опыт открывает новые машины для покупки. Кредиты за заезды можно тратить в гараже."],
 ]
@@ -33,11 +33,11 @@ static func build(app, parent: Control) -> void:
 	var league_id: String=app.profile.data.leagueProgress.unlockedLeague
 	var pilot := UI.label(LEAGUE_NAMES[league_id],22,UI.TEXT)
 	pilot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	UI.place(pilot,parent,Rect2(1176,144,619,39))
+	UI.place(pilot,parent,Rect2(1445,144,350,39))
 	UI.glyph(parent,"career",Rect2(1817,145,35,35),LEAGUE_ACCENTS[league_id])
-	var nav_y := 222
+	var nav_y := 215
 	var nav := HBoxContainer.new()
-	nav.add_theme_constant_override("separation",10)
+	nav.add_theme_constant_override("separation",0)
 	UI.place(nav,parent,Rect2(56,nav_y,1808,60))
 	for tab in TABS:
 		var active: bool = app.career_tab == tab[0]
@@ -45,8 +45,14 @@ static func build(app, parent: Control) -> void:
 		choice.name = "CareerTab_"+tab[0]
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		choice.tooltip_text = tab[3]
-		UI.segment(choice,active,true)
+		UI.tab(choice,active,22)
 		nav.add_child(choice)
+	var jump:=UI.button("Ближайший этап    →",_tab.bind(app,"season"))
+	jump.name="JumpSeason"
+	if app.career_tab!="season":
+		UI.place(jump,parent,Rect2(1127,130,303,57))
+	else:
+		jump.free()
 	if app.career_tab!="season":
 		UI.place(UI.label(active_tab[3],19,UI.SECONDARY),parent,Rect2(59,300,1779,35))
 		nav_y+=48
@@ -74,7 +80,7 @@ static func _tab(app,id: String) -> void:
 
 static func _card(parent: Node, emphasis: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("f0f2f7") if emphasis else UI.PANEL,UI.LINE,13)
+	var style := UI.box(UI.PANEL,Color.TRANSPARENT,8,0)
 	style.content_margin_left = 26
 	style.content_margin_right = 26
 	style.content_margin_top = 22
@@ -132,7 +138,7 @@ static func _photo(app,parent: Control,track: String,height: float) -> Control:
 	fade.fill_from = Vector2(.5,.28)
 	fade.fill_to = Vector2(.5,1)
 	fade.gradient = Gradient.new()
-	fade.gradient.colors = PackedColorArray([Color("ffffff00"),Color("fffffff5")])
+	fade.gradient.colors = PackedColorArray([Color("09122600"),Color("091226f0")])
 	var shade := TextureRect.new()
 	shade.texture = fade
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -163,10 +169,13 @@ static func _season(app,parent: Node) -> void:
 		empty.add_child(UI.button("Выбрать заезд",_tab.bind(app,"events"),true))
 	else:
 		var event: Dictionary = choice.event
-		var stage := _photo(app,race,event.trackId,371)
-		var words := _caption(stage,252)
-		words.add_child(UI.label(str(app.track(event.trackId).name).to_upper(),18,UI.PRIMARY))
-		words.add_child(UI.title(event.title,44))
+		var stage := _photo(app,race,event.trackId,340)
+		var words := _caption(stage,218)
+		words.add_child(UI.label(str(app.track(event.trackId).name).to_upper(),18,UI.WHITE))
+		var headline:=UI.title(event.title,44)
+		headline.add_theme_color_override("font_color",UI.WHITE)
+		headline.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		words.add_child(headline)
 		var map := UI.plate(stage,Rect2(0,0,202,148),Color("ffffff"),UI.LINE,10)
 		map.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		map.offset_left=-222
@@ -175,7 +184,7 @@ static func _season(app,parent: Node) -> void:
 		map.offset_bottom=167
 		app._track_outline(map,app.track(event.trackId),Rect2(22,21,158,105),UI.PRIMARY,3.3,true)
 		var entry := _card(race,true)
-		entry.add_child(UI.label("ЦЕЛЬ ЗАЕЗДА",15,UI.PRIMARY))
+		entry.add_child(UI.label("ТВОЯ ЦЕЛЬ",17,UI.PRIMARY))
 		entry.add_child(UI.label(choice.goal,32))
 		if event.has("driftTargetSeconds"):
 			entry.add_child(UI.label("Набери %d с в заносе за этот заезд" % event.driftTargetSeconds,22,TEAL))
@@ -203,7 +212,7 @@ static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
 	var rank := UI.label("ЛИГА   "+str(LEAGUE_NUMBERS[LEAGUE_NAMES.keys().find(league_id)]),18,accent)
 	rank.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	row.add_child(rank)
-	var detail := UI.label("ТВОЯ ЛИГА",17,UI.SECONDARY)
+	var detail := UI.label("ПУТЬ К ПОВЫШЕНИЮ" if league_id!="apex-elite" else "ФИНАЛ СЕЗОНА",17,UI.SECONDARY)
 	row.add_child(detail)
 	card.add_child(UI.label(LEAGUE_NAMES[league_id],32))
 	var trophy: Dictionary = app.career.champion_trophy()
@@ -225,6 +234,10 @@ static func _season_progress(app,parent: Node,progress: Dictionary) -> void:
 		current.name = "SeasonLeagueDetails"
 		current.custom_minimum_size.y = 49
 		card.add_child(current)
+		var all_events:=UI.button("Все этапы этой лиги   →",_calendar.bind(app,league_id))
+		all_events.name="SeasonEvents"
+		all_events.custom_minimum_size.y=50
+		card.add_child(all_events)
 		if league_id != "apex-elite":
 			var preview := UI.button("Трофей Бриллиантовой лиги",_league_select.bind(app,"apex-elite"))
 			preview.name = "SeasonViewPrize"
@@ -382,7 +395,7 @@ static func _league_calendar_entry(app,parent: Node,event: Dictionary,league_id:
 	access.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	access.tooltip_text = access_text
 	details.add_child(access)
-	var action := UI.button("Подробнее  →",_event_details.bind(app,event,car_id,league_id,stage))
+	var action := UI.button("К этапу   →" if status.canEnter else "Как открыть",_event_details.bind(app,event,car_id,league_id,stage))
 	action.name = "LeagueOverviewStage_" + str(event.id)
 	action.accessibility_name = "Подробнее: " + str(event.title)
 	action.custom_minimum_size.x = 142
@@ -424,7 +437,9 @@ static func _league_tile(app,parent: Node,id: String,index: int,selected: bool,c
 
 static func _league_panel(parent: Node,accent: Color,ratio: float = 1.0) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL.lerp(accent,.04),Color(accent,.30),13)
+	var style := UI.box(UI.PANEL,Color.TRANSPARENT,8,0)
+	style.border_color=accent
+	style.border_width_top=4
 	style.content_margin_left = 24
 	style.content_margin_right = 24
 	style.content_margin_top = 18
@@ -447,7 +462,7 @@ static func _objectives(app,parent: Node,progress: Dictionary,accent: Color, com
 		parent.add_child(_description("Улучшай результаты на трассах и собери оставшиеся медали."))
 		return
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if compact and app.career_tab=="season" else 2
 	grid.add_theme_constant_override("h_separation",24)
 	grid.add_theme_constant_override("v_separation",12 if compact else 8)
 	parent.add_child(grid)
@@ -463,7 +478,7 @@ static func _objectives(app,parent: Node,progress: Dictionary,accent: Color, com
 			var trial: Dictionary = app.career.event(progress.league.promotionEvent)
 			if not trial.is_empty():
 				goal_title = "Победа: "+str(trial.title)
-		var task := _description(goal_title,17)
+		var task := _description(goal_title,20 if app.career_tab=="season" else 17)
 		task.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(task)
 		line.add_child(UI.label("Готово" if compact and goal.get("complete",false) else "%d / %d" % [value,target],17,accent if goal.get("complete",false) else UI.TEXT))
@@ -513,6 +528,14 @@ static func _calendar(app,id: String) -> void:
 static func _events(app,parent: Node) -> void:
 	var heading := UI.row(parent)
 	_cell(heading,"Выбор этапа",420,UI.TEXT,30).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var available:=UI.button("Только доступные",func():
+		app.calendar_available=not app.calendar_available
+		app.show_screen("career")
+		app._focus_body_button("CalendarAvailable"))
+	available.name="CalendarAvailable"
+	UI.segment(available,app.calendar_available)
+	available.custom_minimum_size.x=278
+	heading.add_child(available)
 	heading.add_child(UI.label("Показать лигу",20,UI.SECONDARY))
 	var picker := OptionButton.new()
 	picker.name = "CalendarLeague"
@@ -540,10 +563,13 @@ static func _events(app,parent: Node) -> void:
 			var data: Dictionary = stage.get("event",{})
 			event_progress[str(data.get("id",""))] = stage
 
+		var count:=0
 		for event in _league_calendar(app,league.id):
-			_divider(table)
 			var car_id: String = app.career.entry_car_for(event,app.selected_car)
 			var status: Dictionary = app.career.event_status(event.id,car_id)
+			if app.calendar_available and not status.canEnter:continue
+			if count>0:_divider(table)
+			count+=1
 			var row := UI.row(table,20)
 			row.custom_minimum_size.y = 112
 			var photo := TextureRect.new()
@@ -572,6 +598,9 @@ static func _events(app,parent: Node) -> void:
 			action.custom_minimum_size.x = 190
 			action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(action)
+		if count==0:
+			table.add_child(_description("Пока нет доступных этапов в этой лиге. Покажи все этапы, чтобы увидеть условия допуска.",22))
+			table.add_child(UI.button("Показать все этапы",available.pressed.emit))
 
 static func _event_details(app,event: Dictionary,car_id: String,league_id: String,stage: Dictionary) -> void:
 	var status: Dictionary = app.career.event_status(event.id,car_id)
@@ -720,23 +749,36 @@ static func _event(app,event: Dictionary,car_id: String = "") -> void:
 			return
 	app.open_event_briefing(event,car_id)
 
-static func _contracts(app,parent: Node) -> void:
-	var daily := _card(parent)
-	daily.add_theme_constant_override("separation",10)
-	daily.add_child(UI.label("Сегодня на трассе",31))
-	daily.add_child(_description("Выезжай с соперниками. Награда за каждое задание начисляется автоматически один раз за день."))
-	for contract in app.career.daily_contracts():
-		_divider(daily)
-		var row := UI.row(daily,20)
-		var details := UI.column(row,3)
-		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		details.add_child(UI.label(contract.title,23))
-		details.add_child(_description(str(contract.get("text","")),17))
-		var reward := "Получено" if contract.complete else "%s  +  %d XP" % [UI.money(contract.credits),contract.xp]
-		row.add_child(UI.label(reward,19,UI.PRIMARY if contract.complete else UI.SECONDARY))
+# Suggestions only set up the race. Keep the saved favourite track intact.
+static func _contract_track(app,id:String) -> String:
+	var selected:=str(app.settings.get("track_id","apex-park"))
+	if id in ["drag-record","drag-finish"]:return "drag-strip"
+	if id=="new-track":return "port-aurora" if selected=="port-aurora" else "sierra-alta"
+	return selected if selected in ["apex-park","port-aurora","sierra-alta"] else "apex-park"
 
-	parent.add_child(UI.label("Выбери одного спонсора",30))
-	parent.add_child(_description("Заезды идут в зачёт выбранного контракта. Для чистого финиша избегай контактов, возврата машины на трассу и выездов за пределы полотна дольше 12 секунд суммарно."))
+static func _contracts(app,parent: Node) -> void:
+	var tasks:=UI.row(parent,18)
+	for contract in app.career.daily_contracts():
+		var daily:=_card(tasks)
+		daily.add_theme_constant_override("separation",10)
+		var heading:=UI.row(daily,8)
+		var title:=UI.label(contract.title,24)
+		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		heading.add_child(title)
+		var reward := "Получено" if contract.complete else "+%s   /   +%d XP" % [UI.money(contract.credits),contract.xp]
+		heading.add_child(UI.label(reward,18,TEAL if contract.complete else UI.PRIMARY))
+		var goal:=_description(str(contract.get("text","")),18)
+		goal.custom_minimum_size=Vector2(420,56)
+		daily.add_child(goal)
+		var track:=_contract_track(app,contract.id)
+		var venue=app.catalog.tracks.filter(func(item):return item.id==track)[0]
+		var open:=UI.button("Выполнено сегодня" if contract.complete else "Подготовить заезд    ·    "+venue.name+"    →",_venue.bind(app,track))
+		open.name="PrepareDaily_"+contract.id
+		open.disabled=contract.complete
+		open.add_theme_font_size_override("font_size",18)
+		daily.add_child(open)
+	parent.add_child(UI.label("Контракт со спонсором",30))
+	parent.add_child(_description("Выбери одного спонсора. Для чистого финиша избегай контактов, возврата машины на трассу и выездов за пределы полотна дольше 12 секунд суммарно."))
 	var sponsors := UI.row(parent,18)
 	var offers: Array = app.catalog.programs.SPONSORS.duplicate()
 	for offer in app.catalog.programs.SPONSORS:
@@ -814,6 +856,7 @@ static func _venues(app,parent: Node) -> void:
 		footer.add_child(UI.button("Выбрать трассу  →",_venue.bind(app,venue.id)))
 
 static func _venue(app,id: String) -> void:
+	app.race_options_open=false
 	app.track_id = id
 	app.opponents = maxi(1,int(app.settings.get("opponents",7)))
 	app.laps = int(app.settings.get("laps",3))

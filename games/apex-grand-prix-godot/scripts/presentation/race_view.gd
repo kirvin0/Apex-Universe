@@ -1963,7 +1963,16 @@ func _pause() -> void:
 	UI.place(UI.title("Пауза",58),panel,Rect2(54,36,480,80))
 	UI.rule(panel,Rect2(555,57,1,537),UI.LINE)
 	var column := UI.column(panel,12)
-	column.position = Vector2(56,151)
+	column.position = Vector2(56,145)
+	var status: String
+	if session_kind=="qualifying":
+		status="Квалификация    /    Попытка %d из %d"%[mini(sim.player.laps_done+1,sim.laps),sim.laps]
+	elif session_kind=="practice":
+		status="Практика    /    Пройдено кругов  %d"%sim.player.laps_done
+	else:
+		var distance:="Драг  ·  %.0f м"%sim.drag_distance_m if sim.settings.mode=="drag" else "Круг  %d / %d"%[mini(sim.player.lap,sim.laps),sim.laps]
+		status="Место  %d / %d     ·     "%[sim.player.position,sim.cars.size()]+distance
+	UI.place(UI.label(status,19,UI.SECONDARY),panel,Rect2(58,103,470,34))
 	var dry := _depleted()
 	var resume := _pause_action(column,"Пополнить запас и повторить" if dry else "Продолжить",_restart if dry else _resume,true)
 	resume.custom_minimum_size = Vector2(446,57)
@@ -2006,7 +2015,12 @@ func _pause() -> void:
 	var look_key: int=CockpitPresentation.Keys.bindings(app.settings).panel_view
 	if camera_mode=="cockpit" and look_key:
 		hint=CockpitPresentation.Keys.legend(look_key)+" — взгляд на панель   ·   ПКМ — обзор   ·   ЛКМ — нажать"
-	UI.place(UI.label(hint,16,UI.SECONDARY),panel,Rect2(55,565,483,48))
+	var guide:=UI.label(hint,17,UI.SECONDARY)
+	# Set the width before autowrap measures the first line.
+	UI.place(guide,panel,Rect2(57,558,470,64))
+	guide.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	guide.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	guide.size=Vector2(470,64)
 	if not network_session:
 		if native_audio:
 			native_audio.set_paused(true)
@@ -2016,7 +2030,11 @@ func _pause() -> void:
 
 func _pause_action(parent: Control, caption: String, callback: Callable, primary: bool = false) -> Button:
 	var action := UI.button(caption,callback,primary)
-	UI.slanted(action,primary)
+	if primary:
+		UI.slanted(action,true)
+	else:
+		var icons:={"Перезапустить":"refresh","Настройки":"settings","Управление":"controls","Выйти в меню":"home","Завершить сессию":"races"}
+		UI.row_action(action,icons.get(caption,""),false,56)
 	parent.add_child(action)
 	return action
 
@@ -2033,8 +2051,9 @@ func _resume() -> void:
 
 func _settings() -> void:
 	var content := VBoxContainer.new()
-	load("res://scripts/presentation/settings_screen.gd").build_controls(app,content,820)
-	app.dialog("Настройки заезда",content)
+	load("res://scripts/presentation/settings_screen.gd").build_controls(app,content,1310)
+	app.dialog("Настройки заезда",content,Vector2(1420,875))
+	content.find_child("DriveTab_controls",true,false).grab_focus()
 
 # Only a new user preference supersedes the last captured baseline.
 # Restarting a race must not compound track-specific scaling.

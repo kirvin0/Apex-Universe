@@ -67,6 +67,14 @@ func populate(column: VBoxContainer) -> void:
 	maintenance.disabled=w._locked()
 	maintenance.text="Плановое ТО   ·   %d   →"%due.size()
 	hint.visible=due.is_empty()
+	if w.section!="vehicle":
+		var all_parts:Button=w._action_button("Все узлы   ·   "+str(state.items.size())+" деталей   →",w._select_section.bind("vehicle"))
+		all_parts.name="AllComponents"
+		column.add_child(all_parts)
+	else:
+		var count:=UI.label("По степени износа     ·     К замене  %d"%due.size(),18,UI.SECONDARY)
+		count.name="ServiceOrder"
+		column.add_child(count)
 	var names := state.items.keys()
 	var keys := names.duplicate()
 	keys.sort_custom(func(a,b):

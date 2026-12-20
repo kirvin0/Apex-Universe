@@ -33,8 +33,9 @@ static func build(app) -> void:
 	app._track_outline(body,venue,Rect2(922,217,131,72),UI.PRIMARY,2.4,true)
 
 	_panel(body,Rect2(56,664,1038,299))
-	app._menu_text(body,"МАШИНА",Rect2(83,688,576,31),17,UI.SECONDARY,660)
-	app._menu_text(body,car.name,Rect2(82,725,594,66),42,UI.TEXT,680)
+	app._picture(body,"res://assets/thumbnails/%s.png"%car.id,Rect2(75,678,213,114))
+	app._menu_text(body,"МАШИНА",Rect2(310,688,382,31),17,UI.SECONDARY,660)
+	app._menu_text(body,car.name,Rect2(308,725,385,66),34,UI.TEXT,680)
 	var tune := UI.button("Настроить машину  →",app._open_workshop.bind("briefing"))
 	tune.name = "BriefingWorkshop"
 	UI.place(tune,body,Rect2(708,720,356,64))
@@ -56,7 +57,7 @@ static func build(app) -> void:
 			UI.place(button,body,Rect2(637+i*217,840,210,60))
 
 	_panel(body,Rect2(1115,180,747,783))
-	app._menu_text(body,"Награда за заезд",Rect2(1148,212,680,59),37,UI.TEXT,680)
+	app._menu_text(body,"Условия и награды",Rect2(1148,212,680,59),37,UI.TEXT,680)
 	app._menu_text(body,"За финиш · без отдельных бонусов",Rect2(1149,299,675,38),22,UI.SECONDARY,570)
 	var base: Label = app._menu_text(body,app._finish_payout_estimate(quote),Rect2(1148,347,676,58),36,UI.PRIMARY,650)
 	base.name = "BriefingPayout"
