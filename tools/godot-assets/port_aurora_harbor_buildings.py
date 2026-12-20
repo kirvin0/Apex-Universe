@@ -134,6 +134,32 @@ def chevrons(x,y,z,n):
         solid("Amber wharf marking",p,[(3,2,1,0)],AMBER)
 
 
+def side_gallery(x, z, width, level, height, count, trim):
+    """Wrap the upper glazing around the end elevation facing approaching cars."""
+    side = math.copysign(1,x)
+    pitch = width/count
+    box("Recessed end gallery",(x,level,z),(.14,height+.22,width+.2),INK)
+    for i in range(count):
+        centre = z-width*.5+(i+.5)*pitch
+        box("Stair glazing",(x+side*.082,level,centre),(.056,height,pitch-.094),GLASS[(i+1)%3])
+        box("Frosted transom",(x+side*.121,level+height*.31,centre),(.035,height*.25,pitch-.11),GLASS[3])
+        box("Projecting shade fin",(x+side*.16,level,centre-pitch*.5),(.32,height+.21,.066),ZINC)
+    for dy in (-.54,.54):
+        box("Deep galvanized gallery channel",(x+side*.13,level+height*dy,z),(.51,.119,width+.38),trim)
+    box("Window crossbar",(x+side*.15,level+height*.17,z),(.107,.064,width),GRAPHITE)
+
+
+def end_services(x, z, height, accent):
+    side = math.copysign(1,x)
+    for dz in (-.17,.17):
+        box("Rainwater conductor",(x+side*.11,height*.5,z+dz),(.18,height,.155),accent)
+    for y in range(1,int(height),2):
+        box("Conductor clamp",(x+side*.11,y,z),(.236,.088,.61),INK)
+    box("Louver recess",(x+side*.056,2.14,z+1.40),(.162,1.20,1.72),INK)
+    for i in range(7):
+        box("Louver return",(x+side*.18,1.67+i*.152,z+1.40),(.24,.065,1.62),ALLOY)
+
+
 def customs():
     module("HarborCustomsHQ")
     foundation(20.64,10.48)
@@ -152,6 +178,9 @@ def customs():
         box("Wrapped observation mullion",(3.495,6.61,z+.71),(.19,1.65,.083),ALLOY)
     box("Coastguard stair tower",(6.55,3.94,.54),(5.15,7.28,8.88),GRAPHITE,.124)
     box("Raised deep red stair spine",(7.63,4.1,-3.959),(1.15,6.75,.28),RUST,.059)
+    side_gallery(9.14,-.38,6.53,5.47,2.31,5,TEAL)
+    side_gallery(-10.01,-.30,7.63,6.67,1.51,5,TEAL)
+    end_services(9.14,-3.37,7.48,RUST)
     for i in range(6):
         box("Cast glass stair slit",(6.07,2.26+i*.74,-3.991),(.63,.27,.11),GLASS[(i+1)%3])
     box("Raised amber tower ID",(6.67,7.50,-4.11),(4.65,.49,.21),INK,.048)
@@ -216,6 +245,8 @@ def terminal():
     sign("T 02",8.81,5.60,-5.164,.55,2.78)
     signboard("AURORA FREIGHT TERMINAL",-4.79,4.75,-5.175,9.05,.54,INK)
     for side in (-1,1):
+        side_gallery(side*11.94,.39,9.12,4.76,.94,7,TEAL)
+        end_services(side*11.45,-4.47,3.83,ALLOY)
         x=side*11.52
         for z in (-3.82,-1.34,1.14,3.62):
             box("Warehousing side rib",(x,2.6,z),(.19,4.21,.17),ALLOY)
@@ -253,6 +284,8 @@ def waterfront():
     # Tall zinc superstructure narrows into a distinct harbour-bridge prow.
     prism("Sloping observation prow",[(6.36,3.42,-5.33),(9.70,3.62,-5.33),
           (9.70,7.37,-5.33),(7.28,8.56,-5.33),(6.36,6.88,-5.33)],(0,0,8.72),TEAL)
+    side_gallery(9.71,-.87,7.65,5.79,1.83,6,CREAM)
+    end_services(9.63,-2.84,3.41,ALLOY)
     box("Side mast stripe",(8.98,5.55,-5.386),(.44,3.49,.117),RUST,.028)
     for i in range(3):
         box("Prow ventilation separator",(9.01,4.02+i*.19,-5.452),(.24,.048,.036),INK)
@@ -296,6 +329,8 @@ def logistics():
     sign("RETURN GATE   /   LOGISTICS",1.20,3.98,-4.003,.43,9.86)
     box("Office depot number panel",(-6.27,3.53,-3.49),(3.18,.58,.135),INK,.036)
     sign("SERVICE 04",-6.27,3.52,-3.573,.42,2.93)
+    side_gallery(-8.18,.40,6.87,2.92,1.25,4,ALLOY)
+    side_gallery(8.02,.51,7.1,2.52,1.17,5,RUST)
     for x in (-7.865,7.83):
         box("Depot concrete impact block",(x,.55,-4.10),(.72,.49,.44),CONCRETE,.073)
         chevrons(x-.31,.57,-4.331,2)
@@ -328,6 +363,15 @@ def signature_warehouse(name, style):
     facing, roof, accent, title, h=styles[style]
     box("Warehouse foundation and stone skirt",(0,.74,0),(44.5,1.48,18.3),CONCRETE,.11)
     box("Structural enclosure",(0,h*.50,0),(42.1,h,15.2),roof,.15)
+    for side in (-1,1):
+        side_gallery(side*21.09,.05,12.76,h*.73,1.58,8,accent)
+        end_services(side*21.08,-7.11,h-.22,accent)
+        for k in range(6):
+            z=-6.42+k*2.59
+            box("End wall pilaster",(side*21.17,h*.328,z),(.277,h*.585,.186),ALLOY)
+            beam("Transfer bay brace",(side*21.15,h*.48,z),
+                 (side*21.51,h*.73-1.0,z),.14,.11,ZINC)
+        box("Painted gable band",(side*21.14,h-.48,0),(.277,.49,15.2),accent)
     for i,x in enumerate((-16.5,-5.5,5.5,16.5)):
         box("Zinc-framed wall bays",(x,h*.59,-7.72),(10.7,h*.79,.28),facing,.10)
         box("Colored loading bay spine",(x,h*.60,-7.91),(.34,h*.79,.26),accent,.063)

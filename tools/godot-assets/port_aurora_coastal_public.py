@@ -46,33 +46,50 @@ def tube(name, points, radii, sides, pigment):
 
 
 def crown(center, radii, seed, far, palette, italic):
-    # Irregular staggered belts give separable sunlit sprays without alpha overdraw.
+    """Clustered shoots with a dense core and a broken, wind-swept outline."""
     rng = random.Random(seed)
-    n = 6 if far else 9
-    belts = [(-.59, .66), (.02, 1.), (.60, .69)] if not far else [(-.46, .71), (.30, .94)]
-    verts = [(center[0]-.21*italic, center[1]-.91*radii[1], center[2])]
-    for j,(level, radius) in enumerate(belts):
-        for k in range(n):
-            angle = math.tau*(k+.46*(j%2))/n
-            shape = radius*rng.uniform(.78,1.14)
-            verts.append((center[0]+math.cos(angle)*shape*radii[0]+italic*level,
-                          center[1]+(level+rng.uniform(-.12,.12))*radii[1],
-                          center[2]+math.sin(angle)*shape*radii[2]))
-    top = len(verts)
-    verts.append((center[0]+.48*italic,center[1]+.89*radii[1],center[2]))
-    faces = [[],[],[]]
-    for k in range(n):
-        later = (k+1)%n
-        faces[0].append((0,1+k,1+later))
-        for ring in range(len(belts)-1):
-            lo = 1+ring*n
-            a,b,c,d = lo+k,lo+k+n,lo+later+n,lo+later
-            faces[1 if ring==0 else 2].append((a,b,c))
-            faces[(k+ring)%3].append((a,c,d))
-        lo=1+(len(belts)-1)*n
-        faces[2].append((lo+later,lo+k,top))
-    for group, paint in zip(faces,palette):
-        solid("Salt-pruned crown",verts,group,paint)
+    verts, faces, shades = [], [], []
+    count = 14 if far else 46
+    for i in range(count):
+        a = i * 2.39996
+        rise = (i+.5)*2/count - 1
+        radius = math.sqrt(1-rise*rise)
+        direction = Vector((radius*math.cos(a), rise, radius*math.sin(a)))
+        extent = rng.uniform(.56,.85)
+        p = Vector(center) + direction * Vector(radii) * extent
+        p.x += rise*italic*.45
+        size = rng.uniform(.28,.49) * (1.36 if far else 1.)
+        width = size*radii[0]
+        depth = size*radii[2]
+        n = len(verts)
+        verts.extend([p+Vector((-.06,-size*.84,0)),p+Vector((.12,size*.97,.02))])
+        for k in range(5):
+            phi = a + k*math.tau/5
+            verts.append(p+Vector((width*math.cos(phi),rng.uniform(-.14,.11),depth*math.sin(phi))))
+        for k in range(5):
+            j, l = n+2+k, n+2+(k+1)%5
+            faces.extend(((n,j,l),(n+1,l,j)))
+            shades.extend((rise*.28+.24,rise*.28+.58))
+        if far:
+            continue
+        # Small folded sprays on the shell break up the polyhedral silhouette.
+        for k in range(5):
+            phi = a + k*math.tau/5
+            q = verts[n+2+k]
+            tip = q+Vector((.19*math.cos(phi)+italic*.22,rng.uniform(-.11,.22),.19*math.sin(phi)))
+            across = Vector((-.081*math.sin(phi),.045,.081*math.cos(phi)))
+            j = len(verts)
+            verts.extend((q,tip, (q+tip)*.5+across, (q+tip)*.5-across+Vector((0,.046,0))))
+            faces.extend(((j,j+2,j+1),(j,j+1,j+3)))
+            shades.extend((.68+.21*rise,.55+.23*rise))
+    obj = solid("Windward foliage", verts, faces, palette[0])
+    colors = [Vector(kit.rgb(t)[:3]) for t in palette]
+    attr = obj.data.color_attributes.active_color
+    for poly, value in zip(obj.data.polygons, shades):
+        t = min(1.,max(0.,value+rng.uniform(-.16,.16))) * 2
+        tint = colors[0].lerp(colors[1],t) if t<1 else colors[1].lerp(colors[2],t-1)
+        for k in poly.loop_indices:
+            attr.data[k].color = (*tint,1.)
 
 
 def coastal_tree(name, variant, far=False):
@@ -84,24 +101,14 @@ def coastal_tree(name, variant, far=False):
     tube("Wind swept main stem",trunk,(.21,.17,.126,.058),5 if far else 7,BARK)
     branches = [(-.73,2.94,-.44),(-.49,3.77,.57),(.54,4.24,-.58),
                 (1.11,3.55,.61),(1.71,4.16,.19),(1.04,4.80,.32)]
-    tones = ("394e39","5b7450","849577") if variant else ("3d5147","567662","749382")
+    tones = ("243b2b","557341","96ab57") if variant else ("223e38","456f56","95ad77")
     for i,(x,y,z) in enumerate(branches):
-        if far and i in (0,3):
-            continue
         joint = trunk[1+(i>1)]
         tip = (x*side,y,z)
         halfway = ((joint[0]+tip[0])*.49, (joint[1]+tip[1])*.5+.09, (joint[2]+tip[2])*.5)
         tube("Lateral fork",(joint,halfway,tip),(.084,.056,.022),4 if far else 5,BARK)
-        crown(tip, (.80 if variant else 1.01, .59 if variant else .49, .74 if variant else .84),
+        crown(tip, (1.14 if variant else 1.18, .99 if variant else .80, 1.06 if variant else 1.11),
               397+i*31+variant,far,tones,.29*side)
-    if not far:
-        for i in range(10):
-            a=math.tau*i/10
-            x,z=.84*math.cos(a),.77*math.sin(a)
-            for k in range(3):
-                h=.16+.045*((i+k)%5)
-                beam("Maritime tussock blades",(x,.45,z),(x+.07*(k-1)+.09,.45+h,z+.06*k),.023,.018,
-                     ("79815b","a09c75","56684c")[k])
 
 
 def ferry_shelter():

@@ -133,7 +133,7 @@ letters.update({
 
 def badge(m,label,y,z,size,color,x=0):
     start = -(4*len(label)-1)*size*.5
-    facing = 1 if y > 0 else -1
+    facing = -1 if y > 0 else 1
     for char in label:
         for j,row in enumerate(letters.get(char,())):
             i=0
@@ -200,8 +200,8 @@ m.box(0,0,9.40,16.9,2.01,2.08,IRON)
 for y in (-1.038,1.038):
     m.box(0,y,9.45,16.34,.04,1.69,TEAL)
     m.box(0,y*1.029,8.65,16.35,.04,.113,AMBER)
-    badge(m,"PORT AURORA",y*1.044,9.57,.246,WHITE)
-    badge(m,"GATE 02",y*1.047,8.94,.075,AMBER)
+    badge(m,"PORT AURORA",y*1.052,9.67,.208,WHITE)
+    badge(m,"GATE 02",y*1.057,8.93,.061,AMBER)
     for x in (-7.97,7.97):
         for z in (8.8,10.20):
             m.box(x,y*1.04,z,.052,.045,.052,STEEL)
@@ -339,7 +339,7 @@ def container_side_badge(m, label, x, y, z, size, color):
                 end=i+1
                 while end < 3 and row[end]=='1':
                     end+=1
-                m.box(x+facing*.012,y+start+size*(i+end-1)*.5,
+                m.box(x+facing*.012,y+facing*(start+size*(i+end-1)*.5),
                       z+size*(2-row_index),.027,size*(end-i)-.004,
                       size-.004,color)
                 i=end
@@ -433,7 +433,108 @@ container_lod("HarborContainerOchreLOD",(.381,.286,.093),(.94,.82,.52))
 container_lod("HarborContainerTealLOD",(.113,.253,.207),(.75,.82,.70))
 
 
-def container_crane_detail():
+def road_train(tanker):
+    """Parked cab-over and twin-axle port trailer. Longitudinal axis is Y."""
+    m = Mesh()
+    shell = ORANGE if tanker else (.052,.295,.324)
+    ink, rubber = (.019,.036,.047), (.013,.018,.018)
+    window = (.052,.133,.178)
+    m.box(0,0,.78,1.71,13.7,.32,IRON)
+    m.box(0,-1.34,1.105,2.52,10.99,.22,STEEL)
+    m.box(0,5.50,1.25,2.45,2.55,1.02,shell)
+    m.box(0,5.48,2.28,2.38,2.44,1.14,ink)
+    m.box(0,5.39,3.04,2.46,2.58,.43,shell)
+    m.box(0,5.37,3.30,2.39,2.39,.14,MILK)
+    m.box(0,6.69,2.27,2.18,.06,.93,window)
+    m.box(0,6.76,2.82,2.47,.37,.11,IRON)
+    m.box(0,6.79,1.32,1.68,.09,.69,ink)
+    m.box(0,6.85,.68,2.51,.21,.33,MID)
+    for i in range(5):
+        m.box(0,6.85,1.09+i*.106,1.59,.05,.024,STEEL)
+    for side in (-1,1):
+        m.box(side*1.04,6.84,.92,.35,.08,.23,LENS)
+        m.box(side*1.19,5.85,2.29,.047,1.47,.87,window)
+        m.box(side*1.19,4.52,2.29,.079,.55,1.14,shell)
+        m.box(side*1.23,5.27,1.61,.045,.30,.098,ink)
+        m.box(side*1.21,6.71,2.22,.11,.14,1.17,shell)
+        m.box(side*1.33,6.42,2.54,.48,.06,.056,MID)
+        m.box(side*1.52,6.43,2.34,.19,.16,.52,ink)
+        m.tube((side*.83,4.43,3.30),(side*.83,4.43,3.58),.101,AMBER)
+        m.box(side*1.23,-1.4,.74,.075,4.04,.23,MILK)
+        for k in range(9):
+            m.box(side*1.267,-6.45+k*1.26,1.105,.05,.41,.094,AMBER)
+        for y in (-5.85,-4.65,3.12,5.57):
+            x = side*1.02
+            m.rings((x-.215,y,.508),(x+.215,y,.508),
+                    [(0,.45),(.12,.51),(.88,.51),(1,.45)],rubber,16,True)
+            m.tube((x,y,.508),(side*1.25,y,.508),.29,STEEL,12)
+            m.tube((x,y,.508),(side*1.27,y,.508),.164,IRON,10)
+    if tanker:
+        m.rings((0,-6.74,2.36),(0,3.98,2.36),
+                [(0,.78),(.014,1.),(.042,1.18),(.958,1.18),(.986,1.),(1,.78)],MILK,32,True)
+        for y in (-5.89,-3.65,-1.38,.88,3.11):
+            m.tube((0,y-.06,2.36),(0,y+.06,2.36),1.201,STEEL,32)
+        for side in (-1,1):
+            m.box(side*1.18,-1.38,2.37,.054,9.91,.37,TEAL)
+            m.box(side*1.18,-1.38,2.10,.05,9.91,.064,ORANGE)
+            m.tube((side*.31,-6.89,.63),(side*.31,-6.89,3.78),.039,STEEL)
+            m.tube((side*.31,-6.89,3.78),(side*.31,-5.24,3.78),.039,STEEL)
+            m.box(side*.88,-6.86,.93,.47,.12,.19,ORANGE)
+        for i in range(11):
+            m.tube((-.31,-6.89,.74+.286*i),(.31,-6.89,.74+.286*i),.029,STEEL)
+        m.box(0,-1.48,3.567,.89,9.69,.10,IRON)
+        for y in (-4.65,-1.4,1.84):
+            m.tube((0,y,3.59),(0,y,3.77),.32,STEEL,12)
+    else:
+        m.box(0,-1.39,2.59,2.45,10.62,2.76,MILK)
+        m.box(0,-1.39,3.99,2.51,10.73,.11,STEEL)
+        for side in (-1,1):
+            x = side*1.23
+            m.box(x,-1.39,2.4,.03,10.63,.93,shell)
+            m.box(x,-1.39,1.78,.04,10.63,.15,LT_TEAL)
+            for k in range(13):
+                m.box(side*1.248,-6.63+k*.874,2.57,.026,.031,2.68,STEEL)
+            container_side_badge(m,"PORT AURORA",side*1.265,-1.39,2.41,.105,WHITE)
+            for dx in (.18,.96):
+                m.tube((side*dx,-6.78,1.32),(side*dx,-6.78,3.89),.038,MID)
+            m.box(side*1.14,-6.76,2.58,.17,.13,2.72,TEAL)
+            m.box(side*.88,-6.86,.93,.47,.12,.19,ORANGE)
+    equipment("QuayTanker" if tanker else "QuayReefer",m,objs)
+
+
+def lighting_mast():
+    m = Mesh()
+    m.box(0,0,.26,1.41,1.41,.84,CONCRETE)
+    m.box(0,0,.71,1.,1.,.112,IRON)
+    m.tube((0,0,.76),(0,0,20.56),.318,STEEL,12,.139)
+    for z, radius in ((1.03,.34),(2.21,.33),(9.5,.26),(16.4,.205),(19.9,.19)):
+        m.tube((0,0,z),(0,0,z+.155),radius,IRON,12)
+    m.box(0,.39,1.69,.76,.41,1.14,MID)
+    for dx in (-.37,.37):
+        bolts(m,dx,.83,-.39,.35,1)
+    for y in (-.28,.28):
+        for z in (19.8,20.63):
+            m.box(0,y,z,6.45,.12,.132,MID)
+        for i in range(10):
+            m.beam((-3.2+i*.64,y,19.8+.83*(i%2)),(-2.56+i*.64,y,20.63-.83*(i%2)),.084,.08,STEEL)
+        for x in (-2.96,2.96):
+            m.beam((0,0,17.92),(x,y,19.82),.12,.14,MID)
+    for x in (-2.64,-1.32,0,1.32,2.64):
+        m.box(x,0,20.61,.108,.78,.11,STEEL)
+        m.beam((x,.45,20.74),(x,.77,21.56),1.17,.23,IRON)
+        for i in range(3):
+            m.beam((x+(i-1)*.36,.588,20.79),(x+(i-1)*.36,.88,21.47),.318,.067,LENS)
+        for j in range(4):
+            m.box(x,.365+j*.077,20.90+j*.19,1.11,.12,.049,MID)
+    equipment("QuayLightBank",m,objs)
+
+
+road_train(False)
+road_train(True)
+lighting_mast()
+
+
+def container_crane_detail(far=False):
     """Single opaque, vertex-painted gantry crane for the near 225 m LOD."""
     m=Mesh()
     INK=(.027,.031,.029)
@@ -486,16 +587,56 @@ def container_crane_detail():
     m.box(-4.4,-6.16,9.55,2.8,.12,1.35,GLASS)
     m.box(-4.4,-5.1,10.65,3.9,2.3,.28,AMBER)
     m.sign("MOTERRAIN",-6.25,8.65,.14,WHITE,x=-4.4)
+    # The upper deck connects the boom pivot and cab to the portal.
+    m.box(0,0,12.76,13.66,11.42,.64,IRON)
+    m.tube((-3.9,0,13.),(-3.9,0,13.49),1.96,STEEL,16)
+    m.box(-4.4,-5.1,11.42,3.8,1.51,1.37,MID)
+    m.box(-5.4,2.7,14.45,3.98,3.35,2.84,TEAL)
+    m.box(-5.4,2.7,15.92,4.23,3.62,.21,STEEL)
+    # A-frame backstay and return lines. Join both ends of every cable.
+    for side in (-1,1):
+        m.beam((-6.68,side*4.4,13.04),(-3.9,side*.44,19.36),.34,.4,TEAL)
+        m.beam((-3.9,side*.44,19.36),(22.25,0,26.15),.067,.067,INK)
+        m.beam((-3.9,side*.44,19.36),(-.57,side*3.1,13.04),.31,.27,STEEL)
+    m.box(-3.9,0,19.36,1.24,1.28,.72,AMBER)
+    if far:
+        equipment("HarborRailCraneLOD",m,objs)
+        return
+    for side in (-1,1):
+        for i in range(5):
+            rail(m,-6.8+2.72*i,-4.08+2.72*i,side*5.61,13.79)
+        for x in (-7.,7.):
+            m.beam((x,side*5.83,1.),(x,side*5.83,2.1),1.04,1.07,AMBER)
+            m.beam((x,side*5.83,1.4),(x,side*5.83,1.66),1.08,1.11,INK)
+            m.beam((x,side*5.83,4.6),(x,side*2.4,11.96),.25,.25,TEAL)
+    for x in (-5.29,-4.4,-3.51):
+        m.box(x,-6.24,9.55,.09,.11,1.4,IRON)
+    for x in (4.39,5.08):
+        m.tube((x,-6.84,1.04),(x,-6.84,13.83),.051,STEEL)
+        m.beam((x,-6.84,1.04),(7,-5.8,1.04),.13,.14,IRON)
+        m.beam((x,-6.84,13.07),(x,-5.47,13.07),.13,.14,IRON)
+    for i in range(36):
+        m.tube((4.39,-6.84,1.29+i*.337),(5.08,-6.84,1.29+i*.337),.038,AMBER,6)
+    for x in (13.55,14.85):
+        for y in (-1.6,1.6):
+            m.tube((x,y-.128,20.23),(x,y+.128,20.23),.31,IRON,12)
+            m.tube((x,y-.16,20.23),(x,y+.16,20.23),.139,STEEL)
+    for y in (-3.57,3.57):
+        m.box(14.2,y,7.65,4.46,.39,.28,IRON)
+        for x in (12.36,16.04):
+            m.box(x,y,7.48,.29,.43,.33,ORANGE)
     equipment("HarborRailCraneDetail",m,objs)
 
 
 container_crane_detail()
+container_crane_detail(True)
 
 for o in objs:
     o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=str(EXPORT),export_format="GLB",use_selection=True,
                           export_texcoords=False,export_normals=True,export_materials="EXPORT")
 layout=((0,0),(-11,-9),(-3,-9),(2,-9),(6,-9),(10,-9),(-24,-24),(-12,-24),(0,-24),(12,-24),(-24,-37),(-12,-37),(0,-37),(12,-37))
+layout += ((-20,-55),(0,-55),(20,-55),(45,0),(45,-32))
 for obj,(x,y) in zip(objs, layout):
     obj.location=(x,y,0)
     obj.data.calc_loop_triangles()
