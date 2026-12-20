@@ -75,6 +75,7 @@ func build(terrain:Territory,quality:String)->bool:
 	terrain.bind_bounce(paint)
 	lots=JSON.parse_string(FileAccess.get_file_as_string(SITES))
 	if lots.size()!=library.size():return false
+	for label in terrain.field.yards.props:lots[label].append_array(terrain.field.yards.props[label])
 	for label:String in lots:
 		if not library.has(label):return false
 		var m:Mesh=library[label]

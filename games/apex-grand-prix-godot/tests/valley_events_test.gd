@@ -1,0 +1,121 @@
+extends SceneTree
+const Drive=preload("res://scripts/roam/drive.gd")
+const Map=preload("res://scripts/roam/blackstone.gd")
+const Driver=preload("res://scripts/roam/line_driver.gd")
+const Book=preload("res://scripts/roam/trials.gd")
+const Profile=preload("res://scripts/domain/native_profile.gd")
+const Career=preload("res://scripts/domain/native_career.gd")
+const Log=preload("res://scripts/roam/tour_log.gd")
+const Tour=preload("res://scripts/roam/tour.gd")
+var failed:=0
+var checks:=0
+func expect(ok:bool,label:String):
+	checks+=1
+	if not ok:
+		failed+=1
+		print("FAIL ",label)
+func _initialize():
+	var catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var profile=Profile.new(catalog)
+	profile.path="user://tour-%s.json"%Time.get_ticks_usec()
+	var career=Career.new(catalog,profile.data)
+	var w=Map.new()
+	if not w.open(false):quit(1);return
+	var s=Drive.new()
+	if not s.start_profile(w,profile,career,"aurora",w.spawn("works")):quit(1);return
+	var t=s.journey.tour
+	t.enabled=true
+	var trip=s.journey
+	expect(t.book.starts.size()==20,"all events")
+	var old=Log.clean(null)
+	expect(old.wins.is_empty() and not old.solo and not old.quiet,"legacy pilot")
+	var deck=t.book.course("deck",false).gates[1]
+	expect(not Tour.pass_gate(deck,deck.at-Vector2.RIGHT,deck.at+Vector2.RIGHT,24.),"floor below")
+	expect(not Tour.pass_gate(deck,deck.at+Vector2.RIGHT,deck.at-Vector2.RIGHT,30.8),"reverse")
+	expect(Tour.pass_gate(deck,deck.at-Vector2.RIGHT,deck.at+Vector2.RIGHT,30.8),"upper")
+	for key in Book.EVENTS:
+		var old_fuel=trip.energy.left
+		var balance=profile.data.credits
+		expect(not Log.open(t.data,key) if key in Book.HIDDEN else Log.open(t.data,key),"entry "+key)
+		t.data.places[key]=1
+		t.dismiss(key)
+		var was=s.player.pos
+		t.encounter(trip,s.player,.3)
+		expect(t.id=="" and s.player.pos==was,"refuse "+key)
+		expect(t.enter(s,key),"start "+key)
+		expect(not s.request_job("night"),"old job excluded "+key)
+		expect(not t.enter(s,key),"duplicate launch "+key)
+		t.countdown=0.
+		t.time=t.course.limit+.1
+		t._state.pause=0.
+		s.step(1./60.,{})
+		expect(t.id=="" and not t.result.get("won",true),"timeout "+key)
+		expect(profile.data.credits==balance,"no pay "+key)
+		t.clear()
+		expect(t.enter(s,key),"retry "+key)
+		s.respawn()
+		expect(t.id=="" and profile.data.credits==balance,"recover "+key)
+		for alt in [false,true]:
+			expect(t.enter(s,key,alt),"variant "+key)
+			if t.id=="":continue
+			var car=s.player
+			var line=t.course.line
+			var maxd:=0.
+			for i in range(1,line.size()):maxd=maxf(maxd,line[i].distance_to(line[i-1]))
+			expect(maxd<=15.,"continuous "+key+str(alt))
+			var clear=w.obstacles.available(Tour.pos(car),car.ride_y,1.8)
+			expect(clear,"spawn "+key+" "+str(alt))
+			for g in t.gates:
+				var y=w.field_height(g.at) if not is_finite(g.y) else g.y
+				expect(w.obstacles.available(g.at,y,1.1),"gate open "+key+str(g.at))
+			# Feed the judges measured-condition fixtures. This does not substitute for the real driving runs.
+			t.countdown=0.
+			t.time=0.
+			t.metres=0.
+			t._state.pause=.0
+			t._state.hits=3
+			t._state.style=3.
+			t._state.switch=true
+			t._state.form=2.
+			t._state.lead=4.
+			t._state.gap=2.
+			t._state.speed=135.
+			t._state.minimum=9.
+			for i in t.gates.size():
+				var g=t.gates[i]
+				var delta=Vector2.RIGHT if g.dir==Vector2.ZERO else g.dir
+				var ok=Tour.pass_gate(g,g.at-delta,g.at+delta,0. if not is_finite(g.y) else g.y)
+				expect(ok,"gate "+key+str(i))
+				if g.dir!=Vector2.ZERO:expect(not Tour.pass_gate(g,g.at+delta,g.at-delta,0. if not is_finite(g.y) else g.y),"direction "+key)
+				t.metres+=150.
+				t.time+=6.
+				if key=="pace" and i>0:t.time=t._state.target
+				car.vx=car.forward.x*39.
+				car.vz=car.forward.z*39.
+				if key in ["escort","search"]:t.peer.pos=car.pos
+				if key=="clip" and i<3:t._state.hits=3
+				expect(t.accept(trip,car,i),"judge "+key+str(i))
+				t.taken[i]=true
+				t.current+=1
+			var funds=profile.data.credits
+			t.complete(trip,car)
+			expect(t.result.get("won",false),"complete "+key+" "+str(t.result))
+			t.finish(trip,true,"extra",1.)
+			expect(s.save_drive() and profile.data.credits==funds+t.result.cash.x,"single pay "+key)
+			funds=profile.data.credits
+			var reload=Profile.new(catalog)
+			expect(reload.load_from(profile.path) and reload.data.credits==funds,"reload "+key)
+			var d=reload.data.native.valley.tour
+			expect(d.wins.get(Log.code(key,alt))==1 and d.best.has(Log.code(key,alt)+"/aurora"),"record "+key)
+			t.clear()
+		expect(trip.energy.left<=old_fuel,"no refuel "+key)
+	for name in Book.SERIES:
+		var d=Log.clean({})
+		for stage in 3:
+			var key=Log.series_stage(name,d)
+			expect(key==Book.SERIES[name][stage+1],"order "+name)
+			Log.award(d,key,false,"aurora",10000,1.,name,stage!=1)
+			d=Log.clean(d)
+		expect(d.series[name].cups==1 and d.series[name].final>0 and d.series[name].stage==0,"final "+name)
+	print("EVENT LOGIC ",checks," checks, ",failed," failures")
+	quit(1 if failed>0 else 0)

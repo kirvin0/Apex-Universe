@@ -246,6 +246,8 @@ func _pin(p:Vector2,tint:Color):
 		draw_line(point+dir*11.,point+dir*20.,tint,2.,true)
 
 func _route():
+	if nav.event_line:_line(nav.event_line.remaining(),ORANGE,4.)
+	for p in nav.event_marks:_pin(p,ORANGE)
 	if nav.found:_line(nav.trail,Color("63edc7"),2.9)
 	if nav.pin.is_finite():
 		var trail:=nav.remaining()

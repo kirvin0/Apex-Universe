@@ -1894,6 +1894,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _back_from_menu() -> void:
+	if screen=="valley" and canvas.has_node("ValleyEvents"):
+		canvas.get_node("ValleyEvents").close()
+		return
 	if screen == "start":
 		show_screen("home")
 	elif screen == "home" or (screen == "settings" and settings_from_start):

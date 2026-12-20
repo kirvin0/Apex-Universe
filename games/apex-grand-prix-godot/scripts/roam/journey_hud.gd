@@ -175,6 +175,9 @@ func render(sim,elapsed:float):
 			series.position.y=(56.+109.*scale_ui) if mission.visible else 41.
 			style_points.text="Занос    %d м       %d°"%[roundi(slide.distance),roundi(rad_to_deg(slide.angle_peak))]
 			corner.text="Повороты   %d       Перекладки   %d"%[slide.turns,slide.transfers]
+	if trip.tour.id!="" or trip.tour.route!="":
+		mission.hide()
+		series.hide()
 	if alert_time>0.:
 		alert_time-=elapsed
 		if alert_time<=0.:feedback.hide()

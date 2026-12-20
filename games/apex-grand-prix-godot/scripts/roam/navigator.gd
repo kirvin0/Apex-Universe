@@ -11,6 +11,11 @@ var sites:Dictionary={}
 var paper:Texture2D
 var chosen:="factory"
 var job:=""
+var ticket:Dictionary={}
+var event_book
+var trip_number:=0
+var event_line
+var event_marks:=[]
 var pro:=false
 var pin:=FAR
 var focus:=Vector2.ZERO

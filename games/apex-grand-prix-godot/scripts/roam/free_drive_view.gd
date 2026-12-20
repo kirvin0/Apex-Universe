@@ -90,6 +90,9 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	source_car=spec
 	source_track=track_data
 	guide=app.valley_nav
+	guide.event_line=null
+	guide.event_marks.clear()
+	guide.trip_number+=1
 	race_options=options.duplicate(true)
 	camera_mode=app.settings.camera
 	set_process(false)
@@ -121,6 +124,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		_failure("Проверь, есть ли машина в гараже активного профиля")
 		return
 	var tone:=str(app.settings.quality)
+	sim.journey.tour.enabled=not crew
 	quality_key=tone
 	terrain=Landscape.new()
 	add_child(terrain)
@@ -147,6 +151,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	await _loading_step("Открываем дороги и тоннели",52.)
 	city=City.new()
 	add_child(city)
+	field.yards.build(city,0 if crew else guide.trip_number+sim.journey.tour.data.attempts)
 	if not city.build(terrain,tone):
 		_failure("Не удалось загрузить дорожную сеть")
 		return
@@ -185,6 +190,13 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		app.canvas.move_child(loading_card,-1)
 		await _prime()
 	if guide.job!="":sim.request_job(guide.job,guide.pro)
+	if not guide.ticket.is_empty() and not crew:
+		var ticket=guide.ticket
+		guide.ticket={}
+		if ticket.route:sim.journey.tour.route=ticket.id
+		elif not sim.journey.tour.enter(sim,ticket.id,ticket.alt,ticket.cup):
+			sim.journey.push("Заезд не начат","Проверь машину и запас энергии")
+	guide.ticket={}
 	guide.follow(sim.player,sim.journey)
 	_update_visuals(0.)
 	_update_hud()
@@ -367,6 +379,7 @@ func _wind_materials()->Array:
 
 func _update_visuals(delta:float)->void:
 	var player=sim.player
+	if not crew:meet_visuals()
 	if sim.resets!=_last_reset:
 		_last_reset=sim.resets
 		did_position_camera=false
@@ -428,6 +441,10 @@ func _build_hud():
 	_at_pump=Planner.button(hud,app,"AtPump","",_serve,Rect2(754,191,412,60),false,21)
 	_at_pump.focus_mode=Control.FOCUS_NONE
 	_at_pump.hide()
+	if not crew:
+		event_signs=preload("res://scripts/roam/tour_signs.gd").new()
+		hud.add_child(event_signs)
+		event_signs.setup(self)
 
 func _pump_nearby()->bool:
 	# A car must actually stop alongside the dispensers, not merely drive
@@ -461,6 +478,11 @@ func _update_hud():
 	hud.visible=active
 	if is_instance_valid(touch_panel):touch_panel.visible=active
 	if not active:return
+	if event_signs:
+		event_signs.update_signs(self)
+		if not sim.journey.tour.result.is_empty() and cabin_ready and not sim.journey.overdue:
+			events()
+			return
 	if instruments.visible:instruments.show_readings(sim.player)
 	display.render(sim,maxf(0.,sim.clock-_last_stamp))
 	_last_stamp=sim.clock
@@ -532,6 +554,18 @@ func apply_settings()->void:
 func _unhandled_key_input(input:InputEvent):
 	if not cabin_ready or is_instance_valid(app.popup) or not input is InputEventKey or not input.pressed or input.echo:return
 	var code:=CockpitPresentation.Keys.physical(input)
+	if code==KEY_H and not is_instance_valid(pause_panel) and event_signs and sim.journey.tour.id=="photo":
+		event_signs.hint=not event_signs.hint
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(pause_panel) and pause_panel.has_node("ValleyEvents"):
+		if code==KEY_ESCAPE:pause_panel.get_node("ValleyEvents").close()
+		get_viewport().set_input_as_handled()
+		return
+	if code in [KEY_ENTER,KEY_KP_ENTER] and not is_instance_valid(pause_panel) and event_signs and event_signs.invite.visible:
+		get_viewport().set_input_as_handled()
+		events(sim.journey.tour.offer,true)
+		return
 	if code in [KEY_ENTER,KEY_KP_ENTER] and _at_pump.is_visible_in_tree() and not _at_pump.disabled:
 		if code not in CockpitPresentation.Keys.bindings(app.settings).values():
 			get_viewport().set_input_as_handled()
@@ -604,6 +638,33 @@ func _interrupt()->void:
 	pause_panel.name="ValleyPause"
 	UI.place(pause_panel,app.canvas,Rect2(0,0,1920,1080))
 	_update_hud()
+
+var event_signs
+var visual_peer
+
+func events(key:="",invite:=false):
+	if crew or not _save_service():return
+	_interrupt()
+	preload("res://scripts/roam/tour_board.gd").new().open(app,guide,self,key,invite)
+
+func meet_visuals():
+	var other=sim.journey.tour.peer
+	if visual_peer==other:return
+	if visual_peer and sim.cars.size()>1:
+		var node=car_nodes.pop_back()
+		var rig=wheel_nodes.pop_back()
+		for finish in rig.shell_paints:car_paints.erase(finish)
+		node.hide()
+		node.set_meta("leaving",rig)
+		node.queue_free()
+		sim.cars.pop_back()
+	visual_peer=other
+	if other:
+		_append_car(other,sim.cars.size())
+		sim.cars.append(other)
+		Shine.bind(wheel_nodes.back().landscape_finishes,terrain,camera.environment,quality_key)
+		for m in wheel_nodes.back().landscape_finishes:
+			if m and Shine.FINISHES.values().has(m.shader):city.lights.bind(m)
 
 func _pause():
 	if not cabin_ready or is_instance_valid(pause_panel):return

@@ -28,6 +28,7 @@ func build(view):
 	UI.rule(self,Rect2(0,0,704,1080),Color("0e1721fb"))
 	UI.rule(self,Rect2(704,0,1,1080),Color("9fb8d438"))
 	var sim=view.sim
+	if not view.crew:Page.button(self,app,"Tour","События долины",view.events,Rect2(367,119,283,62))
 	var trip=sim.journey
 	var job=trip.jobs
 	var car=sim.player

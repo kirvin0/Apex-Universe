@@ -54,6 +54,7 @@ func open(world: Valley, car: Dictionary, start: Vector3, options: Dictionary={}
 	track=world
 	settings=options.duplicate(true)
 	settings.mode="roam"
+	session_stats={"last_collision_clock":-10.,"collisions":0}
 	laps=0
 	lights_out=true
 	clock=world.seconds
@@ -106,9 +107,9 @@ func _fixed_step(dt: float, controls: Dictionary) -> void:
 	if pending_pulses.get("shift_down",false):shift(false)
 	pending_pulses.clear()
 	if journey and journey.overdue:return
-	player.step(dt,controls)
-	_publish_contacts(player)
+	player.step(dt,journey.tour.control(controls,dt) if journey else controls)
 	if journey:journey.tick(player,dt)
+	_publish_contacts(player)
 	distance_m+=player.speed*dt
 	session_metres+=player.speed*dt
 	if player.wall_impact>.25 and clock-last_impact>.25:
