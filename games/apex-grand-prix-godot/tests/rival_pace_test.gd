@@ -31,11 +31,21 @@ func run() -> void:
 				if rival.finished: break
 			var lap: float = rival.best_lap / 1000.0
 			check(rival.finished and lap > 0,"%s/%s failed to finish" % [track.id,tier])
-			check(lap < previous - 0.75,"%s/%s tier pace overlaps the preceding tier" % [track.id,tier])
+			if is_finite(previous) and previous > 0.0:
+				var improvement := (previous-lap)/previous
+				check(improvement >= 0.02 and improvement <= 0.18,"%s/%s tier pace step is not balanced (%.1f%%)" % [track.id,tier,improvement*100.0])
 			check(handbrake_frames == 0,"%s/%s pulled the handbrake during a circuit race" % [track.id,tier])
 			print("RIVAL_PACE ",track.id," ",tier," ",snappedf(lap,.01))
 			previous = lap
 	var circuit: Dictionary = catalog.tracks.filter(func(t):return t.id == "apex-park")[0]
+	for car_id in ["tempest","volt","apex-gt"]:
+		var representative: Dictionary = catalog.cars.filter(func(spec):return spec.id == car_id)[0]
+		check_tier_curve(representative,circuit,123)
+	var drag: Dictionary = catalog.tracks.filter(func(t):return t.get("mode","") == "drag")[0]
+	for car_id in ["aurora","apex-gt"]:
+		var representative: Dictionary = catalog.cars.filter(func(spec):return spec.id == car_id)[0]
+		check_drag_curve(representative,drag,87)
+	check_qualifying_curve(factory,circuit,87)
 	var field = Race.create(factory,circuit,{"opponents":7,"laps":2,"difficulty":"insane","seed":87,"skip_countdown":true,"opponent_specs":catalog.cars})
 	var rivals: Array = field.cars.slice(1)
 	# A player standing on the live grid must not trap the field on the following lap.
@@ -51,6 +61,67 @@ func run() -> void:
 		if limits.has(track.id): check_tempest_pace(tempest,track,limits[track.id])
 		if track.id=="port-aurora": check_rolling_pass(tempest,pinnacle,track)
 	quit(failures)
+
+func check_tier_curve(spec: Dictionary,track: Dictionary,seed: int) -> void:
+	var previous := INF
+	var curve := PackedFloat64Array()
+	for tier in TIERS:
+		var race = Race.create(spec,track,{"opponents":1,"laps":1,"difficulty":tier,"seed":seed,"skip_countdown":true})
+		race.player.ghost = true
+		race.player.pos += Vector3(10000,0,10000)
+		var rival = race.cars[1]
+		for tick in range(10000):
+			race.step(Race.FIXED_STEP,Race.PARKED)
+			if rival.finished: break
+		var lap: float = rival.best_lap/1000.0
+		check(rival.finished and lap > 0,"%s/%s did not finish its reference lap" % [spec.id,tier])
+		if is_finite(previous) and previous > 0.0:
+			var improvement := (previous-lap)/previous
+			check(improvement >= 0.02 and improvement <= 0.18,"%s/%s tier pace step is not balanced (%.1f%%)" % [spec.id,tier,improvement*100.0])
+		previous = lap
+		curve.append(lap)
+	print("RIVAL_CURVE ",spec.id," ",curve)
+
+func check_drag_curve(spec: Dictionary,track: Dictionary,seed: int) -> void:
+	var previous := INF
+	var curve := PackedFloat64Array()
+	for tier in TIERS:
+		var race = Race.create(spec,track,{"mode":"drag","opponents":1,"difficulty":tier,"seed":seed,"skip_countdown":true})
+		race.player.ghost = true
+		race.player.pos += Vector3(10000,0,10000)
+		var rival = race.cars[1]
+		for tick in range(5000):
+			race.step(Race.FIXED_STEP,Race.PARKED)
+			if rival.finished: break
+		var seconds: float = rival.drag_time_ms/1000.0
+		check(rival.finished and seconds > 0.0,"%s/%s drag rival did not finish" % [spec.id,tier])
+		if is_finite(previous) and previous > 0.0:
+			var improvement := previous-seconds
+			check(improvement >= 0.08 and improvement <= 0.30,"%s/%s drag reaction step is not balanced (%.3f s)" % [spec.id,tier,improvement])
+		previous = seconds
+		curve.append(seconds)
+	print("DRAG_CURVE ",spec.id," ",curve)
+
+func check_qualifying_curve(spec: Dictionary,track: Dictionary,seed: int) -> void:
+	var previous := INF
+	var curve := PackedFloat64Array()
+	for tier in TIERS:
+		var race = Race.create(spec,track,{"opponents":1,"laps":1,"difficulty":tier,"seed":seed,
+			"sessionKind":"qualifying","sessionAttempts":1,"skip_countdown":true})
+		race.player.ghost = true
+		race.player.pos += Vector3(10000,0,10000)
+		var rival = race.cars[1]
+		for tick in range(10000):
+			race.step(Race.FIXED_STEP,Race.PARKED)
+			if rival.finished: break
+		var seconds: float = rival.valid_best/1000.0
+		check(rival.finished and seconds > 0.0,"%s/%s qualifying rival did not set a valid lap" % [spec.id,tier])
+		if is_finite(previous) and previous > 0.0:
+			var improvement := (previous-seconds)/previous
+			check(improvement >= 0.02 and improvement <= 0.18,"%s/%s qualifying pace step is not balanced (%.1f%%)" % [spec.id,tier,improvement*100.0])
+		previous = seconds
+		curve.append(seconds)
+	print("QUALIFYING_CURVE ",spec.id," ",curve)
 
 func check_tempest_pace(spec: Dictionary, track: Dictionary, limit_seconds: float) -> void:
 	var race = Race.create(spec,track,{"opponents":1,"laps":2,"difficulty":"insane","seed":87,"skip_countdown":true})

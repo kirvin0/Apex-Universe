@@ -78,6 +78,7 @@ try {
             'res://tests/domain/test_accounts.gd',
             'res://tests/start_menu_test.gd',
             'res://scripts/driving/tests/test_driving.gd',
+            'res://tests/rival_pace_test.gd',
             'res://scripts/driving/tests/test_source_parity.gd',
             'res://tests/vehicle_handling_test.gd',
             'res://tests/vehicle_geometry_test.gd',
@@ -151,6 +152,7 @@ try {
         foreach ($check in $checks) {
             if (-not (Test-Path -LiteralPath (Join-Path $projectRoot $check.Substring(6)) -PathType Leaf)) { throw "Required native check is missing: $check" }
             $testName = [IO.Path]::GetFileNameWithoutExtension($check)
+            $testTimeoutSeconds = if ($testName -eq 'rival_pace_test') { 300 } else { 120 }
             if ($testName -like 'valley_*' -or $testName -in @('gamepad_lobby_test','league_screen_test','league_race_flow_test','race_briefing_flow_test','garage_career_gate_flow_test','start_menu_test','menu_workshop_flow_test','manual_workshop_flow_test','part_service_flow_test')) {
                 $savedAppData = $env:APPDATA
                 $savedIsolation = $env:APEX_ISOLATED_ROOT
@@ -159,13 +161,13 @@ try {
                 try {
                     $env:APPDATA = $testData
                     $env:APEX_ISOLATED_ROOT = $testData
-                    Invoke-Godot $testName (Native-Arguments $check)
+                    Invoke-Godot $testName (Native-Arguments $check) $testTimeoutSeconds
                 } finally {
                     $env:APPDATA = $savedAppData
                     $env:APEX_ISOLATED_ROOT = $savedIsolation
                 }
             } else {
-                Invoke-Godot $testName (Native-Arguments $check)
+                Invoke-Godot $testName (Native-Arguments $check) $testTimeoutSeconds
             }
         }
         $node = (Get-Command node -ErrorAction Stop).Source

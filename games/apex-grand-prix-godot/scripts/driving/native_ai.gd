@@ -96,7 +96,10 @@ func build_speed_profile(flying_attempt: bool = false) -> void:
 	var count: int=track.n
 	speed_profile = PackedFloat64Array()
 	speed_profile.resize(count)
-	anticipates_turns = tier in ["hard","insane"] and track.mode != "drag"
+	# Every circuit tier uses the same predictive racing line; the skill tier
+	# changes pace, braking, precision and nerve instead of unlocking a different
+	# path-planning algorithm at the Hard cutoff.
+	anticipates_turns = track.mode != "drag"
 	if anticipates_turns:
 		track.prepare_driver_line()
 		road_room = track.driver_line_room()
