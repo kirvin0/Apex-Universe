@@ -304,7 +304,7 @@ func _show_notice(dt:float):
 	banner.z_index=8
 	banner.focus_mode=Control.FOCUS_NONE
 	banner.mouse_filter=Control.MOUSE_FILTER_STOP if can_open else Control.MOUSE_FILTER_IGNORE
-	banner.add_theme_stylebox_override("normal",UI.box(Color("15232af5"),UI.ACCENT,10))
+	banner.add_theme_stylebox_override("normal",UI.box(Color("ffffff"),UI.PRIMARY,10))
 	banner.add_theme_font_size_override("font_size",19)
 	banner.clip_text=true
 	banner.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS

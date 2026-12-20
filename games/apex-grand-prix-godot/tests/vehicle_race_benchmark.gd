@@ -345,7 +345,7 @@ func run() -> void:
 		view._unhandled_key_input(switch_camera)
 		var inside: bool = camera_mode == "cockpit"
 		if (view.camera_mode != camera_mode or view.instruments.visible == inside
-				or not view.standings_panel.visible or view.minimap.visible == inside
+				or not view.standings_panel.visible or not view.minimap.visible
 				or view.order_panel.visible == inside or view.timing_panel.visible == inside):
 			push_error("Incorrect race overlay after camera switch to " + camera_mode)
 			quit(2)

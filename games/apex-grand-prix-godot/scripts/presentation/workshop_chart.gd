@@ -1,13 +1,13 @@
 extends Control
 
-const SURFACE = Color("101c26")
-const PLOT = Color("0c161f")
-const HAIRLINE = Color("304451")
-const GRID = Color("243541")
-const PAPER = Color("e8eef3")
-const MUTED = Color("a9bbca")
-const SAND = Color("efd3a5")
-const BLUE = Color("83c1de")
+const SURFACE = Color("ffffff")
+const PLOT = Color("f6f8fc")
+const HAIRLINE = Color("d7dce5")
+const GRID = Color("dce2ec")
+const PAPER = Color("111321")
+const MUTED = Color("505970")
+const SAND = Color("143bfb")
+const BLUE = Color("087775")
 const AXIS_FONT_SIZE = 12
 const LEGEND_FONT_SIZE = 13
 

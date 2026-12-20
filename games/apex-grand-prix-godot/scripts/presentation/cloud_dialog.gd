@@ -17,7 +17,7 @@ static func _listen(app, control:Control, action:Callable):
 		if is_instance_valid(social) and social.changed.is_connected(action):social.changed.disconnect(action),CONNECT_ONE_SHOT)
 
 static func note(box, text: String) -> Label:
-	var label := UI.label(text,20,UI.MUTED)
+	var label := UI.label(text,20,UI.SECONDARY)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size.x = 810
 	box.add_child(label)
@@ -34,7 +34,7 @@ static func open(app) -> void:
 	var social = app.social
 	var id: String = app.accounts.state.active
 	var box := content()
-	var state := UI.label(sync.status(),23,UI.ACCENT)
+	var state := UI.label(sync.status(),23,UI.PRIMARY)
 	box.add_child(state)
 	note(box,"Карьера, гараж, тюнинг и история практики доступны на других устройствах. Управление и графика остаются на этом ПК.")
 	var buttons := UI.row(box,12)
@@ -101,7 +101,7 @@ static func open(app) -> void:
 	var code_box := UI.column(box,10)
 	code_box.add_child(HSeparator.new())
 	var row:=UI.row(code_box,22)
-	var code:=UI.label("",36,UI.ACCENT)
+	var code:=UI.label("",36,UI.PRIMARY)
 	code.name="OneTimeCode"
 	code.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	row.add_child(code)
@@ -113,7 +113,7 @@ static func open(app) -> void:
 	row.add_child(cancel)
 	note(code_box,"Код действует 3 минуты. На втором ПК выбери «Войти в профиль» → «Войти по коду или ключу». Никому не отправляй код.")
 	var error:=note(box,"")
-	error.add_theme_color_override("font_color",Color("ffb486"))
+	error.add_theme_color_override("font_color",Color("9d4c02"))
 	var tick := func():
 		var seconds:int=social.remaining()
 		clock.text="%d:%02d" % [seconds/60,seconds%60]
@@ -196,7 +196,7 @@ static func _connect_code(app) -> void:
 		box.add_child(field)
 	note(box,"Профиль добавится отдельно. Остальные пилоты и их прогресс сохранятся.")
 	var error := note(box,"")
-	error.add_theme_color_override("font_color",Color("ffb486"))
+	error.add_theme_color_override("font_color",Color("9d4c02"))
 	var submit:=func():
 		var value:=code.text.strip_edges().replace("-","").replace(" ","")
 		var alias:=pilot.text.strip_edges()

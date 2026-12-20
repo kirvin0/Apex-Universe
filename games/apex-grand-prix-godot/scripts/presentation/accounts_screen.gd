@@ -15,7 +15,7 @@ static func build(app) -> void:
 	selection.add_child(UI.label("Выбор пилота",28))
 	var data: Dictionary = app.profile.data
 	var stats := "Уровень %d   ·   Заезды %d   ·   Победы %d" % [app.career.level(data.xp),data.races,data.wins]
-	selection.add_child(UI.label(stats,18,UI.MUTED))
+	selection.add_child(UI.label(stats,18,UI.SECONDARY))
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.y = 231
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -39,16 +39,16 @@ static func build(app) -> void:
 		choice.clip_text = true
 		choice.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		choice.custom_minimum_size.y = 65
-		var tint := UI.ACCENT if selected else UI.MUTED
+		var tint := UI.PRIMARY if selected else UI.SECONDARY
 		for key in ["normal","hover","pressed"]:
-			var fill := Color("2b392b") if selected else Color("222e3d")
-			var tile := UI.box(fill if key == "normal" else fill.lightened(.09),UI.ACCENT if selected else UI.LINE,10)
+			var fill := Color("eceffd") if selected else Color("f0f2f7")
+			var tile := UI.box(fill if key == "normal" else fill.lightened(.09),UI.PRIMARY if selected else UI.LINE,10)
 			tile.content_margin_left = 58
 			tile.content_margin_right = 130 if selected else 53
 			choice.add_theme_stylebox_override(key,tile)
 		UI.glyph(choice,"friends",Rect2(18,20,25,25),tint)
 		if selected:
-			var badge := UI.label("Активен",17,UI.ACCENT)
+			var badge := UI.label("Активен",17,UI.PRIMARY)
 			choice.add_child(badge)
 			badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT,Control.PRESET_MODE_MINSIZE,21)
 		else:
@@ -56,13 +56,13 @@ static func build(app) -> void:
 			arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT,Control.PRESET_MODE_KEEP_SIZE,20)
 		players.add_child(choice)
 	if slots.size() == 1:
-		var hint := UI.label("Карьера гостя сохранится и после создания нового профиля.",18,UI.MUTED)
+		var hint := UI.label("Карьера гостя сохранится и после создания нового профиля.",18,UI.SECONDARY)
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		players.add_child(hint)
 
 	var creation := _section(options)
 	creation.add_child(UI.label("Новый пилот",28))
-	var location := UI.label("У каждого пилота своя карьера и настройки на этом устройстве.",19,UI.MUTED)
+	var location := UI.label("У каждого пилота своя карьера и настройки на этом устройстве.",19,UI.SECONDARY)
 	location.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	creation.add_child(location)
 	var nickname := LineEdit.new()
@@ -91,7 +91,7 @@ static func build(app) -> void:
 
 	var cloud := _section(content)
 	var sync_row := UI.row(cloud,14)
-	var state := UI.label(app.pilot_cloud.status(),19,UI.MUTED)
+	var state := UI.label(app.pilot_cloud.status(),19,UI.SECONDARY)
 	state.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	state.clip_text = true
 	Cloud.watch(app,state,func(): state.text = app.pilot_cloud.status())
@@ -113,7 +113,7 @@ static func build(app) -> void:
 
 static func _section(parent: Node) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("1c2633"),UI.LINE,12)
+	var style := UI.box(Color("f0f2f7"),UI.LINE,12)
 	style.content_margin_left = 23
 	style.content_margin_right = 23
 	style.content_margin_top = 20

@@ -34,7 +34,7 @@ func invite_on_create(person: Dictionary):
 	planned_friend=person
 	server_edit.clear()
 	create_button.text="Создать и пригласить"
-	var note:=UI.label("Пригласить   ·   "+str(person.name),19,UI.ACCENT)
+	var note:=UI.label("Пригласить   ·   "+str(person.name),19,UI.PRIMARY)
 	note.clip_text=true
 	note.name="PlannedFriend"
 	create_button.get_parent().add_child(note)
@@ -47,7 +47,7 @@ static func build(owner_app):
 func _field(parent: Node,title: String,control: Control) -> void:
 	var column := UI.column(parent,6)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_child(UI.label(title,17,UI.MUTED))
+	column.add_child(UI.label(title,17,UI.SECONDARY))
 	control.accessibility_name = title
 	control.custom_minimum_size.y = 46
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -55,7 +55,7 @@ func _field(parent: Node,title: String,control: Control) -> void:
 
 func _section(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(Color("191f29"),UI.LINE,12)
+	var style := UI.box(Color("ffffff"),UI.LINE,12)
 	style.content_margin_left = 21
 	style.content_margin_right = 21
 	style.content_margin_top = 17
@@ -133,7 +133,7 @@ func _build(owner_app) -> void:
 	host_plays.text = "Участвовать в гонке как пилот"
 	host_plays.button_pressed = bool(session.config.get("host_plays",true))
 	entry.add_child(host_plays)
-	map_hint=UI.label("",17,UI.MUTED)
+	map_hint=UI.label("",17,UI.SECONDARY)
 	map_hint.name="ConvoyMeetingPoint"
 	map_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	entry.add_child(map_hint)
@@ -150,7 +150,7 @@ func _build(owner_app) -> void:
 	UI.slanted(copy_button)
 	room_header.add_child(copy_button)
 
-	status_label = UI.label("",18,UI.MUTED)
+	status_label = UI.label("",18,UI.SECONDARY)
 	status_label.name = "OnlineStatus"
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.custom_minimum_size.y = 46
@@ -205,7 +205,7 @@ func _build(owner_app) -> void:
 		if not join_button.disabled:
 			_join())
 	browser_section = UI.column(room,6)
-	browser_section.add_child(UI.label("Открытые комнаты",17,UI.MUTED))
+	browser_section.add_child(UI.label("Открытые комнаты",17,UI.SECONDARY))
 	var browser_row := UI.row(browser_section,10)
 	rooms_select = OptionButton.new()
 	rooms_select.name = "OnlineRooms"
@@ -405,7 +405,7 @@ func _render_roster(value: Dictionary) -> void:
 		roster_list.add_item(str(entry.get("n","Пилот"))+" · "+car_name+" · "+kind)
 	if roster_list.item_count == 0:
 		roster_list.add_item("Участников пока нет",null,false)
-		roster_list.set_item_custom_fg_color(0,UI.MUTED)
+		roster_list.set_item_custom_fg_color(0,UI.SECONDARY)
 	_render_status(session.status)
 
 func _render_rooms(values: Array) -> void:

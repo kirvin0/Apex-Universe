@@ -101,20 +101,26 @@ func setup(view):
 	size=Vector2(1920,1080)
 	invite=Page.button(self,view.app,"Challenge","",func():view.events(view.sim.journey.tour.offer,true),Rect2(680,126,560,66),true,22)
 	invite.hide()
-	shell=UI.plate(self,Rect2(44,40,716,109),Color("08121df5"),Page.LINE,12)
-	tag=Page.label(shell,"",Rect2(25,10,616,44),24,UI.ACCENT,720)
-	note=Page.label(shell,"",Rect2(25,53,661,40),19,Page.TEXT)
+	shell=UI.plate(self,Rect2(40,30,716,109),Color("fbfbfcef"),Page.LINE,9)
+	tag=Page.label(shell,"",Rect2(25,10,616,44),24,UI.PRIMARY,720)
+	note=Page.label(shell,"",Rect2(25,53,661,40),19,UI.TEXT)
 	note.clip_text=true
 	turn=Polygon2D.new()
 	turn.polygon=PackedVector2Array([Vector2(0,-16),Vector2(-12,10),Vector2(0,5),Vector2(12,10)])
 	turn.position=Vector2(668,35)
-	turn.color=UI.ACCENT
+	turn.color=UI.PRIMARY
 	shell.add_child(turn)
 	shell.hide()
 	reference=TextureRect.new()
 	reference.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	UI.place(reference,self,Rect2(44,168,432,243))
 	reference.hide()
+
+func arrange(cabin:bool,factor:float):
+	shell.scale=Vector2.ONE*factor
+	reference.scale=Vector2.ONE*minf(factor,.58 if cabin else 1.)
+	reference.position=Vector2(shell.position.x,shell.position.y+shell.size.y*factor+12.)
+	invite.position.y=30.
 
 func project(view,at:Vector2,h:float)->Vector2:
 	var p:=Vector3(at.x,h,at.y)
@@ -144,7 +150,8 @@ func update_signs(view):
 		reference.texture=Nav.texture("lake"+str(number))
 		hint=false
 	invite.visible=not active and t.offer!="" and (not t.data.quiet or t.route==t.offer)
-	if invite.visible:invite.text=Book.EVENTS[t.offer][1]+"    ·    Условия    Enter"
+	if invite.visible:
+		invite.text=Book.EVENTS[t.offer][1]+("    ·    Условия" if view.display.touch else "    ·    Условия    Enter")
 	if target!=t.route or destination!=t.destination:
 		target=t.route
 		destination=t.destination
@@ -162,7 +169,7 @@ func update_signs(view):
 	nav.event_marks.clear()
 	marks.clear()
 	queue_redraw()
-	shell.visible=active or path!=null
+	shell.visible=active or (path!=null and not invite.visible)
 	turn.show()
 	if path and not active and not invite.visible:
 		path.follow(car,sim.journey)
@@ -207,7 +214,7 @@ func update_signs(view):
 			pair.append(project(view,edge,y+2.3))
 		var label:="СТОП" if g.stop else "↑" if d.dot(axis)>.0 else "↶"
 		if g.has("label"):label=g.label
-		marks.append([project(view,at,y+3.1),label+"   %d м"%roundi(distance),UI.ACCENT if d.dot(axis)>.0 else Page.AMBER,pair])
+		marks.append([project(view,at,y+3.1),label+"   %d м"%roundi(distance),UI.ACCENT if d.dot(axis)>.0 else Color("ffb55e"),pair])
 	turn.rotation=axis.angle_to(next-p)
 	turn.visible=is_finite(best)
 	if reference.visible and hint:
@@ -225,7 +232,7 @@ func update_signs(view):
 	if t.id=="signals" and t.current+1<t.gates.size():
 		var g:Dictionary=t.gates[t.current+1]
 		nav.event_marks.append(g.at)
-		marks.append([project(view,g.at,view.field.field_height(g.at)+4.),"Далее   ·   "+g.label,Page.SOFT,[]])
+		marks.append([project(view,g.at,view.field.field_height(g.at)+4.),"Далее   ·   "+g.label,UI.MUTED,[]])
 
 func _draw():
 	for m in marks:

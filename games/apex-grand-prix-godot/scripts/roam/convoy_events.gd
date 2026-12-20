@@ -28,12 +28,12 @@ func _init(channel):
 	race=net.meet
 
 func build(view):
-	prompt=Page.button(view.hud,view.app,"RoundInvite","",view.events,Rect2(590,45,740,64),true,21)
+	prompt=Page.button(view.hud,view.app,"RoundInvite","",view.events,Rect2(590,30,740,64),true,21)
 	prompt.hide()
-	standings=UI.plate(view.hud,Rect2(1148,40,362,157),Color("0a141de8"),Page.LINE,10)
+	standings=UI.plate(view.hud,Rect2(1148,40,362,157),Color("fbfbfcef"),Page.LINE,10)
 	standings.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	for i in 4:
-		var line=Page.label(standings,"",Rect2(16,6+35*i,330,35),18,Page.TEXT,630)
+		var line=Page.label(standings,"",Rect2(16,6+35*i,330,35),18,UI.ON_PRIMARY,630)
 		line.clip_text=true
 		names.append(line)
 	standings.hide()
@@ -218,4 +218,4 @@ func tick(view):
 			if i>=rows.size():continue
 			var r:Dictionary=rows[i]
 			names[i].text="%s    ·    %s"%[r.name,summary(r)]
-			names[i].modulate=UI.ACCENT if is_same(r,race.row(net.you)) else Color.WHITE
+			names[i].modulate=UI.PRIMARY if is_same(r,race.row(net.you)) else UI.TEXT

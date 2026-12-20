@@ -7,10 +7,11 @@ const Planner=preload("res://scripts/roam/planner.gd")
 const Guide=preload("res://scripts/roam/navigator.gd")
 const Monitor=preload("res://scripts/roam/patch_monitor.gd")
 const Jobs=preload("res://scripts/roam/jobs.gd")
-const Amber=Atlas.ORANGE
-const PALE=Color("cad6df")
-const SHELL=Color("08121de3")
-const LINE=Color("cbe4f02b")
+const Instruments=preload("res://scripts/presentation/race_instruments.gd")
+const PRIMARY=UI.PRIMARY
+const PALE=UI.SECONDARY
+const SHELL=Instruments.FACE
+const LINE=UI.LINE
 var nav:Guide
 var radar:=Atlas.new()
 var monitor:=Monitor.new()
@@ -47,33 +48,33 @@ func setup(navigation:Guide):
 	size=Vector2(1920,1080)
 	pulse=Control.new()
 	pulse.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	UI.place(pulse,self,Rect2(1547,42,324,268))
+	UI.place(pulse,self,Rect2(40,796,324,258))
 	radar.name="Navigator"
-	UI.place(radar,pulse,Rect2(0,0,324,215))
+	UI.place(radar,pulse,Rect2(0,0,324,214))
 	radar.setup(nav,true,true)
-	local=UI.plate(pulse,Rect2(0,215,324,49),SHELL,LINE,0)
-	zone=Planner.label(local,"",Rect2(13,2,298,45),18,UI.WHITE,615)
+	local=UI.plate(pulse,Rect2(0,214,324,44),SHELL,LINE,0)
+	zone=Planner.label(local,"",Rect2(13,0,298,44),18,UI.TEXT,615)
 	zone.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	mission=UI.plate(self,Rect2(44,40,716,109),SHELL,LINE,12)
-	UI.rule(mission,Rect2(0,18,4,73),Amber)
-	task_title=Planner.label(mission,"",Rect2(26,12,453,41),25,Amber,730)
-	task_distance=Planner.label(mission,"",Rect2(460,14,226,40),21,UI.WHITE,685,true)
-	task_note=Planner.label(mission,"",Rect2(26,55,673,39),19,UI.WHITE,530)
+	mission=UI.plate(self,Rect2(40,30,716,109),SHELL,LINE,12)
+	UI.rule(mission,Rect2(0,18,4,73),PRIMARY)
+	task_title=Planner.label(mission,"",Rect2(26,12,453,41),25,PRIMARY,730)
+	task_distance=Planner.label(mission,"",Rect2(460,14,226,40),21,UI.TEXT,685,true)
+	task_note=Planner.label(mission,"",Rect2(26,55,673,39),19,UI.TEXT,530)
 	needle=Polygon2D.new()
 	needle.polygon=PackedVector2Array([Vector2(0,-14),Vector2(-10,11),Vector2(0,6),Vector2(10,11)])
 	needle.position=Vector2(675,34)
 	needle.hide()
 	mission.add_child(needle)
 	travel_bar=ColorRect.new()
-	travel_bar.color=Amber
+	travel_bar.color=PRIMARY
 	travel_bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	UI.place(travel_bar,mission,Rect2(24,102,0,3))
 	series=UI.plate(self,Rect2(45,180,507,94),SHELL,LINE,10)
-	style_points=Planner.label(series,"",Rect2(23,9,469,38),24,UI.ACCENT,725)
-	corner=Planner.label(series,"",Rect2(23,49,469,32),19,UI.WHITE,545)
+	style_points=Planner.label(series,"",Rect2(23,9,469,38),24,UI.PRIMARY,725)
+	corner=Planner.label(series,"",Rect2(23,49,469,32),19,UI.TEXT,545)
 	feedback=UI.plate(self,Rect2(46,800,651,106),SHELL,LINE,12)
-	title=Planner.label(feedback,"",Rect2(24,11,410,40),24,UI.WHITE,705)
-	cr=Planner.label(feedback,"",Rect2(397,14,231,38),20,UI.ACCENT,705,true)
+	title=Planner.label(feedback,"",Rect2(24,11,410,40),24,UI.TEXT,705)
+	cr=Planner.label(feedback,"",Rect2(397,14,231,38),20,UI.PRIMARY,705,true)
 	detail=Planner.label(feedback,"",Rect2(24,53,598,42),18,PALE,510)
 	for row in [title,detail,corner,task_note,task_title,zone]:
 		row.clip_text=true
@@ -89,10 +90,17 @@ func arrange(mode:String,settings:Dictionary):
 	reduced=settings.reduced_motion
 	touch=DisplayServer.is_touchscreen_available() or bool(settings.get("touch",false))
 	minimal=settings.hud=="minimal"
-	scale_ui=clampf(float(settings.hud_scale),.7,1.35)
-	for node in [mission,series,feedback,pulse]:node.scale=Vector2.ONE*scale_ui
-	pulse.position=Vector2(1874.-324.*scale_ui,42.)
-	pulse.visible=not cockpit and settings.get("map",true) and not minimal
+	scale_ui=clampf(float(settings.hud_scale),.8,1.3)
+	if cockpit:scale_ui=minf(.90,scale_ui)
+	for node in [mission,series,feedback]:node.scale=Vector2.ONE*scale_ui
+	# Keep the instrument cluster clear. The visor map is wide and shallow,
+	# with the same real-world area and live heading as the outside view.
+	radar.size.y=148 if cockpit else 214
+	local.position.y=radar.size.y
+	pulse.size.y=local.position.y+local.size.y
+	Instruments.place_map(pulse,cockpit,touch,scale_ui)
+	pulse.visible=settings.get("map",true) and not minimal
+	if pulse.visible and nav.driver.is_finite(): radar.refresh(.04,0.)
 	_fresh=true
 
 func _message(item:Dictionary):
@@ -108,7 +116,7 @@ func _message(item:Dictionary):
 func _cue(use_pin:bool,north_only:bool=false):
 	if north_only:
 		task_distance.text="Север"
-		needle.color=UI.WHITE
+		needle.color=UI.TEXT
 		needle.rotation=-nav.bearing
 	elif use_pin:
 		task_distance.text=Guide.units(nav.distance)
@@ -116,7 +124,7 @@ func _cue(use_pin:bool,north_only:bool=false):
 		needle.rotation=nav.heading(true)
 	else:
 		task_distance.text=Guide.units(nav.driver.distance_to(nav.marker))
-		needle.color=Amber
+		needle.color=PRIMARY
 		needle.rotation=nav.heading(false)
 	task_distance.add_theme_color_override("font_color",needle.color)
 	task_distance.size.x=188.
@@ -137,7 +145,7 @@ func render(sim,elapsed:float):
 		_old=tag
 		var waypoint:=nav.pin.is_finite()
 		zone.text=sim.track.location(nav.driver).name if not waypoint else "До метки   ·   "+Guide.units(nav.distance)
-		zone.add_theme_color_override("font_color",Atlas.BLUE if waypoint else UI.WHITE)
+		zone.add_theme_color_override("font_color",PRIMARY if waypoint else UI.TEXT)
 		var stage:bool=not jobs.id.is_empty()
 		var slide=trip.drift
 		var combined:bool=jobs.running and jobs.id=="night"
@@ -145,7 +153,7 @@ func render(sim,elapsed:float):
 		travel_bar.visible=false
 		needle.visible=false
 		task_distance.size.x=226.
-		task_distance.add_theme_color_override("font_color",UI.WHITE)
+		task_distance.add_theme_color_override("font_color",UI.TEXT)
 		if stage:
 			task_title.text=jobs.offer.title
 			task_note.text=jobs.clue(trip.drift)
@@ -162,7 +170,7 @@ func render(sim,elapsed:float):
 				if portion>=0.:
 					travel_bar.visible=portion>.0005
 					travel_bar.size.x=667.*clampf(portion,0.,1.)
-			if not pulse.visible and not combined:
+			if (cockpit or not pulse.visible) and not combined:
 				if waypoint or nav.marker.is_finite():_cue(waypoint)
 				elif jobs.id=="forest":_cue(false,true)
 		elif waypoint and not pulse.visible:
@@ -186,5 +194,8 @@ func render(sim,elapsed:float):
 		if notice.title!=task_title.text or not mission.visible or notice.credits+notice.xp>0:_message(notice)
 	if feedback.visible:
 		feedback.modulate.a=1. if reduced else smoothstep(0.,.39,alert_time)
-		feedback.position.y=(632. if touch else 1020.)-106.*scale_ui+(1.-feedback.modulate.a)*8.
+		var bottom:=632. if touch else Instruments.BOTTOM
+		if pulse.visible and not cockpit and not touch:
+			bottom=pulse.position.y-12.
+		feedback.position.y=bottom-106.*scale_ui+(1.-feedback.modulate.a)*8.
 		if monitor.visible:feedback.hide()

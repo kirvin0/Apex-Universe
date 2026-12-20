@@ -2,8 +2,8 @@ extends RefCounted
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const CareerScreen = preload("res://scripts/presentation/career_screen.gd")
-const PANEL := Color("171f2b")
-const EDGE := Color("39475a")
+const PANEL := Color("ffffff")
+const EDGE := Color("c8cdd8")
 const LEVELS := {"easy":"Новички","normal":"Средний","hard":"Быстрые","insane":"Эксперты"}
 
 static func build(app) -> void:
@@ -20,7 +20,7 @@ static func build(app) -> void:
 	var body: Control = app.body
 	app.FuelStation.shortcut(app,body,Rect2(1520,103,339,54))
 	var league := str(CareerScreen.LEAGUE_NAMES.get(event.leagueId,"Лига MOTERRAIN"))
-	app._menu_text(body,"Карьера  /  "+league,Rect2(56,115,1430,37),22,UI.GOLD,560)
+	app._menu_text(body,"Карьера  /  "+league,Rect2(56,115,1430,37),22,UI.PRIMARY,560)
 	var photo := Rect2(56,180,1038,465)
 	app._venue_picture(body,venue.id,photo)
 	app._photo_shade(body,photo)
@@ -29,20 +29,20 @@ static func build(app) -> void:
 	var title: Label = app._menu_text(body,event.title,Rect2(82,487,969,83),56,UI.WHITE,700)
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app._menu_text(body,"%s   ·   Соперники: %d (%s)" % [format,event.opponents,LEVELS.get(difficulty,"Средний")],Rect2(86,581,970,41),22,UI.WHITE,540)
-	UI.plate(body,Rect2(906,200,163,105),Color("0b1019df"))
-	app._track_outline(body,venue,Rect2(922,217,131,72),UI.ACCENT,2.4,true)
+	UI.plate(body,Rect2(906,200,163,105),Color("ffffffef"))
+	app._track_outline(body,venue,Rect2(922,217,131,72),UI.PRIMARY,2.4,true)
 
 	_panel(body,Rect2(56,664,1038,299))
-	app._menu_text(body,"МАШИНА",Rect2(83,688,576,31),17,UI.MUTED,660)
-	app._menu_text(body,car.name,Rect2(82,725,594,66),42,UI.WHITE,680)
+	app._menu_text(body,"МАШИНА",Rect2(83,688,576,31),17,UI.SECONDARY,660)
+	app._menu_text(body,car.name,Rect2(82,725,594,66),42,UI.TEXT,680)
 	var tune := UI.button("Настроить машину  →",app._open_workshop.bind("briefing"))
 	tune.name = "BriefingWorkshop"
 	UI.place(tune,body,Rect2(708,720,356,64))
 	UI.rule(body,Rect2(84,806,981,1),EDGE)
-	app._menu_text(body,"Коробка передач",Rect2(84,840,370,60),22,UI.MUTED,580)
+	app._menu_text(body,"Коробка передач",Rect2(84,840,370,60),22,UI.SECONDARY,580)
 	if bool(car.powertrain.get("electric",false)) or event.mode == "drag":
 		var locked_text := "Электрический привод" if bool(car.powertrain.get("electric",false)) else "Механика · правило драга"
-		app._menu_text(body,locked_text,Rect2(600,840,464,60),22,UI.WHITE,600).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		app._menu_text(body,locked_text,Rect2(600,840,464,60),22,UI.TEXT,600).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	else:
 		var group := ButtonGroup.new()
 		for i in 2:
@@ -52,32 +52,32 @@ static func build(app) -> void:
 			button.toggle_mode = true
 			button.button_group = group
 			button.button_pressed = app.transmission == id
-			button.add_theme_stylebox_override("pressed",UI.box(Color("303f35"),UI.GOLD,5))
+			button.add_theme_stylebox_override("pressed",UI.box(Color("eceffd"),UI.PRIMARY,5))
 			UI.place(button,body,Rect2(637+i*217,840,210,60))
 
 	_panel(body,Rect2(1115,180,747,783))
-	app._menu_text(body,"Награда за заезд",Rect2(1148,212,680,59),37,UI.WHITE,680)
-	app._menu_text(body,"За финиш · без отдельных бонусов",Rect2(1149,299,675,38),22,UI.MUTED,570)
-	var base: Label = app._menu_text(body,app._finish_payout_estimate(quote),Rect2(1148,347,676,58),36,UI.GOLD,650)
+	app._menu_text(body,"Награда за заезд",Rect2(1148,212,680,59),37,UI.TEXT,680)
+	app._menu_text(body,"За финиш · без отдельных бонусов",Rect2(1149,299,675,38),22,UI.SECONDARY,570)
+	var base: Label = app._menu_text(body,app._finish_payout_estimate(quote),Rect2(1148,347,676,58),36,UI.PRIMARY,650)
 	base.name = "BriefingPayout"
 	var rating_text := "Этап не влияет на повышение"
 	if quote.championship:
 		rating_text = "До +%d очков к повышению за лучший финиш" % quote.rating if quote.rating > 0 else "Лучший результат на этапе уже даёт максимум очков"
-	var rating: Label = app._menu_text(body,rating_text,Rect2(1149,451,675,43),20,UI.WHITE,580)
+	var rating: Label = app._menu_text(body,rating_text,Rect2(1149,451,675,43),20,UI.TEXT,580)
 	rating.name = "BriefingRating"
 	if not quote.firstWin.is_empty():
-		var bonus: Label = app._menu_text(body,"Первая победа: ещё +%s и +%d XP" % [UI.money(quote.firstWin.credits),quote.firstWin.xp],Rect2(1149,507,675,42),21,UI.WHITE,550)
+		var bonus: Label = app._menu_text(body,"Первая победа: ещё +%s и +%d XP" % [UI.money(quote.firstWin.credits),quote.firstWin.xp],Rect2(1149,507,675,42),21,UI.TEXT,550)
 		bonus.name = "BriefingFirstWin"
 	var detail := "Выплата зависит от места и чистоты гонки. Верхняя граница — за чистую победу."
 	if event.has("driftTargetSeconds"):
 		detail = "Для зачёта этапа: не менее %d с в заносе. Верхняя граница — за чистую победу с выполненной целью." % int(event.driftTargetSeconds)
-	_wrap(app,detail,Rect2(1149,568,675,87),20,UI.MUTED)
+	_wrap(app,detail,Rect2(1149,568,675,87),20,UI.SECONDARY)
 	var mission: Dictionary = app.career.league_mission(str(event.get("id","")))
 	var rule_y := 688.0
 	if not mission.is_empty():
 		var mission_text := "%s · %s — %s" % ["МИССИЯ ВЫПОЛНЕНА" if mission.claimed else "МИССИЯ ЭТАПА",str(mission.title),str(mission.description)]
 		mission_text += "\nУже получена" if mission.claimed else "\nНаграда: %s + %d XP" % [UI.money(mission.rewardCredits),int(mission.rewardXp)]
-		var mission_label: Label = app._menu_text(body,mission_text,Rect2(1149,656,675,47),16,UI.GOLD if not mission.claimed else CareerScreen.TEAL,540)
+		var mission_label: Label = app._menu_text(body,mission_text,Rect2(1149,656,675,47),16,UI.PRIMARY if not mission.claimed else CareerScreen.TEAL,540)
 		mission_label.name = "BriefingLeagueMission"
 		mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rule_y = 710.0
@@ -97,7 +97,7 @@ static func build(app) -> void:
 		hint = "Квалификация задаст стартовую решётку. За неё награда не начисляется."
 	elif not app.weekend.state.grid.is_empty():
 		hint = "Стартовая решётка готова. Часть настроек зафиксирована регламентом."
-	_wrap(app,hint,Rect2(1149,721,675,89),22,UI.MUTED)
+	_wrap(app,hint,Rect2(1149,721,675,89),22,UI.SECONDARY)
 	var start := UI.button(action_text,app._briefing_start,true)
 	start.name = "BriefingStart"
 	UI.slanted(start,true)
@@ -105,7 +105,7 @@ static func build(app) -> void:
 	var back := UI.button("←  Назад",app._leave_briefing)
 	back.name = "BriefingBack"
 	UI.place(back,body,Rect2(56,984,221,58))
-	app._menu_text(body,"Esc · Назад",Rect2(305,992,630,44),18,UI.MUTED,550)
+	app._menu_text(body,"Esc · Назад",Rect2(305,992,630,44),18,UI.SECONDARY,550)
 
 static func _panel(parent: Control, rect: Rect2) -> void:
 	var panel := Panel.new()

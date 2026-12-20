@@ -4,11 +4,12 @@ const Guide=preload("res://scripts/roam/navigator.gd")
 const Jobs=preload("res://scripts/roam/jobs.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
 const ORANGE=Color("ffb55e")
-const BLUE=Color("5ae7f7")
+const BLUE=Color("3564ff")
 const INK=Color("0a141bee")
-const BASE=Color("0a121a")
+const BASE=Color("eef1f7")
 const PALE=Color("dbe6ee")
-const GLOW=Color("c6fa48")
+const GLOW=UI.PRIMARY
+const TrackMap=preload("res://scripts/presentation/track_map.gd")
 const MARKS:={"factory":[-23,-40],"skid":[50,41],"pass":[-76,-36],"grove":[46,-39],"strip":[-44,-39],
 	"pit":[33,-37],"highway":[61,0],"works":[10,39],"fen":[0,-37],"summit":[72,2],"lake":[50,-8],"fuel":[50,1]}
 signal visit(id:String)
@@ -50,10 +51,11 @@ func refresh(dt:float,v:float):
 	# North stays up, the needle points in the actual direction of travel.
 	_clock+=dt
 	if _clock<.0333:return
+	var elapsed:=_clock
 	_clock=0.
 	_placed=nav.driver
 	_pointer=nav.bearing
-	rate=lerpf(rate,smoothstep(12.,57.,v),minf(dt*3.,1.))
+	rate=lerpf(rate,smoothstep(12.,57.,v),1.-exp(-elapsed*3.))
 	queue_redraw()
 
 func scale_m()->float:
@@ -180,9 +182,9 @@ func _marker(where:Vector2,shade:Color,hot:bool,shape:String):
 		draw_colored_polygon(diamond,shade)
 		draw_circle(where,4.2,INK,true,-1.,true)
 		return
-	draw_circle(where,radius+2.,INK,true,-1,true)
+	draw_circle(where,radius+2.,Color.WHITE if hot else INK,true,-1,true)
 	draw_circle(where,radius,shade,true,-1,true)
-	draw_circle(where,radius*.51,INK,true,-1,true)
+	draw_circle(where,radius*.51,Color.WHITE if hot else INK,true,-1,true)
 	if hot:draw_circle(where,radius*.25,shade,true,-1,true)
 
 func _place(key:String,job_id:String):
@@ -190,7 +192,8 @@ func _place(key:String,job_id:String):
 	var where:=to_ui(nav.start_point(key))
 	if not Rect2(Vector2.ZERO,size).grow(60.).has_point(where):return
 	var selected:=nav.job==job_id if is_job else key==nav.chosen and not missions
-	var color:=GLOW if selected or key==hover else (ORANGE if is_job else Color("f1f5f4"))
+	var hot := selected or key==hover
+	var color:=GLOW if hot else (ORANGE if is_job else Color.WHITE)
 	var title:String=Jobs.TITLE[job_id] if is_job else nav.sites[key].name
 	var pt:=20 if selected else 18
 	var font:=UI.font(750 if selected else 625)
@@ -211,10 +214,9 @@ func _place(key:String,job_id:String):
 		c.y=where.y+43. if where.y<size.y*.5 else where.y-43.
 		box.position=c-extent
 	pick[key]=box
-	var selected_color:=color if selected else INK
-	var bg:=UI.box(selected_color,Color(INK,.34) if selected else Color(color,.25),7)
+	var bg:=UI.box(GLOW if hot else Color("fffffff5"),Color.WHITE if hot else Color("14234b36"),6)
 	draw_style_box(bg,box)
-	_label(title,c,pt,BASE if selected else color,font)
+	_label(title,c,pt,UI.ON_PRIMARY if hot else UI.TEXT,font)
 	_marker(where,color,selected,"job" if is_job else "spot")
 
 func _line(curve:PackedVector2Array,tone:Color,w:float):
@@ -224,7 +226,7 @@ func _line(curve:PackedVector2Array,tone:Color,w:float):
 	var origin:=to_ui(Vector2.ZERO)
 	var m:=scale_m()
 	for i in curve.size():pts[i]=origin+curve[i]*m
-	draw_polyline(pts,Color("03101aed"),w+3.,true)
+	draw_polyline(pts,Color("ffffffeb") if tone==BLUE else Color("03101aed"),w+3.,true)
 	draw_polyline(pts,tone,w,true)
 
 func _pin(p:Vector2,tint:Color):
@@ -270,13 +272,7 @@ func _route():
 	if nav.pin.is_finite():_pin(nav.pin,BLUE)
 
 func _arrow(location:Vector2,yaw:float):
-	var centre_at:=to_ui(location)
-	draw_circle(centre_at,17.,Color("051118ee"),true,-1,true)
-	draw_arc(centre_at,17.,0,TAU,32,Color("ffffffb0"),1.,true)
-	var points:=PackedVector2Array()
-	for p in [Vector2(0,-14),Vector2(-10,11),Vector2(0,6),Vector2(10,11)]:
-		points.append(centre_at+p.rotated(yaw))
-	draw_colored_polygon(points,GLOW)
+	TrackMap.draw_heading(self,to_ui(location),yaw)
 
 func _draw():
 	if not nav:return
@@ -286,7 +282,7 @@ func _draw():
 	var paper_rect:=Rect2(origin,Vector2.ONE*4096.*scale_m())
 	if nav.paper:draw_texture_rect(nav.paper,paper_rect,false)
 	if not small:
-		draw_rect(paper_rect,Color("09202b31"))
+		draw_rect(paper_rect,Color("0a132325"))
 		for i in range(-4,5):
 			var a:=to_ui(Vector2(i*500,0))
 			var b:=to_ui(Vector2(0,i*500))
@@ -319,9 +315,9 @@ func _draw():
 	if pilot and nav.driver.is_finite():
 		_arrow(_placed if small else nav.driver,_pointer if small else nav.bearing)
 	if small:
-		draw_rect(Rect2(Vector2.ZERO,size),Color("c8f2ff49"),false,2.)
-		draw_circle(Vector2(23,23),14,INK)
-		_label("С",Vector2(23,22),17,PALE,UI.font(760))
+		draw_rect(Rect2(Vector2.ZERO,size),Color("ffffffdb"),false,3.)
+		draw_circle(Vector2(23,23),14,Color.WHITE)
+		_label("С",Vector2(23,22),17,UI.TEXT,UI.font(760))
 	elif pad_pointer.is_finite() and interactive:
 		var ink:=GLOW if hover!="" else Color.WHITE
 		draw_arc(pad_pointer,14.,0.,TAU,32,INK,6.,true)

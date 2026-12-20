@@ -3,7 +3,7 @@ const Book=preload("res://scripts/roam/trials.gd")
 const Log=preload("res://scripts/roam/tour_log.gd")
 const Page=preload("res://scripts/roam/planner.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
-const ACC=UI.ACCENT
+const ACC=UI.PRIMARY
 const FG=Page.TEXT
 const DIM=Page.SOFT
 var app
@@ -88,7 +88,7 @@ func draw_page():
 	if is_instance_valid(panel):
 		remove_child(panel)
 		panel.queue_free()
-	panel=UI.plate(self,Rect2(0,0,1920,1080),Color("0a1019fc"),Color.TRANSPARENT,0)
+	panel=UI.plate(self,Rect2(0,0,1920,1080),UI.PANEL,Color.TRANSPARENT,0)
 	if party:
 		version=party.race.changed+party.revision
 		var race=party.race
@@ -128,7 +128,7 @@ func draw_page():
 		var room=btn("Round","Заезд комнаты" if not party.race.state.is_empty() else "В комнате   ·   %d / 4"%party.net.pilots.size(),show_room,416,970,352,58)
 		room.disabled=party.race.state.is_empty()
 	else:btn("Drivers","Экипажи   ·   "+("выкл" if data.solo else "вкл"),toggle.bind("solo"),416,970,352,58)
-	UI.rule(panel,Rect2(810,188,1,840),Color("304050"))
+	UI.rule(panel,Rect2(810,188,1,840),UI.LINE)
 	if key=="":return
 	card()
 

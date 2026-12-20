@@ -1,7 +1,8 @@
 extends Control
 
 const DEFAULT_DRAG_DISTANCE_M := 402.336
-const ROUTE_COLOR := Color("fff0d5")
+const UI = preload("res://scripts/presentation/ui.gd")
+const ROUTE_COLOR := Color("fcfcff")
 
 var vehicles: Array = []
 var followed_car
@@ -81,7 +82,7 @@ func _sample_leg(track_data: Dictionary,from_s: float,to_s: float,spacing: float
 	return samples
 
 func _point(point: Vector2) -> Vector2:
-	var usable := (size - Vector2(22,22)).max(Vector2.ONE)
+	var usable := (size - Vector2(34,34)).max(Vector2.ONE)
 	var factor := minf(usable.x/maxf(extent.x,1),usable.y/maxf(extent.y,1))
 	return (size - extent*factor)*0.5+(point-minimum)*factor
 
@@ -89,7 +90,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	timer += delta
-	if timer>=0.1:
+	if timer>=.05:
 		timer = 0
 		markers.queue_redraw()
 
@@ -101,10 +102,10 @@ func _draw() -> void:
 		for point in points:
 			projected.append(_point(point))
 		projected_size = size
-	draw_polyline(projected,Color("12182147"),10,true)
-	draw_polyline(projected,Color("12182185"),6,true)
+	draw_polyline(projected,Color("0c122456"),11,true)
+	draw_polyline(projected,Color("0c1224dd"),7,true)
 	if drag_leg.is_empty():
-		draw_polyline(projected,ROUTE_COLOR,2.8,true)
+		draw_polyline(projected,ROUTE_COLOR,3.55,true)
 	else:
 		draw_polyline(projected,Color("b0bdc4a0"),2.8,true)
 		var race_segment := PackedVector2Array()
@@ -114,7 +115,7 @@ func _draw() -> void:
 		var start := race_segment[0]
 		var normal := (race_segment[1]-start).normalized().orthogonal()*7.0
 		draw_line(start-normal,start+normal,Color("121821"),5.0,true)
-		draw_line(start-normal,start+normal,Color("82dfc4"),2.5,true)
+		draw_line(start-normal,start+normal,UI.PRIMARY,2.5,true)
 	_finish_marker(_point(finish_point))
 
 func _draw_markers() -> void:
@@ -131,14 +132,23 @@ func _finish_marker(point: Vector2) -> void:
 	for row in 4:
 		for column in 4:
 			var cell := Rect2(point-Vector2(6,6)+Vector2(column,row)*3.0,Vector2(3,3))
-			draw_rect(cell,Color("fff5e2") if (row+column)%2 == 0 else Color("323a43"))
+			draw_rect(cell,UI.ON_PRIMARY if (row+column)%2 == 0 else Color("323a43"))
 
 func _marker(car,focused: bool) -> void:
-	var point := _point(Vector2(car.pos.x,car.pos.z)).clamp(Vector2(8,8),size-Vector2(8,8))
+	var point := _point(Vector2(car.pos.x,car.pos.z)).clamp(Vector2(15,15),size-Vector2(15,15))
 	if focused:
-		markers.draw_circle(point,10,Color("f3ae6a38"),true,-1,true)
-		markers.draw_circle(point,7,Color("f6b177"),true,-1,true)
-		markers.draw_circle(point,4.5,Color("fff4e5"),true,-1,true)
+		# The circuit keeps its north-up orientation in every camera.
+		var bearing := atan2(car.forward.x,-car.forward.z)
+		draw_heading(markers,point,bearing)
 	else:
-		markers.draw_circle(point,3.8,Color("12192195"),true,-1,true)
-		markers.draw_circle(point,2.4,Color("e9edf0c9"),true,-1,true)
+		markers.draw_circle(point,5.6,Color("111218"),true,-1,true)
+		markers.draw_circle(point,3.45,Color.WHITE,true,-1,true)
+
+static func draw_heading(layer:Control, point:Vector2, bearing:float) -> void:
+	layer.draw_circle(point,15.,Color("161d35bd"),true,-1.,true)
+	layer.draw_circle(point,13.7,Color.WHITE,true,-1.,true)
+	layer.draw_circle(point,11.5,UI.PRIMARY,true,-1.,true)
+	var arrow := PackedVector2Array()
+	for vertex in [Vector2(0,-9),Vector2(-6.8,6.8),Vector2(0,3.8),Vector2(6.8,6.8)]:
+		arrow.append(point+vertex.rotated(bearing))
+	layer.draw_colored_polygon(arrow,Color.WHITE)
