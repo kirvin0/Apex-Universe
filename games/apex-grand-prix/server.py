@@ -1223,7 +1223,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # terminator in front of the status line.
         self._headers_buffer.append(b"\r\n")
         self.flush_headers()
-        self._ws_done = True
+        # The upgraded stream belongs to Conn until it closes. Returning
+        # from this handler must not start another HTTP read on that socket.
+        self.close_connection = True
         conn = Conn(self.connection, self.rfile, self.wfile, self.client_address, public=self.is_public_request())
         serve_ws(conn)
 
@@ -1285,12 +1287,6 @@ class ControlHandler(http.server.BaseHTTPRequestHandler):
             stop_public_tunnel()
             status = _read_tunnel_status()
         self.send_control(status or _read_tunnel_status())
-
-    def handle_one_request(self):
-        if getattr(self, "_ws_done", False):
-            self.close_connection = True
-            return
-        super().handle_one_request()
 
 
 def log(text):
