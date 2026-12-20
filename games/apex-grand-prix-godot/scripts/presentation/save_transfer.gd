@@ -192,6 +192,7 @@ static func _career_valid(raw, catalog: Dictionary) -> bool:
 
 static func _settings_valid(raw, catalog: Dictionary) -> bool:
 	if not raw is Dictionary: return false
+	if raw.has("quality_auto") and not raw.quality_auto is bool:return false
 	var ids: Array = []
 	for car in catalog.cars: ids.append(car.id)
 	var enums = {"car":ids,"quality":["low","medium","high","cinematic"],"camera":["chase","hood","cockpit","tv"],"hud":["full","compact","minimal"],"hudMode":["full","compact","minimal"],"transmission":["auto","manual"],"frameRate":["auto","30","60"],"hudScale":["normal","large"],"difficulty":["easy","normal","hard","insane"]}
@@ -214,6 +215,7 @@ static func _settings_valid(raw, catalog: Dictionary) -> bool:
 static func _settings(raw: Dictionary, current: Dictionary) -> Dictionary:
 	var output = current.duplicate(true)
 	output.merge(raw,true)
+	if raw.has("quality") and not raw.has("quality_auto"):output.quality_auto=false
 	var mapping = {"hudMode":"hud","volume":"master","engineVolume":"engine","roadVolume":"tyres","uiVolume":"ui","trackId":"track_id"}
 	for key in mapping:
 		if raw.has(key) and not raw.has(mapping[key]): output[mapping[key]] = raw[key]

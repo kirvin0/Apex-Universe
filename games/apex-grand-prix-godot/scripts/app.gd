@@ -4,6 +4,7 @@ const FuelStation = preload("res://scripts/presentation/fuel_station.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
 const GarageWorld = preload("res://scripts/presentation/garage_world.gd")
 const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
+var hardware=preload("res://scripts/presentation/hardware_profile.gd").new()
 const FrameBudget = preload("res://scripts/presentation/race_frame_budget.gd")
 const INK = Color("0c1017")
 const SURFACE = Color("1b222e")
@@ -217,10 +218,15 @@ func _load_player() -> bool:
 		settings.window_mode=RenderProfile.option("initial","window")
 		settings.adaptive=false
 		settings.sync_mode="auto"
+	# Pre-existing presets are a player choice. A new machine/profile starts
+	# on auto, but subviewport fixtures must keep their explicit test preset.
+	settings.quality_auto=get_viewport()==get_window() and DisplayServer.get_name()!="headless"
 	if FileAccess.file_exists(settings_path):
 		var stored = JSON.parse_string(FileAccess.get_file_as_string(settings_path))
 		if stored is Dictionary:
+			if stored.has("quality") and not stored.has("quality_auto"):settings.quality_auto=false
 			settings.merge(stored,true)
+	if not settings.quality_auto is bool:settings.quality_auto=false
 	if not settings.get("vsync",true): settings.sync_mode = "off"
 	if settings.window_mode not in ["window","fullscreen"]:
 		settings.window_mode = "window"
@@ -289,6 +295,8 @@ func _after_player_change() -> void:
 func _layout() -> void:
 	if not is_instance_valid(canvas):
 		return
+	if screen!="race" and get_viewport()==get_window() and is_instance_valid(world):
+		_refresh_display_profile()
 	var viewport_size := get_viewport().get_visible_rect().size
 	var factor := minf(viewport_size.x/1920.0,viewport_size.y/1080.0)
 	canvas.size = Vector2(1920,1080)
@@ -303,6 +311,8 @@ func _controller_changed(id:int,connected:bool) -> void:
 		race_view.orbit.cancel()
 
 func _process(delta: float) -> void:
+	if screen=="race" and settings.get("quality_auto",false) and is_instance_valid(race_view) and race_view.sim and race_view.sim.state=="racing" and not is_instance_valid(race_view.pause_panel) and get_window().has_focus():
+		hardware.drive(get_viewport(),delta)
 	menu_pad.tick(self,delta)
 	if is_instance_valid(popup) and popup.has_meta("room_exit") and (not online_session or not online_session.last_participant()):
 		_resolve_room_exit(false)
@@ -390,6 +400,15 @@ func _set_stage(showroom: bool, driving: bool) -> void:
 		get_viewport().disable_3d = not (showroom or driving)
 
 func show_screen(next: String) -> void:
+	if screen=="race" and next!="race":
+		var last:String=settings.quality
+		_calibrate_display()
+		hardware.settle(settings)
+		if settings.quality!=last:
+			# The departing race restores its viewport on tree exit. Apply the
+			# newly learned preset after that restoration, before the next draw.
+			get_tree().process_frame.connect(_apply_learned_profile,CONNECT_ONE_SHOT)
+			_save_settings()
 	if is_instance_valid(body) and screen!=next: _menu_sound("select")
 	if screen == "workshop" and is_instance_valid(workshop):
 		workshop._flush_pending()
@@ -1511,6 +1530,7 @@ func _legacy_settings_layout() -> void:
 	panel.add_child(UI.button("Импорт / экспорт сохранения",_save_transfer))
 
 func _set_quality(value: String) -> void:
+	settings.quality_auto=false
 	settings.quality = value
 	_save_settings()
 	show_screen("settings")
@@ -1584,16 +1604,21 @@ func reset_graphics_options()->void:
 	_flush_settings()
 
 func set_setting(key: String,value) -> void:
+	if key=="quality":
+		if value not in RenderProfile.TIERS:return
+		settings.quality_auto=value=="auto"
+		if value=="auto":value=hardware.recommended
+		else:hardware.cancel()
 	if key=="window_size":
 		if value!="auto" and value not in RenderProfile.WINDOW_SIZES:return
 		settings.window_size=value
-		_apply_display_settings()
+		apply_preferences()
 		_flush_settings()
 		return
 	if key == "window_mode":
 		if value not in ["window","fullscreen"]: return
 		settings.window_mode = value
-		_apply_display_settings()
+		apply_preferences()
 		_sync_window_mode_selectors()
 		# Save at once, even if the user closes immediately after switching.
 		_flush_settings()
@@ -1653,6 +1678,26 @@ func _apply_display_settings() -> void:
 		if settings.window_mode=="window":_resize_window()
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if settings.get("vsync",true) else DisplayServer.VSYNC_DISABLED)
 	FrameBudget.apply_frame_limit(int(settings.fps))
+	_calibrate_display()
+
+var _calibrated_size:=Vector2i.ZERO
+
+func _apply_learned_profile()->void:
+	if screen!="race" and is_instance_valid(world):
+		world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
+
+func _refresh_display_profile()->void:
+	if DisplayServer.get_name()=="headless" or _calibrated_size==DisplayServer.window_get_size():return
+	var last:String=settings.quality
+	_calibrate_display()
+	if settings.quality!=last:
+		world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
+
+func _calibrate_display()->void:
+	if not is_inside_tree() or get_viewport()!=get_window() or DisplayServer.get_name()=="headless":return
+	var size:=DisplayServer.screen_get_size(DisplayServer.window_get_current_screen()) if settings.window_mode=="fullscreen" else DisplayServer.window_get_size()
+	_calibrated_size=size
+	hardware.configure(settings,size)
 
 func _sync_window_mode_selectors() -> void:
 	for surface in [body,race_view]:

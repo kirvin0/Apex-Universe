@@ -138,9 +138,9 @@ func tick(delta: float, enabled: bool) -> bool:
 	dwell=0.0
 	return true
 
-func distance(quality: String) -> float:
+func distance(quality: String, pinned:=false) -> float:
 	var normal:=175.0 if quality=="cinematic" else (105.0 if quality=="high" else 52.0)
-	return maxf(24.0,normal * float(DISTANCE[level]))
+	return normal if pinned else maxf(24.0,normal * float(DISTANCE[level]))
 
-func shadow_mode(quality: String) -> int:
-	return DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality=="cinematic" and level<2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+func shadow_mode(quality: String, pinned:=false) -> int:
+	return DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality=="cinematic" and (pinned or level<2) else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS

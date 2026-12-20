@@ -191,11 +191,31 @@ static func _graphics_basic(app,boxes:BoxContainer,in_drive:bool)->void:
 	_select(app,screen,"Лимит FPS","fps",[[30,"30 FPS"],[45,"45 FPS"],[60,"60 FPS"],[75,"75 FPS"],[90,"90 FPS"],[120,"120 FPS"],[144,"144 FPS"],[165,"165 FPS"],[0,"Без ограничения"]])
 	if RenderProfile.supports_hdr_output():
 		_toggle(app,screen,"Вывод HDR на монитор","hdr_output")
-	var preset:=_select(app,adjust,"Профиль графики","quality",LEVELS.slice(1))
+	var profiles:=LEVELS.slice(1)
+	var automatic:bool=app.settings.get("quality_auto",false)
+	var suggestion:String=app.hardware.recommended
+	profiles.push_front(["auto","Авто · "+_grade_name(suggestion)])
+	var preset:=_picker(adjust,"Профиль графики","quality",profiles,"auto" if automatic else app.settings.quality)
+	preset.item_selected.connect(func(i:int):app.set_setting("quality",preset.get_item_metadata(i)))
+	preset.tooltip_text="Авто выбирает профиль по ПК и времени кадров. Уточнения применяются между заездами. Ручные параметры сохраняются."
 	var key:="forward_aa" if RenderProfile.forward() else "compatibility_aa"
 	var modes:=[["auto","По профилю"],["0","Выключено"],["2","MSAA ×2"],["4","MSAA ×4"],["8","MSAA ×8"]]
-	if RenderProfile.forward():modes.append_array([["taa","TAA"],["fsr2","FSR 2 · 75%"]])
+	if RenderProfile.forward():
+		modes.append(["taa","TAA"])
+		for mode:String in RenderProfile.FSR:
+			modes.append([mode,"FSR 2.2 · %d%%"%roundi(RenderProfile.render_scale(mode)*100.)])
+		if RenderProfile.supports_fsr3():
+			for mode:String in RenderProfile.FSR3:
+				modes.append([mode,"FSR 3 · %d%%"%roundi(RenderProfile.render_scale(mode)*100.)])
+		if app.get_viewport()==app.get_window() and RenderProfile.dlss_provider():
+			modes.append_array([["dlaa","DLAA · 100%"],["dlss_q","DLSS · Качество"],["dlss_b","DLSS · Баланс"],["dlss_p","DLSS · Скорость"]])
 	var aa:=_select(app,adjust,"Сглаживание",key,modes)
+	# A pilot may have selected an optional upscaler on another machine.
+	# Show the actual fallback without replacing that saved preference.
+	var saved:=str(app.settings.get(key,"auto"))
+	if (saved in RenderProfile.FSR3 or saved in RenderProfile.DLSS) and aa.get_item_metadata(aa.selected)!=saved:
+		for i in aa.item_count:
+			if aa.get_item_metadata(i)=="2":aa.select(i)
 	var scale:=_select(app,adjust,"Масштаб 3D","gfx_scale",[["auto","По профилю"],["50","50%"],["67","67%"],["75","75%"],["85","85%"],["100","100% · исходный"],["115","115%"],["125","125%"]])
 	_select(app,adjust,"Фильтрация текстур","gfx_aniso",[["auto","×4 · стандарт"],["1","Без анизотропии"],["2","×2"],["8","×8"],["16","×16"]])
 	_toggle(app,adjust,"Адаптивное качество","adaptive")
@@ -205,22 +225,35 @@ static func _graphics_basic(app,boxes:BoxContainer,in_drive:bool)->void:
 	var refresh:=func():
 		var mode:=RenderProfile.antialiasing(str(app.settings.quality),str(app.settings.get(key,"auto")))
 		var ratio:=RenderProfile.render_scale(mode)
-		scale.disabled=mode=="fsr2"
+		preset.set_item_text(0,"Авто · "+_grade_name(app.hardware.recommended))
+		scale.disabled=mode in RenderProfile.FSR or mode in RenderProfile.FSR3 or mode in RenderProfile.DLSS
 		var index:=0
-		var chosen:="75" if scale.disabled else str(app.settings.get("gfx_scale","auto"))
+		var output:Vector2i=app.get_viewport().size
+		var resolution:=Vector2(output)*ratio
+		if mode in RenderProfile.DLSS:resolution=Vector2(RenderProfile.dlss_size(mode,output))
+		var chosen:=str(roundi(100.*resolution.x/maxi(1,output.x))) if scale.disabled else str(app.settings.get("gfx_scale","auto"))
+		scale.set_item_text(0,chosen+"%" if scale.disabled else "По профилю")
 		for i in scale.item_count:
 			if scale.get_item_metadata(i)==chosen:index=i
 		scale.select(index)
-		var resolution:=Vector2(app.get_viewport().size)*ratio
-		var sample:Variant={"0":"Без сглаживания","taa":"TAA","fsr2":"FSR 2"}.get(mode,"MSAA ×"+mode)
+		var sample:Variant={"0":"Без сглаживания","taa":"TAA"}.get(mode,"MSAA ×"+mode)
+		if mode in RenderProfile.FSR:sample="FSR 2.2"
+		if mode in RenderProfile.FSR3:sample="FSR 3"
+		if mode in RenderProfile.DLSS:sample="DLAA" if mode=="dlaa" else "DLSS"
 		status.text="%d × %d   ·   %s"%[roundi(resolution.x),roundi(resolution.y),sample]
-	for choice in [aa,scale,preset]:
+		if app.settings.get("quality_auto",false):
+			status.text+="   ·   "+("По замерам" if app.hardware.measured else "По ПК")
+	for choice in [aa,scale,preset,screen.find_child("Setting_fps",true,false),screen.find_child("Setting_sync_mode",true,false)]:
+		if not choice:continue
 		choice.item_selected.connect(func(_i:int):refresh.call())
 	var viewport:Viewport=app.get_viewport()
 	viewport.size_changed.connect(refresh)
 	status.tree_exiting.connect(func():
 		if viewport.size_changed.is_connected(refresh):viewport.size_changed.disconnect(refresh))
 	refresh.call()
+
+static func _grade_name(key:String)->String:
+	return {"low":"Низкое","medium":"Среднее","high":"Высокое","cinematic":"Кино"}.get(key,"Высокое")
 
 static func _graphics_detail(app,boxes:BoxContainer)->void:
 	var environment:=_group(boxes,"Окружение")

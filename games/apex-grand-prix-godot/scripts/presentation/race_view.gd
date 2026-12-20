@@ -775,8 +775,9 @@ func _apply_shadow_budget(quality: String) -> void:
 	quality=RenderProfile.tier("shadow-tier",quality)
 	if not is_instance_valid(sun_light): return
 	sun_light.shadow_enabled=quality!="low"
-	sun_light.directional_shadow_max_distance=frame_budget.distance(quality)
-	sun_light.directional_shadow_mode=frame_budget.shadow_mode(quality)
+	var pinned:=not RenderProfile.option("shadow-tier").is_empty()
+	sun_light.directional_shadow_max_distance=frame_budget.distance(quality,pinned)
+	sun_light.directional_shadow_mode=frame_budget.shadow_mode(quality,pinned)
 	# In four-split mode the old .28 first boundary went beyond the
 	# second cascade. Keep split planes ordered even across tier changes.
 	sun_light.directional_shadow_split_1 = .079 if sun_light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS else .28
@@ -798,18 +799,18 @@ func _apply_sierra_frame_budget(quality: String) -> void:
 	# Temporal reconstruction owns its history and scale. Never replace
 	# FSR2 with a bilinear stretch behind the selected profile.
 	var viewport := get_viewport()
-	if not viewport or viewport.use_taa or viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2: return
+	if not viewport or RenderProfile.temporal(viewport): return
 	if not sierra_viewport_captured:
 		sierra_saved_scaling_mode=viewport.scaling_3d_mode
 		sierra_saved_scaling_scale=viewport.scaling_3d_scale
 		sierra_saved_msaa=viewport.msaa_3d
 		sierra_viewport_captured=true
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var scale:=target_scale(sierra_saved_scaling_scale,quality,adaptive_level)
+	var scale:=target_scale(sierra_saved_scaling_scale,quality,adaptive_level) if RenderProfile.option("scale").is_empty() else sierra_saved_scaling_scale
 	viewport.scaling_3d_mode=sierra_saved_scaling_mode if is_equal_approx(scale,sierra_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale=scale
 	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
-	viewport.msaa_3d=Viewport.MSAA_DISABLED if (quality=="low" and not manual_aa) or adaptive_level>=2 else sierra_saved_msaa
+	viewport.msaa_3d=Viewport.MSAA_DISABLED if not manual_aa and (quality=="low" or adaptive_level>=2) else sierra_saved_msaa
 
 func _restore_sierra_viewport() -> void:
 	if not sierra_viewport_captured: return
@@ -822,18 +823,18 @@ func _restore_sierra_viewport() -> void:
 
 func _apply_port_frame_budget(quality: String) -> void:
 	var viewport := get_viewport()
-	if not viewport or viewport.use_taa or viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2: return
+	if not viewport or RenderProfile.temporal(viewport): return
 	if not port_viewport_captured:
 		port_saved_scaling_mode=viewport.scaling_3d_mode
 		port_saved_scaling_scale=viewport.scaling_3d_scale
 		port_saved_msaa=viewport.msaa_3d
 		port_viewport_captured=true
 	var adaptive_level: int = frame_budget.viewport_level(bool(app.settings.get("adaptive",true)))
-	var scale:=target_scale(port_saved_scaling_scale,quality,adaptive_level)
+	var scale:=target_scale(port_saved_scaling_scale,quality,adaptive_level) if RenderProfile.option("scale").is_empty() else port_saved_scaling_scale
 	viewport.scaling_3d_mode=port_saved_scaling_mode if is_equal_approx(scale,port_saved_scaling_scale) else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale=scale
 	var manual_aa:=RenderProfile.option("aa")!="" or (RenderProfile.forward() and str(app.settings.get("forward_aa","auto")) in ["2","4","8"])
-	viewport.msaa_3d=Viewport.MSAA_DISABLED if (quality=="low" and not manual_aa) or adaptive_level>=2 else port_saved_msaa
+	viewport.msaa_3d=Viewport.MSAA_DISABLED if not manual_aa and (quality=="low" or adaptive_level>=2) else port_saved_msaa
 
 func _restore_port_viewport() -> void:
 	if not port_viewport_captured: return
@@ -1303,7 +1304,7 @@ func _wind_materials()->Array:
 
 func _wind_motion(cut:bool)->void:
 	var viewport:=get_viewport()
-	var temporal:=viewport and (viewport.use_taa or viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2) and RenderProfile.enabled("airtime",true)
+	var temporal:=viewport and RenderProfile.temporal(viewport) and RenderProfile.enabled("airtime",true)
 	if not temporal and not _wind_previous:return
 	var eye:=camera.get_camera_transform().origin
 	var clock:float=spray.air.time
@@ -1863,7 +1864,8 @@ func _update_performance_panel(delta: float) -> void:
 		var count:=maxi(1,ceili(ordered.size()*.01))
 		var tail:float=ordered.slice(-count).reduce(func(total,v):return total+v,0.0)
 		label+="   |   1%% low: %.0f" % (count/maxf(tail,.000001))
-	if frame_budget.level>0: label+="   |   Тени: %d м" % frame_budget.distance(str(app.settings.quality))
+	if frame_budget.level>0 and is_instance_valid(sun_light) and sun_light.shadow_enabled:
+		label+="   |   Тени: %d м" % sun_light.directional_shadow_max_distance
 	performance_label.text=label+"   (F9)"
 
 func _unhandled_key_input(event_input: InputEvent) -> void:

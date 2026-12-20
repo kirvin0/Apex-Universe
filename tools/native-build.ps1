@@ -77,6 +77,8 @@ try {
             'res://tests/domain/test_transfer.gd',
             'res://tests/domain/test_accounts.gd',
             'res://tests/start_menu_test.gd',
+            'res://tests/hardware_profile_test.gd',
+            'res://tests/graphics_preferences_test.gd',
             'res://scripts/driving/tests/test_driving.gd',
             'res://tests/rival_pace_test.gd',
             'res://scripts/driving/tests/test_source_parity.gd',

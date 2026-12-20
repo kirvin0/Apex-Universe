@@ -64,6 +64,16 @@ func run()->void:
 		else:view._apply_port_frame_budget("low")
 		check(root.msaa_3d==Viewport.MSAA_4X,site+" low keeps manual MSAA")
 		check(is_equal_approx(root.scaling_3d_scale,.50),site+" low keeps manual scale")
+		view.app.settings.gfx_scale="100"
+		view.app.settings.adaptive=true
+		view.frame_budget.level=3
+		Options.set_options(view.app.settings)
+		Options.surface(root,"low","4")
+		view.refresh_viewport_baseline()
+		if site=="sierra":view._apply_sierra_frame_budget("low")
+		else:view._apply_port_frame_budget("low")
+		check(root.msaa_3d==Viewport.MSAA_4X,site+" pressure keeps manual AA")
+		check(is_equal_approx(root.scaling_3d_scale,1.),site+" pressure keeps manual native resolution")
 		view.free()
 	Options.set_options({})
 	Options.surface(root,"high")

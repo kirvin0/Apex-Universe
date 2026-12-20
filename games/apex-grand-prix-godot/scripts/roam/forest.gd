@@ -228,7 +228,7 @@ func _trim(p:Vector2):
 						row.encode_float(60,1.-prune)
 						out[info.x+8].append_array(row)
 	var view:=get_viewport() if is_inside_tree() else null
-	var temporal:=view!=null and (view.use_taa or view.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2)
+	var temporal:=view!=null and preload("res://scripts/presentation/render_profile.gd").temporal(view)
 	for i in 16:
 		var obj:=trunks[i]
 		var count:=out[i].size()>>6

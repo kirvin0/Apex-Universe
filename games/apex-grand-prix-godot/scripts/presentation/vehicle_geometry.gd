@@ -727,6 +727,7 @@ static func lower_arm_hub(geometry: Dictionary, tag: String, travel: float) -> D
 # The hub, tie rod and inner mounting point do not move during a rack
 # solve. Prepare them once for the Newton probes and any bracketing pass.
 class TieRod:
+	var solved_angle:float
 	var x: float
 	var dz: float
 	var dy: float
@@ -740,14 +741,14 @@ class TieRod:
 		lever=arm
 		length_sq=pow(length,2.0)
 
-	func angle(rack: float):
+	func angle(rack: float)->float:
 		# Keep rack arithmetic in scalar double precision for 1e-8 convergence.
 		var dx:=x-rack
 		var a := dx*lever.x+dz*lever.z
 		var b := dx*lever.z-dz*lever.x
 		var k := (length_sq-dx*dx-dz*dz-dy*dy-lever.x*lever.x-lever.z*lever.z)*0.5
 		var denominator := sqrt(a*a+b*b)
-		if denominator<0.0000000001 or absf(k)>denominator+0.0000000001: return null
+		if denominator<0.0000000001 or absf(k)>denominator+0.0000000001: return INF
 		var arc := acos(clampf(k/denominator,-1.0,1.0))
 		var phase := atan2(b,a)
 		var first := wrapf(phase-arc,-PI,PI)
@@ -789,11 +790,12 @@ static func _rocker_pose(d: Dictionary, travel: Vector3) -> Transform3D:
 	var rotation:=Basis(Quaternion((joint-pivot).normalized(),(end-pivot).normalized()))
 	return Transform3D(rotation,pivot-rotation*pivot)
 
-static func _steering_sample(left_rod: TieRod, right_rod: TieRod, rack: float, center_angle: float):
-	var left=left_rod.angle(rack)
-	var right=right_rod.angle(rack)
-	if left==null or right==null: return null
-	return {"angles":{"fl":left,"fr":right},"error":(float(left)+float(right))*0.5+center_angle,"rack":rack}
+# Retain the latest angular pair on the local rods. The fallback can probe
+# hundreds of rack positions. Allocate the result only once per car/frame.
+static func _steering_sample(left_rod: TieRod, right_rod: TieRod, rack: float, center_angle: float)->float:
+	left_rod.solved_angle=left_rod.angle(rack)
+	right_rod.solved_angle=right_rod.angle(rack)
+	return (left_rod.solved_angle+right_rod.solved_angle)*0.5+center_angle
 
 static func solve_steering(geometry: Dictionary, center_angle: float, travels: Dictionary, previous_rack: float = 0.0, front_tilt:=0.) -> Dictionary:
 	if not geometry.has("steering_hardpoints"): return {"reachable":false}
@@ -807,43 +809,49 @@ static func solve_steering(geometry: Dictionary, center_angle: float, travels: D
 	var points: Dictionary=geometry.steering_hardpoints
 	var left_rod:=_rod(hubs.fl,points.fl,-front_tilt)
 	var right_rod:=_rod(hubs.fr,points.fr,front_tilt)
-	var solution=null
+	var solved:=false
 	var rack := clampf(previous_rack,-0.16,0.16)
 	# Warm-start Newton keeps ordinary race updates bounded to a few evaluations.
 	for iteration in range(12):
-		var sample=_steering_sample(left_rod,right_rod,rack,center_angle)
-		if sample==null: break
-		if absf(float(sample.error))<0.00000001:
-			solution=sample
+		var error:=_steering_sample(left_rod,right_rod,rack,center_angle)
+		if not is_finite(error):break
+		if absf(error)<0.00000001:
+			solved=true
 			break
-		var probe=_steering_sample(left_rod,right_rod,rack+0.00001,center_angle)
-		if probe==null: break
-		var derivative := (float(probe.error)-float(sample.error))/0.00001
+		var probe:=_steering_sample(left_rod,right_rod,rack+0.00001,center_angle)
+		if not is_finite(probe):break
+		var derivative := (probe-error)/0.00001
 		if absf(derivative)<0.000001: break
-		rack=clampf(rack-clampf(float(sample.error)/derivative,-0.025,0.025),-0.16,0.16)
-	if solution==null:
-		var previous=null
+		rack=clampf(rack-clampf(error/derivative,-0.025,0.025),-0.16,0.16)
+	if not solved:
+		var previous:=INF
+		var low:=0.
 		for index in range(321):
-			var current=_steering_sample(left_rod,right_rod,-0.16+index*0.001,center_angle)
-			if current==null:
-				previous=null
+			rack=-0.16+index*0.001
+			var current:=_steering_sample(left_rod,right_rod,rack,center_angle)
+			if not is_finite(current):
+				previous=INF
 				continue
-			if absf(float(current.error))<0.00000001:
-				solution=current
+			if absf(current)<0.00000001:
+				solved=true
 				break
-			if previous!=null and float(previous.error)*float(current.error)<=0.0:
-				var low: Dictionary=previous
-				var high: Dictionary=current
+			if is_finite(previous) and previous*current<=0.0:
+				var high:=rack
 				for iteration in range(36):
-					var middle=_steering_sample(left_rod,right_rod,(float(low.rack)+float(high.rack))*0.5,center_angle)
-					if middle==null: break
-					if float(low.error)*float(middle.error)<=0.0: high=middle
-					else: low=middle
-				solution=_steering_sample(left_rod,right_rod,(float(low.rack)+float(high.rack))*0.5,center_angle)
+					rack=(low+high)*0.5
+					var middle:=_steering_sample(left_rod,right_rod,rack,center_angle)
+					if not is_finite(middle):break
+					if previous*middle<=0.0:high=rack
+					else:
+						low=rack
+						previous=middle
+				rack=(low+high)*0.5
+				solved=is_finite(_steering_sample(left_rod,right_rod,rack,center_angle))
 				break
 			previous=current
-	if solution==null: return {"reachable":false}
-	return {"reachable":true,"angles":solution.angles,"rack":solution.rack,"hubs":hubs,"arms":arms}
+			low=rack
+	if not solved:return {"reachable":false}
+	return {"reachable":true,"angles":{"fl":left_rod.solved_angle,"fr":right_rod.solved_angle},"rack":rack,"hubs":hubs,"arms":arms}
 
 static func _fallback_pivot(corner:Dictionary, model:Node3D,tag:String,steer:float) -> void:
 	var pivot:Node3D=corner.pivot

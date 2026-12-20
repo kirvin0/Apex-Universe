@@ -6,7 +6,7 @@ const G:=9.81
 # Tyre basis shares the material normal and the moving support velocity.
 # Contact vectors use world units. The 2D coefficients stay constant across
 # wheel substeps while longitudinal/lateral/yaw velocities evolve.
-static func prepare(car,d)->void:
+static func prepare(car:NativeVehicle,d:NativeVehicle.Dynamics)->void:
 	var f:Vector3=car.forward
 	var r:Vector3=car.right
 	var steered:=f*cos(car.steer)+r*sin(car.steer)
@@ -29,7 +29,7 @@ static func prepare(car,d)->void:
 # Four combined-slip patches, with their own rotation rates. Use the local
 # tangent stiffness as an implicit term at low speeds: explicit integration
 # of a light wheel through a stiff patch otherwise oscillates at walking pace.
-static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
+static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictionary,t:Dictionary) -> void:
 	var long:float=s.v_long
 	var lat:float=s.v_lat
 	var turn:float=s.omega
@@ -53,11 +53,11 @@ static func solve(car,d,sd:float,s:Dictionary,t:Dictionary) -> void:
 	if electric:
 		drive_rear*=1.-drift
 		drive_front*=1.-smoothstep(.42,.98,drift)
-	var wheels:Array=d.wheels
-	var axes:Array=d.axis
-	var sides:Array=d.side
-	var offsets:Array=d.velocity_offset
-	var belts:Array=d.belt
+	var wheels:=d.wheels
+	var axes:=d.axis
+	var sides:=d.side
+	var offsets:=d.velocity_offset
+	var belts:=d.belt
 	var mass:float=d.mass
 	var in_water:float=car.immersion if d.free_drive else 0.
 	var floor_load:float=d.floor_load

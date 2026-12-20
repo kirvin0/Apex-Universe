@@ -46,6 +46,7 @@ func _run() -> void:
 	check(budget.level==1 and budget.distance("high")<105.0 and budget.distance("high")>68.0,"Sustained pressure first shortens distant shadows")
 	feed(budget,29,5)
 	check(budget.level==2 and budget.shadow_mode("cinematic")==DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,"Lower performance preserves nearby shadows at a cheaper distance")
+	check(budget.distance("cinematic",true)==175. and budget.shadow_mode("cinematic",true)==DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS,"An explicit shadow override keeps its distance and cascades")
 	feed(budget,20,6)
 	check(budget.level==3 and budget.distance("high")>=30.0,"Severe pressure keeps nearby depth rather than removing all shadows")
 	feed(budget,75,1)

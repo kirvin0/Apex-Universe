@@ -129,7 +129,7 @@ func _complete_fields()->void:
 
 func cull_driver(camera:Camera3D)->void:
 	var vp:=camera.get_viewport()
-	if _flanks.is_empty() or not camera.is_current() or camera.projection!=Camera3D.PROJECTION_PERSPECTIVE or vp.use_taa or vp.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2:
+	if _flanks.is_empty() or not camera.is_current() or camera.projection!=Camera3D.PROJECTION_PERSPECTIVE or preload("res://scripts/presentation/render_profile.gd").temporal(vp):
 		_complete_fields()
 		return
 	var tr:=camera.get_camera_transform()

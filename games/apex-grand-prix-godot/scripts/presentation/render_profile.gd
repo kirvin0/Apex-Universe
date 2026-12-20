@@ -101,8 +101,41 @@ static func tier(key:String,quality:String)->String:
 	var choice:=option(key)
 	return choice if choice in ["low","medium","high","cinematic"] else quality
 
+# Keep the exact original reconstruction ratio for existing pilots. A
+# temporal mode owns its input size, independent of the stored MSAA scale.
+const FSR := {"fsr2_native":1.0,"fsr2_85":.85,"fsr2":.75,"fsr2_67":.67,"fsr2_50":.5}
+const FSR3 := {"fsr3_native":1.0,"fsr3_85":.85,"fsr3":.75,"fsr3_67":.67,"fsr3_50":.5}
+const DLSS := {"dlaa":1,"dlss_q":2,"dlss_b":3,"dlss_p":4}
+const NVIDIA := &"LatencyUpscaling"
+
+# Only builds with an actual temporal FSR3 implementation can select it.
+# Do not assume an enum index or substitute FSR2 behind a newer name.
+static var _fsr3_mode:int=ClassDB.class_get_integer_constant(&"Viewport",&"SCALING_3D_MODE_FSR3") if ClassDB.class_has_integer_constant(&"Viewport",&"SCALING_3D_MODE_FSR3") else -1
+
+static func supports_fsr3()->bool:
+	return _fsr3_mode>=0 and forward() and RenderingServer.get_rendering_device()!=null
+
+static func dlss_provider():
+	if not OS.has_feature("windows") or not forward() or RenderingServer.get_current_rendering_driver_name()!="vulkan" or not Engine.has_singleton(NVIDIA):return null
+	var sdk:=Engine.get_singleton(NVIDIA)
+	for method in [&"is_dlss_supported",&"get_dlss_render_size",&"reset_dlss_history",&"is_dlss_active"]:
+		if not sdk.has_method(method):return null
+	if not "dlss_enabled" in sdk or not "dlss_quality" in sdk or not sdk.is_dlss_supported():return null
+	return sdk
+
+static func dlss_size(mode:String,size:Vector2i)->Vector2i:
+	var sdk=dlss_provider()
+	if sdk and mode in DLSS:return sdk.get_dlss_render_size(DLSS[mode],size)
+	return size
+
+static func temporal(view:Viewport)->bool:
+	if view.use_taa or view.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2 or view.scaling_3d_mode==_fsr3_mode:return true
+	return bool(view.get_meta(&"moterrain_dlss",false))
+
 static func render_scale(mode:String)->float:
-	if mode=="fsr2":return .75
+	if mode in FSR:return FSR[mode]
+	if mode in FSR3:return FSR3[mode]
+	if mode in DLSS:return 1.
 	return clampf(float(option("scale","100"))*.01,.5,1.25)
 
 static var _args := {}
@@ -180,7 +213,7 @@ static func native_probe() -> bool:
 
 static func antialiasing(quality: String, preferred: String="auto") -> String:
 	var mode := option("aa")
-	if mode.is_empty() and forward() and not matched() and preferred in ["taa","fsr2","0","2","4","8"]:
+	if mode.is_empty() and forward() and not matched() and (preferred in FSR or preferred in FSR3 or preferred in DLSS or preferred in ["taa","0","2","4","8"]):
 		mode=preferred
 	if mode.is_empty():
 		if OS.get_cmdline_user_args().has("--cinematic-msaa-2") or matched(): return "2"
@@ -188,7 +221,9 @@ static func antialiasing(quality: String, preferred: String="auto") -> String:
 		if quality == "cinematic": return "4" if forward() else "8"
 		return "2"
 	if mode in ["2","4","8","0"]: return mode
-	return mode if forward() and mode in ["taa","fsr2"] else "2"
+	if mode in DLSS:return mode if dlss_provider() else "2"
+	if mode in FSR3:return mode if supports_fsr3() else "2"
+	return mode if forward() and (mode=="taa" or mode in FSR) else "2"
 
 static func surface(viewport: Viewport, quality: String, preferred: String="auto") -> void:
 	if forward():
@@ -199,12 +234,18 @@ static func surface(viewport: Viewport, quality: String, preferred: String="auto
 			if shadows=="cinematic":pcf=RenderingServer.SHADOW_QUALITY_SOFT_HIGH
 		RenderingServer.directional_soft_shadow_filter_set_quality(pcf)
 	var aa := antialiasing(quality,preferred)
-	var upscale := aa == "fsr2"
+	var upscale := aa in FSR or aa in FSR3
+	var sdk=dlss_provider() if viewport==viewport.get_window() else null
+	if aa in DLSS and not sdk:aa="2"
+	var use_dlss:=aa in DLSS
+	if sdk and not use_dlss and sdk.get("dlss_enabled"):sdk.set("dlss_enabled",false)
+	if use_dlss or viewport.has_meta(&"moterrain_dlss"):viewport.set_meta(&"moterrain_dlss",use_dlss)
 	var scale:=render_scale(aa)
 	var aniso:=["1","2","4","8","16"].find(option("aniso","4"))
 	if aniso>=0 and int(viewport.anisotropic_filtering_level)!=aniso:
 		viewport.anisotropic_filtering_level=aniso as Viewport.AnisotropicFiltering
 	var scaling := Viewport.SCALING_3D_MODE_FSR2 if upscale else Viewport.SCALING_3D_MODE_BILINEAR
+	if aa in FSR3:scaling=_fsr3_mode as Viewport.Scaling3DMode
 	var samples := Viewport.MSAA_DISABLED
 	match aa:
 		"2": samples=Viewport.MSAA_2X
@@ -213,8 +254,12 @@ static func surface(viewport: Viewport, quality: String, preferred: String="auto
 	# Don't reallocate the swap chain on an unrelated audio/settings change.
 	if viewport.use_taa and aa!="taa": viewport.use_taa=false
 	if samples==Viewport.MSAA_DISABLED and viewport.msaa_3d!=samples: viewport.msaa_3d=samples
-	if viewport.scaling_3d_mode != scaling: viewport.scaling_3d_mode=scaling
-	if not is_equal_approx(viewport.scaling_3d_scale,scale): viewport.scaling_3d_scale=scale
+	if not use_dlss or not sdk.get("dlss_enabled"):
+		if viewport.scaling_3d_mode != scaling: viewport.scaling_3d_mode=scaling
+		if not is_equal_approx(viewport.scaling_3d_scale,scale): viewport.scaling_3d_scale=scale
+	if use_dlss:
+		if sdk.get("dlss_quality")!=DLSS[aa]:sdk.set("dlss_quality",DLSS[aa])
+		if not sdk.get("dlss_enabled"):sdk.set("dlss_enabled",true)
 	if viewport.msaa_3d != samples: viewport.msaa_3d=samples
 	if aa=="taa" and not viewport.use_taa: viewport.use_taa=true
 	if upscale: viewport.fsr_sharpness=.35
@@ -224,14 +269,19 @@ static func cut(viewport: Viewport) -> void:
 	# Godot 4.7 has no public history-reset method. Rebuild only the active
 	# temporal buffers on a cut. This never touches the mirror viewports.
 	if not is_instance_valid(viewport):return
-	var fsr := viewport.scaling_3d_mode==Viewport.SCALING_3D_MODE_FSR2
+	if viewport.get_meta(&"moterrain_dlss",false):
+		var sdk=dlss_provider()
+		if sdk:sdk.reset_dlss_history()
+		return
+	var method:=viewport.scaling_3d_mode
+	var fsr := method==Viewport.SCALING_3D_MODE_FSR2 or method==_fsr3_mode
 	if not fsr and not viewport.use_taa:return
 	var frame := Engine.get_process_frames()
 	if viewport.get_meta(&"moterrain_last_cut",-1)==frame:return
 	viewport.set_meta(&"moterrain_last_cut",frame)
 	if fsr:
 		viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_BILINEAR
-		viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR2
+		viewport.scaling_3d_mode=method
 	else:
 		viewport.use_taa=false
 		viewport.use_taa=true

@@ -7,7 +7,7 @@ const Sweep=preload("res://scripts/driving/physics/sweep.gd")
 const Ground=preload("res://scripts/roam/ground.gd")
 const Wheel=preload("res://scripts/roam/contact.gd")
 
-static func sense(c,d,dt:float)->void:
+static func sense(c:NativeVehicle,d:NativeVehicle.Dynamics,dt:float)->void:
 	var v:Dictionary=c.setup.values
 	var f:=Vector2(c.forward.x,c.forward.z)
 	var r:=Vector2(-f.y,f.x)
@@ -192,7 +192,7 @@ static func sense(c,d,dt:float)->void:
 		c.roll_rate=d.roll_rate
 		c.airborne=d.airborne
 
-static func terrain_support(c,d,dt:float)->void:
+static func terrain_support(c:NativeVehicle,d:NativeVehicle.Dynamics,dt:float)->void:
 	var shell=d.shell
 	var pose:Transform3D=shell.body_pose(Vector3(c.pos.x,d.height,c.pos.z),c.yaw,d.tilt,d.lean)
 	var depth:float=shell.terrain_depth(c.track,pose,true)
@@ -227,7 +227,7 @@ static func terrain_support(c,d,dt:float)->void:
 	d.floor_drag=.34
 	if total>0.:d.airborne=false
 
-static func side_and_roof(c,d,dt:float)->void:
+static func side_and_roof(c:NativeVehicle,d:NativeVehicle.Dynamics,dt:float)->void:
 	# Solve the lowest corner of the rotated sill / shoulder / roof. The
 	# normal impulse also acts on roll. A centred roof can rest inverted.
 	var shell=d.shell

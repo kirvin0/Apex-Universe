@@ -503,6 +503,7 @@ func _update_camera_hud():
 func _apply_shadow_budget(quality:String):
 	if not sun_light:return
 	Day.sun(sun_light,RenderProfile.tier("shadow-tier",quality))
+	if not RenderProfile.option("shadow-tier").is_empty():return
 	sun_light.directional_shadow_max_distance*=FrameBudget.DISTANCE[frame_budget.level]
 	if frame_budget.level>=2:
 		sun_light.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
