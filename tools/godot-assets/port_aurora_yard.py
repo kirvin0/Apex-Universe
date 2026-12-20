@@ -3,6 +3,10 @@
 Static foreground only. Layout coordinates (x, z, height) are in track metres.
 The blend preserves individual pieces. Export joins each operating area, not
 the entire port, so the camera can cull nearby and distant yards separately.
+
+Detail study: Prithvi-Web/cinematic-city-blender, examples/harbour. Its
+corner castings, door gear and gantry bracing informed this independent,
+game-scale mesh kit. No upstream meshes or source files are copied here.
 """
 import math
 from pathlib import Path
@@ -164,16 +168,62 @@ def mast(x,z,h=26):
     p.finish()
 
 
+def cargo_box(p,x,z,y,length,colour,serial):
+    """One low-poly ISO box, built up from the corrugated body and hardware.
+
+    The harbour example's useful detail is concentrated at corner castings,
+    door gear and a few strong ribs. Keep that silhouette at game scale, with
+    no unique materials or render-time shadows.
+    """
+    width,height=2.55,2.7
+    p.box(x,z,y,length-.05,width-.045,height,colour,CARGO)
+    # Keep a quarter of the repeated boxes as hero detail. The rest resolve
+    # their ribs and door panels in the shared shader at a lower triangle cost.
+    if serial % 4 != 0:
+        return
+    # Corner castings and longitudinal rails make stacked loads read as steel.
+    for end in (-1,1):
+        cx=x+end*(length/2-.19)
+        for side in (-1,1):
+            cz=z+side*(width/2-.16)
+            for level in (.10,2.38):
+                p.box(cx,cz,y+level,.38,.38,.29,STEEL)
+            p.box(cx,cz,y+1.24,.22,.28,.18,colour,RIBS)
+        # Door frame, locking bars and the center seam. The opposite end
+        # stays closed, so the stack does not turn into a cage of bright trim.
+        face_x=x+end*(length/2+.06)
+        for side in (-1,1):
+            p.box(face_x,z+side*.83,y+1.34,.105,.10,2.50,STEEL)
+            for level in (.27,.79,1.31,1.83,2.35):
+                p.box(face_x,z+side*.83,y+level,.14,.13,.12,"c5c0ae")
+        p.box(face_x,z,y+1.34,.085,.075,2.48,INK)
+        for level in (.66,1.76):
+            p.box(face_x,z,y+level,.115,1.68,.065,STEEL)
+    for side in (-1,1):
+        rail_z=z+side*(width/2-.055)
+        for level in (.12,2.50):
+            p.box(x,rail_z,y+level,length-.40,.10,.12,STEEL)
+        if serial % 8 == 0:
+            p.sign(x,z+side*(width/2-.025),y+1.72,"%02d"%(serial%90+10),.34,side)
+
+
 def block(x,z,cols,rows,levels,angle=0):
     p=Kit("ISO stacks",x,z,angle=angle)
+    serial=round(abs(x)*29+abs(z)*17)
     for i in range(cols):
         for j in range(rows):
+            # A few intentionally vacant bays break the otherwise rigid grid.
+            if rng.random()<.105:
+                serial+=1
+                continue
             u,v=(i-(cols-1)/2)*13.2,(j-(rows-1)/2)*3.1
             n=max(1,levels-rng.choice([0,0,0,1,1,2]))
             halves=rng.random()<.19
             for t in range(n):
                 for a in ([-3.08,3.08] if halves else [0]):
-                    p.box(u+a,v,-.07+t*2.7,6 if halves else 12.2,2.55,2.7,rng.choice(FREIGHT),CARGO)
+                    cargo_box(p,u+a,v,-.07+t*2.7,6 if halves else 12.2,
+                              rng.choice(FREIGHT),serial+t*7+i*3)
+            serial+=1
     p.finish()
 
 
@@ -185,14 +235,31 @@ def portal(x,z,code,paint,wide=32,h=24):
         for u in (-6,6):
             p.box(u,v,-.14,3,2.6,1.6,STEEL)
             p.box(u,v,1,2.6,2.3,1.4,GOLD,HAZARD)
+            for axle in (-1,1):
+                p.tube(u+axle*1.0,v,.52,.62,.48,INK,0,10)
+                p.tube(u+axle*1.0,v,.52,.30,.50,STEEL,0,8)
             p.beam((u,v,2),(u*.56,v,h),1.75,paint,2)
             p.beam((u,v,3),(-u*.54,v,h-.5),.40,paint)
             p.beam((u*.57,v,h-6),(u*.57,v-s*6,h),.86,paint)
+        p.beam((-5.7,v,4.1),(5.7,v,4.1),.72,paint,1.8)
+        p.beam((-5.5,v,4.4),(5.5,v,h-2.6),.48,paint,.7)
+        p.beam((5.5,v,4.4),(-5.5,v,h-2.6),.48,paint,.7)
         p.box(0,v,h-1,10,2.2,2.2,paint)
         p.sign(0,v+s*1.38,h-1.12,code,2.4,s)
         p.box(s*3.4,0,h,2.24,wide+14,2.55,paint)
         p.box(s*3.4,0,h+2.55,2.4,wide+14,.33,WHITE)
         p.box(s*3.4,0,h+2.9,.18,wide+14,.76,STEEL)
+    # A narrow service deck, handrails and rung ladder across the portal.
+    p.box(0,0,h-2.8,13.4,wide+9,.24,STEEL)
+    for z in (-wide/2-3.1,wide/2+3.1):
+        p.box(0,z,h-1.7,13.2,.12,.12,GOLD)
+        for u in range(-6,7,2):
+            p.box(float(u),z,h-2.35,.10,.12,1.25,GOLD)
+    for x in (-5.8,-4.6):
+        p.beam((x,-wide/2,h-3),(x,-wide/2,h-13),.12,GOLD)
+        p.beam((x,-wide/2-0.8,h-3),(x,-wide/2-0.8,h-13),.12,GOLD)
+        for i in range(1,10):
+            p.box(x,-wide/2-0.4,h-3-i,.12,.92,.11,STEEL)
     # Trolley, cab and four reeving lines over the clear centre aisle.
     p.box(0,0,h+2.92,10,6,1.1,STEEL)
     p.box(-1.3,0,h+4,5.9,4,2.7,WHITE,RIBS)
@@ -204,6 +271,10 @@ def portal(x,z,code,paint,wide=32,h=24):
             p.beam((a*2.2,b*1.5,h+3),(a*4.8,b*1.1,12),.095,INK)
     p.box(0,0,11.4,12.4,2.7,.87,GOLD,HAZARD)
     p.box(0,0,8.7,12.2,2.55,2.7,OXIDE,CARGO)
+    for a in (-1,1):
+        for b in (-1,1):
+            p.box(a*5.25,b*1.0,8.9,.24,.25,1.8,STEEL)
+            p.box(a*5.25,b*1.0,11.1,.35,.35,.30,WHITE)
     p.finish()
 
 
@@ -350,6 +421,9 @@ def berth(x,z,hand,code):
     p=Kit("Luffing crane "+code,x,z,angle=hand*math.pi/2)
     for s in (-1,1):
         p.box(0,6*s,-.1,15,1.8,1.6,INK)
+        for u in (-5.6,-2.8,0,2.8,5.6):
+            p.tube(u,6*s,.55,.49,1.8,STEEL,1,10)
+            p.tube(u,6*s,.55,.29,1.88,INK,1,8)
         for u in (-5,5):
             p.beam((u,6*s,1),(u*.61,3.9*s,9),1.6,STEEL)
         p.beam((-4,4*s,10),(-1,2*s,32),1.18,TEAL)
@@ -368,6 +442,12 @@ def berth(x,z,hand,code):
         for j in range(10):
             p.beam((3+j*2.2,s*1.2,11.1+j*2.355+(j%2)*2.9),
                    (5.2+j*2.2,s*1.2,13.455+j*2.355+(1-j%2)*2.9),.29,GOLD)
+        # Walkway, two rails and a short stair on the service side.
+        p.beam((-1,6.45*s,13),(24,6.45*s,35),.25,STEEL,.38)
+        p.beam((-1,6.45*s,14.1),(24,6.45*s,36.1),.10,GOLD)
+        p.beam((-1,6.45*s,12.3),(24,6.45*s,34.3),.10,GOLD)
+        for j in range(1,10):
+            p.beam((j*2.4,6.45*s,13.2+j*2.36),(j*2.4,6.45*s,14.2+j*2.36),.10,GOLD)
         p.sign(-8,s*5.15,12,code,2.4,s)
     p.box(25,0,35.6,1.5,3.6,2.2,OXIDE)
     p.box(25,0,12,1.6,4.2,1,GOLD,HAZARD)
