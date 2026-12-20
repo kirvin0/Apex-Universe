@@ -41,7 +41,7 @@ func build(view):
 	Page.label(self,car_name+"    /    "+area,Rect2(52,198,614,41),23,MUTED,560)
 	var y:=282
 	var stored:bool=not trip.overdue
-	var live:bool=not job.id.is_empty()
+	var live:bool=not job.id.is_empty() or trip.tour.id!=""
 	var dry:bool=view._depleted()
 	var next:Button
 	if not stored:
@@ -78,7 +78,7 @@ func build(view):
 	y+=78
 	var reset:=Page.button(self,app,"TowDrive","На дорогу",view.recover,Rect2(52,y,290,64),false,21)
 	reset.disabled=dry
-	reset.tooltip_text="На ближайший асфальт   R"
+	reset.tooltip_text="Эвакуация сохранит задание и добавит время в зачёт."
 	var restart:=Page.button(self,app,"RestartDrive","Начать заново",view.restart_trip,Rect2(355,y,295,64),false,21)
 	restart.disabled=dry
 	y+=78
@@ -89,7 +89,7 @@ func build(view):
 	if dry:
 		info="Запас исчерпан. Если денег не хватает, команда поможет с выездом."
 	elif live:
-		info="Смена машины, места старта и возврат на дорогу прервут задание."
+		info="Эвакуация сохранит задание и добавит время. Смена машины и места старта его прервёт."
 	Page.paragraph(self,info,Rect2(52,y,604,71),19,ORANGE if live or dry else MUTED)
 	UI.rule(self,Rect2(53,862,597,1),Page.LINE)
 	Page.button(self,app,"LeaveDrive","Завершить поездку",view.leave.bind("valley"),Rect2(52,895,598,67),false,22)

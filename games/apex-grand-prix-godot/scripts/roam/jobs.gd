@@ -88,6 +88,13 @@ func accept(job:String,advanced:bool,vehicle,state:Dictionary)->bool:
 	last_energy=vehicle.service.tank.left
 	return true
 
+func recover(distance:float)->float:
+	if id.is_empty():return 0.
+	var base:float={"night":12.,"pit":16.,"range":20.,"forest":24.}.get(id,14.)
+	var delay:=base+clampf(distance/24.,0.,18.)
+	seconds+=delay
+	return delay
+
 func cancel()->void:
 	id=""
 	pro=false

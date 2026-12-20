@@ -457,6 +457,19 @@ static func pass_gate(g:Dictionary,a:Vector2,b:Vector2,y:float)->bool:
 	var after:float=(b-g.at).dot(g.dir)
 	return before<=0. and after>0. and a.lerp(b,-before/(after-before)).distance_to(g.at)<g.r
 
+func recover(at:Vector3,from:Vector3)->float:
+	if id.is_empty():return 0.
+	var jump:=Vector2(from.x,from.z).distance_to(Vector2(at.x,at.z))
+	var base:float={"grand":8.,"deck":13.,"chase":13.,"catch":13.}.get(id,10.)
+	var delay:=base+clampf(jump/24.,0.,18.)
+	penalty+=delay
+	prev=Vector2(at.x,at.z)
+	velocity=Vector2.ZERO
+	_state.contact=false
+	_state.recoveries=int(_state.get("recoveries",0))+1
+	_state.recovery_time=float(_state.get("recovery_time",0.))+delay
+	return delay
+
 func tick(trip,car,dt:float):
 	if not enabled:return
 	if id=="":
@@ -704,6 +717,7 @@ func complete(trip,car):
 	var s:=_state
 	var metric:=time+penalty
 	var detail:=reason if reason!="" else "Чистая линия"
+	if int(s.get("recoveries",0))>0:detail+="   ·   Эвакуация %d раз  +%.0f с"%[s.recoveries,s.recovery_time]
 	var fail:=""
 	match id:
 		"grand","deck","chase","shore","roll","catch":

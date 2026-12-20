@@ -102,6 +102,18 @@ func cancel()->void:
 	jobs.cancel()
 	push("Задание отменено","Можно продолжать поездку")
 
+func recover(car,destination:Vector3)->void:
+	var source:=Vector3(car.pos.x,car.pos.y,car.pos.z)
+	echo.reset()
+	drift.reset()
+	if tour.id!="":
+		var delay:float=tour.recover(destination,source)
+		push("Эвакуация","Заезд продолжается   ·   штраф +%.0f с"%delay)
+	elif not jobs.id.is_empty():
+		var jump:=Vector2(source.x,source.z).distance_to(Vector2(destination.x,destination.z))
+		var delay:float=jobs.recover(jump)
+		push("Эвакуация","Задание продолжается   ·   время +%.0f с"%delay)
+
 func relocate()->void:
 	tour.clear()
 	echo.reset()
