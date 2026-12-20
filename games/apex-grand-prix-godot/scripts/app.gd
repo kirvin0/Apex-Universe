@@ -164,6 +164,10 @@ func _ready() -> void:
 	settings_save_timer.wait_time = 0.25
 	settings_save_timer.timeout.connect(_flush_settings)
 	add_child(settings_save_timer)
+	# Choose the final Metal sample count before the garage registers
+	# meshes. Cinematic otherwise starts preparing the default 2x variants.
+	if FrameBudget.uses_metal():
+		RenderProfile.surface(get_viewport(),str(settings.quality),str(settings.get("forward_aa","auto")))
 	world = GarageWorld.new()
 	add_child(world)
 	world.apply_quality(str(settings.quality),str(settings.get("forward_aa","auto")))
@@ -333,7 +337,7 @@ func start_online_race(session) -> void:
 		return
 	clear_controls()
 	screen = "race"
-	world.set_stage_active(false)
+	_set_stage(false, true)
 	race_view = load("res://scripts/presentation/race_view.gd").new()
 	add_child(race_view)
 	var options: Dictionary = session.race.settings.duplicate(true)
@@ -377,6 +381,14 @@ func _menu_sound(kind: String) -> void:
 	_menu_audio.apply_settings(settings)
 	_menu_audio.ui_event(kind)
 
+# On Metal a hidden garage still leaves the full Retina MSAA viewport
+# running. Only flat menu screens can skip the main 3D pass. A race needs
+# it too, even though its garage is always hidden.
+func _set_stage(showroom: bool, driving: bool) -> void:
+	world.set_stage_active(showroom)
+	if FrameBudget.uses_metal():
+		get_viewport().disable_3d = not (showroom or driving)
+
 func show_screen(next: String) -> void:
 	if is_instance_valid(body) and screen!=next: _menu_sound("select")
 	if screen == "workshop" and is_instance_valid(workshop):
@@ -401,7 +413,7 @@ func show_screen(next: String) -> void:
 	screen = next
 	clear_controls()
 	var showroom_visible := screen in ["start","home","garage","workshop"]
-	world.set_stage_active(showroom_visible)
+	_set_stage(showroom_visible, false)
 	world.orbit_offset = Vector2.ZERO
 	if showroom_visible:
 		var display_car := str(catalog.cars[viewed_index].id) if screen == "garage" else selected_car
@@ -622,7 +634,7 @@ func enter_valley() -> void:
 		return
 	clear_controls()
 	screen="race"
-	world.set_stage_active(false)
+	_set_stage(false, true)
 	race_view=session.new()
 	add_child(race_view)
 	race_view.start(self,car(),{"id":"blackstone-valley","name":"Blackstone Valley","mode":"roam"},
@@ -2051,7 +2063,7 @@ func _start_session(script,kind: String) -> void:
 	if funding_return_for(str(active_event.get("id",""))).is_empty(): funding_route = {}
 	clear_controls()
 	screen = "race"
-	world.set_stage_active(false)
+	_set_stage(false, true)
 	if is_instance_valid(race_view):
 		race_view.queue_free()
 	race_view = script.new()

@@ -19,6 +19,30 @@ def git(path, *args):
 
 
 class PackageTest(unittest.TestCase):
+    def test_import_metadata_and_cache_writes_stay_in_the_build(self):
+        spec = importlib.util.spec_from_file_location("mac", SOURCE / "tools/native-macos.py")
+        mac = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mac)
+        with tempfile.TemporaryDirectory(prefix="MOTERRAIN test ") as temp:
+            root = Path(temp)
+            project = root / "checkout"
+            project.mkdir()
+            (project / "car.webp.import").write_text("s3tc")
+            (project / ".godot").mkdir()
+            (project / ".godot/cache").write_text("cached")
+            build = root / "build"
+            build.mkdir()
+            with patch.object(mac, "PROJECT", project):
+                with self.assertRaisesRegex(RuntimeError, "export failed"):
+                    with mac.build_project(build) as isolated:
+                        self.assertEqual((isolated / ".godot/cache").read_text(), "cached")
+                        (isolated / "car.webp.import").write_text("s3tc, etc2")
+                        (isolated / ".godot/cache").write_text("new")
+                        raise RuntimeError("export failed")
+            self.assertEqual((project / "car.webp.import").read_text(), "s3tc")
+            self.assertEqual((project / ".godot/cache").read_text(), "cached")
+            self.assertFalse(any(build.iterdir()))
+
     def test_native_metal_is_scoped_to_macos(self):
         project = configparser.ConfigParser(interpolation=None)
         project.read_string("[header]\n" + (SOURCE / GAME / "project.godot").read_text())
@@ -45,6 +69,8 @@ class PackageTest(unittest.TestCase):
         version = settings["application"]["config/version"].strip('"')
         self.assertEqual(presets["preset.0.options"]["application/product_version"], f'"{version}.0"')
         self.assertEqual(presets["preset.1.options"]["binary_format/architecture"], '"universal"')
+        self.assertIn("<key>LSSupportsGameMode</key><true/>", presets["preset.1.options"]["application/additional_plist_content"])
+        self.assertNotIn("application/additional_plist_content", presets["preset.0.options"])
 
 
 class UpdateTest(unittest.TestCase):

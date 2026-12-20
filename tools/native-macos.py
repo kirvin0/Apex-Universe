@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import plistlib
 import re
@@ -59,6 +60,20 @@ def find_godot():
     raise RuntimeError("Нужен Godot 4.7.2 с шаблоном macOS. Укажите путь к исполняемому файлу в GODOT_BIN.")
 
 
+@contextmanager
+def build_project(folder):
+    """Keep the editor's platform-specific .import rewrites out of the Git checkout."""
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        project = Path(temp) / PROJECT.name
+        # Clone on APFS, including the incremental import cache. Neither hard
+        # links nor restoring tracked files after export are safe during edits.
+        if sys.platform == "darwin":
+            subprocess.run(["/bin/cp", "-cRp", PROJECT, project], check=True)
+        else:
+            shutil.copytree(PROJECT, project)
+        yield project
+
+
 def export_game(folder):
     engine = find_godot()
 
@@ -74,8 +89,9 @@ def export_game(folder):
         return output
 
     app = folder / GAME
-    godot("import", "--editor", "--path", PROJECT, "--import", "--quit")
-    godot("export", "--path", PROJECT, "--export-release", "macOS", app)
+    with build_project(folder) as project:
+        godot("import", "--editor", "--path", project, "--import", "--quit")
+        godot("export", "--path", project, "--export-release", "macOS", app)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     binary = app / "Contents/MacOS/MOTERRAIN"
     archs = subprocess.check_output(["lipo", "-archs", binary], text=True).split()

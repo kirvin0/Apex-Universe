@@ -81,8 +81,12 @@ func run() -> void:
 		var picker = app.body.find_child("CalendarLeague",true,false)
 		check(picker != null and picker.selected == 0,"Calendar opens on the pilot's league")
 		picker.item_selected.emit(4)
-		var locked = app.body.find_children("*","Button",true,false).filter(func(b):return b.text == "Закрыто")
-		check(locked.size()>0 and locked.all(func(b):return b.disabled),"Future league events remain locked")
+		var elite_stage := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
+		check(elite_stage != null and elite_stage.text.begins_with("Подробнее"),"Future league calendar exposes event details")
+		if elite_stage:
+			elite_stage.pressed.emit()
+			var locked_start := app.popup.find_child("LeagueStageDetailStart_elite-apex-cup",true,false) as Button
+			check(locked_start != null and locked_start.disabled,"Future league event details cannot start a locked event")
 		var trial = app.career.event("silver-aurora-cup")
 		var original_xp: float = app.profile.data.xp
 		app.profile.data.xp = 12000
@@ -120,7 +124,9 @@ func run() -> void:
 		check(app.profile.data.leagueProgress.unlockedLeague == "bronze" and not app.career.champion_trophy().unlocked,"Completing Rookie opens Bronze, not a free car or trophy")
 		var prize_link := view.overlay.find_child("FinishChampionTrophy",true,false) as Button
 		var finished_objectives := view.overlay.find_child("FinishLeagueObjectives",true,false) as VBoxContainer
-		check(finished_objectives != null and finished_objectives.get_child(0).text.contains("КУБОК ДЕБЮТАНТОВ"),"Promotion still shows the series just completed, not the next one")
+		check(finished_objectives != null and finished_objectives.get_child(0).text.contains("ЛИГА НОВИЧКОВ"),"Results keep the completed league's objectives")
+		var promotion_transition := view.overlay.find_child("FinishPromotionTransition",true,false) as Label
+		check(promotion_transition != null and promotion_transition.text == "Лига новичков  →  Бронзовая лига","Promotion separately names the newly unlocked league")
 		var finish_panel := view.overlay.find_child("FinishProgress",true,false) as PanelContainer
 		check(finish_panel != null and finish_panel.position.y + finish_panel.size.y < 905,"The results panel stays above the bottom navigation")
 		check(prize_link == null and app.profile.data.ownedCars == ["aurora"],"Promotion leaves the garage unchanged and shows no trophy claim")

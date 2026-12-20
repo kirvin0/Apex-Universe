@@ -141,6 +141,15 @@ func run() -> void:
 	if cover_shader == null or cover_shader.get_shader_parameter("biome_map") != Polish.BIOMES:
 		push_error("The APEX Park hillside must load the authored woodland and rocky upland zones")
 		failures += 1
+	# A second race can reuse geometry, but must bind its own hillside material.
+	var second_root := Node3D.new()
+	var second_material := StandardMaterial3D.new()
+	var second_terrain := Polish.TERRAIN.new().mount(second_root,track,second_material)
+	var second_meadow := second_terrain.get_child(0) as MeshInstance3D
+	if not meadow or not second_meadow or second_meadow.mesh != meadow.mesh or second_meadow.get_active_material(0) != second_material or meadow.get_active_material(0) != cover_shader:
+		push_error("Meadow geometry should be shared without leaking materials across races")
+		failures += 1
+	second_root.free()
 	var new_forest := venue.get_node_or_null("ParkV2Biomes") if venue else null
 	var new_tree_count := int(new_forest.get_meta("trees",0)) if new_forest else 0
 	# New authored trees replace overlapping legacy belts instead of duplicating

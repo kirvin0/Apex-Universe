@@ -30,7 +30,7 @@ func drive() -> bool:
 	var pilot = Driver.new(sim.player,sim.track,{"tier":"hard","seed":10})
 	sim.cars[-1].ghost = true
 	var counted := 0
-	for i in 30000:
+	for i in 45000:
 		var action: Dictionary = pilot.update(1.0/60.0,sim.cars,{"state":sim.state,"lights_out":sim.lights_out,"clock":sim.clock})
 		var previous: float = sim.race_clock
 		sim.step(1.0/60.0,action)
