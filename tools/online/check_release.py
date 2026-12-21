@@ -25,6 +25,26 @@ def encoded(path):
     return json.loads(base64.b64decode(get(SITE+path)["payload"]))
 
 
+def verify_installer():
+    if sys.platform!="win32":
+        meta=encoded("/launcher.json")
+        for name in ("MOTERRAIN-Launcher.exe","APEX-Launcher.exe"):
+            with urllib.request.urlopen(SITE+"/"+name,timeout=30) as r:
+                body=r.read((32<<20)+1)
+                if (r.geturl()!=SITE+"/"+name or not 0<len(body)<=32<<20
+                        or len(body)!=meta["size"] or hashlib.sha256(body).hexdigest()!=meta["sha"]):
+                    raise ValueError("installer mismatch: "+name)
+    else:
+        # Use the launcher's pinned public key and test both real download URLs.
+        # The game build number can advance without a launcher change.
+        launcher=ROOT/"tools/windows-update/launcher"
+        env=dict(os.environ,MOTERRAIN_CHECK_INSTALLER="1")
+        if os.environ.get("GITHUB_ACTIONS")=="true":
+            env["MOTERRAIN_SERVICE_BUNDLE"]=str(ROOT/"build/APEX-services.zip")
+        subprocess.run(["go","test","-count=1","-run","^TestPublicLauncherDownloads$","."],
+                       cwd=launcher,env=env,timeout=120,check=True)
+
+
 def verify(revision):
     global SITE
     try:
@@ -38,6 +58,7 @@ def verify(revision):
     game=encoded("/windows/channel.json")
     if game["revision"]!=revision:
         raise ValueError("waiting for mirror")
+    verify_installer()
     data=(ROOT/"games/apex-grand-prix")
     digest=hashlib.sha256(b"".join((data/f).read_bytes().replace(b"\r\n",b"\n")
                                 for f in ("server.py","qr.py","valley_ground.py"))).hexdigest()
@@ -46,9 +67,6 @@ def verify(revision):
             raise ValueError("relay build mismatch")
     if get(SITE+"/pilot/v1/health")["build"] != hashlib.sha256(Path(__file__).with_name("cloud.py").read_bytes().replace(b"\r\n",b"\n")).hexdigest():
         raise ValueError("pilot build mismatch")
-    with urllib.request.urlopen(SITE+"/APEX-Launcher.exe",timeout=30) as r:
-        if hashlib.sha256(r.read(32<<20)).hexdigest()!=encoded("/launcher.json")["sha"]:
-            raise ValueError("installer mismatch")
     if sys.platform=="win32":
         worker=ROOT/"tools/windows-update/launcher/build/ApexTransfer.exe"
         with tempfile.TemporaryDirectory() as tmp:
