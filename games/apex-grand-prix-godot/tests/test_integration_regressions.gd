@@ -45,7 +45,7 @@ func run() -> void:
 		view.set_process(false)
 		check(view.source_track.id==event.trackId,"Career launch must use prescribed venue")
 		check(view.sim.laps==event.laps and view.sim.cars.size()==event.opponents+1,"Career launch must use prescribed laps and field")
-		check(view.sim.settings.difficulty=="insane" and view.sim.ai.all(func(driver):return driver.tier=="insane"),"Career must honor expert selection in the actual grid")
+		check(view.sim.settings.difficulty==event.difficulty and view.sim.ai.all(func(driver):return driver.tier==event.difficulty),"Rookie grid must follow its league even after an expert free race")
 		check(app.career.event_difficulty({"difficulty":"hard"},"easy")=="hard","A championship retains its minimum field strength")
 		app.weekend.state.lock = {"test":true}
 		app.weekend.state.grid = {"test":true}
@@ -82,7 +82,7 @@ func run() -> void:
 		check(picker != null and picker.selected == 0,"Calendar opens on the pilot's league")
 		picker.item_selected.emit(4)
 		var elite_stage := app.body.find_child("LeagueStage_elite-apex-cup",true,false) as Button
-		check(elite_stage != null and elite_stage.text.begins_with("Подробнее"),"Future league calendar exposes event details")
+		check(elite_stage != null and elite_stage.text=="Как открыть","Future league calendar exposes event details")
 		if elite_stage:
 			elite_stage.pressed.emit()
 			var locked_start := app.popup.find_child("LeagueStageDetailStart_elite-apex-cup",true,false) as Button

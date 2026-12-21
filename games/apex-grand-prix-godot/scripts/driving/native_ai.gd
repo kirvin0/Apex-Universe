@@ -41,6 +41,14 @@ var lane := 0.0
 var lane_target := 0.0
 var pass_side := 0.0
 var pass_hold := 0.0
+var defend_time := 0.0
+var defend_offset := 0.0
+var defense_used := false
+var launch_lane := 0.
+var launch_elapsed := 0.
+var in_lap_time := 0.
+var lane_min := -INF
+var lane_max := INF
 var _pass_target_ref: WeakRef
 var pass_target:
 	get: return _pass_target_ref.get_ref() if _pass_target_ref!=null else null
@@ -53,6 +61,12 @@ var target_speed := 0.0
 var steer_sm := 0.0
 var anticipates_turns := false
 var road_room := 0.0
+var agility := 0.0
+# Small private notes per section. The next lap responds to this driver's
+# own grip and mistakes, never to the human driver's position or lap time.
+var section_limits := PackedFloat32Array()
+var section_index := -1
+var clean_section := false
 var speed_profile := PackedFloat64Array()
 
 func _init(vehicle,track_data,options: Dictionary = {}) -> void:
@@ -73,6 +87,14 @@ func _init(vehicle,track_data,options: Dictionary = {}) -> void:
 	brake_use *= lerpf(.97, 1.0, _random())
 	reaction_time=d.reaction*(0.75+_random()*0.6)
 	aggression=float(options.get("aggression",clampf(d.aggression+(_random()-0.5)*0.3,0.0,1.0)))
+	# Silver and Gold share the hard reward tier. Gold drivers brake
+	# closer to the limit and carry more speed, without extra engine power.
+	if tier=="hard" and options.get("league","")=="gold":
+		corner = lerpf(corner,DIFFICULTY.insane.corner,.46)
+		pace_commitment = lerpf(pace_commitment,1.,.51)
+		brake_use = lerpf(brake_use,1.,.42)
+		reaction_time *= .7
+		aggression = lerpf(aggression,.99,.42)
 	if options.has("pace"): corner=float(options.pace)
 	line_bias=(_random()-0.5)*0.8*(1.0-precision)
 	apex_shift=(_random()-0.5)*0.5*(1.0-precision)
@@ -81,6 +103,8 @@ func _init(vehicle,track_data,options: Dictionary = {}) -> void:
 	noise_amp=(1.0-precision)*1.5
 	strict_limits=bool(options.get("strict_limits",false))
 	build_speed_profile()
+	section_limits.resize(ceili(track.length/36.))
+	section_limits.fill(1.)
 	if strict_limits and anticipates_turns:
 		var banker := speed_profile
 		build_speed_profile(true)
@@ -103,14 +127,20 @@ func build_speed_profile(flying_attempt: bool = false) -> void:
 	if anticipates_turns:
 		track.prepare_driver_line()
 		road_room = track.driver_line_room()
+	# A long preview cuts across the inside kerb in a high-grip car.
+	agility = smoothstep(6.1,7.65,p.grip)
 	var qualifying_grip := 0.60 if v.powertrain.electric else 0.69
-	if flying_attempt: qualifying_grip = lerpf(qualifying_grip,1.0,.42)
+	if flying_attempt: qualifying_grip = lerpf(qualifying_grip,1.0,lerpf(.42,.90,precision))
 	var grip_use := clampf(corner*(qualifying_grip if strict_limits else 1.0),0.38,0.985)
 	var lateral_budget: float=p.grip*2.3*grip_use
 	# Cars with a loose rear need more reserve when transferring load at turn-in.
 	var rear_reserve := clampf((float(p.drift)-.72)/.08,0.0,1.0)
 	if anticipates_turns:
 		lateral_budget *= lerpf(.94,1.05,road_room)*lerpf(1.0,lerpf(.90,.94,road_room),rear_reserve)
+	# A skilled driver meters the pedal on exit and needs a smaller
+		# reserve with a loose rear. Keep the braking margin on faster entries.
+		if tier=="insane" and not strict_limits:
+			lateral_budget *= 1.0 + lerpf(.03,.085,rear_reserve)*(1.-agility)
 	var cap: float=p.top*0.995
 	for i in range(count):
 		var curvature := maxf((track.driver_curvature[i] if anticipates_turns else absf(track.line_curv[i])),0.000001)
@@ -133,6 +163,9 @@ func build_speed_profile(flying_attempt: bool = false) -> void:
 				var lateral := clampf(next_speed*next_speed*track.driver_curvature[next]/available,0.0,1.0)
 				decel *= lerpf(1.0,lerpf(.92,.94,road_room),rear_reserve)*lerpf(.82,.86,road_room)*sqrt(1.0-.65*lateral*lateral)
 			speed_profile[i]=minf(speed_profile[i],sqrt(next_speed*next_speed+2.0*decel*track.ds))
+		# For a hot lap let the real engine, ratios and driven tyres determine
+		# acceleration out of a bend. The backward pass still owns the braking point.
+		if tier=="insane" and not strict_limits: continue
 		for step_index in range(count):
 			var i := (step_index+1)%count
 			var previous := posmod(i-1,count)
@@ -153,53 +186,55 @@ func wander(dt: float) -> void:
 
 func read_traffic(rivals: Array) -> Dictionary:
 	var own: Vehicle=v
-	var position := own.pos
-	var forward := own.forward
-	var right := own.right
 	var station: float=own.surface.s
 	var lateral: float=own.surface.lateral
-	var my_w: float=own.spec.body.W*0.5
-	var my_l: float=own.spec.body.L*0.5
-	var tr := {"ahead":null,"gap":INF,"aheadSide":0.0,"blocker":null,"blockerGap":INF,"alongside":null,"nearSide":0.0,"behind":null,"behindGap":INF,"behindSide":0.0,"nearby":[],"obstacle":null,"obstacleDistance":INF}
-	var ahead_d := INF
-	var blocker_d := INF
-	var behind_d := INF
+	var tr := {"ahead":null,"gap":INF,"blocker":null,"blockerGap":INF,"blockerSpeed":0.0,
+		"behind":null,"behindGap":INF,"behindSide":0.0,"nearby":[]}
+	var edge: float = track.half_width - own.spec.body.W*.5 - .35
+	lane_min = -edge
+	lane_max = edge
 	for other in rivals:
 		if other==own: continue
-		var dx: float=other.pos.x-position.x
-		var dz: float=other.pos.z-position.z
-		var distance := sqrt(dx*dx+dz*dz)
-		if distance>90.0: continue
-		# Nearby tarmac can belong to the opposite leg of a hairpin.
-		var road_delta := wrapf(float(other.surface.s)-station,-track.length*.5,track.length*.5)
-		if absf(road_delta)>distance*1.8+12.0: continue
-		var along: float=dx*forward.x+dz*forward.z
-		var side: float=dx*right.x+dz*right.z
-		var reach: float=my_l+other.spec.body.L*0.5
-		if own.started and other.speed < 4.0 and absf(float(other.surface.lateral)-lateral) < 7.0:
-			var road_gap: float = fposmod(float(other.surface.s)-station,track.length)
-			if road_gap < 65.0 and road_gap < tr.obstacleDistance:
-				tr.obstacle = other
-				tr.obstacleDistance = road_gap
-		if distance<55.0 and absf(side)<track.half_width*1.5 and absf(along)<48.0:
-			tr.nearby.append({"car":other,"along":along,"side":side})
-		if along>0.5 and absf(side)<my_w+other.spec.body.W*0.5+4.2 and distance<ahead_d:
-			tr.ahead=other
-			ahead_d=distance
-			tr.aheadSide=side
-			tr.gap=along-reach
-		if along>0.5 and absf(side)<my_w+other.spec.body.W*0.5+0.45 and distance<blocker_d:
-			tr.blocker=other
-			blocker_d=distance
-			tr.blockerGap=along-reach
-		if absf(along)<reach*1.25 and absf(side)<my_w+other.spec.body.W*0.5+0.4 and (tr.alongside==null or absf(side)<absf(tr.nearSide)):
-			tr.alongside=other
-			tr.nearSide=side
-		if along< -0.5 and absf(side)<my_w+other.spec.body.W*0.5+4.2 and distance<behind_d:
+		var distance_sq := own.pos.distance_squared_to(other.pos)
+		if distance_sq>90.*90.: continue
+		# Compare stations, not headings. The inside of a bend, a different
+		# leg of a hairpin and the finish-line seam all matter in a pack.
+		var along := wrapf(float(other.surface.s)-station,-track.length*.5,track.length*.5)
+		if absf(along)>sqrt(distance_sq)*1.8+12. or along < -42.: continue
+		var side := float(other.surface.lateral)-lateral
+		var reach: float=(own.spec.body.L+other.spec.body.L)*.5
+		var width: float=(own.spec.body.W+other.spec.body.W)*.5
+		var j: int=other.surface.index
+		var forward: float = other.vx*track.tx[j]+other.vz*track.tz[j]
+		var closing: float = own.speed-forward
+		var crossing: float = other.vx*track.rx[j]+other.vz*track.rz[j]
+		var gap := along-reach
+		var overlap := absf(along)<reach+1.6
+		var converge := absf(along-closing*.85)<reach+1.6
+		if (overlap or converge) and absf(side)>width*.65:
+			# Leave racing room on *both* sides, including while being passed.
+			var predicted := clampf(crossing*.45,-1.2,1.2)
+			if side>0.:lane_max=minf(lane_max,other.surface.lateral+minf(0.,predicted)-width-.85)
+			else:lane_min=maxf(lane_min,other.surface.lateral+maxf(0.,predicted)+width+.85)
+		if along<72.:
+			tr.nearby.append({"car":other,"along":along,"side":side,"reach":reach,"width":width,
+				"closing":closing,"across":crossing,"forward":forward})
+		if along>0. and absf(side)<width+4.:
+			if gap<tr.gap and (not overlap or absf(side)<width+.6):
+				tr.ahead=other
+				tr.gap=gap
+			var cut_in := gap>0. and closing>.5 and gap<closing*1.35 and absf(side+clampf(crossing*.46,-1.5,1.5))<width+.35
+			if gap<tr.blockerGap and (absf(side)<width+.35 or cut_in):
+				tr.blocker=other
+				tr.blockerSpeed=maxf(0.,forward)
+				tr.blockerGap=gap
+		if along<0. and absf(side)<width+4. and -along-reach<tr.behindGap:
 			tr.behind=other
-			behind_d=distance
 			tr.behindGap=-along-reach
 			tr.behindSide=side
+	if lane_min>lane_max:
+		lane_min = lateral
+		lane_max = lateral
 	return tr
 
 func _record_for(nearby: Array,car) -> Dictionary:
@@ -207,84 +242,103 @@ func _record_for(nearby: Array,car) -> Dictionary:
 		if record.car==car: return record
 	return {}
 
-func _lane_clearance(side: float,base: float,width: float,edge: float,nearby: Array) -> float:
-	var want_lane := clampf(base+side*width,-edge,edge)
-	var free := edge-absf(want_lane)
-	for record in nearby:
-		if record.car==pass_target or record.along< -5.0 or record.along>26.0: continue
-		var need: float=v.spec.body.W*0.5+record.car.spec.body.W*0.5+0.65
-		free=minf(free,absf(record.car.surface.lateral-want_lane)-need)
-	return free
+func _inside(speed: float) -> float:
+	var i: int = v.surface.index
+	var j: int = track.idx(v.surface.s+clampf(1.45*speed,18.,85.))
+	var bend: float = track.rx[i]*track.tx[j]+track.rz[i]*track.tz[j]
+	return signf(bend) if absf(bend)>.115 else 0.
 
-func pass_plan(dt: float,tr: Dictionary,speed: float) -> void:
-	pass_hold=maxf(0.0,pass_hold-dt)
+func _lane_score(side: float, record: Dictionary, width: float, edge: float, nearby: Array, inside: float) -> float:
+	var base: float = record.car.surface.lateral
+	var want := clampf(base+side*width,-edge,edge)
+	var current: float = v.surface.lateral
+	# A stationary car cannot yield. Require a full safety margin between
+	# it and the track edge even when the narrow side means less steering.
+	var safety := 1.65 if record.forward<4. else .8
+	if (want-base)*side < record.width+safety: return -INF
+	# Reject a lane if another car will occupy it during the manoeuvre.
+	# In particular, check the blind spot and faster traffic coming from behind.
+	var horizon := lerpf(.55,1.35,precision)
+	var free := minf(2.5,edge-absf(want))
+	for other in nearby:
+		if other.car==record.car: continue
+		var projected: float = other.along-other.closing*horizon
+		if minf(other.along,projected)>other.reach+7. or maxf(other.along,projected)<-other.reach-2.: continue
+		var side_now: float=other.car.surface.lateral
+		var future := side_now+clampf(other.across*horizon,-1.7,1.7)
+		var room: float = minf(absf(want-side_now),absf(want-future))-other.width-.55
+		if room<0. or (side_now-current)*(side_now-want)<0.:return -INF
+		free=minf(free,room)
+	return free*.55-absf(want-current)*.38+inside*side*aggression*.72
+
+func _end_attack() -> void:
+	pass_target=null
+	pass_side=0.
+	pass_hold=0.
+
+func pass_plan(dt: float, tr: Dictionary, speed: float) -> void:
+	lane_target=0.
+	pass_hold=maxf(0.,pass_hold-dt)
+	var edge: float = track.half_width-v.spec.body.W*.5-.65
 	var held := _record_for(tr.nearby,pass_target) if pass_target!=null else {}
 	if not held.is_empty():
-		var clear_length: float=(v.spec.body.L+pass_target.spec.body.L)*0.5+2.2
-		if held.along< -clear_length:
-			pass_target=null
-			pass_side=0.0
-			pass_hold=0.0
+		var clear: bool = held.along < -held.reach-2.2
+		var aborted: bool = pass_hold<=0. and held.along>held.reach+1.5 and (held.closing<-.6 or held.along>40.)
+		if clear or aborted or (tr.blocker!=null and tr.blocker!=pass_target and tr.blockerGap<held.along-held.reach-2.):
 			held={}
-	if pass_target!=null and held.is_empty():
-		pass_target=null
-		pass_side=0.0
-	var target=held.get("car",tr.ahead)
-	# Use track-relative clearance for a parked car: steering towards the passing
-	# lane changes the driver's heading before the rear axle has cleared it.
-	var obstacle = pass_target if pass_target != null and pass_target.speed < 4.0 else tr.obstacle
-	if obstacle != null and obstacle.speed < 4.0 and v.started:
-		var along: float = fposmod(float(obstacle.surface.s)-v.surface.s+track.length*.5,track.length)-track.length*.5
-		if along > -6.0 and along < 65.0 and absf(float(obstacle.surface.lateral)-v.surface.lateral) < 6.5:
-			var edge: float = track.half_width-v.spec.body.W*.5-.6
-			var center: float = obstacle.surface.lateral
-			var clearance: float = (obstacle.spec.body.W+v.spec.body.W)*.5+2.0
-			if pass_target != obstacle or pass_side == 0.0:
-				pass_target = obstacle
-				var left := _lane_clearance(-1.0,center,clearance,edge,tr.nearby)
-				var right := _lane_clearance(1.0,center,clearance,edge,tr.nearby)
-				pass_side = -1.0 if left > right else 1.0
-			lane_target = clampf(center+pass_side*clearance,-edge,edge)-line_offset_at(v.surface.index)
-			return
-	if target==null or speed<10.0:
-		if not held.is_empty() and pass_side!=0.0:
-			lane_target=pass_side*(2.3+aggression*0.9)
-			return
-		pass_target=null
-		pass_side=0.0
-		lane_target=0.0
+	if held.is_empty():
+		_end_attack()
+		if tr.ahead==null or speed<2.:return
+		held=_record_for(tr.nearby,tr.ahead)
+		if held.is_empty():return
+		var parked: bool = held.forward<4. and (v.started or launch_elapsed>3.)
+		var gap: float = held.along-held.reach
+		var reach := clampf(7.+speed*.23+maxf(0.,held.closing)*lerpf(.95,1.75,precision),9.,60.)
+		if not parked:
+			if speed<9. or gap>reach*style.attack or (gap>1. and held.closing<-.35):return
+			# Stay on line until a genuine run develops or an opportunity
+			# opens on the brakes. No automatic weaving behind a faster car.
+			if gap>4. and held.closing<lerpf(2.,.25,aggression):return
+		elif gap>clampf(speed*1.65,14.,66.):return
+		var width: float = held.width+(1.95 if parked else lerpf(1.65,1.23,precision))
+		var inside := _inside(speed)
+		var left := _lane_score(-1.,held,width,edge,tr.nearby,inside)
+		var right := _lane_score(1.,held,width,edge,tr.nearby,inside)
+		if not is_finite(maxf(left,right)): return
+		pass_target=held.car
+		pass_side= -1. if left>right else 1.
+		pass_hold=lerpf(.60,1.18,precision)
+	var target: float = held.car.surface.lateral
+	var shift := clampf(held.across*.55,-1.45,1.45)
+	target+=pass_side*maxf(0.,pass_side*shift)
+	var separation: float = held.width+(1.95 if held.forward<4. else lerpf(1.65,1.23,precision))
+	var want := clampf(target+pass_side*separation,-edge,edge)
+	# If the door closes ahead, fall back instead of diving across the car.
+	if (want-target)*pass_side<held.width+(1.45 if held.forward<4. else .32) and held.along>held.reach+2.:
+		_end_attack()
 		return
-	var record := _record_for(tr.nearby,target)
-	var along := float(record.get("along",tr.gap))
-	var gap: float=along-(v.spec.body.L+target.spec.body.L)*0.5
-	var pass_start: float=26.0+aggression*9.0*style.attack
-	if pass_target==null and gap<pass_start and speed>18.0: pass_target=target
-	if pass_target!=null:
-		var pass_record := _record_for(tr.nearby,pass_target)
-		if pass_record.is_empty():
-			pass_target=null
-			pass_side=0.0
-		else:
-			var base: float = pass_target.surface.lateral
-			var width := 2.5+aggression*0.9
-			var edge: float=track.half_width-v.spec.body.W*0.5-0.7
-			var left := _lane_clearance(-1.0,base,width,edge,tr.nearby)
-			var right_free := _lane_clearance(1.0,base,width,edge,tr.nearby)
-			var preferred := -signf(pass_record.side) if absf(pass_record.side)>0.8 else 0.0
-			var best := -1.0 if left+(0.45 if preferred<0.0 else 0.0)>=right_free+(0.45 if preferred>0.0 else 0.0) else 1.0
-			var best_free := left if best<0.0 else right_free
-			if pass_side==0.0 or _lane_clearance(pass_side,base,width,edge,tr.nearby)< -0.15:
-				pass_side=best if best_free>0.2 else 0.0
-				pass_hold=0.45
-			if pass_side!=0.0 and pass_hold<=0.0 and gap>pass_start+12.0:
-				pass_target=null
-				pass_side=0.0
-				lane_target=0.0
-				return
-			lane_target=clampf(base+pass_side*width,-edge,edge)-line_offset_at(pass_target.surface.index)
-			if tr.alongside!=null and signf(tr.nearSide)==signf(pass_side): lane_target*=lerpf(0.3,0.75,aggression)
-			return
-	lane_target=0.0
+	lane_target=want-line_offset_at(held.car.surface.index)
+
+func _defend(dt: float, tr: Dictionary, speed: float) -> void:
+	defend_time=maxf(0.,defend_time-dt)
+	if tr.behind==null or tr.behindGap>34.:
+		defense_used=false
+		defend_time=0.
+		return
+	if pass_target!=null or tr.behindGap<2. or speed<14. or strict_limits:
+		defend_time=0.
+		return
+	if not defense_used and tr.behindGap>6. and tr.behindGap<24. and tr.behind.speed>speed+.8:
+		var lapped: bool=tr.behind.progress-v.progress>track.length*.6
+		var inside := _inside(speed)
+		if lapped:
+			defend_offset=-signf(line_offset_at(v.surface.index))*1.65
+		elif aggression>.50 and inside!=0.:
+			defend_offset=inside*lerpf(.8,2.1,aggression)*style.defend
+		else: return
+		defense_used=true
+		defend_time=1.35
+	if defend_time>0.:lane_target=defend_offset
 
 # Meter the driver's accelerator against the available longitudinal force
 # on the driven wheels. The suspension and the tyre solver remain the only
@@ -311,6 +365,25 @@ func _traction_pedal(own: Vehicle, pedal: float) -> float:
 		limit=minf(limit,budget*lerpf(.88,.97,precision)*recovery/(drive*share))
 	return minf(pedal,limit)
 
+func _learn_section(own: Vehicle, speed: float) -> float:
+	var section := clampi(int(own.surface.s/36.),0,section_limits.size()-1)
+	if section_index!=section:
+		if section_index>=0 and clean_section and section==posmod(section_index+1,section_limits.size()):
+			# A small extra margin is usable only with sufficient tyre grip.
+			var gain := (.011 if tier=="insane" else .004)*smoothstep(5.8,7.2,own.phys.grip)
+			section_limits[section_index]=minf(1.+gain,section_limits[section_index]+gain)
+		clean_section=true
+		section_index=section
+	if pass_target!=null or own.finished or speed<15. or absf(lane)>.7:clean_section=false
+	if own.off_track>.13 or absf(own.slip)>.23:
+		clean_section=false
+		# Ease the approach next time as well as the apex.
+		if speed>15. and pass_target==null:
+			var prev := posmod(section-1,section_limits.size())
+			section_limits[prev]=minf(section_limits[prev],.973)
+			section_limits[section]=minf(section_limits[section],.975)
+	return section_limits[section]
+
 func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	var own: Vehicle=v
 	var p: Dictionary=own.phys
@@ -325,6 +398,9 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	if reaction_left>0.0:
 		reaction_left=maxf(0.0,reaction_left-dt)
 		return {}
+	if launch_elapsed==0. and speed<1.:launch_lane=own.surface.lateral
+	launch_elapsed+=dt
+	var tr := read_traffic(rivals)
 	var track_yaw := atan2(-track.tx[i],track.tz[i])
 	var misalign := wrapf(track_yaw-own.yaw,-PI,PI)
 	recovery_cooldown = maxf(0.0,recovery_cooldown-dt)
@@ -335,24 +411,22 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 		stuck_time=0.0
 	if reverse_time>0.0:
 		reverse_time-=dt
+		if tr.behind!=null and tr.behindGap<maxf(2.,tr.behind.speed*.65) and absf(tr.behindSide)<2.45:
+			return {"brake":1.0}
 		return {"steer":-clampf(misalign*1.4 + pass_side,-1.0,1.0),"reverse":reverse_time>0.25,"brakeReverse":true}
 	# Bank a valid qualifying time before attacking on the following attempt.
 	if not qualifying_attack.is_empty() and own.valid_best > 0:
 		speed_profile = qualifying_attack
 		qualifying_attack = PackedFloat64Array()
 	wander(dt)
-	var tr := read_traffic(rivals)
 	pass_plan(dt,tr,speed)
-	lane=lerpf(lane,lane_target,1.0-exp(-lerpf(1.4,2.8,aggression)*dt))
-	var line_sign := signf(line_offset_at(i))
-	var hunted: bool=tr.behind!=null and tr.behindGap<15.0 and tr.behind.speed>speed+2.5
-	var lapped: bool=tr.behind!=null and tr.behind.progress-own.progress>0.3*track.length
-	if hunted and line_sign!=0.0 and (lapped or aggression<0.45):
-		lane=lerpf(lane,-line_sign*2.8,1.0-exp(-1.8*dt))
-	elif hunted and tr.alongside==null and aggression>0.55:
-		var cover := signf(tr.behindSide)
-		if cover==0.0: cover=line_sign
-		lane=lerpf(lane,cover*0.7*style.defend,1.0-exp(-1.2*dt))
+	if own.finished:
+		in_lap_time+=dt
+		if pass_target==null or pass_target.speed>=4.:
+			_end_attack()
+			lane_target=0.
+	else:
+		_defend(dt,tr,speed)
 	var look: float=clampf(5.2+speed*0.46,6.3,22.0)*lerpf(1.0,style.look,.45)*(1.0+apex_shift*0.5)
 	var prediction := 0.0
 	if not own.network_stock and not anticipates_turns:
@@ -362,35 +436,56 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	if anticipates_turns:
 		prediction = .20
 		look = clampf(3.0+speed*lerpf(.75,.80,road_room),5.0,45.0)*lerpf(1.0,style.look,.45)*(1.0+apex_shift*.5)
+		look *= lerpf(.93,.78,agility)
 	var j: int=track.idx(own.surface.s+look+prediction*speed) if anticipates_turns else track.idx(i*track.ds+look)
 	var lead: int=track.idx(own.surface.s+clampf(2.0+speed*.16,3.0,11.0))
 	var cautious := minf(speed_profile[i],speed_profile[lead])
-	var raw: float=(minf(cautious,speed_profile[track.idx(i*track.ds+maxf(15.0,speed*0.7))]) if strict_limits else lerpf(cautious,speed_profile[i],precision*.48))*pace_commitment
+	var banker: bool = strict_limits and own.valid_best<=0.
+	var raw := minf(cautious,speed_profile[track.idx(i*track.ds+maxf(15.0,speed*0.7))]) if banker else lerpf(cautious,speed_profile[i],precision*.48)
+	raw*=pace_commitment
+	if tier in ["hard","insane"] and anticipates_turns:
+		raw*=_learn_section(own,speed)
 	var ceiling := INF
 	var lift := 0.0
-	var draft := 0.0
 	if tr.blocker!=null:
-		var closing: float=speed-tr.blocker.speed
-		if tr.blockerGap>4.0: draft=clampf((22.0-tr.blockerGap)/18.0,0.0,1.0)
-		ceiling=tr.blocker.speed+clampf((tr.blockerGap-1.4)*.92,0.0,22.0)
-		# At walking pace the car must keep rolling to steer around an obstacle.
-		if pass_side != 0.0 and tr.blocker.speed < 4.0 and tr.blockerGap < 17.0:
-			ceiling = maxf(ceiling,3.5)
-		if tr.blockerGap<9.5 and closing>2.5: lift=clampf((closing-2.5)/7.0+(9.5-tr.blockerGap)/8.0,0.0,1.0)
-		if tr.blockerGap<5.0 and closing>4.0: lift=1.0
-		if tr.alongside!=null and tr.blockerGap<12.0 and closing>4.0: lift=maxf(lift,0.45*(1.0-aggression*0.6))
+		var gap: float=tr.blockerGap
+		var other_speed: float=tr.blockerSpeed
+		var closing := speed-other_speed
+		var buffer := lerpf(3.,1.15,precision)
+		var room := maxf(0.,gap-buffer)
+		# Bound closing speed by the available braking distance. Once there
+		# is actual lateral clearance, the normal racing profile takes over.
+		var braking := minf(p.brake,p.grip*1.52)*lerpf(.5,.83,brake_use)
+		var follow := minf(room*lerpf(.50,1.10,precision),sqrt(2.*braking*room))
+		ceiling=other_speed+follow
+		if pass_side!=0. and other_speed<4. and gap<17.:ceiling=maxf(ceiling,3.5)
+		if closing>2. and gap<maxf(5.,closing*.75):
+			lift=smoothstep(.55,1.15,closing/maxf(gap,.5))
 	var noise := sin(race_state.clock*0.6+noise_phase)*noise_amp*0.35
 	var assist := clampf((1.0-p.drift)*2.2/0.5,0.0,1.0)
-	var corner_line := clampf(raw*lerpf(0.9,1.0,assist)*(1.0+error_bias)*clampf(1.0-own.off_track*6.0*0.12,0.6,1.0)*(1.0+draft*0.035),6.0,p.top*1.02)
+	if tier=="insane": assist = 1.
+	var corner_line := clampf(raw*lerpf(0.9,1.0,assist)*(1.0+error_bias)*clampf(1.0-own.off_track*6.0*0.12,0.6,1.0),6.0,p.top*1.02)
+	# Side by side in a bend: budget for the tighter radius and for
+	# steering across the rubbered-in line, not a fictional slipstream boost.
+	var contested := maxf(absf(lane),maxf(lane_min-line_offset_at(j),line_offset_at(j)-lane_max))
+	if contested>0.:
+		var severity := smoothstep(.001,.009,track.driver_curvature[j]) if anticipates_turns else 0.
+		corner_line*=1.-.095*smoothstep(.15,3.8,contested)*severity
+	if own.finished:
+		corner_line*=lerpf(1.,.72,smoothstep(.8,6.,in_lap_time))
+		if pass_target==null and not tr.nearby.is_empty():
+			# Leave the preferred line free for drivers still on a timed lap.
+			lane_target=-clampf(line_offset_at(j)*1.32,-5.,5.)*smoothstep(.85,3.8,in_lap_time)
 	var plan := minf(corner_line,ceiling)
 	target_speed=plan
-	var aim_line := line_offset_at(j)+line_bias+drift+lane+noise
-	if not own.network_stock and pass_target!=null and pass_side!=0.0:
-		# The passing lane is relative to the rival. Reusing the racing line
-		# at the lookahead point can steer back across it before clearing.
-		aim_line += line_offset_at(pass_target.surface.index)-line_offset_at(j)
-	var edge: float = track.half_width - own.spec.body.W * .5 - .3
-	var want_offset := clampf(aim_line, -edge, edge)
+	var line := line_offset_at(j)
+	if pass_target!=null:
+		lane_target+=line_offset_at(pass_target.surface.index)-line
+	lane=lerpf(lane,lane_target,1.-exp(-lerpf(2.,4.7,precision)*dt))
+	var aim := line+line_bias+drift+lane+noise
+	if launch_elapsed<4.2 and launch_lane!=0. and pass_target==null and not tr.nearby.is_empty():
+		aim=lerpf(launch_lane,aim,smoothstep(1.65,4.2,launch_elapsed))
+	var want_offset := clampf(aim,lane_min,lane_max)
 	var dx: float=track.px[j]+track.rx[j]*want_offset-own.pos.x-own.vx*prediction
 	var dz: float=track.pz[j]+track.rz[j]*want_offset-own.pos.z-own.vz*prediction
 	var distance := maxf(0.0001,sqrt(dx*dx+dz*dz))
@@ -399,7 +494,7 @@ func update(dt: float,rivals: Array,race_state: Dictionary) -> Dictionary:
 	var desired_omega := 2.0*speed*sin(alpha+beta-own.omega*prediction*1.1)/distance
 	var steer_angle := atan(desired_omega*p.wb/maxf(2.5,speed))-beta*0.85
 	if anticipates_turns:
-		var feedforward := clampf(.013*desired_omega*speed,-.20,.20)
+		var feedforward := clampf(lerpf(.0114,.008,agility)*desired_omega*speed,-.20,.20)
 		steer_angle += feedforward+.10*(desired_omega-own.omega)
 	else:
 		steer_angle += clampf(.0055*desired_omega*speed,-.12,.12)

@@ -1,6 +1,7 @@
 extends Node3D
 const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
+const RivalField = preload("res://scripts/driving/rival_field.gd")
 const Simulation = preload("res://scripts/driving/native_race.gd")
 const Energy = preload("res://scripts/engineering/race_energy.gd")
 const Glazing = preload("res://scripts/presentation/vehicle_glazing.gd")
@@ -228,13 +229,15 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	var tuned: Dictionary = app.tuning.tuned_car(spec,setup.installed)
 	tuned.setup = setup
 	tuned.powertrain = app.tuning.drivetrain(tuned,setup)
-	options.opponent_specs = opponent_roster(app,event)
 	if not session_kind.is_empty():
 		var regulation: Dictionary = app.catalog.regulations.get(event.get("regulationId","free"),app.catalog.regulations.free)
 		options.sessionSeconds = regulation.qualiSeconds
 		options.sessionAttempts = regulation.attempts
 		options.laps = regulation.attempts
 		options.opponents = int(event.get("opponents",app.opponents)) if session_kind=="qualifying" else 0
+	if network_session==null and int(options.get("opponents",app.opponents))>0:
+		options.pilot_paint = app.paint_index(spec.id)
+		options.opponent_specs = RivalField.roster(app.catalog,tuned,track_data,event)
 	if not event.is_empty() and session_kind.is_empty() and network_session==null:
 		app.profile.transact(func():return app.career.record_event_start(event.id))
 	sim = network_session.race if network_session else Simulation.create(tuned,track_data,options)
@@ -368,15 +371,6 @@ func _warm_race_views() -> void:
 	did_position_camera = false
 	_update_visuals(0.0)
 	_update_camera_hud()
-
-static func opponent_roster(owner_app,race_event: Dictionary) -> Array:
-	if race_event.has("rivalCar"):
-		return [owner_app.car(str(race_event.rivalCar))]
-	if race_event.has("monocupCar"):
-		return [owner_app.car(str(race_event.monocupCar))]
-	if race_event.get("allowedClasses",[]).is_empty():
-		return owner_app.catalog.cars
-	return owner_app.catalog.cars.filter(func(spec):return owner_app.tuning.classification(spec,owner_app.tuning.factory_setup(spec)).classId in race_event.allowedClasses)
 
 var service_owner
 var online_charge: Energy
@@ -998,7 +992,7 @@ func _append_car(vehicle,index:int) -> void:
 				if not paints.has(key):
 					var color: Color = original.albedo_color
 					if vehicle.is_player:color=app.paint_color(id)
-					elif vehicle.online_driver:color=app.paint_color(id,vehicle.paint_index)
+					elif vehicle.online_driver or vehicle.paint_index>0:color=app.paint_color(id,vehicle.paint_index)
 					var finish := Assets.car_paint(original, color, reflection_texture, false, app.settings.quality in ["high","cinematic"], id)
 					car_paints.append(finish)
 					paints[key] = finish

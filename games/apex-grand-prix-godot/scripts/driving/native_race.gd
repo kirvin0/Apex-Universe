@@ -76,10 +76,17 @@ func configure(car_spec: Dictionary,track_data: Dictionary,race_settings: Dictio
 	pending_pulses.clear()
 	session_stats={"distance_meters":0.0,"off_track_seconds":0.0,"drift_seconds":0.0,"top_speed_kmh":0.0,"resets":0,"collisions":0,"last_collision_clock":-10.0}
 	var difficulty := str(settings.get("difficulty","normal"))
+	var event: Dictionary = settings.get("event",{})
+	var league := str(event.get("leagueId",""))
+	if not league.is_empty() and Driver.DIFFICULTY.has(event.get("difficulty")):
+		difficulty = event.difficulty
+		settings.difficulty = difficulty
 	var opponents := clampi(int(settings.get("opponents",settings.get("ai_count",settings.get("aiCount",7)))),0,31)
 	if settings.mode=="drag": opponents=mini(opponents,1)
 	if settings.mode=="practice" and not race_settings.has("opponents"): opponents=0
 	var rival_specs: Array=settings.get("opponent_specs",[])
+	var copies := {car_spec.id:1}
+	var pilot_paint := clampi(int(settings.get("pilot_paint",0)),0,9)
 	for i in range(opponents+1):
 		var selected: Dictionary=car_spec if i==0 or rival_specs.is_empty() else rival_specs[(i-1)%rival_specs.size()]
 		var car=Vehicle.new(selected,track)
@@ -90,13 +97,25 @@ func configure(car_spec: Dictionary,track_data: Dictionary,race_settings: Dictio
 		car.manual=i==0 and not car.powertrain.electric and settings.get("transmission","auto")=="manual"
 		cars.append(car)
 		if i>0:
+			# Repeated models keep distinct liveries, also sent in the normal network grid.
+			var copy := int(copies.get(selected.id,0))
+			if copy>0:
+				var skip := pilot_paint if selected.id==car_spec.id else 0
+				car.paint_index = posmod(copy*5+seed_value,9)
+				if car.paint_index>=skip: car.paint_index+=1
+			copies[selected.id]=copy+1
 			var pace_jitter := 0.006 if difficulty=="insane" else 0.028
-			var driver=Driver.new(car,track,{"tier":difficulty,"jitter":(i%3)*pace_jitter,"seed":i+1+seed_value-1,"strict_limits":str(settings.get("sessionKind",settings.get("session_kind","")))=="qualifying"})
+			var driver=Driver.new(car,track,{"tier":difficulty,"league":league,"jitter":(i%3)*pace_jitter,"seed":i+1+seed_value-1,"strict_limits":str(settings.get("sessionKind",settings.get("session_kind","")))=="qualifying"})
 			ai.append(driver)
 			car.driver=driver
 			if settings.mode=="drag":
 				car.drag_reaction=float({"easy":0.58,"normal":0.4,"hard":0.27,"insane":0.17}.get(difficulty,0.4))+((i*37)%7)*(0.012 if difficulty=="insane" else 0.035)
-				car.drag_shift_point=0.78+((i*13)%5)*0.035
+				# The driver reads the same normalised tachometer as the player.
+				var shift_rpm: float = car.powertrain.get("shiftRpm",car.powertrain.redline)
+				var target := clampf(inverse_lerp(car.powertrain.idle,car.powertrain.redline,shift_rpm),.865,.957)
+				var miss: float = (1.-driver.precision)*(.06+.012*posmod(i*13,5))
+				car.drag_shift_point=clampf(target-miss,.75,.96)
+				if league=="gold": car.drag_reaction-=.045
 				car.manual=not car.powertrain.electric
 	player=cars[0] if not cars.is_empty() else null
 	place_on_grid()
@@ -274,7 +293,10 @@ func _fixed_step(dt: float,controls: Dictionary) -> void:
 		var car=cars[i]
 		if car.ghost: continue
 		var input: Dictionary=PARKED
-		if not car.finished:
+		# Keep a finished AI rolling on an in-lap instead of parking it on
+		# the live finish straight. Timing below freezes at the chequered flag.
+		var in_lap: bool = car.finished and state=="racing" and settings.mode!="drag" and car.driver!=null and not car.remote and not car.is_player
+		if not car.finished or in_lap:
 			if car.is_player:
 				if state=="racing": input=controls
 			elif car.remote:
@@ -330,6 +352,7 @@ func update_timing() -> void:
 				car.finish_time=car.drag_time_ms
 	else:
 		for car in cars:
+			if car.finished: continue
 			var arc: float=car.surface.s
 			var previous: float=car.last_s
 			car.last_s=arc

@@ -209,8 +209,10 @@ static func preset(car: Dictionary, base: Dictionary, id: String, track_id: Stri
 	return output
 
 static func classification(car: Dictionary, setup: Dictionary) -> Dictionary:
+	return _classification_from_forecast(car, forecast(car, setup))
+
+static func _classification_from_forecast(car: Dictionary, f: Dictionary) -> Dictionary:
 	var s = car.stats
-	var f = forecast(car, setup)
 	var grip = clampf(s.grip * (1 + 0.15 * (f.model.effects.damperSupport - 1)), 0, 100)
 	var score = 0.22 * clampf(s.accel, 0, 100) + 0.20 * clampf(s.speed, 0, 100) + 0.20 * grip + 0.14 * clampf(s.brake, 0, 100) + 0.10 * clampf(f.topKmh / 2.85, 0, 100) + 0.07 * clampf((f.powerWeight - 40) / 2.2, 0, 100) + 0.04 * clampf(car.phys.down / 0.00027 * 100, 0, 100) + 0.03 * clampf((1.25 - f.mass / 1180) / 0.45 * 100, 0, 100)
 	var rating = js_round(clampf(score * 10, 0, 1000))
@@ -248,7 +250,7 @@ static func inspection(car: Dictionary, setup: Dictionary, owned: Dictionary, ev
 	checks.append(_check("Шины", checked.setup.compound in rule.tyres, "Допуск: " + ", ".join(rule.tyres), "tyres"))
 	checks.append(_check("Клиренс", minf(checked.setup.values.rideF, checked.setup.values.rideR) >= rule.minRide, "Минимум %s мм на обеих осях" % rule.minRide, "suspension"))
 	checks.append(_check("Аэродинамика", rule.wing or not checked.setup.installed.aero, "Штатные элементы разрешены", "aero"))
-	var vehicle = classification(tuned, checked.setup)
+	var vehicle = _classification_from_forecast(tuned, f)
 	if event.has("allowedClasses"): checks.append(_check("Спортивный класс", vehicle.classId in event.allowedClasses, vehicle.label + " · допуск: " + "/".join(event.allowedClasses), "overview"))
 	if event.has("monocupCar"): checks.append(_check("Монокубок", car.id == event.monocupCar, "Требуется " + event.monocupCar, "overview"))
 	if event.has("maxRating"): checks.append(_check("Performance Rating", vehicle.rating <= event.maxRating, "%s / %s PR" % [vehicle.rating, event.maxRating], "overview"))

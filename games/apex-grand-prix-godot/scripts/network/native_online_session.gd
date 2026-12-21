@@ -5,6 +5,7 @@ const Link = preload("res://scripts/network/native_net_link.gd")
 const Convoy=preload("res://scripts/network/valley_convoy.gd")
 var valley:=false
 const NetRace = preload("res://scripts/network/native_net_race.gd")
+const RivalField = preload("res://scripts/driving/rival_field.gd")
 const Race = preload("res://scripts/driving/native_race.gd")
 const Pool = preload("res://scripts/network/relay_pool.gd")
 const DEFAULT_URL := "" # No explicit URL = automatic relay selection.
@@ -90,7 +91,10 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		_status("connecting")
 		return link.open()
 	var race_settings := {"mode":config.get("mode",track_data.get("mode","circuit")),"laps":config.get("laps",3),"opponents":config.get("opponents",0),
-		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок"),"opponent_specs":catalog.get("cars",[])}
+		"difficulty":config.get("difficulty","normal"),"transmission":config.get("transmission","auto"),"player_name":config.get("name","игрок")}
+	if role=="host" and int(race_settings.opponents)>0:
+		race_settings.pilot_paint=config.get("paint",0)
+		race_settings.opponent_specs=RivalField.roster(catalog,car_spec,track_data,{},true)
 	race=Race.create(car_spec,track_data,race_settings)
 	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","MOTERRAIN"),"relays":relays,"handoff":true})
 	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"style":config.get("style",0),"host_plays":config.get("host_plays",true)})

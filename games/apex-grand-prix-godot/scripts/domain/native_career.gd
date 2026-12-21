@@ -61,6 +61,10 @@ var profile: Dictionary
 var _calendar: Array
 
 static func event_difficulty(event: Dictionary, preference: String) -> String:
+	# League rounds carry their own tier. A free-race preference must not
+	# silently change either the season opponents or the quoted prize.
+	if not str(event.get("leagueId","")).is_empty() and DIFFICULTY.has(event.get("difficulty")):
+		return event.difficulty
 	var minimum := str(event.get("difficulty","easy"))
 	return preference if DIFFICULTY.get(preference,0.0) >= DIFFICULTY.get(minimum,1.0) else minimum
 
@@ -620,7 +624,8 @@ func _season_entry_reason(item: Dictionary, result: Dictionary, raw: Dictionary)
 		return "wrong-field"
 	if str(result.trackId) != item.trackId or result.mode != item.mode or result.laps != int(item.laps):
 		return "wrong-format"
-	if event_difficulty(item, result.difficulty) != result.difficulty:
+	# A result already earned in a harder field remains eligible.
+	if DIFFICULTY[result.difficulty] < DIFFICULTY.get(item.get("difficulty","easy"),1.0):
 		return "below-difficulty"
 	if str(result.carId) not in profile.ownedCars or not event_status(item.id, result.carId).canEnter:
 		return "ineligible-entry"
