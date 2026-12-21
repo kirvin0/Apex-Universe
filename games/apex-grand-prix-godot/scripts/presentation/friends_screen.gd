@@ -31,6 +31,8 @@ var buttons := []
 var managing := ""
 var confirm := ""
 var in_lobby := false
+var drive
+var watching_drive:=false
 var was_ready := false
 
 static func open(owner,initial:String=""):
@@ -42,6 +44,8 @@ func build(owner,initial:String):
 	net=app.social
 	net.switch_pilot()
 	in_lobby=is_instance_valid(app.popup) and app.popup.has_meta("lobby_controller")
+	if app.screen=="race" and is_instance_valid(app.get("race_view")) and app.race_view.has_method("invite_friend"):
+		drive=app.race_view
 	tab=initial if initial in TABS else ("invites" if net.info.get("invites",[]).size()>0 else "friends")
 	if initial=="" and tab=="friends" and net.info.get("incoming",[]).size()>0:tab="requests"
 	box=VBoxContainer.new()
@@ -89,6 +93,9 @@ func build(owner,initial:String):
 			Cloud.connect_pilot(app)
 			app.popup.set_meta("friends_parent",true)
 			if from_pilot:app.popup.set_meta("pilot_parent",true))
+	elif drive and not drive.crew:
+		UI.line_of(paths,"Вместе в долине",24,UI.TEXT,680)
+		UI.explanation(paths,"Подключи профиль и найди друга по имени или ID. Когда вы станете друзьями, пригласи его прямо в эту поездку.")
 	else:
 		UI.line_of(paths,"В этой комнате",24,UI.TEXT,680)
 		UI.explanation(paths,"Подключи профиль, чтобы пригласить знакомого пилота. Для входа в другой профиль сначала выйди из комнаты.")
@@ -227,6 +234,8 @@ func _do(action:String, person:Dictionary):
 func _play(person:Dictionary):
 	if not net.room().is_empty():
 		_do("invite",person)
+	elif drive and not drive.crew:
+		drive.invite_friend(person)
 	elif app.screen!="race" and (not app.online_session or app.online_session.role.is_empty()):
 		app._online()
 		app.popup.get_meta("lobby_controller").invite_on_create(person)
@@ -293,10 +302,13 @@ func _person(item:Dictionary,kind:String):
 			if item.has("sent"):
 				_btn(row,"Отозвать приглашение",_do.bind("withdraw",item),"Withdraw")
 			else:
-				var active:bool=not net.room().is_empty()
-				var invite:=_btn(row,"Пригласить" if active else "Создать заезд",_play.bind(item),"Invite",online and active)
-				invite.disabled=not active and (app.screen=="race" or (app.online_session and not app.online_session.role.is_empty()))
-				invite.tooltip_text="Приглашение действует три минуты" if active else "Выбрать карту и создать комнату для друга"
+				var direct:bool=not net.room().is_empty() or (drive and not drive.crew)
+				var invite:=_btn(row,"Пригласить" if direct else "Создать заезд",_play.bind(item),"Invite",online and direct)
+				invite.disabled=not direct and (app.screen=="race" or (app.online_session and not app.online_session.role.is_empty()))
+				invite.tooltip_text="Приглашение действует три минуты" if direct else "Выбрать карту и создать комнату для друга"
+				if drive:
+					invite.disabled=invite.disabled or _sending() or _full()
+					if not drive.opening.is_empty() and drive.opening.target==item.id:invite.text="Подключаем…"
 			var manage:=_btn(row,"•••",_manage.bind(tag),"Manage")
 			manage.tooltip_text="Управление дружбой"
 			manage.accessibility_name="Управление дружбой с "+str(item.name)
@@ -326,8 +338,23 @@ func _manage(tag:String):
 	confirm=""
 	_render()
 
+func _sending()->bool:
+	return not drive.opening.is_empty() or not net.planned.is_empty() or net.job.get("action")=="invite" or net.pending.get("action")=="invite"
+
+func _full()->bool:
+	return drive.crew and drive.crew.net.pilots.size()>=drive.crew.net.LIMIT
+
 func _render():
 	if not is_instance_valid(box) or box.is_queued_for_deletion():return
+	if drive and drive.crew and not watching_drive:
+		watching_drive=true
+		var channel=drive.crew.session
+		var update:=func(_value):_render()
+		channel.roster_changed.connect(update)
+		channel.status_changed.connect(update)
+		box.tree_exiting.connect(func():
+			channel.roster_changed.disconnect(update)
+			channel.status_changed.disconnect(update),CONNECT_ONE_SHOT)
 	var ready:bool=net.registered()
 	var data:Dictionary=net.info
 	var slot:bool=net.connected_slot()
@@ -372,8 +399,9 @@ func _render():
 				panel.size=Vector2(1450,818)
 				panel.position=(Vector2(1920,1080)-panel.size)*.5
 			buttons[TABS.find(tab)].grab_focus.call_deferred()
-		if data.invites.size()>0:tab="invites"
-		elif data.incoming.size()>0:tab="requests"
+		if not drive:
+			if data.invites.size()>0:tab="invites"
+			elif data.incoming.size()>0:tab="requests"
 	heading.text="%s     ·     В сети %d из %d" % [data.self.name,net.online(),data.friends.size()]
 	copy.text="Скопировать ID    "+_id(data.self.id)
 	var counts:=[data.friends.size(),data.incoming.size()+data.outgoing.size(),data.invites.size(),0]
@@ -382,7 +410,11 @@ func _render():
 		UI.segment(buttons[i],tab==TABS[i],true)
 	hint.text="Передавай друзьям только публичный ID. Личный код входа оставь у себя."
 	if tab=="friends":
-		if not net.room().is_empty():hint.text="Комната открыта. Выбери, кого пригласить в этот заезд."
+		if drive and not drive.opening.is_empty():hint.text="Подключаем поездку к сети… Закрой окно, чтобы отменить."
+		elif drive and _sending():hint.text="Отправляем приглашение…"
+		elif drive and _full():hint.text="В долине уже четыре пилота. Дождись свободного места."
+		elif drive and not drive.crew:hint.text="Выбери друга. Он присоединится к твоей поездке без кода."
+		elif not net.room().is_empty():hint.text="Комната открыта. Выбери, кого пригласить в этот заезд."
 		elif app.screen=="race" or (app.online_session and not app.online_session.role.is_empty()):
 			hint.text="Приглашения доступны в комнате на автоматическом сервере, пока открыт вход."
 		elif not data.friends.is_empty():hint.text="Выбери друга и создай заезд. Когда комната откроется, приглашение уйдёт автоматически."

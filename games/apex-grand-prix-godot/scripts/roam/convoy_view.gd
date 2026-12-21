@@ -11,6 +11,8 @@ var events
 var tags:Dictionary={}
 var strip:Panel
 var state:Label
+var meeting_button:Button
+var meeting_hint:Label
 var wait:=0.
 var models:=preload("res://scripts/roam/convoy_models.gd").new()
 
@@ -21,6 +23,15 @@ func _init(channel):
 
 func meeting(field,origin:Vector3)->Vector3:
 	if net.you<=1:return origin
+	# Use a validated snapshot only during initial placement. Always snap
+	# to a local recovery road, even if the host is on water or in the air.
+	if net.feeds.has(1):
+		var pose:Array=net.feeds[1].sample(net.now)
+		if not pose.is_empty():
+			var at:=Vector2(pose[0],pose[2])*.01
+			var road:Vector3=field.recovery(at)
+			if at.distance_to(Vector2(road.x,road.z))<5.:road.y=pose[3]*.0001
+			origin=road
 	return offset(field,origin,net.you-1)
 
 func offset(field,origin:Vector3,slot:int)->Vector3:
@@ -151,6 +162,7 @@ func tick(view,delta:float):
 	wait+=delta
 	if wait>.14:
 		wait=0.
+		if is_instance_valid(meeting_button):_refresh_meeting(view)
 		if view.in_atlas and is_instance_valid(view.pause_panel):
 			var map=view.pause_panel.get_node_or_null("ValleyPlan")
 			if map:map.chart.queue_redraw()
@@ -177,22 +189,28 @@ func project(view):
 		tag.text="%s   ·   %d м"%[car.driver_name,roundi(distance)]
 
 func panel(view,parent:Control):
-	var box:=UI.plate(parent,Rect2(1256,611,606,238),UI.PANEL,UI.LINE,15)
+	var box:=UI.plate(parent,Rect2(1256,311 if view.sim.journey.jobs.id=="" else 611,606,238),UI.PANEL,UI.LINE,15)
 	Page.label(box,"Вместе в долине    "+session.room,Rect2(32,14,541,52),26,UI.PRIMARY,710)
 	var copy:=Page.button(box,view.app,"CopyInvite","Код",func():DisplayServer.clipboard_set(session.room),Rect2(32,139,104,64))
 	copy.pressed.connect(func():view.app.notify("Код скопирован"))
-	Page.button(box,view.app,"ConvoyFriends","Друзья",func():view.app._friends("friends"),Rect2(146,139,154,64))
-	var detail:=Page.label(box,"",Rect2(32,69,542,53),21,UI.TEXT,535)
-	var friend:=Page.button(box,view.app,"MeetFriend","К другу",_meet.bind(view),Rect2(309,139,264,64),true)
-	friend.disabled=view.guide.friends.is_empty() or view._depleted() or view.sim.journey.jobs.id!="" or events.mine()
-	if view.sim.journey.jobs.id!="":detail.text="Для встречи сначала заверши задание."
-	elif view.guide.friends.is_empty():detail.text="Друг может войти по коду во время поездки."
+	Page.button(box,view.app,"ConvoyFriends","Пригласить друга",view.app._friends.bind("friends"),Rect2(146,139,258,64),false,20)
+	meeting_hint=Page.label(box,"",Rect2(32,69,542,53),21,UI.TEXT,535)
+	meeting_button=Page.button(box,view.app,"MeetFriend","К другу",_meet.bind(view),Rect2(414,139,159,64),true)
+	_refresh_meeting(view)
+
+func _refresh_meeting(view):
+	var busy:bool=view.sim.journey.jobs.id!="" or view.sim.journey.tour.id!="" or events.mine()
+	meeting_button.disabled=not session.connected or view.guide.friends.is_empty() or view._depleted() or busy
+	if not session.connected:meeting_hint.text="Восстанавливаем связь…"
+	elif busy:meeting_hint.text="Для встречи сначала заверши задание."
+	elif view.guide.friends.is_empty():meeting_hint.text="Друг может войти по приглашению или коду."
 	else:
-		var nameplate:String=view.guide.friends.values()[0].name
-		detail.text="Встреча на дороге рядом с пилотом "+nameplate
+		var person:Dictionary=view.guide.friends.values()[0]
+		var car:Vector3=view.sim.player.pos
+		meeting_hint.text="%s    ·    %s от тебя"%[person.name,view.guide.units(person.at.distance_to(Vector2(car.x,car.z)))]
 
 func _meet(view):
-	if view.guide.friends.is_empty() or view.sim.journey.jobs.id!="" or events.mine():return
+	if view.guide.friends.is_empty() or view.sim.journey.jobs.id!="" or view.sim.journey.tour.id!="" or events.mine():return
 	var person:Dictionary=view.guide.friends.values()[0]
 	var road:Vector3=view.field.recovery(person.at)
 	if person.at.distance_to(Vector2(road.x,road.z))<5.:

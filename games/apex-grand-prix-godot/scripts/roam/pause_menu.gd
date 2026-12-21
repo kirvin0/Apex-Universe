@@ -89,6 +89,7 @@ func build(view):
 	for pair in [["SwitchDrive","vehicle"],["TowDrive","locator"],["RestartDrive","refresh"],["DriveSetup","settings"],["DriveKeys","controls"]]:
 		var entry:=get_node(pair[0]) as Button
 		UI.row_action(entry,pair[1],false,64)
+		entry.add_theme_stylebox_override("disabled",entry.get_theme_stylebox("normal"))
 		entry.add_theme_font_size_override("font_size",21)
 	y+=88
 	var info:="М   Карта      ·      F7   Колёса      ·      F9   Частота кадров"
@@ -113,6 +114,13 @@ func build(view):
 		Page.label(task,job.offer.title,Rect2(31,20,539,46),27,ORANGE,740)
 		Page.paragraph(task,job.clue(trip.drift),Rect2(34,83,540,76),22,LIGHT)
 		Page.button(task,app,"Abandon","Отменить задание",view.cancel_job,Rect2(34,175,537,62))
+	if not view.crew:
+		var together:=UI.plate(self,Rect2(1256,311 if job.id.is_empty() else 611,606,238),UI.PANEL,UI.LINE,15)
+		together.name="SoloInvite"
+		Page.label(together,"Вместе в долине",Rect2(32,18,385,49),27,LIGHT,690)
+		Page.label(together,"До 4 пилотов",Rect2(413,20,160,45),19,MUTED,560,true)
+		Page.label(together,"Друг присоединится к этой поездке.",Rect2(33,72,540,41),21,MUTED,530)
+		Page.button(together,app,"InviteDrive","Пригласить друга",app._friends.bind("friends"),Rect2(32,139,541,64),false,22)
 
 func choose_car():
 	Page.vehicles(app,session.change_car)

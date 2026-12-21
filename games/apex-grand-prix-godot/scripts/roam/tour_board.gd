@@ -36,9 +36,9 @@ func open(host,guide,drive=null,choice:="",invite:=false):
 	invitation=invite
 	name="ValleyEvents"
 	if view:
-		if view.crew:party=view.crew.events
 		trip=view.sim.journey
 		t=trip.tour
+		if view.crew and t.online:party=view.crew.events
 		data=t.data
 		book=t.book
 		origin=t.pos(view.sim.player)

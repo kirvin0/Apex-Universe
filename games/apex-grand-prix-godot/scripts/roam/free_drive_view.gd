@@ -15,7 +15,9 @@ const Film=preload("res://scripts/roam/grime.gd")
 const Shine=preload("res://scripts/roam/optics.gd")
 const Lens=preload("res://scripts/roam/lens.gd")
 const Paused=preload("res://scripts/roam/pause_menu.gd")
+const Convoy=preload("res://scripts/roam/convoy_view.gd")
 var crew
+var opening:Dictionary={}
 var guide:Guide
 var field:Grid
 var terrain:Landscape
@@ -118,8 +120,12 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	sim=Drive.new()
 	var meeting:Vector3=field.spawn(guide.chosen)
 	if app.get("online_session") and app.online_session.valley and app.online_session.net.launched:
-		crew=preload("res://scripts/roam/convoy_view.gd").new(app.online_session)
+		crew=Convoy.new(app.online_session)
 		crew.net.soil.bind(field)
+		# A late arrival can receive the roster just before the first parked pose.
+		var deadline:=Time.get_ticks_msec()+450
+		while crew.net.you>1 and not crew.net.feeds.has(1) and Time.get_ticks_msec()<deadline:
+			await get_tree().process_frame
 		meeting=crew.meeting(field,meeting)
 	if not sim.start_profile(field,app.profile,app.career,spec.id,meeting,options):
 		_failure("Проверь, есть ли машина в гараже активного профиля")
@@ -342,10 +348,15 @@ func _prime():
 	did_position_camera=false
 
 func _process(delta:float):
+	if not opening.is_empty():_poll_invite(delta)
+	# Finish an already running solo trial under its original scoring rules.
+	if crew and not sim.journey.tour.online and sim.journey.tour.id=="" and sim.journey.tour.result.is_empty():
+		sim.journey.tour.online=true
 	if crew and cabin_ready:crew.tick(self,delta)
 	super(delta)
 
 func _exit_tree():
+	_cancel_invite()
 	if grime:grime.show_coating(false)
 	if crew and crew.session.valley:
 		crew.session.leave()
@@ -482,7 +493,7 @@ func _update_hud():
 	if not active:return
 	if event_signs:
 		event_signs.update_signs(self)
-		if not crew and not sim.journey.tour.result.is_empty() and cabin_ready and not sim.journey.overdue:
+		if not sim.journey.tour.online and not sim.journey.tour.result.is_empty() and cabin_ready and not sim.journey.overdue:
 			events()
 			return
 	if instruments.visible:instruments.show_readings(sim.player)
@@ -695,6 +706,67 @@ func pause_front():
 	pause_panel.build(self)
 	if crew:crew.panel(self,pause_panel)
 
+# Do not advertise a room or touch the live simulation until the relay has
+# admitted us. Backing out during connection leaves a purely solo drive.
+func invite_friend(person:Dictionary):
+	if crew or not opening.is_empty() or not cabin_ready or not is_instance_valid(pause_panel):return
+	if not is_instance_valid(app.popup) or not app.popup.has_meta("friends_screen"):return
+	if not app.social.registered() or not app.social.connected_slot():return
+	if app.online_session and not app.online_session.role.is_empty():return
+	var channel=preload("res://scripts/network/native_online_session.gd").new(app.catalog)
+	if app.online_session:channel.relays=app.online_session.relays.duplicate()
+	var id:String=sim.player.spec.id
+	opening={"channel":channel,"dialog":app.popup,"pilot":app.social.pilot,"target":person.id,"until":Time.get_ticks_msec()+25000}
+	if not channel.host({"name":str(app.social.info.self.name).left(14),"mode":"roam","site":guide.chosen,
+			"track_id":"blackstone-valley","car_id":id,"paint":app.paint_index(id),"style":app.style_index(id)}):
+		_cancel_invite(true)
+		return
+	app.social.changed.emit()
+
+func _cancel_invite(failed:=false):
+	if opening.is_empty():return
+	opening.channel.leave()
+	opening={}
+	if failed:
+		app.social.message="Нет связи с сервером поездок. Попробуй пригласить ещё раз."
+		app.social.changed.emit()
+
+func _poll_invite(delta:float):
+	if not is_instance_valid(app.popup) or app.popup!=opening.dialog or not is_instance_valid(pause_panel) or not cabin_ready:
+		_cancel_invite()
+		return
+	var social=app.social
+	var channel=opening.channel
+	if social.pilot!=opening.pilot or not social.connected_slot() or not social.registered() or (app.online_session and not app.online_session.role.is_empty()):
+		_cancel_invite(true)
+		return
+	channel.step(delta)
+	if Time.get_ticks_msec()>opening.until or channel.status in ["closed","refused","invalid-room","bad-url","wrong-version"]:
+		_cancel_invite(true)
+		return
+	if not channel.connected:return
+	channel.start()
+	if not channel.net.launched:return
+	if app.online_session:app.online_session.leave()
+	app.online_session=channel
+	channel.leader_changed.connect(app._show_leader)
+	crew=Convoy.new(channel)
+	crew.net.soil.adopt_drive(field)
+	sim.player.online_driver=true
+	sim.player.paint_index=channel.config.paint
+	sim.player.style_index=channel.config.style
+	crew.build(self)
+	_update_camera_hud()
+	var card=pause_panel.get_node_or_null("SoloInvite")
+	if card:
+		card.hide()
+		card.queue_free()
+		crew.panel(self,pause_panel)
+		app.dialog_opener=pause_panel.find_child("ConvoyFriends",true,false)
+	social.schedule_invite(channel,{"id":opening.target})
+	opening={}
+	social.changed.emit()
+
 func open_atlas():
 	if field.ruts.blocked() or not _save_service():
 		pause_front()
@@ -792,6 +864,7 @@ func _leave_drive(destination:String)->void:
 		pause_front()
 		return
 	cabin_ready=false
+	_cancel_invite()
 	if crew:
 		guide.friends.clear()
 		crew.session.leave()

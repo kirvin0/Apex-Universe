@@ -20,10 +20,10 @@ func check(ok,label)->bool:
 	else:print("OK ",label)
 	return ok
 
-func wait_for(test:Callable,label:String)->bool:
+func wait_for(test:Callable,label:String,limit_ms:=20000)->bool:
 	var start:=Time.get_ticks_msec()
 	while not test.call():
-		if Time.get_ticks_msec()-start>20000:return check(false,label)
+		if Time.get_ticks_msec()-start>limit_ms:return check(false,label)
 		await create_timer(.02).timeout
 	return check(true,label)
 
@@ -125,6 +125,98 @@ func room(a,b,valley:bool):
 		app._dismiss_dialog()
 		app.online_session=null
 		await step(app)
+
+# Opt in with FRIEND_DRIVE=1. Loads two actual Valley views on loopback.
+func drive_invite(a,b):
+	for app in [a,b]:
+		app._dismiss_dialog()
+		app.settings.quality="low"
+		app.settings.quality_auto=false
+		app.online_session=preload("res://scripts/network/native_online_session.gd").new(app.catalog)
+		app.online_session.relays=[relay]
+	a.show_screen("valley")
+	a.valley_nav.select("factory")
+	a.enter_valley()
+	if not await wait_for(func():return is_instance_valid(a.race_view) and a.race_view.cabin_ready,"solo Valley loaded",70000):return
+	var view=a.race_view
+	var sim=view.sim
+	var car=sim.player
+	var ruts=view.field.ruts
+	# Be far from the original start when the guest accepts.
+	var far:=Vector2(view.field.spawn("strip").x,view.field.spawn("strip").z)
+	sim.place(view.field.recovery(far))
+	for i in 95:sim.step(1./60.,{"throttle":.6})
+	view._pause()
+	var at:Vector3=car.pos
+	var fuel:float=sim.journey.energy.left
+	var metres:float=sim.session_metres
+	var key:=Vector2i(floori(at.x*10.),floori(at.z*10.))
+	var cell:int=ruts.offset(key.x,key.y)
+	var tile:Vector2i=ruts.tile(key.x,key.y)
+	var page=ruts.page_at(tile,true)
+	# One already-impressed cell isolates the handover from any new physics.
+	page.a[cell]=-.021
+	ruts._touch(page,cell,key.x,key.y)
+	check(metres>0. and sim.state=="paused","parked after driving")
+	await picture(a,"drive-pause")
+	check(sim.request_job("pit"),"accepted personal mission")
+	view.pause_front()
+	await picture(a,"drive-task")
+	var button=view.pause_panel.get_node("SoloInvite/InviteDrive")
+	button.pressed.emit()
+	check(a.popup.has_meta("friends_screen") and a.online_session.role=="" and view.opening.is_empty(),"browse without a room")
+	await picture(a,"drive-friends")
+	press(a,"Invite")
+	check(not view.opening.is_empty() and a.popup.find_child("Invite",true,false).disabled,"no double invitation")
+	a._close_dialog()
+	await process_frame
+	await process_frame
+	check(view.opening.is_empty() and not view.crew and a.online_session.role=="" and not ruts.shared,"cancel before welcome")
+	button.pressed.emit()
+	press(a,"Invite")
+	view.opening.until=0
+	await process_frame
+	await process_frame
+	check(not view.crew and not ruts.shared and a.social.planned.is_empty(),"timeout keeps solo drive")
+	press(a,"Invite")
+	if not await wait_for(func():return view.crew!=null and a.online_session.last_participant(),"host in place"):return
+	await step(a)
+	await step(b)
+	if not check(b.social.info.invites.size()==1 and b.social.info.invites[0].valley,"one invitation to current drive"):return
+	check(a.popup.has_meta("friends_screen") and not a.popup.has_meta("lobby_controller"),"host skipped lobby")
+	await picture(a,"drive-sent")
+	a._close_dialog()
+	check(view.pause_panel.find_child("ConvoyFriends",true,false)!=null and a.online_session.net.launched,"room controls in pause")
+	await picture(a,"drive-room")
+	b._friends("invites")
+	await picture(b,"drive-join")
+	press(b,"Join")
+	if not await wait_for(func():return is_instance_valid(b.race_view) and b.race_view.cabin_ready,"guest entered without code",70000):return
+	var guest=b.race_view
+	guest._pause()
+	if not await wait_for(func():return view.guide.friends.size()==1 and guest.guide.friends.size()==1,"both cars seen"):return
+	check(sim.journey.jobs.id=="pit" and view.crew.meeting_button.disabled,"personal mission preserved, no forced relocation")
+	var ground=guest.field.ruts
+	if not await wait_for(func():return ground.hot.has(tile) and absf(ground.hot[tile].a[cell]+.021)<.0002,"prior tyre mark reaches guest"):return
+	check(a.online_session.room==b.online_session.room and a.screen=="race" and b.screen=="race","one shared drive")
+	check(view==a.race_view and view.sim==sim and car==sim.player and at==car.pos,"same car, view and position")
+	check(ruts==view.field.ruts and ruts.shared and sim.journey.energy.left==fuel and sim.session_metres==metres,"fuel, progress and ground kept")
+	var gap:float=guest.sim.player.pos.distance_to(at)
+	check(gap>2. and gap<40.,"joined on nearby road, gap %.1f m"%gap)
+	view.pause_panel.find_child("Abandon",true,false).pressed.emit()
+	check(sim.state=="racing" and view.crew.tags.size()==1,"resumed with a single remote car")
+	view._pause()
+	check(not view.crew.meeting_button.disabled,"meeting available outside mission")
+	await picture(a,"drive-together")
+	guest.leave("valley")
+	if not await wait_for(func():return a.online_session.last_participant(),"guest left"):return
+	if not await wait_for(func():return view.crew.meeting_button.disabled,"live meeting button while paused"):return
+	view.leave("valley")
+	check(is_instance_valid(a.popup) and a.popup.has_meta("room_exit"),"last player warning on promoted host")
+	a._resolve_room_exit(true)
+	for i in 8:await process_frame
+	check(a.screen=="valley" and not a.online_session.valley and not b.online_session.valley,"leave promoted drive")
+	for app in [a,b]:await step(app)
 
 func fill(app, field:String, value:String):
 	var control = app.popup.find_child(field,true,false)
@@ -277,6 +369,9 @@ func run():
 	if failed:return
 	await room(a,b,true)
 	if failed:return
+	if OS.get_environment("FRIEND_DRIVE")=="1":
+		await drive_invite(a,b)
+		if failed:return
 	a._friends("friends")
 	press(a,"Manage")
 	press(a,"remove")

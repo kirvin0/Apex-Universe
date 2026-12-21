@@ -72,6 +72,21 @@ func bind(field):
 	grid.shared=not token.is_empty()
 	due=0.
 
+# When a solo driver opens a fresh room, the resident tyre marks are
+# theirs. Use the existing paced, proximity-limited replay. Never load the
+# full map or treat a guest's received samples as new wheel passes.
+func adopt_drive(field):
+	if grid or field.ruts.shared:return
+	bind(field)
+	if not grid.shared:return
+	for id in grid.hot:
+		var page=grid.hot[id]
+		if page.ink.is_empty():continue
+		var mask:=Footprint.new()
+		for i in page.ink:mask.mark(i/Ruts.FIELDS)
+		_owned[id]=mask
+	_restore=_owned.duplicate()
+
 func welcome(data:Dictionary,trip:=""):
 	var next:=str(data.get("terrain",""))
 	if next.length()!=16 or not next.is_valid_hex_number(false):next=""
