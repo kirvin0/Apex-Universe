@@ -15,6 +15,12 @@ powershell.exe -STA -NoProfile -File .\test-ui.ps1
 
 The Win32 installer and its SHA-256 file are in build. The optional live tests require a **disposable** published game in build/patch-test. Set APEX_ISOLATED_GAME to the absolute path of that directory for the headless Go test. Run test-ui.ps1 with -Live to check the desktop UI against the published channel. Never use a real save directory for test runs.
 
+## Play time
+
+The Windows game has recorded foreground time since 2.2.7. Launcher 1.0.6 reads the total for this Windows user across pilot slots and game folders. Opening the launcher, downloading an update, loading a race, pausing, minimising and switching away do not add time. After five minutes without input or movement, counting stops until activity resumes. No historical time is estimated from mileage or records.
+
+The game stores two alternating 8-byte little-endian millisecond totals in `user://playtime.0` and `user://playtime.1`, separate from cloud saves. The larger valid value wins. Checkpoints run every 15 active seconds, at minute boundaries and when play stops. Direct starts, graphics restarts and closing the launcher mid-session all use the same clock. Headless checks, editor runs and isolated local editions do not record play time. Use `tests/native_playtime_test.gd` for the clock and `test-ui.ps1` for the visible result.
+
 ## Update protocol
 
 - One signed manifest covers a version, source revision, issue time, full binary, block index and optional patch. The trust anchor is the Ed25519 public key compiled into channel.go. The client never follows a redirect or executes a path from the manifest.

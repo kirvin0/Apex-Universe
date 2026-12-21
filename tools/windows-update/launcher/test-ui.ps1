@@ -1,4 +1,4 @@
-param([string]$Path="$PSScriptRoot\build", [string]$Dest="$PSScriptRoot\build\shots", [switch]$Live)
+﻿param([string]$Path="$PSScriptRoot\build", [string]$Dest="$PSScriptRoot\build\shots", [switch]$Live)
 $ErrorActionPreference="Stop"
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Web.Extensions
 [System.Windows.Media.RenderOptions]::ProcessRenderMode="SoftwareOnly"
@@ -13,11 +13,18 @@ function Set-UI([string]$Name, $Value) { $type.GetField($Name,$flags).SetValue($
 New-Item $Dest -ItemType Directory -Force | Out-Null
 $rotation = Join-Path (Resolve-Path $Dest).Path 'last-car.txt'
 Set-UI 'galleryState' $rotation
+$clock = Join-Path (Resolve-Path $Dest).Path ('clock-' + [Guid]::NewGuid().ToString('N'))
+Set-UI 'playtimePath' $clock
 Set-Content -LiteralPath $rotation -Value 'apex-gt' -NoNewline -Encoding ascii
 Invoke-UI 'Build'
 $win=Read-UI 'window'
 $win.Width=1060; $win.Height=642
 $root=$win.Content
+function Assert-Playtime([string]$expected){
+    Invoke-UI 'RefreshPlaytime'
+    $actual=$win.FindName('Playtime').Text
+    if ($actual -ne $expected) { throw "Expected $expected, found $actual" }
+}
 function Save-Screen([string]$name,[int]$width=1060,[int]$height=642) {
     $root.Measure([Windows.Size]::new($width,$height))
     $root.Arrange([Windows.Rect]::new(0,0,$width,$height))
@@ -48,6 +55,18 @@ if($Live){
     Save-Screen 'live'
     return
 }
+Assert-Playtime '0 ч 00 мин'
+[IO.File]::WriteAllBytes("$clock.0",[BitConverter]::GetBytes([long]59999))
+Assert-Playtime '0 ч 00 мин'
+[IO.File]::WriteAllBytes("$clock.1",[BitConverter]::GetBytes([long]60000))
+Assert-Playtime '0 ч 01 мин'
+[IO.File]::WriteAllBytes("$clock.0",[BitConverter]::GetBytes([long]3600000))
+Assert-Playtime '1 ч 00 мин'
+[IO.File]::WriteAllBytes("$clock.1",[BitConverter]::GetBytes([long]((127*60+9)*60000)))
+Assert-Playtime '127 ч 09 мин'
+[IO.File]::WriteAllBytes("$clock.0",[byte[]]@(1,2,3))
+Set-UI 'shownMinutes' ([long]-1)
+Assert-Playtime '127 ч 09 мин'
 $fleet=Get-Content "$PSScriptRoot\..\..\..\art\installer\fleet\cars.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 $pictures=@{}
 foreach($car in $fleet){
@@ -62,13 +81,21 @@ foreach($car in $fleet){
 }
 Invoke-UI 'ShowCar'
 if((Get-Content -LiteralPath $rotation -Raw) -ne $fleet[0].id){throw 'Showcase did not wrap'}
-foreach($s in 'current','install','downloading','available','invalid','paused','busy','offline'){
+foreach($s in 'current','install','downloading','available','invalid','paused','busy','offline','playing'){
  $d=[Activator]::CreateInstance($asm.GetType('Launcher+Data'))
  $d.state=$s; $d.version='2.0.5'; $d.revision='ea327762'; $d.bytes=1528722624; $d.done=865622009; $d.percent=56; $d.full_bytes=1528722624
  if($s -eq 'available'){$d.bytes=12581008}
  Invoke-UI 'Display' @($d)
+ Assert-Playtime '127 ч 09 мин'
  Save-Screen $s
 }
+[IO.File]::WriteAllBytes("$clock.0",[BitConverter]::GetBytes([long]((12345*60+59)*60000)))
+Assert-Playtime '12345 ч 59 мин'
+Save-Screen 'time-small' 808 489
+$row=$win.FindName('TimeRow')
+$caption=$win.FindName('Caption')
+if ($row.TranslatePoint([Windows.Point]::new($row.ActualWidth,0),$caption).X -gt -16) {throw 'Time overlaps car caption'}
+Remove-Item -LiteralPath "$clock.0","$clock.1"
 Invoke-Button 'Settings'
 if($win.FindName('Panel').Visibility -ne 'Visible'){throw 'Settings did not open'}
 function Assert-SettingsPanel {

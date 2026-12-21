@@ -17,14 +17,17 @@ using System.ComponentModel;
 
 [assembly: AssemblyTitle("MOTERRAIN Launcher")]
 [assembly: AssemblyProduct("MOTERRAIN Launcher")]
-[assembly: AssemblyVersion("1.0.5.0")]
-[assembly: AssemblyFileVersion("1.0.5.0")]
+[assembly: AssemblyVersion("1.0.6.0")]
+[assembly: AssemblyFileVersion("1.0.6.0")]
 internal sealed class Launcher {
     private static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     private static readonly string Home=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     private static readonly string Config=Path.Combine(Home,"APEX Launcher");
     private static readonly string Pref=Path.Combine(Config,"location.txt");
     private string galleryState=Path.Combine(Config,"last-car.txt");
+    private string playtimePath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Godot","app_userdata","APEX Grand Prix","playtime");
+    private long shownMinutes=-1;
     // Adopt a pre-rename installation when no explicit preference exists.
     private string dir=DefaultDirectory();
     private static string DefaultDirectory(){
@@ -84,6 +87,25 @@ internal sealed class Launcher {
         Picture("Hero",car.id+".jpg");
         T("CarName").Text=String.Join(" ",car.name.ToUpperInvariant().ToCharArray());
         T("CarClass").Text=car.klass.ToUpperInvariant();
+    }
+    // Godot writes alternating little-endian millisecond totals, also when
+    // started from the game shortcut. Never run a second clock in the UI.
+    private static long Checkpoint(string path){
+        if(!File.Exists(path))return 0;
+        try {
+            using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+            using(var reader=new BinaryReader(file)){
+                if(file.Length!=8)return 0;
+                long ms=reader.ReadInt64();
+                return ms>=0 && ms<=3155760000000L ? ms : 0;
+            }
+        }catch(IOException){return 0;}catch(UnauthorizedAccessException){return 0;}
+    }
+    private void RefreshPlaytime(){
+        long minutes=Math.Max(Checkpoint(playtimePath+".0"),Checkpoint(playtimePath+".1"))/60000;
+        if(minutes<=shownMinutes)return;
+        shownMinutes=minutes;
+        T("Playtime").Text=String.Format("{0} ч {1:00} мин",minutes/60,minutes%60);
     }
     private static string Size(long bytes){
         return bytes>=1000000000 ? (bytes/1000000000.0).ToString("0.00")+" ГБ" :
@@ -239,7 +261,7 @@ internal sealed class Launcher {
          catch(Exception){ Display(new Data{state="failed"}); }
         finally{
             active=null;working=false;pausing=false;
-            if(playing && !closing)window.WindowState=WindowState.Normal;
+            if(playing && !closing){RefreshPlaytime();window.WindowState=WindowState.Normal;}
             playing=false;Controls();
         }
         if(automatic&&!closing)Run("sync");
@@ -278,6 +300,12 @@ internal sealed class Launcher {
         double scale=Math.Min(1,Math.Min((SystemParameters.WorkArea.Width-18)/1060,(SystemParameters.WorkArea.Height-20)/642));
         window.Width=1060*scale;window.Height=642*scale;
         Picture("Logo","Wordmark.png");Picture("GameTitle","Wordmark.png");ShowCar();
+        RefreshPlaytime();
+        var timeRefresh=new DispatcherTimer{Interval=TimeSpan.FromSeconds(5)};
+        timeRefresh.Tick+=delegate{if(window.WindowState!=WindowState.Minimized)RefreshPlaytime();};
+        window.Activated+=delegate{RefreshPlaytime();};
+        window.Closed+=delegate{timeRefresh.Stop();};
+        timeRefresh.Start();
         watch=new DispatcherTimer{Interval=TimeSpan.FromSeconds(6)};
         var refresh=new DispatcherTimer{Interval=TimeSpan.FromMinutes(3)};
         refresh.Tick+=delegate{

@@ -147,6 +147,8 @@ var garage_angle := "body"
 var garage_angles: Dictionary = {}
 
 var menu_pad=preload("res://scripts/presentation/menu_pad.gd").new()
+const Playtime = preload("res://scripts/domain/native_playtime.gd")
+var playtime: Playtime
 
 func _ready() -> void:
 	if not RenderProfile.validate_start():
@@ -209,6 +211,11 @@ func _ready() -> void:
 	if screen in ["start","home"] and updates.state=="idle" and OS.has_feature("template"):
 		updates.request()
 	show_screen(screen)
+
+	if OS.has_feature("moterrain_windows") and OS.has_feature("template") and not OS.has_feature("moterrain_local") and DisplayServer.get_name() != "headless":
+		playtime = Playtime.new()
+		get_window().focus_exited.connect(playtime.stop)
+		playtime.poll(self, Time.get_ticks_msec())
 
 	if account_error or not accounts.readable:
 		notify("Не удалось открыть профиль. Загружена гостевая карьера.")
@@ -353,6 +360,7 @@ func _controller_changed(id:int,connected:bool) -> void:
 		race_view.orbit.cancel()
 
 func _process(delta: float) -> void:
+	if playtime: playtime.poll(self, Time.get_ticks_msec())
 	if screen=="race" and settings.get("quality_auto",false) and is_instance_valid(race_view) and race_view.sim and race_view.sim.state=="racing" and not is_instance_valid(race_view.pause_panel) and get_window().has_focus():
 		hardware.drive(get_viewport(),race_view.frame_budget.level>0)
 	elif screen=="race":hardware.stop()
@@ -2206,6 +2214,9 @@ func _resolve_room_exit(confirmed:bool) -> void:
 	if is_instance_valid(saved.focus) and saved.focus.is_visible_in_tree():saved.focus.grab_focus()
 	if confirmed and saved.proceed.is_valid():saved.proceed.call()
 
+func _exit_tree() -> void:
+	if playtime: playtime.stop()
+
 func _notification(what:int) -> void:
 	if what!=NOTIFICATION_WM_CLOSE_REQUEST or not is_inside_tree():return
 	# Free drive must save the service history before quitting.
@@ -2307,6 +2318,7 @@ func _controls(page_index:int=0) -> void:
 	groups.get_child(page_index).grab_focus()
 
 func _input(event: InputEvent) -> void:
+	if playtime: playtime.input(event)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_K and (event.is_command_or_control_pressed() or event.ctrl_pressed) and screen!="race" and not is_instance_valid(popup):
 		_menu_sound("open")
 		Routes.search(self)

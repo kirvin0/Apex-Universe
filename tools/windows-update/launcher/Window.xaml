@@ -73,7 +73,16 @@
      <TextBlock Name="Build" Text="Windows  x64" FontSize="15" FontWeight="SemiBold" Foreground="#BBD0DE"/>
     </StackPanel>
    </StackPanel>
-   <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,41,23" Orientation="Horizontal">
+   <StackPanel Name="TimeRow" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="49,0,0,22" Orientation="Horizontal"
+    ToolTip="Время в игре на этом ПК с версии 2.2.7. Паузы, загрузка, свёрнутое окно и длительный простой не учитываются.">
+    <Grid Width="18" Height="18" VerticalAlignment="Center" Margin="0,2,10,0">
+     <Ellipse Stroke="#E8C697" StrokeThickness="1.5"/>
+     <Path Stroke="#E8C697" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M9,4.5 V9 L12.5,11"/>
+    </Grid>
+    <TextBlock Text="Наиграно" Foreground="#C5D2DC" FontSize="15" VerticalAlignment="Center"/>
+    <TextBlock Name="Playtime" Foreground="#F6F8FD" FontSize="17" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+   </StackPanel>
+   <StackPanel Name="Caption" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,41,23" Orientation="Horizontal">
     <TextBlock Name="CarName" FontSize="11" FontWeight="Bold" Foreground="#E8EEF4"/>
     <TextBlock Text=" / " Margin="9,0" Foreground="#CCAA7E" FontWeight="Bold"/>
     <TextBlock Name="CarClass" FontSize="11" FontWeight="SemiBold" Foreground="#C5D2DC"/>
@@ -138,7 +147,7 @@
     </StackPanel>
     <Button Grid.Row="11" Grid.Column="2" Name="Compatibility" Height="42" Content="Запустить с OpenGL" BorderThickness="1"/>
     <Border Grid.Row="13" Grid.ColumnSpan="3" Background="#273846"/>
-    <TextBlock Grid.Row="14" Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="MOTERRAIN Launcher   /   1.0.5    ·    Windows x64"/>
+    <TextBlock Grid.Row="14" Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="MOTERRAIN Launcher   /   1.0.6    ·    Windows x64"/>
     <Button Grid.Row="14" Grid.Column="2" Name="Check" Height="42" Content="Проверить обновления" BorderThickness="1"/>
    </Grid>
   </Border>
