@@ -24,6 +24,10 @@ const BladeRig=preload("res://scripts/roam/beam.gd")
 var blades:BladeRig
 var wiper_phase:=0.0
 var controls: Array=[]
+var ignition_requested:=false
+var preview_on:=false
+var preview_start:=0.
+var powered:=true
 var gauge_hits: Array = []
 const OWNER_LAYER=1 << 19
 var model: Node3D
@@ -601,6 +605,17 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	if not is_instance_valid(model):shutdown();return
 	var dt:=0.0 if paused else clampf(delta,0,.1)
 	elapsed+=dt
+	var starting:=false
+	if preview:
+		if preview_start>0.:
+			preview_start=maxf(0.,preview_start-dt)
+			if preview_start==0.:preview_on=true
+		powered=preview_on
+		starting=preview_start>0.
+	elif vehicle is NativeVehicle:
+		powered=vehicle.engine_running
+		starting=vehicle.crank_left>0.
+	equipment.drive_key(powered,starting,equipment.ve_panel,dt)
 	for pedal in [["pedal_throttle","throttle",-.25],["pedal_brake","brake",-.20]]:
 		if roles.has(pedal[0]):
 			_pose(pedal[0],Vector3.RIGHT,float(data(roles[pedal[0]].node,"cockpit_travel",pedal[2]))*Dashboard.number(vehicle,pedal[1]),dt)
@@ -608,8 +623,8 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 		_pose("pedal_clutch",Vector3.RIGHT,float(data(roles.pedal_clutch.node,"cockpit_travel",-.25))if Dashboard.number(vehicle,"shift_flash")>.001 else 0.0,dt)
 	var handbrake: bool=bool(vehicle.get("handbrake")) if vehicle.get("handbrake")!=null else false
 	_pose("handbrake",Vector3.RIGHT,-.5 if handbrake else 0.0,dt)
-	var gear:=int(Dashboard.number(vehicle,"gear"))
-	var reverse:=Dashboard.number(vehicle,"forward_speed")<-.3
+	var gear:=Dashboard.selection(vehicle)
+	var reverse:=gear<0
 	var sequential: bool=roles.has("shifter") and roles.shifter.node.get_meta("spring_return",false)
 	if roles.has("paddle_up") or roles.has("paddle_down") or sequential:
 		if last_paddle_gear>=1 and gear>=1 and gear!=last_paddle_gear:
@@ -817,6 +832,17 @@ func _update_lights(blink:bool) -> void:
 func activate(role: String,step: int=0) -> bool:
 	if disposed or (not roles.has(role) and role!="lights_switch"):return false
 	if step and not role.ends_with("_dial"): return false
+	if role=="ignition_switch":
+		if preview:
+			if preview_on or preview_start>0.:
+				preview_on=false
+				preview_start=0.
+				status_text="Зажигание выключено"
+			else:
+				preview_start=.26 if equipment.ve_panel else .6
+				status_text="Проверка зажигания в гараже"
+		else:ignition_requested=true
+		return true
 	if role in DriverPanel.DIALS or role in DriverPanel.BUTTONS:
 		if panel.locked:
 			status_text="В сетевом заезде регулировки зафиксированы"
@@ -916,6 +942,10 @@ func mouse_action(camera: Camera3D,event: InputEventMouseButton) -> bool:
 
 func hint(camera: Camera3D,position: Vector2,settings: Dictionary) -> String:
 	var role:=pick(camera,position)
+	if role=="ignition_switch":
+		var title:="Выключить питание" if powered else "Включить питание"
+		if not equipment.ve_panel:title="Заглушить двигатель" if powered else "Запустить двигатель"
+		return Keys.hint(role,settings,title)
 	if role.is_empty() and not gauge_hits.is_empty():
 		var gauge := _hit(gauge_hits,camera,position)
 		if not gauge.is_empty(): return linkage.legend(gauge)

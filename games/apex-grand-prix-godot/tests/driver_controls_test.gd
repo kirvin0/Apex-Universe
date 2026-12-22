@@ -103,7 +103,7 @@ func run() -> void:
 	check(view.controls.brake==1.0 and not view.controls.reverse,"Braking at speed does not engage reverse")
 	view.sim.player.place_at(10000,0,0)
 	view._process(1.0/60)
-	check(view.controls.reverse,"The same brake key retains reverse at standstill")
+	check(not view.controls.reverse and not view.sim.player.reverse,"Brake at rest does not select reverse")
 	key(KEY_S,false)
 	for direction in [-.25,.25]:
 		reset(view,0.0)

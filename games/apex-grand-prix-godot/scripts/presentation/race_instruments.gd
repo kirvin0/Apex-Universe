@@ -129,11 +129,14 @@ func show_readings(vehicle) -> void:
 	var new_redline := float(powertrain.redline)
 	var idle := float(powertrain.idle)
 	var new_speed := roundi(absf(vehicle.speed_kmh))
-	var new_gear := "R" if vehicle.forward_speed < -0.3 else "N" if vehicle.gear <= 0 else str(vehicle.gear)
+	var new_gear := preload("res://scripts/presentation/cockpit_dashboard.gd").gear_text(vehicle)
 	# The drivetrain exposes a smoothed idle-to-redline fraction.
 	var new_rpm := roundi(lerpf(idle,new_redline,clampf(vehicle.rpm,0,1.05)))
+	if vehicle.get("engine_running")==false:new_rpm=0
 	var new_drive := str(powertrain.drive)
 	var new_transmission := "EV" if powertrain.electric else "MT" if vehicle.manual else "AT"
+	if vehicle.get("parking"):new_transmission="(P)"
+	elif vehicle.get("engine_running")==false:new_transmission="OFF"
 	var panel=vehicle.get("driver_panel")
 	var limited: bool=panel!=null and panel.limited
 	var tank = Energy.meter(vehicle)

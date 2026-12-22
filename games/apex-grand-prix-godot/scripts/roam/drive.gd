@@ -104,8 +104,7 @@ func _fixed_step(dt: float, controls: Dictionary) -> void:
 	track.seconds=clock
 	race_clock+=dt
 	if pending_pulses.get("reset",false):respawn()
-	if pending_pulses.get("shift_up",false):shift(true)
-	if pending_pulses.get("shift_down",false):shift(false)
+	_apply_driver_actions()
 	pending_pulses.clear()
 	if journey and journey.overdue:return
 	player.step(dt,journey.tour.control(controls,dt) if journey else controls)

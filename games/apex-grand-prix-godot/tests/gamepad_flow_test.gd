@@ -98,7 +98,7 @@ func run() -> void:
 	axis(PAD,JOY_AXIS_TRIGGER_RIGHT,0.66)
 	axis(PAD,JOY_AXIS_TRIGGER_LEFT,0.61)
 	var input_now: Dictionary = view._driving_input(PAD)
-	check(is_equal_approx(input_now.throttle,0.66) and is_equal_approx(input_now.brake,0.61) and input_now.reverse,"Triggers preserve proportional pedal values and low-speed reverse")
+	check(is_equal_approx(input_now.throttle,0.66) and is_equal_approx(input_now.brake,0.61) and not input_now.reverse,"Independent triggers never select reverse")
 	check(is_zero_approx(view._driving_input(-1).throttle) and is_zero_approx(view._driving_input(-1).steer),"Disconnected input falls back to keyboard/touch")
 	Input.parse_input_event(button(PAD,JOY_BUTTON_X,true))
 	Input.flush_buffered_events()

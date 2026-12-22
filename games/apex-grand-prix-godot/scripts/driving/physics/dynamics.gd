@@ -42,7 +42,6 @@ var solids:=false
 var banks:=false
 var moving:=false
 var ready:=false
-var backing:=false
 
 func dimensions(c)->void:
 	shell.configure(c)
@@ -68,7 +67,6 @@ func reset(c)->void:
 		wheels.clear()
 		for i in 4:wheels.append(Wheel.new(i,c))
 	ready=false
-	backing=false
 	started=false
 	height=c.pos.y
 	ground=height
@@ -173,6 +171,12 @@ func integrate(c,v_long:float,v_lat:float,t:Dictionary)->void:
 		var available:=0.
 		for w in wheels:available+=w.normal*minf(w.mu.x,w.mu.y)
 		var hold:float=minf(available,t.brake)
+		if c.parking:
+			var rear_hold:=0.
+			for i in [2,3]:
+				var w=wheels[i]
+				rear_hold+=w.normal*minf(w.mu.x,w.mu.y)
+			hold=minf(available,hold+minf(rear_hold,1.24*c.phys.brake))
 		if hold>absf(t.drive)+slope.length() or (slope.length()<.025 and absf(t.drive)<.001 and absf(v_long)<.025 and absf(v_lat)<.025):
 			v_long=0.
 			v_lat=0.

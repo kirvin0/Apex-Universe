@@ -52,7 +52,7 @@ func set_readings(vehicle) -> void:
 	var panel=vehicle.get("driver_panel")
 	if panel and not panel.locked:values=panel.values
 	readings={"gas":clampf(Dashboard.number(vehicle,"throttle"),0,1)*100,"brake":clampf(Dashboard.number(vehicle,"brake"),0,1)*100,
-		"gear":"R"if Dashboard.number(vehicle,"forward_speed")<-.3 else "N"if Dashboard.number(vehicle,"gear")<=0 else str(int(Dashboard.number(vehicle,"gear"))),
+		"gear":Dashboard.gear_text(vehicle),
 		"brakes":Dashboard.number(thermal,"brakes",NAN)if thermal is Dictionary else NAN,
 		"coolant":Dashboard.number(thermal,"coolant",NAN) if thermal is Dictionary else NAN,
 		"oil":Dashboard.number(thermal,"oil",NAN) if thermal is Dictionary else NAN,

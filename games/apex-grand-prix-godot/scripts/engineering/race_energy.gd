@@ -173,11 +173,11 @@ func step(car, dt: float, speed: float, shared_grid:bool=false) -> void:
 		# A new grid resets the shared pack, never the pilot's stored kWh.
 		var remaining:float=left-per_hour*dt/3600.0 if shared_grid else car.electric.energyJ/3600000.0
 		left = clampf(remaining,0,capacity)
-	elif left>0:
+	elif left>0 and car.engine_running:
 		var m: Dictionary = car.powertrain
 		var revs := clampf(car.rev_frac,0,1.05)
 		var pedal := clampf(car.drive_pedal,0,1)
-		var coast: bool = pedal<.012 and speed>3 and revs>.265 and car.shift_flash<=0 and not car.reverse
+		var coast: bool = car.selector!=0 and pedal<.012 and speed>3 and revs>.265 and car.shift_flash<=0 and not car.reverse
 		if not coast:
 			var kw: float = car.driveline_torque_nm*maxf(m.idle,revs*m.redline)*TAU/60000.0
 			var enrich := 1.0+.19*pow(revs,4)+.09*pedal*pedal+.45*maxf(0,m.ecu-1)
@@ -189,7 +189,7 @@ func step(car, dt: float, speed: float, shared_grid:bool=false) -> void:
 		_mass(m)
 	if left<=EMPTY: left=0.0
 	used = opening-left
-	flow = 0.0 if left<=0.0 else lerpf(flow,per_hour,1-exp(-dt*3.0))
+	flow = 0.0 if left<=0.0 or not car.engine_running else lerpf(flow,per_hour,1-exp(-dt*3.0))
 	instant = flow*100.0/maxf(10,speed*3.6)
 	if distance>=.1: average = used*100.0/distance
 

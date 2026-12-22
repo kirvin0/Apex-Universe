@@ -2,6 +2,7 @@ extends RefCounted
 ## Physical keys keep the same positions across keyboard layouts and across cars.
 ## Each row describes a switch, or the two directions of one rotary control.
 const CONTROLS := {
+	"ignition_switch": ["Зажигание", KEY_E],
 	"lights_switch": ["Фары", KEY_H],
 	"horn_switch": ["Звуковой сигнал", KEY_K],
 	"wipers_switch": ["Стеклоочистители", KEY_V],

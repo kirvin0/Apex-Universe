@@ -598,6 +598,104 @@ func _repeaters(model: Node3D) -> void:
 				var p:=Vector3((box.end.x-.043)*s,box.get_center().y,z)
 				_box(frame,p,Vector3(.066,.016,.010),palette["Amber indicator"])
 
+# Socket centre, pitch, driver toe-in and enamel. These are on the
+# stationary dash structure, never children of the steering animation.
+const IGNITION_POINTS := {
+	"aurora": [Vector3(.158,.718,.392),.09,-.08,"eca344"],
+	"veloce": [Vector3(.151,.756,.418),.12,-.06,"f0493f"],
+	"nord": [Vector3(.164,.701,.216),.12,-.09,"c8ef5b"],
+	"tempest": [Vector3(.131,.647,.319),.15,-.08,"ffc535"],
+	"pinnacle": [Vector3(.107,.605,.240),.14,-.12,"36e0d1"],
+	"kerbside": [Vector3(.103,.963,.348),.18,-.16,"f59837"],
+	"cinder": [Vector3(.108,.734,.268),.10,-.12,"ff6532"],
+	"volt": [Vector3(.101,.967,.246),.15,-.14,"21e6e5"],
+	"stratos": [Vector3(.058,.663,.310),.13,-.17,"7ab8ff"],
+	"apex-gt": [Vector3(.071,.649,.317),.15,-.12,"49e8ba"],
+}
+var barrel:Node3D
+var witness:StandardMaterial3D
+var key_color:Color
+var last_key:=-1
+var key_angle:=0.
+var key_travel:=0.
+
+func _ignition(id:String) -> void:
+	var fit:Array=IGNITION_POINTS[id]
+	var socket:=_pivot("ignition_switch",fit[0],Vector3(.061,.061,.041))
+	socket.rotation=Vector3(fit[1],fit[2],0.)
+	roles.ignition_switch.base=socket.transform
+	key_color=Color(fit[3])
+	var alloy:=_paint("Ignition • brushed nickel","9a9da0",.82,.29)
+	var bevel:=_paint("Ignition • chamfer","e4e6e8",.86,.19)
+	var rubber:=_paint("Ignition • moulding","1a1c20",.09,.51)
+	var black:=_paint("Ignition • recess","0a0c10",.32,.39)
+	witness=_paint("Ignition • light pipe",fit[3],.1,.27,true)
+	var paint:=_paint("Ignition • enamel",fit[3],.23,.25)
+	# A stepped ferrule is buried in the carrier. Millimetre offsets
+	# keep the annuli and the moving tumbler clear at oblique angles.
+	_round(socket,Vector3(0,0,.026),.029,.064,rubber)
+	_round(socket,Vector3(0,0,-.006),.0265,.003,bevel)
+	_round(socket,Vector3(0,0,-.008),.0245,.002,black)
+	_round(socket,Vector3(0,0,-.009),.021,.0015,witness)
+	_round(socket,Vector3(0,0,-.010),.019,.0015,alloy)
+	barrel=Node3D.new()
+	barrel.name="IgnitionRotor"
+	socket.add_child(barrel)
+	if id=="volt":
+		# The EV has a spring-loaded, illuminated power key.
+		_round(barrel,Vector3(0,0,-.014),.018,.006,black)
+		_round(barrel,Vector3(0,0,-.017),.0165,.002,rubber)
+		var glyph:=_legend(barrel,Vector3(0,0,-.0185),"⏻",.021)
+		glyph.modulate=key_color
+		glyph.no_depth_test=false
+	else:
+		_round(barrel,Vector3(0,0,-.011),.013,.0025,bevel)
+		_box(barrel,Vector3(0,0,-.0125),Vector3(.013,.004,.0015),black)
+		_box(barrel,Vector3(0,0,-.017),Vector3(.010,.003,.010),alloy)
+		# Soft-touch, flattened bow with satin spine and an enamel index.
+		var width:=.76 if id in ["kerbside","cinder","aurora"] else .64
+		_round(barrel,Vector3(0,0,-.026),.019,.013,rubber).scale.z=width
+		_round(barrel,Vector3(0,0,-.032),.0175,.003,alloy).scale.z=width
+		_round(barrel,Vector3(0,0,-.035),.017,.005,black).scale.z=width
+		_box(barrel,Vector3(0,.009,-.038),Vector3(.003,.011,.0015),paint)
+		_round(barrel,Vector3(0,-.004,-.038),.004,.001,bevel)
+		_round(barrel,Vector3(0,-.004,-.0387),.0027,.001,black)
+		for a in [-.76,.39,1.08]:
+			var notch:=_box(socket,Vector3(0,.0224,-.0093).rotated(Vector3.BACK,a),Vector3(.0013,.0025,.001),palette.ink)
+			notch.rotation.z=a
+	# The metalwork uses the same visibility layers as the wheel pods.
+	# Each moving assembly is reduced to one draw per finish.
+	_batch_key(socket)
+	_batch_key(barrel)
+
+func _batch_key(parent:Node3D) -> void:
+	var groups:={}
+	for part in parent.get_children():
+		if not part is MeshInstance3D:continue
+		var finish=part.get_surface_override_material(0)
+		if not groups.has(finish):groups[finish]=SurfaceTool.new()
+		groups[finish].append_from(part.mesh,0,part.transform)
+		part.free()
+	for material in groups:
+		var mesh:ArrayMesh=groups[material].commit()
+		_mesh(parent,mesh,Vector3.ZERO,material)
+
+func drive_key(running:bool,cranking:bool,electric:bool,dt:float) -> void:
+	if not is_instance_valid(barrel):return
+	var stage:=2 if cranking else 1 if running else 0
+	if stage!=last_key:
+		witness.emission=Color("ff993d") if cranking else key_color
+		witness.emission_energy_multiplier=1.75 if cranking else 1.05 if running else .005
+		witness.albedo_color=key_color if stage else Color("303439")
+		last_key=stage
+	var gain:=1.-exp(-dt*23.)
+	if electric:
+		key_travel=lerpf(key_travel,.003 if cranking else 0.,gain)
+		barrel.position.z=key_travel
+	else:
+		key_angle=lerpf(key_angle,1.08 if cranking else .39 if running else -.76,gain)
+		barrel.rotation.z=key_angle
+
 func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	var id:=str(spec.get("id",""))
 	if not entries.has("pedal_throttle") or not spec.has("cockpit"): return
@@ -623,6 +721,7 @@ func install(model: Node3D,spec: Dictionary,entries: Dictionary) -> void:
 	sr_panel = id=="stratos" and model.find_child("SR09Tub",true,false)!=null
 	pv_panel = id=="pinnacle" and roles.has("oil_gauge")
 	rs_panel = id=="nord" and roles.has("shift_boot")
+	_ignition(id)
 	_wheel(model,id)
 	if rs_panel:
 		var domes:=model.find_child("NR03Domes",true,false) as MeshInstance3D

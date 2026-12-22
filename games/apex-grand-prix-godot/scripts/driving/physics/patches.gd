@@ -82,7 +82,6 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 	var limit:=float(t.axleLimit) if electric else INF
 	var lock_fraction:float=t.lock_fraction
 	var net_drive:float=t.drive*t.intake_limit-t.engineDrag
-	if car.reverse:net_drive*=1.-smoothstep(6.6,9.,-long)
 	var drive_front:float=clampf(net_drive*drive,-limit,limit)
 	var drive_rear:float=clampf(net_drive*(1.-drive),-limit,limit)
 	# Parking brake interlock for an electric driveline. Rear axle is
@@ -167,7 +166,7 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 		var braking:float=t.brake*.5*(t.brakeBias if front else 1.-t.brakeBias)
 		if front and w.x*turn<0.:
 			braking+=brake_yaw*minf(5.,w.normal*w.mu.x)
-		if braking>.0001 and not car.reverse:
+		if braking>.0001:
 			var hold:=1.
 			if t.absMode!=2 and absf(roll)>1.5:
 				var slip:=-slip_ratio*signf(roll)
@@ -280,7 +279,7 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 	s.v_long=momentum.x
 	s.v_lat=momentum.y
 	if electric and (not car.service or car.consuming):
-		Thermal.step_electric(car.electric,mass,t.drive,minf(t.regen,brake_return),car.front_force.x,car.rear_force.x,long,s.v_long,sd)
+		if car.engine_running:Thermal.step_electric(car.electric,mass,t.drive,minf(t.regen,brake_return),car.front_force.x,car.rear_force.x,long,s.v_long,sd)
 	# Public axle fields have a wire limit of 3200 millislip. Raw contact
 	# states retain the complete signal, including low-speed wheelspin.
 	car.kap_f=clampf((wheels[0].kappa+wheels[1].kappa)*.5,-3.2,3.2)

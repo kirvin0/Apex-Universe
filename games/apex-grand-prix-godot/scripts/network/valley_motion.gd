@@ -16,8 +16,8 @@ var server_clock:=false
 static func pack(car,parked:bool)->Array:
 	var p:=[roundi(car.pos.x*100.),roundi(car.pos.y*100.),roundi(car.pos.z*100.),roundi(wrapf(car.yaw,-PI,PI)*10000.),
 		0 if parked else roundi(car.vx*100.),0 if parked else roundi(car.vz*100.),
-		roundi(car.view_pitch*1000.),roundi(car.view_lean*1000.),roundi(car.steer*1000.),roundi(car.rpm*1000.),
-		car.gear,0 if parked else roundi(car.throttle*100.),100 if parked else roundi(car.brake_pressure*100.),
+		roundi(car.view_pitch*1000.),roundi(car.view_lean*1000.),roundi(car.steer*1000.),roundi(car.rpm*1000.) if car.engine_running else -1,
+		car.selected_gear(),0 if parked else roundi(car.throttle*100.),100 if parked else roundi(car.brake_pressure*100.),
 		int(car.handbrake),int(car.reverse),roundi(car.drifting*100.),roundi(car.kap_f*1000.),roundi(car.kap_r*1000.),
 		roundi(car.af_rel*1000.),roundi(car.ar_rel*1000.),int(car.get_meta("visual_placement",0)),int(parked)]
 	for w in car.wheels:
@@ -139,6 +139,8 @@ func pose(car,p:Array,dt:float):
 	car.g_roll=wrapf(lerp_angle(car.g_roll,-p[7]*.001,blend),-PI,PI)
 	car.steer=clampf(p[8]*.001,-1.,1.)
 	car.rpm=clampf(p[9]*.001,0.,1.)
+	car.selector=clampi(int(p[10]),-1,1)
+	car.engine_running=p[9]>=0
 	car.gear=clampi(int(p[10]),1,int(car.powertrain.gears))
 	car.gear_sel=car.gear
 	car.throttle=clampf(p[11]*.01,0.,1.) if not parked else 0.

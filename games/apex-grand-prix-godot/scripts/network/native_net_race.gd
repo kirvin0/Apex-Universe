@@ -453,9 +453,12 @@ func _receive_host(data: Dictionary,from: int) -> void:
 				car.false_start=true
 				car.drag_penalty_ms=1000
 			var pulses := int(data.get("p",0))&Codec.PULSE_MASK
-			var fresh: int=pulses&(~car.remote_pulses)
-			if fresh&2: car.shift_up()
-			if fresh&4: car.shift_down()
+			var fresh: int=pulses if ticket>0 else pulses&(~car.remote_pulses)
+			if fresh&Codec.PULSE.ignition:car.toggle_ignition()
+			if fresh&Codec.PULSE.neutral:car.select_range(0)
+			elif fresh&2:car.driver_shift(true)
+			elif fresh&4:car.driver_shift(false)
+			if fresh&Codec.PULSE.lever_press:car.lever_tap=true
 			if fresh&8: event({"e":"horn","i":car.nid})
 			car.remote_pulses=pulses
 		"meta":

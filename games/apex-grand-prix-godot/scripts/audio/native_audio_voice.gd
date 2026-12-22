@@ -139,6 +139,7 @@ func set_vehicle(car,options: Dictionary,dt: float) -> void:
 			anchor.cursor = anchor.start + cycle_offset*(anchor.samples.size()-anchor.start)
 		needs_start_phase = false
 	parameters=Model.voice_parameters(car,profile,options)
+	if car is NativeVehicle and not car.engine_running:parameters.level=0.
 	signal_state=parameters.state
 	# The inlet opens immediately on a fast pedal application. The exhaust and
 	# compressor follow the torque and boost, including a real shift interruption.

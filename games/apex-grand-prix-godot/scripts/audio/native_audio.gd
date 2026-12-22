@@ -816,15 +816,21 @@ func _mix_venue_layer(player: AudioStreamPlayer, key: String, target: float, dt:
 		player.stop()
 	player.volume_db=linear_to_db(maxf(.0001,gain))
 
+var _starting := false
+
 func _transients(car, dt: float) -> void:
 	var gear := int(Model.value(car,"gear",1))
 	var throttle := float(Model.value(car,"throttle",0.0))
 	var profile: Dictionary=voices[0].profile
+	var starting:bool=car is NativeVehicle and car.crank_left>0.
+	if starting and not _starting:
+		_play_event("ignition:"+voices[0].profile_id,"engineVolume",.82)
+	_starting=starting
 	if _start_pending:
-		if absf(float(Model.value(car,"speed",0.0)))<1.0 and voices[0].signal_state.rev<.1:
+		if (not car is NativeVehicle or car.engine_running) and absf(float(Model.value(car,"speed",0.0)))<1.0 and voices[0].signal_state.rev<.1:
 			_play_event("ignition:"+voices[0].profile_id,"engineVolume",.82)
 		_start_pending=false
-	if not profile.electric:
+	if not profile.electric and (not car is NativeVehicle or car.engine_running):
 		_update_shift(car, gear, profile)
 		_throttle_release(throttle, voices[0].signal_state.rev, voices[0].boost, profile, dt)
 		if Model.value(car,"over_rev",false) and float(Model.value(car,"power_cut",1.0))<0.2 and _limiter_cooldown<=0.0 and Model.value(car,"shift_flash",0.0)<=0.0 and profile.crackle>=.36:

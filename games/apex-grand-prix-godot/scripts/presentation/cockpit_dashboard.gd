@@ -26,6 +26,15 @@ static func number(vehicle,key: String,fallback: float=0.0) -> float:
 static func temperature(value: float) -> String:
 	return "%.0f °C" % value if is_finite(value) else "—"
 
+static func selection(vehicle) -> int:
+	if vehicle is NativeVehicle:return vehicle.selected_gear()
+	if vehicle.get("reverse") or number(vehicle,"forward_speed")<-.3:return -1
+	return int(number(vehicle,"gear"))
+
+static func gear_text(vehicle) -> String:
+	var g:=selection(vehicle)
+	return "R" if g<0 else "N" if g==0 else str(g)
+
 func set_readings(vehicle,lights: bool=false,hazard: bool=false) -> void:
 	var thermal=vehicle.get("thermal")
 	var powertrain=vehicle.get("powertrain")
@@ -36,7 +45,8 @@ func set_readings(vehicle,lights: bool=false,hazard: bool=false) -> void:
 	readings.scale_max=maxf(1000.0,ceilf(readings.redline/1000.0)*1000.0)
 	var idle: float=float(powertrain.get("idle",900.0)) if powertrain is Dictionary else 900.0
 	readings.rpm=roundi(idle+clampf(number(vehicle,"rpm"),0,1.05)*(readings.redline-idle))
-	readings.gear="R" if number(vehicle,"forward_speed")<-.3 else "N" if number(vehicle,"gear")<=0 else str(int(number(vehicle,"gear")))
+	readings.gear=gear_text(vehicle)
+	if vehicle.get("engine_running")==false:readings.rpm=0
 	readings.coolant=number(thermal,"coolant",NAN) if thermal is Dictionary else NAN
 	readings.oil=number(thermal,"oil",NAN) if thermal is Dictionary else NAN
 	readings.motor=number(thermal,"motor",NAN) if thermal is Dictionary else NAN

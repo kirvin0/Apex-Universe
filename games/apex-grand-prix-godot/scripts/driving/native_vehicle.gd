@@ -51,7 +51,20 @@ var steer_input := 0.0
 var throttle := 0.0
 var brake := 0.0
 var handbrake := false
+# Keep forward ratio indices positive. Direction and clutch are independent:
+# an idling engine, an open clutch and a stationary car are different states.
+const REVERSE_LIMIT := .8 # m/s, chassis speed including sideways motion
+var selector := 1
 var reverse := false
+var engine_running := true
+var crank_left := 0.0
+var parking := false
+var lever_tap := false
+var _lever_held := false
+var _released_park := false
+var _launch_guard := false
+var control_notice := ""
+var notice_seconds := 0.0
 var pitch := 0.0
 var roll := 0.0
 var g_pitch := 0.0
@@ -263,7 +276,17 @@ func place_at(x: float,z: float,heading: float) -> void:
 	vx=0.0
 	vz=0.0
 	omega=0.0
+	selector=1
 	reverse=false
+	engine_running=true
+	crank_left=0.
+	parking=false
+	handbrake=false
+	lever_tap=false
+	_lever_held=false
+	_released_park=false
+	_launch_guard=false
+	notice_seconds=0.
 	state={"v_long":0.0,"v_lat":0.0,"omega":0.0}
 	a_long=0.0
 	load_transfer_accel=0.0
@@ -350,7 +373,7 @@ func _request_gear(next: int) -> bool:
 func _couple(dt: float, velocity: float) -> void:
 	var m := powertrain
 	refused_shift = maxf(0,refused_shift-dt)
-	if not manual and shift_flash<=0:
+	if not manual and not reverse and shift_flash<=0:
 		var current := rpm_at(m,velocity,gear)
 		if current>m.shiftRpm and gear<m.gears:
 			_request_gear(gear+1)
@@ -374,12 +397,105 @@ func _shift_duration() -> float:
 	var duration := float(powertrain.effects.get("shiftTime",0.12))
 	return duration*driver_panel.shift_scale if driver_panel and not network_stock else duration
 
+func selected_gear() -> int:
+	return gear if selector>0 else selector
+
+func _message(text:String, seconds:=1.35) -> void:
+	control_notice=text
+	notice_seconds=seconds
+
+func has_energy() -> bool:
+	if service and service.tank and service.tank.left<=Wear.Energy.EMPTY:return false
+	return electric.is_empty() or float(electric.get("energyJ",1.))>0.
+
+func toggle_ignition() -> void:
+	if engine_running or crank_left>0.:
+		engine_running=false
+		crank_left=0.
+		drive_pedal=0.
+		shift_flash=0.
+		gear_sel=gear
+		_message("Питание выключено" if powertrain.electric else "Двигатель заглушён")
+	elif has_energy():
+		crank_left=.26 if powertrain.electric else lerpf(.72,.42,smoothstep(18.,83.,float(thermal.get("coolant",20.))))
+		_launch_guard=true
+		_message("Проверка систем" if powertrain.electric else "Запуск двигателя",crank_left)
+	else:
+		_message("Батарея разряжена" if powertrain.electric else "Нет топлива")
+
+func select_range(next:int) -> bool:
+	if next==selector:return false
+	if next<0 and speed>REVERSE_LIMIT or next>0 and forward_speed < -REVERSE_LIMIT:
+		_message("Сначала остановитесь")
+		return false
+	var ratio:=1
+	if next>0:
+		# Re-engage a valid ratio when leaving neutral on the move.
+		while ratio<powertrain.gears and rpm_at(powertrain,speed,ratio)>powertrain.shiftRpm:
+			ratio+=1
+		if rpm_at(powertrain,speed,ratio)>powertrain.redline:
+			refused_shift=1.2
+			return false
+	selector=next
+	reverse=next<0
+	gear=ratio
+	gear_sel=ratio
+	shift_flash=0.
+	gear_time=0.
+	drive_pedal=0.
+	refused_shift=0.
+	_message("R   ·   Задний ход" if reverse else "N   ·   Нейтраль" if selector==0 else "D   ·   Вперёд" if not manual else "%d   ·   Вперёд"%gear,.9)
+	return true
+
+func driver_shift(up:bool) -> bool:
+	if selector<=0:
+		return select_range(clampi(selector+(1 if up else -1),-1,1))
+	if not up and gear_sel==1 and shift_flash<=0:
+		return select_range(0)
+	return shift_up() if up else shift_down()
+
+func _lever(pressed:bool) -> void:
+	if pressed and not _lever_held:
+		_released_park=parking
+		if parking or speed<=REVERSE_LIMIT:
+			parking=not parking
+			_message("Стояночный тормоз включён" if parking else "Стояночный тормоз снят")
+	if not pressed:_released_park=false
+	_lever_held=pressed
+	handbrake=parking or (pressed and not _released_park)
+
+func _ignition_step(dt:float) -> void:
+	notice_seconds=maxf(0.,notice_seconds-dt)
+	if not has_energy():
+		engine_running=false
+		crank_left=0.
+	elif crank_left>0.:
+		crank_left=maxf(0.,crank_left-dt)
+		if crank_left==0.:
+			engine_running=true
+			_message("READY" if powertrain.electric else "Двигатель запущен")
+	if throttle<.04:_launch_guard=false
+	if not engine_running or _launch_guard:
+		throttle=0.
+		drive_pedal=0.
+
 func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
+	if not engine_running or selector==0 or parking:
+		# Free revs in neutral use engine inertia, never wheel speed.
+		var target_rpm:=0. if powertrain.electric or not engine_running else minf(1.,pow(drive_pedal,.70))
+		rpm=lerpf(rpm,target_rpm,1.-exp(-dt*(6. if target_rpm>rpm else 3.8)))
+		if not engine_running:rpm=0.
+		rev_frac=lerpf(powertrain.idle/powertrain.redline,1.,rpm) if engine_running else 0.
+		shift_flash=0.
+		over_rev=false
+		lugging=false
+		power_cut=0.
+		return
 	if service and not powertrain.electric:
 		_couple(dt,speed_value)
 		return
 	var m := powertrain
-	if not manual and not m.electric and shift_flash<=0.0:
+	if not manual and not reverse and not m.electric and shift_flash<=0.0:
 		var rev := rpm_at(m,speed_value,gear_sel)
 		if rev>m.shiftRpm and gear_sel<m.gears:
 			gear_sel+=1
@@ -434,21 +550,22 @@ func step(dt: float,input: Dictionary) -> void:
 	refresh_frames()
 	throttle=_control(input,"throttle")
 	brake=_control(input,"brake")
-	handbrake=bool(input.get("handbrake",false))
-	reverse=bool(input.get("reverse",false))
+	_ignition_step(dt)
+	if is_player or remote:
+		_lever(lever_tap or bool(input.get("handbrake",false)))
+		lever_tap=false
+		reverse=selector<0
+	else:
+		# AI recovery requests an explicit direction, independent of the pedals.
+		handbrake=bool(input.get("handbrake",false))
+		reverse=bool(input.get("reverse",false))
+		if reverse and engine_running:
+			throttle=1.
+			brake=0.
 	if not network_stock:
 		if dynamics.wheels.size()!=4:dynamics.reset(self)
 		dynamics.begin(self,dt)
-		if not roaming:
-			if brake<.1 or throttle>.05:dynamics.backing=false
-			if reverse and forward_speed<.56 and throttle<.05:dynamics.backing=true
-			reverse=dynamics.backing
-			if reverse:brake=0.
-	var dry: bool = service and service.tank and service.tank.left<=Wear.Energy.EMPTY
-	if dry:
-		throttle = 0.0
-		drive_pedal = 0.0
-		reverse = false
+	var coupled_drive:=engine_running and selector!=0 and not parking
 	var vf := forward_speed
 	var speed_abs := speed
 	steer_input=_control(input,"steer",-1.0,1.0)
@@ -483,8 +600,9 @@ func step(dt: float,input: Dictionary) -> void:
 	# torque penalty only for sessions that require stock wire parity.
 	var centre_loss:=off_track if network_stock else 0.
 	var drive_a: float=drive_pedal*wheel_force(m,driven_wheel_speed,gear)/m.mass*lerpf(1.0,0.62,centre_loss)*power_cut
-	if reverse and vf<1.2: drive_a=-phys.base*0.42
+	if reverse: drive_a=-phys.base*.42*drive_pedal*power_cut*(1.-smoothstep(6.6,9.,-vf)) if vf<1.2 else 0.
 	var brake_a: float=brake_pressure*phys.brake*v.brakeForce/100.0*lerpf(1.0,0.5,centre_loss)
+	if network_stock and parking:brake_a=maxf(brake_a,.55*phys.brake)
 	var regen_a := 0.0
 	var axle_limit := 0.0
 	if not electric.is_empty():
@@ -492,19 +610,21 @@ func step(dt: float,input: Dictionary) -> void:
 		var available_a: float=wheel_force(m,driven_wheel_speed,1)/m.mass
 		axle_limit=available_a*demand.limit*0.72
 		electric.effort=demand.pedal*demand.limit*clampf(available_a/(phys.base*0.92),0.0,1.0)
-		drive_a=drive_a*demand.limit if reverse and vf<1.2 else available_a*demand.pedal*demand.limit*lerpf(1.0,0.62,centre_loss)
-		brake_a=demand.braking
-		regen_a=0.0 if reverse else demand.regen
-	if dry: drive_a=0.0
+		drive_a=drive_a*demand.limit if reverse else available_a*demand.pedal*demand.limit*lerpf(1.0,0.62,centre_loss)
+		if coupled_drive and not reverse:brake_a=demand.braking
+		regen_a=0.0 if reverse or not coupled_drive else demand.regen
+	if not coupled_drive:
+		drive_a=0.
+		if not electric.is_empty():electric.effort=0.
 	var base_wing := float(v.get("wing",10.0))
 	var active_wing := bool(spec.get("activeAero",false)) and not network_stock
 	wing_angle=Thermal.adaptive_wing(base_wing,float(v.get("wingTravel",100.0)),wing_angle,vf,steer,brake,dt) if active_wing else base_wing
 	var drag: float=m.drag*Thermal.wing_drag_factor(wing_angle)/Thermal.wing_drag_factor(base_wing) if active_wing else m.drag
-	var coast_a: float=((m.rolling+drag*vf*vf)/m.mass+(0.35+rev_frac*0.55 if throttle<0.02 and not m.electric else 0.0))*signf(vf)
+	var coast_a: float=((m.rolling+drag*vf*vf)/m.mass+(0.35+rev_frac*0.55 if coupled_drive and throttle<0.02 and not m.electric else 0.0))*signf(vf)
 	var engine_drag := 0.0
 	if not network_stock:
 		coast_a = (m.rolling+drag*speed_abs*absf(vf))/m.mass*signf(vf)
-		if not m.electric and not reverse:
+		if coupled_drive and not m.electric and not reverse:
 			# Pumping torque follows RPM and is multiplied by the engaged gear.
 			var coupled := smoothstep(float(m.idle), float(m.idle)*1.6, rpm_at(m,driven_wheel_speed,gear))
 			var overrun_torque: float = m.peakTorque * (0.055+0.115*minf(1.2,rev_frac))
@@ -615,16 +735,19 @@ func step(dt: float,input: Dictionary) -> void:
 		dynamics.integrate(self,v_long,v_lat,t)
 		return
 	var level_ground: bool = network_stock or absf(g_pitch)*G <= m.rolling/m.mass
-	if (not roaming or (drive_a==0. and brake_a>0.)) and absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6 and level_ground:
+	if not (reverse and drive_a<0.) and (not roaming or (drive_a==0. and brake_a>0.)) and absf(v_long)<0.5 and absf(v_lat)<0.5 and absf(omega)<0.6 and level_ground:
 		v_long*=maxf(0.0,1.0-8.0*dt)
 		v_lat*=maxf(0.0,1.0-8.0*dt)
 		omega*=maxf(0.0,1.0-6.0*dt)
+	if parking and absf(v_long)<.18 and absf(v_lat)<.18 and absf(omega)<.17:
+		v_long=0.
+		v_lat=0.
+		omega=0.
 	if throttle<0.02 and brake<0.02 and not reverse and absf(v_long)<0.35 and level_ground: v_long=0.0
 	if not network_stock and brake_a > absf(drive_a+G*g_pitch) and absf(v_long)<0.18 and absf(v_lat)<0.18:
 		v_long=0.0
 		v_lat=0.0
 		omega=0.0
-	if electric.is_empty() and reverse and not roaming and v_long>-0.2 and throttle<0.02: v_long=maxf(v_long-2.2*dt,-9.0)
 	var total := sqrt(v_long*v_long+v_lat*v_lat)
 	var spin_angle := 0.0 if total<3.0 else atan2(v_lat,absf(v_long))
 	# Leave working slip angles to the contact forces. Countersteering a
@@ -932,10 +1055,8 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	s.v_lat+=(fyf+fyr)*sd
 	if not network_stock:
 		s.v_lat += (t.slopeLat - t.lateralDrag*s.v_lat)*sd
-	if brk>0.0005 and not t.reverse:
-		if network_stock and s.v_long<0.0: s.v_long=0.0
-		elif not network_stock and s.v_long*speed_before<0.0: s.v_long=0.0
-	if not electric.is_empty() and (not service or consuming): Thermal.step_electric(electric,powertrain.mass,t.drive,regen_share,fxf,fxr,speed_before,s.v_long,sd)
+	if brk>0.0005 and s.v_long*speed_before<0.: s.v_long=0.
+	if engine_running and not electric.is_empty() and (not service or consuming): Thermal.step_electric(electric,powertrain.mass,t.drive,regen_share,fxf,fxr,speed_before,s.v_long,sd)
 	var on_brakes := clampf(-acceleration/9.0,0.0,1.0)
 	var moment: float=(lf*fyf-lr*fyr+patch_moment)/(0.36*phys.wb*phys.wb)-t.yawDamp*s.omega
 	var want_slide := maxf(drift_state,clampf((kap_r-0.22)/0.25,0.0,1.0))
@@ -954,7 +1075,6 @@ func step_tyres(sd: float,s: Dictionary,t: Dictionary) -> void:
 	s.v_long=clampf(s.v_long,-12.0,150.0)
 	s.v_lat=clampf(s.v_lat,-40.0,40.0)
 	s.omega=clampf(s.omega,-4.5,4.5)
-	if electric.is_empty() and t.reverse and s.v_long> -0.2: s.v_long=maxf(s.v_long-2.2*sd,-9.0)
 	a_long=acceleration
 	last_lat_accel=(fyf+fyr)/G
 	slip_rear=ar_rel
@@ -966,7 +1086,7 @@ func is_finite_state() -> bool:
 func snapshot() -> Dictionary:
 	return {"id":spec.get("id",""),"name":driver_name,"num":num,"nid":nid,"is_player":is_player,"position":position,"pos":pos,"yaw":yaw,
 		"vx":vx,"vz":vz,"omega":omega,"speed":speed,"speed_kmh":speed_kmh,"forward_speed":forward_speed,"steer":steer,"throttle":throttle,"brake":brake,
-		"rpm":rpm,"rev_frac":rev_frac,"gear":gear,"manual":manual,"slip":slip,"drifting":drifting,"off_track":off_track,"impact":impact,
+		"rpm":rpm,"rev_frac":rev_frac,"gear":selected_gear(),"manual":manual,"slip":slip,"drifting":drifting,"off_track":off_track,"impact":impact,
 		"lap":lap,"laps_done":laps_done,"best_lap":best_lap,"valid_best":valid_best,"validBest":valid_best,"lap_times":lap_times.duplicate(),"lap_invalid":lap_invalid,"finished":finished,"finish_time":finish_time,
 		"progress":progress,"drag_distance_m":drag_distance_m,"drag_time_ms":drag_time_ms,"drag_penalty_ms":drag_penalty_ms,"drag_trap_speed_kmh":drag_trap_speed_kmh,"false_start":false_start,
 		"thermal":thermal.duplicate(true),"tyre_temp":tyre_temp.duplicate(),"tyre_wear":tyre_wear.duplicate(),"contact":contact.duplicate(),"electric":electric.duplicate(true),"wing_angle":wing_angle,

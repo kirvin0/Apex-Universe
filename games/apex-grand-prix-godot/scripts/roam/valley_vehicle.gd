@@ -19,7 +19,6 @@ var immersion:=0.
 var displacement_kg:=0.
 var airborne:=false
 var _ready_wheels:=false
-var _backing:=false
 var _roughness:=0.
 var _separation:=Vector2.ZERO
 var _contacts:Array[Dictionary]=[]
@@ -64,7 +63,6 @@ func place_at(x:float,z:float,heading:float) -> void:
 	immersion=0.
 	displacement_kg=0.
 	airborne=false
-	_backing=false
 	_ready_wheels=false
 
 func step(dt:float,input:Dictionary) -> void:
@@ -76,33 +74,13 @@ func step(dt:float,input:Dictionary) -> void:
 		_separation-=portion
 		pos.x+=portion.x
 		pos.z+=portion.y
-	# A held brake acts as reverse once the car has stopped, even as the
-	# reversing speed rises above the keyboard handover threshold.
-	var stop:=float(input.get("brake",0.))
-	var power:=float(input.get("throttle",0.))
-	var controls:=input
-	if stop<.1 or power>.05:_backing=false
-	if input.get("reverse",false) and forward_speed<.56 and power<.05:_backing=true
-	if _backing:
-		controls=input.duplicate()
-		controls.brake=0.
-		controls.reverse=true
-		controls.throttle=0.
-	elif forward_speed<-.65 and power>.1:
-		controls=input.duplicate()
-		controls.brake=power
-		controls.throttle=0.
-		controls.reverse=false
-	elif input.get("reverse",false) and forward_speed>=.56:
-		controls=input.duplicate()
-		controls.reverse=false
 	track.prepare(ride_y)
 	for w in wheels:
 		w.locate(self,dt)
 		if not _ready_wheels:w.rolling_speed=forward_speed
 	_ready_wheels=true
 	clearance=Wheel.tray_height(spec.id,setup.values)
-	super(dt,controls)
+	super(dt,input)
 	for hit in _contacts:
 		dynamics.record(self,"car:"+str(hit.other),hit.other,"car",Vector2(pos.x,pos.z)+hit.arm,
 			ride_y+dynamics.shell.cg,hit.n,hit.before,hit.after,hit.j)

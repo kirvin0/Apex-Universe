@@ -243,7 +243,7 @@ func respawn(car = null) -> void:
 
 func shift(up: bool) -> bool:
 	if player==null: return false
-	return player.shift_up() if up else player.shift_down()
+	return player.driver_shift(up)
 
 func apply_setup(new_setup: Dictionary,new_powertrain: Dictionary) -> void:
 	if player==null: return
@@ -257,7 +257,7 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 	if state=="paused" or state=="idle" or not is_finite(dt) or dt<=0.0: return
 	if controls.get("reset",false) and allows_manual_recovery():
 		pending_pulses.reset=true
-	for pulse in ["shift_up","shift_down"]:
+	for pulse in ["shift_up","shift_down","ignition","neutral","lever_press"]:
 		if bool(controls.get(pulse,false)): pending_pulses[pulse]=true
 	# Match game.js: cap a long render frame at six 60 Hz simulation ticks.
 	accumulator=minf(accumulator+minf(dt,0.1),FIXED_STEP*6.0)
@@ -268,6 +268,14 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 		if running and state=="racing":contacts_sampled.emit(FIXED_STEP)
 		accumulator-=FIXED_STEP
 		count+=1
+
+func _apply_driver_actions() -> void:
+	if not player or not player.is_player or player.finished:return
+	if pending_pulses.get("ignition",false):player.toggle_ignition()
+	if pending_pulses.get("neutral",false):player.select_range(0)
+	elif pending_pulses.get("shift_up",false):shift(true)
+	elif pending_pulses.get("shift_down",false):shift(false)
+	if pending_pulses.get("lever_press",false):player.lever_tap=true
 
 func _fixed_step(dt: float,controls: Dictionary) -> void:
 	clock+=dt
@@ -285,8 +293,7 @@ func _fixed_step(dt: float,controls: Dictionary) -> void:
 				if lights>=final_amber: go_delay=0.55+_random()*0.8
 			else: begin_racing()
 	if bool(pending_pulses.get("reset",false)): respawn()
-	if bool(pending_pulses.get("shift_up",false)): shift(true)
-	if bool(pending_pulses.get("shift_down",false)): shift(false)
+	_apply_driver_actions()
 	pending_pulses.clear()
 	var driving_context: Dictionary = {}
 	for i in range(cars.size()):

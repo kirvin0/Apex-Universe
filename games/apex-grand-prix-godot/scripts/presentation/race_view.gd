@@ -1410,6 +1410,9 @@ func _process(delta: float) -> void:
 		network_session.step(delta,controls)
 	else:
 		sim.step(delta,controls)
+	if sim.player and sim.player.notice_seconds>0. and sim.player.control_notice!="" and not results_shown and not is_instance_valid(pause_panel):
+		if app.has_method("notify"):app.notify(sim.player.control_notice)
+		sim.player.control_notice=""
 	if render_timing:render_spans[0]=Time.get_ticks_usec()-sim_start
 	if not results_shown and not network_session and sim.state=="racing" and _depleted() and sim.player.speed<.8:
 		_pause()
@@ -1459,14 +1462,20 @@ func _driving_input(gamepad: int) -> Dictionary:
 		if throttle_axis>.035:gas=maxf(gas,minf(1.,throttle_axis))
 		if brake_axis>.035:brake=maxf(brake,minf(1.,brake_axis))
 		handbrake = handbrake or Input.is_joy_button_pressed(gamepad,JOY_BUTTON_X)
-	return {"throttle":gas,"brake":brake,"steer":clampf(steer+float(touch_input.get("steer",0.0)),-1.0,1.0),"handbrake":handbrake,"reverse":brake>0.5 and sim.player.speed_kmh<2}
+	return {"throttle":gas,"brake":brake,"steer":clampf(steer+float(touch_input.get("steer",0.0)),-1.0,1.0),"handbrake":handbrake or bool(touch_input.get("handbrake",false)),"reverse":sim.player.reverse}
 
 func _queue_gamepad_shift(button: InputEventJoypadButton, gamepad: int) -> bool:
 	if not button.pressed or gamepad < 0 or button.device != gamepad or sim == null or sim.player == null or not sim.player.is_player:
 		return false
 	if results_shown or is_instance_valid(loading_card) or is_instance_valid(pause_panel) or is_instance_valid(app.popup):
 		return false
-	if button.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+	if button.button_index == JOY_BUTTON_LEFT_STICK:
+		pulses.ignition=true
+	elif button.button_index == JOY_BUTTON_DPAD_DOWN:
+		pulses.neutral=true
+	elif button.button_index == JOY_BUTTON_X:
+		pulses.lever_press=true
+	elif button.button_index == JOY_BUTTON_RIGHT_SHOULDER:
 		pulses.shift_up = true
 	elif button.button_index == JOY_BUTTON_LEFT_SHOULDER:
 		pulses.shift_down = true
@@ -1815,6 +1824,11 @@ func _input(event_input: InputEvent) -> void:
 		cockpit_looking=false
 
 func _cabin_feedback() -> void:
+	if cockpit_presentation.ignition_requested:
+		cockpit_presentation.ignition_requested=false
+		pulses.ignition=true
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(cabin_hint): cabin_hint.hide()
 	app._menu_sound("latch")
 	app.notify(cockpit_presentation.status_text)
@@ -1911,7 +1925,19 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 		return
 	if not event_input.is_pressed() or event_input.is_echo():
 		return
-	match CockpitPresentation.Keys.physical(event_input):
+	var key:=CockpitPresentation.Keys.physical(event_input)
+	if sim and sim.player and sim.player.is_player and not results_shown and not is_instance_valid(pause_panel) and not is_instance_valid(loading_card):
+		var bound:=CockpitPresentation.Keys.bindings(app.settings)
+		if key==KEY_SPACE:pulses.lever_press=true
+		elif key and key==bound.ignition_switch and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
+			pulses.ignition=true
+			get_viewport().set_input_as_handled()
+			return
+		elif key==KEY_N and key not in bound.values() and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
+			pulses.neutral=true
+			get_viewport().set_input_as_handled()
+			return
+	match key:
 		KEY_ESCAPE:
 			app._menu_sound("back" if is_instance_valid(pause_panel) else "open")
 			if is_instance_valid(pause_panel): _resume()

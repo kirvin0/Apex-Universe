@@ -6,17 +6,17 @@ const WIDTH := 24
 const STATES := ["idle","countdown","racing","paused","finished"]
 const DISCRETE := [0,10,12,13,19,21,22,23]
 # Bit 0 belonged to manual race recovery. Leave it reserved for older clients.
-const PULSE := {"shift_up":2,"shift_down":4,"horn":8}
-const PULSE_MASK := PULSE.shift_up | PULSE.shift_down | PULSE.horn
+const PULSE := {"shift_up":2,"shift_down":4,"horn":8,"ignition":16,"neutral":32,"lever_press":64}
+const PULSE_MASK := PULSE.shift_up | PULSE.shift_down | PULSE.horn | PULSE.ignition | PULSE.neutral | PULSE.lever_press
 
 static func seat_nid(connection_id: int) -> int:
 	return 1000+connection_id%900
 
 static func encode_car(car,id_value: int) -> Array:
-	var flags := (1 if car.started else 0)|(2 if car.finished else 0)|(4 if car.handbrake else 0)|(8 if car.over_rev else 0)|(16 if car.false_start else 0)
+	var flags := (1 if car.started else 0)|(2 if car.finished else 0)|(4 if car.handbrake else 0)|(8 if car.over_rev else 0)|(16 if car.false_start else 0)|(32 if not car.engine_running else 0)|(64 if car.parking else 0)
 	return [id_value,roundi(car.pos.x*100.0),roundi(car.pos.z*100.0),roundi(car.yaw*1000.0),roundi(car.vx*100.0),roundi(car.vz*100.0),
 		roundi(car.steer*1000.0),roundi(clampf(car.steer_input,-1.0,1.0)*1000.0),roundi(clampf(car.throttle,0.0,1.0)*1000.0),roundi(clampf(car.brake,0.0,1.0)*1000.0),
-		car.gear,roundi(clampf(car.rpm,0.0,1.0)*1000.0),car.laps_done,car.position,roundi(car.best_lap/100.0),roundi((0.0 if car.lap_times.is_empty() else car.lap_times[-1])/100.0),
+		car.selected_gear(),roundi(clampf(car.rpm,0.0,1.0)*1000.0),car.laps_done,car.position,roundi(car.best_lap/100.0),roundi((0.0 if car.lap_times.is_empty() else car.lap_times[-1])/100.0),
 		roundi(car.lap_start*10.0),roundi(clampf(car.off_track,0.0,1.0)*100.0),roundi(clampf(car.drifting,0.0,1.0)*100.0),flags,
 		roundi(car.drag_distance_m*100.0),roundi(car.drag_time_ms),roundi(car.drag_trap_speed_kmh),roundi(car.finish_time)]
 
@@ -129,6 +129,10 @@ static func apply_pose(car,value: Array) -> void:
 	car.steer_input=value[7]/1000.0
 	car.throttle=value[8]/1000.0
 	car.brake=value[9]/1000.0
+	car.selector=clampi(int(value[10]),-1,1)
+	car.reverse=car.selector<0
+	car.engine_running=(int(value[19])&32)==0
+	car.parking=(int(value[19])&64)!=0
 	car.gear=clampi(int(value[10]),1,int(car.powertrain.gears))
 	car.gear_sel=car.gear
 	car.rpm=value[11]/1000.0
