@@ -81,6 +81,42 @@ func check_chase_look() -> void:
 				check(movement.dot(direction)>.03,"%s looks towards %s at yaw %.2f"%[device,direction,yaw])
 				rig.cancel()
 
+func check_view_memory() -> void:
+	for hz:int in [30,60,120]:
+		var rig:=preload("res://scripts/presentation/race_look.gd").new()
+		var dt:=1./hz
+		var chase:={"position":Vector3(0,2,6),"target":Vector3.ZERO}
+		for i in hz/3:rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2(.6,-.15),false)
+		var held:=rig.aim
+		for i in hz*2:rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2.ZERO,false,24.)
+		check(held.length()>.5 and held.distance_to(rig.angle)<.001,"Stick survives acceleration %d"%hz)
+		for i in hz/2:rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2.ZERO,true,24.)
+		check(absf(rig.angle.x)>3.1,"Rear glance %d"%hz)
+		for i in hz:rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2.ZERO,false,24.)
+		check(held.distance_to(rig.angle)<.001,"Restore stick angle %d"%hz)
+		rig.recenter()
+		for i in hz:rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2.RIGHT,false,24.)
+		check(rig.angle==Vector2.ZERO,"R3 ignores accidental deflection %d"%hz)
+		rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2.ZERO,false)
+		rig.move_view(Vector2(.8,.3))
+		rig.release()
+		for i in hz*2:rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2.ZERO,false,.07)
+		check(rig.angle.x>.79,"Mouse holds while parked %d"%hz)
+		for i in hz:rig.orbit(chase.duplicate(),Vector3.ZERO,dt,Vector2.ZERO,false,-2.)
+		check(rig.angle==Vector2.ZERO,"Mouse returns when backing away %d"%hz)
+		rig.cancel()
+		for i in hz:rig.cabin_view(dt,Vector2.LEFT,0.,false)
+		for i in hz:rig.cabin_view(dt,Vector2.ZERO,18.,false)
+		check(rig.angle.x>1.3,"Cabin stick holds %d"%hz)
+		rig.recenter()
+		for i in hz:rig.cabin_view(dt,Vector2.ZERO,18.,false)
+		check(rig.angle==Vector2.ZERO,"Cabin R3 %d"%hz)
+		rig.cabin_mouse(Vector2(130.,20.))
+		for i in hz:rig.cabin_view(dt,Vector2.ZERO,0.,false)
+		check(rig.angle.x<-.38,"Cabin mouse holds %d"%hz)
+		for i in hz:rig.cabin_view(dt,Vector2.ZERO,3.,false)
+		check(rig.angle==Vector2.ZERO,"Cabin mouse returns %d"%hz)
+
 func check_subticks() -> void:
 	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	var spec: Dictionary=catalog.cars.filter(func(c):return c.id=="volt")[0]
@@ -131,6 +167,7 @@ func check_subticks() -> void:
 
 func run() -> void:
 	check_chase_look()
+	check_view_memory()
 	check_subticks()
 	for rate in [30,60,120]:
 		var view:=View.new();root.add_child(view);view.set_process(false)

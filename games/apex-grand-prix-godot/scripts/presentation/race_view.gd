@@ -79,6 +79,8 @@ var sensor_label: Label
 var sensor_panel: Control
 var pause_panel: Control
 var orbit=preload("res://scripts/presentation/race_look.gd").new()
+var triggers:=preload("res://scripts/presentation/dual_sense.gd").new()
+var driving_focus:=true
 var active_pad:=-1
 var reset_hold:=-1.
 var camera_mode := "chase":
@@ -846,6 +848,7 @@ func _restore_port_viewport() -> void:
 	port_viewport_captured=false
 
 func _exit_tree() -> void:
+	triggers.close()
 	orbit.cancel()
 	frame_budget.restore_pacing()
 	if is_instance_valid(app): _save_service()
@@ -1410,6 +1413,10 @@ func _process(delta: float) -> void:
 		network_session.step(delta,controls)
 	else:
 		sim.step(delta,controls)
+	if driving_focus and sim.player and sim.player.is_player and sim.state in ["racing","countdown"] and not results_shown and not is_instance_valid(pause_panel) and not is_instance_valid(app.get("popup")) and not is_instance_valid(loading_card):
+		triggers.update(pad,sim.player,app.settings)
+	else:
+		triggers.close()
 	if sim.player and sim.player.notice_seconds>0. and sim.player.control_notice!="" and not results_shown and not is_instance_valid(pause_panel):
 		if app.has_method("notify"):app.notify(sim.player.control_notice)
 		sim.player.control_notice=""
@@ -1608,9 +1615,10 @@ func _update_visuals(delta: float) -> void:
 	if source_car.id=="kerbside":RallyCabin.frame_camera(frame,camera_mode,transform,camera_motion.anchor)
 	var device:=_primary_gamepad()
 	var looking:=Vector2.ZERO
-	if visual_delta>0. and device>=0:looking=orbit.stick(device)
+	var can_look:=visual_delta>0. and device>=0 and driving_focus and not (is_instance_valid(app) and is_instance_valid(app.get("popup")))
+	if can_look:looking=orbit.stick(device)
 	if camera_mode=="chase":
-		orbit.orbit(frame,camera_motion.anchor,visual_delta,looking,device>=0 and Input.is_joy_button_pressed(device,JOY_BUTTON_RIGHT_STICK))
+		orbit.orbit(frame,camera_motion.anchor,visual_delta,looking,can_look and Input.is_joy_button_pressed(device,JOY_BUTTON_DPAD_UP),player.speed_kmh/3.6)
 	if terrain_lens:terrain_lens.adjust(frame,camera_mode,player,visual_delta,not did_position_camera)
 	elif camera_mode=="chase" and sim is NativeRace and motion:camera_motion.circuit(frame,sim.track,player,visual_delta)
 	var target: Vector3=frame.target
@@ -1633,9 +1641,7 @@ func _update_visuals(delta: float) -> void:
 	camera.fov=inspection_fov if camera_mode=="cockpit" and inspection_fov>=50. else frame.fov
 	camera.look_at(target,frame.up)
 	if camera_mode=="cockpit":
-		if not cockpit_looking:
-			cockpit_look=cockpit_look.lerp(looking*Vector2(-1.43,-.47),1-exp(-12.*minf(visual_delta,.1)))
-			if cockpit_look.length()<.00001:cockpit_look=Vector2.ZERO
+		cockpit_look=orbit.cabin_view(visual_delta,looking,player.speed_kmh/3.6,cockpit_looking)
 		camera.rotate_object_local(Vector3.UP,cockpit_look.x)
 		camera.rotate_object_local(Vector3.RIGHT,cockpit_look.y)
 		if (glance_key or glance_weight>0) and is_instance_valid(cockpit_presentation):
@@ -1799,8 +1805,12 @@ func _update_order() -> void:
 		order_names[index].visible = present
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_IN:
+		driving_focus=true
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
-		orbit.cancel()
+		driving_focus=false
+		triggers.close()
+		orbit.release()
 		reset_hold=-1.
 		glance_key=0
 		cockpit_looking=false
@@ -1851,6 +1861,20 @@ func _unhandled_input(event_input: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if not is_instance_valid(pause_panel):
+			if event_input.button_index==JOY_BUTTON_RIGHT_STICK:
+				orbit.recenter()
+				get_viewport().set_input_as_handled()
+				return
+			if sim.player and sim.player.is_player and is_instance_valid(cockpit_presentation):
+				var role:=""
+				match event_input.button_index:
+					JOY_BUTTON_DPAD_LEFT:role="lights_switch"
+					JOY_BUTTON_DPAD_RIGHT:role="wipers_switch"
+					JOY_BUTTON_A:role="horn_switch"
+					JOY_BUTTON_TOUCHPAD,JOY_BUTTON_BACK:role="hazard_switch"
+				if role!="" and cockpit_presentation.activate(role):
+					_cabin_feedback()
+					return
 			if event_input.button_index==JOY_BUTTON_B and sim.player.is_player and sim.allows_manual_recovery():
 				reset_hold=0.
 				get_viewport().set_input_as_handled()
@@ -1864,8 +1888,8 @@ func _unhandled_input(event_input: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event_input is InputEventMouseMotion and cockpit_looking:
-		cockpit_look.x=clampf(cockpit_look.x-event_input.relative.x*.003,-1.4,1.4)
-		cockpit_look.y=clampf(cockpit_look.y-event_input.relative.y*.003,-.95,.6)
+		orbit.cabin_mouse(event_input.relative)
+		cockpit_look=orbit.angle
 		get_viewport().set_input_as_handled()
 		return
 	if event_input is InputEventMouseMotion and is_instance_valid(app.canvas):
@@ -1926,7 +1950,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 	if not event_input.is_pressed() or event_input.is_echo():
 		return
 	var key:=CockpitPresentation.Keys.physical(event_input)
-	if sim and sim.player and sim.player.is_player and not results_shown and not is_instance_valid(pause_panel) and not is_instance_valid(loading_card):
+	if key!=KEY_R and sim and sim.player and sim.player.is_player and not results_shown and not is_instance_valid(pause_panel) and not is_instance_valid(loading_card):
 		var bound:=CockpitPresentation.Keys.bindings(app.settings)
 		if key==KEY_SPACE:pulses.lever_press=true
 		elif key and key==bound.ignition_switch and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
@@ -1977,7 +2001,8 @@ func _depleted() -> bool:
 	return player!=null and player.service and player.service.tank and player.service.tank.left<=player.service.tank.EMPTY
 
 func _pause() -> void:
-	orbit.cancel()
+	triggers.close()
+	orbit.release()
 	reset_hold=-1.
 	if results_shown or is_instance_valid(pause_panel) or is_instance_valid(loading_card):
 		return
@@ -2220,6 +2245,7 @@ func _confirm_leave() -> void:
 	app.dialog("Выйти из заезда?",content)
 
 func _finished(rows: Array) -> void:
+	triggers.close()
 	orbit.cancel()
 	reset_hold=-1.
 	if is_instance_valid(performance_panel): performance_panel.hide()

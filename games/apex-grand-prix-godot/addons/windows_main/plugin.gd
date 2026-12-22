@@ -21,8 +21,11 @@ class WindowsMain extends EditorExportPlugin:
 		push_error(message)
 
 	func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _flags: int) -> void:
-		if "windows" not in features or "moterrain_local" in features: return
+		if "windows" not in features: return
 		var repo := ProjectSettings.globalize_path("res://").path_join("../..").simplify_path()
+		if not _bundle(repo,"./cmd/dualsense","dualsense"):return
+		add_file("res://windows-main/LICENSE-Go.txt",FileAccess.get_file_as_bytes("res://addons/windows_main/LICENSE-Go.txt"),false)
+		if "moterrain_local" in features:return
 		var output := []
 		if OS.execute("git",["-C",repo,"rev-parse","HEAD"],output,true) != 0 or output.is_empty():
 			_error("Cannot determine the game revision from Git.")
@@ -31,28 +34,31 @@ class WindowsMain extends EditorExportPlugin:
 		if revision.length()!=40 or not revision.is_valid_hex_number(false):
 			_error("Invalid source revision.")
 			return
+		if not _bundle(repo,".","worker"):return
+		add_file("res://windows-main/LICENSE-Godot.txt",FileAccess.get_file_as_bytes(repo.path_join("tools/godot-release/Godot-LICENSE.txt")),false)
+		add_file("res://windows-main/revision.txt",revision.to_utf8_buffer(),false)
+		print("APEX Windows main export ",revision)
+
+	func _bundle(repo:String,source:String,label:String)->bool:
 		var build := repo.path_join("tools/windows-update")
 		var binary := OS.get_cache_dir().path_join("apex-export-%d.exe" % OS.get_process_id())
-		output.clear()
+		var output:=[]
 		var saved := {}
 		var environment := {"GOOS":"windows","GOARCH":"amd64","CGO_ENABLED":"0"}
 		for key in environment:
 			if OS.has_environment(key): saved[key] = OS.get_environment(key)
 			OS.set_environment(key,environment[key])
-		var result := OS.execute("go",["-C",build,"build","-trimpath","-buildvcs=false","-ldflags=-s -w -H=windowsgui","-o",binary,"."],output,true)
+		var result := OS.execute("go",["-C",build,"build","-trimpath","-buildvcs=false","-ldflags=-s -w -H=windowsgui","-o",binary,source],output,true)
 		for key in environment:
 			if saved.has(key): OS.set_environment(key,saved[key])
 			else: OS.unset_environment(key)
 		if result!=0:
 			_error("Windows export requires Go 1.22+ on PATH. "+str(output))
-			return
+			return false
 		var bytes := FileAccess.get_file_as_bytes(binary)
 		DirAccess.remove_absolute(binary)
 		if bytes.size()<100000 or bytes[0]!=77 or bytes[1]!=90:
-			_error("Invalid Windows update worker.")
-			return
-		add_file("res://windows-main/worker.bin",bytes,false)
-		add_file("res://windows-main/LICENSE-Go.txt",FileAccess.get_file_as_bytes("res://addons/windows_main/LICENSE-Go.txt"),false)
-		add_file("res://windows-main/LICENSE-Godot.txt",FileAccess.get_file_as_bytes(repo.path_join("tools/godot-release/Godot-LICENSE.txt")),false)
-		add_file("res://windows-main/revision.txt",revision.to_utf8_buffer(),false)
-		print("APEX Windows main export ",revision)
+			_error("Invalid Windows binary for "+label)
+			return false
+		add_file("res://windows-main/"+label+".bin",bytes,false)
+		return true

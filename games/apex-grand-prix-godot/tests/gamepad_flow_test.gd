@@ -38,6 +38,42 @@ func button(id: int, index: JoyButton, pressed: bool) -> InputEventJoypadButton:
 	event.pressed = pressed
 	return event
 
+func tap(index:JoyButton):
+	for pressed in [true,false]:
+		Input.parse_input_event(button(PAD,index,pressed))
+		Input.flush_buffered_events()
+
+func check_feedback(player):
+	var output:=preload("res://scripts/presentation/dual_sense.gd").new()
+	check(output.feedback(player,0,0)==PackedByteArray([0,0,0,0]),"Disabled triggers send no resistance")
+	var car:=preload("res://scripts/driving/native_vehicle.gd").new(player.spec,player.track)
+	car.dynamics.wheels.clear()
+	car.powertrain={"drive":"RWD"}
+	car.throttle=.6
+	car.vz=12.
+	var tyre:=preload("res://scripts/roam/contact.gd").new(0,player)
+	tyre.normal=2.
+	tyre.hub_speed=12.
+	tyre.rolling_speed=17.
+	tyre.front=true
+	car.dynamics.wheels.append(tyre)
+	check(output.feedback(car,2,100)[2]==0,"An undriven tyre cannot pulse R2")
+	tyre.front=false
+	check(output.feedback(car,2,150)[2]==14,"R2 follows actual powered-wheel slip")
+	tyre.rolling_speed=12.
+	check(output.feedback(car,2,350)[2]==0,"R2 quiet after grip returns")
+	car.selector=-1
+	tyre.rolling_speed=-17.
+	tyre.hub_speed=-12.
+	check(output.feedback(car,2,400)[2]==14,"Reverse slip sign")
+	car.selector=0
+	car.brake=.8
+	car.brake_pressure=.78
+	car.brake_modulation=.36
+	check(output.feedback(car,2,450)==PackedByteArray([0,2,0,21]),"Neutral disables throttle resistance, ABS pulses L2")
+	car.brake_modulation=0.
+	check(output.feedback(car,2,700)==PackedByteArray([0,4,0,0]),"Braking pressure returns after modulation")
+
 func ready() -> bool:
 	for i in 550:
 		await process_frame
@@ -74,6 +110,13 @@ func run() -> void:
 	for item: Label in app.popup.find_children("*","Label",true,false):
 		binding = binding or item.text.contains("LB / RB")
 	check(binding,"Controls guide documents paddles")
+	if OS.get_name()=="Windows":
+		var strength=app.popup.find_child("TriggerStrength",true,false)
+		var original=app.settings.get("trigger_strength",2)
+		for i in 4:
+			strength.pressed.emit()
+			check(app.settings.trigger_strength==(int(original)+i+1)%4,"DualSense strength cycle %d"%i)
+		check(app._flush_settings() and JSON.parse_string(FileAccess.get_file_as_string(app.settings_path)).trigger_strength==original,"Strength persists")
 	app._close_dialog()
 	app.track_id = "drag-strip"
 	app.opponents = 1
@@ -83,6 +126,27 @@ func run() -> void:
 		await done()
 		return
 	var view: Node = app.race_view
+	check_feedback(view.sim.player)
+	var switches=view.cockpit_presentation.switches
+	var headlamps:bool=switches.lights
+	tap(JOY_BUTTON_DPAD_LEFT)
+	check(switches.lights!=headlamps,"D-pad headlights in chase view")
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	check(switches.wipers==1,"D-pad wipers")
+	tap(JOY_BUTTON_A)
+	check(is_instance_valid(view.cockpit_presentation.horn),"Cross sounds the horn")
+	tap(JOY_BUTTON_TOUCHPAD)
+	check(switches.hazards,"Circuit touchpad toggles hazards")
+	tap(JOY_BUTTON_Y)
+	check(view.camera_mode=="cockpit","Triangle cycles to cockpit")
+	axis(PAD,JOY_AXIS_RIGHT_X,.8)
+	view._update_visuals(.08)
+	axis(PAD,JOY_AXIS_RIGHT_X,0.)
+	check(view.orbit.stick_view and view.orbit.aim.x<-.1,"Right stick turns cockpit")
+	tap(JOY_BUTTON_RIGHT_STICK)
+	check(not view.orbit.stick_view and view.orbit.aim==Vector2.ZERO,"R3 returns to center")
+	for i in 3:tap(JOY_BUTTON_Y)
+	check(view.camera_mode=="chase","Triangle cycles all cameras")
 	check(view.has_method("_driving_input") and view.has_method("_queue_gamepad_shift"),"Race exposes device-specific driving controls and shift path")
 	if not view.has_method("_driving_input") or not view.has_method("_queue_gamepad_shift"):
 		await done()

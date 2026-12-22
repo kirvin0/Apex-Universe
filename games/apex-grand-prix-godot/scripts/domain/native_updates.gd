@@ -56,15 +56,18 @@ func _ready() -> void:
 # Only use the copy embedded by the Windows exporter. Verify the local cache
 # on every launch. The helper resolves the game path from its parent process.
 func _worker_path(base: String) -> String:
-	if not FileAccess.file_exists(WORKER): return ""
-	var digest := FileAccess.get_sha256(WORKER)
+	return cached_executable(base,WORKER,"ApexUpdate")
+
+static func cached_executable(base:String,resource:String,prefix:String)->String:
+	if not FileAccess.file_exists(resource): return ""
+	var digest := FileAccess.get_sha256(resource)
 	if digest.length()!=64: return ""
-	var dest := base.path_join("ApexUpdate-"+digest+".exe")
+	var dest := base.path_join(prefix+"-"+digest+".exe")
 	if FileAccess.file_exists(dest) and FileAccess.get_sha256(dest)==digest: return dest
 	var stage := dest+".tmp-"+str(OS.get_process_id())
 	var file := FileAccess.open(stage,FileAccess.WRITE)
 	if not file: return ""
-	file.store_buffer(FileAccess.get_file_as_bytes(WORKER))
+	file.store_buffer(FileAccess.get_file_as_bytes(resource))
 	file.close()
 	if FileAccess.get_sha256(stage)!=digest or DirAccess.rename_absolute(stage,dest)!=OK:
 		DirAccess.remove_absolute(stage)

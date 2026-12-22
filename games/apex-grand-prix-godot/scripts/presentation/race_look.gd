@@ -6,8 +6,9 @@ var captured:=false
 var previous:=Input.MOUSE_MODE_VISIBLE
 var aim:=Vector2.ZERO
 var angle:=Vector2.ZERO
-var hold:=0.
-var rear:=false
+var stick_view:=false
+var wait_for_center:=false
+const RETURN_SPEED:=.65 # m/s, ignores small movements of a parked car
 
 static func stick(id:int)->Vector2:
 	if id<0:return Vector2.ZERO
@@ -18,10 +19,16 @@ static func stick(id:int)->Vector2:
 
 func cancel():
 	release()
-	rear=false
-	hold=0.
+	stick_view=false
+	wait_for_center=false
 	aim=Vector2.ZERO
 	angle=Vector2.ZERO
+
+func recenter():
+	aim=Vector2.ZERO
+	stick_view=false
+	# Clicking R3 often nudges the stick. Wait for neutral before accepting it.
+	wait_for_center=true
 
 func release():
 	drag=MOUSE_BUTTON_NONE
@@ -43,28 +50,42 @@ func mouse(event:InputEvent,can_capture:bool)->bool:
 	return false
 
 func move_view(offset:Vector2):
+	if offset.is_zero_approx():return
+	stick_view=false
 	aim.x=wrapf(aim.x+offset.x,-PI,PI)
 	aim.y=clampf(aim.y+offset.y,-.178,.73)
-	hold=.38
 
-func orbit(frame:Dictionary,centre:Vector3,dt:float,look:Vector2,behind:bool):
-	dt=clampf(dt,0.,.1)
-	if behind:
-		aim=Vector2(PI,0.)
-		hold=0.
-	elif rear:
+func cabin_mouse(relative:Vector2):
+	if relative.is_zero_approx():return
+	stick_view=false
+	aim=(aim-relative*.003).clamp(Vector2(-1.4,-.95),Vector2(1.4,.6))
+	angle=aim
+
+func _update(dt:float,look:Vector2,speed:float,dragging:bool,cabin:bool,behind:bool):
+	if dt<=0.:return
+	dt=minf(dt,.1)
+	if look.is_zero_approx():wait_for_center=false
+	if not behind and not dragging and not wait_for_center and look.length_squared()>.00001:
+		if cabin:
+			aim=(aim-look*Vector2(2.85,1.52)*dt).clamp(Vector2(-1.4,-.95),Vector2(1.4,.6))
+		else:move_view(look*Vector2(3.85,1.65)*dt)
+		stick_view=true
+	elif not stick_view and not dragging and absf(speed)>RETURN_SPEED:
 		aim=Vector2.ZERO
-	elif look.length_squared()>.00001:
-		move_view(look*Vector2(3.85,1.65)*dt)
-	elif drag==MOUSE_BUTTON_NONE:
-		hold=maxf(0.,hold-dt)
-		if hold<=0.:aim=Vector2.ZERO
-	rear=behind
-	var rate:=30. if behind or hold>0. or drag!=MOUSE_BUTTON_NONE else 8.7
+	# A quick rear check temporarily overrides the lens, not the saved view.
+	var target:=Vector2(PI,0.) if behind else aim
+	var rate:=30. if behind or stick_view or dragging else 8.7
 	var amount:=1.-exp(-rate*dt)
-	angle.x=wrapf(lerp_angle(angle.x,aim.x,amount),-PI,PI)
-	angle.y=lerpf(angle.y,aim.y,amount)
-	if aim==Vector2.ZERO and angle.length_squared()<.000001:angle=Vector2.ZERO
+	angle.x=wrapf(lerp_angle(angle.x,target.x,amount),-PI,PI)
+	angle.y=lerpf(angle.y,target.y,amount)
+	if target==Vector2.ZERO and angle.length_squared()<.000001:angle=Vector2.ZERO
+
+func cabin_view(dt:float,look:Vector2,speed:float,dragging:bool)->Vector2:
+	_update(dt,look,speed,dragging,true,false)
+	return angle
+
+func orbit(frame:Dictionary,centre:Vector3,dt:float,look:Vector2,behind:bool,speed:float=0.):
+	_update(dt,look,speed,drag!=MOUSE_BUTTON_NONE,false,behind)
 	if angle==Vector2.ZERO:return
 	var focus:=centre+Vector3.UP*.85
 	var offset:Vector3=frame.position-focus

@@ -120,6 +120,8 @@ func run() -> void:
 	await process_frame
 	app.queue_free()
 	await process_frame
-	await process_frame
+	# In headless mode two frames may elapse before a single audio mix.
+	# Let the mixer detach the race streams before the test shuts down.
+	await create_timer(.25).timeout
 	print("DRIVER_CONTROLS_TEST ",checks," checks, ",failures," failures")
 	quit(failures)

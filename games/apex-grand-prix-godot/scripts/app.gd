@@ -1,6 +1,7 @@
 extends Node
 
 const FuelStation = preload("res://scripts/presentation/fuel_station.gd")
+const Feedback=preload("res://scripts/presentation/dual_sense.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
 const GarageWorld = preload("res://scripts/presentation/garage_world.gd")
 const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
@@ -2276,10 +2277,21 @@ func _controls(page_index:int=0) -> void:
 	content.add_theme_constant_override("separation",4)
 	var sections := [
 		["За рулём", [["Газ","W / ↑","RT / R2"],["Только тормоз","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручник · до 3 км/ч фиксируется","Пробел","X / □"],["Передачи · R ↔ N ↔ 1","Ctrl / Shift","LB / RB · L1 / R1"],["Нейтраль","N","Крестовина ↓"],["Задний ход после остановки","N → Ctrl → W","↓ → LB → RT"],["Зажигание",preload("res://scripts/presentation/cabin_bindings.gd").legend(preload("res://scripts/presentation/cabin_bindings.gd").bindings(settings).ignition_switch),"Левый стик · L3"]]],
-		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться","Зажать ПКМ + мышь","Правый стик"],["Взгляд назад","Обзор вокруг машины","Удерживать R3"],["Возврат вне гонки","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / Share"],["Показать FPS","F9",""],["Полный экран","F11",""]]],
+		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться снаружи","ЛКМ или ПКМ + мышь","Правый стик"],["Осмотреться в салоне","ПКМ + мышь","Правый стик"],["Вернуть камеру","Начать движение","Нажать R3"],["Взгляд назад снаружи","Обзор вокруг машины","Удерживать крестовину ↑"],["Вернуть авто в долине","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / сенсорная панель"]]],
 		["Меню и карта", [["Поиск по меню","Ctrl + K","Back / Share"],["Выбор","Стрелки","Крестовина / левый стик"],["Подтвердить / назад","Enter / Esc","A / B  ·  × / ○"],["С друзьями","Главная и карта старта","Y / △"],["Сменить место старта","Стрелки на карте","LB / RB · L1 / R1"],["Метка / убрать","ЛКМ / ПКМ","R3 / X · □"],["Перемещать курсор","Мышь","Правый стик"]]],
-		["В гараже", [["Вращать модель","Перетаскивание мышью","Правый стик"],["Масштаб машины или карты","Колесо мыши","RT / LT · R2 / L2"],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""]]]
+		["В гараже", [["Вращать модель","Перетаскивание мышью","Правый стик"],["Масштаб машины или карты","Колесо мыши","RT / LT · R2 / L2"],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""],["Показать FPS","F9",""],["Полный экран","F11",""]]],
 	]
+	var bindings:=preload("res://scripts/presentation/cabin_bindings.gd").bindings(settings)
+	var legend:=func(role:String)->String:return preload("res://scripts/presentation/cabin_bindings.gd").legend(bindings[role])
+	sections.append(["В машине",[
+		["Фары",legend.call("lights_switch"),"Крестовина ←"],
+		["Дворники · 3 режима",legend.call("wipers_switch"),"Крестовина →"],
+		["Сигнал",legend.call("horn_switch"),"A / ×"],
+		["Событие или АЗС в долине","Enter","A / × у точки"],
+		["Аварийка на трассе",legend.call("hazard_switch"),"Back / сенсорная панель"],
+		["Курки DualSense","При подключении по USB","R2 · тяга и пробуксовка"],
+		["","","L2 · торможение и ABS"]
+	]])
 	var groups:=UI.row(content,6)
 	var pages:=Control.new()
 	pages.custom_minimum_size=Vector2(1030,494)
@@ -2313,7 +2325,18 @@ func _controls(page_index:int=0) -> void:
 		_cabin_keys()
 		popup.set_meta("from_controls",selected))
 	cabin.name="GuideCabin"
-	content.add_child(cabin)
+	var actions:=UI.row(content,12)
+	cabin.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	actions.add_child(cabin)
+	if OS.get_name()=="Windows":
+		var title:=func():return "Курки DualSense   ·   "+Feedback.LEVELS[Feedback.level(settings)]
+		var strength:=_menu_button(title.call(),func():
+			settings.trigger_strength=(Feedback.level(settings)+1)%Feedback.LEVELS.size()
+			_save_settings()
+			actions.get_node("TriggerStrength").text=title.call())
+		strength.name="TriggerStrength"
+		strength.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		actions.add_child(strength)
 	dialog("Управление",content,Vector2(1178,819))
 	groups.get_child(page_index).grab_focus()
 

@@ -626,8 +626,8 @@ func _unhandled_key_input(input:InputEvent):
 
 func _unhandled_input(e:InputEvent):
 	if not cabin_ready or is_instance_valid(app.popup):return
-	if e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_START,JOY_BUTTON_BACK]:
-		if e.button_index==JOY_BUTTON_BACK and not in_atlas:open_atlas()
+	if e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_START,JOY_BUTTON_BACK,JOY_BUTTON_TOUCHPAD]:
+		if e.button_index!=JOY_BUTTON_START and not in_atlas:open_atlas()
 		elif is_instance_valid(pause_panel):_resume()
 		else:_pause()
 		get_viewport().set_input_as_handled()
@@ -642,14 +642,20 @@ func _unhandled_input(e:InputEvent):
 			else:_resume()
 			get_viewport().set_input_as_handled()
 			return
-		if e.button_index==JOY_BUTTON_A and _at_pump.is_visible_in_tree() and not _at_pump.disabled:
-			_serve()
+		if e.button_index==JOY_BUTTON_A and not is_instance_valid(pause_panel):
+			if crew and crew.events.prompt.visible:events()
+			elif event_signs and event_signs.invite.visible:events(sim.journey.tour.offer,true)
+			elif _at_pump.is_visible_in_tree() and not _at_pump.disabled:_serve()
+			else:
+				super(e)
+				return
 			get_viewport().set_input_as_handled()
 			return
 	if not is_instance_valid(pause_panel):super(e)
 
 func _interrupt()->void:
-	orbit.cancel()
+	triggers.close()
+	orbit.release()
 	reset_hold=-1.
 	in_atlas=false
 	if is_instance_valid(cabin_hint):cabin_hint.hide()
@@ -834,6 +840,7 @@ func change_car(id:String):
 	app._select_owned_car(id)
 	app.viewed_index=app.catalog.cars.find(app.car())
 	source_car=app.car()
+	orbit.cancel()
 	cabin_ready=false
 	set_process(false)
 	set_process_unhandled_input(false)
