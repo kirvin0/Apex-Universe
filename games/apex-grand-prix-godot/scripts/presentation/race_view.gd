@@ -82,6 +82,10 @@ var orbit=preload("res://scripts/presentation/race_look.gd").new()
 var triggers:=preload("res://scripts/presentation/dual_sense.gd").new()
 var driving_focus:=true
 var active_pad:=-1
+# A short R3 release centres the camera. A chord belongs to the radio only.
+var radio_pad:=-1
+var radio_used:=false
+var radio_up_pad:=-1
 var reset_hold:=-1.
 var camera_mode := "chase":
 	set(value):
@@ -292,6 +296,8 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 		loading_card.queue_free()
 		loading_card = null
 		set_process_unhandled_key_input(true)
+	if app.has_method("radio_notice") and app.radio.station and app.settings.radio>0.:
+		app.radio_notice()
 	sim.lap_completed.connect(_on_lap_completed)
 	sim.race_finished.connect(_finished)
 	set_process(true)
@@ -1618,7 +1624,7 @@ func _update_visuals(delta: float) -> void:
 	var can_look:=visual_delta>0. and device>=0 and driving_focus and not (is_instance_valid(app) and is_instance_valid(app.get("popup")))
 	if can_look:looking=orbit.stick(device)
 	if camera_mode=="chase":
-		orbit.orbit(frame,camera_motion.anchor,visual_delta,looking,can_look and Input.is_joy_button_pressed(device,JOY_BUTTON_DPAD_UP),player.speed_kmh/3.6)
+		orbit.orbit(frame,camera_motion.anchor,visual_delta,looking,can_look and device!=radio_up_pad and Input.is_joy_button_pressed(device,JOY_BUTTON_DPAD_UP),player.speed_kmh/3.6)
 	if terrain_lens:terrain_lens.adjust(frame,camera_mode,player,visual_delta,not did_position_camera)
 	elif camera_mode=="chase" and sim is NativeRace and motion:camera_motion.circuit(frame,sim.track,player,visual_delta)
 	var target: Vector3=frame.target
@@ -1809,6 +1815,7 @@ func _notification(what: int) -> void:
 		driving_focus=true
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		driving_focus=false
+		_cancel_radio_input()
 		triggers.close()
 		orbit.release()
 		reset_hold=-1.
@@ -1823,6 +1830,14 @@ func _input(event_input: InputEvent) -> void:
 		orbit.release()
 	if event_input is InputEventJoypadMotion and absf(event_input.axis_value)>.22:active_pad=event_input.device
 	if event_input is InputEventJoypadButton:
+		if not event_input.pressed:
+			if event_input.button_index==JOY_BUTTON_DPAD_UP and event_input.device==radio_up_pad:
+				radio_up_pad=-1
+			if event_input.button_index==JOY_BUTTON_RIGHT_STICK and event_input.device==radio_pad:
+				radio_pad=-1
+				if not radio_used and not results_shown and not is_instance_valid(pause_panel) and not is_instance_valid(app.get("popup")):
+					orbit.recenter()
+				radio_used=false
 		if event_input.pressed:active_pad=event_input.device
 		elif event_input.button_index==JOY_BUTTON_B and event_input.device==active_pad:reset_hold=-1.
 	if event_input is InputEventKey and not event_input.pressed and CockpitPresentation.Keys.physical(event_input)==glance_key:
@@ -1862,7 +1877,18 @@ func _unhandled_input(event_input: InputEvent) -> void:
 			return
 		if not is_instance_valid(pause_panel):
 			if event_input.button_index==JOY_BUTTON_RIGHT_STICK:
-				orbit.recenter()
+				radio_pad=event_input.device
+				radio_used=false
+				get_viewport().set_input_as_handled()
+				return
+			if radio_pad>=0 and event_input.device==radio_pad and event_input.button_index in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP]:
+				radio_used=true
+				if event_input.button_index==JOY_BUTTON_DPAD_UP: radio_up_pad=event_input.device
+				if event_input.button_index==JOY_BUTTON_DPAD_LEFT: app.radio.select((app.radio.station+3)%4)
+				elif event_input.button_index==JOY_BUTTON_DPAD_RIGHT: app.radio.next_station()
+				elif app.radio.station: app.radio.next_track()
+				else: app.radio.select(1)
+				app.radio_notice(true,true)
 				get_viewport().set_input_as_handled()
 				return
 			if sim.player and sim.player.is_player and is_instance_valid(cockpit_presentation):
@@ -1952,6 +1978,13 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 	var key:=CockpitPresentation.Keys.physical(event_input)
 	if key!=KEY_R and sim and sim.player and sim.player.is_player and not results_shown and not is_instance_valid(pause_panel) and not is_instance_valid(loading_card):
 		var bound:=CockpitPresentation.Keys.bindings(app.settings)
+		if key and key in [bound.radio_station,bound.radio_next] and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
+			if key==bound.radio_station: app.radio.next_station()
+			elif app.radio.station: app.radio.next_track()
+			else: app.radio.select(1)
+			app.radio_notice(true)
+			get_viewport().set_input_as_handled()
+			return
 		if key==KEY_SPACE:pulses.lever_press=true
 		elif key and key==bound.ignition_switch and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
 			pulses.ignition=true
@@ -2000,7 +2033,21 @@ func _depleted() -> bool:
 	var player = sim.player
 	return player!=null and player.service and player.service.tank and player.service.tank.left<=player.service.tank.EMPTY
 
+func _cancel_radio_input() -> void:
+	radio_pad=-1
+	radio_up_pad=-1
+	radio_used=false
+
+func _hide_radio() -> void:
+	_cancel_radio_input()
+	if not is_instance_valid(hud): return
+	var dial := hud.get_node_or_null("RadioDial")
+	if dial:
+		dial.hide()
+		dial.set_process(false)
+
 func _pause() -> void:
+	_hide_radio()
 	triggers.close()
 	orbit.release()
 	reset_hold=-1.
@@ -2245,6 +2292,7 @@ func _confirm_leave() -> void:
 	app.dialog("Выйти из заезда?",content)
 
 func _finished(rows: Array) -> void:
+	_hide_radio()
 	triggers.close()
 	orbit.cancel()
 	reset_hold=-1.

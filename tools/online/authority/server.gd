@@ -25,6 +25,7 @@ class Peer:
 	var last:float
 	var tokens:=80.
 	var metadata_at:=0.
+	var radio_at:=0.
 	var ready:=false
 	var spectator:=false
 	var left:=false
@@ -155,7 +156,7 @@ func hello(p:Peer,msg:Dictionary):
 	r.reserve.erase(key)
 	if r.members.size()==1:r.leader=key
 	r.abandon=0.
-	p.write({"t":"welcome","id":p.id,"room":code,"role":role,"authority":1,"handoff":1,"participants":r.members.size()})
+	p.write({"t":"welcome","id":p.id,"room":code,"role":role,"authority":1,"handoff":1,"radio":1,"participants":r.members.size()})
 	if (role=="host")!=(r.leader==key):
 		p.write({"t":"leader","room":code,"role":"host" if r.leader==key else "client"})
 
@@ -221,6 +222,24 @@ func dispatch(p:Peer,msg:Dictionary):
 						data.re=p.key.sha256_text().left(32)
 						r.net.receive(data,p.id)
 					r.count()
+				"radio-ask":
+					if not p.ready or p.key==r.leader or clock<p.radio_at:return
+					p.radio_at=clock+1.
+					for host in r.members.values():
+						if host.key==r.leader and host.ready:
+							host.write({"t":"recv","from":p.id,"d":{"k":"radio-ask"}})
+				"radio":
+					if not p.ready or p.key!=r.leader or clock<p.radio_at:return
+					var state:={"k":"radio"}
+					var limits:={"s":3,"i":4,"p":180000,"r":1000}
+					for key in limits:
+						var n=data.get(key)
+						if not n is float or n!=floor(n) or n<0 or n>limits[key]:return
+						state[key]=int(n)
+					p.radio_at=clock+.04
+					for guest in r.members.values():
+						if guest.ready and guest.id!=p.id:
+							guest.write({"t":"recv","from":0,"d":state},true)
 				"manage":
 					if p.key!=r.leader or not p.ready:return
 					match data.get("action"):

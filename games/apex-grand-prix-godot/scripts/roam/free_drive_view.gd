@@ -222,6 +222,7 @@ func _release():
 	stage=""
 	_last_stamp=sim.clock
 	cabin_ready=true
+	if app.radio.station and app.settings.radio>0.:app.radio_notice()
 	set_process_unhandled_input(true)
 	set_process_unhandled_key_input(true)
 	set_process(true)
@@ -660,6 +661,7 @@ func _unhandled_input(e:InputEvent):
 	if not is_instance_valid(pause_panel):super(e)
 
 func _interrupt()->void:
+	_hide_radio()
 	triggers.close()
 	orbit.release()
 	reset_hold=-1.
@@ -761,6 +763,7 @@ func _poll_invite(delta:float):
 	if not channel.net.launched:return
 	if app.online_session:app.online_session.leave()
 	app.online_session=channel
+	app.radio.enter(true,app.settings,channel.link)
 	channel.leader_changed.connect(app._show_leader)
 	crew=Convoy.new(channel)
 	crew.net.soil.adopt_drive(field)

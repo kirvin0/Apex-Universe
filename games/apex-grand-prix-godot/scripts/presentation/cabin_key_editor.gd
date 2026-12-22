@@ -50,14 +50,14 @@ func build(owner_app) -> void:
 			_make_key(row,role+"+")
 		else:
 			_make_key(row,role)
-	for role in Keys.CONTROLS:
+	for role in Keys.CONTROLS.keys()+Keys.RADIO.keys():
 		if role in DriverPanel.DIALS or role in DriverPanel.BUTTONS: continue
 		var row := UI.row(right,8)
-		var title := UI.label(Keys.CONTROLS[role][0],19)
+		var title := UI.label(Keys.caption(role),19)
 		title.size_flags_horizontal=SIZE_EXPAND_FILL
 		row.add_child(title)
 		_make_key(row,role)
-	var glance:=UI.row(right,8)
+	var glance:=UI.row(left,8)
 	var look:=UI.label("Удерживать для обзора панели",18)
 	look.size_flags_horizontal=SIZE_EXPAND_FILL
 	glance.add_child(look)
@@ -75,7 +75,9 @@ func build(owner_app) -> void:
 
 func _describe(role: String) -> void:
 	if not is_instance_valid(guide): return
-	if panel.locked:
+	if role in Keys.RADIO:
+		guide.text="Радио работает во всех камерах. Громкость можно изменить в разделе «Звук»."
+	elif panel.locked:
 		guide.text="В сетевом заезде регулировки машины зафиксированы."
 	elif role==Keys.LOOK:
 		guide.text="В заезде с камеры пилота удерживайте клавишу, чтобы посмотреть на руль и консоль."
@@ -134,7 +136,7 @@ func accept(event: InputEventKey) -> bool:
 	var other = keys.find_key(code)
 	if code and other!=null and other!=recording:
 		var role: String=other.trim_suffix("+").trim_suffix("-")
-		_refresh("Уже назначено на «%s». Освободите клавишу или выберите другую." % (panel.caption(role) if role in DriverPanel.DIALS else "Обзор панели" if role==Keys.LOOK else Keys.CONTROLS[role][0]))
+		_refresh("Уже назначено на «%s». Освободите клавишу или выберите другую." % (panel.caption(role) if role in DriverPanel.DIALS else "Обзор панели" if role==Keys.LOOK else Keys.caption(role)))
 		return true
 	keys[recording]=code
 	_store()

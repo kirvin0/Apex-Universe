@@ -83,9 +83,15 @@ func ready() -> bool:
 	return false
 
 func done() -> void:
-	print("CONTROLLER FLOW ",checks," checks, ",failures," failures")
+	# ready() and the simulated drive can finish within the same long frame.
+	# Its delta can consume an entire SceneTreeTimer before queue_free runs.
+	var receiver: WeakRef = weakref(app.radio)
 	app.queue_free()
-	await create_timer(.2).timeout
+	await process_frame
+	var deadline := Time.get_ticks_msec()+200
+	while Time.get_ticks_msec()<deadline: await process_frame
+	check(receiver.get_ref()==null,"Receiver released with the race")
+	print("CONTROLLER FLOW ",checks," checks, ",failures," failures")
 	for file: String in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(file))
 	DirAccess.remove_absolute(folder)
@@ -151,6 +157,27 @@ func run() -> void:
 	if not view.has_method("_driving_input") or not view.has_method("_queue_gamepad_shift"):
 		await done()
 		return
+	view.active_pad = PAD
+	app.radio.select(1)
+	var previous_lights:bool=switches.lights
+	var previous_wipers:int=switches.wipers
+	axis(PAD,JOY_AXIS_RIGHT_X,.8)
+	view._update_visuals(.08)
+	axis(PAD,JOY_AXIS_RIGHT_X,0.)
+	var previous_angle:Vector2=view.orbit.aim
+	view._unhandled_input(button(PAD,JOY_BUTTON_RIGHT_STICK,true))
+	view._unhandled_input(button(PAD,JOY_BUTTON_DPAD_RIGHT,true))
+	check(app.radio.station==2,"Right selects next radio station")
+	var song: String = app.radio.title()
+	view._unhandled_input(button(PAD,JOY_BUTTON_DPAD_UP,true))
+	check(app.radio.title()!=song,"Up selects next radio track")
+	view._unhandled_input(button(PAD,JOY_BUTTON_DPAD_LEFT,true))
+	check(app.radio.station==1,"Left selects previous station")
+	view._input(button(PAD,JOY_BUTTON_DPAD_UP,false))
+	view._input(button(PAD,JOY_BUTTON_RIGHT_STICK,false))
+	check(switches.lights==previous_lights and switches.wipers==previous_wipers,"Radio shortcuts do not toggle driving controls")
+	check(view.orbit.aim==previous_angle and view.radio_up_pad<0,"Radio chord leaves camera alone")
+	tap(JOY_BUTTON_RIGHT_STICK)
 	axis(0,JOY_AXIS_LEFT_X,-0.97)
 	axis(PAD,JOY_AXIS_LEFT_X,0.07)
 	check(is_zero_approx(view._driving_input(PAD).steer),"Small stick drift is ignored, including when a different device holds its stick")

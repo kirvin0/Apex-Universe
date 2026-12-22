@@ -50,3 +50,7 @@ These local texture maps are used by the race surface and infield. Poly Haven re
 ## Menu audio
 
 Offset, Relay and Vector are original compositions synthesized for MOTERRAIN without external samples. The separate interface sounds use CC0 recordings by ASMR_Tingles, Audy_Leonard, greatsoundstube and Joao_Janz. See the [credits and rendering instructions](../../../tools/godot-assets/menu_audio/).
+
+## In-car radio
+
+The 15 original MOTERRAIN instrumentals in `audio/radio` combine synthesis with individual CC0 instrument recordings from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL). See the [score, credits and rendering instructions](../../../tools/godot-assets/radio/).
