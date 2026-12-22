@@ -507,8 +507,7 @@ func _update_hud():
 			return
 	if instruments.visible:instruments.show_readings(sim.player)
 	display.render(sim,maxf(0.,sim.clock-_last_stamp))
-	var bottom := 623. if display.touch else HUD_BOTTOM
-	if display.pulse.visible and not display.cockpit and not display.touch:bottom=display.pulse.position.y-16.
+	var bottom:float=display.left_limit(623. if display.touch else HUD_BOTTOM,16.)
 	if display.feedback.visible:bottom=minf(bottom,display.feedback.position.y-10.)
 	driving_notices.visible=not display.monitor.visible
 	driving_notices.arrange(app.settings,bottom,display.cockpit)

@@ -175,7 +175,17 @@ func _test():
 	view.pause_panel.get_node("RetryTerrain").pressed.emit()
 	check(s.state=="racing" and s.player.pos==centre and not prior.blocked(),"Continue with the original profile")
 	await key(KEY_C)
-	check(view.camera_mode=="cockpit" and not view.instruments.visible and view.display.pulse.visible,"Visor navigation without duplicate dials")
+	check(view.camera_mode=="cockpit" and not view.instruments.visible and view.display.pulse.visible,"Cockpit navigation without duplicate dials")
+	var cockpit_map:Control=view.display.pulse
+	var face:=Rect2(cockpit_map.position,cockpit_map.size*cockpit_map.scale)
+	check(face.position.y>900. and face.end.x<600.,"Lower left in free drive")
+	view.display._message({"title":"Перевал","detail":"Маршрут пройден","credits":325,"xp":14})
+	view.driving_notices.post("Сцепление   ·   Износ 72 %")
+	view._update_hud()
+	var award:Control=view.display.feedback
+	var wear:Control=view.driving_notices.info
+	check(award.visible and award.position.y+award.size.y*award.scale.y<face.position.y,"Trip feedback above map")
+	check(wear.visible and wear.position.y+wear.size.y*wear.scale.y<award.position.y,"Service notice above trip feedback")
 	for m in ["hood","tv","chase"]:
 		await key(KEY_C)
 		check(view.camera_mode==m and view.instruments.visible,"Camera "+m)

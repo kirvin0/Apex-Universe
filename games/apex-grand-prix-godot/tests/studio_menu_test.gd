@@ -162,8 +162,15 @@ func _check_hud() -> void:
 				for panel in [race.minimap,journey.pulse]:
 					var box := _bounds(panel)
 					check(safe.encloses(box),"Safe map bounds "+mode)
-					if cabin:
-						check(visor.encloses(box),"Visor safe area "+str(box))
+					if cabin and panel==race.minimap:
+						check(visor.encloses(box),"Circuit map stays on the visor "+str(box))
+					elif cabin:
+						check(box.size.x<=228.1 and box.size.y<=132.1,"Compact cockpit navigator")
+						check(absf(box.end.y-1050.)<=.5 and box.position.x<400.,"Valley cockpit navigator stays at lower left")
+						if journey.touch:
+							check(not box.intersects(Rect2(50,700,300,280)),"Clear the wheel and steering arrows")
+						else:
+							check(box.position.x==40.,"Use the left HUD margin")
 					else:
 						check(not box.intersects(_bounds(race.instruments)),"Dials clear")
 				check(not race.timing_panel.visible or not _bounds(race.minimap).intersects(_bounds(race.timing_panel)),"Lap clock clear")

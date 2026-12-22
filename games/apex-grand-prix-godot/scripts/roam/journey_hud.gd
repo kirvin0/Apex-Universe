@@ -92,15 +92,25 @@ func arrange(mode:String,settings:Dictionary):
 	scale_ui=clampf(float(settings.hud_scale),.8,1.3)
 	if cockpit:scale_ui=minf(.90,scale_ui)
 	for node in [mission,series,feedback]:node.scale=Vector2.ONE*scale_ui
-	# Keep the instrument cluster clear. The visor map is wide and shallow,
-	# with the same real-world area and live heading as the outside view.
+	# Keep the zone caption inside the same lower safe edge as the map.
 	radar.size.y=148 if cockpit else 214
 	local.position.y=radar.size.y
 	pulse.size.y=local.position.y+local.size.y
-	Instruments.place_map(pulse,cockpit,touch,scale_ui)
+	if cockpit:
+		var extent:=Instruments.fit_map(pulse,true,scale_ui)
+		# The steering arrows extend to x=350, the wheel to x=330.
+		var left:=370. if touch else Instruments.EDGE.x
+		pulse.position=Vector2(left,Instruments.BOTTOM-extent.y).round()
+	else:
+		Instruments.place_map(pulse,false,touch,scale_ui)
 	pulse.visible=settings.get("map",true) and not minimal
 	if pulse.visible and nav.driver.is_finite(): radar.refresh(.04,0.)
 	_fresh=true
+
+func left_limit(bottom:float,gap:float)->float:
+	# Touch prompts already sit above the steering controls.
+	if touch or not pulse.visible:return bottom
+	return minf(bottom,pulse.position.y-gap)
 
 func _message(item:Dictionary):
 	alert_time=3.45 if item.credits+item.xp>0 else 2.8
@@ -196,8 +206,6 @@ func render(sim,elapsed:float):
 		var entrance:=1. if reduced else smoothstep(0.,.22,alert_span-alert_time)
 		feedback.modulate.a=1. if reduced else entrance*smoothstep(0.,.39,alert_time)
 		feedback.position.x=40.-14.*(1.-entrance)
-		var bottom:=632. if touch else Instruments.BOTTOM
-		if pulse.visible and not cockpit and not touch:
-			bottom=pulse.position.y-12.
+		var bottom:=left_limit(632. if touch else Instruments.BOTTOM,12.)
 		feedback.position.y=bottom-feedback.size.y*scale_ui+(1.-feedback.modulate.a)*8.
 		if monitor.visible:feedback.hide()

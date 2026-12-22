@@ -16,19 +16,22 @@ const BORDER := Color("ccd0df8a")
 const TICKS := 37
 
 # Shared safe areas for the 1920 × 1080 reference canvas, before display scaling.
-# In a cockpit the upper corner lies on the sun visor, away from mirrors, gauges
-# and the vanishing point. Outside, leave room for steering and pedal buttons.
+# Both driving modes use the same compact footprint in the cockpit.
+# Circuits keep the visor location. Free drive docks it by the driver's door.
 const EDGE := Vector2(40,30)
 const RIGHT := 1920.0-EDGE.x
 const BOTTOM := 1080.0-EDGE.y
 const MAP_CABIN := Vector2(228,132)
 
-static func place_map(panel: Control, cabin: bool, touch: bool, factor: float, top_reserved := 0.0, bottom_reserved := 0.0) -> void:
+static func fit_map(panel: Control, cabin: bool, factor: float) -> Vector2:
 	var zoom := clampf(factor,.8,1.3)
 	if cabin:
 		zoom = minf(zoom,minf(MAP_CABIN.x/panel.size.x,MAP_CABIN.y/panel.size.y))
 	panel.scale = Vector2.ONE*zoom
-	var extent := panel.size*zoom
+	return panel.size*zoom
+
+static func place_map(panel: Control, cabin: bool, touch: bool, factor: float, top_reserved := 0.0, bottom_reserved := 0.0) -> void:
+	var extent := fit_map(panel,cabin,factor)
 	if cabin:
 		panel.position = Vector2(RIGHT-extent.x,EDGE.y)
 	elif touch:
