@@ -62,6 +62,14 @@ func finish() -> void:
 	quit(1 if failed else 0)
 
 func run() -> void:
+	# Simulate a first beacon before either endpoint has received a pong.
+	var probe := Session.Link.new({"role":"client"})
+	var clock := Radio.Air.new(probe,{"radio_tracks":[0,0,0],"radio_station":1})
+	clock._receive({"k":"radio","s":1,"i":0,"p":1200,"r":0},0)
+	probe.rtt = 140.
+	clock._receive({"k":"radio","s":1,"i":0,"p":1200,"r":120},0)
+	check(absf(clock.position()-1.33)<.02,"first RTT pair replaces the uncalibrated clock")
+	clock.free()
 	var old := Session.Link.new({"role":"host","room":"OLD7"})
 	old.authoritative = true
 	old.state = "up"

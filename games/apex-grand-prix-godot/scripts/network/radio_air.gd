@@ -23,6 +23,7 @@ var _next_packet := 0
 var _last_packet := -1500
 var _leader := false
 var _online := false
+var _calibrated := false
 
 func _init(connection: Link, prefs: Dictionary) -> void:
 	link = connection
@@ -57,7 +58,10 @@ func _sync_role(now: int) -> void:
 	_online = link.online and not link.welcome.is_empty()
 	_leader = link.role=="host"
 	_next_packet = 0
+	_calibrated = false
 	if not _online: return
+	# A fresh room can start before the first normal WebSocket ping.
+	if link.rtt<=0. and link.probes.is_empty(): link.next_ping = link.elapsed
 	automatic = link.authoritative and link.welcome.get("radio")!=1
 	if automatic:
 		# Older race servers cannot forward tuning messages. Keep a common
@@ -86,6 +90,7 @@ func _send(now: int) -> void:
 		_next_packet = _last_packet+80
 		return
 	_last_packet = now
+	_calibrated = link.rtt>0.
 	_next_packet = now+1500
 	link.send({"k":"radio","s":station,"i":tracks[station-1] if station else 0,
 		"p":maxi(0,now-start_ms) if station else 0,"r":clampi(roundi(link.rtt),0,1000)})
@@ -109,12 +114,18 @@ func _receive(data: Dictionary, from: int) -> void:
 	station = channel
 	if channel: tracks[channel-1] = index
 	# Both peers measure their own round trip to the same relay in ms.
-	var delay := clampi(roundi((link.rtt+data.r)*.5),0,450)
+	var measured: bool = link.rtt>0. and data.r>0
+	# Until both samples arrive, use the known round trip for both legs.
+	var rtt := (link.rtt+float(data.r))*.5 if measured else maxf(link.rtt,data.r)
+	var delay := clampi(roundi(rtt),0,450)
 	var estimate := now-int(data.p)-delay
-	if changed or absi(estimate-start_ms)>180:
+	# Replace the provisional clock immediately instead of smoothing a
+	# missing latency sample into the next several seconds of playback.
+	if changed or (measured and not _calibrated) or absi(estimate-start_ms)>180:
 		start_ms = estimate
 	else:
 		start_ms += roundi((estimate-start_ms)*.2)
+	_calibrated = measured
 	locked = true
 	if changed: tuned.emit()
 
@@ -135,7 +146,8 @@ func _process(_delta: float) -> void:
 	if locked and _advance(now):
 		tuned.emit()
 		_next_packet = 0
-	if _online and can_tune() and now>=_next_packet: _send(now)
+	if _online and can_tune() and (now>=_next_packet or (not _calibrated and link.rtt>0.)):
+		_send(now)
 	if locked and now>=_next_check:
 		_next_check = now+250
 		check_playhead.emit()
