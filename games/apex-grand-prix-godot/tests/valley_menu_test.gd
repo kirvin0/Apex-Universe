@@ -33,6 +33,14 @@ func key(code:Key):
 		root.push_input(e,true)
 	await process_frame
 
+func pad(code:JoyButton):
+	for down in [true,false]:
+		var e:=InputEventJoypadButton.new()
+		e.button_index=code
+		e.pressed=down
+		root.push_input(e,true)
+	await process_frame
+
 func reach(g:Guide):
 	var count:=0
 	for to in g.sites:
@@ -118,6 +126,24 @@ func _test():
 	var j=s.journey
 	check(s.laps==0 and s.state=="racing" and s.cars.size()==1,"Start driving without a grid, countdown or laps")
 	check(j.energy.left<=first and j.energy.left>first-.02,"Tank follows menu")
+	view.orbit.orbit({"position":Vector3(0,2,6),"target":Vector3.ZERO},Vector3.ZERO,.1,Vector2.RIGHT,false)
+	var aim:Vector2=view.orbit.aim
+	await pad(JOY_BUTTON_TOUCHPAD)
+	check(view.in_atlas and s.state=="paused","Touchpad opens the atlas")
+	await pad(JOY_BUTTON_RIGHT_STICK)
+	check(view.orbit.aim==aim and g.pin.is_finite(),"Map owns R3 while driving is suspended")
+	await pad(JOY_BUTTON_X)
+	check(not g.pin.is_finite(),"Clear the temporary map marker before resuming")
+	await pad(JOY_BUTTON_TOUCHPAD)
+	check(not view.in_atlas and s.state=="racing" and view.orbit.aim==aim,"Atlas restores the saved chase angle")
+	await pad(JOY_BUTTON_RIGHT_STICK)
+	check(view.orbit.aim==Vector2.ZERO,"Driving owns R3 after leaving atlas")
+	j.tour.offer="brake"
+	view._update_hud()
+	await pad(JOY_BUTTON_A)
+	check(is_instance_valid(view.pause_panel) and view.pause_panel.has_node("ValleyEvents"),"Cross opens event conditions before sounding the horn")
+	if is_instance_valid(view.pause_panel):await key(KEY_ESCAPE)
+	check(s.state=="racing" and not is_instance_valid(view.cockpit_presentation.horn),"Event confirmation did not beep or consume another action")
 	for _i in 120:
 		s.step(1./60.,{"throttle":1.})
 	view._update_visuals(.016)

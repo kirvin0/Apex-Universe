@@ -205,7 +205,8 @@ func tick(view):
 	var invite:bool=race.phase()=="invite" and dismissed!=race.token() and not mine()
 	prompt.visible=invite
 	if invite:
-		prompt.text="%s   ·   %s   ·   Enter"%["Вместе" if race.state.mode=="team" else "Соперничество",Book.EVENTS[race.state.key][1]]
+		prompt.text="%s   ·   %s"%["Вместе" if race.state.mode=="team" else "Соперничество",Book.EVENTS[race.state.key][1]]
+		if not view.display.touch:prompt.text+="   ·   "+view.interaction_hint()
 		if notified!=race.token() and not paused:
 			notified=race.token()
 			view.app.notify(race.row(race.state.owner).name+" приглашает в заезд «"+Book.EVENTS[race.state.key][1]+"»")

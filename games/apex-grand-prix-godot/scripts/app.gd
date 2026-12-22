@@ -2289,8 +2289,8 @@ func _controls(page_index:int=0) -> void:
 		["Сигнал",legend.call("horn_switch"),"A / ×"],
 		["Событие или АЗС в долине","Enter","A / × у точки"],
 		["Аварийка на трассе",legend.call("hazard_switch"),"Back / сенсорная панель"],
-		["Курки DualSense","При подключении по USB","R2 · тяга и пробуксовка"],
-		["","","L2 · торможение и ABS"]
+		["Тяга и пробуксовка","—","R2 · DualSense по USB"],
+		["Тормозное усилие и ABS","—","L2 · DualSense по USB"]
 	]])
 	var groups:=UI.row(content,6)
 	var pages:=Control.new()

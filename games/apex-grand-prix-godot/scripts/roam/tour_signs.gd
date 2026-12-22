@@ -200,7 +200,7 @@ func update_signs(view):
 		hint=false
 	invite.visible=not active and t.offer!="" and (not t.data.quiet or t.route==t.offer)
 	if invite.visible:
-		invite.text=Book.EVENTS[t.offer][1]+("    ·    Условия" if view.display.touch else "    ·    Условия    Enter")
+		invite.text=Book.EVENTS[t.offer][1]+"   ·   Условия"+("" if view.display.touch else "   "+view.interaction_hint())
 	if target!=t.route or destination!=t.destination:
 		target=t.route
 		destination=t.destination

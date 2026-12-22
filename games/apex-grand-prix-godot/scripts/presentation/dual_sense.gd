@@ -60,8 +60,9 @@ func update(device:int,car,settings:Dictionary)->void:
 	if _device!=device:close()
 	if _device<0:
 		if now<_next_open:return
-		_next_open=now+3000
-		if not _open(device):return
+		if not _open(device):
+			_next_open=now+3000
+			return
 	var pipe:FileAccess=_process.stdio
 	if not acknowledged and pipe.get_length()>0:
 		acknowledged=pipe.get_buffer(1)==PackedByteArray([1])

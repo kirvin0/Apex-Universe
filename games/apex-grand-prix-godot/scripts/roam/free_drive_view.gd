@@ -472,12 +472,18 @@ func _serve():
 	pause_front()
 	if not sim.journey.overdue:pause_panel.pump()
 
+func interaction_hint()->String:
+	var device:=_primary_gamepad()
+	if device<0 or device not in Input.get_connected_joypads():return "Enter"
+	var sony:=int(Input.get_joy_info(device).get("vendor_id",0))==0x054c
+	return "Enter / ×" if sony else "Enter / A"
+
 func _show_pump():
 	var near:=_pump_nearby() and not display.monitor.visible
 	if near:
 		var energy=sim.journey.energy
 		var verb:="Зарядить" if energy.electric else "Заправиться"
-		var key:="Enter   ·   " if not display.touch else ""
+		var key:=interaction_hint()+"   ·   " if not display.touch else ""
 		if energy.capacity-energy.left<.05:
 			verb="Батарея заряжена" if energy.electric else "Бак полон"
 			key=""
