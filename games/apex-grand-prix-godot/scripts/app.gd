@@ -1655,7 +1655,7 @@ func _races() -> void:
 	if is_drag:
 		var rules := _menu_text(body,"Жди зелёного: ранний газ — штраф.",Rect2(57,944,563,36),19,UI.PRIMARY,600)
 		rules.name = "DragSetupRules"
-		var shifts := "Передачи переключать не нужно." if electric else "Вверх: Shift / RB   ·   Вниз: Ctrl / LB"
+		var shifts := "Одна передача вперёд. Для заднего хода выберите N, затем R." if electric else "Вверх: Shift / RB   ·   Вниз: Ctrl / LB"
 		var controls := _menu_text(body,shifts,Rect2(642,944,656,36),19,MIST)
 		controls.name = "DragSetupControls"
 		controls.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -2275,7 +2275,7 @@ func _controls(page_index:int=0) -> void:
 	content.name="ControlsGuide"
 	content.add_theme_constant_override("separation",4)
 	var sections := [
-		["За рулём", [["Газ","W / ↑","RT / R2"],["Только тормоз","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручник · до 3 км/ч фиксируется","Пробел","X / □"],["Передачи · R ↔ N ↔ 1","Ctrl / Shift","LB / RB · L1 / R1"],["Нейтраль","N","Крестовина ↓"],["Зажигание",preload("res://scripts/presentation/cabin_bindings.gd").legend(preload("res://scripts/presentation/cabin_bindings.gd").bindings(settings).ignition_switch),"Левый стик · L3"]]],
+		["За рулём", [["Газ","W / ↑","RT / R2"],["Только тормоз","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручник · до 3 км/ч фиксируется","Пробел","X / □"],["Передачи · R ↔ N ↔ 1","Ctrl / Shift","LB / RB · L1 / R1"],["Нейтраль","N","Крестовина ↓"],["Задний ход после остановки","N → Ctrl → W","↓ → LB → RT"],["Зажигание",preload("res://scripts/presentation/cabin_bindings.gd").legend(preload("res://scripts/presentation/cabin_bindings.gd").bindings(settings).ignition_switch),"Левый стик · L3"]]],
 		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться","Зажать ПКМ + мышь","Правый стик"],["Взгляд назад","Обзор вокруг машины","Удерживать R3"],["Возврат вне гонки","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / Share"],["Показать FPS","F9",""],["Полный экран","F11",""]]],
 		["Меню и карта", [["Поиск по меню","Ctrl + K","Back / Share"],["Выбор","Стрелки","Крестовина / левый стик"],["Подтвердить / назад","Enter / Esc","A / B  ·  × / ○"],["С друзьями","Главная и карта старта","Y / △"],["Сменить место старта","Стрелки на карте","LB / RB · L1 / R1"],["Метка / убрать","ЛКМ / ПКМ","R3 / X · □"],["Перемещать курсор","Мышь","Правый стик"]]],
 		["В гараже", [["Вращать модель","Перетаскивание мышью","Правый стик"],["Масштаб машины или карты","Колесо мыши","RT / LT · R2 / L2"],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""]]]

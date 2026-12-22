@@ -53,7 +53,7 @@ var brake := 0.0
 var handbrake := false
 # Keep forward ratio indices positive. Direction and clutch are independent:
 # an idling engine, an open clutch and a stationary car are different states.
-const REVERSE_LIMIT := .8 # m/s, chassis speed including sideways motion
+const REVERSE_LIMIT := 3. / 3.6 # m/s, chassis speed including sideways motion
 var selector := 1
 var reverse := false
 var engine_running := true
@@ -486,6 +486,7 @@ func step_gearbox(dt: float,speed_value: float,_vf: float) -> void:
 		rpm=lerpf(rpm,target_rpm,1.-exp(-dt*(6. if target_rpm>rpm else 3.8)))
 		if not engine_running:rpm=0.
 		rev_frac=lerpf(powertrain.idle/powertrain.redline,1.,rpm) if engine_running else 0.
+		gear=gear_sel
 		shift_flash=0.
 		over_rev=false
 		lugging=false

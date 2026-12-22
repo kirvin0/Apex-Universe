@@ -84,7 +84,7 @@ func commands(car)->Dictionary:
 		action.brake=1. if tour.current==3 and v>15. else 0.
 	if tour.id=="shunt" and tour.current>=2:
 		if tour.current==2 or dist>2.65:
-			return {"brake":1.,"reverse":true} if car.speed<4. else {}
+			return preload("res://tests/valley_manoeuvres.gd").back_into_bay(car)
 		return {"handbrake":true}
 	# Approach the return bay on both driven axles without carrying the
 	# head of steam from the long ramp into the final hairpin.
@@ -131,7 +131,12 @@ func drive(id:String,alt:bool):
 	var change:=0
 	for i in 9000:
 		var hits:int=tour.bumps
-		sim.step(1./60.,commands(sim.player))
+		var command:=commands(sim.player)
+		sim.step(1./60.,command)
+		if tour.current==0 and sim.player.parking and not command.get("handbrake",false):
+			push_error("Grid hold latched the driver's handbrake")
+			errors+=1
+			break
 		if tour.bumps>hits:print("IMPACT ",id," ",sim.player.pos)
 		if tour.id=="":break
 		if tour.current>last:

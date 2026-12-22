@@ -98,7 +98,13 @@ func plane(id:String,kph:float,angle:float,side:float,material:="concrete")->Dic
 	if recovery<0.:
 		var released:=-1.
 		for i in 180:
-			c.step(DT,{"brake":1.,"reverse":true})
+			if lab.baseline:c.step(DT,{"brake":1.,"reverse":true})
+			else:
+				c.is_player=true
+				if not c.reverse and c.speed<.8:
+					c.select_range(0)
+					c.select_range(-1)
+				c.step(DT,{"throttle":1.} if c.reverse else {"brake":1.})
 			if c.forward_speed<-.7 and c.vx*side>.15:
 				released=(i+1)*DT
 				break

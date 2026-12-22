@@ -601,16 +601,16 @@ func _repeaters(model: Node3D) -> void:
 # Socket centre, pitch, driver toe-in and enamel. These are on the
 # stationary dash structure, never children of the steering animation.
 const IGNITION_POINTS := {
-	"aurora": [Vector3(.158,.718,.392),.09,-.08,"eca344"],
-	"veloce": [Vector3(.151,.756,.418),.12,-.06,"f0493f"],
-	"nord": [Vector3(.164,.701,.216),.12,-.09,"c8ef5b"],
-	"tempest": [Vector3(.131,.647,.319),.15,-.08,"ffc535"],
-	"pinnacle": [Vector3(.107,.605,.240),.14,-.12,"36e0d1"],
-	"kerbside": [Vector3(.103,.963,.348),.18,-.16,"f59837"],
-	"cinder": [Vector3(.108,.734,.268),.10,-.12,"ff6532"],
-	"volt": [Vector3(.101,.967,.246),.15,-.14,"21e6e5"],
-	"stratos": [Vector3(.058,.663,.310),.13,-.17,"7ab8ff"],
-	"apex-gt": [Vector3(.071,.649,.317),.15,-.12,"49e8ba"],
+	"aurora": [Vector3(.573,.833,.477),.06,.14,"eca344"],
+	"veloce": [Vector3(.624,.742,.453),.09,.15,"f0493f"],
+	"nord": [Vector3(.669,.80,.246),.09,.13,"c8ef5b"],
+	"tempest": [Vector3(-.322,.669,.384),.09,-.16,"ffc535"],
+	"pinnacle": [Vector3(.007,.493,.260),.24,-.16,"36e0d1"],
+	"kerbside": [Vector3(.107,.996,.465),.15,-.12,"f59837"],
+	"cinder": [Vector3(.605,.766,.401),.12,.15,"ff6532"],
+	"volt": [Vector3(.17,1.022,.259),.08,-.08,"21e6e5"],
+	"stratos": [Vector3(-.071,.538,.324),.28,-.14,"7ab8ff"],
+	"apex-gt": [Vector3(-.025,.425,.210),.53,-.14,"49e8ba"],
 }
 var barrel:Node3D
 var witness:StandardMaterial3D
@@ -633,6 +633,16 @@ func _ignition(id:String) -> void:
 	var paint:=_paint("Ignition • enamel",fit[3],.23,.25)
 	# A stepped ferrule is buried in the carrier. Millimetre offsets
 	# keep the annuli and the moving tumbler clear at oblique angles.
+	if id in ["apex-gt","stratos"]:
+		# Folded switch-panel tab and two flush retaining screws.
+		_box(socket,Vector3(0,0,.061),Vector3(.067,.064,.068),rubber)
+		_box(socket,Vector3(0,.062,.1),Vector3(.055,.105,.032),rubber)
+		_box(socket,Vector3(0,0,.017),Vector3(.080,.080,.032),rubber)
+		_box(socket,Vector3(0,0,.002),Vector3(.076,.076,.004),palette.graphite)
+		for edge in [-1,1]:
+			var p:=Vector3(.029*edge,.029,-.001)
+			_round(socket,p,.004,.004,alloy)
+			_round(socket,p+Vector3.FORWARD*.002,.002,.001,black)
 	_round(socket,Vector3(0,0,.026),.029,.064,rubber)
 	_round(socket,Vector3(0,0,-.006),.0265,.003,bevel)
 	_round(socket,Vector3(0,0,-.008),.0245,.002,black)
@@ -654,9 +664,9 @@ func _ignition(id:String) -> void:
 		_box(barrel,Vector3(0,0,-.017),Vector3(.010,.003,.010),alloy)
 		# Soft-touch, flattened bow with satin spine and an enamel index.
 		var width:=.76 if id in ["kerbside","cinder","aurora"] else .64
-		_round(barrel,Vector3(0,0,-.026),.019,.013,rubber).scale.z=width
-		_round(barrel,Vector3(0,0,-.032),.0175,.003,alloy).scale.z=width
-		_round(barrel,Vector3(0,0,-.035),.017,.005,black).scale.z=width
+		_round(barrel,Vector3(0,0,-.026),.019,.013,rubber).scale.x=width
+		_round(barrel,Vector3(0,0,-.032),.0175,.003,alloy).scale.x=width
+		_round(barrel,Vector3(0,0,-.035),.017,.005,black).scale.x=width
 		_box(barrel,Vector3(0,.009,-.038),Vector3(.003,.011,.0015),paint)
 		_round(barrel,Vector3(0,-.004,-.038),.004,.001,bevel)
 		_round(barrel,Vector3(0,-.004,-.0387),.0027,.001,black)

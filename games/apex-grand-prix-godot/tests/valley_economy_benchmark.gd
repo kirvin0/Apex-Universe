@@ -204,13 +204,13 @@ func outing(i:int)->void:
 			var g:Dictionary=t.gates[t.current]
 			var dist:float=t.pos(car).distance_to(g.at)
 			if key=="shunt" and t.current>=2:
-				action=({"brake":1.,"reverse":true} if car.speed<4. else {}) if t.current==2 or dist>2.65 else {"handbrake":true}
+				action=(preload("res://tests/valley_manoeuvres.gd").back_into_bay(car)) if t.current==2 or dist>2.65 else {"handbrake":true}
 			elif g.stop and dist<g.r*.73:action={"brake":1.,"handbrake":true}
 			elif g.stop and dist<g.r+16. and car.speed*car.speed>maxf(.0,dist-1.6)*7.:
 				action.throttle=0.
 				action.brake=.72
 			elif key=="tandem":
-				if t.time<.72:action={"handbrake":true}
+				if t.time<.72:action={"brake":1.}
 				if pilot.along>72.+arc*58. and car.speed>13. and ticks-pulse>126 and arc<2:
 					pulse=ticks
 					arc+=1

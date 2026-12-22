@@ -91,7 +91,9 @@ func fleet(c: Dictionary) -> void:
 	v=run.player
 	v.begin_service(bank,low)
 	run.begin_racing()
-	for i in 40: run.step(1./60.,{"throttle":1.0,"reverse":true})
+	v.select_range(0)
+	v.select_range(-1)
+	for i in 40: run.step(1./60.,{"throttle":1.0})
 	check(absf(v.forward_speed)<.4 and low.left==0 and low.flow==0,id+" no propulsion or consumption at zero")
 	run.restart()
 	run.player.network_stock=true

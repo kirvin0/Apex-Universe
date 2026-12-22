@@ -63,6 +63,14 @@ func check_slopes_and_reverse(spec: Dictionary) -> void:
 	for tick in roundi(2.0/DT):
 		parked.step(DT, {})
 	check(parked.pos.z > 0.35 and parked.forward_speed > 0.4, "A released car must roll downhill")
+	var latched = car_at(spec, 0.0, 1, -0.06)
+	latched.is_player=true
+	latched.step(DT,{"handbrake":true})
+	for tick in roundi(2.0/DT):latched.step(DT,{})
+	check(latched.parking and absf(latched.pos.z)<.02 and latched.speed<.01,"Parking brake holds a six-percent grade after release")
+	latched.step(DT,{"handbrake":true})
+	for tick in roundi(2.0/DT):latched.step(DT,{})
+	check(not latched.parking and latched.pos.z>.35,"Release the parking brake on a grade")
 	var reversing = car_at(spec, -7.0)
 	reversing.step(DT, {"brake":1.0})
 	check(reversing.forward_speed < -6.0, "Applying the brake in reverse must preserve momentum")

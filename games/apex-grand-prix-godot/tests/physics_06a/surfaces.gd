@@ -34,7 +34,13 @@ func capture(sim,frames:int,mode:String)->Dictionary:
 	for i in frames:
 		var rev:=mode=="rock" and i>=22 and (i<60 or i>86)
 		var gas:=.31 if mode=="rock" and i<22 else 1.
-		sim.step(DT,{"brake":1. if rev else 0.,"reverse":rev and c.speed_kmh<2.,"throttle":0. if rev else gas})
+		if lab.baseline:
+			sim.step(DT,{"brake":1. if rev else 0.,"reverse":rev and c.speed_kmh<2.,"throttle":0. if rev else gas})
+		else:
+			if c.reverse!=rev and c.speed_kmh<2.:
+				c.select_range(0)
+				c.select_range(-1 if rev else 1)
+			sim.step(DT,{"brake":1.} if c.reverse!=rev else {"throttle":gas})
 		var dir:=int(signf(c.forward_speed))
 		if absf(c.forward_speed)>.11 and dir!=last:
 			changes+=1

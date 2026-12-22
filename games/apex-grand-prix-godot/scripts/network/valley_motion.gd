@@ -97,7 +97,7 @@ func _read(t:float)->Array:
 		var f:=clampf((t-buffer[0].at)/maxf(.001,buffer[1].at-buffer[0].at),0.,1.)
 		var o:=b.duplicate()
 		for i in FIELDS:
-			if i in [10,13,14,20,21]:continue
+			if i in [10,13,14,20,21] or i==9 and (a[9]<0 or b[9]<0):continue
 			o[i]=lerpf(a[i],b[i],f)
 		o[3]=lerp_angle(a[3]*.0001,b[3]*.0001,f)*10000.
 		# A roll through +/- PI stays on its roof between snapshots.

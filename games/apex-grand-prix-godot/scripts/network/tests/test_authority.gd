@@ -61,6 +61,11 @@ func run():
 			if await wait_for(func():return a.race.race_clock>1.3 and b.race.race_clock>1.3,"grid, countdown and simulation",11000):
 				check(a.net.prediction.accepted>5 and b.net.prediction.accepted>5 and b.race.player.speed>1.,"predicted controls acknowledged")
 				check(b.race.car_by_nid(100).speed>1.,"server AI moves")
+				var witness=a.race.car_by_nid(b.net.you)
+				b.step(.017,{"ignition":true,"neutral":true})
+				await wait_for(func():return not witness.engine_running and witness.selector==0,"peer sees ignition off and neutral")
+				b.step(.017,{"ignition":true})
+				await wait_for(func():return witness.engine_running and witness.selector==0,"peer sees restart in neutral")
 				var before:float=b.race.race_clock
 				var identity:int=b.net.you
 				var local=b.race.player

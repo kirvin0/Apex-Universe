@@ -230,6 +230,11 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	plaque.set_corner_radius_all(4)
 	pit_badge.add_theme_stylebox_override("normal",plaque)
 	pit_badge.position=Vector2(7,4)
+	if spec.id=="aurora":
+		# Occupy the S1 wordmark slot without clipping half a letter.
+		pit_badge.position=Vector2(13,17)
+		pit_badge.custom_minimum_size=Vector2(96,34)
+		pit_badge.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	pit_badge.hide()
 	dashboard_view.add_child(pit_badge)
 	_bind_texture(roles.cluster_screen,dashboard_view.get_texture(),false,wide_instruments or bool(data(roles.cluster_screen.node,"flip_vertical",false)))
@@ -736,7 +741,20 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 	auxiliary_clock+=dt
 	if instrument_clock>=.08:
 		instrument_clock=0
-		pit_badge.visible=panel.limited
+		# Use the cluster's telltale strip. Gear and road speed stay visible.
+		var status:=""
+		if not preview and vehicle is NativeVehicle:
+			if vehicle.parking:status="(P)"
+			if not powered:
+				if status!="":status+=" "
+				status+="START" if starting else "OFF"
+		if panel.limited:status+=(" " if status!="" else "")+"PIT 60"
+		pit_badge.visible=status!=""
+		if pit_badge.visible:
+			var caption:=" "+status+" "
+			if pit_badge.text!=caption:
+				pit_badge.text=caption
+				pit_badge.reset_size()
 		dashboard.set_readings(vehicle,switches.lights,blink)
 		dashboard_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 		if is_instance_valid(auxiliary_view): auxiliary_dashboard.set_readings(vehicle)

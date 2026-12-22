@@ -32,8 +32,10 @@ class Marsh:
 		elif age<188:phase=3
 		elif age<238:phase=4
 		else:phase=5
-		if phase==3 or phase==5:
-			return {"brake":1.,"reverse":car.speed_kmh<2.}
+		var backward:=phase==3 or phase==5
+		if car.selector!=(-1 if backward else 1):
+			if car.speed_kmh>2.:return {"brake":1.}
+			return {"neutral":true} if car.selector!=0 else {"shift_down":backward,"shift_up":not backward}
 		return {"throttle":1.}
 
 class ReturnLoop extends Driver:
@@ -53,3 +55,10 @@ class ReturnLoop extends Driver:
 					path.append(FLOOR+offset*way)
 			if lap==0:repeat_index=path.size()
 		lay(path,11.,2.8)
+
+# Press and release the lever, then select N and R on separate ticks.
+static func back_into_bay(car)->Dictionary:
+	if car.parking:return {"brake":1.} if car.handbrake and car.get("_lever_held") else {"lever_press":true}
+	if car.selector>0:return {"neutral":true,"brake":1.}
+	if car.selector==0:return {"shift_down":true} if car.speed<.7 else {"brake":1.}
+	return {"throttle":1.} if car.speed<4. else {}

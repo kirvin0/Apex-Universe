@@ -79,6 +79,10 @@ func acknowledge(car,id:int,packet:Array,omega:float=INF):
 		if is_finite(omega):car.omega=omega
 		car.gear=clampi(int(packet[10]),1,car.powertrain.gears)
 		car.gear_sel=car.gear
+		car.selector=clampi(int(packet[10]),-1,1)
+		car.reverse=car.selector<0
+		car.engine_running=(int(packet[19])&32)==0
+		car.parking=(int(packet[19])&64)!=0
 		clear_errors()
 		history.clear()
 	elif int(packet[10])!=car.gear and car.shift_flash<=0 and not car.manual and absf(velocity_delta.length())>4.:

@@ -221,7 +221,10 @@ func escape():
 		# The revised plate reaction gives enough grip to reverse earlier.
 		# Come off reverse before leaving the lip and push forward again.
 		var rev:=i>=22 and (i<60 or i>86)
-		rock.step(DT,{"brake":1. if rev else 0.,"reverse":rev and rock.player.speed_kmh<2.,"throttle":0. if rev else .31 if i<22 else 1.})
+		if rock.player.reverse!=rev and rock.player.speed_kmh<2.:
+			rock.player.select_range(0)
+			rock.player.select_range(-1 if rev else 1)
+		rock.step(DT,{"brake":1.} if rock.player.reverse!=rev else {"throttle":.31 if i<22 else 1.})
 		var dir:=int(signf(rock.player.forward_speed))
 		if absf(rock.player.forward_speed)>.11 and dir!=last:
 			changes+=1

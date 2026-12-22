@@ -122,6 +122,17 @@ func test_car(spec: Dictionary) -> void:
 		camera.force_update_transform()
 		var pixel:=camera.unproject_position(node.global_position)
 		check(rig.pick(camera,pixel)==role,id+" driver picks "+role)
+		if role=="ignition_switch":
+			var click:=InputEventMouseButton.new()
+			click.pressed=true
+			click.button_index=MOUSE_BUTTON_LEFT
+			click.position=pixel
+			check(rig.mouse_action(camera,click) and rig.preview_start>0.,id+" key clicks")
+			for j in 9:rig.tick(panel.parked,.09,true)
+			check(rig.preview_on and rig.powered and rig.equipment.last_key==1,id+" key reaches RUN")
+			check(rig.mouse_action(camera,click) and not rig.preview_on,id+" second click stops")
+			rig.tick(panel.parked,.09,true)
+			check(not rig.powered and rig.equipment.last_key==0,id+" key returns to OFF")
 		if DisplayServer.get_name()!="headless" and role!="horn_switch":
 			check(await visible_control(node,camera,pixel),id+" visible control face "+role)
 		panel.view(1)

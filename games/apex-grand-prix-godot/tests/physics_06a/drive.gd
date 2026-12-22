@@ -26,6 +26,10 @@ func drive(id:String,name:String,valley:bool)->Dictionary:
 	if name=="grade":road.grade=-.06
 	var initial:=float({"circle":6.,"lane":24.,"link":21.,"stop":100./3.6,"turn_stop":100./3.6,"lock":100./3.6}.get(name,0.))
 	var c=lab.create(id,road,initial)
+	if name=="reverse" and not lab.baseline:
+		c.is_player=true
+		c.select_range(0)
+		c.select_range(-1)
 	if name=="lock":
 		c.is_player=true
 		c.enable_driver_panel()
@@ -51,6 +55,7 @@ func drive(id:String,name:String,valley:bool)->Dictionary:
 		var pos:Vector3=c.pos
 		var yaw:float=c.yaw
 		var action:=command(name,i)
+		if name=="reverse" and not lab.baseline:action={"throttle":1.,"steer":action.steer}
 		c.step(DT,action)
 		if trace:c.dynamics.finish(c)
 		ticks+=1

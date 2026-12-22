@@ -24,7 +24,9 @@ func start(lane:int,steps:int=0,id:="kerbside",reverse:=false)->Dictionary:
 	var panel=car.driver_panel
 	if steps:check(panel.adjust(panel.SPECIAL,steps),"Rally axle control")
 	var slip:=Vector2.ZERO
-	var pedals:={"reverse":true,"brake":1.} if reverse else {"throttle":1.}
+	if reverse:
+		check(car.driver_shift(false) and car.driver_shift(false) and car.reverse,"Select N then R in clay")
+	var pedals:={"throttle":1.}
 	for i in 360:
 		sim.step(1./60.,pedals)
 		for w in car.wheels:

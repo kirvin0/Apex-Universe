@@ -90,7 +90,7 @@ static func engine_state(car,profile: Dictionary) -> Dictionary:
 	var rpm := idle+rev*(redline-idle)
 	var wheel_speed := float(value(car,"driven_wheel_speed",value(car,"drivenWheelSpeed",absf(float(value(car,"speed",0.0))))))
 	var electric: bool=profile.electric
-	var free_rev := bool(value(car,"audio_free_rev",value(car,"audioFreeRev",false)))
+	var free_rev:bool= bool(value(car,"audio_free_rev",value(car,"audioFreeRev",false))) or (car is NativeVehicle and (car.selector==0 or car.parking))
 	var shifting := not electric and float(value(car,"shift_flash",value(car,"shiftFlash",0.0)))>0.0
 	var natural_coast := (1.0-throttle/0.12)*minf(rev*1.7,1.0) if not free_rev and wheel_speed>2.0 and throttle<0.12 else 0.0
 	var ev: Dictionary=value(car,"electric",{})

@@ -369,10 +369,12 @@ func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool):
 	stuck=0.
 
 func control(input:Dictionary,dt:float)->Dictionary:
-	if start_held:return {"handbrake":true,"brake":0.,"throttle":0.}
-	if id=="" or (countdown<=0. and _state.get("pause",.0)<=0.):return input
-	countdown=maxf(0.,countdown-dt)
-	return {"handbrake":true,"brake":.0,"throttle":0.}
+	if not start_held:
+		if id=="" or (countdown<=0. and _state.get("pause",.0)<=0.):return input
+		countdown=maxf(0.,countdown-dt)
+	# Grid control may hold the service brake, but must never fabricate a
+	# rising edge on the driver's latching parking lever.
+	return {"brake":1.,"throttle":0.,"handbrake":bool(input.get("handbrake",false))}
 
 func encounter(trip,player,dt:float):
 	scan-=dt
