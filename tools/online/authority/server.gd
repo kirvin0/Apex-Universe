@@ -47,7 +47,6 @@ class Room:
 	var net
 	var leader:=""
 	var watcher:=""
-	var title:=""
 	var abandon:=0.
 	var next_start:=0.
 	var reserve:Dictionary={}
@@ -116,7 +115,6 @@ func create(p:Peer,msg:Dictionary)->Room:
 	var room:=Room.new()
 	room.leader=p.key
 	if opt.get("play")==false:room.watcher=p.key
-	room.title=str(msg.get("title","MOTERRAIN")).left(48)
 	room.net=Net.new(Race.create(car,track,settings),room,catalog,{"role":"host","host_plays":false,"sync_grid":true})
 	room.net.roster_changed.connect(room.watch)
 	return room
@@ -192,11 +190,8 @@ func dispatch(p:Peer,msg:Dictionary):
 			if msg.get("k") is float or msg.get("k") is int:
 				p.write({"t":"pong","k":msg.k,"authority":1,"busy":rooms.size()>=MAX_ROOMS or capacity()<1})
 		"rooms":
-			var items:=[]
-			for code in rooms:
-				var r:Room=rooms[code]
-				if not r.members.is_empty():items.append({"code":code,"players":r.members.size(),"title":r.title,"host":true})
-			p.write({"t":"roomlist","rooms":items})
+			# Public connections join by invitation, as on both legacy relays.
+			p.write({"t":"roomlist","rooms":[]})
 		"hello":hello(p,msg)
 		"leave":
 			p.left=true

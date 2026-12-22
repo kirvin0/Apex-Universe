@@ -45,6 +45,9 @@ func run():
 	var b=driver()
 	a.host({"car_id":"aurora","opponents":2,"name":"Race test","sync_grid":true})
 	if await wait_for(func():return a.ready and a.net.dedicated,"server owns room",8000):
+		b.refresh_rooms(a.link.url)
+		if await wait_for(func():return b._browse_ok,"public room query answered"):
+			check(b.rooms.is_empty(),"private invite codes never listed")
 		b.join({"room":a.room,"car_id":"volt","paint":4,"sync_grid":true})
 		if await wait_for(func():return b.ready and a.roster.s.size()==4 and b.net.snapshots>0,"two clients, two bots"):
 			check(a.net.role=="client" and b.net.role=="client" and a.race.ai.is_empty() and b.race.ai.is_empty(),"no client AI or host physics")
