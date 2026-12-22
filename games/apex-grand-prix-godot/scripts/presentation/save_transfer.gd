@@ -209,7 +209,12 @@ static func _settings_valid(raw, catalog: Dictionary) -> bool:
 	for key in enums:
 		if raw.has(key) and raw[key] not in enums[key]: return false
 	if raw.has("fps") and (not Telemetry._finite(raw.fps) or float(raw.fps) not in [0.0,30.0,60.0,120.0]): return false
-	for key in ["master","engine","tyres","music","ui","volume","engineVolume","roadVolume","uiVolume"]:
+	if raw.has("radio_station") and raw.radio_station not in [0,1,2,3]: return false
+	if raw.has("radio_tracks"):
+		if not raw.radio_tracks is Array or raw.radio_tracks.size()!=3: return false
+		for slot in raw.radio_tracks:
+			if slot not in [0,1,2,3,4]: return false
+	for key in ["master","engine","tyres","music","radio","ui","volume","engineVolume","roadVolume","uiVolume"]:
 		if raw.has(key) and (not Telemetry._finite(raw[key]) or raw[key] < 0 or raw[key] > 1): return false
 	if raw.has("hud_scale") and (not Telemetry._finite(raw.hud_scale) or raw.hud_scale < 0.5 or raw.hud_scale > 2): return false
 	for key in ["reduced_motion","touch","muted"]:

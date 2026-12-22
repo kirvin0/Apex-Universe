@@ -75,6 +75,8 @@ class MenuIcon extends Control:
 var catalog: Dictionary
 const MenuAudio = preload("res://scripts/audio/menu_audio.gd")
 var _menu_audio: MenuAudio
+const Radio = preload("res://scripts/audio/car_radio.gd")
+var radio: Radio
 var profile
 var pilot_cloud := preload("res://scripts/domain/pilot_cloud.gd").new()
 var social := preload("res://scripts/domain/pilot_social.gd").new()
@@ -189,6 +191,11 @@ func _ready() -> void:
 	add_child(layer)
 	_menu_audio = MenuAudio.new()
 	add_child(_menu_audio)
+	radio = Radio.new()
+	add_child(radio)
+	radio.preference_changed.connect(_save_settings)
+	radio.preview_changed.connect(_menu_audio.set_audition)
+	radio.enter(false,settings)
 	canvas = Control.new()
 	canvas.name = "NativeInterface"
 	canvas.theme = UI.theme()
@@ -247,6 +254,7 @@ func _load_player() -> bool:
 		if stored is Dictionary:
 			if stored.has("quality") and not stored.has("quality_auto"):settings.quality_auto=false
 			settings.merge(stored,true)
+	Radio.normalize(settings)
 	var luminance = settings.get("menu_brightness",.95)
 	settings.menu_brightness=clampf(float(luminance),.6,1.) if (luminance is float or luminance is int) and is_finite(luminance) else .95
 	if not settings.quality_auto is bool:settings.quality_auto=false
@@ -441,6 +449,7 @@ func _menu_sound(kind: String) -> void:
 # running. Only flat menu screens can skip the main 3D pass. A race needs
 # it too, even though its garage is always hidden.
 func _set_stage(showroom: bool, driving: bool) -> void:
+	radio.enter(driving,settings)
 	_menu_audio.enter("race" if driving else screen,settings)
 	world.set_stage_active(showroom)
 	if FrameBudget.uses_metal():
@@ -1881,6 +1890,7 @@ func _set_camera(value: String) -> void:
 	show_screen("settings")
 func _set_volume(value: float, bus: String) -> void:
 	settings[bus] = value
+	if bus in ["master","radio"]: radio.apply_settings()
 	_menu_audio.apply_settings(settings)
 	_save_settings()
 func _save_settings() -> void:
@@ -1965,7 +1975,15 @@ func set_setting(key: String,value) -> void:
 		# Save at once, even if the user closes immediately after switching.
 		_flush_settings()
 		return
+	if key=="radio_station":
+		radio.select(int(value))
+		return
 	settings[key] = value
+	if key in ["master","radio","audio_output"]:
+		radio.apply_settings()
+		if key=="radio":
+			_save_settings()
+			return
 	if key in ["music","master","ui","audio_preset","audio_output"]:
 		_menu_audio.apply_settings(settings)
 		if key=="music" or not is_instance_valid(race_view):
@@ -2267,17 +2285,37 @@ func _dismiss_dialog() -> void:
 func _cabin_keys() -> void:
 	cabin_keys_editor = CabinKeyEditor.new()
 	cabin_keys_editor.build(self)
-	dialog("Клавиши салона",cabin_keys_editor)
+	dialog("Клавиши салона",cabin_keys_editor,Vector2(1180,890))
+
+func radio_notice() -> void:
+	if screen!="race" or not settings.get("notices",true) or is_instance_valid(popup): return
+	const Keys = preload("res://scripts/presentation/cabin_bindings.gd")
+	var keys := Keys.bindings(settings)
+	var message := radio.title()
+	if radio.station>0:
+		message = Radio.STATIONS[radio.station]+"    /    "+message
+	if keys.radio_station: message += "      "+Keys.legend(keys.radio_station)+"  станция"
+	if radio.station>0 and keys.radio_next: message += "      "+Keys.legend(keys.radio_next)+"  далее"
+	notify(message)
 
 func _controls(page_index:int=0) -> void:
 	var content := VBoxContainer.new()
 	content.custom_minimum_size.x = 953
 	content.name="ControlsGuide"
 	content.add_theme_constant_override("separation",4)
+	const Keys = preload("res://scripts/presentation/cabin_bindings.gd")
+	var keys := Keys.bindings(settings)
 	var sections := [
 		["За рулём", [["Газ","W / ↑","RT / R2"],["Только тормоз","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручник · до 3 км/ч фиксируется","Пробел","X / □"],["Передачи · R ↔ N ↔ 1","Ctrl / Shift","LB / RB · L1 / R1"],["Нейтраль","N","Крестовина ↓"],["Задний ход после остановки","N → Ctrl → W","↓ → LB → RT"],["Зажигание",preload("res://scripts/presentation/cabin_bindings.gd").legend(preload("res://scripts/presentation/cabin_bindings.gd").bindings(settings).ignition_switch),"Левый стик · L3"]]],
 		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться","Зажать ПКМ + мышь","Правый стик"],["Взгляд назад","Обзор вокруг машины","Удерживать R3"],["Возврат вне гонки","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / Share"],["Показать FPS","F9",""],["Полный экран","F11",""]]],
 		["Меню и карта", [["Поиск по меню","Ctrl + K","Back / Share"],["Выбор","Стрелки","Крестовина / левый стик"],["Подтвердить / назад","Enter / Esc","A / B  ·  × / ○"],["С друзьями","Главная и карта старта","Y / △"],["Сменить место старта","Стрелки на карте","LB / RB · L1 / R1"],["Метка / убрать","ЛКМ / ПКМ","R3 / X · □"],["Перемещать курсор","Мышь","Правый стик"]]],
+		["Радио", [
+			["Станция / выключение",Keys.legend(keys.radio_station),"Пауза → Настройки → Звук"],
+			["Следующий трек",Keys.legend(keys.radio_next),"Пауза → Настройки → Звук"],
+			["Громкость радио","Настройки → Звук","Настройки → Звук"],
+			["Прослушать до выезда","Звук → Слушать","Звук → Слушать"],
+			["Изменить клавиши","Кнопки салона",""]
+		]],
 		["В гараже", [["Вращать модель","Перетаскивание мышью","Правый стик"],["Масштаб машины или карты","Колесо мыши","RT / LT · R2 / L2"],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""]]]
 	]
 	var groups:=UI.row(content,6)

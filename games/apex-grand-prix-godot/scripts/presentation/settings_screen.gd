@@ -7,7 +7,7 @@ const UI = preload("res://scripts/presentation/ui.gd")
 const CATEGORIES = [
 	["Управление", "controls", "Коробка, обзор и сенсорный ввод"],
 	["Экран и графика", "graphics", "Полный экран, качество и FPS"],
-	["Звук", "audio", "Микшер и воспроизведение"],
+	["Звук", "audio", "Микшер, радио в машине и воспроизведение"],
 	["Интерфейс", "hud", "Яркость меню, подсказки и вид из машины"],
 ]
 
@@ -74,7 +74,7 @@ static func _explain(fields:Control,key:String)->void:
 	var info:={
 		"controls":["За рулём","Меняй камеру кнопкой C или Y на геймпаде. Справочник слева показывает управление для каждого режима."],
 		"graphics":["Изображение","Выбери профиль качества или настрой отдельные эффекты. Значения «По профилю» меняются вместе с ним."],
-		"audio":["Звук машины","В проверке звучания можно послушать двигатель и шины выбранной машины до старта."],
+		"audio":["Радио в машине","Послушай станции до выезда. Клавиши для переключения станции и трека можно поменять в разделе «Кнопки салона»."],
 		"hud":["Вид из салона","В салоне мини-карта находится справа вверху. В минимальном режиме она скрыта даже при включённой настройке карты."]}
 	title.text=info[key][0]
 	note.text=info[key][1]
@@ -112,6 +112,8 @@ static func _explain(fields:Control,key:String)->void:
 		"gfx_glow":"Добавляет мягкое свечение вокруг ярких бликов и источников света.",
 		"gfx_water":"Искажение изображения под поверхностью воды заметнее при проезде брода.",
 		"gfx_deband":"Уменьшает заметные полосы на плавных переходах цвета, например на небе.",
+		"radio":"Громкость радио во время поездки. Музыка меню регулируется отдельно.",
+		"radio_station":"Станция сохраняется в профиле. После последней песни эфир начинается с первой.",
 		"music":"Фоновая музыка звучит в меню, гараже и на карте. Во время заезда и проверки двигателя она затихает.",
 		"ui":"Громкость кнопок, переключателей и сигналов заезда. Музыка регулируется отдельно.",
 		"audio_range":"Ночной режим уменьшает разницу между тихими и громкими звуками.",
@@ -159,6 +161,7 @@ static func build_controls(app,parent: Node,width: float = 1310) -> void:
 	var fields:=UI.row(scroll,24)
 	fields.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	var select:=func(id:String):
+		scroll.custom_minimum_size.y=552 if id=="audio" else 486
 		for child in fields.get_children():
 			fields.remove_child(child)
 			child.queue_free()
@@ -432,12 +435,20 @@ static func _graphics_tabs(app,parent:Control,fields:HBoxContainer,scroll:Scroll
 	activate.call(app.graphics_page)
 
 static func _audio_levels(app,column: VBoxContainer) -> void:
-	column.add_theme_constant_override("separation",3)
-	_slider(app,column,"Общая громкость","master",0,1,0.01,43)
-	for bus in [["engine","Двигатель"],["rivals","Соперники"],["gearbox","Трансмиссия"],["tyres","Шины и дорога"],["impact","Удары"],["ambient","Окружение"],["music","Музыка меню"],["ui","Интерфейс"]]:
-		_slider(app,column,bus[1],bus[0],0,1,0.01,43)
+	column.add_theme_constant_override("separation",2)
+	column.get_child(0).custom_minimum_size.y = 48
+	_slider(app,column,"Общая громкость","master",0,1,0.01,40)
+	for bus in [["engine","Двигатель"],["rivals","Соперники"],["gearbox","Трансмиссия"],["tyres","Шины и дорога"],["impact","Удары"],["ambient","Окружение"],["music","Музыка меню"],["radio","Радио в машине"],["ui","Интерфейс"]]:
+		_slider(app,column,bus[1],bus[0],0,1,0.01,40)
 
 static func _audio_output(app,column: VBoxContainer) -> void:
+	column.add_theme_constant_override("separation",6)
+	var stations := []
+	for i in app.Radio.STATIONS.size(): stations.append([i,app.Radio.STATIONS[i]])
+	_select(app,column,"Радиостанция","radio_station",stations)
+	var controls := preload("res://scripts/presentation/radio_controls.gd").new()
+	column.add_child(controls)
+	controls.build(app.radio)
 	_select(app,column,"Качество звука","audio_quality",[["low","Низкое"],["medium","Среднее"],["high","Высокое"],["auto","Автоматически"]])
 	_select(app,column,"Устройство прослушивания","audio_output",[["headphones","Наушники"],["speakers","Колонки"],["mono","Моно"]])
 	_select(app,column,"Динамический диапазон","audio_range",[["full","Полный"],["night","Ночной"]])
@@ -449,6 +460,8 @@ static func _audio_output(app,column: VBoxContainer) -> void:
 static func _audio_bench(app) -> void:
 	var bench = load("res://scripts/audio/audio_bench.gd").new()
 	app.add_child(bench)
+	app.radio.set_testing(true)
+	bench.tree_exiting.connect(app.radio.set_testing.bind(false),CONNECT_ONE_SHOT)
 	app._menu_audio.set_audition(true)
 	bench.tree_exiting.connect(app._menu_audio.set_audition.bind(false),CONNECT_ONE_SHOT)
 	bench.open(app.catalog.cars,app.settings)

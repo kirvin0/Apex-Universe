@@ -47,9 +47,15 @@ func ready() -> bool:
 	return false
 
 func done() -> void:
-	print("CONTROLLER FLOW ",checks," checks, ",failures," failures")
+	# ready() and the simulated drive can finish within the same long frame.
+	# Its delta can consume an entire SceneTreeTimer before queue_free runs.
+	var receiver: WeakRef = weakref(app.radio)
 	app.queue_free()
-	await create_timer(.2).timeout
+	await process_frame
+	var deadline := Time.get_ticks_msec()+200
+	while Time.get_ticks_msec()<deadline: await process_frame
+	check(receiver.get_ref()==null,"Receiver released with the race")
+	print("CONTROLLER FLOW ",checks," checks, ",failures," failures")
 	for file: String in DirAccess.get_files_at(folder):
 		DirAccess.remove_absolute(folder.path_join(file))
 	DirAccess.remove_absolute(folder)

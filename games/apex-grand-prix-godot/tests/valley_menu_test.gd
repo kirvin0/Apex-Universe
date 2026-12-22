@@ -114,6 +114,13 @@ func _test():
 		quit(1)
 		return
 	view.set_process(false)
+	app.radio.select(1)
+	await key(KEY_T)
+	check(app.radio.driving and app.radio.station==2,"Radio station from the driver seat")
+	var song_before:String=app.radio.title()
+	await key(KEY_Y)
+	check(app.radio.title()!=song_before,"Radio track from the driver seat")
+	app.radio.select(0)
 	var s=view.sim
 	var j=s.journey
 	check(s.laps==0 and s.state=="racing" and s.cars.size()==1,"Start driving without a grid, countdown or laps")

@@ -290,6 +290,8 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 		loading_card.queue_free()
 		loading_card = null
 		set_process_unhandled_key_input(true)
+	if app.has_method("radio_notice") and app.radio.station and app.settings.radio>0.:
+		app.radio_notice()
 	sim.lap_completed.connect(_on_lap_completed)
 	sim.race_finished.connect(_finished)
 	set_process(true)
@@ -1928,6 +1930,13 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 	var key:=CockpitPresentation.Keys.physical(event_input)
 	if sim and sim.player and sim.player.is_player and not results_shown and not is_instance_valid(pause_panel) and not is_instance_valid(loading_card):
 		var bound:=CockpitPresentation.Keys.bindings(app.settings)
+		if key and key in [bound.radio_station,bound.radio_next] and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
+			if key==bound.radio_station: app.radio.next_station()
+			elif app.radio.station: app.radio.next_track()
+			else: app.radio.select(1)
+			app.radio_notice()
+			get_viewport().set_input_as_handled()
+			return
 		if key==KEY_SPACE:pulses.lever_press=true
 		elif key and key==bound.ignition_switch and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
 			pulses.ignition=true

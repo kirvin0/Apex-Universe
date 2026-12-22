@@ -19,6 +19,11 @@ const CONTROLS := {
 	"pit_switch": ["Пит-лимитер", KEY_9],
 	"base_switch": ["Сброс регулировок", KEY_0],
 }
+# Radio keys are available in every camera. They are not cabin mesh roles.
+const RADIO := {
+	"radio_station": ["Радио · станция / выкл.", KEY_T],
+	"radio_next": ["Радио · следующий трек", KEY_Y],
+}
 const LOOK := "panel_view"
 const BLOCKED := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_C, KEY_R, KEY_F8, KEY_F9, KEY_F11]
 
@@ -31,6 +36,7 @@ static func valid(code: int) -> bool:
 
 static func defaults() -> Dictionary:
 	var keys := {LOOK:KEY_G}
+	for action in RADIO: keys[action] = RADIO[action][1]
 	for role in CONTROLS:
 		var row: Array = CONTROLS[role]
 		if row.size()==2:
@@ -66,9 +72,12 @@ static func dispatch(rig, settings: Dictionary, event: InputEventKey) -> bool:
 	var code := physical(event)
 	if not valid(code): return false
 	var action = bindings(settings).find_key(code)
-	if action==null or action==LOOK: return false
+	if action==null or action==LOOK or action in RADIO: return false
 	var step := -1 if action.ends_with("-") else (1 if action.ends_with("+") else 0)
 	return rig.activate(action.left(-1) if step else action,step)
+
+static func caption(role: String) -> String:
+	return RADIO[role][0] if role in RADIO else CONTROLS[role][0]
 
 static func legend(code: int) -> String:
 	return OS.get_keycode_string(code) if code else "—"

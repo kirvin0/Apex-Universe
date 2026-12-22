@@ -222,6 +222,7 @@ func _release():
 	stage=""
 	_last_stamp=sim.clock
 	cabin_ready=true
+	if app.radio.station and app.settings.radio>0.:app.radio_notice()
 	set_process_unhandled_input(true)
 	set_process_unhandled_key_input(true)
 	set_process(true)

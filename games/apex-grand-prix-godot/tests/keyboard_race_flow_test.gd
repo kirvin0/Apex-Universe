@@ -95,6 +95,13 @@ func run() -> void:
 	var view: Node = app.race_view
 	view.set_process(false)
 	check(view.sim.settings.mode=="drag","Keyboard enters the actual drag race")
+	app.radio.select(1)
+	await key(KEY_T)
+	check(app.radio.driving and app.radio.station==2,"Radio station from the driver seat")
+	var song_before:String=app.radio.title()
+	await key(KEY_Y)
+	check(app.radio.title()!=song_before,"Radio track from the driver seat")
+	app.radio.select(0)
 	await key(KEY_ESCAPE)
 	check(is_instance_valid(view.pause_panel) and focus_text()=="Продолжить","Escape opens pause with Resume already focused")
 	if is_instance_valid(view.pause_panel):
