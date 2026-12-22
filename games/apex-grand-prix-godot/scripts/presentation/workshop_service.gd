@@ -159,6 +159,7 @@ func _benefit(key: String) -> String:
 	var fresh := Wear.new(w.spec.id,w.setup,bank)
 	fresh.loss[key]=0.0
 	var gear := int(key.trim_prefix("gear")) if key.begins_with("gear") and key!="gearOil" else 1
+	if key=="reversePair": gear=-1
 	var before: Dictionary
 	# The rig may already be hot. Compare the installed parts at equal load,
 	# using the unmodified tuning coefficients for both calculations.
@@ -185,6 +186,7 @@ func _benefit(key: String) -> String:
 	if key.begins_with("damper"):
 		var i := Wear.CORNERS.find(key.trim_prefix("damper"))
 		return "Потеря опоры в повороте    до %.1f %%"%(11*state.damper_loss[i])
+	if key=="reversePair": return "Тяга назад после замены    +%.1f %%"%(100*(fresh.power/state.power-1))
 	return "Тяга после замены    +%.1f %%"%(100*(fresh.power/state.power-1))
 
 func _maintenance() -> void:

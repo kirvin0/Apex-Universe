@@ -33,7 +33,7 @@ func _test() -> void:
 	app.active_event={}
 	app.opponents=0
 	app.track_id="apex-park"
-	app.profile.data.service={"aurora":{"oil@0":.81,"turbo@0":.52,"gear1@0":.34}}
+	app.profile.data.service={"aurora":{"oil@0":.81,"turbo@0":.52,"gear1@0":.34,"reversePair@0":.57}}
 	app.show_screen("home")
 	app.body.get_node("HomeWorkshop").pressed.emit()
 	await process_frame
@@ -56,8 +56,10 @@ func _test() -> void:
 		for key in panel.options:
 			panel.options[key].pressed.emit()
 			check(panel.active==key and not panel.diagnosis.text.is_empty(),"Diagnosis "+key)
-	check(panel.options.size()==29,"Full vehicle inventory")
+	check(panel.options.size()==30,"Full vehicle inventory including reverse")
 	w.section_buttons.gearing.pressed.emit()
+	panel.options.reversePair.pressed.emit()
+	check(panel.active=="reversePair" and not panel.replace.disabled and panel.diagnosis.text.contains("Тяга назад") and not panel.diagnosis.text.contains("+0.0 %"),"Independent reverse service estimate")
 	panel.options.gear1.pressed.emit()
 	w._process(.05)
 	check(w.working_view and w.motion.fitted,"Inspect the selected pair")

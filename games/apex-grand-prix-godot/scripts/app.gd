@@ -2093,12 +2093,19 @@ func notify(message: String) -> void:
 	toast = UI.label(message,22,PAPER)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast.add_theme_stylebox_override("normal",UI.box(SURFACE,SEAM,10))
+	var driving_width:=UI.font(500).get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x if screen=="race" else 0.
 	if screen=="workshop" and not is_instance_valid(popup):
 		var length:=clampf(UI.font(500).get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+58,310.,1260.)
 		toast.add_theme_color_override("font_color",UI.WHITE)
 		toast.add_theme_font_size_override("font_size",19)
 		toast.add_theme_stylebox_override("normal",UI.box(Color("1d283cf2"),Color.TRANSPARENT,24))
 		UI.place(toast,canvas,Rect2((1920.-length)*.5,907,length,48))
+	elif screen=="race" and driving_width<=800.:
+		# Keep short driving messages clear of the speedometer and minimap.
+		var width:=maxf(260.,driving_width+60.)
+		toast.add_theme_color_override("font_color",UI.WHITE)
+		toast.add_theme_stylebox_override("normal",UI.box(Color("101923d9"),Color.TRANSPARENT,23))
+		UI.place(toast,canvas,Rect2((1920.-width)*.5,994,width,46))
 	else:
 		UI.place(toast,canvas,Rect2(450,994,1020,46))
 	if is_instance_valid(toast_tween):
@@ -2276,7 +2283,7 @@ func _controls(page_index:int=0) -> void:
 	content.name="ControlsGuide"
 	content.add_theme_constant_override("separation",4)
 	var sections := [
-		["За рулём", [["Газ","W / ↑","RT / R2"],["Только тормоз","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручник · до 3 км/ч фиксируется","Пробел","X / □"],["Передачи · R ↔ N ↔ 1","Ctrl / Shift","LB / RB · L1 / R1"],["Нейтраль","N","Крестовина ↓"],["Задний ход после остановки","N → Ctrl → W","↓ → LB → RT"],["Зажигание",preload("res://scripts/presentation/cabin_bindings.gd").legend(preload("res://scripts/presentation/cabin_bindings.gd").bindings(settings).ignition_switch),"Левый стик · L3"]]],
+		["За рулём", [["Газ","W / ↑","RT / R2"],["Только тормоз","S / ↓","LT / L2"],["Руль","A / D","Левый стик"],["Ручник · до 3 км/ч фиксируется","Пробел","X / □"],["Передачи · R ↔ N ↔ 1","Ctrl / Shift","LB / RB · L1 / R1"],["Нейтраль","N","Крестовина ↓"],["Задний ход · износ на ходу","N → Ctrl → W","↓ → LB → RT"],["Зажигание",preload("res://scripts/presentation/cabin_bindings.gd").legend(preload("res://scripts/presentation/cabin_bindings.gd").bindings(settings).ignition_switch),"Левый стик · L3"]]],
 		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться снаружи","ЛКМ или ПКМ + мышь","Правый стик"],["Осмотреться в салоне","ПКМ + мышь","Правый стик"],["Вернуть камеру","Начать движение","Нажать R3"],["Взгляд назад снаружи","Обзор вокруг машины","Удерживать крестовину ↑"],["Вернуть авто в долине","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / сенсорная панель"]]],
 		["Меню и карта", [["Поиск по меню","Ctrl + K","Back / Share"],["Выбор","Стрелки","Крестовина / левый стик"],["Подтвердить / назад","Enter / Esc","A / B  ·  × / ○"],["С друзьями","Главная и карта старта","Y / △"],["Сменить место старта","Стрелки на карте","LB / RB · L1 / R1"],["Метка / убрать","ЛКМ / ПКМ","R3 / X · □"],["Перемещать курсор","Мышь","Правый стик"]]],
 		["В гараже", [["Вращать модель","Перетаскивание мышью","Правый стик"],["Масштаб машины или карты","Колесо мыши","RT / LT · R2 / L2"],["Отменить настройку","⌘Z / Ctrl+Z",""],["Повторить настройку","⇧⌘Z / Ctrl+Y",""],["Показать FPS","F9",""],["Полный экран","F11",""]]],

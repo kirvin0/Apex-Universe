@@ -53,9 +53,10 @@ var brake := 0.0
 var handbrake := false
 # Keep forward ratio indices positive. Direction and clutch are independent:
 # an idling engine, an open clutch and a stationary car are different states.
-const REVERSE_LIMIT := 3. / 3.6 # m/s, chassis speed including sideways motion
+const LOW_SPEED_LIMIT := 3. / 3.6 # m/s, parking latch and R to D interlock
 var selector := 1
 var reverse := false
+var _reverse_pending := false
 var engine_running := true
 var crank_left := 0.0
 var parking := false
@@ -278,6 +279,7 @@ func place_at(x: float,z: float,heading: float) -> void:
 	omega=0.0
 	selector=1
 	reverse=false
+	_reverse_pending=false
 	engine_running=true
 	crank_left=0.
 	parking=false
@@ -425,7 +427,7 @@ func toggle_ignition() -> void:
 
 func select_range(next:int) -> bool:
 	if next==selector:return false
-	if next<0 and speed>REVERSE_LIMIT or next>0 and forward_speed < -REVERSE_LIMIT:
+	if next>0 and forward_speed < -LOW_SPEED_LIMIT:
 		_message("Сначала остановитесь")
 		return false
 	var ratio:=1
@@ -438,6 +440,7 @@ func select_range(next:int) -> bool:
 			return false
 	selector=next
 	reverse=next<0
+	_reverse_pending=reverse
 	gear=ratio
 	gear_sel=ratio
 	shift_flash=0.
@@ -457,7 +460,7 @@ func driver_shift(up:bool) -> bool:
 func _lever(pressed:bool) -> void:
 	if pressed and not _lever_held:
 		_released_park=parking
-		if parking or speed<=REVERSE_LIMIT:
+		if parking or speed<=LOW_SPEED_LIMIT:
 			parking=not parking
 			_message("Стояночный тормоз включён" if parking else "Стояночный тормоз снят")
 	if not pressed:_released_park=false
@@ -543,6 +546,24 @@ func shaft_speed(vf:float, driven_front:float) -> float:
 	var rear_rolling := vf + kap_r*maxf(1.4,absf(vf))
 	return lerpf(absf(rear_rolling), absf(front_rolling), driven_front)
 
+# Signed speed at the driven axle(s), in m/s. Do not treat a sideways slide
+# or a car already rolling backwards as a forward-spinning transmission.
+func _reverse_shaft(vf: float, driven_front: float) -> float:
+	if network_stock or not dynamics.ready: return vf
+	var w:=dynamics.wheels
+	return .5*lerpf(w[2].rolling_speed+w[3].rolling_speed,w[0].rolling_speed+w[1].rolling_speed,driven_front)
+
+func _engage_reverse(vf: float, shaft: float, pedal: float) -> void:
+	_reverse_pending=false
+	if selector>=0 or not service or not consuming or (powertrain.electric and not engine_running): return
+	# Include the road side of the mismatch even under a partial wheel lock.
+	var opposing := .4*maxf(0.,vf)+.6*maxf(0.,shaft)
+	var loss := service.engage_reverse(thermal,opposing,rpm_at(powertrain,opposing,1),pedal)
+	if loss>=.0005:
+		var part := "редуктора" if powertrain.electric else "шестерён"
+		var percent := ("%.1f"%(100.*loss)).replace(".",",")
+		_message("R   ·   Износ %s  +%s %%"%[part,percent],2.)
+
 func step(dt: float,input: Dictionary) -> void:
 	# The dynamometer and handling rig implement a road without a game mode.
 	var roaming:bool=track is NativeTrack and track.mode=="roam"
@@ -596,12 +617,22 @@ func step(dt: float,input: Dictionary) -> void:
 	else:
 		drive_pedal = throttle
 		brake_pressure = brake
-	step_gearbox(dt,driven_wheel_speed,vf)
+	var shaft := _reverse_shaft(vf,driven_front) if selector<0 else 0.
+	if _reverse_pending: _engage_reverse(vf,shaft,demand_pedal)
+	# The clutch slips against forward rotation. Do not force the engine to
+	# the absolute first-gear road RPM and cut all torque above redline.
+	var coupled_speed := maxf(0.,-shaft) if selector<0 and not m.electric else driven_wheel_speed
+	step_gearbox(dt,coupled_speed,vf)
 	# Native shoulders constrain individual patches. Retain the old common
 	# torque penalty only for sessions that require stock wire parity.
 	var centre_loss:=off_track if network_stock else 0.
 	var drive_a: float=drive_pedal*wheel_force(m,driven_wheel_speed,gear)/m.mass*lerpf(1.0,0.62,centre_loss)*power_cut
-	if reverse: drive_a=-phys.base*.42*drive_pedal*power_cut*(1.-smoothstep(6.6,9.,-vf)) if vf<1.2 else 0.
+	if reverse:
+		# Counter-torque passes through tyre grip and wheel inertia. Limit the
+		# dissipated power at speed, keeping the existing reverse speed taper.
+		var authority := 1. if selector<0 or vf<1.2 else 0. # AI recovery still waits for low speed.
+		var capacity := minf(1.,(25. if m.electric else 16.)/maxf(1.,shaft))
+		drive_a=-phys.base*.42*drive_pedal*power_cut*capacity*authority*(1.-smoothstep(6.6,9.,-vf))
 	var brake_a: float=brake_pressure*phys.brake*v.brakeForce/100.0*lerpf(1.0,0.5,centre_loss)
 	if network_stock and parking:brake_a=maxf(brake_a,.55*phys.brake)
 	var regen_a := 0.0
@@ -655,7 +686,9 @@ func step(dt: float,input: Dictionary) -> void:
 				service.pack_temp=electric.packC
 				service.charge_rate=electric.driveKw
 				service.regen_rate=electric.regenKw
-			service.step(dt,thermal,m.effects,thermal_input,gear,off_track)
+			if selector<0 and shaft>0.:
+				thermal_input.counterKw=maxf(0.,-drive_a)*thermal.powerFactor*m.mass*shaft/1000.
+			service.step(dt,thermal,m.effects,thermal_input,selected_gear(),off_track)
 		drive_a*=thermal.powerFactor
 		brake_a*=thermal.brakeFactor
 		axle_limit*=thermal.powerFactor

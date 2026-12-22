@@ -105,7 +105,10 @@ func run():
 			check(car.speed>2.,"drive after restart")
 			sim.step(DT,{"neutral":true})
 			sim.step(DT,{"shift_down":true})
-			check(car.selector==0 and not car.reverse,"reverse lockout")
+			check(car.selected_gear()==-1 and car.reverse and car.forward_speed>0.,"rolling reverse preserves forward momentum")
+			check(Dashboard.gear_text(car)=="R","rolling reverse instrument")
+			if car.service:
+				check(car.service.delta("gear1" if car.powertrain.electric else "reversePair")>0.,"rolling reverse wear")
 			ticks(sim,185,{"handbrake":true,"brake":1.})
 			check(not car.parking,"lever held through stop stays momentary")
 			ticks(sim,4)
