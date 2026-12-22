@@ -1,0 +1,30 @@
+[Unit]
+Description=MOTERRAIN race authority
+After=network.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/moterrain-race/current
+RuntimeDirectory=moterrain-race
+Environment=HOME=/run/moterrain-race
+Environment=RACE_PORT=18753
+ExecStart=/opt/moterrain-race/godot --headless --single-threaded-scene --audio-driver Dummy --path . --script res://server.gd
+Restart=on-failure
+RestartSec=3
+MemoryMax=380M
+CPUQuota=85%
+TasksMax=48
+LimitNOFILE=256
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

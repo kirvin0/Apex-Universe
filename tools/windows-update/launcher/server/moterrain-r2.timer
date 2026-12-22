@@ -1,0 +1,10 @@
+[Unit]
+Description=Track MOTERRAIN releases and refresh R2 links
+
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=3min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

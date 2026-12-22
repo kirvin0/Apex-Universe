@@ -1,4 +1,10 @@
 # Include inside the existing HTTPS site, before its terminal response.
+handle /online/race {
+	header Cache-Control "no-store"
+	reverse_proxy 127.0.0.1:18753 {
+		stream_close_delay 5m
+	}
+}
 @apexonline path /ws /online/health
 handle @apexonline {
 	header Cache-Control "no-store"

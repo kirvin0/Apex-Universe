@@ -419,6 +419,7 @@ func _render_status(value: String) -> void:
 	copy_button.visible = has_room and not session.room.is_empty()
 	if not copy_button.visible: copy_button.text = "Копировать код"
 	start_button.disabled=session.role!="host" or not session.connected or session.race==null or session.race.cars.is_empty() or session.race.state not in ["idle","finished"]
+	if not mode_valley and session.net and session.net.get("dedicated")==true and session.net.roster.is_empty():start_button.disabled=true
 	if mode_valley:start_button.disabled=session.role!="host" or not session.connected or session.net==null or session.net.pilots.is_empty()
 	start_button.text="Выехать в долину" if mode_valley else "Начать гонку"
 	start_button.visible=session.role=="host"

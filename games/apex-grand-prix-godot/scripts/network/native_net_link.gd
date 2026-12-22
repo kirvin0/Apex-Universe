@@ -41,6 +41,8 @@ var host_retry_until:=-1.
 var handoff:=false
 var _resume:=""
 var terrain_enabled:=false
+var race_offer:Dictionary={}
+var authoritative:=false
 var status: Dictionary = {}
 var refusal := ""
 var refusal_why := ""
@@ -73,6 +75,7 @@ func _init(options: Dictionary = {}) -> void:
 	title=str(options.get("title",title)).left(48)
 	browse=bool(options.get("browse",false))
 	terrain_enabled=bool(options.get("terrain",false))
+	race_offer=options.get("race_offer",{})
 	auto_reconnect=bool(options.get("autoReconnect",options.get("auto_reconnect",true)))
 	ping_every=maxf(0.2,float(options.get("pingEvery",1000.0))/1000.0)
 	pong_timeout=maxf(1.0,float(options.get("pongTimeout",4000.0))/1000.0)
@@ -88,6 +91,10 @@ func _hello() -> Dictionary:
 	if not _resume.is_empty():hello.resume=_resume
 	if handoff:hello.handoff=1
 	if terrain_enabled:hello.terrain=1
+	if not race_offer.is_empty():
+		hello.authority=1
+		if role=="host":hello.race=race_offer
+		if authoritative:hello.rejoining=true
 	return hello
 
 func _cancel_follow() -> void:
@@ -257,6 +264,10 @@ func accept_message(message: Dictionary) -> void:
 	last_in=elapsed
 	match str(message.get("t","")):
 		"welcome":
+			authoritative=message.get("authority")==1 and not race_offer.is_empty()
+			# A live server owns this race. A reconnect must never fork it
+			# into a second simulation on a different relay.
+			if authoritative and not relays.is_empty():relays=[url]
 			id=int(message.get("id",0))
 			welcome=message
 			host_retry_until=-1.

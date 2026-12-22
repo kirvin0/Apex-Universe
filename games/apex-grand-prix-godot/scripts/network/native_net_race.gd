@@ -18,6 +18,8 @@ const WHEEL_PHYSICS_VERSION := 3
 var wheel_physics := false
 var last_wheel_sync := -1.0
 var host_plays := true
+var dedicated:=false
+var participants:=0
 var seats: Dictionary = {}
 var roster: Dictionary = {}
 var feeds: Dictionary = {}
@@ -172,6 +174,12 @@ func follow_leader(returning:bool) -> void:
 	else:send_hello()
 
 func _welcome(_message: Dictionary) -> void:
+	if _message.get("authority")==1:
+		dedicated=true
+		role="client"
+		race.network_role="client"
+		participants=int(_message.get("participants",1))
+		if return_id.is_empty():return_id=Crypto.new().generate_random_bytes(16).hex_encode()
 	if role=="client": send_hello()
 	else: status_changed.emit("waiting")
 
@@ -199,7 +207,8 @@ func _peer_changed(message: Dictionary) -> void:
 	if role=="host" and message.get("ev","")=="leave": release(int(message.get("id",0)))
 
 func send_hello() -> void:
-	link.send({"k":"hey","re":return_id,"fv":WHEEL_PHYSICS_VERSION,"gr":1 if options.get("sync_grid",false) else 0,"n":link.name,"c":options.get("car",race.player.spec.id),"p":int(options.get("paint",0)),"style":options.get("style",0)},"host")
+	var fallback:String=race.player.spec.id if race.player!=null else "aurora"
+	link.send({"k":"hey","re":return_id,"fv":WHEEL_PHYSICS_VERSION,"gr":1 if options.get("sync_grid",false) else 0,"n":link.name,"c":options.get("car",fallback),"p":int(options.get("paint",0)),"style":options.get("style",0)},"host")
 
 const Livery=preload("res://scripts/presentation/livery.gd")
 
@@ -241,7 +250,7 @@ func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 			if seats[old].re==handle:
 				release(old,false)
 				break
-	var capacity := 1 if race.settings.mode=="drag" else 8
+	var capacity := (1 if host_plays else 2) if race.settings.mode=="drag" else 8
 	if seats.size()>=capacity:
 		link.send({"k":"full","why":"drag-duel" if capacity==1 else "room-full"},connection_id)
 		return {}
@@ -340,6 +349,9 @@ func command(command_value: String,extra: Dictionary = {}) -> void:
 	link.send(payload)
 
 func start(skip_countdown: bool = false) -> void:
+	if dedicated:
+		if link.role=="host" and not roster.is_empty():link.send({"k":"manage","action":"start"},"host")
+		return
 	if role!="host" or race.cars.is_empty(): return
 	var compatible := true
 	for seat in seats.values():
@@ -381,12 +393,18 @@ func ready_to_drive()->void:
 		if link.send({"k":"ready","rd":ready_request},"host"):ready_request=0
 
 func pause() -> void:
+	if dedicated:
+		if link.role=="host":link.send({"k":"manage","action":"pause"},"host")
+		return
 	if role=="host" and race.state=="racing":
 		race.pause()
 		command("pause")
 		broadcast()
 
 func resume() -> void:
+	if dedicated:
+		if link.role=="host":link.send({"k":"manage","action":"resume"},"host")
+		return
 	if role=="host" and race.state=="paused":
 		race.resume()
 		command("resume")
@@ -486,6 +504,8 @@ func _receive_hit(data:Dictionary)->void:
 
 func _receive_client(data: Dictionary) -> void:
 	match str(data.get("k","")):
+		"participants":
+			if dedicated:participants=int(data.get("count",1))
 		"ros": _accept_roster(data)
 		"snap": _accept_snapshot(data)
 		"hit": _receive_hit(data)
@@ -739,7 +759,7 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 		var predicted_input: Dictionary={"brake":1.0} if host_down else controls
 		_pose_cars(dt)
 		if not roster.is_empty(): race.step(dt,predicted_input)
-		if roster.is_empty(): return
+		if roster.is_empty() or (dedicated and you==0): return
 		input_accumulator+=dt
 		var buttons:=(1 if controls.get("handbrake",false) else 0)|(2 if float(controls.get("brake",0))>.05 else 0)|(4 if float(controls.get("throttle",0))>.05 else 0)|(8 if float(controls.get("steer",0))<-.04 else 0)|(16 if float(controls.get("steer",0))>.04 else 0)
 		if input_accumulator>=1.0/input_rate or pending_pulses!=0 or buttons!=last_controls:

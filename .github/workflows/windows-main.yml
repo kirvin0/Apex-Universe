@@ -71,6 +71,8 @@ jobs:
           python -B tools/online/run_cloud_test.py "$env:GODOT_BIN"
           if ($LASTEXITCODE) { throw 'Native sync failed' }
           $env:GODOT_EXE = $env:GODOT_BIN
+          python -B tools/online/authority/test_pair.py
+          if ($LASTEXITCODE) { throw 'Race authority integration failed' }
           python -B tools/online/run_social_test.py
           if ($LASTEXITCODE) { throw 'Native profiles and invitations failed' }
           $env:APEX_LAUNCHER_BUILD = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()

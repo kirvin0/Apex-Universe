@@ -1,0 +1,26 @@
+[Unit]
+Description=MOTERRAIN R2 Windows delivery
+After=network-online.target apex-mirror.service
+ConditionPathExists=/etc/moterrain-r2.env
+
+[Service]
+Type=oneshot
+User=moterrain-r2
+Group=moterrain-r2
+BindReadOnlyPaths=/home/caspian2/edge-gateway/html/apex:/run/moterrain-releases
+BindPaths=/home/caspian2/edge-gateway/html/apex/r2:/run/moterrain-links
+EnvironmentFile=/etc/moterrain-r2.env
+Environment=AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+ExecStart=/usr/bin/python3 -I -B /opt/apex-delivery/r2_publish.py
+ProtectSystem=strict
+ReadWritePaths=/run/moterrain-links
+PrivateTmp=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=160M
+Nice=15
+CPUQuota=40%
+TimeoutStartSec=30min

@@ -59,7 +59,7 @@ func splitPlan(p *delta.Plan, r release) plan {
 	}
 	return result
 }
-func (c channel) piece(ctx context.Context, url string, s span, total int64) ([]byte, error) {
+func (c channel) piece(ctx context.Context, url string, s span, total int64, src *source) ([]byte, error) {
 	for i := 0; i < 4; i++ {
 		if i > 0 {
 			select {
@@ -69,7 +69,7 @@ func (c channel) piece(ctx context.Context, url string, s span, total int64) ([]
 			}
 		}
 		attempt, cancel := context.WithTimeout(ctx, 90*time.Second)
-		data, err := c.read(attempt, url, s.At, s.Size, total, s.Size)
+		data, err := src.read(attempt, c, url, s.At, s.Size, total, s.Size, "")
 		cancel()
 		if err != offline {
 			return data, err
@@ -112,10 +112,15 @@ func (a *app) download(ctx context.Context, dst *os.File, p plan, r release) err
 		left = p.remote
 	}
 	a.emit("downloading", done, p.network)
-	url, total := r.url("exe"), r.Size
+	url, total, digest := r.url("exe"), r.Size, r.SHA
 	if p.patch {
-		url, total = r.url("delta"), r.PatchSize
+		url, total, digest = r.url("delta"), r.PatchSize, r.Patch
 	}
+	src := new(source)
+	if len(left) > 0 && !a.originOnly {
+		src = a.channel.source(ctx, url, digest, total)
+	}
+	a.usedEdge = src.edge != ""
 	group, stop := context.WithCancel(ctx)
 	defer stop()
 	var workers sync.WaitGroup
@@ -137,7 +142,7 @@ func (a *app) download(ctx context.Context, dst *os.File, p plan, r release) err
 				s := left[next]
 				next++
 				guard.Unlock()
-				data, err := a.channel.piece(group, url, s, total)
+				data, err := a.channel.piece(group, url, s, total, src)
 				if err == nil {
 					_, err = dst.WriteAt(data, s.At)
 				}
@@ -211,6 +216,16 @@ func stageFile(path string, size int64) (*os.File, error) {
 	return f, nil
 }
 func (a *app) assemble(ctx context.Context, raw *delta.Plan, p plan, part string) error {
+	a.usedEdge = false
+	err := a.assembleOnce(ctx, raw, p, part)
+	if err == invalid && a.usedEdge && ctx.Err() == nil {
+		a.originOnly = true
+		defer func() { a.originOnly = false }()
+		return a.assembleOnce(ctx, raw, p, part)
+	}
+	return err
+}
+func (a *app) assembleOnce(ctx context.Context, raw *delta.Plan, p plan, part string) error {
 	r := a.rel
 	out, err := stageFile(part, r.Size)
 	if err != nil {

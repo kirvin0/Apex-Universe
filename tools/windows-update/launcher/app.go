@@ -29,6 +29,7 @@ type status struct {
 	Timestamp int64  `json:"timestamp"`
 }
 type app struct {
+	originOnly, usedEdge bool
 	channel              channel
 	game, cache, running string
 	rel                  release

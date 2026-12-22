@@ -47,3 +47,23 @@ The Ed25519 key in the update client authenticates the release manifest. Windows
 2. On the provisioned Windows host run `./signing/build-signed.ps1 -Thumbprint <40-hex-public-thumbprint>`. This produces a separate candidate for review. Inno Setup signs the uninstaller and installer. SignTool checks the launcher, transfer client and installer using the Windows Authenticode policy and requires timestamping.
 3. After the signing host and a clean installation have been verified, commit only the public thumbprint as `signing/publisher.sha1`. The release packager requires signing whenever this file exists. Missing credentials, an invalid identity or a signing failure stop packaging. The thumbprint selects the certificate. File and timestamp digests use SHA-256.
 4. The Windows rollout check tests the public MOTERRAIN installer and legacy APEX path, including the checksum for each filename. For a read-only check from this directory run `$env:MOTERRAIN_CHECK_INSTALLER='1'` followed by `go test -count=1 -run '^TestPublicLauncherDownloads$' .`. Set `$env:MOTERRAIN_SERVICE_BUNDLE` to the matching services ZIP to check the published launcher source identity as well. A game-only release keeps the previous installer.
+## MOTERRAIN 1.0.7 delivery
+
+The signed Windows and setup channels remain on the existing origin. A
+transfer can use the optional /windows/r2.json directory with short-lived
+HTTPS GET links for exact hashes. When no matching R2 link exists, the
+launcher tries the existing public Windows release asset directly. No
+GitHub API or repository credentials are used. Invalid ranges, timeouts
+and failed final verification fall back to the signed origin. Installer
+downloads without R2 continue to use the origin. The block index stays there.
+
+R2 requires an activated Standard subscription and a private
+moterrain-releases bucket. Restrict its S3 key to that bucket. Only the
+export worker reads /etc/moterrain-r2.env (root, 0600) with R2_ACCOUNT,
+R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY. The moterrain-r2 user owns the
+separate link directory. Install the two units and r2_publish.py, test
+one publication and verify range reads before enabling the timer. The
+worker stops adding files above 8 GB. This limit does not cover requests
+or usage elsewhere in the account. No objects are automatically deleted.
+Disable the timer and remove the public directory file to return to origin
+and public assets. Never log query strings from download URLs.

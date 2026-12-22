@@ -1,4 +1,28 @@
-# APEX native online
+# MOTERRAIN native online
+
+## Dedicated races (2.2.10)
+
+Automatic circuit and drag rooms prefer the TLS endpoint /online/race.
+The organiser controls the grid, pause and restart. All drivers run local
+prediction and send controls. The isolated headless Godot instance runs
+NativeRace at 60 physics steps per second and sends snapshots at 30 Hz.
+Only that instance resolves car contact, AI, timing and standings. The first
+remaining connection takes over room controls on departure. A reconnect
+returns to the original authority for up to 18 seconds. A crashed process
+cannot transfer an in-flight race to Render. New rooms can fall back to the
+legacy relays. Valley convoys and explicit relay overrides keep their own flow.
+
+The initial server budget is four rooms, 24 active or reserved cars and
+40 sockets. The executable runs on loopback behind the TLS gateway. Build
+with `python -B tools/online/authority/package.py <staging-directory>`.
+Use the Linux 4.7.2 binary, run `--headless --import` in the unpacked project
+as an unprivileged user before switching the current directory and restarting
+moterrain-race.service while empty. This service is deployed independently
+of the legacy Python relay bundle. Rebuild on vehicle, track or protocol changes.
+Run `python -B tools/online/authority/test_pair.py` with GODOT_EXE set.
+Run the same game client script test_authority.gd with `-- auto` to test TLS.
+
+## Legacy race fallback and Valley
 
 The two WSS endpoints in `scripts/network/relay_pool.gd` run independent
 apex-v1 room registries. A healthy race has one relay and one host. The game

@@ -13,6 +13,7 @@ const OPEN_MS := 62000 # Allow a cold start when no warm route is available.
 const PING_MS := 2100
 const HELLO_MS := 3600
 const PRIMARY_MARGIN := 9.0
+const RACE_URL := "wss://moterrain.ru/online/race"
 
 # Only on demand. A sleeping web service can return an HTTP error page
 # instead of upgrading a WebSocket. One anonymous probe covers simultaneous
@@ -56,10 +57,12 @@ class Route:
 	var sent_us := 0
 	var key := 0
 	var ready := false
+	var authority := false
 	var admitting := false
 	var started_ms := 0
 
 	func score() -> float:
+		if authority:return -1000.
 		var times := samples.duplicate()
 		times.sort()
 		return times[times.size()/2] + (times.back()-times.front()) * 0.25
@@ -175,6 +178,10 @@ func _advance(route: Route,now: int) -> Dictionary:
 		if data.get("t")=="error":return _rejected(str(data.get("why","error")))
 		return {}
 	if data.get("t")!="pong" or data.get("k")!=route.key:
+		_drop(route)
+		return {}
+	route.authority=_hello.has("authority") and data.get("authority")==1
+	if route.authority and not _client and _preferred.is_empty() and data.get("busy",false):
 		_drop(route)
 		return {}
 	route.samples.append(float(Time.get_ticks_usec()-route.sent_us)/1000.)

@@ -10,6 +10,11 @@ moterrain.ru, apex.138-124-99-171.sslip.io {
 		header Cache-Control "public, max-age=86400, immutable"
 		file_server
 	}
+    handle /windows/r2.json {
+        header Cache-Control "no-store"
+        rewrite * /r2/r2.json
+        file_server
+    }
     handle /MOTERRAIN-Launcher.exe {
         header Cache-Control "no-cache, must-revalidate"
         header Content-Disposition "attachment; filename=MOTERRAIN-Launcher.exe"

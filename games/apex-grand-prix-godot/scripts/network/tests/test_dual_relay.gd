@@ -72,7 +72,7 @@ func pair(mode:String,pin:="",only_backup:=false)->bool:
 	else:
 		host.start()
 		check(await until(func():return guest.race.state in ["countdown","racing"]),"Race start")
-		check(host.net.seats.size()==1,"Exactly one guest seat")
+		check(host.net.participants==2 if host.net.dedicated else host.net.seats.size()==1,"Exactly one guest seat")
 	return true
 
 func run():

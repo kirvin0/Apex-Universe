@@ -17,8 +17,8 @@ using System.ComponentModel;
 
 [assembly: AssemblyTitle("MOTERRAIN Launcher")]
 [assembly: AssemblyProduct("MOTERRAIN Launcher")]
-[assembly: AssemblyVersion("1.0.6.0")]
-[assembly: AssemblyFileVersion("1.0.6.0")]
+[assembly: AssemblyVersion("1.0.7.0")]
+[assembly: AssemblyFileVersion("1.0.7.0")]
 internal sealed class Launcher {
     private static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     private static readonly string Home=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

@@ -31,7 +31,7 @@ var roster: Dictionary = {}
 var _announced_race := false
 var _browse_elapsed := 0.0
 var ready: bool:
-	get: return not valley and net!=null and (role=="host" or not net.roster.is_empty())
+	get: return not valley and net!=null and ((role=="host" and not net.dedicated) or not net.roster.is_empty())
 var connected: bool:
 	get: return link!=null and link.online and not link.welcome.is_empty()
 
@@ -96,7 +96,12 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		race_settings.pilot_paint=config.get("paint",0)
 		race_settings.opponent_specs=RivalField.roster(catalog,car_spec,track_data,{},true)
 	race=Race.create(car_spec,track_data,race_settings)
-	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","MOTERRAIN"),"relays":relays,"handoff":true})
+	var routes:=relays.duplicate()
+	if routes==Pool.ENDPOINTS:routes.push_front(Pool.RACE_URL)
+	var offer:={"track":track_data.id,"car":car_spec.id,"laps":race_settings.laps,"bots":race_settings.opponents,
+		"tier":race_settings.difficulty,"manual":race_settings.transmission=="manual","paint":config.get("paint",0),
+		"play":config.get("host_plays",true)}
+	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","MOTERRAIN"),"relays":routes,"handoff":true,"race_offer":offer})
 	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"style":config.get("style",0),"host_plays":config.get("host_plays",true)})
 	net.status_changed.connect(_status)
 	net.roster_changed.connect(_roster_changed)
@@ -111,10 +116,16 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 func last_participant() -> bool:
 	# Spectators count. AI cars and empty grid positions do not.
 	if role!="host" or not connected or net==null:return false
+	if not valley and net.dedicated:return net.participants==1
 	return net.sources.is_empty() if valley else net.seats.is_empty()
 
 func _leadership(message: Dictionary) -> void:
 	role=message.role
+	if not valley and net.dedicated:
+		# Only start/rematch permissions move. Physics never changes hands.
+		leader_changed.emit(role=="host")
+		_status("waiting" if race.state=="idle" else race.state)
+		return
 	if role=="host":
 		config.host_plays=true
 		net.take_over(message.get("peers",[]))
@@ -124,6 +135,9 @@ func _leadership(message: Dictionary) -> void:
 	if not message.get("resumed",false):leader_changed.emit(role=="host")
 
 func _welcome(_message: Dictionary) -> void:
+	if net.dedicated:
+		_status("joining")
+		return
 	_status((race.state if race.state in ["racing","countdown","paused"] else "waiting") if role=="host" else "joining")
 	if role=="host": _roster_changed(net.roster_message())
 
@@ -134,7 +148,7 @@ func _closed(info: Dictionary) -> void:
 func _roster_changed(value: Dictionary) -> void:
 	roster=value
 	roster_changed.emit(value)
-	if role=="client" and not valley: _status("waiting" if race.state=="idle" else race.state)
+	if not valley and (role=="client" or net.dedicated): _status("waiting" if race.state=="idle" else race.state)
 
 func _race_state_changed(value: String) -> void:
 	if value=="countdown" or value=="racing":
@@ -165,7 +179,8 @@ func refresh_rooms(server_url: String = DEFAULT_URL) -> void:
 	_stop_browsing()
 	_browse_ok=false
 	_browse_elapsed=0.
-	var addresses: Array = relays if server_url.is_empty() else [server_url]
+	var addresses: Array = relays.duplicate() if server_url.is_empty() else [server_url]
+	if addresses==Pool.ENDPOINTS:addresses.push_front(Pool.RACE_URL)
 	for endpoint in addresses:
 		var browser:=Link.new({"url":endpoint,"browse":true,"autoReconnect":false})
 		_browsers.append(browser)

@@ -147,7 +147,7 @@
     </StackPanel>
     <Button Grid.Row="11" Grid.Column="2" Name="Compatibility" Height="42" Content="Запустить с OpenGL" BorderThickness="1"/>
     <Border Grid.Row="13" Grid.ColumnSpan="3" Background="#273846"/>
-    <TextBlock Grid.Row="14" Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="MOTERRAIN Launcher   /   1.0.6    ·    Windows x64"/>
+    <TextBlock Grid.Row="14" Name="About" FontSize="14" Foreground="#A1B5C9" VerticalAlignment="Center" Text="MOTERRAIN Launcher   /   1.0.7    ·    Windows x64"/>
     <Button Grid.Row="14" Grid.Column="2" Name="Check" Height="42" Content="Проверить обновления" BorderThickness="1"/>
    </Grid>
   </Border>

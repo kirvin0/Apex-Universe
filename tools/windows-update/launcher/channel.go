@@ -83,11 +83,14 @@ func (c channel) latest(ctx context.Context) (release, error) {
 }
 func (r release) url(ext string) string { return "/windows/" + r.SHA + "/APEXGrandPrix." + ext }
 func (c channel) read(ctx context.Context, path string, offset, length, total, limit int64) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", c.base+path, nil)
+	return c.fetchURL(ctx, c.base+path, offset, length, total, limit)
+}
+func (c channel) fetchURL(ctx context.Context, target string, offset, length, total, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", target, nil)
 	if err != nil {
 		return nil, invalid
 	}
-	req.Header.Set("User-Agent", "MOTERRAIN-Launcher/1.0.6")
+	req.Header.Set("User-Agent", "MOTERRAIN-Launcher/1.0.7")
 	if length > 0 {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", offset, offset+length-1))
 	}
@@ -188,7 +191,8 @@ func (c channel) updater(ctx context.Context, cache string, fetch bool) (int, er
 	if fetch && s.Build > appBuild {
 		ctx, stop := context.WithTimeout(ctx, 90*time.Second)
 		defer stop()
-		raw, err := c.read(ctx, "/APEX-Launcher.exe", 0, 0, 0, s.Size)
+		const path = "/APEX-Launcher.exe"
+		raw, err := c.source(ctx, path, s.SHA, s.Size).read(ctx, c, path, 0, 0, 0, s.Size, s.SHA)
 		if err != nil {
 			return 0, err
 		}
