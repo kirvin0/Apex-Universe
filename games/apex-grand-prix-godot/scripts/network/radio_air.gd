@@ -20,6 +20,7 @@ var locked := false
 var automatic := false
 var _next_check := 0
 var _next_packet := 0
+var _last_packet := -1500
 var _leader := false
 var _online := false
 
@@ -79,6 +80,12 @@ func _sync_role(now: int) -> void:
 
 func _send(now: int) -> void:
 	if not _online or not can_tune(): return
+	# A join often arrives in the same frame as the initial beacon. Queue
+	# the latest state at the rate limit instead of losing that request.
+	if now-_last_packet<80:
+		_next_packet = _last_packet+80
+		return
+	_last_packet = now
 	_next_packet = now+1500
 	link.send({"k":"radio","s":station,"i":tracks[station-1] if station else 0,
 		"p":maxi(0,now-start_ms) if station else 0,"r":clampi(roundi(link.rtt),0,1000)})
@@ -87,7 +94,7 @@ func _receive(data: Dictionary, from: int) -> void:
 	if automatic: return
 	var now := Time.get_ticks_msec()
 	if link.role=="host":
-		if data.get("k")=="radio-ask" and from>0 and now>=_next_packet-1400:
+		if data.get("k")=="radio-ask" and from>0:
 			_send(now)
 		return
 	if from!=0 or data.get("k")!="radio": return

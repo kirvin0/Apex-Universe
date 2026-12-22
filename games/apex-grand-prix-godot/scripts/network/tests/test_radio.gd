@@ -91,9 +91,11 @@ func run() -> void:
 	a.start()
 	await wait_for(func():return b.net.launched if valley else b.race.state in ["racing","countdown"],"live drive")
 	var host := radio(a,1)
-	await delay(880)
+	# Drain the welcome and first broadcast without a receiver. The
+	# subsequent request must still be answered inside one beacon period.
+	await delay(32)
 	var guest := radio(b,3)
-	if not await wait_for(func():return guest.station==1 and same(host,guest),"late receiver, same playhead"):
+	if not await wait_for(func():return guest.station==1 and same(host,guest),"late receiver, same playhead",950):
 		await finish()
 		return
 	await delay(420)
