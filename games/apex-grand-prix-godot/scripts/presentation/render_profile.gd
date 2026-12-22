@@ -179,6 +179,23 @@ static func soften_distance(node: GeometryInstance3D, extra: float = 0.0) -> voi
 	if node.visibility_range_end_margin > 0.0:
 		node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
+# Unlike an unpaired terminal cutoff, the centre of a model swap must
+# stay fixed. Godot fades over +/- margin, also on the incoming mesh.
+# Calculate both bands from the same boundary, independently of mesh size.
+static func soften_scenery(node: GeometryInstance3D) -> void:
+	if not forward(): return
+	var first := node.visibility_range_begin
+	var last := node.visibility_range_end
+	if first <= 0.0 and last <= 0.0: return
+	if first > 0.0:
+		node.visibility_range_begin_margin = clampf(first * .135, 4.0, 40.0)
+	if last > 0.0:
+		var margin := clampf(last * .135, 4.0, 40.0)
+		if first > 0.0:
+			margin = minf(margin, maxf(0.0, last-first-node.visibility_range_begin_margin))
+		node.visibility_range_end_margin = margin
+	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
 static func compatibility() -> bool:
 	return RenderingServer.get_current_rendering_method() == "gl_compatibility"
 

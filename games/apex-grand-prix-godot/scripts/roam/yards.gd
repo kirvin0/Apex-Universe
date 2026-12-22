@@ -352,6 +352,7 @@ func build(parent:Node3D,rotation_index:=0):
 		sign.font_size=84
 		sign.pixel_size=spec[3] if spec.size()>3 else .009
 		sign.visibility_range_end=108.
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(sign)
 		sign.modulate=Color("fff5d3")
 		parent.add_child(sign)
 	preload("res://scripts/roam/yard_finish.gd").build(parent,blocks,PALETTE)

@@ -378,6 +378,7 @@ static func _add_refuge(parent: Node3D, pose: Transform3D, hero: bool, quality: 
 	lodge.transform = pose.scaled_local(Vector3.ONE * scale)
 	lodge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lodge.visibility_range_end = 370.0
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(lodge)
 	parent.add_child(lodge)
 	var sign := Label3D.new()
 	sign.name = "SummitName" if hero else "RefugeName"
@@ -388,6 +389,7 @@ static func _add_refuge(parent: Node3D, pose: Transform3D, hero: bool, quality: 
 	sign.outline_size = 0
 	sign.position = Vector3(0,4.36,4.24)
 	sign.visibility_range_end = 180.0
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(sign)
 	lodge.add_child(sign)
 
 static func _refuge_box(tool: SurfaceTool, center: Vector3, size: Vector3, col: Color, basis := Basis.IDENTITY) -> void:
@@ -447,6 +449,7 @@ static func _add_lookout(parent: Node3D, pose: Transform3D, kind: int, detailed:
 	pose.origin.y -= .9
 	lookout.transform = pose
 	lookout.visibility_range_end = 330.0
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(lookout)
 	lookout.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(lookout)
 

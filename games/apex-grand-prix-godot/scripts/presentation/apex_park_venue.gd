@@ -129,6 +129,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 		var wheel := _add_mesh(venue,"ParkWheel",meshes.ParkWheel,fair)
 		wheel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if quality in ["high","cinematic"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		wheel.visibility_range_end = 690.0
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(wheel)
 	var batches: Dictionary = {}
 	if quality != "low":
 		_plant_shelves(track, terrain, batches)
@@ -349,13 +350,16 @@ static func _install_turn_cues(venue: Node3D, track) -> int:
 		var plate := _add_mesh(board, "Face", backing, Transform3D(Basis.IDENTITY, Vector3(0, height, 0)))
 		plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		plate.visibility_range_end = 210.0
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(plate)
 		for x: float in [-1.25, 1.25]:
 			var post := _add_mesh(board, "Post", mounting, Transform3D(Basis.IDENTITY, Vector3(x, 0.65, 0)))
 			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			post.visibility_range_end = 210.0
+			preload("res://scripts/presentation/render_profile.gd").soften_scenery(post)
 		var arrows := _add_mesh(board, "Chevrons", _cue_arrows(-entry.y, paint), Transform3D(Basis.IDENTITY, Vector3(0, height, .075)))
 		arrows.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		arrows.visibility_range_end = 210.0
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(arrows)
 		count += 1
 	return count
 
@@ -501,7 +505,9 @@ static func _install_woodland_terrace(venue: Node3D, track, meshes: Dictionary, 
 		var distance := 120.0 if quality == "medium" else 168.0
 		var near := _add_mesh(venue, "WoodlandTerrace", meshes.WoodlandTerrace, pose)
 		near.visibility_range_end = distance
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(near)
 		far.visibility_range_begin = distance
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(far)
 
 
 static func _dress_woodland(track, batches: Dictionary, quality: String, terrain) -> void:
@@ -986,5 +992,6 @@ static func _add_instances(parent: Node3D,name: String,mesh: Mesh,poses: Array[T
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_begin = begin
 	node.visibility_range_end = end
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
 	parent.add_child(node)
 	return node

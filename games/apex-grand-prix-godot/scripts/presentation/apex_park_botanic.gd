@@ -125,7 +125,11 @@ static func _profile(source: Array, species: int, box: AABB, scale: Vector3, tin
 		var side := roundi(slots[i].x)
 		var top := side == 2
 		points[i] *= Vector3(radius,height,radius)
-		if not top: points[i].y -= .77*(1.-uv[i].y)
+		if not top:
+			points[i].y -= .77*(1.-uv[i].y)
+			# Keep the trunk centred through the swap, like the valley shader.
+			if side == 0: points[i].z *= .12
+			else: points[i].x *= .12
 		var cell := Vector2(species*256,1024) if top else Vector2((species%4)*512+side*256,(species/4)*512)
 		uv[i] = (cell+Vector2(4,4)+uv[i]*Vector2(248,248 if top else 504))/2048.
 		slots[i] = Vector2(-2 if top else -1,1)

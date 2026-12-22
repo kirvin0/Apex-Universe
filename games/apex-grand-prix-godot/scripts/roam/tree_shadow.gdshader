@@ -8,6 +8,8 @@ uniform vec2 extent[8];
 uniform vec2 focus;
 uniform vec3 grid_uv;
 varying flat float slice_index;
+varying float strength;
+#include "res://scripts/roam/canopy.gdshaderinc"
 #include "res://scripts/roam/anchoring.gdshaderinc"
 #include "res://scripts/roam/sway.gdshaderinc"
 void vertex() {
@@ -23,6 +25,7 @@ void vertex() {
 	float angle=atan(dot(axis,sun),dot(axis,side));
 	slice_index=16.*float(species)+mod(16.5+angle*(16./TAU),16.);
 	slice_index=floor(slice_index);
+	strength=1.-smoothstep(178.,206.,d);
 	if(d<206.){
 		float wide=box.x*1.234;
 		float t=mix(-.77-.47*wide,box.y+.47*wide,VERTEX.y);
@@ -39,4 +42,5 @@ void vertex() {
 
 void fragment(){
 	if(texture(silhouette,vec3(UV,slice_index),OUTPUT_IS_SRGB?-.46:.04).r<.397)discard;
+	if(strength<1. && needle_rank(FRAGCOORD.xy)>=strength)discard;
 }

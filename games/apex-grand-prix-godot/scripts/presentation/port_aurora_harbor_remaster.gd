@@ -245,11 +245,11 @@ static func _public_frontage(root: Node3D, track, counts: PackedInt32Array, deta
 		if not clears(track,pose,near.get_aabb(),1.1) or not clears(track,pose,far.get_aabb(),1.1): continue
 		if detailed:
 			var node := _add(root,near,"%s_%d"%[species,s],pose,84.0)
-			node.visibility_range_end_margin=0.0
-			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
 			node.set_meta("station_m",s)
 		var node := _add(root,far,"%sFar_%d"%[species,s],pose,199.0)
 		node.visibility_range_begin=84.0 if detailed else 0.0
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
 		node.set_meta("station_m",s)
 		counts[district(s)]+=1
 		trees+=1

@@ -1,6 +1,7 @@
 shader_type spatial;
 #include "res://scripts/presentation/authored_colour.gdshaderinc"
 render_mode unshaded, cull_disabled, fog_disabled;
+#include "res://scripts/roam/canopy.gdshaderinc"
 
 uniform sampler2D profile : filter_linear_mipmap,repeat_disable;
 uniform sampler2D strata : filter_linear_mipmap,repeat_enable;
@@ -32,7 +33,7 @@ void vertex() {
 void fragment() {
 	vec3 tint = COLOR.rgb;
 	if (crowns) {
-		vec4 stamp = texture(profile, UV, -.45);
+		vec4 stamp = canopy_sample(profile, UV, -.45);
 		if (stamp.a < .24) discard;
 		float detail = stamp.r / max(.1, stamp.a);
 		tint *= clamp(detail * 1.36, .69, 1.26);

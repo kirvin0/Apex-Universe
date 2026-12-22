@@ -29,6 +29,8 @@ var _next:=1
 var spare:Array[MultiMeshInstance3D]=[]
 var last:=Vector2.INF
 var distances:Vector4
+var rock_bands:Vector4
+const STREAM_GUARD:=14.
 var instances:=0
 var live_count:=0
 
@@ -66,6 +68,12 @@ func _meshes(raw:PackedByteArray,rock:=false)->bool:
 	var bounds:=PackedVector2Array()
 	for k in models.size():
 		var mesh:=ArrayMesh.new()
+		if rock:
+			# The scan has three versions of each of eight shapes. UV2.x
+			# selects the material, UV2.y is free for the geometry level.
+			var tags:PackedVector2Array=models[k][Mesh.ARRAY_TEX_UV2]
+			for v in tags.size():tags[v].y=float(k>>3)
+			models[k][Mesh.ARRAY_TEX_UV2]=tags
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,models[k])
 		if rock:
 			mesh.surface_set_material(0,outcrop)
@@ -83,8 +91,8 @@ func _meshes(raw:PackedByteArray,rock:=false)->bool:
 	return true
 
 func _slender()->void:
-	# Two triangles per tree beyond a kilometre. Select a side of the
-	# original profile aligned with the ground, with the same model origin.
+	# Beyond 980 m the crossed mesh has already folded down to this
+	# same two-triangle silhouette. Tile recycling is invisible.
 	var a:=[]
 	a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX]=PackedVector3Array([Vector3(-1.,0.,0.),Vector3(1.,0.,0.),Vector3(1.,1.,0.),Vector3(-1.,1.,0.)])
@@ -221,10 +229,10 @@ func _trim(p:Vector2):
 					var prune:=.25 if _low_clearance.has(Vector2i(roundi(dx+p.x),roundi(dz+p.y))) else 0.
 					# Both versions are resident throughout the entire
 					# transition plus at least one refresh stride.
-					if d2<42.*42.:
+					if d2<41.*41.:
 						row.encode_float(60,prune)
 						out[info.x].append_array(row)
-					if d2>16.*16.:
+					if d2>14.*14.:
 						row.encode_float(60,1.-prune)
 						out[info.x+8].append_array(row)
 	var view:=get_viewport() if is_inside_tree() else null
@@ -278,9 +286,15 @@ func _refresh(p:Vector2,family:int):
 			if family==1 and d.length_squared()>980.*980.:
 				if d.length_squared()>1012.*1012. or not active.has(Vector3i(x,1,z)):band=6
 			if family==3:
-				var f:=d.length()/distances.x
-				if f>=.89 and (f>=1.15 or not active.has(Vector3i(x,3,z))):
-					band=4 if f<3.12 or (f<3.48 and active.has(Vector3i(x,4,z))) else 5
+				# Keep both meshes only for plots intersecting a blend ring.
+				# Include the maximum lag between two refreshes; the GPU
+				# evaluates the actual rock, not the nearest plot corner.
+				var closest:=d.length()-STREAM_GUARD
+				var furthest:=((cell-Vector2(tile)-Vector2(.5,.5)).abs()+Vector2(.5,.5)).length()*stride+STREAM_GUARD
+				if closest<rock_bands.y:need[Vector3i(x,3,z)]=set[tile]
+				if closest<rock_bands.w and furthest>rock_bands.x:need[Vector3i(x,4,z)]=set[tile]
+				if furthest>rock_bands.z:need[Vector3i(x,5,z)]=set[tile]
+				continue
 			need[Vector3i(x,band,z)]=set[tile]
 	var collected:=Time.get_ticks_usec() if trace_stream else 0
 	var old_n:=active.size()
@@ -317,7 +331,7 @@ func follow(world:Vector3):
 	# Stagger the four passes. Never let a centre lag by more than the
 	# original 14 m, even on a long frame or when crossing several cells.
 	var step2:=p.distance_squared_to(last)
-	if step2>196.:
+	if step2>STREAM_GUARD*STREAM_GUARD:
 		for family in range(1,5):_refresh(p,family)
 		_next=1
 		last=p
@@ -327,7 +341,7 @@ func follow(world:Vector3):
 			_next=1 if _next==4 else _next+1
 			last=p
 		for family in range(1,5):
-			if p.distance_squared_to(_centres[family])>196.:_refresh(p,family)
+			if p.distance_squared_to(_centres[family])>STREAM_GUARD*STREAM_GUARD:_refresh(p,family)
 	if p.distance_squared_to(last_fine)>UPDATE_M*UPDATE_M:_trim(p)
 
 func configure(quality:String):
@@ -335,6 +349,8 @@ func configure(quality:String):
 	verge.configure(quality)
 	shadows=tier>0
 	distances=REACH[tier]
+	rock_bands=Vector4(.85,1.27,2.77,3.55)*distances.x
+	outcrop.set_shader_parameter("bands",rock_bands)
 	for m in [material,silhouettes,occluders,outcrop]:
 		m.set_shader_parameter("limits",distances)
 		m.set_shader_parameter("grade",tier)

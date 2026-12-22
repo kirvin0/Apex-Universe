@@ -55,6 +55,19 @@ func _streaming():
 	profile.soften_distance(item,12.)
 	check(item.visibility_range_end-item.visibility_range_end_margin==140.,"No early fade or cumulative range change")
 	check((item.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF)==profile.forward(),"Renderer supports fading")
+	var proxy:=MeshInstance3D.new()
+	item.visibility_range_end=155.
+	item.visibility_range_end_margin=0.
+	proxy.visibility_range_begin=155.
+	proxy.visibility_range_end=670.
+	for pass_index in 2:
+		profile.soften_scenery(item)
+		profile.soften_scenery(proxy)
+	check(item.visibility_range_end==155. and proxy.visibility_range_begin==155. and proxy.visibility_range_end==670.,"Keep authored swap distances when reapplied")
+	check(item.visibility_range_end_margin==proxy.visibility_range_begin_margin,"Paired LOD bands match")
+	check((proxy.visibility_range_begin_margin>0.)==profile.forward(),"No unsupported visibility fade on Compatibility")
+	check((proxy.visibility_range_fade_mode==GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF)==profile.forward(),"Incoming and outgoing scenery share the supported fade")
+	proxy.free()
 	item.free()
 	var forest:=preload("res://scripts/roam/forest.gd").new()
 	forest.configure("high")
@@ -69,7 +82,30 @@ func _streaming():
 	forest.verge.free()
 	forest.free()
 
+func _scans():
+	# One real plot size, three mesh slots. Move in both directions across
+	# each blend ring, including motion since the last streamed position.
+	var forest:=preload("res://scripts/roam/forest.gd").new()
+	forest.bins[3][Vector2i(16,16)]=[Vector3i(32,0,1)]
+	forest.payload=PackedFloat32Array([1.,0.,0.,12., 0.,1.,0.,0., 0.,0.,1.,64., 1.,1.,1.,1.]).to_byte_array()
+	for i in 24:forest.scans.append(ArrayMesh.new())
+	for quality in ["low","medium","high","cinematic"]:
+		forest.configure(quality)
+		var b:=forest.rock_bands
+		for distance in range(0,320,8):
+			forest._refresh(Vector2(-distance,64.),3)
+			var active:Dictionary=forest._resident[3]
+			for offset in [-14.,14.]:
+				var d:float=absf(distance+12.+offset)
+				check(d>=b.y or active.has(Vector3i(16,3,16)),"High rock must remain during handoff")
+				check(d<=b.x or d>=b.w or active.has(Vector3i(16,4,16)),"Middle rock must span both bands")
+				check(d<=b.z or active.has(Vector3i(16,5,16)),"Low rock must already be resident")
+		check(not forest._resident[3].has(Vector3i(16,3,16)),"Retire expensive scans beyond the band")
+	forest.verge.free()
+	forest.free()
+
 func _test():
+	_scans()
 	_streaming()
 	_volumes()
 	var verge:=Verge.new()

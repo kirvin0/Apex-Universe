@@ -10,6 +10,9 @@ uniform vec3 grid_uv;
 uniform vec2 focus;
 uniform vec4 limits;
 uniform int grade;
+uniform vec4 bands;
+#include "res://scripts/roam/canopy.gdshaderinc"
+varying vec2 coverage;
 #include "res://scripts/roam/anchoring.gdshaderinc"
 varying vec3 pos;
 varying vec3 gain;
@@ -23,6 +26,10 @@ void vertex() {
 	bool mirror=(uint(CAMERA_VISIBLE_LAYERS)&131072u)==0u;
 	float d=distance(pivot.xz,focus);
 	float seed=fract(dot(pivot.xz,vec2(.1271,.3173)));
+	// The same screen rank hands each opaque sample to exactly one scan.
+	float first=smoothstep(bands.x,bands.y,d);
+	float second=smoothstep(bands.z,bands.w,d);
+	coverage=UV2.y<.5?vec2(first,1.):UV2.y<1.5?vec2(second,first):vec2(0.,second);
 	mat3 frame_rock=mat3(MODEL_MATRIX);
 	vec3 xyz_fit=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	float fade=1.-smoothstep(limits.w*.72,limits.w*(.893+.104*seed),d);
@@ -47,10 +54,12 @@ void vertex() {
 	gain=COLOR.rgb*1.218;
 	NORMAL=normalize(NORMAL/max(vec3(.0001),up));
 	VERTEX+=transpose(frame_rock)*(xyz_fit-(MODEL_MATRIX*vec4(VERTEX,1.)).xyz)/max(vec3(.0001),up);
-	if(fade<.0001)VERTEX=vec3(0.);
+	if(fade<.0001 || coverage.y<=coverage.x)VERTEX=vec3(0.);
 }
 
 void fragment() {
+	float rank=needle_rank(FRAGCOORD.xy);
+	if(rank<coverage.x || rank>=coverage.y)discard;
 	vec3 st=vec3(UV,layer);
 	vec3 stone=texture(pigment,st).rgb;
 	vec2 pbr=texture(occlusion,st).rg;

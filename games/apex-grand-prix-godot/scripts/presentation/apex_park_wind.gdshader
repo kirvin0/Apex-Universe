@@ -7,6 +7,7 @@ uniform sampler2D needles : filter_linear_mipmap, repeat_disable;
 uniform sampler2D profile : filter_linear_mipmap, repeat_disable;
 uniform sampler2D bark : source_color, filter_linear_mipmap, repeat_enable;
 varying vec3 light_field;
+varying float cap;
 
 void vertex() {
 	vec3 pivot = MODEL_MATRIX[3].xyz;
@@ -15,7 +16,8 @@ void vertex() {
 	float h = max(0.,VERTEX.y-pivot.y);
 	float slot = floor(UV2.x+.0002);
 	// The horizontal crown capture only belongs in aerial views.
-	if (slot < -1.5 && CAMERA_POSITION_WORLD.y-pivot.y < .21*d) VERTEX = pivot;
+	cap = slot < -1.5 ? smoothstep(.12,.38,(CAMERA_POSITION_WORLD.y-VERTEX.y)/max(d,.01)) : 1.;
+	if (cap <= 0.) VERTEX = pivot;
 	float socket = (UV2.x-slot)*64.;
 	UV2.x = slot;
 	float flex = smoothstep(.5,13.,h);
@@ -42,7 +44,8 @@ void fragment() {
 		if (slot == 2.) tint = mix(tint,vec3(.67,.66,.59),smoothstep(.09,.5,tint.r)*.83);
 	} else {
 		bool distant = slot < -.5;
-		vec4 stamp = distant ? texture(profile,UV,-.45) : texture(needles,UV,-.43);
+		vec4 stamp = distant ? canopy_sample(profile,UV,-.45) : canopy_sample(needles,UV,-.43);
+		if (cap < 1. && needle_rank(FRAGCOORD.xy) >= cap) discard;
 		float limit = distant ? mix(.41,.235,smoothstep(75.,730.,light_field.y)) : mix(.43,.23,smoothstep(7.,95.,light_field.y));
 		if (stamp.a < limit) discard;
 		stamp.rgb /= max(.1,stamp.a);

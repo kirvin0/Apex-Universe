@@ -21,7 +21,7 @@ func _run() -> void:
 	var course: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(TrackPath))
 	var track:=NativeTrack.new(course)
 	var scene:=load(ScenePath) as PackedScene
-	for quality: String in ["low","high"]:
+	for quality: String in ["low","medium","high"]:
 		var circuit:=scene.instantiate() as Node3D
 		root.add_child(circuit)
 		var info:=Venue.attach(circuit,track,quality)
@@ -35,7 +35,10 @@ func _run() -> void:
 		check(art.districts.size()==5 and Array(art.districts).all(func(x):return x>=2),"All five sectors have new scenery")
 		check(art.equipment>=14 and art.groundcover >= (600 if quality=="high" else 100),"Safety props and denser alpine verge planting appear in both quality tiers")
 		check(art.forest.trees>=180,"New conifers must be used throughout the lap")
-		check(art.forest.lod_pairs>20 if quality=="high" else art.forest.lod_pairs==0,"High has paired LODs; Low uses only distant designs")
+		if quality=="medium":
+			check(art.forest.lod_pairs>0,"Medium keeps paired trees along the racing line")
+		else:
+			check(art.forest.lod_pairs>20 if quality=="high" else art.forest.lod_pairs==0,"High has paired LODs; Low uses only distant designs")
 		check(place.find_children("*","CollisionObject3D",true,false).is_empty(),"No invented physics colliders")
 		for ridge_id: String in ["Mesh_031","Mesh_032"]:
 			var old := circuit.find_child(ridge_id,true,false) as GeometryInstance3D
@@ -82,18 +85,22 @@ func _run() -> void:
 			shadowless=shadowless and batch.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		check(shadowless and with_colors>30,"Repeated tree batches retain vertex paint and avoid duplicated shadow passes")
 		check(spatial_batches,"MultiMesh scenery is centered per spatial batch for correct distance and frustum culling")
-		if quality=="high":
+		if quality in ["medium","high"]:
 			var far_tree: GeometryInstance3D
 			var near_tree: GeometryInstance3D
 			for geometry: GeometryInstance3D in place.find_children("*","GeometryInstance3D",true,false):
 				if not geometry.has_meta("sierra_visibility_kind"): continue
 				if geometry.get_meta("sierra_visibility_kind")=="tree" and far_tree==null: far_tree=geometry
 				if geometry.get_meta("sierra_visibility_kind")=="near_tree" and near_tree==null: near_tree=geometry
-			Alpine.apply_visibility_budget(place,"high",3)
+			Alpine.apply_visibility_budget(place,quality,3)
 			var reduced:=far_tree!=null and far_tree.visibility_range_end<float(far_tree.get_meta("sierra_base_visibility_end"))
 			var near_kept:=near_tree!=null and is_equal_approx(near_tree.visibility_range_end,float(near_tree.get_meta("sierra_base_visibility_end")))
 			check(reduced and near_kept,"Adaptive culling shortens distant tree LOD while preserving nearby detail")
-			Alpine.apply_visibility_budget(place,"high",0)
+			if near_tree!=null:
+				var proxy:=place.get_node_or_null(str(near_tree.name).trim_suffix("_High")) as GeometryInstance3D
+				check(proxy!=null and near_tree.visibility_range_end==proxy.visibility_range_begin and near_tree.visibility_range_end_margin==proxy.visibility_range_begin_margin,"No missing trees at the adaptive swap")
+				check(proxy!=null and proxy.visibility_range_begin+proxy.visibility_range_begin_margin<=proxy.visibility_range_end-proxy.visibility_range_end_margin,"Do not fade the distant tree out while it is fading in")
+			Alpine.apply_visibility_budget(place,quality,0)
 		var road_source:=circuit.find_child("Mesh_004",true,false) as MeshInstance3D
 		check(road_source!=null and road_source.get_active_material(0) is ShaderMaterial,"Red-white kerbs use the revised finish without changing geometry")
 		print("SIERRA ALTA ALPINE ",quality,": ",JSON.stringify(art))

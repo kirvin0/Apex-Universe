@@ -72,6 +72,7 @@ static func attach(circuit: Node3D, track, quality: String) -> void:
 	shell.mesh = mesh.commit()
 	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shell.visibility_range_end = 560.0
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(shell)
 	gantry.add_child(shell)
 
 	var lettering := Label3D.new()
@@ -85,6 +86,7 @@ static func attach(circuit: Node3D, track, quality: String) -> void:
 	lettering.double_sided = false
 	lettering.position = Vector3(0, center_y, FACE_Z + .06)
 	lettering.visibility_range_end = 560.0
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(lettering)
 	gantry.add_child(lettering)
 
 

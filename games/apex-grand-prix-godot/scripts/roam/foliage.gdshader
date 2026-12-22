@@ -26,7 +26,7 @@ void vertex() {
 	vec3 pivot=MODEL_MATRIX[3].xyz;
 	float d=distance(pivot.xz,focus);
 	float seed=fract(dot(pivot.xz,vec2(.1271,.3173)));
-	float swap_range=limits.x*(.78+.22*seed);
+	float swap_range=limits.x*(.85+.15*seed);
 	float blade=step(3.5,slot)*(1.-step(4.5,slot))+step(5.5,slot)*(1.-step(6.5,slot));
 	bool stone=slot>2.5 && slot<3.5;
 	float show=1.;
@@ -34,8 +34,8 @@ void vertex() {
 	else if(blade>.5)show=1.-smoothstep(limits.z*.68,limits.z,d);
 	else {
 		// Subordinate sprays and bark replay the same skeleton.
-		float seam=23.+seed*5.;
-		show=COLOR.a<.5?1.-step(seam+7.,d):step(seam,d)*(1.-step(swap_range*1.072,d));
+		float mid=branch_mix(d,seed);
+		show=(COLOR.a<.5?1.-step(1.,mid):float(mid>0.))*(1.-step(swap_range*1.072,d));
 	}
 	if(show<.0001) {
 		VERTEX=vec3(0.);
@@ -111,15 +111,15 @@ void fragment() {
 	vec3 n=world_n;
 	float transmission=0.;
 	bool tree=slot<2.5 || slot>6.5;
-	if(tree && d>23. && d<35.){
-		float seam=23.+light_field.w*5.;
-		if((needle_rank(FRAGCOORD.xy)<smoothstep(seam,seam+7.,d))!=(COLOR.a>.5))discard;
-	}
-	if(tree && d>limits.x*.65){
-		float change=crown_mix(d,limits.x,light_field.w);
-		if(needle_rank(FRAGCOORD.xy)<change)discard;
+	if(tree && d>20.){
+		float rank=needle_rank(FRAGCOORD.xy);
+		float distant=crown_mix(d,limits.x,light_field.w);
+		float medium=mix(distant,1.,branch_mix(d,light_field.w));
+		if(rank<distant || (rank<medium)!=(COLOR.a>.5))discard;
 	}
 	if(slot>2.5 && slot<3.5) {
+		float edge=limits.w*(.82+.18*light_field.w);
+		if(needle_rank(FRAGCOORD.xy)<smoothstep(.88*edge,edge,d))discard;
 		vec3 facing=abs(n);
 		vec2 uv=(facing.y>max(facing.x,facing.z) ? world_p.xz : (facing.x>facing.z?world_p.zy:world_p.xy))*.347;
 		vec3 stone=texture(pigment,vec3(uv,7.)).rgb;
@@ -141,7 +141,7 @@ void fragment() {
 		n+=vec3(bark.x,bark.y,bark.x*.57)*.37;
 	} else {
 		if(d<9. && into_cabin(world_p))discard;
-		vec4 stamp=texture(needles,UV,OUTPUT_IS_SRGB?-.43:.04);
+		vec4 stamp=canopy_sample(needles,UV,OUTPUT_IS_SRGB?-.43:.04);
 		float limit=mix(.444,.247,smoothstep(8.,77.,d));
 		if(stamp.a<limit)discard;
 		stamp.rgb/=max(.1,stamp.a);

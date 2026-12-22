@@ -201,8 +201,12 @@ static func apply_visibility_budget(root: Node, quality: String, level: int) -> 
 		var quality_scale := 1.0
 		if quality == "medium": quality_scale = .92
 		elif quality == "low": quality_scale = .82
-		var target := base_end * range_factor * quality_scale
-		geometry.visibility_range_end=maxf(target,base_begin+12.0)
+		var target := base_end if kind == "near_tree" else base_end * range_factor * quality_scale
+		# Retain a fully opaque span between arrival and terminal fade
+		# even under the smallest adaptive budget on a medium preset.
+		geometry.visibility_range_end=maxf(target,base_begin+geometry.visibility_range_begin_margin+12.0)
+		if base_begin>0.0:
+			preload("res://scripts/presentation/render_profile.gd").soften_scenery(geometry)
 
 
 static func attach(root: Node3D, track, quality: String) -> Dictionary:
@@ -426,7 +430,10 @@ static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m:
 	node.set_meta("sierra_base_visibility_end",to_m)
 	node.set_meta("sierra_visibility_kind",kind)
 	node.visibility_range_end_margin=0.0 if kind == "near_tree" else 18.0
-	preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
+	if kind == "near_tree" or from_m>0.0:
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
+	else:
+		preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 

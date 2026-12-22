@@ -4,8 +4,27 @@ float needle_rank(vec2 px) {
 	return fract(52.982*.9993*fract(dot(floor(px),vec2(.06711056,.00583715))));
 }
 
+// Bands include the 5 m CPU repack stride in forest.gd. On low settings
+// all three meshes can overlap. They partition ONE rank, never two masks.
 float crown_mix(float d,float limit,float seed){
-	return smoothstep(.845,1.072,d/(limit*(.78+.22*seed)));
+	return smoothstep(.715,1.072,d/(limit*(.85+.15*seed)));
+}
+
+float branch_mix(float d,float seed){
+	float start=20.+4.*seed;
+	return smoothstep(start,start+11.,d);
+}
+
+// At grazing angles a single projected texel can span a neighbouring
+// species. Keep the mip footprint within 1/8 of a 256 px profile cell.
+vec4 canopy_sample(sampler2D page,vec2 uv,float bias){
+	vec2 dx=dFdx(uv);
+	vec2 dy=dFdy(uv);
+	float major=max(dot(dx,dx),dot(dy,dy));
+	float minor=min(dot(dx,dx),dot(dy,dy));
+	float footprint=min(.015625,3.*sqrt(minor)*exp2(bias));
+	float scale=min(exp2(bias),max(.00025,footprint)*inversesqrt(max(major,1.e-12)));
+	return textureGrad(page,uv,dx*scale,dy*scale);
 }
 
 // Separate light transmitted by a needle from the diffuse lobe of bark.

@@ -252,6 +252,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			var far_node := _batch_instances(venue, entry.poses, distant_containers[kind], key + "_Far", 470.0, entry.center)
 			far_node.material_override = enamel
 			far_node.visibility_range_begin = 105.0
+			preload("res://scripts/presentation/render_profile.gd").soften_scenery(far_node)
 			container_draw_batches += 2
 		else:
 			_batch_instances(venue, entry.poses, distant_containers[kind], key + "_Far", 360.0, entry.center).material_override = enamel
@@ -273,6 +274,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 			_add(venue, crane, pose, "QuaysideCraneDetail_%d" % int(station), 225.0)
 			var far_crane := _add(venue, crane_silhouette, pose, "QuaysideCrane_%d" % int(station), 900.0)
 			far_crane.visibility_range_begin = 225.0
+			preload("res://scripts/presentation/render_profile.gd").soften_scenery(far_crane)
 		else:
 			_add(venue, crane_silhouette, pose, "QuaysideCrane_%d" % int(station), 900.0)
 	for station in [1090.0, 1700.0, 2230.0]:
@@ -283,6 +285,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 				_add(venue, crane, pose, "YardCraneDetail_%d" % int(station), 225.0)
 				var far_crane := _add(venue, crane_silhouette, pose, "YardCrane_%d" % int(station), 850.0)
 				far_crane.visibility_range_begin = 225.0
+				preload("res://scripts/presentation/render_profile.gd").soften_scenery(far_crane)
 			else:
 				_add(venue, crane_silhouette, pose, "YardCrane_%d" % int(station), 850.0)
 	# Long facades face the road. Near and background warehouses are separate kits.
@@ -339,6 +342,7 @@ static func attach(circuit: Node3D, track, quality: String) -> Dictionary:
 		_add(venue, far_ship, berth_pose, "AuroraContainerFreighter", 925.0)
 		var hull := venue.get_node("AuroraContainerFreighter") as MeshInstance3D
 		hull.visibility_range_begin=185.0 if detailed else 0.0
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(hull)
 	else:
 		_add(venue, _freighter(material,detailed), berth_pose, "ContainerFreighter", 1100.0)
 	# The far side of the loop gets a different silhouette from the cranes.
@@ -440,6 +444,7 @@ static func _batch_instances(parent: Node3D, poses: Array, mesh: Mesh, name: Str
 	node.position = origin
 	node.visibility_range_end = distance
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
 	parent.add_child(node)
 	return node
 
@@ -450,6 +455,7 @@ static func _add(parent: Node3D, mesh: Mesh, pose: Transform3D, title: String, d
 	node.transform = pose
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end = distance
+	preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
 	parent.add_child(node)
 	return node
 
