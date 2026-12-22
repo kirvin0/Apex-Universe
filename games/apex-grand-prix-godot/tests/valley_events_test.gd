@@ -62,6 +62,13 @@ func _initialize():
 	t.clear()
 	var old=Log.clean(null)
 	expect(old.wins.is_empty() and not old.solo and not old.quiet,"legacy pilot")
+	var migrated=Log.clean({"best":{"deck/1/aurora":39851},"wins":{"deck/1":2},"places":{"bays":1},"series":{"industrial":{"stage":1}}})
+	var different=Log.award(migrated,"deck",false,"aurora",46200,0.,"",true,false,"C")
+	expect(different.record and different.bonus==0,"legacy wins keep medal but allow a first class record")
+	expect(migrated.best["deck/1/aurora"]==39851 and migrated.best["deck/1/aurora/C"]==46200,"do not assign a legacy time to a different setup")
+	migrated=Log.clean(migrated)
+	expect(Log.series_stage("industrial",migrated)=="deck" and Log.open(migrated,"bays"),"legacy stage and discovery persist")
+	expect(migrated.best["deck/1/class/C"]==46200 and migrated.wins["deck/1"]==3,"class board reload")
 	var deck=t.book.course("deck",false).gates[1]
 	expect(not Tour.pass_gate(deck,deck.at-Vector2.RIGHT,deck.at+Vector2.RIGHT,24.),"floor below")
 	expect(not Tour.pass_gate(deck,deck.at+Vector2.RIGHT,deck.at-Vector2.RIGHT,30.8),"reverse")
@@ -133,6 +140,20 @@ func _initialize():
 				if key=="pace" and i>0:t.time=t._state.target
 				car.vx=car.forward.x*39.
 				car.vz=car.forward.z*39.
+				if key in Book.FIELD:
+					var speed:=0. if g.stop else 81.
+					if key=="crossdock" and not g.stop:speed=22.
+					if key=="ranger" and not g.stop:speed=45. if Book.Runs.quick_gate(i,alt) else 18.
+					if key=="runup":speed=0. if g.stop else 52. if i==3 else 115.
+					if key=="radar":speed=float(Book.Runs.radar(i,alt))
+					t._state.form=350.
+					t._state.style=2.
+					if key=="draft":t._state.lead=-4. if i<=1 else 12.
+					car.vx=car.forward.x*speed/3.6
+					car.vz=car.forward.z*speed/3.6
+				if key=="shunt" and i%4==2:
+					car.vx=-car.forward.x*2.
+					car.vz=-car.forward.z*2.
 				if key in ["escort","search"]:t.peer.pos=car.pos
 				if key=="clip" and i<3:t._state.hits=3
 				expect(t.accept(trip,car,i),"judge "+key+str(i))
@@ -149,7 +170,14 @@ func _initialize():
 			var d=reload.data.native.valley.tour
 			expect(d.wins.get(Log.code(key,alt))==1 and d.best.has(Log.code(key,alt)+"/aurora"),"record "+key)
 			t.clear()
+			var division=Log.bracket(career,car.spec)
+			expect(d.best.has(Log.code(key,alt)+"/class/"+division),"class board "+key)
+			expect(d.best.has(Log.code(key,alt)+"/aurora/"+division),"car within class "+key)
+			expect(Log.medal(key,alt,Log.clean(d))==0,"no rediscovery after load "+key)
 		expect(trip.energy.left<=old_fuel,"no refuel "+key)
+	t.online=true
+	for k in Book.FIELD:expect(not t.enter(s,k),"local entry unavailable in legacy rooms "+k)
+	t.online=false
 	for name in Book.SERIES:
 		var d=Log.clean({})
 		for stage in 3:

@@ -60,18 +60,26 @@ func open(host,guide,drive=null,choice:="",invite:=false):
 		if not nav.event_book:nav.event_book=Book.new(nav.atlas)
 		book=nav.event_book
 		origin=nav.start_point()
-	seed=(int(data.attempts)/3+nav.trip_number)%Book.EVENTS.size()
-	list=Book.EVENTS.keys()
+	list=available_events()
+	seed=(int(data.attempts)/3+nav.trip_number)%list.size()
 	key=choice if choice!="" else data.favorite if data.favorite!="" else nearby()
+	if key not in list:key=nearby()
 	page=list.find(key)/6
 	UI.place(self,view.pause_panel if view else app.canvas,Rect2(0,0,1920,1080))
 	mouse_filter=Control.MOUSE_FILTER_STOP
 	draw_page()
 
+func available_events()->Array:
+	var ids:=Book.EVENTS.keys()
+	if party or (t and t.online):
+		for k in Book.FIELD:ids.erase(k)
+	return ids
+
 func nearby()->String:
 	var nearest:=""
 	var distance:=INF
 	for k in book.starts:
+		if (party or (t and t.online)) and k in Book.FIELD:continue
 		var d:=origin.distance_to(book.starts[k])
 		if d<distance and Log.open(data,k):distance=d;nearest=k
 	return nearest
@@ -98,8 +106,10 @@ func draw_page():
 	text("СВОБОДНАЯ ЕЗДА     /     BLACKSTONE VALLEY",72,44,890,30,18,ACC,730)
 	text("События долины",68,78,930,78,58,FG,780)
 	btn("Back","Продолжить поездку" if view else "Назад",close,1550,62,298,66)
-	for i in 3:
-		var category=btn("List"+str(i),["Все события","Для тебя","Серии"][i],section.bind(i),72+235*i,185,223,56)
+	var multiplayer:bool=party!=null or (t!=null and t.online)
+	var tab_width:=235 if multiplayer else 176
+	for i in (3 if multiplayer else 4):
+		var category=btn("List"+str(i),["Все события","Для тебя","Серии","Выезды"][i],section.bind(i),72+tab_width*i,185,tab_width-9,56,false,19)
 		UI.tab(category,tab==i)
 	var start:=page*6
 	for i in range(start,mini(start+6,list.size())):
@@ -164,6 +174,7 @@ func card():
 	var goal:String=e[2]
 	if alt:
 		goal=goal.replace("на восток","на запад").replace("100 км/ч","120 км/ч")
+		if key in Book.FIELD:goal=e[7]
 		if key=="grand":goal="Обратный круг через карьер, южную развязку и лес. Спустись с перевала и финишируй в промзоне."
 		if key=="tandem":goal="Веди Льва в парном заносе, сделай перекладку и выровняйся на выходе."
 		if key=="shore":goal="Обойди озеро с запада через лес и держись настила на северной насыпи."
@@ -171,12 +182,21 @@ func card():
 	var cash:=Log.quote(key,alt,data)
 	var bonus:=Log.medal(key,alt,data)
 	var code=Log.code(key,alt)+"/"+car.id
-	var pb:float=float(data.best.get(code,0))*.001
-	var stats:=[["ПОКРЫТИЕ",e[3]],["ОРИЕНТИР","~ %d с   ·   "%e[6]+("Сложно" if alt else "Средне" if e[6]>=65 else "Легко")],["ФИНИШ",e[4]],["НАГРАДА","%d CR   /   %d XP"%[cash.x+bonus,cash.y+roundi(bonus*.31)]],["РЕКОРД  ·  "+car.name,("%.2f м" if key in ["survey","brake"] else "%.2f с")%pb if pb>0. else "Нет результата"],["ЭКИПАЖ",person[0]+"   ·   "+app.car(person[1]).name]]
+	var division:=Log.bracket(app.career,car)
+	var pb:float=float(data.best.get(code+"/"+division,0))*.001
+	var class_best:float=float(data.best.get(Log.code(key,alt)+"/class/"+division,0))*.001
+	var history:float=float(data.best.get(code,0))*.001
+	var stats:=[["ПОКРЫТИЕ",e[3]],["ОРИЕНТИР","~ %d с   ·   "%e[6]+("Сложно" if alt else "Средне" if e[6]>=65 else "Легко")],["ФИНИШ",e[4]],["НАГРАДА","%d CR   /   %d XP"%[cash.x+bonus,cash.y+roundi(bonus*.31)]],["РЕКОРД  ·  "+car.name+"  /  "+division,("%.2f м" if key in ["survey","brake"] else "%.2f с")%pb if pb>0. else "Нет результата"],["ЭКИПАЖ",person[0]+"   ·   "+app.car(person[1]).name]]
 	if key=="grand":
 		stats[1]=["ДИСТАНЦИЯ","19,5 км   ·   1 круг"]
 		if pb>0.:stats[4][1]=Log.lap_time(roundi(pb*1000.))
 		if party:stats[5]=["СОПЕРНИКИ","Пилоты комнаты"]
+	if pb==0. and history>0.:
+		stats[4]=["АРХИВ  ·  "+car.name,Log.lap_time(roundi(history*1000.)) if key=="grand" else ("%.2f м" if key in ["survey","brake"] else "%.2f с")%history]
+	if class_best>0.:
+		var value:=Log.lap_time(roundi(class_best*1000.)) if key=="grand" else ("%.2f м" if key in ["survey","brake"] else "%.2f с")%class_best
+		text("Класс "+division+"   ·   "+value,1441,265,405,48,20,DIM,650)
+	if key in Book.FIELD:stats[5]=["СОПЕРНИК","Кира   ·   Cinder V8"] if key=="draft" else ["ФОРМАТ","Одиночный выезд"]
 	for i in stats.size():
 		var x:=864+i%3*332
 		var y:=438+i/3*95
@@ -186,10 +206,12 @@ func card():
 	if key=="grand":
 		var hint:="В соперничестве награда за финиш, место по времени. За контакт +4 с." if party else "Опереди Миру по времени с учётом штрафов. За контакт +4 с."
 		text(hint,864,647,975,45,20,DIM)
+	elif key in Book.FIELD:
+		text("Чистая езда   ·   За контакт +4 с. Бонус за первое прохождение включён." if bonus else "Повтор   ·   За контакт +4 с. Можно улучшить результат.",864,647,975,45,20,DIM)
 	else:text("%s     ·     Победы %d    /    Поражения %d    /    Отрыв %.1f с"%[person[2],person_data.get("wins",0),person_data.get("loss",0),person_data.get("lead",0)*.001],864,647,975,45,20,DIM)
 	var unlocked:bool=data.wins.has(Log.code(key,false))
 	btn("Variant","Основной" if alt else "Мастерство",variant,864,712,205,58).disabled=not unlocked
-	Page.paragraph(panel,("После победы   ·   " if not unlocked else "")+e[7],Rect2(1096,704,750,78),21,Page.AMBER)
+	Page.paragraph(panel,("После победы   ·   " if not unlocked else "")+(e[2] if alt and key in Book.FIELD else e[7]),Rect2(1096,704,750,78),21,Page.AMBER)
 	text("%s     ·     %s     ·     %s"%[car.name,tank.display(),locked if locked!="" else "Переезд к старту без ремонта и дозаправки"],864,804,976,49,21,Page.AMBER if locked!="" else DIM)
 	if active:
 		btn("Abandon","Отменить заезд",abandon,864,935,454,76)
@@ -207,10 +229,10 @@ func card():
 		return
 	if result.get("id","")==key:
 		var timing:=Log.lap_time(roundi(result.time*1000.)) if key=="grand" else "%.2f с"%result.time
-		text(("Победа" if result.won else "Реванш")+"   ·   "+timing+"   ·   "+result.detail+("   ·   +%d CR   +%d XP"%[result.cash.x,result.cash.y] if result.won else ""),864,855,990,45,21,ACC if result.won else Page.AMBER,690)
+		text(("Победа" if result.won else "Попытка")+"   ·   "+timing+"   ·   "+result.detail+("   ·   +%d CR   +%d XP"%[result.cash.x,result.cash.y] if result.won else ""),864,855,990,45,21,ACC if result.won else Page.AMBER,690)
 		if result.series!="":
 			btn("NextStage",result.series+"   →",next_stage,864,935,432,76)
-		else:btn("Rematch","Реванш",rematch,864,935,432,76)
+		else:btn("Rematch",("Основной" if alt else "Мастерство" if result.won else "Ещё попытка") if key in Book.FIELD else "Реванш",rematch,864,935,432,76)
 	elif t and t.route==key and t.route_alt==alt and t.route_cup==cup:
 		btn("Unroute","Убрать маршрут",unroute,864,935,432,76)
 	else:btn("Route","Построить маршрут",navigate,864,935,432,76).disabled=locked!="" and not locked.begins_with("Пополни")
@@ -227,12 +249,14 @@ func next_stage():
 func section(i):
 	tab=i
 	page=0
-	list=Book.EVENTS.keys()
-	if tab==1:
+	list=available_events()
+	if tab==3:
+		list=Book.FIELD.duplicate()
+	elif tab==1:
 		var pool=list.slice(seed)+list.slice(0,seed)
 		list=[nearby()]
 		for k in [data.lost,data.last]+pool:
-			if k!="" and k not in list and Log.open(data,k):list.append(k);break
+			if k in pool and k not in list and Log.open(data,k):list.append(k);break
 		for k in pool:
 			if k not in list and Log.open(data,k) and not data.wins.has(Log.code(k,true)):list.append(k);break
 		if list.size()<3:
@@ -251,7 +275,8 @@ func flip(d):
 	if indicator:indicator.grab_focus()
 
 func select(k):
-	if not list.has(k):tab=0;list=Book.EVENTS.keys()
+	if not list.has(k):tab=0;list=available_events()
+	if k not in list:return
 	page=list.find(k)/6
 	key=k
 	alt=false

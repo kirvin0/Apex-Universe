@@ -1,6 +1,11 @@
 extends RefCounted
 const Book=preload("res://scripts/roam/trials.gd")
 
+static func bracket(career,car:Dictionary)->String:
+	var spec:Dictionary=career.car(car.id)
+	var setup:Dictionary=career.active_setup(car.id)
+	return preload("res://scripts/domain/native_tuning.gd").classification(spec,setup).classId
+
 static func amount(n,cap:=999999)->int:
 	return clampi(int(n),0,cap) if (n is int or n is float) and is_finite(n) else 0
 
@@ -59,13 +64,20 @@ static func admit(id:String,alt:bool,d:Dictionary,car:Dictionary,tank)->String:
 static func series_stage(key:String,d:Dictionary)->String:
 	return Book.SERIES[key][int(d.series.get(key,{}).get("stage",0))+1]
 
-static func award(d:Dictionary,id:String,alt:bool,group:String,metric:int,margin:float,series:String,clean_run:bool,against_driver:=true)->Dictionary:
+static func award(d:Dictionary,id:String,alt:bool,group:String,metric:int,margin:float,series:String,clean_run:bool,against_driver:=true,division:="")->Dictionary:
 	var cash:=quote(id,alt,d)
 	var once:=medal(id,alt,d)
 	var key:=code(id,alt)
 	var score_key:=key+"/"+group
-	var record:=metric<int(d.best.get(score_key,999999999))
-	if record:d.best[score_key]=maxi(1,metric)
+	# Preserve the legacy personal best as a historical maximum. Only results
+	# set with a known setup are eligible for a class or a class+car record.
+	var personal:=score_key+"/"+division if division!="" else score_key
+	var record:=metric<int(d.best.get(personal,999999999))
+	if record:d.best[personal]=maxi(1,metric)
+	d.best[score_key]=maxi(1,mini(metric,d.best.get(score_key,999999999)))
+	if division!="":
+		var class_key:=key+"/class/"+division
+		d.best[class_key]=maxi(1,mini(metric,d.best.get(class_key,999999999)))
 	d.wins[key]=int(d.wins.get(key,0))+1
 	d.last=id
 	if d.lost==id:d.lost=""

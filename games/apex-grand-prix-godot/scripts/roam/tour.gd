@@ -49,6 +49,7 @@ var seen:Dictionary={}
 var countdown:=0.
 var _wait:=0.
 var _start_car:=""
+var _group:=""
 var _goal:=""
 var _state:Dictionary={}
 
@@ -63,6 +64,7 @@ func nearest(at:Vector2,known:=false)->String:
 	var d:=INF
 	var target:=""
 	for key in book.starts:
+		if online and key in Book.FIELD:continue
 		if known and not Log.open(data,key):continue
 		var m:=at.distance_squared_to(book.starts[key])
 		if m<d:
@@ -105,6 +107,7 @@ func dismiss(key:String):
 func enter(sim,key:String,variant:=false,cup:="",lateral:=0.,back:=0.)->bool:
 	var trip=sim.journey
 	if not enabled or id!="" or trip.jobs.id!="" or not book.starts.has(key):return false
+	if online and key in Book.FIELD:return false
 	if Log.admit(key,variant,data,sim.player.spec,trip.energy)!="":return false
 	if cup!="" and (not Book.SERIES.has(cup) or Log.series_stage(cup,data)!=key):return false
 	var plan:Dictionary=book.course(key,variant)
@@ -121,6 +124,7 @@ func enter(sim,key:String,variant:=false,cup:="",lateral:=0.,back:=0.)->bool:
 	last=key
 	route=""
 	_start_car=sim.player.spec.id
+	_group=Log.bracket(trip.career,sim.player.spec)
 	alt=variant
 	series=cup
 	course=plan
@@ -163,6 +167,9 @@ func configure(sim):
 			course.delay=.25 if alt else 1.15
 			course.pace=38. if alt else 29.
 			if online:course.rival=PackedVector2Array()
+		"draft":
+			course.delay=0.
+			course.pace=29. if not alt else 32.
 		"rut":
 			if not online:sim.track.ruts.reset_corridor(course.line,10.)
 			course.delay=0.
@@ -218,6 +225,7 @@ func scan_world(trip,player,p:Vector2,key:String):
 	var plan:Dictionary
 	var f:=Vector2(player.forward.x,player.forward.z)
 	for k in book.starts:
+		if k in Book.FIELD and k!="draft":continue
 		if seen.has("seen/"+k):continue
 		var distance:=p.distance_to(book.starts[k])
 		# The motorway loop and the runway sit in neighbouring districts.
@@ -343,7 +351,7 @@ func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool):
 	var lat:float=[3.9,4.4,3.55,3.8][event[5]]
 	pilot=Driver.new()
 	pilot.stop_at_end=practice
-	if key=="grand" and not practice:pilot.lane_offset=2.3
+	if key in ["grand","draft"] and not practice:pilot.lane_offset=2.3
 	if key=="grand" and alt:lat=5.1
 	if key in ["shore","catch"]:lat=2.6
 	pilot.lay(line,speed+skill,lat+skill)
@@ -389,8 +397,11 @@ func encounter(trip,player,dt:float):
 		offer=""
 		return
 	for k in book.starts:
+		if online and k in Book.FIELD:continue
+		if seen.has(k) and p.distance_squared_to(book.starts[k])>14400.:seen.erase(k)
 		if not data.places.has(k) and p.distance_to(book.starts[k])<(25. if k in Book.HIDDEN else 56.):
 			data.places[k]=1
+			trip._dirty=true
 			if not data.quiet and k==key:trip.push(Book.EVENTS[k][1],"Замедлись у старта, чтобы посмотреть условия")
 			if k in Book.HIDDEN:trip._prize("Открыт новый маршрут",Book.EVENTS[k][1],55,18)
 	if route!="":
@@ -399,6 +410,7 @@ func encounter(trip,player,dt:float):
 	elif player.ride_y>29.9 and absf(p.x+1371.)<24. and p.y>=1257. and p.y<1294.:
 		key="deck"
 		distance=0.
+	if offer!=key:offer=""
 	if key in seen or not Log.open(data,key):offer="";return
 	if data.quiet and route!=key:offer="";return
 	if distance<26. and player.speed<6.:offer=key
@@ -410,7 +422,7 @@ func advance_peer(player,dt:float):
 		delayed-=dt
 		return
 	var peer_before:=pos(peer)
-	if id=="grand":
+	if id in ["grand","draft"]:
 		# Keep a passing lane open while the cars are close. Ease back to
 		# the racing line when clear, without moving the physical vehicle.
 		var gap:=peer_before.distance_to(pos(player))
@@ -418,7 +430,7 @@ func advance_peer(player,dt:float):
 		pilot.lane_offset=move_toward(pilot.lane_offset,goal,dt*1.65)
 	var input:Dictionary=pilot.controls(peer)
 	if pilot.along>pilot.total-2.:
-		if peer_finish==INF and id not in ["grand","deck","chase","shore","roll","catch"]:peer_finish=time
+		if peer_finish==INF and id not in ["grand","deck","chase","shore","roll","catch","draft"]:peer_finish=time
 		input={"handbrake":true,"brake":.75 if peer.speed>1. else 0.}
 	else:
 		stalled=stalled+dt if peer.speed<.55 and input.throttle>.2 else .0
@@ -433,7 +445,7 @@ func advance_peer(player,dt:float):
 			input.throttle=0.
 			input.brake=.46
 	peer.step(dt,input)
-	if id in ["grand","deck","chase","shore","roll","catch"] and not is_finite(peer_finish):
+	if id in ["grand","deck","chase","shore","roll","catch","draft"] and not is_finite(peer_finish):
 		var finish_gate:Dictionary=course.opposite if id=="shore" else gates.back()
 		if pass_gate(finish_gate,peer_before,pos(peer),peer.ride_y) and pilot.along>pilot.total*.75:
 			peer_finish=time
@@ -540,6 +552,7 @@ func tick(trip,car,dt:float):
 	prev=p
 
 func progress(trip,car,dt)->bool:
+	if id in Book.FIELD:return Book.Runs.tick(self,trip,car,dt)
 	var p:=pos(car)
 	var speed:float=car.speed
 	var f:=Vector2(car.forward.x,car.forward.z)
@@ -652,6 +665,7 @@ func progress(trip,car,dt)->bool:
 	return false
 
 func accept(trip,car,index)->bool:
+	if id in Book.FIELD:return Book.Runs.accept(self,trip,car,index)
 	var s:=_state
 	var g:Dictionary=gates[index]
 	var speed:float=car.speed
@@ -659,7 +673,7 @@ func accept(trip,car,index)->bool:
 	match id:
 		"tandem":
 			if index==4 and (s.style<.33 or not s.switch or absf(car.lateral_speed)>maxf(2.,speed*.18) or bumps>0):
-				finish(trip,false,"Нужны близкая перекладка и чистый выход")
+				finish(trip,false,"Контакт в паре" if bumps else "Смени сторону заноса рядом с напарником" if not s.switch else "Задержись в заносе рядом с напарником" if s.style<.33 else "Выровняй машину на выходе")
 				return false
 		"clip":
 			if index<3:
@@ -714,6 +728,9 @@ func accept(trip,car,index)->bool:
 	return true
 
 func complete(trip,car):
+	if id in Book.FIELD:
+		Book.Runs.complete(self,trip)
+		return
 	var s:=_state
 	var metric:=time+penalty
 	var detail:=reason if reason!="" else "Чистая линия"
@@ -728,7 +745,9 @@ func complete(trip,car):
 				fail="%s быстрее на %.1f с"%[peer.driver_name,time+penalty-peer_finish]
 				if penalty>0.:fail+="   ·   Штраф +%d с"%roundi(penalty)
 			if id=="catch" and (s.lead<1.5 or bumps>0 or car.speed<8.):fail="Удерживай отрыв в движении без контакта"
-		"tandem":metric+=maxf(0.,6.-s.style)
+		"tandem":
+			metric+=maxf(0.,6.-s.style)
+			detail="В паре %.1f с   ·   Перекладка"%s.style
 		"clip":metric+=s.error;detail="Точных меток %d из 3"%s.hits
 		"survey":metric=metres+penalty*10.;detail="Маршрут %.0f м"%metres
 		"rut":metric+=s.spin;detail="Пробуксовка %.1f с"%s.spin
@@ -770,13 +789,13 @@ func settle_result(trip):
 	var metric:float=result.metric
 	if won:
 		var margin:=maxf(.0,peer_finish-time) if is_finite(peer_finish) else maxf(0.,(pilot.total-pilot.along)/maxf(4.,peer.speed)) if peer else .0
-		var award:=Log.award(data,key,alt,_start_car,roundi(metric*1000),margin,series,bumps==0,key!="grand" or not online)
+		var award:=Log.award(data,key,alt,_start_car,roundi(metric*1000),margin,series,bumps==0,peer!=null,_group)
 		result.merge(award,true)
 		trip._prize(Book.EVENTS[key][1],detail,award.cash.x,award.cash.y)
 	else:
 		data.lost=key
 		trip._dirty=true
-		if key=="grand" and online:return
+		if not peer:return
 		var person:=str(Book.EVENTS[key][5])
 		var history:Dictionary=data.people.get(person,{})
 		history.loss=history.get("loss",0)+1

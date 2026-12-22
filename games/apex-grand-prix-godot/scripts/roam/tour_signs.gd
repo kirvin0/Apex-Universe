@@ -27,8 +27,34 @@ var beams:=[]
 func prop(batch:Array,at:Vector3,dim:Vector3,yaw:float,colour:Color):
 	batch.append([Transform3D(Basis(Vector3.UP,yaw).scaled_local(dim),at),colour])
 
+func lane_markers(view,t,batch:Array):
+	# A physical pair is visible in the mirrors too. Place only the currently
+	# selected course, not hundreds of permanent meshes across the valley.
+	var p:Vector2=t.course.line[0]
+	for i in t.gates.size():
+		var g:Dictionary=t.gates[i]
+		var f:Vector2=g.dir if g.dir!=Vector2.ZERO else g.get("face",g.get("axis",p.direction_to(g.at)))
+		var yaw:=atan2(f.x,f.y)
+		var radius:=minf(g.r,11.)
+		var h:float=g.y if is_finite(g.y) else view.field.base_height(g.at)
+		for s in [-1,1]:
+			var edge:Vector2=g.at+f.orthogonal()*s*radius
+			var y:float=h if is_finite(g.y) else view.field.base_height(edge)
+			var at:=Vector3(edge.x,y,edge.y)
+			var tint:=Color("0f8390") if g.stop else Color("f58221")
+			prop(batch,at+Vector3.UP*.049,Vector3(.51,.092,.51),yaw,Color("282f31"))
+			for j in 5:
+				var w:=.29-j*.046
+				prop(batch,at+Vector3.UP*(.158+j*.14),Vector3(w,.143,w),yaw,Color("f6f1dc") if j in [1,3] else tint)
+			if not g.stop:continue
+			for j in range(-3,4):
+				var corner:Vector2=edge+f*(float(j)*radius*.22)
+				var floor_y:float=h if is_finite(g.y) else view.field.base_height(corner)
+				prop(batch,Vector3(corner.x,floor_y+.046,corner.y),Vector3(.18,.043,radius*.14),yaw,Color("eddcaf"))
+		p=g.at
+
 func place_clues(view,t):
-	var key:String=t.id+str(t.alt) if t.id in ["search","signals","clip"] else ""
+	var key:String=t.id+str(t.alt) if t.id in ["search","signals","clip"] or t.id in Book.FIELD else ""
 	if key==placed:return
 	placed=key
 	beams.clear()
@@ -39,7 +65,9 @@ func place_clues(view,t):
 	objects=Node3D.new()
 	view.add_child(objects)
 	var batch:=[]
-	if t.id=="search":
+	if t.id in Book.FIELD:
+		lane_markers(view,t,batch)
+	elif t.id=="search":
 		var line:PackedVector2Array=t.course.line
 		for i in range(2,line.size()-1,3):
 			var f:Vector2=line[i].direction_to(line[i+1])
@@ -203,6 +231,7 @@ func update_signs(view):
 		shell.hide()
 		if not t.data.quiet and sim.journey.jobs.id=="":
 			for k in t.book.starts:
+				if t.online and k in Book.FIELD:continue
 				var at:Vector2=t.book.starts[k]
 				if p.distance_to(at)<95. and not t.seen.has(k) and t.data.places.has(k):
 					marks.append([project(view,at,view.field.field_height(at)+3.),Book.EVENTS[k][1],UI.ACCENT,[]])
@@ -227,7 +256,7 @@ func update_signs(view):
 		if distance<best:next=at;best=distance
 		if distance>280.:continue
 		var y:float=g.y if is_finite(g.y) else view.field.base_height(at)
-		var d:Vector2=g.dir if g.dir!=Vector2.ZERO else axis
+		var d:Vector2=g.dir if g.dir!=Vector2.ZERO else g.get("face",g.get("axis",axis))
 		var pair:=[]
 		for s in [-1,1]:
 			var edge:Vector2=at+s*d.orthogonal()*minf(8.,g.r)
@@ -251,12 +280,19 @@ func update_signs(view):
 	if t._wait>0.:note.text=t.reason
 	if t.start_held:note.text="Подготовка старта…" if view.crew.net.meet.phase()=="grid" else "Старт через %.1f с"%t.countdown
 	elif t._state.pause>0.:note.text="Ян прокладывает колею   ·   %.1f с"%t._state.pause
+	if t.id in ["weave","dispatch","apexes","runup","radar","ranger","draft"] and t.current+1<t.gates.size():
+		var preview:Dictionary=t.gates[t.current+1]
+		if p.distance_to(preview.at)<220.:
+			var title:="Стоп" if preview.stop else "Далее"
+			if t.id=="radar":title="%d км/ч"%Book.Runs.radar(t.current+1,t.alt)
+			marks.append([project(view,preview.at,view.field.base_height(preview.at)+4.),title,UI.MUTED,[]])
 	if t.id=="signals" and t.current+1<t.gates.size():
 		var g:Dictionary=t.gates[t.current+1]
 		nav.event_marks.append(g.at)
 		marks.append([project(view,g.at,view.field.field_height(g.at)+4.),"Далее   ·   "+g.label,UI.MUTED,[]])
 
 func _draw():
+	var boxes:Array[Rect2]=[]
 	for m in marks:
 		var xy:Vector2=m[0]
 		for i in range(0,m[3].size(),2):
@@ -268,5 +304,20 @@ func _draw():
 		if not Rect2(0,0,1920,1080).has_point(xy):continue
 		var font=UI.font(695)
 		var w:float=font.get_string_size(m[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18).x
-		draw_rect(Rect2(xy.x-w*.5-12,xy.y-34,w+24,33),Color("07101de8"))
+		# Two nearby starts can project onto the same point under the bridge.
+		# Give the earlier cue priority and retain both labels on separate lines.
+		xy.x=clampf(xy.x,w*.5+24.,1896.-w*.5)
+		var rect:=Rect2(xy.x-w*.5-12,xy.y-34,w+24,33)
+		for attempt in range(boxes.size()):
+			var collision:=false
+			for other in boxes:
+				if rect.intersects(other.grow(5.)):
+					collision=true
+					break
+			if not collision:break
+			rect.position.y-=39.
+		if rect.position.y<12.:continue
+		boxes.append(rect)
+		xy.y=rect.position.y+34.
+		draw_rect(rect,Color("07101de8"))
 		draw_string(font,xy-Vector2(w*.5,11),m[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18,m[2])

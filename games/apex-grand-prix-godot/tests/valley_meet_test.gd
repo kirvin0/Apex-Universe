@@ -17,6 +17,19 @@ func _initialize():
 	var t=s.journey.tour
 	t.enabled=true
 
+	# Check the through road separately from the branch to the meeting.
+	# Sweep the stock footprint under the cantilever at half-metre stations.
+	var axis:=Vector2(.49,.87).normalized()
+	var radius:=float(s.player.spec.body.W)*.49
+	var half_length:=float(s.player.spec.body.L)*.5-radius-.035
+	for i in range(-9,27):
+		var point:=Vector2(-1442.887,1168.533)+axis*(.5*i)
+		var y:float=w.field_height(point)
+		if not w.obstacles.correction(point,axis,half_length,radius,y+.06,y+1.6).is_zero_approx():
+			push_error("Obstructed access to west assembly gallery at "+str(point))
+			quit(1)
+			return
+
 	# Only wheel, steering and throttle inputs, including the unscripted
 	# approach. No manual gate crossings or direct changes to the wallet.
 	var route=Book.deck(false)

@@ -5,7 +5,7 @@ var solid:Dictionary={}
 var signs:=[]
 var spans
 var heights
-const PALETTE:=["a29883","353d42","e39123","d5d3b6","336a77","a04632","b6efff","605444","6c746f","1d262c"]
+const PALETTE:=["a29883","353d42","e39123","d5d3b6","336a77","a04632","b6efff","605444","6c746f","1d262c","ae562e","1f4c51","eceada","b54127","20292c","ffb72b"]
 
 func part(x,y,z,w,h,d,c,blocking:=false,angle:=0.,pitch:=0.):
 	var p:=Vector3(x,y,z)
@@ -37,6 +37,7 @@ func install(world):
 	heights=world
 	parking()
 	districts()
+	preload("res://scripts/roam/yard_detail.gd").new().install(self)
 	heights=null
 	spans=null
 	var grid=world.obstacles
@@ -208,14 +209,15 @@ func pad(x,z,w,d,c:=8):
 func embankment():
 	# Raised corduroy path along the old marsh approach, with room for
 	# the original ruts and the lower, unprotected edges on either side.
-	var line:PackedVector2Array=heights.routes["reed-gate"].path
+	var line:=preload("res://scripts/roam/field_runs.gd").dry_bank(heights.routes["reed-gate"].path)
 	var guide:=[]
 	var prev:=0.
 	for j in range(3,46):
 		var q:=line[j]
 		var blend:=smoothstep(3.,7.,j)*smoothstep(0.,4.,45-j)
 		var elevation:float=height(q.x,q.y)
-		var y:=lerpf(elevation,maxf(12.98,elevation+.24),blend)
+		var fork:=smoothstep(0.,3.,absf(20.-j))
+		var y:=lerpf(elevation,maxf(12.98,elevation+.24),blend*fork)
 		guide.append_array([q.x,y,q.y,0.])
 		if j>3:
 			var axis:=q-line[j-1]
@@ -348,31 +350,8 @@ func build(parent:Node3D,rotation_index:=0):
 		sign.position=spec[0]
 		sign.rotation.y=spec[1]
 		sign.font_size=84
-		sign.pixel_size=.009
+		sign.pixel_size=spec[3] if spec.size()>3 else .009
 		sign.visibility_range_end=108.
 		sign.modulate=Color("fff5d3")
 		parent.add_child(sign)
-	var mesh:=BoxMesh.new()
-	var materials:=[]
-	for code in PALETTE:
-		var m:=StandardMaterial3D.new()
-		m.albedo_color=Color(code)
-		m.roughness=.85 if code==PALETTE[0] else .63
-		if code==PALETTE[6]:
-			m.emission_enabled=true
-			m.emission=m.albedo_color
-			m.emission_energy_multiplier=3.
-		materials.append(m)
-	for key in blocks:
-		var node:=MultiMeshInstance3D.new()
-		var mm:=MultiMesh.new()
-		mm.transform_format=MultiMesh.TRANSFORM_3D
-		mm.mesh=mesh
-		mm.instance_count=blocks[key].size()
-		for i in mm.instance_count:mm.set_instance_transform(i,blocks[key][i])
-		node.multimesh=mm
-		node.material_override=materials[key.y]
-		node.visibility_range_end=580 if key.y in [0,8,4] else 385
-		node.visibility_range_end_margin=48.
-		preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
-		parent.add_child(node)
+	preload("res://scripts/roam/yard_finish.gd").build(parent,blocks,PALETTE)
