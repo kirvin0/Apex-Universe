@@ -44,6 +44,23 @@ func check_photos(id: String, swatch: int, minimum: int) -> void:
 		count+=1
 	check(count>=minimum,"Expected venue photos on "+app.screen)
 
+func check_race_previews(id: String, swatch: int) -> void:
+	# The current selector has one large photograph and a row of route outlines.
+	# Exercise the actual selector for every track, including the drag strip.
+	var original: String = app.track_id
+	for i in app.catalog.tracks.size():
+		var tile := app.body.get_node("Venue%d"%i) as Button
+		tile.pressed.emit()
+		var venue: String = app.catalog.tracks[i].id
+		check(app.track_id == venue,"Course selection "+venue)
+		check_photos(id,swatch,1)
+		var matches := 0
+		for picture: TextureRect in app.body.find_children("*","TextureRect",true,false):
+			if picture.texture is AtlasTexture and picture.texture.atlas.resource_path == "res://assets/cars/showcase/%s/%s.webp"%[venue,id]:
+				matches+=1
+		check(matches == 1,"Exactly one matching course photograph on "+venue)
+	app._select_track(original)
+
 func check_loading_photos() -> void:
 	var race := preload("res://scripts/presentation/race_view.gd").new()
 	race.app = app
@@ -124,10 +141,10 @@ func _run() -> void:
 	await shot("pinnacle-locked")
 	app.show_screen("home")
 	expect("volt",5)
-	check_photos("volt",5,1)
+	check(app.body.get_node("StudioCarName").text == app.car("volt").name and app.world.current_model.is_visible_in_tree(),"Home shows the live selected Volt and matching title")
 	await shot("home-volt")
 	app.show_screen("races")
-	check_photos("volt",5,app.catalog.tracks.size()+1)
+	check_race_previews("volt",5)
 	await shot("races-volt")
 	app.show_screen("career")
 	check_photos("volt",5,1)
@@ -140,7 +157,7 @@ func _run() -> void:
 	expect("tempest",9)
 	await shot("tempest-return")
 	app.show_screen("races")
-	check_photos("tempest",9,app.catalog.tracks.size()+1)
+	check_race_previews("tempest",9)
 	await shot("races-tempest")
 	app.show_screen("garage")
 	if output.is_empty():

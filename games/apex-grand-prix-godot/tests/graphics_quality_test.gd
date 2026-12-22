@@ -114,7 +114,9 @@ func run() -> void:
 						and scene_sky.resource_path == "res://assets/tracks/%s-photographic-sky.hdr" % id
 						and scene_sky.get_size() == Vector2(3072, 1536))
 				if is_drag:
-					correct_sky = correct_sky and horizon == null
+					correct_sky = (correct_sky and horizon == null
+						and sky.get_shader_parameter("port_evening") and sky.get_shader_parameter("alpine_atlas") != null
+						and view.find_child("SandstoneRange",true,false) != null)
 				elif horizon != null:
 					var mountains := horizon.find_children("*", "MeshInstance3D", true, false)
 					var layers := PackedStringArray()
@@ -143,10 +145,22 @@ func run() -> void:
 							and not backdrop.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR].is_empty())
 				else:
 					correct_sky = false
-				valid = (view.road_mesh.get_active_material(0) == (view.road_low_finish if quality == "low" and id!="sierra-alta" else view.road_finish)
-					and view.road_finish.get_shader_parameter("use_bump") == detailed
-					and (view.road_finish.shader == preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader") if id=="sierra-alta" else (view.road_finish.shader == preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader") if id=="port-aurora" else view.road_finish.get_shader_parameter("dry_park_finish") == (id == "apex-park")))
-					and view.road_finish.get_shader_parameter("matte_track_finish") == (id in ["port-aurora", "sierra-alta"])
+				var road_shader: Shader = {
+					"drag-strip": preload("res://scripts/presentation/drag_launch_pad.gdshader"),
+					"sierra-alta": preload("res://scripts/presentation/sierra_alta_alpine_pavement.gdshader"),
+					"port-aurora": preload("res://scripts/presentation/port_aurora_harbor_pavement.gdshader"),
+					"apex-park": preload("res://scripts/presentation/apex_park_pavement.gdshader")
+				}[id]
+				var imported: bool = quality == "low" and id in ["apex-park","port-aurora"]
+				var pavement_ok: bool = view.road_finish.shader == road_shader
+				if is_drag:
+					pavement_ok = (pavement_ok and view.road_finish.get_shader_parameter("road_grain") != null
+						and is_equal_approx(view.road_finish.get_shader_parameter("launch_station"),view.sim.track.drag_start_s))
+				else:
+					pavement_ok = pavement_ok and view.road_finish.get_shader_parameter("matte_track_finish") == (id in ["port-aurora", "sierra-alta"])
+					if id == "apex-park": pavement_ok = pavement_ok and view.road_finish.get_shader_parameter("dry_park_finish")
+				valid = (view.road_mesh.get_active_material(0) == (view.road_low_finish if imported else view.road_finish)
+					and view.road_finish.get_shader_parameter("use_bump") == detailed and pavement_ok
 					and sky_cubemap != null and sky_cubemap.resource_path == "res://assets/reflections/%s.jpg" % id
 					and view.sector_atlas != null and view.sector_atlas.get_size() == Vector2(4096, 2048)
 					and correct_sky

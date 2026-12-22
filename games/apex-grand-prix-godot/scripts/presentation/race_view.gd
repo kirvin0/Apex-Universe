@@ -492,12 +492,14 @@ func _build_world(track_data: Dictionary) -> void:
 		atmosphere.set_shader_parameter("cloud_cover", .75)
 		atmosphere.set_shader_parameter("cloud_scale", Vector2(.88, .92))
 	elif is_drag_strip:
-		atmosphere.set_shader_parameter("zenith", Color("225590"))
-		atmosphere.set_shader_parameter("horizon", Color("ffd4a2"))
+		atmosphere.set_shader_parameter("alpine_atlas", preload("res://scripts/roam/materials.gd").new().daylight())
+		atmosphere.set_shader_parameter("port_evening", true)
+		atmosphere.set_shader_parameter("zenith", Color("154893"))
+		atmosphere.set_shader_parameter("horizon", Color("f7dabb"))
 		atmosphere.set_shader_parameter("lower", Color("a6a394"))
 		atmosphere.set_shader_parameter("cloud_light", Color("ffe0b9"))
 		atmosphere.set_shader_parameter("cloud_shadow", Color("9ab0bb"))
-		atmosphere.set_shader_parameter("cloud_cover", .58)
+		atmosphere.set_shader_parameter("cloud_cover", .78)
 	ScenicHorizon.apply_sky(atmosphere, track_data.id)
 	race_sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	race_sky.sky_material = atmosphere
@@ -579,7 +581,7 @@ func _build_world(track_data: Dictionary) -> void:
 		sun.light_energy = 1.40
 		sun.light_specular = .46
 	elif is_drag_strip:
-		sun.rotation_degrees = Vector3(-10, 70, 0)
+		sun.rotation_degrees = Vector3(-17, 58, 0)
 		sun.light_energy = 1.58
 		sun.light_color = Color("ffce93")
 		sun.light_specular = .56
@@ -766,7 +768,7 @@ func _apply_race_quality() -> void:
 			road_finish.set_shader_parameter("road_survey",Vector3(reflection_origin,reflection_spacing,1. if sim.track.mode=="drag" else 0.))
 			road_finish.set_shader_parameter("road_environment",sector_atlas)
 			preload("res://scripts/presentation/circuit_irradiance.gd").bind([road_finish],sim.track.id)
-		var imported_road: bool = quality == "low" and sim.track.id != "sierra-alta"
+		var imported_road: bool = quality == "low" and sim.track.id not in ["sierra-alta", "drag-strip"]
 		road_mesh.set_surface_override_material(0, road_low_finish if imported_road else road_finish)
 		road_mesh.material_overlay = road_edge_overlay if imported_road else null
 	for paint in car_paints:

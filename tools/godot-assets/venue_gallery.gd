@@ -94,7 +94,7 @@ func frame(paint: int, spec: Dictionary) -> Image:
 
 # The top half is the 16:9 stock photo. Each additional finish occupies
 # one cell in the lower half, aligned to the centre third of the original.
-const STATION := {"apex-park":-62,"sierra-alta":1280,"port-aurora":160,"drag-strip":324}
+const STATION := {"apex-park":-62,"sierra-alta":1280,"port-aurora":160,"drag-strip":29}
 const EYE := {"apex-park":Vector3(-3.3,1.31,-9.94),"sierra-alta":Vector3(-3.85,1.23,-10.0),
 	"port-aurora":Vector3(3.55,1.34,-10.05),"drag-strip":Vector3(-3.15,1.51,-9.74)}
 const LOCATIONS := {"aurora":1410,"veloce":551,"nord":930,"tempest":936,"pinnacle":1410,
@@ -106,7 +106,7 @@ const SCENIC := {
 	"apex-park":[Vector3(-92,14,-4),Vector3(-27,1,0),38],
 	"sierra-alta":[Vector3(900,3,4),Vector3(955,1,0),38],
 	"port-aurora":[Vector3(638,13,-5),Vector3(517,10,49),32],
-	"drag-strip":[Vector3(-9,1.6,-4),Vector3(33,1,0),40],
+	"drag-strip":[Vector3(-2,6.1,-6),Vector3(43,3.8,-1.7),37],
 }
 
 func station_at(distance: float) -> float:

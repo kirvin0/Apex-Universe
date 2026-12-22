@@ -46,7 +46,7 @@ func run() -> void:
 	app.selected_car = "volt"
 	app.show_screen("races")
 	controls = app.body.find_child("DragSetupControls",true,false) as Label
-	check(controls != null and not controls.text.contains("Shift") and controls.text.contains("не нужно"), "Volt is not told to shift gears")
+	check(controls != null and not controls.text.contains("Shift") and controls.text.contains("Одна передача вперёд"), "Volt is not told to shift gears")
 	app.selected_car = start_car
 	app.opponents = 1
 	app._start_race()
@@ -62,6 +62,7 @@ func run() -> void:
 	view.set_process(false)
 	_check_drag_venue(view)
 	_check_airfield(view)
+	_check_runway(view)
 	check(view.drag_tree_lamps.size() == 5,"All five authored 3D lenses are controlled")
 	check(view.camera_mode == "cockpit" and view.start_panel.is_visible_in_tree() and not view.drag_go_label.visible,"The cockpit gets the countdown even on minimal HUD")
 	check(lit_lenses(view).is_empty(),"Before the countdown advances the lenses are dark")
@@ -169,6 +170,39 @@ func _check_drag_venue(view: Node) -> void:
 			clear = false
 			break
 	check(clear,"The added geometry never intrudes on lanes or runoff up to 7.3 m")
+
+func _check_runway(view: Node) -> void:
+	var district := view.find_child("RunwayNine",true,false) as Node3D
+	check(district != null,"The playable strip has its own spectator and airfield districts")
+	if not district: return
+	var t = view.sim.track
+	var anchor: Dictionary = t.at(t.drag_start_s)
+	check(district.position.is_equal_approx(Vector3(anchor.x,anchor.y,anchor.z)) and district.basis.x.dot(Vector3(anchor.tx,0,anchor.tz)) > .999, "Distance boards share the start line and driving direction")
+	check(district.find_children("*","Light3D",true,false).is_empty() and district.find_children("*","CollisionObject3D",true,false).is_empty(), "Dressing has no extra start signals or physical obstacles")
+	for title in ["RaceControl0","LaunchTerraces0","Apron0","SpeedTrap0","LeftBank0","RightBank0","SandstoneRange","TreeLine0"]:
+		check(district.has_node(title),"Missing airfield detail: "+title)
+	var groups := district.find_children("*","MultiMeshInstance3D",true,false)
+	check(groups.size() <= 30, "Track props are batched by zone and finish")
+	var clear := true
+	# The dummy rendering server returns identity for every MultiMesh transform.
+	if DisplayServer.get_name() != "headless":
+		for item: MultiMeshInstance3D in groups:
+			var instances := item.multimesh
+			for i in instances.instance_count:
+				var bounds := instances.get_instance_transform(i) * instances.mesh.get_aabb()
+				if bounds.end.x < -t.drag_start_s or bounds.position.x>517. or bounds.end.y<=.01:continue
+				if bounds.position.y<7.3 and bounds.position.z < t.apron and bounds.end.z > -t.apron:
+					push_error("Runway obstruction in %s at %s"%[item.name,bounds])
+					clear=false
+					break
+		check(clear, "Keep the entire lane and recovery area clear below 7.3 metres")
+	var material := view.road_mesh.get_surface_override_material(0) as ShaderMaterial
+	check(material != null and material.shader.resource_path.ends_with("drag_launch_pad.gdshader") and is_equal_approx(float(material.get_shader_parameter("launch_station")),t.drag_start_s), "Prepared strips are aligned at the real grid even at low quality")
+	var finish := view.find_child("drag-quarter-mile-finish",true,false) as MeshInstance3D
+	var paint := finish.get_surface_override_material(0) as ShaderMaterial
+	var line:Dictionary=t.at(t.drag_start_s+402.336)
+	var metres := Vector2(line.x-anchor.x,line.z-anchor.z).length()
+	check(finish.visible and paint!=null and is_equal_approx(float(paint.get_shader_parameter("finish_offset")),metres),"Checker pattern follows the existing surveyed timing stripe")
 
 func _check_airfield(view: Node) -> void:
 	var scenery := view.find_child("DragAirfield", true, false) as Node3D

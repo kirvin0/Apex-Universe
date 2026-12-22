@@ -10,12 +10,13 @@ const FACE_Z := 1.12
 const INK := Color("16202b")
 const STEEL := Color("465767")
 const SILVER := Color("8597a5")
-const CYAN := Color("64cad8")
+const CYAN := Color("ff682e")
 const WHITE := Color("eff6f5")
 const CONCRETE := Color("77838a")
 
 static func attach(circuit: Node3D, track, quality: String) -> void:
 	_dress_airfield(circuit, track, quality)
+	preload("res://scripts/presentation/drag_raceway.gd").new().build(circuit, track, quality)
 	var station := float(track.drag_start_s) + QUARTER_MILE
 	var frame: Dictionary = track.at(station)
 	var gantry := Node3D.new()
