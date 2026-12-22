@@ -2,6 +2,7 @@ extends SceneTree
 const Session=preload("res://scripts/network/native_online_session.gd")
 var catalog:Dictionary
 var pilots:=[]
+var hold_grid:=false
 var address:String
 var failures:=0
 
@@ -22,7 +23,7 @@ func wait_for(predicate:Callable,label:String,limit:=4500)->bool:
 				if p.net:print([p.status,p.error_text,p.role,p.net.role,p.link.state,p.net.snapshots,p.race.state,p.race.race_clock])
 			return false
 		for p in pilots:
-			p.step((now-last)*.001,{"throttle":.78})
+			p.step((now-last)*.001,{"brake":1.} if hold_grid else {"throttle":.78})
 			if p.net:p.net.ready_to_drive()
 		last=now
 		await create_timer(.007).timeout
@@ -96,8 +97,16 @@ func run():
 		second.join({"room":spectator.room,"car_id":"volt"})
 		if await wait_for(func():return spectator.ready and spectator.roster.s.size()==2 and first.ready and second.ready,"two drag seats plus spectator"):
 			check(spectator.net.you==0 and first.net.you!=second.net.you,"spectator does not drive")
+			hold_grid=true
 			spectator.start()
-			await wait_for(func():return first.race.state=="racing" and second.race.state=="racing","drag server countdown",8500)
+			if await wait_for(func():return first.race.state=="racing" and second.race.state=="racing","drag server countdown",8500):
+				var peer=second.race.car_by_nid(first.net.you)
+				first.step(.017,{"lever_press":true,"neutral":true})
+				await wait_for(func():return peer.parking and peer.selector==0,"park latch and neutral at second client")
+				first.step(.017,{"shift_down":true})
+				await wait_for(func():return peer.parking and peer.reverse,"explicit reverse at rest at second client")
+				first.step(.017,{"lever_press":true})
+				await wait_for(func():return not peer.parking and peer.reverse,"release parking without losing reverse")
 	for p in pilots:p.leave()
 	pilots.clear()
 	print("Authority failures ",failures)
