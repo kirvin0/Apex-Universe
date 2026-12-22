@@ -20,6 +20,7 @@ var _caption := ""
 var _old := ""
 var _hint := ""
 var _rest := Vector2.ZERO
+var cockpit := false
 var _hover := -1
 var _wave := 0.
 
@@ -56,14 +57,19 @@ func present(receiver: Radio, pad := false) -> void:
 	var touch: bool = DisplayServer.is_touchscreen_available() or deck.settings.get("touch",false)==true
 	scale = Vector2.ONE*factor
 	size = Vector2(WIDTH,48)
-	# Reserve space below the station hints for driving notices, including
-	# the entry animation and the maximum HUD scale.
-	_rest = Vector2(960.-WIDTH*factor*.5,(715. if touch else 910.)-30.*factor).round()
+	# In the cabin keep the wheel and physical dash clear.
+	place_for_camera(cockpit,touch)
 	mouse_filter = MOUSE_FILTER_STOP if deck.can_tune() else MOUSE_FILTER_IGNORE
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	show()
 	set_process(true)
 	_process(0.)
+
+func place_for_camera(inside: bool, touch: bool) -> void:
+	cockpit = inside
+	var x := 1870.-WIDTH*scale.x if inside and not touch else 960.-WIDTH*scale.x*.5
+	_rest = Vector2(x,(715. if touch else 980.)-30.*scale.y).round()
+	position = _rest
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_MOUSE_EXIT:

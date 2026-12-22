@@ -202,6 +202,7 @@ func _tab(jobs:bool):
 			nav.mission(id if id!=null else "night")
 	else:nav.select(nav.chosen)
 	refresh()
+	UI.reveal(panel,app.settings.reduced_motion)
 
 func _selected(key:String):
 	if mission:
@@ -220,6 +221,7 @@ func _cycle(dir:int):
 		nav.focus=nav.start_point(key)
 		chart.confine()
 	_selected(key)
+	UI.reveal(panel,app.settings.reduced_motion)
 	var focus:=panel.get_node_or_null("Next" if dir>0 else "Previous") as Button
 	if focus:focus.grab_focus()
 

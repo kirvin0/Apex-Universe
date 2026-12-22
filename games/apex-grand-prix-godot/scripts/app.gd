@@ -89,6 +89,7 @@ var layer: CanvasLayer
 var canvas: Control
 var body: Control
 var top: Control
+var _section_mark:=Rect2()
 var wallet: Label
 var screen := "home"
 var updates := preload("res://scripts/domain/native_updates.gd").new()
@@ -203,6 +204,7 @@ func _ready() -> void:
 	canvas.theme = UI.theme()
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(canvas)
+	preload("res://scripts/presentation/menu_motion.gd").new().attach(self)
 	get_viewport().size_changed.connect(_layout)
 	get_window().focus_exited.connect(func(): orbit_button = MOUSE_BUTTON_NONE)
 	_layout()
@@ -541,9 +543,7 @@ func show_screen(next: String) -> void:
 		workshop._select_tab(settings_workshop_tab)
 	elif screen=="workshop":
 		_focus_body_button("WorkshopBack")
-	if changed and not bool(settings.reduced_motion):
-		body.modulate.a = 0.0
-		create_tween().tween_property(body,"modulate:a",1.0,0.2)
+	if changed:UI.reveal(body,settings.reduced_motion,Vector2(0,10))
 
 func _menu_exposure() -> void:
 	if screen=="race":return
@@ -577,10 +577,10 @@ func _menu_button(caption: String, callback: Callable, primary: bool = false) ->
 	var item := UI.button(caption,callback)
 	if primary: item.set_meta("menu_cue","accept")
 	item.add_theme_font_size_override("font_size",20)
-	item.add_theme_stylebox_override("normal",UI.box(UI.PRIMARY if primary else SURFACE,UI.PRIMARY if primary else SEAM,10))
+	item.add_theme_stylebox_override("normal",UI.raised(UI.PRIMARY if primary else UI.SHEET,UI.PRIMARY if primary else SEAM,10))
 	item.add_theme_stylebox_override("hover",UI.box(UI.PRIMARY.lightened(0.12) if primary else RAISED,UI.PRIMARY,10))
 	item.add_theme_stylebox_override("pressed",UI.box(UI.PRIMARY.darkened(0.12) if primary else RAISED,UI.PRIMARY,10,2))
-	item.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,PAPER,10,2))
+	item.add_theme_stylebox_override("focus",UI.box(Color.TRANSPARENT,Color("9ab7ff") if primary else UI.PRIMARY,10,2))
 	item.add_theme_stylebox_override("disabled",UI.box(UI.TILE,SEAM,10))
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		item.add_theme_color_override(state,INK if primary else PAPER)
@@ -691,7 +691,19 @@ func _build_header() -> void:
 		button.add_theme_color_override("font_color",text_color)
 		UI.glyph(button,"friends" if id=="online" else id,Rect2(10 if entry[1] else 14,15,24,24),text_color)
 		UI.place(button,top,Rect2(x,15,entry[2],54))
+		if current:
+			var next_mark:=Rect2(x+10,80,entry[2]-20,3)
+			var mark:=ColorRect.new()
+			mark.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			mark.color=UI.PRIMARY
+			UI.place(mark,top,next_mark)
+			if _section_mark.has_area() and _section_mark!=next_mark and not settings.reduced_motion:
+				var slide:=mark.create_tween().set_parallel().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+				slide.tween_property(mark,"position",next_mark.position,.25).from(_section_mark.position)
+				slide.tween_property(mark,"size",next_mark.size,.25).from(_section_mark.size)
+			_section_mark=next_mark
 		x += int(entry[2])+4
+	if screen=="home":_section_mark=Rect2()
 	UI.rule(top,Rect2(1199,23,1,38),SEAM)
 	_build_pilot_level()
 	var pilot := _menu_button("",_accounts)
@@ -847,7 +859,7 @@ func _home() -> void:
 			UI.glyph(arrow,"chevron_left" if side<0 else "chevron_right",Rect2(17,21,86,86),PAPER)
 	var stats := "%d л.с.     /     %s     /     %d кг     /     %d км/ч" % [
 		roundi(estimate.powerKw/tuning.KW_PER_METRIC_HP),selected.powertrain.drive,roundi(estimate.mass),roundi(estimate.topKmh)]
-	var specs := _menu_text(body,stats,Rect2(284,661,1352,57),27,PAPER,560)
+	var specs := _menu_text(body,stats,Rect2(284,689,1352,57),27,PAPER,560)
 	specs.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	specs.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
@@ -927,6 +939,7 @@ func _studio_select(id: String, side: int) -> void:
 	var follow: bool = body.get_node(NodePath(target)).has_focus()
 	_select_owned_car(id)
 	show_screen("home")
+	UI.reveal(body.get_node("StudioCarName"),settings.reduced_motion,Vector2(26*side,0))
 	if follow: _focus_body_button(target)
 
 # Shared by the pilot menu and the garage landing page. Only the career
@@ -1274,7 +1287,11 @@ func _garage_paints(spec: Dictionary, parent: Control = body, x: int = 1406, y: 
 		var color := Color.hex(int(spec.color if i==0 else PAINTS[i])*256+255)
 		for state in ["normal","hover","pressed","hover_pressed","focus"]:
 			var selected_state: bool = state in ["pressed","hover_pressed"]
-			var face := UI.box(color,UI.PRIMARY if selected_state else SEAM if state=="normal" else UI.TEXT,18,3 if selected_state else 1)
+			var face := UI.box(color,UI.SHEET if selected_state else SEAM if state=="normal" else UI.TEXT,18,3 if selected_state else 1)
+			if selected_state or state=="focus":
+				face.shadow_color=UI.PRIMARY
+				face.shadow_size=3
+				face.shadow_offset=Vector2.ZERO
 			if state=="focus": face.draw_center=false
 			face.set_content_margin_all(0)
 			swatch.add_theme_stylebox_override(state,face)
@@ -1358,6 +1375,7 @@ func _garage_filmstrip() -> void:
 		var tile := _menu_button("",_view_car.bind(index))
 		tile.name = "Car%d" % index
 		tile.tooltip_text = entry.name
+		tile.set_meta("car_thumbnail",true)
 		tile.accessibility_name = entry.name
 		tile.custom_minimum_size = Vector2(169,157)
 		tile.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -1598,7 +1616,7 @@ func _race_field(caption: String, y: int, values: Array, labels: Array, selected
 		var item := _menu_button(labels[index],callback.bind(value))
 		item.accessibility_name = caption+" "+str(labels[index])
 		item.add_theme_font_size_override("font_size",17)
-		item.add_theme_stylebox_override("normal",UI.box(INK,SEAM,10))
+		item.add_theme_stylebox_override("normal",UI.box(UI.SHEET,SEAM,10))
 		item.add_theme_stylebox_override("pressed",UI.box(UI.PRIMARY,UI.PRIMARY,10))
 		item.add_theme_stylebox_override("hover_pressed",UI.box(UI.PRIMARY.lightened(0.08),UI.PRIMARY,10))
 		for state in ["normal","hover","pressed","focus"]:
@@ -1607,6 +1625,7 @@ func _race_field(caption: String, y: int, values: Array, labels: Array, selected
 			style.content_margin_right = 6
 			item.add_theme_stylebox_override(state,style)
 		item.add_theme_color_override("font_pressed_color",INK)
+		item.add_theme_color_override("font_hover_pressed_color",INK)
 		item.toggle_mode = true
 		item.button_group = selection
 		item.button_pressed = value == selected
@@ -1614,7 +1633,7 @@ func _race_field(caption: String, y: int, values: Array, labels: Array, selected
 
 func _fixed_race_field(caption: String, value: String, y: int) -> void:
 	_menu_text(body,caption,Rect2(1373,y,449,32),19,MIST,600)
-	UI.rule(body,Rect2(1373,y+40,452,51),INK)
+	UI.plate(body,Rect2(1373,y+40,452,51),UI.SHEET,SEAM,10)
 	_menu_text(body,value,Rect2(1388,y+40,420,51),18,PAPER,600)
 
 func _races() -> void:
@@ -2108,31 +2127,31 @@ func set_paint(index: int, id: String = selected_car) -> void:
 	_save_settings()
 
 func notify(message: String) -> void:
-	if is_instance_valid(toast):
+	if screen=="race" and is_instance_valid(race_view) and is_instance_valid(race_view.driving_notices) and not is_instance_valid(race_view.pause_panel) and not is_instance_valid(popup) and not race_view.results_shown:
+		toast = race_view.driving_notices.post(message)
+		return
+	if is_instance_valid(toast) and toast.get_parent()==canvas:
 		toast.queue_free()
-	toast = UI.label(message,22,PAPER)
+	var bench_note:=screen=="workshop" and not is_instance_valid(popup)
+	var points:=19 if bench_note else 21
+	var width:=clampf(UI.font(500).get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x+68,270.,1100.)
+	toast = UI.label(message,points,PAPER)
 	toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	toast.add_theme_stylebox_override("normal",UI.box(SURFACE,SEAM,10))
-	var driving_width:=UI.font(500).get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x if screen=="race" else 0.
-	if screen=="workshop" and not is_instance_valid(popup):
-		var length:=clampf(UI.font(500).get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+58,310.,1260.)
-		toast.add_theme_color_override("font_color",UI.WHITE)
-		toast.add_theme_font_size_override("font_size",19)
-		toast.add_theme_stylebox_override("normal",UI.box(Color("1d283cf2"),Color.TRANSPARENT,24))
-		UI.place(toast,canvas,Rect2((1920.-length)*.5,907,length,48))
-	elif screen=="race" and driving_width<=800.:
-		# Keep short driving messages clear of the speedometer and minimap.
-		var width:=maxf(260.,driving_width+60.)
-		toast.add_theme_color_override("font_color",UI.WHITE)
-		toast.add_theme_stylebox_override("normal",UI.box(Color("101923d9"),Color.TRANSPARENT,23))
-		UI.place(toast,canvas,Rect2((1920.-width)*.5,994,width,46))
-	else:
-		UI.place(toast,canvas,Rect2(450,994,1020,46))
+	toast.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	toast.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var note:=UI.raised(UI.SHEET,Color("98a9d8"),18)
+	note.shadow_size=10
+	note.shadow_color=Color("111e3d25")
+	toast.add_theme_stylebox_override("normal",note)
+	UI.place(toast,canvas,Rect2((1920.-width)*.5,0,width,49))
+	toast.position.y=(955. if bench_note else 1040.)-maxf(toast.get_minimum_size().y,49.)
+	UI.reveal(toast,settings.reduced_motion,Vector2(0,8))
 	if is_instance_valid(toast_tween):
 		toast_tween.kill()
-	toast_tween = create_tween()
+	toast_tween = toast.create_tween()
 	toast_tween.tween_interval(3.5)
-	toast_tween.tween_property(toast,"modulate:a",0.0,0.25)
+	if not settings.reduced_motion:toast_tween.tween_property(toast,"modulate:a",0.0,0.25)
+	toast_tween.tween_callback(toast.queue_free)
 
 func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBoxContainer:
 	if is_instance_valid(popup):
@@ -2150,7 +2169,7 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	popup.add_child(dim)
 	_cover_viewport(dim)
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL,SEAM,16)
+	var style := UI.box(UI.PANEL,Color("ffffff99"),20)
 	style.content_margin_left = 40
 	style.content_margin_right = 40
 	style.content_margin_top = 28
@@ -2160,6 +2179,7 @@ func dialog(title: String, content: Control, panel_size := Vector2.ZERO) -> VBox
 	style.shadow_offset = Vector2(0,20)
 	panel.add_theme_stylebox_override("panel",style)
 	UI.place(panel,popup,Rect2(399,146,1122,788))
+	UI.reveal(popup,settings.reduced_motion)
 	var column := UI.column(panel,23)
 	var heading := UI.row(column,20)
 	var name_label := UI.title(title,38)
@@ -2307,6 +2327,7 @@ func radio_notice(manual := false, pad := false) -> void:
 			dial = preload("res://scripts/presentation/radio_dial.gd").new()
 			dial.name = "RadioDial"
 			race_view.hud.add_child(dial)
+		dial.cockpit = race_view.camera_mode=="cockpit"
 		dial.present(radio,pad)
 
 func _controls(page_index:int=0) -> void:

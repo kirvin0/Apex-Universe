@@ -145,6 +145,7 @@ static func _change_category(app,parent: Control,category: String) -> void:
 		parent.remove_child(child)
 		child.queue_free()
 	build(app,parent,category)
+	UI.reveal(parent.get_node("SettingsFields"),app.settings.reduced_motion,Vector2(12,0))
 	var selected := parent.find_child("SettingsTab_"+category,true,false) as Control
 	if selected:
 		selected.grab_focus()
@@ -173,6 +174,7 @@ static func build_controls(app,parent: Node,width: float = 1310) -> void:
 			"light":_graphics_light(app,fields)
 			_:_category_controls(app,fields,id)
 		scroll.scroll_vertical=0
+		UI.reveal(fields,app.settings.reduced_motion)
 	for entry in [["Управление","controls"],["Экран","graphics"],["Детализация","detail"],["Свет и эффекты","light"],["Звук","audio"],["Интерфейс","hud"]]:
 		var button:=UI.button(entry[0],select.bind(entry[1]))
 		button.name="DriveTab_"+entry[1]
@@ -188,7 +190,7 @@ static func build_controls(app,parent: Node,width: float = 1310) -> void:
 
 static func _group(parent: Node,title: String) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL,Color.TRANSPARENT,9,0)
+	var style := UI.raised(UI.PANEL,Color("ffffff60"),15)
 	style.content_margin_left = 25
 	style.content_margin_right = 25
 	style.content_margin_top = 24
@@ -198,7 +200,9 @@ static func _group(parent: Node,title: String) -> VBoxContainer:
 	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	parent.add_child(panel)
 	var fields := UI.column(panel,12)
-	fields.add_child(UI.label(title,28,UI.TEXT))
+	var heading:=UI.label(title,28,UI.TEXT)
+	heading.add_theme_font_override("font",UI.font(695))
+	fields.add_child(heading)
 	return fields
 
 static func _category_controls(app,column: BoxContainer,category: String) -> void:
@@ -206,10 +210,14 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 		"controls":
 			var driving := _group(column,"Вождение")
 			_select(app,driving,"Коробка передач","transmission",[["auto","Автомат"],["manual","Механика"]])
+			UI.explanation(driving,"Механика   ·   Shift и Ctrl на клавиатуре, RB и LB на геймпаде. В драге передачи переключаются вручную.",18)
 			_select(app,driving,"Камера","camera",[["chase","Сзади"],["cockpit","Салон"],["hood","Капот"],["tv","ТВ-камера"]])
+			UI.explanation(driving,"Начальный вид при выезде. Во время заезда меняй камеру кнопкой C, Y или △.",18)
 			var touch := _group(column,"Сенсорный экран")
 			_toggle(app,touch,"Показывать сенсорное управление","touch")
+			UI.explanation(touch,"На экране появятся педали и кнопки управления машиной. Клавиатура и геймпад останутся доступны.",18)
 			_select(app,touch,"Сенсорный руль","touch_style",[["buttons","Кнопки"],["wheel","Руль"]])
+			UI.explanation(touch,"Выбери поворот двумя кнопками или вращай виртуальный руль пальцем.",18)
 		"audio":
 			_audio_levels(app,_group(column,"Микшер"))
 			_audio_output(app,_group(column,"Воспроизведение"))
@@ -417,6 +425,7 @@ static func _graphics_tabs(app,parent:Control,fields:HBoxContainer,scroll:Scroll
 		_graphics_page(app,fields,key)
 		_explain(fields,"graphics")
 		scroll.scroll_vertical=0
+		UI.reveal(fields,app.settings.reduced_motion)
 	for entry:Array in PAGES:
 		var b:=UI.button(str(entry[1]),activate.bind(entry[0]))
 		b.name="GraphicsTab_"+str(entry[0])
@@ -544,7 +553,7 @@ static func _switch_style(toggle: CheckButton, enabled: bool) -> void:
 	toggle.text = "Вкл." if enabled else "Выкл."
 	toggle.add_theme_font_size_override("font_size",18)
 	for state in ["normal","pressed","hover","hover_pressed"]:
-		var panel := UI.box(Color("eceffd") if enabled else UI.TILE,UI.PRIMARY if state.begins_with("hover") else UI.LINE,9)
+		var panel := UI.box(Color("e0e8fc") if enabled else UI.SHEET,UI.PRIMARY if state.begins_with("hover") else UI.LINE,9)
 		panel.content_margin_left=12
 		panel.content_margin_right=12
 		toggle.add_theme_stylebox_override(state,panel)

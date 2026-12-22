@@ -24,6 +24,7 @@ func atlas(view):
 func build(view):
 	session=view
 	app=view.app
+	UI.reveal(self,app.settings.reduced_motion)
 	UI.rule(self,Rect2(0,0,1920,1080),Color("060d178b"))
 	UI.rule(self,Rect2(0,0,704,1080),UI.PANEL)
 	UI.rule(self,Rect2(704,0,1,1080),UI.LINE)

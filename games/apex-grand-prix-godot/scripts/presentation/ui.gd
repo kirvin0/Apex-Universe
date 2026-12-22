@@ -83,31 +83,88 @@ static func segment(item: Button, active: bool, strong: bool = false) -> void:
 	for state in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		item.add_theme_color_override(state,ink if active else SECONDARY if state=="font_color" else TEXT)
 
+# A single set of native-size icons for all screens, including pause and network dialogs.
+static var _icons: Dictionary = {}
+
+static func _icon(key: String, width: int, height: int, vector: String) -> Texture2D:
+	if not _icons.has(key):
+		var image:=Image.new()
+		var markup:='<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">%s</svg>'%[width,height,vector]
+		if image.load_svg_from_string(markup,2.)!=OK:return null
+		image.resize(width,height,Image.INTERPOLATE_LANCZOS)
+		_icons[key]=ImageTexture.create_from_image(image)
+	return _icons[key]
+
+static func _inputs(result: Theme) -> void:
+	for state in ["checked","unchecked","checked_disabled","unchecked_disabled"]:
+		var active:bool=state.begins_with("checked")
+		var base:="9098a7" if state.ends_with("disabled") else "143ecb" if active else "657288"
+		var track:='<rect width="48" height="26" rx="13" fill="#%s"/><circle cx="%d" cy="13" r="10" fill="#fafbfd"/>'%[base,35 if active else 13]
+		var mark:='<rect x="2" y="2" width="20" height="20" rx="5" stroke="#%s" stroke-width="2" fill="#%s"/>'%[base,base if active else "f4f6fb"]
+		if active:mark+='<path d="M7 12l3.5 4 7-8" stroke="white" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>'
+		result.set_icon(state,"CheckButton",_icon("switch_"+state,48,26,track))
+		result.set_icon(state,"CheckBox",_icon("box_"+state,24,24,mark))
+	for kind in ["CheckButton","CheckBox"]:
+		result.set_constant("h_separation",kind,10)
+		for state in ["normal","pressed","hover","hover_pressed","disabled","focus"]:
+			result.set_color("icon_"+state+"_color",kind,Color.WHITE)
+			result.set_stylebox(state,kind,box(HOVER if state.begins_with("hover") else Color.TRANSPARENT,PRIMARY if state=="focus" else Color.TRANSPARENT,8,2 if state=="focus" else 0))
+	result.set_icon("arrow","OptionButton",_icon("arrow",18,16,'<path d="M3 5l6 6 6-6" fill="none" stroke="#344664" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.1"/>'))
+	result.set_constant("arrow_margin","OptionButton",12)
+	result.set_constant("modulate_arrow","OptionButton",0)
+	for state in ["grabber","grabber_highlight","grabber_disabled"]:
+		var edge:="8492a8" if state=="grabber_disabled" else "0e2dac" if state=="grabber_highlight" else "143ecb"
+		var dot:='<circle cx="11" cy="11" r="9" stroke="#%s" stroke-width="3" fill="#fafbff"/>'%edge
+		result.set_icon(state,"HSlider",_icon(state,22,22,dot))
+	result.set_stylebox("focus","HSlider",box(Color.TRANSPARENT,PRIMARY,8,2))
+
+static func raised(fill: Color = SHEET, edge: Color = LINE, radius: int = 11) -> StyleBoxFlat:
+	var style := box(fill,edge,radius)
+	style.shadow_color = Color("192c510f")
+	style.shadow_offset = Vector2(0,2)
+	style.shadow_size = 3
+	return style
+
+static func reveal(node: Control, reduced: bool, offset := Vector2.ZERO) -> void:
+	if not node.is_inside_tree():return
+	if node.has_meta("menu_reveal"):
+		var previous:Tween=node.get_meta("menu_reveal")
+		if previous.is_valid():previous.kill()
+		node.modulate.a=1.
+	if reduced:return
+	var transition:=node.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	node.set_meta("menu_reveal",transition)
+	transition.tween_property(node,"modulate:a",1.,.20).from(.32)
+	if offset!=Vector2.ZERO:
+		transition.tween_property(node,"position",node.position,.24).from(node.position+offset)
+
 static func theme() -> Theme:
 	var result := Theme.new()
 	result.default_font = font(500)
 	result.default_font_size = 21
 	for kind in ["Label","Button","OptionButton","LineEdit","CheckBox","CheckButton","PopupMenu","ItemList"]:
 		result.set_color("font_color",kind,TEXT)
-	var surface := box(PANEL, LINE, 10)
-	var hover := box(HOVER, Color("75879d"), 10)
+	var surface := raised()
+	var hover := raised(Color("e4eafb"),Color("738ddf"))
 	var focus := box(Color.TRANSPARENT,PRIMARY,9,2)
 	for kind in ["Button","OptionButton","LineEdit"]:
 		result.set_stylebox("normal",kind,surface)
 		result.set_stylebox("hover",kind,hover)
-		result.set_stylebox("pressed",kind,selected_box())
+		result.set_stylebox("pressed",kind,box(Color("cfddfa"),Color("738ddf"),10))
+		result.set_stylebox("hover_pressed",kind,box(Color("d9e3fa"),PRIMARY,10))
+		result.set_color("font_hover_pressed_color",kind,PRIMARY)
 		result.set_stylebox("focus",kind,focus)
-		result.set_stylebox("disabled",kind,box(HOVER,Color("c8cdd8"),3))
+		result.set_stylebox("disabled",kind,box(Color("d4d8df"),Color("c8cdd8"),10))
 		result.set_color("font_disabled_color",kind,Color("485260"))
 		result.set_color("font_focus_color",kind,TEXT)
 		result.set_color("font_hover_color",kind,TEXT)
 		result.set_color("font_pressed_color",kind,PRIMARY)
 	for kind in ["PanelContainer","Panel","PopupPanel","PopupMenu","TabContainer","ItemList"]:
 		result.set_stylebox("panel",kind,surface)
-	var field := box(HOVER,LINE,5)
-	result.set_stylebox("panel","PopupMenu",box(PANEL,Color("c8cdd8"),6))
+	var field := box(Color("f0f2f6"),Color("a0a9ba"),10)
+	result.set_stylebox("panel","PopupMenu",box(SHEET,LINE,10))
 	result.set_stylebox("normal","LineEdit",field)
-	result.set_stylebox("read_only","LineEdit",box(HOVER,LINE,3))
+	result.set_stylebox("read_only","LineEdit",box(HOVER,LINE,10))
 	result.set_color("font_placeholder_color","LineEdit",SECONDARY)
 	var separator := StyleBoxLine.new()
 	separator.color = LINE
@@ -124,7 +181,7 @@ static func theme() -> Theme:
 		result.set_stylebox("grabber",kind,rail(Color("647689")))
 		result.set_stylebox("grabber_highlight",kind,rail(SECONDARY))
 		result.set_stylebox("grabber_pressed",kind,rail(PRIMARY))
-	result.set_stylebox("panel","TooltipPanel",box(PANEL,LINE,9))
+	result.set_stylebox("panel","TooltipPanel",raised(SHEET,LINE,10))
 	result.set_color("font_color","TooltipLabel",TEXT)
 	result.set_font_size("font_size","TooltipLabel",18)
 	result.set_color("icon_normal_color","OptionButton",TEXT)
@@ -137,14 +194,16 @@ static func theme() -> Theme:
 		result.set_color("icon_normal_color",kind,SECONDARY)
 		result.set_color("icon_pressed_color",kind,PRIMARY)
 	result.set_color("caret_color","LineEdit",PRIMARY)
-	result.set_color("selection_color","LineEdit",Color("dce1ea"))
-	result.set_constant("v_separation","PopupMenu",10)
+	result.set_color("selection_color","LineEdit",Color("c4d5ff"))
+	result.set_color("font_selected_color","LineEdit",TEXT)
+	result.set_constant("v_separation","PopupMenu",13)
 	result.set_stylebox("hover","PopupMenu",hover)
 	result.set_stylebox("background","ProgressBar",rail(Color("dce1ea")))
 	result.set_stylebox("fill","ProgressBar",rail(PRIMARY))
 	result.set_stylebox("slider","HSlider",rail(Color("dce1ea")))
 	result.set_stylebox("grabber_area","HSlider",rail(PRIMARY))
 	result.set_stylebox("grabber_area_highlight","HSlider",rail(PRIMARY.lightened(0.16)))
+	_inputs(result)
 	return result
 
 static func rail(color: Color) -> StyleBoxFlat:
@@ -199,10 +258,10 @@ static func button(text: String, callback: Callable, primary: bool = false) -> B
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if primary:
 		item.set_meta("menu_cue","accept")
-		item.add_theme_stylebox_override("normal", box(PRIMARY, PRIMARY, 6))
+		item.add_theme_stylebox_override("normal", raised(PRIMARY, PRIMARY, 10))
 		item.add_theme_stylebox_override("hover", box(PRIMARY.darkened(.13), PRIMARY.darkened(.13), 9))
 		item.add_theme_stylebox_override("pressed", box(PRIMARY.darkened(.2), PRIMARY.darkened(.2), 9))
-		item.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, TEXT, 9, 3))
+		item.add_theme_stylebox_override("focus", box(Color.TRANSPARENT, Color("9ab7ff"), 10, 3))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			item.add_theme_color_override(state, ON_PRIMARY)
 	item.pressed.connect(callback)
@@ -235,11 +294,11 @@ static func slanted(item: Button, primary: bool = false) -> void:
 	focus.border_width_bottom = 3
 	item.add_theme_stylebox_override("focus",focus)
 	item.draw.connect(func():
-		var mode := item.get_draw_mode()
+		var emphasis := float(item.get_meta("studio_emphasis",0.))
 		material.set_shader_parameter("extent",background.size.max(Vector2.ONE))
 		material.set_shader_parameter("filled",bool(item.get_meta("ribbon_primary")) and not item.disabled)
 		material.set_shader_parameter("opacity",0.52 if item.disabled else 1.0)
-		material.set_shader_parameter("emphasis",1.0 if mode in [BaseButton.DRAW_HOVER,BaseButton.DRAW_PRESSED,BaseButton.DRAW_HOVER_PRESSED] else 0.0)
+		material.set_shader_parameter("emphasis",0. if item.disabled else emphasis)
 	)
 
 static func place(node: Control, parent: Node, rect: Rect2) -> Control:
@@ -300,8 +359,9 @@ static func row_action(item:Button,icon:String,selected:bool=false,height:int=60
 	item.add_theme_font_size_override("font_size",22)
 	for state in ["normal","hover","pressed","focus"]:
 		var fill:=Color("e9eeff") if selected else Color.TRANSPARENT
-		if state in ["hover","pressed"]:fill=Color("e5ebfa")
-		var face:=box(fill,Color.TRANSPARENT,8,0)
+		if state in ["hover","pressed"]:fill=Color("d5e0fa") if state=="pressed" else Color("e5ebfa")
+		var face:=box(fill,PRIMARY if selected else Color.TRANSPARENT,10,0)
+		if selected:face.border_width_left=4
 		if state=="focus":
 			face=box(Color.TRANSPARENT,PRIMARY,8,2)
 			face.draw_center=false
@@ -327,7 +387,7 @@ static func tab(item:Button,active:bool,points:int=21) -> void:
 # Interior pages use the same type scale and spacing in containers as in the studio.
 static func sheet(parent: Node, gap := 12, margin := 22, fill := PANEL) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var face := box(fill,Color.TRANSPARENT,13,0)
+	var face := raised(fill,Color("ffffff55"),15)
 	face.set_content_margin_all(margin)
 	panel.add_theme_stylebox_override("panel",face)
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -448,6 +448,8 @@ func _build_hud():
 	display=Passage.new()
 	hud.add_child(display)
 	display.setup(guide)
+	driving_notices = DrivingNotices.new()
+	hud.add_child(driving_notices)
 	if crew:crew.build(self)
 	minimap=display.radar
 	pause_button=Planner.button(hud,app,"PauseDrive","Пауза",_pause,Rect2(1654,393,221,62))
@@ -505,6 +507,12 @@ func _update_hud():
 			return
 	if instruments.visible:instruments.show_readings(sim.player)
 	display.render(sim,maxf(0.,sim.clock-_last_stamp))
+	var bottom := 623. if display.touch else HUD_BOTTOM
+	if display.pulse.visible and not display.cockpit and not display.touch:bottom=display.pulse.position.y-16.
+	if display.feedback.visible:bottom=minf(bottom,display.feedback.position.y-10.)
+	driving_notices.visible=not display.monitor.visible
+	driving_notices.arrange(app.settings,bottom,display.cockpit)
+	driving_notices.observe(sim.player,app.settings.get("notices",true),_depleted(),sim.clock,true,false)
 	_last_stamp=sim.clock
 	_show_pump()
 	# Match keyboard precedence and never stack two prompts on the same spot.
@@ -523,6 +531,8 @@ func _update_hud():
 func _update_camera_hud():
 	if not is_instance_valid(display):return
 	display.arrange(camera_mode,app.settings)
+	var radio := hud.get_node_or_null("RadioDial")
+	if radio:radio.place_for_camera(display.cockpit,display.touch)
 	instruments.arrange(camera_mode=="cockpit",display.touch,float(app.settings.hud_scale))
 	pause_button.visible=display.touch
 	if is_instance_valid(event_signs):
@@ -661,6 +671,7 @@ func _unhandled_input(e:InputEvent):
 	if not is_instance_valid(pause_panel):super(e)
 
 func _interrupt()->void:
+	if is_instance_valid(driving_notices):driving_notices.hide()
 	_hide_radio()
 	triggers.close()
 	orbit.release()

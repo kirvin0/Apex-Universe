@@ -41,6 +41,15 @@ func _run() -> void:
 	app.show_screen("home")
 	var arrow = app.body.get_node("NextCar")
 	arrow.grab_focus()
+	check(arrow.get_meta("studio_emphasis",0.)==1.,"Focus is immediate with reduced motion")
+	check(app.canvas.theme.has_icon("checked","CheckButton") and app.canvas.theme.has_icon("arrow","OptionButton"),"Studio toggles and dropdowns use explicit artwork")
+	var original_rect:Rect2=arrow.get_rect()
+	arrow.release_focus()
+	app.settings.reduced_motion=false
+	arrow.grab_focus()
+	await create_timer(.3).timeout
+	check(arrow.get_meta("studio_emphasis",0.)==1. and arrow.get_rect()==original_rect,"Keyboard highlight never moves the target")
+	app.settings.reduced_motion=true
 	arrow.pressed.emit()
 	await process_frame
 	check(app.selected_car=="volt" and app.settings.car=="volt","Cycle skips locked vehicles")
@@ -114,6 +123,30 @@ func _check_hud() -> void:
 	signs.queue_free()
 	var visor := Rect2(1640,20,250,146)
 	var safe := Rect2(20,18,1880,1044)
+	var notices:=race.driving_notices
+	# Seed only this HUD fixture. Neither pause nor a new message can mask an active alert.
+	var vehicle:={"service":{"electric":false,"loss":{"part":.71},"initial":{"part":.69},"items":{"part":["Сцепление"]}},
+		"thermal":{"coolant":121.,"oil":90.},"refused_shift":0.,"off_track":false,"powertrain":{"electric":false}}
+	notices.observe(vehicle,true,false,1.,true)
+	check(notices.info.text.contains("Сцепление") and notices.warning.text.contains("Перегрев"),"Service and heat have independent lines")
+	notices.info.hide()
+	notices.observe(vehicle,true,false,2.,true)
+	check(not notices.info.visible,"A part is reported only once")
+	notices.arrange({"reduced_motion":false},1030.,false)
+	notices._process(.5)
+	vehicle.thermal.coolant=90.
+	notices.observe(vehicle,true,false,2.1,true)
+	notices._process(.02)
+	check(notices.is_processing(),"A resolved warning keeps fading with no second message")
+	if notices.is_processing():notices._process(.4)
+	check(not notices.warning.visible,"A resolved warning clears without any further driver input")
+	vehicle.thermal.coolant=121.
+	notices.observe(vehicle,true,false,2.8,true)
+	notices.observe(vehicle,false,false,3.,true)
+	check(not notices.warning.visible,"Optional warnings respect the setting")
+	notices.observe(vehicle,false,true,4.,true)
+	check(notices.warning.text.contains("Топливо") and notices.warning.visible,"Empty tank is always explained")
+	notices.post("Новая передача   ·   Износ шестерён  +1,4 %")
 	for factor in [.8,1.,1.3]:
 		app.settings.hud_scale = factor
 		for touch in [false,true]:
@@ -134,6 +167,9 @@ func _check_hud() -> void:
 					else:
 						check(not box.intersects(_bounds(race.instruments)),"Dials clear")
 				check(not race.timing_panel.visible or not _bounds(race.minimap).intersects(_bounds(race.timing_panel)),"Lap clock clear")
+				for line in [notices.warning,notices.info]:
+					check(safe.encloses(_bounds(line)) and not _bounds(line).intersects(_bounds(race.minimap)),"Alerts clear the map at "+mode+" x"+str(factor))
+				check(not _bounds(notices.warning).intersects(_bounds(notices.info)),"Stack clear at "+mode)
 				for disabled in ["map","minimal"]:
 					app.settings.map = disabled!="map"
 					app.settings.hud = "minimal" if disabled=="minimal" else "full"

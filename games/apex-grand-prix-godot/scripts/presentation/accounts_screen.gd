@@ -38,8 +38,8 @@ static func build(app) -> void:
 	UI.line_of(level,UI.pilot_level_hint(xp,data.xp),18,UI.SECONDARY).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	UI.level_bar(identity,UI.pilot_level_fraction(xp))
 	var stats := UI.row(identity)
-	UI.stat(stats,"Заезды",str(data.races))
-	UI.stat(stats,"Победы",str(data.wins))
+	UI.stat(stats,"Заезды",str(int(data.races)))
+	UI.stat(stats,"Победы",str(int(data.wins)))
 	UI.stat(stats,"Машины","%d / %d" % [data.ownedCars.size(),app.catalog.cars.size()])
 	UI.stat(stats,"Баланс",UI.money(data.credits),23)
 	var selection := UI.sheet(left,11,22,UI.SHEET)

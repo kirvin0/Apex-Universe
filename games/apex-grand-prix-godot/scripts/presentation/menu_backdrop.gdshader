@@ -22,6 +22,6 @@ void fragment() {
 	float cool = smoothstep(.35,1.42, length(UV - vec2(.0,.06)));
 	float edge = stage < 0 ? 1.0 : smoothstep(.7,1.,mask);
 	vec3 ambient = mix(vec3(1.),vec3(1.054,1.048,1.032),light);
-	ambient *= mix(vec3(1.),vec3(.923,.947,.976),cool);
+	ambient *= mix(vec3(1.),vec3(.948,.960,.983),cool);
 	COLOR = vec4(paper.rgb * mix(vec3(1.),ambient,edge), mask);
 }

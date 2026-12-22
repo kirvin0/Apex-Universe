@@ -30,6 +30,7 @@ var zone:Label
 var travel_bar:ColorRect
 var pulse:Control
 var alert_time:=0.
+var alert_span:=0.
 var _old:=""
 var _last:=0.
 var _age:=0.
@@ -103,6 +104,7 @@ func arrange(mode:String,settings:Dictionary):
 
 func _message(item:Dictionary):
 	alert_time=3.45 if item.credits+item.xp>0 else 2.8
+	alert_span=alert_time
 	title.text=item.title
 	detail.text=item.detail
 	cr.text="+%d CR   /   +%d XP"%[item.credits,item.xp] if item.credits+item.xp>0 else ""
@@ -191,7 +193,9 @@ func render(sim,elapsed:float):
 		var notice:Dictionary=trip.alerts.pop_front()
 		if notice.title!=task_title.text or not mission.visible or notice.credits+notice.xp>0:_message(notice)
 	if feedback.visible:
-		feedback.modulate.a=1. if reduced else smoothstep(0.,.39,alert_time)
+		var entrance:=1. if reduced else smoothstep(0.,.22,alert_span-alert_time)
+		feedback.modulate.a=1. if reduced else entrance*smoothstep(0.,.39,alert_time)
+		feedback.position.x=40.-14.*(1.-entrance)
 		var bottom:=632. if touch else Instruments.BOTTOM
 		if pulse.visible and not cockpit and not touch:
 			bottom=pulse.position.y-12.

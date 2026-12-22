@@ -95,7 +95,8 @@ func build(owner_app) -> void:
 	for j in columns.size():
 		var x:=735+j*377
 		_label(columns[j][0].to_upper(),Rect2(x,276,360,36),18,UI.PRIMARY,720)
-		UI.rule(self,Rect2(x,330,346,2),UI.TEXT)
+		UI.rule(self,Rect2(x,330,346,1),BORDER)
+		UI.rule(self,Rect2(x,329,46,3),UI.PRIMARY)
 		for i in range(1,columns[j].size()):
 			var link:Array=columns[j][i]
 			var route:Array=routes.ITEMS.filter(func(r):return r[0]==link[0])[0]

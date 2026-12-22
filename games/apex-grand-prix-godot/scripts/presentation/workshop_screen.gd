@@ -950,6 +950,7 @@ func _select_tab(id: String) -> void:
 	elif tab!="parts":
 		_refit_model()
 	_render_panel()
+	UI.reveal(book if book.visible else panel_scroll,app.settings.reduced_motion)
 	tab_buttons[id].grab_focus()
 
 func _toggle_expert() -> void:

@@ -116,13 +116,15 @@ static func _choose_goal(app) -> void:
 static func _tab(app,id: String) -> void:
 	app.career_tab = id
 	app.show_screen("career")
+	UI.reveal(app.body.get_node("CareerPages"),app.settings.reduced_motion,Vector2(14,0))
 	var tab_button := app.body.find_child("CareerTab_"+id,true,false) as Control
 	if tab_button:
 		tab_button.grab_focus()
 
 static func _card(parent: Node, emphasis: bool = false) -> VBoxContainer:
 	var panel := PanelContainer.new()
-	var style := UI.box(UI.PANEL,UI.PRIMARY.lightened(.5) if emphasis else Color.TRANSPARENT,12,1 if emphasis else 0)
+	var style := UI.raised(UI.SHEET if emphasis else UI.PANEL,UI.PRIMARY.lightened(.54) if emphasis else Color("ffffff55"),15)
+	if emphasis:style.border_width_left=4
 	style.content_margin_left = 20
 	style.content_margin_right = 20
 	style.content_margin_top = 22

@@ -20,6 +20,8 @@ const VehicleRenderBatch = preload("res://scripts/presentation/vehicle_render_ba
 const CockpitPresentation = preload("res://scripts/presentation/cockpit_presentation.gd")
 const CameraMotion = preload("res://scripts/presentation/race_camera_motion.gd")
 const RaceInstruments = preload("res://scripts/presentation/race_instruments.gd")
+const DrivingNotices = preload("res://scripts/presentation/driving_notices.gd")
+var driving_notices: DrivingNotices
 const TrackMap = preload("res://scripts/presentation/track_map.gd")
 const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
 const HUD_TOP := RaceInstruments.EDGE.y
@@ -1124,6 +1126,8 @@ func _build_hud() -> void:
 	hud = Control.new()
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay.add_child(hud)
+	driving_notices = DrivingNotices.new()
+	hud.add_child(driving_notices)
 	standings_panel = RaceInstruments.floating(hud,Rect2(HUD_LEFT,HUD_TOP,301,78))
 	standings_panel.name = "PositionAndLap"
 	var place_caption := UI.label("ПОЗИЦИЯ",16)
@@ -1424,7 +1428,8 @@ func _process(delta: float) -> void:
 	else:
 		triggers.close()
 	if sim.player and sim.player.notice_seconds>0. and sim.player.control_notice!="" and not results_shown and not is_instance_valid(pause_panel):
-		if app.has_method("notify"):app.notify(sim.player.control_notice)
+		if app.settings.get("notices",true) and app.has_method("notify"):
+			app.notify(sim.player.control_notice)
 		sim.player.control_notice=""
 	if render_timing:render_spans[0]=Time.get_ticks_usec()-sim_start
 	if not results_shown and not network_session and sim.state=="racing" and _depleted() and sim.player.speed<.8:
@@ -1762,13 +1767,9 @@ func _update_hud() -> void:
 	if order_panel.visible:
 		_update_order()
 	_update_start_signal()
-	center_label.text = "ВНЕ ТРАССЫ" if not start_panel.visible and player.off_track and app.settings.get("notices",true) else ""
-	if player.service and center_label.text.is_empty() and not start_panel.visible and app.settings.get("notices",true):
-		if player.refused_shift>0: center_label.text = "СНАЧАЛА СНИЗЬ СКОРОСТЬ"
-		elif player.thermal.coolant>=118 or player.thermal.oil>=142: center_label.text = "ПЕРЕГРЕВ  ·  СБАВЬ ГАЗ"
-		elif player.service.electric and (player.thermal.motor>=130 or player.thermal.inverter>=105): center_label.text="ПЕРЕГРЕВ  ·  СБАВЬ ГАЗ"
-	if _depleted() and not start_panel.visible:
-		center_label.text = "БАТАРЕЯ РАЗРЯЖЕНА" if player.service.electric else "ТОПЛИВО ЗАКОНЧИЛОСЬ"
+	center_label.text = ""
+	driving_notices.visible = not is_instance_valid(pause_panel) and not results_shown
+	driving_notices.observe(player,app.settings.get("notices",true),_depleted(),sim.clock,not start_panel.visible)
 	if network_session and network_session.net:
 		var waiting:bool=sim.state=="countdown" and network_session.net.waiting_count>0
 		center_label.visible=waiting or camera_mode!="cockpit"
@@ -2058,6 +2059,7 @@ func _pause() -> void:
 	else:
 		sim.pause()
 	pause_panel = Control.new()
+	if is_instance_valid(driving_notices):driving_notices.hide()
 	glance_key=0
 	cockpit_looking = false
 	overlay.add_child(pause_panel)
@@ -2066,9 +2068,8 @@ func _pause() -> void:
 	UI.place(dim,pause_panel,Rect2(0,0,1920,1080))
 	var panel := Control.new()
 	UI.place(panel,pause_panel,Rect2(330,216,1260,648))
-	UI.rule(panel,Rect2(0,0,1260,648),UI.PANEL)
-	UI.rule(panel,Rect2(0,0,1260,1),UI.LINE)
-	UI.rule(panel,Rect2(0,0,88,3),UI.PRIMARY)
+	UI.plate(panel,Rect2(0,0,1260,648),UI.PANEL,UI.SHEET,20)
+	UI.reveal(panel,app.settings.reduced_motion,Vector2(0,14))
 	UI.place(UI.title("Пауза",58),panel,Rect2(54,36,480,80))
 	UI.rule(panel,Rect2(555,57,1,537),UI.LINE)
 	var column := UI.column(panel,12)
@@ -2148,6 +2149,7 @@ func _pause_action(parent: Control, caption: String, callback: Callable, primary
 	return action
 
 func _resume() -> void:
+	if is_instance_valid(driving_notices):driving_notices.show()
 	if is_instance_valid(pause_panel):
 		pause_panel.hide()
 		pause_panel.queue_free()
@@ -2227,6 +2229,13 @@ func _update_camera_hud() -> void:
 		reserved = sensor_panel.size.y*factor+12.
 	var clock_space := (timing_panel.size.y+40.)*factor if timing_panel.visible else 0.
 	RaceInstruments.place_map(minimap,cabin,touch,factor,clock_space,reserved)
+	var bottom := 630. if touch else HUD_BOTTOM
+	for block in [minimap,sensor_panel,drift_goal_panel]:
+		if is_instance_valid(block) and block.visible and block.position.x<620. and block.position.y>360.:
+			bottom = minf(bottom,block.position.y-16.)
+	driving_notices.arrange(app.settings,bottom,cabin)
+	var radio := hud.get_node_or_null("RadioDial")
+	if radio:radio.place_for_camera(cabin,touch)
 	if is_instance_valid(finish_button):
 		finish_button.position = Vector2(HUD_RIGHT-finish_button.size.x,HUD_TOP+clock_space)
 		if touch and minimap.visible:
