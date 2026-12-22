@@ -373,10 +373,13 @@ class Body:
         # A packet may arrive early relative to the recovered sender clock.
         # Evaluate at the tick even then to avoid periodic forward jumps.
         age = max(-.035, now-self.at)
-        lead = min(.085, age) + .065*(1.-math.exp(-max(0., age-.085)/.065))
+        steady = (abs(self.spin)<.16 and abs(self.pose[8])<75 and
+                  self.pose[12]<=8 and not self.pose[13] and not self.pose[21])
+        horizon = .155 if steady else .085
+        fade = math.exp(-max(0., age-horizon)/.065)
+        lead = min(horizon, age) + .065*(1.-fade)
         target = self.goal + self.v*lead
         yaw = self.yaw + self.spin*lead
-        fade = math.exp(-max(0., age-.085)/.065)
         self.speed = self.v*fade
         self.pos += self.speed*STEP
         self.angle += self.spin*STEP*fade
@@ -387,6 +390,7 @@ class Body:
         forward = complex(-math.sin(self.angle), math.cos(self.angle))
         self.axes = forward, forward*1j
         self.solid = (not self.pose[21] and not self.trial and now >= self.grace and now-self.last < .16
+                      and abs(self.pos-target)<.75
                       and max(abs(self.pose[6]), abs(self.pose[7])) < 900)
 
     def radius(self, axis):
@@ -508,7 +512,9 @@ class Fleet:
                 return messages
             if self.last is None:
                 self.last = now-STEP
-            count = int((now-self.last+1e-8)/STEP)
+            # Microseconds of scheduler jitter must not alternate a missed
+            # tick with two updates and turn a 30 Hz feed into bursts.
+            count = round((now-self.last)/STEP)
             if count > 6:
                 self.last = now-STEP*6
                 count = 6

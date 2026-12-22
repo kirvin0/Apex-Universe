@@ -29,6 +29,8 @@ func check(ok:bool, message:String):
 func _initialize():
 	for fps in [30,60,120,144]:
 		cruise(fps)
+		convoy_gap(fps)
+		convoy_resume(fps)
 	contact_authority()
 	late_join_pause()
 	input_phase()
@@ -43,6 +45,63 @@ func _initialize():
 		latency(frames)
 	print("Online latency: %s checks, %s failures"%[checks,failures.size()])
 	quit(int(not failures.is_empty()))
+
+func convoy_gap(fps:int):
+	# Both drivers cruise at 24 m/s. TCP delivers four frames in one read.
+	# The final outage lasts long enough to stop a disconnected car.
+	var feed=preload("res://scripts/network/valley_motion.gd").new()
+	feed.server_clock=true
+	var p:Array=[]
+	p.resize(feed.FIELDS)
+	p.fill(0)
+	p[5]=2400
+	var sent:=0
+	var last:=0.
+	var peak:=0.
+	var tail:=0.
+	for i in 4*fps:
+		var t:=float(i)/fps
+		while sent<=90 and t>=float(sent)/30. and not (t>=1. and t<1.135):
+			p[2]=sent*80
+			feed.push(2*sent+2,t,p.duplicate(),roundi(sent*1000./30.))
+			sent+=1
+		var view=feed.sample(t)
+		var z:=float(view[2])*.01
+		if t>.75 and t<2.5:peak=maxf(peak,absf((z-last)*fps-24.))
+		if t>3.7:tail=maxf(tail,absf(z-last))
+		last=z
+	print("Convoy packet gap ",fps," Hz, peak speed error m/s ",snappedf(peak,.01))
+	check(peak<2.8,"Avoid a false brake pulse on short interruptions")
+	check(tail<.04 and last<79.1,"Never extrapolate a disconnected car indefinitely")
+
+func convoy_resume(fps:int):
+	var feed=preload("res://scripts/network/valley_motion.gd").new()
+	feed.server_clock=true
+	var p:Array=[]
+	p.resize(feed.FIELDS)
+	p.fill(0)
+	p[5]=2400
+	var last:=0.
+	var peak:=0.
+	var sent:=0
+	for i in 6*fps:
+		var t:=float(i)/fps
+		while sent/30.<=t:
+			# One long delivery gap followed by a coalesced fresh frame.
+			if sent<30 or sent>=57:
+				p[2]=sent*80
+				feed.push(2*sent+2,t,p.duplicate(),roundi(sent*1000./30.))
+			sent+=1
+		var z:=float(feed.sample(t)[2])*.01
+		peak=maxf(peak,absf(z-last)*fps)
+		last=z
+	print("Convoy recovery ",fps," Hz, largest step m ",snappedf(peak/fps,.001))
+	check(peak<46.,"No position snap after a congested connection")
+	check(absf(last-24.*(6.-1./fps))<1.6,"Rejoin the moving car after the gap")
+	p[20]=1
+	p[2]=-45000
+	feed.push(400,6.,p,6000)
+	check(feed.sample(6.)[2]==-45000,"Recovery to the road is still immediate")
 
 func grid():
 	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(Catalog))
