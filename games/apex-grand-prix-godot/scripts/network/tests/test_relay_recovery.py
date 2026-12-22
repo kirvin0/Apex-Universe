@@ -496,6 +496,20 @@ class ValleyMotion(unittest.TestCase):
         a.send(dict(t="valley-frame",seq=2))
         self.assertEqual(a.frames(),[dict(t="valley-contact",event=1),dict(t="valley-frame",seq=2)])
 
+    def test_jittered_room_clock_and_short_silence(self):
+        snapshots = []
+        for tick in range(120):
+            if tick%2 == 0 and not 30<=tick<38:
+                self.assertTrue(self.drive(0,tick,tick*.4,24.))
+            wall = tick/60 + (.0005 if tick%2 else -.0005)
+            for dest, frame in self.fleet.advance(wall,self.slots):
+                self.assertIsNone(dest)
+                self.assertEqual(frame["rows"][0][4][4:6],[0,2400])
+                snapshots.append(frame["seq"])
+        self.assertEqual(snapshots,list(range(2,121,2)))
+        self.fleet.advance(2.5,self.slots)
+        self.assertFalse(self.fleet.bodies[self.peers[0].id].solid)
+
 
 if __name__ == "__main__":
     unittest.main()

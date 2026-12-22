@@ -105,6 +105,16 @@ func run():
 				await wait_for(func():return peer.parking and peer.selector==0,"park latch and neutral at second client")
 				first.step(.017,{"shift_down":true})
 				await wait_for(func():return peer.parking and peer.reverse,"explicit reverse at rest at second client")
+				first.step(.017,{"ignition":true})
+				await wait_for(func():return not peer.engine_running and peer.parking and peer.reverse,"parked in reverse with ignition off")
+				var old_link:int=first.link.id
+				first.link.socket.close()
+				if await wait_for(func():return first.connected and first.link.id!=old_link and not first.net.awaiting_pose and first.race.state=="racing","restore parked driver after drop",9000):
+					check(not first.race.player.engine_running and first.race.player.parking and first.race.player.selector==-1,"recovered power, latch and reverse")
+					await wait_for(func():return second.race.car_by_nid(first.net.you)!=null,"parked driver returns to peer")
+					peer=second.race.car_by_nid(first.net.you)
+				first.step(.017,{"ignition":true})
+				await wait_for(func():return peer.engine_running and peer.parking and peer.reverse,"restart without clearing selected gear")
 				first.step(.017,{"lever_press":true})
 				await wait_for(func():return not peer.parking and peer.reverse,"release parking without losing reverse")
 	for p in pilots:p.leave()

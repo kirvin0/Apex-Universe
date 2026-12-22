@@ -4,6 +4,7 @@ extends SceneTree
 const Session=preload("res://scripts/network/native_online_session.gd")
 const World=preload("res://scripts/roam/blackstone.gd")
 const Drive=preload("res://scripts/roam/drive.gd")
+const Vehicle=preload("res://scripts/roam/valley_vehicle.gd")
 var sessions:Array=[]
 var sims:Array=[]
 var failed:=false
@@ -23,6 +24,50 @@ func spin(test:Callable):
 		if test.call():return
 		await create_timer(.009).timeout
 	check(false,"Timed out waiting for room")
+
+# Drive through the real fixed-step inputs and presentation buffer. A received
+# acknowledgement alone doesn't mean a second driver's car has changed.
+func controls():
+	var driver=sims[0]
+	var peers:=[]
+	for i in [1,2]:
+		var car=Vehicle.new(driver.player.spec,sims[i].track)
+		car.remote=true
+		peers.append(car)
+	for state in [
+		[{"ignition":true,"neutral":true,"lever_press":true},false,0,true,"power off, N, parking"],
+		[{"ignition":true},true,0,true,"restart in neutral"],
+		[{"shift_down":true},true,-1,true,"reverse with parking"],
+		[{"lever_press":true},true,-1,false,"release in reverse"],
+		[{"shift_up":true},true,0,false,"neutral from reverse"],
+		[{"shift_up":true},true,1,false,"forward"]
+	]:
+		var first:=true
+		var seen:=false
+		var until:=Time.get_ticks_msec()+4000
+		while not seen and Time.get_ticks_msec()<until:
+			driver.step(1./60.,state[0] if first else {"brake":1.})
+			first=false
+			for s in sessions:s.step(1./60.)
+			sessions[0].net.offer(driver.player,false)
+			seen=true
+			for j in 2:
+				var net=sessions[j+1].net
+				if not net.feeds.has(1):
+					seen=false
+					continue
+				var feed=net.feeds[1]
+				var p=feed.sample(net.now)
+				if p.is_empty():
+					seen=false
+					continue
+				var car=peers[j]
+				feed.pose(car,p,1./60.)
+				if car.engine_running!=state[1] or car.selector!=state[2] or car.reverse!=(state[2]<0) or car.parking!=state[3] or car.handbrake!=state[3]:seen=false
+			await create_timer(.014).timeout
+		check(seen,"Both peers must see "+state[4])
+		if not seen:return
+		print("PASS two Valley peers: ",state[4])
 
 func run():
 	var url:=OS.get_cmdline_user_args()[0]
@@ -49,6 +94,12 @@ func run():
 	h.start()
 	await spin(func():return sessions.all(func(s):return s.net.launched))
 	check(sessions.all(func(s):return s.net.server_motion),"Motion not negotiated")
+	if "--controls" in OS.get_cmdline_user_args():
+		await controls()
+		for s in sessions:s.leave()
+		if not failed:print("VALLEY MOTION OK")
+		quit(1 if failed else 0)
+		return
 	var begin:=Time.get_ticks_usec()
 	var last:=0.
 	var before:=-1
@@ -90,6 +141,7 @@ func run():
 	check(a.contacts==1 and b.contacts==1 and a.last_hit==b.last_hit,"Expected exactly one shared hit")
 	check(velocities.get(1,0.)>1. and velocities.get(2,7.)<6.,"Wrong impulse directions")
 	check(h.net.contacts==0,"Unrelated pilot received contact")
+	if not failed:await controls()
 	for s in sessions:s.leave()
 	if not failed:print("VALLEY MOTION OK")
 	quit(1 if failed else 0)

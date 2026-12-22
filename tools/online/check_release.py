@@ -48,14 +48,16 @@ def verify_installer():
 def verify(revision):
     global SITE
     try:
-        get(SITE+"/online/health")
+        # Poll the static manifest while the relay is draining. An HTTP
+        # keep-alive to the old process can otherwise postpone activation.
+        game=encoded("/windows/channel.json")
     except urllib.error.HTTPError:
         raise
     except urllib.error.URLError:
         # Newly delegated domains can return cached NXDOMAIN on CI runners.
         SITE = "https://apex.138-124-99-171.sslip.io"
         print("Using the original signed delivery host during DNS migration")
-    game=encoded("/windows/channel.json")
+        game=encoded("/windows/channel.json")
     if game["revision"]!=revision:
         raise ValueError("waiting for mirror")
     verify_installer()

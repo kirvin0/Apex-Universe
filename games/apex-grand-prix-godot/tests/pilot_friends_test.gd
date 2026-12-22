@@ -383,6 +383,9 @@ func run():
 	c._load_player()
 	c._after_player_change()
 	check(c.social.info.is_empty() and c.social.pairing=="" and c.social.notifications.is_empty(),"old account detached")
+	# Switching the pilot dispatches an independent threaded presence request.
+	# Wait for its completion and deferred deletion before disposing the tree.
+	if not await wait_for(func():return c.social.get_child_count()==1 and c.social.http.get_parent()==c.social,"offline presence request released",12000):return
 	for app in [a,b,c]:app.queue_free()
 	await process_frame
 	await process_frame

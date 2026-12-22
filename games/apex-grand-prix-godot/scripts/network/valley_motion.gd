@@ -18,7 +18,9 @@ static func pack(car,parked:bool)->Array:
 		0 if parked else roundi(car.vx*100.),0 if parked else roundi(car.vz*100.),
 		roundi(car.view_pitch*1000.),roundi(car.view_lean*1000.),roundi(car.steer*1000.),roundi(car.rpm*1000.) if car.engine_running else -1,
 		car.selected_gear(),0 if parked else roundi(car.throttle*100.),100 if parked else roundi(car.brake_pressure*100.),
-		int(car.handbrake),int(car.reverse),roundi(car.drifting*100.),roundi(car.kap_f*1000.),roundi(car.kap_r*1000.),
+		# Older receivers read any nonzero value as a pulled lever. Bit 1
+		# distinguishes the latched brake from a momentary drift input.
+		int(car.handbrake) | (int(car.parking)<<1),int(car.reverse),roundi(car.drifting*100.),roundi(car.kap_f*1000.),roundi(car.kap_r*1000.),
 		roundi(car.af_rel*1000.),roundi(car.ar_rel*1000.),int(car.get_meta("visual_placement",0)),int(parked)]
 	for w in car.wheels:
 		p.append_array([roundi(w.normal*100.),roundi(w.rolling_speed*100.),roundi(w.kappa*1000.),roundi(w.alpha*1000.),
@@ -39,9 +41,12 @@ func push(q:int,now:float,pose:Array,stamp:int=0)->bool:
 		var period:=.20 if pose[21] else .04
 		var gap:=now-last_at
 		var prior:Array=buffer.back().p
-		var travel_time:=maxf(gap,clampf((stamp-source_ms)*.001,0.,.65))
+		# Room frames can be coalesced during a stall. A placement counter
+		# change is a teleport, a late packet from the same car is not.
+		var expiry:=2. if server_clock else .65
+		var travel_time:=maxf(gap,clampf((stamp-source_ms)*.001,0.,expiry))
 		var jumped:=Vector2(pose[0]-prior[0],pose[2]-prior[2]).length()>maxf(1900.,12500.*travel_time)
-		if prior[20]!=pose[20] or jumped or gap>.65:
+		if prior[20]!=pose[20] or jumped or gap>expiry:
 			buffer.clear()
 			discontinuity=true
 			clock.reset()
@@ -49,7 +54,9 @@ func push(q:int,now:float,pose:Array,stamp:int=0)->bool:
 			# Use intervals, never assume common clocks. Older clients only
 			# provide a sequence number. Ten poses delivered by one TCP read
 			# must retain their spacing instead of sharing the arrival time.
-			if prior[21]!=pose[21]:
+			if server_clock and source_ms>=0 and stamp>source_ms:
+				period=clampf((stamp-source_ms)*.001,.001,expiry)
+			elif prior[21]!=pose[21]:
 				period=clampf(gap,.016,.20)
 			elif source_ms>=0 and stamp>source_ms and stamp-source_ms<=650:
 				period=Clock.interval(stamp-source_ms)
@@ -70,16 +77,18 @@ func sample(now:float)->Array:
 	var latest:Array=buffer.back().p
 	var tumbling:bool=absf(latest[6])>650. or absf(latest[7])>650.
 	var delay:=clampf(.015+1.35*jitter,.065 if tumbling else .016,.185)
+	var coast_after:=.080
 	if server_clock:
 		# The room already predicts the car between inputs. On a stable
 		# straight, avoid buffering another full tick at both ends.
 		var manoeuvre:bool=absf(latest[8])>75. or latest[12]>8 or bool(latest[13])
-		var floor_delay:=.068 if tumbling else (.033 if manoeuvre else .014)
-		delay=clampf(.012+1.12*jitter,floor_delay,.15)
+		var floor_delay:=.068 if tumbling else (.033 if manoeuvre else .004)
+		delay=clampf(.003+.9*jitter,floor_delay,.15)
+		if not tumbling and not manoeuvre and not latest[21]:coast_after=.155
 	var target:=now-delay
 	var age:=maxf(0.,target-buffer.back().at)
-	var t:=clock.sample(now,now-target,buffer.back().at)
-	var result:=clock.present(_read(t),buffer.back().at,true)
+	var t:=clock.sample(now,now-target,buffer.back().at,coast_after)
+	var result:=clock.present(_read(t),buffer.back().at,true,server_clock)
 	# Suppress emissions on a stale connection without discarding the
 	# velocity that produced the last extrapolated position.
 	if age>.24:
@@ -147,6 +156,7 @@ func pose(car,p:Array,dt:float):
 	car.brake_pressure=clampf(p[12]*.01,0.,1.)
 	car.brake=car.brake_pressure
 	car.handbrake=bool(p[13])
+	car.parking=(int(p[13])&2)!=0
 	car.reverse=bool(p[14])
 	car.drifting=clampf(p[15]*.01,0.,1.)
 	car.kap_f=clampf(p[16]*.001,-3.,3.)
