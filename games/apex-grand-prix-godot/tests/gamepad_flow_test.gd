@@ -261,4 +261,7 @@ func run() -> void:
 	check(view.sim.player.selector==-1 and view.sim.player.forward_speed>0.,"D-pad and left paddle select R on the move")
 	check(view.sim.player.service.loss.reversePair>0.,"Controller triggers reverse wear")
 	check(app.toast.text.contains("Износ") and app.toast.position.x+app.toast.size.x<1440.,"Wear notice leaves the fuel gauge clear")
+	app.radio_notice(true,true)
+	var dial=view.hud.get_node("RadioDial")
+	check(dial.visible and dial.position.y+84.*dial.scale.y<app.toast.position.y,"Radio hints clear the wear notice")
 	await done()

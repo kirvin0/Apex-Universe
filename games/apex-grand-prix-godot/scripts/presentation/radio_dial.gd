@@ -56,7 +56,9 @@ func present(receiver: Radio, pad := false) -> void:
 	var touch: bool = DisplayServer.is_touchscreen_available() or deck.settings.get("touch",false)==true
 	scale = Vector2.ONE*factor
 	size = Vector2(WIDTH,48)
-	_rest = Vector2(960.-WIDTH*factor*.5,(715. if touch else 954.)-30.*factor).round()
+	# Reserve space below the station hints for driving notices, including
+	# the entry animation and the maximum HUD scale.
+	_rest = Vector2(960.-WIDTH*factor*.5,(715. if touch else 910.)-30.*factor).round()
 	mouse_filter = MOUSE_FILTER_STOP if deck.can_tune() else MOUSE_FILTER_IGNORE
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	show()
