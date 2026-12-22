@@ -650,6 +650,7 @@ func _unhandled_input(e:InputEvent):
 	if not is_instance_valid(pause_panel):super(e)
 
 func _interrupt()->void:
+	_hide_radio()
 	orbit.cancel()
 	reset_hold=-1.
 	in_atlas=false
@@ -750,6 +751,7 @@ func _poll_invite(delta:float):
 	if not channel.net.launched:return
 	if app.online_session:app.online_session.leave()
 	app.online_session=channel
+	app.radio.enter(true,app.settings,channel.link)
 	channel.leader_changed.connect(app._show_leader)
 	crew=Convoy.new(channel)
 	crew.net.soil.adopt_drive(field)

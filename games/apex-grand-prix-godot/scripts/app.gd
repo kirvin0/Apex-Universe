@@ -193,6 +193,7 @@ func _ready() -> void:
 	add_child(_menu_audio)
 	radio = Radio.new()
 	add_child(radio)
+	radio.tuned.connect(radio_notice)
 	radio.preference_changed.connect(_save_settings)
 	radio.preview_changed.connect(_menu_audio.set_audition)
 	radio.enter(false,settings)
@@ -406,7 +407,7 @@ func start_online_race(session) -> void:
 		return
 	clear_controls()
 	screen = "race"
-	_set_stage(false, true)
+	_set_stage(false, true, session)
 	race_view = load("res://scripts/presentation/race_view.gd").new()
 	add_child(race_view)
 	var options: Dictionary = session.race.settings.duplicate(true)
@@ -448,8 +449,8 @@ func _menu_sound(kind: String) -> void:
 # On Metal a hidden garage still leaves the full Retina MSAA viewport
 # running. Only flat menu screens can skip the main 3D pass. A race needs
 # it too, even though its garage is always hidden.
-func _set_stage(showroom: bool, driving: bool) -> void:
-	radio.enter(driving,settings)
+func _set_stage(showroom: bool, driving: bool, session=null) -> void:
+	radio.enter(driving,settings,session.link if session else null)
 	_menu_audio.enter("race" if driving else screen,settings)
 	world.set_stage_active(showroom)
 	if FrameBudget.uses_metal():
@@ -756,7 +757,7 @@ func enter_valley() -> void:
 		return
 	clear_controls()
 	screen="race"
-	_set_stage(false, true)
+	_set_stage(false, true, online_session if online_session and online_session.valley else null)
 	race_view=session.new()
 	add_child(race_view)
 	race_view.start(self,car(),{"id":"blackstone-valley","name":"Blackstone Valley","mode":"roam"},
@@ -2287,16 +2288,17 @@ func _cabin_keys() -> void:
 	cabin_keys_editor.build(self)
 	dialog("Клавиши салона",cabin_keys_editor,Vector2(1180,890))
 
-func radio_notice() -> void:
-	if screen!="race" or not settings.get("notices",true) or is_instance_valid(popup): return
-	const Keys = preload("res://scripts/presentation/cabin_bindings.gd")
-	var keys := Keys.bindings(settings)
-	var message := radio.title()
-	if radio.station>0:
-		message = Radio.STATIONS[radio.station]+"    /    "+message
-	if keys.radio_station: message += "      "+Keys.legend(keys.radio_station)+"  станция"
-	if radio.station>0 and keys.radio_next: message += "      "+Keys.legend(keys.radio_next)+"  далее"
-	notify(message)
+func radio_notice(manual := false, pad := false) -> void:
+	if screen!="race" or not is_instance_valid(race_view) or is_instance_valid(popup): return
+	if not manual and (not settings.get("notices",true) or settings.radio<=0.): return
+	if is_instance_valid(race_view.loading_card) or is_instance_valid(race_view.pause_panel) or race_view.results_shown: return
+	if is_instance_valid(race_view.hud):
+		var dial = race_view.hud.get_node_or_null("RadioDial")
+		if dial==null:
+			dial = preload("res://scripts/presentation/radio_dial.gd").new()
+			dial.name = "RadioDial"
+			race_view.hud.add_child(dial)
+		dial.present(radio,pad)
 
 func _controls(page_index:int=0) -> void:
 	var content := VBoxContainer.new()
@@ -2310,8 +2312,8 @@ func _controls(page_index:int=0) -> void:
 		["Камера и заезд", [["Сменить камеру","C","Y / △"],["Осмотреться","Зажать ПКМ + мышь","Правый стик"],["Взгляд назад","Обзор вокруг машины","Удерживать R3"],["Возврат вне гонки","R","Удерживать B / ○"],["Пауза","Esc","Start / Options"],["Карта долины","M","Back / Share"],["Показать FPS","F9",""],["Полный экран","F11",""]]],
 		["Меню и карта", [["Поиск по меню","Ctrl + K","Back / Share"],["Выбор","Стрелки","Крестовина / левый стик"],["Подтвердить / назад","Enter / Esc","A / B  ·  × / ○"],["С друзьями","Главная и карта старта","Y / △"],["Сменить место старта","Стрелки на карте","LB / RB · L1 / R1"],["Метка / убрать","ЛКМ / ПКМ","R3 / X · □"],["Перемещать курсор","Мышь","Правый стик"]]],
 		["Радио", [
-			["Станция / выключение",Keys.legend(keys.radio_station),"Пауза → Настройки → Звук"],
-			["Следующий трек",Keys.legend(keys.radio_next),"Пауза → Настройки → Звук"],
+			["Станция / выключение",Keys.legend(keys.radio_station),"Крестовина ← / →"],
+			["Следующий трек",Keys.legend(keys.radio_next),"Крестовина ↑"],
 			["Громкость радио","Настройки → Звук","Настройки → Звук"],
 			["Прослушать до выезда","Звук → Слушать","Звук → Слушать"],
 			["Изменить клавиши","Кнопки салона",""]

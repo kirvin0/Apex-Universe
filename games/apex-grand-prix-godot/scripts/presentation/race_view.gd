@@ -1853,6 +1853,14 @@ func _unhandled_input(event_input: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if not is_instance_valid(pause_panel):
+			if event_input.button_index in [JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP] and event_input.device in [-1,_primary_gamepad()]:
+				if event_input.button_index==JOY_BUTTON_DPAD_LEFT: app.radio.select((app.radio.station+3)%4)
+				elif event_input.button_index==JOY_BUTTON_DPAD_RIGHT: app.radio.next_station()
+				elif app.radio.station: app.radio.next_track()
+				else: app.radio.select(1)
+				app.radio_notice(true,true)
+				get_viewport().set_input_as_handled()
+				return
 			if event_input.button_index==JOY_BUTTON_B and sim.player.is_player and sim.allows_manual_recovery():
 				reset_hold=0.
 				get_viewport().set_input_as_handled()
@@ -1934,7 +1942,7 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			if key==bound.radio_station: app.radio.next_station()
 			elif app.radio.station: app.radio.next_track()
 			else: app.radio.select(1)
-			app.radio_notice()
+			app.radio_notice(true)
 			get_viewport().set_input_as_handled()
 			return
 		if key==KEY_SPACE:pulses.lever_press=true
@@ -1985,7 +1993,15 @@ func _depleted() -> bool:
 	var player = sim.player
 	return player!=null and player.service and player.service.tank and player.service.tank.left<=player.service.tank.EMPTY
 
+func _hide_radio() -> void:
+	if not is_instance_valid(hud): return
+	var dial := hud.get_node_or_null("RadioDial")
+	if dial:
+		dial.hide()
+		dial.set_process(false)
+
 func _pause() -> void:
+	_hide_radio()
 	orbit.cancel()
 	reset_hold=-1.
 	if results_shown or is_instance_valid(pause_panel) or is_instance_valid(loading_card):
@@ -2229,6 +2245,7 @@ func _confirm_leave() -> void:
 	app.dialog("Выйти из заезда?",content)
 
 func _finished(rows: Array) -> void:
+	_hide_radio()
 	orbit.cancel()
 	reset_hold=-1.
 	if is_instance_valid(performance_panel): performance_panel.hide()

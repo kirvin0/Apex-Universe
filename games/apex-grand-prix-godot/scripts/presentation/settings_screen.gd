@@ -91,7 +91,7 @@ static func _explain(fields:Control,key:String)->void:
 		"camera_horizon":"Повышай значение, чтобы при крене машины горизонт оставался ровнее.",
 		"camera_inertia":"При меньшем значении камера быстрее следует за машиной в поворотах.",
 		"camera_fov":"При нуле угол обзора остаётся постоянным при ускорении.",
-		"reduced_motion":"Сокращает анимацию переходов между экранами меню.",
+		"reduced_motion":"Сокращает анимацию меню и отключает движение шкалы радио.",
 		"notices":"Показывает короткие сообщения о ходе заезда.",
 		"quality":"Профиль задаёт базовое качество. Индивидуальные значения в детализации и освещении сохраняют приоритет.",
 		"renderer":"Для смены графического API перезапусти игру. В режиме OpenGL часть эффектов недоступна.",
@@ -113,7 +113,7 @@ static func _explain(fields:Control,key:String)->void:
 		"gfx_water":"Искажение изображения под поверхностью воды заметнее при проезде брода.",
 		"gfx_deband":"Уменьшает заметные полосы на плавных переходах цвета, например на небе.",
 		"radio":"Громкость радио во время поездки. Музыка меню регулируется отдельно.",
-		"radio_station":"Станция сохраняется в профиле. После последней песни эфир начинается с первой.",
+		"radio_station":"В сети станцию выбирает ведущий. Громкость у каждого своя. В одиночной игре выбор сохраняется в профиле.",
 		"music":"Фоновая музыка звучит в меню, гараже и на карте. Во время заезда и проверки двигателя она затихает.",
 		"ui":"Громкость кнопок, переключателей и сигналов заезда. Музыка регулируется отдельно.",
 		"audio_range":"Ночной режим уменьшает разницу между тихими и громкими звуками.",
@@ -445,10 +445,10 @@ static func _audio_output(app,column: VBoxContainer) -> void:
 	column.add_theme_constant_override("separation",6)
 	var stations := []
 	for i in app.Radio.STATIONS.size(): stations.append([i,app.Radio.STATIONS[i]])
-	_select(app,column,"Радиостанция","radio_station",stations)
+	var picker := _select(app,column,"Радиостанция","radio_station",stations)
 	var controls := preload("res://scripts/presentation/radio_controls.gd").new()
 	column.add_child(controls)
-	controls.build(app.radio)
+	controls.build(app.radio,picker)
 	_select(app,column,"Качество звука","audio_quality",[["low","Низкое"],["medium","Среднее"],["high","Высокое"],["auto","Автоматически"]])
 	_select(app,column,"Устройство прослушивания","audio_output",[["headphones","Наушники"],["speakers","Колонки"],["mono","Моно"]])
 	_select(app,column,"Динамический диапазон","audio_range",[["full","Полный"],["night","Ночной"]])

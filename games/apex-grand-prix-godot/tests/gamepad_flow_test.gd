@@ -93,6 +93,15 @@ func run() -> void:
 	if not view.has_method("_driving_input") or not view.has_method("_queue_gamepad_shift"):
 		await done()
 		return
+	view.active_pad = PAD
+	app.radio.select(1)
+	view._unhandled_input(button(PAD,JOY_BUTTON_DPAD_RIGHT,true))
+	check(app.radio.station==2,"Right selects next radio station")
+	var song: String = app.radio.title()
+	view._unhandled_input(button(PAD,JOY_BUTTON_DPAD_UP,true))
+	check(app.radio.title()!=song,"Up selects next radio track")
+	view._unhandled_input(button(PAD,JOY_BUTTON_DPAD_LEFT,true))
+	check(app.radio.station==1,"Left selects previous station")
 	axis(0,JOY_AXIS_LEFT_X,-0.97)
 	axis(PAD,JOY_AXIS_LEFT_X,0.07)
 	check(is_zero_approx(view._driving_input(PAD).steer),"Small stick drift is ignored, including when a different device holds its stick")

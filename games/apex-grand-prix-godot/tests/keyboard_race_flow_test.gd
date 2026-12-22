@@ -98,9 +98,30 @@ func run() -> void:
 	app.radio.select(1)
 	await key(KEY_T)
 	check(app.radio.driving and app.radio.station==2,"Radio station from the driver seat")
+	var dial = view.hud.get_node_or_null("RadioDial")
+	check(is_instance_valid(dial) and dial.visible and not dial is Panel,"Floating radio dial on the HUD")
 	var song_before:String=app.radio.title()
 	await key(KEY_Y)
 	check(app.radio.title()!=song_before,"Radio track from the driver seat")
+	if is_instance_valid(dial):
+		check(dial==view.hud.get_node_or_null("RadioDial") and dial._caption==app.radio.title(),"One live dial through a skip")
+		dial._process(4.)
+		check(not dial.visible and not dial.is_processing(),"No rendering cost after dismissal")
+		app.settings.notices=false
+		app.settings.reduced_motion=false
+		app.radio_notice(true)
+		dial._process(.34)
+		check(dial.visible and dial.modulate.a>.99,"Explicit request works without automatic notices")
+		var click := InputEventMouseButton.new()
+		click.position = Vector2(510,34)
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		dial._gui_input(click)
+		check(app.radio.station==3 and dial._needle<3.,"Station selection begins a glide")
+		dial._process(.4)
+		check(is_equal_approx(dial._needle,3.),"Needle lands on Redline")
+		app.settings.notices=true
+		app.settings.reduced_motion=true
 	app.radio.select(0)
 	await key(KEY_ESCAPE)
 	check(is_instance_valid(view.pause_panel) and focus_text()=="Продолжить","Escape opens pause with Resume already focused")

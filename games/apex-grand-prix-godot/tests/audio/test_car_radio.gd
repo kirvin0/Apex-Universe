@@ -43,6 +43,7 @@ func _run() -> void:
 			names[song] = true
 			var stream := load(Radio.path(station,index)) as AudioStreamOggVorbis
 			check(stream!=null and stream.get_length()>130 and not stream.loop,"Full programme "+song)
+			check(stream and absi(roundi(stream.get_length()*1000.)-Radio.Air.LENGTHS[station-1][index])<=1,"Room clock duration "+song)
 	var invalid := {"radio":NAN,"radio_station":"x","radio_tracks":[99,1,null]}
 	Radio.normalize(invalid)
 	check(invalid.radio_station==2 and invalid.radio==.25 and invalid.radio_tracks==[0,1,0],"Repair invalid radio settings")

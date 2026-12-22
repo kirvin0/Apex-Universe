@@ -2,12 +2,14 @@ extends HBoxContainer
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const Radio = preload("res://scripts/audio/car_radio.gd")
+var picker: OptionButton
 var receiver: Radio
 var title: Label
 var listen: Button
 var skip: Button
 
-func build(radio: Radio) -> void:
+func build(radio: Radio, selector: OptionButton=null) -> void:
+	picker = selector
 	receiver = radio
 	add_theme_constant_override("separation",8)
 	title = UI.label("",18,UI.TEXT)
@@ -36,10 +38,16 @@ func _skip() -> void:
 
 func _refresh() -> void:
 	title.text = receiver.title()
+	if is_instance_valid(picker):
+		picker.select(receiver.station)
+		picker.disabled = not receiver.can_tune()
+	if not receiver.can_tune():
+		title.text = ("Автоэфир" if receiver.air.automatic else "Эфир ведущего")+"  ·  "+title.text
+
 	listen.visible = not receiver.driving
 	listen.text = "Остановить" if receiver.preview else "Слушать"
 	listen.disabled = receiver.station==0 or receiver.settings.master<=0. or receiver.settings.radio<=0.
-	skip.disabled = receiver.station==0
+	skip.disabled = receiver.station==0 or not receiver.can_tune()
 
 func _exit_tree() -> void:
 	if is_instance_valid(receiver):

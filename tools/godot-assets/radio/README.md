@@ -1,6 +1,6 @@
 # MOTERRAIN Radio
 
-The game uses the 15 finished Vorbis tracks in `games/apex-grand-prix-godot/assets/audio/radio`. They are local files. Leave Godot looping disabled. The receiver advances on the audio player's finished signal.
+The game uses the 15 finished Vorbis tracks in `games/apex-grand-prix-godot/assets/audio/radio`. They are local files. Leave Godot looping disabled. Offline the receiver advances on the audio player's finished signal. In a room the shared timeline advances independently of mute or decoder state. Update the decoded lengths in `scripts/network/radio_air.gd` when replacing music and run `tests/audio/test_car_radio.gd`.
 
 | Bank | Station | Music |
 | --- | --- | --- |

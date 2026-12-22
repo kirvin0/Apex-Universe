@@ -1,5 +1,30 @@
 # MOTERRAIN native online
 
+## In-car radio
+
+The organiser sends station, song index, playback milliseconds and relay RTT
+on tune, song transitions and every 1.5 seconds. Clients estimate one-way
+delay from the two relay RTTs, advance a monotonic clock and correct decoder
+drift above 55 ms. No audio files or profile settings travel over WebSockets.
+Only the organiser can change the programme. Volume remains local.
+
+The Valley and legacy race relays already carry these room messages.
+The dedicated race service advertises `radio: 1` in its welcome after
+deployment. Older dedicated servers use a read-only programme calculated
+from the invite code and the clients' UTC clocks. All players need updated
+clients. Check that the service is idle before restarting it.
+
+Run three native clients against local test instances from the repository root.
+Set RELAY to the loopback /ws URL and AUTHORITY to the loopback /online/race URL.
+
+```sh
+project=games/apex-grand-prix-godot
+test=res://scripts/network/tests/test_radio.gd
+"$GODOT_EXE" --headless --path "$project" --script "$test" -- "$RELAY" valley
+"$GODOT_EXE" --headless --path "$project" --script "$test" -- "$RELAY" race
+"$GODOT_EXE" --headless --path "$project" --script "$test" -- "$AUTHORITY" authority
+```
+
 ## Dedicated races (2.2.10)
 
 Automatic circuit and drag rooms prefer the TLS endpoint /online/race.
