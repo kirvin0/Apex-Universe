@@ -21,8 +21,29 @@ var airborne:=false
 var _ready_wheels:=false
 var _backing:=false
 var _roughness:=0.
+var _separation:=Vector2.ZERO
+var _contacts:Array[Dictionary]=[]
+
+func accept_contact(hit:Dictionary)->bool:
+	var v:Array=hit.v
+	var arm:=Vector2(v[0],v[1])*.001
+	var normal:=Vector2(v[2],v[3])*.001
+	var impulse:=Vector2(v[8],v[9])*.001
+	if absf(normal.length()-1.)>.005 or arm.length()>3.5 or impulse.length()>62000.:return false
+	if not (hit.get("offset") is float or hit.get("offset") is int) or absf(hit.offset)>550.:return false
+	var delta_v:=impulse/maxf(650.,dynamics.mass)
+	vx+=delta_v.x
+	vz+=delta_v.y
+	omega=clampf(omega+arm.cross(impulse)/maxf(650.,dynamics.yaw_inertia),-4.5,4.5)
+	_separation=(_separation+normal*float(hit.offset)*.001).limit_length(.65)
+	if _contacts.size()<8:
+		_contacts.append({"other":int(hit.other),"arm":arm,"n":normal,"j":impulse,
+			"before":Vector2(v[4],v[5])*.001,"after":Vector2(v[6],v[7])*.001})
+	return true
 
 func place_at(x:float,z:float,heading:float) -> void:
+	_contacts.clear()
+	_separation=Vector2.ZERO
 	track.prepare(INF)
 	clearance=Wheel.tray_height(spec.id,setup.values)
 	super(x,z,heading)
@@ -48,6 +69,13 @@ func place_at(x:float,z:float,heading:float) -> void:
 
 func step(dt:float,input:Dictionary) -> void:
 	if dt<=0 or not is_finite(dt) or wheels.is_empty():return
+	if not _separation.is_zero_approx():
+		# The impulse changes velocity once. Resolve residual overlap over
+		# several physics ticks without injecting energy or a camera snap.
+		var portion:=(_separation*(1.-exp(-22.*dt))).limit_length(4.*dt)
+		_separation-=portion
+		pos.x+=portion.x
+		pos.z+=portion.y
 	# A held brake acts as reverse once the car has stopped, even as the
 	# reversing speed rises above the keyboard handover threshold.
 	var stop:=float(input.get("brake",0.))
@@ -75,6 +103,10 @@ func step(dt:float,input:Dictionary) -> void:
 	_ready_wheels=true
 	clearance=Wheel.tray_height(spec.id,setup.values)
 	super(dt,controls)
+	for hit in _contacts:
+		dynamics.record(self,"car:"+str(hit.other),hit.other,"car",Vector2(pos.x,pos.z)+hit.arm,
+			ride_y+dynamics.shell.cg,hit.n,hit.before,hit.after,hit.j)
+	_contacts.clear()
 	track.ruts.pass_wheels(wheels,dt,track)
 	if intrusion_force>.05 and _undertray.depth>.005:
 		track.ruts.skid(plate_point,intrusion_force,dt,_undertray)

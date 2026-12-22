@@ -456,7 +456,9 @@ class Conn:
             return
         stream = None
         payload = obj.get("d")
-        if obj.get("t") == "recv" and isinstance(payload, dict):
+        if obj.get("t") == "valley-frame":
+            stream = ("valley-frame",)
+        elif obj.get("t") == "recv" and isinstance(payload, dict):
             if payload.get("k") == "snap":
                 stream = ("snap", obj.get("from"))
             elif payload.get("k") == "valley-pose":
@@ -574,6 +576,7 @@ class Room:
         self.title = ""
         self.terrain = None
         self.managed = False
+        self.fleet = None
         self.slots = {}
         self.until = 0.
         self.former = []
@@ -625,7 +628,8 @@ class Room:
         peer.terrain = None
         if self.terrain and hello.get("terrain") == 1:
             peer.terrain = valley_ground.Cursor(seat)
-            return {"terrain": self.terrain.token, "terrainHistory": "room"}
+            return {"terrain": self.terrain.token, "terrainHistory": "room",
+                    "drive": 1 if self.fleet else 0}
         return {}
 
     def seat(self, peer, data):
@@ -662,6 +666,33 @@ class Registry:
     rooms = {}
     lock = threading.Lock()
     returning = {}
+    drive_worker = None
+
+    @classmethod
+    def drive_loop(cls):
+        # A single scheduler for both public and local servers. Only take the
+        # registry lock for the connection-to-seat map, never for simulation.
+        due = time.monotonic()
+        while True:
+            with cls.lock:
+                active = []
+                for room in cls.rooms.values():
+                    if room.fleet:
+                        drivers = {p.id:(p, p.terrain.slot) for p in (room.host, *room.clients.values())
+                                   if p and p.alive and p.terrain and p.terrain.slot}
+                        active.append((room.fleet, drivers))
+                if not active:
+                    cls.drive_worker = None
+                    return
+            now = time.monotonic()
+            for fleet, drivers in active:
+                outgoing = fleet.advance(now, {uid:s for uid, (_,s) in drivers.items()})
+                for target, packet in outgoing:
+                    for uid, (peer, slot) in drivers.items():
+                        if (target is None or uid == target) and peer.terrain and peer.terrain.slot == slot:
+                            peer.send(packet)
+            due = max(due+valley_ground.STEP, now)
+            time.sleep(max(0., due-time.monotonic()))
 
     @classmethod
     def expire_terrain(cls, now):
@@ -820,6 +851,14 @@ def handle_hello(conn, msg):
                         for peer in detached:
                             peer.send({"t": "hostgone", "room": code})
                 room.terrain = Registry.open_terrain(room, resume, msg)
+                if room.terrain and msg.get("drive") == 1 and conn.successor:
+                    if room.fleet is None:
+                        room.fleet = valley_ground.Fleet()
+                    if not Registry.drive_worker or not Registry.drive_worker.is_alive():
+                        Registry.drive_worker = threading.Thread(target=Registry.drive_loop, daemon=True)
+                        Registry.drive_worker.start()
+                else:
+                    room.fleet = None
                 room.host = conn
                 room.until = 0.
                 room.managed = bool(conn.successor)
@@ -837,6 +876,8 @@ def handle_hello(conn, msg):
             error = "no host"
         elif "follow" in msg and (not room.managed or msg["follow"] != room.migration_id()):
             error = "no host"
+        elif room.fleet and (msg.get("drive") != 1 or msg.get("terrain") != 1):
+            error = "update required"
         elif room.managed and not conn.successor:
             error = "update required"
         elif len(room.clients) >= ROOM_CAP:
@@ -900,7 +941,7 @@ def route(conn, msg):
                 "host": bool(me and me.host),
             })
         return
-    if kind == "terrain":
+    if kind in ("terrain", "drive"):
         with Registry.lock:
             room = Registry.rooms.get(conn.room)
             cursor = getattr(conn, "terrain", None)
@@ -908,6 +949,11 @@ def route(conn, msg):
                     (conn is not room.host and room.clients.get(conn.id) is not conn)):
                 return
             bank = room.terrain
+            fleet = room.fleet
+        if kind == "drive":
+            if fleet:
+                fleet.submit(conn, msg, time.monotonic())
+            return
         # Never hold the global relay lock for compression, paging or I/O.
         bank.exchange(conn, cursor, msg)
         return
@@ -920,6 +966,8 @@ def route(conn, msg):
         room = Registry.rooms.get(conn.room)
         if not room:
             return
+        if room.fleet and isinstance(d, dict) and d.get("k") == "valley-pose":
+            return  # No second pose stream through the organiser.
         if conn.role == "client":
             if room.clients.get(conn.id) is not conn:
                 return

@@ -1,6 +1,6 @@
 extends RefCounted
-## Remote drivers are non-blocking in free drive. They cannot shove a player
-## off the road or alter their local physics when their connection stutters.
+## Remote rigs interpolate the room clock. Only the server can apply contact
+## impulses. Solving against a delayed visual rig would hit the driver twice.
 const Vehicle=preload("res://scripts/roam/valley_vehicle.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
 const Page=preload("res://scripts/roam/planner.gd")
@@ -122,7 +122,8 @@ func tick(view,delta:float):
 	var sim=view.sim
 	events.tick(view)
 	var parked:bool=sim.state!="racing" or is_instance_valid(view.pause_panel)
-	net.offer(sim.player,parked)
+	# Invite-only challenges keep their existing non-contact grids and rules.
+	net.offer(sim.player,parked,events.mine() and events.race.phase() in ["grid","run"])
 	sim.player.nid=net.you
 	var poses:={}
 	var near:={}

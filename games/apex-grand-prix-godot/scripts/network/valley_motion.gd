@@ -11,6 +11,7 @@ const Clock=preload("res://scripts/network/playback_clock.gd")
 var clock:=Clock.new()
 var source_ms:=-1
 var discontinuity:=true
+var server_clock:=false
 
 static func pack(car,parked:bool)->Array:
 	var p:=[roundi(car.pos.x*100.),roundi(car.pos.y*100.),roundi(car.pos.z*100.),roundi(wrapf(car.yaw,-PI,PI)*10000.),
@@ -68,7 +69,14 @@ func sample(now:float)->Array:
 	# car needs both endpoints to preserve the roof/ground transition.
 	var latest:Array=buffer.back().p
 	var tumbling:bool=absf(latest[6])>650. or absf(latest[7])>650.
-	var target:=now-clampf(.015+1.35*jitter,.065 if tumbling else .016,.185)
+	var delay:=clampf(.015+1.35*jitter,.065 if tumbling else .016,.185)
+	if server_clock:
+		# The room already predicts the car between inputs. On a stable
+		# straight, avoid buffering another full tick at both ends.
+		var manoeuvre:bool=absf(latest[8])>75. or latest[12]>8 or bool(latest[13])
+		var floor_delay:=.068 if tumbling else (.033 if manoeuvre else .014)
+		delay=clampf(.012+1.12*jitter,floor_delay,.15)
+	var target:=now-delay
 	var age:=maxf(0.,target-buffer.back().at)
 	var t:=clock.sample(now,now-target,buffer.back().at)
 	var result:=clock.present(_read(t),buffer.back().at,true)

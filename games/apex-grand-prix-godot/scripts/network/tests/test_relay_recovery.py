@@ -420,5 +420,82 @@ class SharedGround(unittest.TestCase):
         self.assertEqual(len(set(a) | set(b)), 4096)
 
 
+class ValleyMotion(unittest.TestCase):
+    def setUp(self):
+        self.fleet = relay.valley_ground.Fleet()
+        self.peers = [Peer(), Peer()]
+        for i, peer in enumerate(self.peers):
+            peer.terrain = relay.valley_ground.Cursor(i+1)
+        self.slots = {p.id:i+1 for i,p in enumerate(self.peers)}
+
+    def drive(self, i, tick, z, speed=0., parked=0, placement=0, model="aurora",
+              height=0, trial=0, ack=0):
+        pose = [0]*54
+        pose[1], pose[2], pose[5] = height, round(z*100), round(speed*100)
+        pose[20:22] = placement, parked
+        msg = dict(c=model, p=pose, q=tick+1, ms=round(tick*1000/60), w=0,
+                   trial=trial, ack=ack)
+        return self.fleet.submit(self.peers[i], msg, tick/60)
+
+    def step(self, tick):
+        return [p for i,p in self.fleet.advance(tick/60, self.slots) if i is not None]
+
+    def test_bad_motion_does_not_move_ground_origin(self):
+        self.assertTrue(self.drive(0,0,0))
+        for args in [(0,0,1),(0,1,250),(0,2,1,98),(0,3,2001)]:
+            self.assertFalse(self.drive(*args))
+        self.assertEqual(list(self.peers[0].terrain.positions),[(0,0)])
+        self.assertTrue(self.drive(0,4,500,placement=1))
+        self.step(4)
+        car = self.fleet.bodies[self.peers[0].id]
+        self.assertFalse(car.solid)
+        self.assertAlmostEqual(car.pos.imag,500.)
+
+    def test_one_equal_opposite_impulse_for_two_seats(self):
+        hits = []
+        for tick in range(90):
+            if tick%2 == 0:
+                self.assertTrue(self.drive(0,tick,0))
+                self.assertTrue(self.drive(1,tick,-12.+tick*.10,6.,model="volt"))
+            hits = self.step(tick)
+            if hits:
+                break
+        self.assertEqual(len(hits),2)
+        self.assertEqual({p['event'] for p in hits},{1})
+        self.assertEqual({p['other'] for p in hits},{1,2})
+        self.assertEqual(hits[0]['v'][8:],[-x for x in hits[1]['v'][8:]])
+        self.assertGreater(abs(hits[0]['v'][9]),1000000)
+        self.assertFalse(self.drive(0,tick+2,0))  # stale pre-hit pose
+        self.assertTrue(self.drive(0,tick+3,.1,3.,ack=1))
+        for t in range(tick+3,tick+40):
+            self.assertFalse(self.step(t))
+
+    def test_spawn_and_pause_stay_ghosted_until_clear(self):
+        for tick in range(130):
+            self.assertTrue(self.drive(0,tick,0,parked=int(30<tick<55)))
+            self.assertTrue(self.drive(1,tick,-3.95,.2))
+            self.assertFalse(self.step(tick))
+        self.assertTrue(self.fleet.ghosts)
+        self.slots.pop(self.peers[0].id)
+        self.step(130)
+        self.assertFalse(self.fleet.ghosts)
+
+    def test_bridge_trial_stall_and_parked_do_not_hit(self):
+        for opt in [{"height":450},{"trial":1},{"parked":1},{}]:
+            self.fleet = relay.valley_ground.Fleet()
+            for tick in range(100):
+                if opt or tick<40:
+                    self.assertTrue(self.drive(0,tick,0,**opt))
+                self.assertTrue(self.drive(1,tick,-12.+tick*.1,6.))
+                self.assertFalse(self.step(tick))
+
+    def test_only_motion_coalesces(self):
+        a = self.peers[0]
+        a.send(dict(t="valley-frame",seq=1))
+        a.send(dict(t="valley-contact",event=1))
+        a.send(dict(t="valley-frame",seq=2))
+        self.assertEqual(a.frames(),[dict(t="valley-contact",event=1),dict(t="valley-frame",seq=2)])
+
+
 if __name__ == "__main__":
     unittest.main()

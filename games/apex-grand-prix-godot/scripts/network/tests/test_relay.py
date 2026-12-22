@@ -1,4 +1,4 @@
-"""Run native WebSocketPeer peers against the unchanged original Python relay."""
+"""Run native WebSocketPeer peers against the production Python relay."""
 from pathlib import Path
 import functools
 import importlib.util
@@ -30,6 +30,8 @@ thread.start()
 engine = os.environ.get("GODOT_EXE", r"D:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe")
 rounds = "--rounds" in sys.argv
 scenario = "test_valley_round" if rounds else "test_relay"
+if "--motion" in sys.argv:
+    scenario = "test_valley_motion"
 try:
     with tempfile.TemporaryDirectory(prefix="valley-peer-") as home:
         env = dict(os.environ, APPDATA=home, LOCALAPPDATA=home, XDG_DATA_HOME=home, APEX_ISOLATED_ROOT=home)
@@ -40,6 +42,8 @@ try:
     print(result.stdout, end="")
     print(result.stderr, end="", file=sys.stderr)
     exit_code = result.returncode or int("ERROR:" in result.stderr or (rounds and "VALLEY ONLINE " not in result.stdout))
+    if scenario == "test_valley_motion" and "VALLEY MOTION OK" not in result.stdout:
+        exit_code = 1
 finally:
     with relay.Registry.lock:
         for room in list(relay.Registry.rooms.values()):

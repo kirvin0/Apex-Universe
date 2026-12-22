@@ -73,6 +73,8 @@ jobs:
           $env:GODOT_EXE = $env:GODOT_BIN
           python -B tools/online/authority/test_pair.py
           if ($LASTEXITCODE) { throw 'Race authority integration failed' }
+          python -B games/apex-grand-prix-godot/scripts/network/tests/test_relay.py --motion
+          if ($LASTEXITCODE) { throw 'Valley motion integration failed' }
           python -B tools/online/run_social_test.py
           if ($LASTEXITCODE) { throw 'Native profiles and invitations failed' }
           $env:APEX_LAUNCHER_BUILD = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString()

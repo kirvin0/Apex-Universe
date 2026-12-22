@@ -7,6 +7,7 @@ as long as this room (including its short leader reconnect grace period).
 """
 
 import base64
+import math
 from array import array
 from collections import OrderedDict, deque
 import secrets
@@ -258,3 +259,274 @@ class Bank:
                  "d":base64.b64encode(zlib.compress(data, 1)).decode("ascii") if data else ""}
         if peer.send(reply):
             cursor.seen.update(sent)
+
+
+# Native convoy motion. XZ metres, seconds, kg and radians internally. The
+# existing wheel/soil model stays on the driver's machine. Each input supplies
+# its predicted result. Contacts and the resulting change of momentum belong
+# to the room, never to the driver who happens to own its invitation.
+HULLS = {
+    # Bumper length and half beam (physics/shell.gd), stock kg and wheelbase.
+    "aurora": (4.09, .895, 1180, 2.50), "veloce": (4.58, .930, 1239, 2.70),
+    "nord": (4.61, .930, 1274, 2.72), "tempest": (4.56, 1.030, 1121, 2.55),
+    "pinnacle": (4.64, .980, 1086, 2.62), "kerbside": (4.28, .895, 1180, 2.46),
+    "cinder": (4.88, .930, 1440, 2.84), "volt": (4.46, .960, 1392, 2.78),
+    "stratos": (4.04, .820, 1015, 2.48), "apex-gt": (4.50, 1.005, 1156, 2.68),
+}
+STEP = 1. / 60.
+
+
+def dot(a, b):
+    return (a.conjugate() * b).real
+
+
+def cross(a, b):
+    return (a.conjugate() * b).imag
+
+
+def limit(v, maximum):
+    return v if abs(v) <= maximum else v * (maximum / abs(v))
+
+
+def valid_drive(msg):
+    p = msg.get("p")
+    return (integer(msg.get("q"), 1) and integer(msg.get("ms")) and
+            integer(msg.get("ack", 0)) and integer(msg.get("w"), -9000, 9000) and
+            isinstance(msg.get("c"), str) and msg["c"] in HULLS and
+            integer(msg.get("kg", 1000), 650, 2200) and
+            integer(msg.get("trial", 0), 0, 1) and
+            isinstance(p, list) and len(p) == 54 and
+            all(integer(n, -250000, 250000) for n in p) and
+            max(abs(p[0]), abs(p[2])) <= 200200 and abs(p[1]) < 120000 and
+            abs(p[3]) <= 31417 and p[4]**2 + p[5]**2 <= 14500**2 and
+            -1 <= p[10] <= 16 and 0 <= p[11] <= 100 and 0 <= p[12] <= 100 and
+            p[20] >= 0 and p[21] in (0, 1))
+
+
+class Body:
+    def __init__(self, msg, now):
+        self.model = msg["c"]
+        length, width, stock, wb = HULLS[self.model]
+        self.mass = min(stock*1.25, max(stock*.70, msg.get("kg", stock)))
+        self.half = (length * .5, width)
+        self.inertia = self.mass * (.285*wb*wb+.32*width*width)
+        self.q = self.hit = 0
+        self.debt_until = 0.
+        self.grace = now + .45
+        self.last = self.at = now
+        self.climb = 0.
+        self.y = msg["p"][1]*.01
+        self.pose = None
+        self.accept(msg, now)
+
+    def accept(self, msg, now):
+        p = msg["p"]
+        point = complex(p[0], p[2]) * .01
+        velocity = complex(p[4], p[5]) * .01 if not p[21] else 0j
+        if self.pose is not None:
+            gap = now - self.last
+            if msg.get("ack", 0) < self.hit and now < self.debt_until and not p[21]:
+                # Ignore pre-impact samples, including their ground origins.
+                return False
+            elapsed = (msg["ms"] - self.stamp) * .001
+            if elapsed <= 0 or elapsed > .5 or p[21] != self.pose[21]:
+                elapsed = gap
+            # Restore cadence for bunched inputs. The sender cannot purchase
+            # extra travel or fast-forward the server by advancing its clock.
+            expected = self.at+elapsed
+            drift = limit((now-expected)*.01, elapsed*.005)
+            when = min(now+.032, max(now-.14, expected+drift))
+            dt = min(.55, max(.001, when-self.at))
+            if gap < .55:
+                reach = 1.05 + (max(abs(self.v), abs(velocity)) + 6.) * dt
+                if abs(point-self.goal) > reach or abs(p[1]-self.pose[1]) > 120+5500*dt:
+                    return False
+                # Braking against a wall is immediate. Acceleration is bounded
+                # separately from loss of speed and reversal of direction.
+                if abs(velocity) > abs(self.v)+2.5+42*dt:
+                    return False
+            if msg.get("ack", 0) == self.hit:
+                self.debt_until = 0.
+            if gap >= .3 or p[21] != self.pose[21]:
+                when = now
+                self.grace = now+.30
+                self.climb = 0.
+            elif .01 <= elapsed <= .25:
+                # Vertical motion follows the same clock as XZ on grades.
+                slope = limit((p[1]-self.pose[1])*.01/elapsed, 30.)
+                self.climb += .7*(slope-self.climb)
+            self.at = when
+        else:
+            self.pos = point
+            self.angle = p[3]*.0001
+        self.q, self.stamp, self.last = msg["q"], msg["ms"], now
+        self.goal, self.v = point, velocity
+        self.trial = msg.get("trial", 0)
+        self.yaw = p[3]*.0001
+        self.spin = msg["w"]*.001 if not p[21] else 0.
+        self.pose = p
+        return True
+
+    def advance(self, now):
+        # Predict briefly between updates, then coast to rest. A silent
+        # driver is non-solid well before heartbeat expiry.
+        # A packet may arrive early relative to the recovered sender clock.
+        # Evaluate at the tick even then to avoid periodic forward jumps.
+        age = max(-.035, now-self.at)
+        lead = min(.085, age) + .065*(1.-math.exp(-max(0., age-.085)/.065))
+        target = self.goal + self.v*lead
+        yaw = self.yaw + self.spin*lead
+        fade = math.exp(-max(0., age-.085)/.065)
+        self.speed = self.v*fade
+        self.pos += self.speed*STEP
+        self.angle += self.spin*STEP*fade
+        self.pos += limit((target-self.pos)*.34, .42)
+        self.y += self.climb*STEP*fade
+        self.y += (self.pose[1]*.01 + self.climb*lead - self.y)*.5
+        self.angle += limit(math.remainder(yaw-self.angle, math.tau)*.4, .14)
+        forward = complex(-math.sin(self.angle), math.cos(self.angle))
+        self.axes = forward, forward*1j
+        self.solid = (not self.pose[21] and not self.trial and now >= self.grace and now-self.last < .16
+                      and max(abs(self.pose[6]), abs(self.pose[7])) < 900)
+
+    def radius(self, axis):
+        return sum(abs(dot(a, axis))*h for a, h in zip(self.axes, self.half))
+
+    def packet(self, now):
+        p = self.pose.copy()
+        p[0], p[2] = round(self.pos.real*100), round(self.pos.imag*100)
+        p[1] = round(self.y*100)
+        p[3] = round(math.remainder(self.angle, math.tau)*10000)
+        p[4], p[5] = round(self.speed.real*100), round(self.speed.imag*100)
+        if now-self.last > .25:
+            p[21] = 1
+            p[4] = p[5] = p[11] = 0
+        return p
+
+    def impulse(self, event, now, other, arm, n, before, after, j, separation):
+        self.hit = event
+        self.debt_until = now+.32
+        self.spin = limit(self.spin+cross(arm,j)/self.inertia, 4.5)
+        self.speed += j/self.mass
+        self.v = self.speed
+        self.pos += n*separation
+        self.goal, self.at, self.yaw = self.pos, now, self.angle
+        values = [round(x*1000) for z in (arm,n,before,after,j) for x in (z.real,z.imag)]
+        return dict(t="valley-contact", event=event, other=other, q=self.q,
+                    placement=self.pose[20], c=self.model, offset=round(separation*1000), v=values)
+
+
+class Fleet:
+    """One clock and one pair solver per negotiated room, max four drivers."""
+    def __init__(self):
+        self.bodies = {}
+        self.contacts = {}
+        self.ghosts = set()
+        self.tick = self.event = 0
+        self.last = None
+        self.lock = threading.Lock()
+
+    def submit(self, conn, msg, now):
+        if not valid_drive(msg):
+            return False
+        with self.lock:
+            old = self.bodies.get(conn.id)
+            if old and msg["q"] <= old.q:
+                return False
+            if (not old or old.model != msg["c"] or old.pose[20] != msg["p"][20]):
+                self.bodies[conn.id] = Body(msg, now)
+            elif not old.accept(msg, now):
+                return False
+            # Ground writes and motion use precisely the same validated origin.
+            cursor = conn.terrain
+            if cursor:
+                cursor.observe({"i": cursor.slot, "p": msg["p"]})
+            return True
+
+    def _pair(self, a, b, sa, sb, key, now):
+        delta = a.pos-b.pos
+        if abs(delta) > 5.6 or abs(a.y-b.y) > 1.20:
+            self.ghosts.discard(key)
+            return
+        depth = math.inf
+        for axis in a.axes+b.axes:
+            d = dot(delta, axis)
+            overlap = a.radius(axis)+b.radius(axis)-abs(d)
+            if overlap <= 0:
+                self.ghosts.discard(key)
+                return
+            if overlap < depth:
+                depth, n = overlap, axis if d >= 0 else -axis
+        if not a.solid or not b.solid:
+            # Cars spawned on top of each other stay ghosts until clear.
+            self.ghosts.add(key)
+            return
+        if key in self.ghosts:
+            return
+        if now < self.contacts.get(key, 0.) or now < max(a.debt_until,b.debt_until):
+            return
+        tangent = n*1j
+        # Midpoint of the common support interval, rather than a corner
+        # chosen by array order. A centred rear-end hit creates no yaw kick.
+        side = dot(delta,tangent)
+        lo = max(side-a.radius(tangent),-b.radius(tangent))
+        hi = min(side+a.radius(tangent),b.radius(tangent))
+        rb = n*(b.radius(n)-depth*.5) + tangent*((lo+hi)*.5)
+        ra = rb-delta
+        before = a.speed+1j*ra*a.spin-b.speed-1j*rb*b.spin
+        vn = dot(before,n)
+        # A visual overlap may persist during the client's eased separation.
+        # A pair already moving apart cannot generate another impact.
+        if vn >= -.08:
+            return
+        def effective(axis):
+            return 1/a.mass+1/b.mass+cross(ra,axis)**2/a.inertia+cross(rb,axis)**2/b.inertia
+        def change(j):
+            return (j*(1/a.mass+1/b.mass)+1j*ra*(cross(ra,j)/a.inertia)
+                    +1j*rb*(cross(rb,j)/b.inertia))
+        normal = min(38*min(a.mass,b.mass), max(0.,-vn)*(1.16-min(.10,abs(vn)*.005))/effective(n))
+        j = n*normal
+        j += tangent*limit(-dot(before+change(j),tangent)/effective(tangent),.31*normal)
+        after = before+change(j)
+        separation = min(.55,depth+.005)/(a.mass+b.mass)
+        self.event += 1
+        self.contacts[key] = now+.30
+        return (a.impulse(self.event,now,sb,ra,n,before,after,j,separation*b.mass),
+                b.impulse(self.event,now,sa,rb,-n,-before,-after,-j,separation*a.mass))
+
+    def advance(self, now, slots):
+        # No terrain I/O, socket writes or serialisation under either lock.
+        messages = []
+        with self.lock:
+            for uid in list(self.bodies):
+                if uid not in slots or now-self.bodies[uid].last > 3.8:
+                    del self.bodies[uid]
+            self.contacts = {k:v for k,v in self.contacts.items() if v>now}
+            self.ghosts = {k for k in self.ghosts if k[0] in self.bodies and k[1] in self.bodies}
+            if not self.bodies:
+                self.last = None
+                return messages
+            if self.last is None:
+                self.last = now-STEP
+            count = int((now-self.last+1e-8)/STEP)
+            if count > 6:
+                self.last = now-STEP*6
+                count = 6
+            ids = sorted(self.bodies)
+            for _ in range(count):
+                self.tick += 1
+                self.last += STEP
+                for uid in ids:
+                    self.bodies[uid].advance(self.last)
+                for i, uid in enumerate(ids):
+                    for other in ids[i+1:]:
+                        pair = self._pair(self.bodies[uid], self.bodies[other], slots[uid],
+                                          slots[other], (uid,other), self.last)
+                        if pair:
+                            messages.extend(zip((uid,other),pair))
+            if count and (self.tick%2 == 0 or count > 1):
+                rows = [[slots[i], i, self.bodies[i].model, self.bodies[i].q,
+                         self.bodies[i].packet(now)] for i in ids]
+                messages.append((None,dict(t="valley-frame", seq=self.tick,
+                                           ms=round(self.tick*1000/60), rows=rows)))
+        return messages

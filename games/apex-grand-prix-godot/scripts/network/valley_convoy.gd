@@ -1,7 +1,6 @@
 extends RefCounted
-## Invitation-only free driving. Each driver owns only their car. The leader
-## owns the seat list and meeting point. No received packet can relocate the
-## local driver, spend fuel, complete a mission or change a save.
+## Drivers predict their own wheels and powertrain. The room validates motion
+## and resolves vehicle contacts. The organiser handles invitations and events.
 const Link=preload("res://scripts/network/native_net_link.gd")
 const Map=preload("res://scripts/roam/blackstone.gd")
 const Motion=preload("res://scripts/network/valley_motion.gd")
@@ -27,6 +26,13 @@ var _handle:=""
 var _trip:=""
 var _terrain_welcome:Dictionary={}
 var feeds:Dictionary={}
+var server_motion:=false
+var server_tick:=0
+var last_ack:=0
+var last_hit:=0
+var contacts:=0
+var _peers:Dictionary={}
+var _hits:Array[Dictionary]=[]
 var you:=0
 var me:Dictionary
 var now:=0.
@@ -54,6 +60,7 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	_last_car=me.c
 	link.welcome_received.connect(_welcome)
 	link.terrain_received.connect(soil.receive)
+	link.valley_packet.connect(_server_packet)
 	link.msg_received.connect(_receive)
 	link.peer_changed.connect(_peer)
 	link.host_gone.connect(_host_lost)
@@ -91,6 +98,13 @@ func follow_leader(returning:bool):
 	else:_hello()
 
 func _welcome(message:Dictionary):
+	server_motion=message.get("drive")==1
+	server_tick=0
+	last_ack=0
+	last_hit=0
+	_hits.clear()
+	_peers.clear()
+	_due=0.
 	if role=="host":soil.welcome(message,_trip)
 	else:_terrain_welcome=message
 	_awaiting=false
@@ -125,6 +139,8 @@ func _host_lost():
 	status_changed.emit("host-gone")
 
 func _lost(_info:Dictionary):
+	server_motion=false
+	_hits.clear()
 	meet.reset()
 	soil.disconnected()
 	_awaiting=true
@@ -228,6 +244,7 @@ func _list(data:Dictionary):
 
 func _receive(data:Dictionary,source:int):
 	var k=data.get("k")
+	if server_motion and k=="valley-pose":return
 	if k==meet.CHANNEL:
 		if launched and not _awaiting:meet.receive(self,data,source)
 		return
@@ -275,6 +292,45 @@ func _accept(slot:int,data:Dictionary)->bool:
 	_last_received[slot]=now
 	return true
 
+func _server_packet(data:Dictionary):
+	if not server_motion or _awaiting or not launched or not you:return
+	if data.t=="valley-contact":
+		if not _integer(data.get("event"),2147483647) or data.event<=last_hit:return
+		if not _integer(data.get("other"),LIMIT) or not _integer(data.get("q"),_sequence):return
+		var values=data.get("v")
+		if not values is Array or values.size()!=10:return
+		for v in values:
+			if not (v is float or v is int) or not is_finite(v) or absf(v)>100000000.:return
+		if _hits.size()<8 and _sequence-int(data.q)<=10:
+			_hits.append(data)
+		return
+	if not _integer(data.get("seq"),2147483647) or data.seq<=server_tick:return
+	if not _integer(data.get("ms"),2147483647) or not data.get("rows") is Array or data.rows.size()>LIMIT:return
+	server_tick=int(data.seq)
+	for row in data.rows:
+		if not row is Array or row.size()!=5 or not _integer(row[0],LIMIT):continue
+		var slot:=int(row[0])
+		if not pilots.has(slot) or pilots[slot].c!=row[2]:continue
+		if slot==you:
+			if row[1]==link.id and _integer(row[3],_sequence):last_ack=maxi(last_ack,int(row[3]))
+			continue
+		if row[1]==link.id:continue
+		if _peers.get(slot)!=row[1]:
+			feeds.erase(slot)
+			_peers[slot]=row[1]
+		if _accept(slot,{"q":server_tick,"ms":data.ms,"p":row[4]}):
+			feeds[slot].server_clock=true
+
+func _apply_contacts(car,parked:bool):
+	for hit in _hits:
+		if hit.event<=last_hit:continue
+		last_hit=int(hit.event)
+		if parked or car.spec.id!=hit.get("c") or hit.get("placement")!=car.get_meta("visual_placement",0):continue
+		if car.accept_contact(hit):
+			contacts+=1
+			_due=now
+	_hits.clear()
+
 func start():
 	if role!="host" or not link.online or not pilots.has(1):return
 	launched=true
@@ -289,9 +345,10 @@ func step(dt:float,_controls:Dictionary={}):
 	if launched:meet.tick(self)
 	if role=="client" and not you and now>_next_hello:_hello()
 
-func offer(car,parked:bool):
+func offer(car,parked:bool,trial:=false):
 	if not launched or not link.online or _awaiting or not you:return
 	soil.bind(car.track)
+	if server_motion and not _hits.is_empty():_apply_contacts(car,parked or trial)
 	if now<_due:
 		soil.flush(link,now)
 		return
@@ -305,7 +362,7 @@ func offer(car,parked:bool):
 		else:link.send({"k":"valley-car","c":_last_car,"p":me.p,"style":me.style},"host")
 	# Skip a superseded pose if TCP is already busy. Never replay a
 	# backlog of stale inputs after a stall.
-	var period:=.20 if parked else .04
+	var period:=.20 if parked else (1./30. if server_motion else .04)
 	_due=now+period if now>_due+period else _due+period
 	if role=="host" and sources.is_empty() and not soil.grid.shared:return
 	if link.socket and link.socket.get_current_outbound_buffered_amount()>3500:return
@@ -314,7 +371,13 @@ func offer(car,parked:bool):
 	# The pose was produced on a physics tick, not in this render frame.
 	# During a pause that clock stops, so keep parked heartbeats on wall time.
 	var stamp:=roundi((now if parked else car.track.seconds)*1000.)
-	if link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":stamp,"p":pose},"all" if role=="host" else "host"):
+	var sent:bool
+	if server_motion:
+		sent=link.raw({"t":"drive","q":_sequence,"ms":stamp,"c":car.spec.id,
+			"w":roundi(car.omega*1000.),"kg":roundi(car.dynamics.mass),"ack":last_hit,"trial":int(trial),"p":pose})
+	else:
+		sent=link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":stamp,"p":pose},"all" if role=="host" else "host")
+	if sent:
 		if soil.grid.shared:
 			soil.anchor(pose)
 			soil.flush(link,now)

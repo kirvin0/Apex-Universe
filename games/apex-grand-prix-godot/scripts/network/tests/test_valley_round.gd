@@ -78,7 +78,11 @@ func grid_check():
 			for i in 4:
 				var wide:bool=key in ["brake","match","clip","signals","loads"]
 				var offset:float=i-1.5 if wide else -.5 if i%2==0 else .5
-				check(t.enter(s,key,alt,"",offset*2.85,5.8 if i>=2 and not wide else 0.),"Online grid "+key)
+				var entered:bool=t.enter(s,key,alt,"",offset*2.85,5.8 if i>=2 and not wide else 0.)
+				if key in t.book.FIELD:
+					check(not entered and t.id=="","Solo field activity cannot start online "+key)
+					continue
+				check(entered,"Online grid "+key)
 				if key=="grand":check(t.peer==null and t.gates.size()==162,"Online circuit uses human opponents")
 				var pos=t.pos(s.player)
 				check(s.track.obstacles.available(pos,s.player.ride_y,1.1),"Grid blocked "+key+" seat "+str(i+1)+" "+str(pos))

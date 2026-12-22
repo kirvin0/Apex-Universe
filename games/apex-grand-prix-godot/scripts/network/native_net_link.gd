@@ -9,6 +9,7 @@ const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 signal opened
 signal welcome_received(data: Dictionary)
 signal terrain_received(data: Dictionary)
+signal valley_packet(data:Dictionary)
 signal msg_received(data: Dictionary,from: int)
 signal peer_changed(data: Dictionary)
 signal rooms_received(rooms: Array,meta: Dictionary)
@@ -90,7 +91,9 @@ func _hello() -> Dictionary:
 	var hello:={"t":"hello","role":role,"room":room,"name":name,"title":title}
 	if not _resume.is_empty():hello.resume=_resume
 	if handoff:hello.handoff=1
-	if terrain_enabled:hello.terrain=1
+	if terrain_enabled:
+		hello.terrain=1
+		hello.drive=1
 	if not race_offer.is_empty():
 		hello.authority=1
 		if role=="host":hello.race=race_offer
@@ -286,6 +289,9 @@ func accept_message(message: Dictionary) -> void:
 			leadership_changed.emit(message)
 		"terrain":
 			if terrain_enabled:terrain_received.emit(message)
+		"valley-frame","valley-contact":
+			# Peer envelopes ('recv') cannot enter this channel.
+			if terrain_enabled and welcome.get("drive")==1:valley_packet.emit(message)
 		"roomlist": rooms_received.emit(message.get("rooms",[]),message)
 		"peer": peer_changed.emit(message)
 		"hostgone":

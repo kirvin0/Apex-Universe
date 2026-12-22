@@ -22,7 +22,32 @@ of the legacy Python relay bundle. Rebuild on vehicle, track or protocol changes
 Run `python -B tools/online/authority/test_pair.py` with GODOT_EXE set.
 Run the same game client script test_authority.gd with `-- auto` to test TLS.
 
-## Legacy race fallback and Valley
+## Blackstone Valley (2.2.11)
+
+The two WSS relays also run the Valley motion service. A fresh managed
+room negotiates `drive: 1` in hello/welcome alongside the existing terrain
+bank. Older clients need an update to enter these rooms. A legacy host
+or a legacy custom endpoint still uses the original pose route.
+
+The owner of each car runs the tyre, drivetrain and terrain simulation.
+Drivers send the resulting wheel pose and motion directly to the room.
+The server checks sequence, velocity, travel and admission, advances a
+bounded predictor and resolves car pairs in the XZ plane at 60 Hz. This
+is a shared motion and contact model, not a second Godot terrain world
+or a complete anti-cheat simulation. The organiser handles invitations,
+seating and challenges. Promoting a driver preserves the motion clock.
+
+Full snapshots at 30 Hz replace pending stale snapshots. Each impacted
+driver separately receives the numbered impulse and eases out penetration.
+Clients acknowledge the event in their next drive packet. Spawn overlap,
+paused, stale or tipped cars, separated elevations and non-contact trials
+are excluded. No steering input waits for a network round trip.
+
+Run `python -B games/apex-grand-prix-godot/scripts/network/tests/test_relay.py --motion`
+with GODOT_EXE set. This drives three native sessions over WebSockets with
+a 500 ms organiser stall and a controlled rear impact between two guests.
+
+## Legacy race fallback and Valley transport
 
 The two WSS endpoints in `scripts/network/relay_pool.gd` run independent
 apex-v1 room registries. A healthy race has one relay and one host. The game
