@@ -1,5 +1,6 @@
 """Private save slots for the native game. No names or secrets in paths or logs."""
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -145,6 +146,23 @@ def password_hash(password, salt):
                           maxmem=48 << 20, dklen=32)
 
 
+def traccia_pass(seat, nonce):
+    # Only the official relay and authority can verify this short-lived pass.
+    # Neither gets the pilot credential. No rights are accepted from a save.
+    folder = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not folder or seat not in (1, 2) or not isinstance(nonce, str) or not re.fullmatch("[a-f0-9]{48}", nonce):
+        return ""
+    try:
+        secret = (Path(folder)/"traccia.key").read_bytes()
+    except OSError:
+        return ""
+    if len(secret) != 32:
+        return ""
+    claim = f"{seat}.{int(time.time())+180}"
+    mac = hmac.digest(secret, f"traccia.v1.{claim}.{nonce}".encode(), "sha256")
+    return claim+"."+mac.hex()
+
+
 class Accounts:
     def __init__(self, path):
         self.path = path
@@ -152,6 +170,8 @@ class Accounts:
         self.dummy_salt = secrets.token_bytes(16)
         with closing(sqlite3.connect(path)) as db:
             db.executescript("""
+                CREATE TABLE IF NOT EXISTS traccia_owners(
+                    pilot BLOB PRIMARY KEY NOT NULL, seat INTEGER NOT NULL UNIQUE CHECK(seat IN (1,2)));
                 CREATE TABLE IF NOT EXISTS pilot_accounts(
                     pilot BLOB PRIMARY KEY, login TEXT UNIQUE NOT NULL, nickname TEXT NOT NULL,
                     salt BLOB NOT NULL, verifier BLOB NOT NULL);
@@ -162,7 +182,7 @@ class Accounts:
 
     def call(self, server, ip, key, data):
         action = data.get("action")
-        if action not in ("login", "info", "setup", "change", "reset"):
+        if action not in ("login", "info", "setup", "change", "reset", "traccia"):
             raise SocialError("invalid")
         with closing(sqlite3.connect(self.path, timeout=4)) as db, db:
             if action != "login":
@@ -171,6 +191,17 @@ class Accounts:
                 pilot = resolve_pilot(db, key)
                 if not db.execute("SELECT 1 FROM saves WHERE pilot=? LIMIT 1", (pilot,)).fetchone():
                     raise SocialError("missing")
+                if action == "traccia":
+                    # The client may only inspect its own tester seat. No purchase or write API.
+                    try:
+                        seat = db.execute("SELECT seat FROM traccia_owners WHERE pilot=?", (pilot,)).fetchone()
+                    except sqlite3.Error:
+                        raise SocialError("unavailable")
+                    number = seat[0] if seat and seat[0] in (1,2) else 0
+                    reply = {"vehicle":"traccia", "test_seat":number}
+                    if number and "nonce" in data:
+                        reply["pass"] = traccia_pass(number, data["nonce"])
+                    return reply
                 row = db.execute("SELECT login,salt,verifier FROM pilot_accounts WHERE pilot=?", (pilot,)).fetchone()
                 owner = pilot == credential_id(key)
                 if action == "info":

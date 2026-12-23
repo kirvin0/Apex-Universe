@@ -64,6 +64,9 @@ static func _distance(a: Dictionary, b: Dictionary, drag: bool) -> float:
 
 static func roster(catalog: Dictionary, player: Dictionary, venue: Dictionary, event: Dictionary = {}, stock_only: bool = false) -> Array:
 	var cars: Array = catalog.cars
+	# A test-car seat is never eligible for an AI, even in a one-model field.
+	if player.id=="traccia":
+		return cars.filter(func(item):return item.id in ["aurora","nord","kerbside"])
 	var prescribed := str(event.get("rivalCar",""))
 	for car in cars:
 		if car.id==prescribed: return [car]

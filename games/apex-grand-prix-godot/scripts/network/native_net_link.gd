@@ -23,6 +23,7 @@ var _standby: Pool
 var _follow:=""
 var _search_at:=0
 var _preferred := ""
+var entitlement
 var relay_changes := 0
 var role := "client"
 var room := ""
@@ -87,9 +88,16 @@ static func room_code(length_value: int = 8) -> String:
 	for byte in bytes: output+=ALPHABET[byte%ALPHABET.length()]
 	return output
 
+func use_traccia(grant):
+	entitlement=grant
+	_resume=grant.nonce
+	# Do not disclose a ticket to custom servers, probes or failover relays.
+	relays=[Pool.ENDPOINTS[0] if terrain_enabled else Pool.RACE_URL]
+
 func _hello() -> Dictionary:
 	var hello:={"t":"hello","role":role,"room":room,"name":name,"title":title}
 	if not _resume.is_empty():hello.resume=_resume
+	if entitlement:hello.traccia=entitlement.ticket if entitlement.available() else ""
 	if handoff:hello.handoff=1
 	if terrain_enabled:
 		hello.terrain=1
@@ -267,6 +275,10 @@ func accept_message(message: Dictionary) -> void:
 	last_in=elapsed
 	match str(message.get("t","")):
 		"welcome":
+			if entitlement and (not entitlement.available() or message.get("traccia")!=entitlement.seat or (terrain_enabled and message.get("drive")!=1) or (not terrain_enabled and message.get("authority")!=1)):
+				close()
+				closed.emit({"reason":"refused","why":"traccia denied"})
+				return
 			authoritative=message.get("authority")==1 and not race_offer.is_empty()
 			# A live server owns this race. A reconnect must never fork it
 			# into a second simulation on a different relay.

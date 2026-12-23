@@ -267,6 +267,7 @@ class Bank:
 # to the room, never to the driver who happens to own its invitation.
 HULLS = {
     # Bumper length and half beam (physics/shell.gd), stock kg and wheelbase.
+    "traccia": (4.02, .925, 1260, 2.56),
     "aurora": (4.09, .895, 1180, 2.50), "veloce": (4.58, .930, 1239, 2.70),
     "nord": (4.61, .930, 1274, 2.72), "tempest": (4.56, 1.030, 1121, 2.55),
     "pinnacle": (4.64, .980, 1086, 2.62), "kerbside": (4.28, .895, 1180, 2.46),
@@ -431,7 +432,7 @@ class Fleet:
         self.lock = threading.Lock()
 
     def submit(self, conn, msg, now):
-        if not valid_drive(msg):
+        if not valid_drive(msg) or (msg.get("c") == "traccia" and not getattr(conn, "traccia", 0)):
             return False
         with self.lock:
             old = self.bodies.get(conn.id)

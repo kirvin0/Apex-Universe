@@ -93,7 +93,11 @@ func forget(view):
 
 func _add(view,slot:int):
 	var who:Dictionary=net.pilots[slot]
-	var car:=Vehicle.new(view.app.car(who.c),view.field)
+	var spec=preload("res://traccia/spec.gd").build() if who.c=="traccia" else view.app.car(who.c)
+	var car:=Vehicle.new(spec,view.field)
+	if who.c=="traccia":
+		car.set_meta("traccia_seat",int(who.get("owner",0)))
+		car.set_meta("relief",who.get("relief",""))
 	car.driver_name=who.n
 	car.nid=slot
 	car.remote=true

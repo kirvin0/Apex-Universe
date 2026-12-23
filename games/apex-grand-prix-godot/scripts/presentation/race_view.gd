@@ -236,10 +236,12 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	session_kind = str(options.get("session_kind",""))
 	event = options.get("event",{})
 	camera_mode = str(options.get("camera","chase"))
-	var setup: Dictionary = app.career.active_setup(spec.id)
-	var tuned: Dictionary = app.tuning.tuned_car(spec,setup.installed)
-	tuned.setup = setup
-	tuned.powertrain = app.tuning.drivetrain(tuned,setup)
+	var tuned:Dictionary=spec
+	if not network_session:
+		var setup: Dictionary = app.career.active_setup(spec.id)
+		tuned = app.tuning.tuned_car(spec,setup.installed)
+		tuned.setup = setup
+		tuned.powertrain = app.tuning.drivetrain(tuned,setup)
 	if not session_kind.is_empty():
 		var regulation: Dictionary = app.catalog.regulations.get(event.get("regulationId","free"),app.catalog.regulations.free)
 		options.sessionSeconds = regulation.qualiSeconds
@@ -258,6 +260,7 @@ func start(owner_app,spec: Dictionary,track_data: Dictionary,options: Dictionary
 	if present:
 		var paths: Array[String] = ["res://assets/tracks/%s.glb" % track_data.id, "res://assets/tracks/%s-instances.glb" % track_data.id]
 		for vehicle in sim.cars:
+			if vehicle.spec.id=="traccia":continue
 			var path := _car_scene(vehicle)
 			if not paths.has(path): paths.append(path)
 		resources = await _load_grid(paths)
@@ -908,6 +911,7 @@ static func _car_scene(vehicle)->String:
 const Livery=preload("res://scripts/presentation/livery.gd")
 
 func _update_paint(vehicle,binding:Dictionary,index:int):
+	if binding.has("traccia"):return
 	if binding.get("display_style",-1)!=vehicle.style_index:
 		binding.display_style=vehicle.style_index
 		Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index)
@@ -922,6 +926,13 @@ func _append_car(vehicle,index:int) -> void:
 	var id: String = str(vehicle.spec.id)
 	if vehicle.is_player:
 		player_index = index
+	if id=="traccia":
+		var base=Node3D.new()
+		add_child(base)
+		var rig=preload("res://traccia/rig.gd").new().build(base,vehicle,self)
+		car_nodes.append(base)
+		wheel_nodes.append(rig)
+		return
 	var detailed:bool=vehicle.is_player or vehicle.online_driver
 	var path := _car_scene(vehicle)
 	if not ResourceLoader.exists(path):
@@ -1589,6 +1600,10 @@ func _update_visuals(delta: float) -> void:
 		# linkages on distant rivals can reuse their last rendered pose.
 		var far_rival: bool = index != player_index and vehicle.pos.distance_squared_to(sim.player.pos) > 24.0 * 24.0
 		var solve_links: bool = not far_rival or (Engine.get_process_frames() + index) % 3 == 0 or delta == 0.0 or bool(wheels.get("placement_changed", false))
+		if wheels.has("traccia"):
+			wheels.traccia.update(self,vehicle,delta if moving else 0.)
+			if laying and tyre_marks:tyre_marks.deposit(vehicle,wheels,sim.player.pos,delta)
+			continue
 		VehicleGeometry.apply(wheels,vehicle,0.0 if sim.state=="paused"or is_instance_valid(pause_panel)else delta,sim.track,solve_links)
 		if render_timing:
 			car_spans[1]+=Time.get_ticks_usec()-stage
@@ -1659,6 +1674,13 @@ func _update_visuals(delta: float) -> void:
 	camera.position = camera_position
 	camera.fov=inspection_fov if camera_mode=="cockpit" and inspection_fov>=50. else frame.fov
 	camera.look_at(target,frame.up)
+	if camera_mode=="cockpit" and wheel_nodes[player_index].has("traccia"):
+		var rig=wheel_nodes[player_index].traccia
+		var tilt=.36 if rig.inspection else .105
+		camera.near=.023
+		camera.fov=53.66 if rig.inspection else 62.
+		camera.global_position=transform*(rig.model.EYE if rig.inspection else local_eye)
+		camera.look_at(camera.global_position+transform.basis*Vector3(0,-sin(tilt),cos(tilt)),transform.basis.y)
 	if camera_mode=="cockpit":
 		cockpit_look=orbit.cabin_view(visual_delta,looking,player.speed_kmh/3.6,cockpit_looking)
 		camera.rotate_object_local(Vector3.UP,cockpit_look.x)
@@ -1917,6 +1939,10 @@ func _unhandled_input(event_input: InputEvent) -> void:
 	if event_input is InputEventJoypadButton and _queue_gamepad_shift(event_input,_primary_gamepad()):
 		get_viewport().set_input_as_handled()
 		return
+	if camera_mode=="cockpit" and not is_instance_valid(pause_panel) and not results_shown and not is_instance_valid(app.get("popup")) and player_index<wheel_nodes.size() and wheel_nodes[player_index].has("traccia"):
+		if wheel_nodes[player_index].traccia.click(self,event_input):
+			get_viewport().set_input_as_handled()
+			return
 	if camera_mode!="cockpit" or not is_instance_valid(cockpit_presentation) or is_instance_valid(pause_panel) or results_shown or (is_instance_valid(app) and is_instance_valid(app.get("popup"))):return
 	if event_input is InputEventMouseButton and event_input.button_index==MOUSE_BUTTON_RIGHT:
 		cockpit_looking=event_input.pressed
@@ -1994,6 +2020,10 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 			app.radio_notice(true)
 			get_viewport().set_input_as_handled()
 			return
+		if key and player_index<wheel_nodes.size() and wheel_nodes[player_index].has("traccia") and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
+			if wheel_nodes[player_index].traccia.key(self,key,bound):
+				get_viewport().set_input_as_handled()
+				return
 		if key==KEY_SPACE:pulses.lever_press=true
 		elif key and key==bound.ignition_switch and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
 			pulses.ignition=true

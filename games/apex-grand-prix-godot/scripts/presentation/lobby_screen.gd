@@ -41,6 +41,7 @@ func _show_selected(_slot:int=-1):
 	if id==last_model:return
 	last_model=id
 	selected_name.text=car_select.get_item_text(car_select.selected)
+	if id=="traccia":drive_type.text="298 л. с.   /   RWD   /   4WS"
 	var path:="res://assets/thumbnails/"+id+".png"
 	selected_model.texture=load(path) if ResourceLoader.exists(path) else null
 	for car in app.catalog.cars:
@@ -95,6 +96,9 @@ func _build(owner_app) -> void:
 		if pilots and not pilots.state.active.is_empty():
 			app.online_session.config["name"] = pilots.display_name().left(14)
 	session = app.online_session
+	if app.get("traccia"):
+		session.entitlement=app.traccia
+		app.traccia.changed.connect(_access_changed)
 	if session.role.is_empty() and session.config.get("server_url","").is_empty() and Session.Pool.ENDPOINTS[1] in session.relays:
 		Session.Pool.backup_status()
 	if app.get("social") and app.social.registered() and session.role.is_empty() and session.config.get("name","") in ["","Пилот",app.accounts.display_name().left(14)]:
@@ -291,6 +295,9 @@ func _build(owner_app) -> void:
 	if is_instance_valid(mode_select) and not mode_select.disabled:mode_select.grab_focus()
 	elif start_button.visible and not start_button.disabled:start_button.grab_focus()
 
+func _access_changed():
+	if is_instance_valid(car_select) and session.role.is_empty():_cars()
+
 func _cars():
 	var chosen:String=session.config.get("car_id",app.selected_car) if not session.role.is_empty() else app.selected_car
 	if car_select.selected>=0:chosen=car_select.get_item_metadata(car_select.selected)
@@ -300,6 +307,10 @@ func _cars():
 		car_select.add_item(spec.name)
 		car_select.set_item_metadata(car_select.item_count-1,spec.id)
 		if spec.id==chosen:car_select.select(car_select.item_count-1)
+	if session.entitlement and session.entitlement.available():
+		car_select.add_item("Traccia  ·  T0%d"%session.entitlement.seat)
+		car_select.set_item_metadata(car_select.item_count-1,"traccia")
+		if chosen=="traccia":car_select.select(car_select.item_count-1)
 	_show_selected()
 
 func _choose_map(id:String):
@@ -359,6 +370,14 @@ func join_invite(code:String, venue:String) -> void:
 	_choose_map("blackstone-valley" if code.begins_with("V-") else venue)
 	_cars()
 	room_edit.text=code
+	if session.entitlement and session.entitlement.available():
+		# The limited car only exists in the network selector. Keep the
+		# invite filled in and let its owner select a car before joining.
+		car_select.select(car_select.item_count-1)
+		_show_selected()
+		join_button.grab_focus()
+		app.notify("Выбери машину и нажми «Войти по коду». Код уже введён.")
+		return
 	_join()
 
 func _join() -> void:
@@ -391,7 +410,7 @@ func _finish_leave() -> void:
 
 func _render_status(value: String) -> void:
 	if not is_instance_valid(status_label): return
-	var messages := {"off":"Создай комнату или введи код приглашения.","connecting":"Подключение к серверу…","joining":"Получаем состав участников…","waiting":"Ожидаем старт хоста.",
+	var messages := {"owner-required":"Для Traccia нужны профиль владельца и автоматический сервер.","off":"Создай комнату или введи код приглашения.","connecting":"Подключение к серверу…","joining":"Получаем состав участников…","waiting":"Ожидаем старт хоста.",
 		"countdown":"Стартовая последовательность…","racing":"Гонка идёт","paused":"Гонка на паузе","finished":"Заезд завершён","retry":"Связь прервана. Подключаемся снова…",
 		"waiting-for-host":"Ждём кадры от хоста…","host-gone":"Восстанавливаем связь с комнатой…","room-full":"В комнате уже восемь пилотов.","drag-duel":"Драг-комната занята: в дуэли участвуют два пилота.",
 		"refused":"Сервер отклонил подключение. Проверь код комнаты.","bad-url":"Укажи адрес сервера ws:// или wss://.","closed":"Соединение закрыто.","invalid-room":"Введи код комнаты.","browse-failed":"Не удалось получить список комнат.","browse-timeout":"Сервер не ответил на запрос комнат.","missing-catalog":"Не удалось загрузить машины и трассы."}
@@ -451,6 +470,7 @@ func _render_roster(value: Dictionary) -> void:
 			if spec.id==car_name:
 				car_name=spec.name
 				break
+		if car_name=="traccia":car_name="Traccia · T0%d"%int(entry.get("owner",0))
 		var kind := "ИИ" if entry.get("k","")=="a" else "пилот"
 		roster_list.add_item(str(entry.get("n","Пилот"))+" · "+car_name+" · "+kind)
 	if roster_list.item_count == 0:

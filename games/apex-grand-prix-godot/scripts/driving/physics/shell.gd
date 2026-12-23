@@ -6,6 +6,7 @@ extends RefCounted
 # coordinate steps at the valley boundary. Does not enlarge the car.
 const SKIN:=.0012
 const HULLS := {
+	"traccia":[2.02,2.0,.925,1.15,-1.13,.14,.625,.18],
 	"aurora":[2.04,2.05,0.895,1.51,-1.47,0.40,0.680,0.15],
 	"veloce":[2.28,2.30,0.930,1.31,-1.05,0.22,0.635,0.24],
 	"nord":[2.31,2.30,0.930,1.33,-1.14,0.04,0.685,0.14],

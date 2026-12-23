@@ -3,6 +3,7 @@ extends RefCounted
 # Per-car game balance. Capacity (litres or kWh), CR per unit, reference
 # use per 100 km at race pace, service labour, gears and induction.
 const FLEET := {
+	"traccia": [52, 8, 48, 1.12, 6, false],
 	"aurora": [45, 7, 40, 1.0, 6, true],
 	"veloce": [57, 8, 52, 1.16, 6, true],
 	"nord": [54, 8, 51, 1.11, 6, true],
@@ -129,7 +130,7 @@ func _record(data: Dictionary) -> void:
 		"awards":awards.duplicate(),"sponsored":assist,"offset":credit_offset}
 
 func purchase(store, to: float, aid: bool = false) -> bool:
-	if not is_finite(to) or to<=opening+EMPTY or to>capacity or not id in store.data.ownedCars: return false
+	if not is_finite(to) or to<=opening+EMPTY or to>capacity or (id!="traccia" and not id in store.data.ownedCars): return false
 	var cost := quote(to)
 	var cash := int(store.data.credits)
 	if aid:
