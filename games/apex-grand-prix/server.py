@@ -805,6 +805,26 @@ class Registry:
             client.close(1001, "host gone")
 
 
+def traccia_seat(token, resume):
+    folder = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not folder or not isinstance(token, str) or not re.fullmatch(r"[12]\.[0-9]{10}\.[0-9a-f]{64}", token):
+        return 0
+    if not isinstance(resume, str) or not re.fullmatch("[a-f0-9]{48}", resume):
+        return 0
+    seat, expires, proof = token.split(".")
+    if not time.time() <= int(expires) <= time.time()+185:
+        return 0
+    try:
+        with open(os.path.join(folder, "traccia.key"), "rb") as stream:
+            secret = stream.read(33)
+    except OSError:
+        return 0
+    if len(secret) != 32:
+        return 0
+    mac = hmac.digest(secret, f"traccia.v1.{seat}.{expires}.{resume}".encode(), "sha256")
+    return int(seat) if hmac.compare_digest(mac.hex(), proof) else 0
+
+
 def handle_hello(conn, msg):
     role = msg.get("role")
     code = str(msg.get("room") or "").strip().upper()[:12]
@@ -821,6 +841,13 @@ def handle_hello(conn, msg):
     resume = (hashlib.sha256(key.encode("ascii")).digest()
               if isinstance(key, str) and re.fullmatch(r"[a-f0-9]{48}", key)
               else None)
+    if conn.room is not None:
+        return
+    conn.traccia = traccia_seat(msg.get("traccia"), key) if msg.get("terrain") == 1 else 0
+    if "traccia" in msg and not conn.traccia:
+        conn.send({"t": "error", "why":"traccia denied"})
+        conn.close()
+        return
     conn.successor = resume if msg.get("handoff") == 1 else None
     replaced = None
     detached = []
@@ -868,6 +895,7 @@ def handle_hello(conn, msg):
                 conn.room = code
                 conn.send({
                     **room.admit(conn, msg, 1),
+                    **({"traccia":conn.traccia} if conn.traccia else {}),
                     "t": "welcome", "id": conn.id, "role": "host", "room": code,
                     "handoff": int(room.managed),
                     "players": len(room.clients), "cap": ROOM_CAP, "server": int(time.time() * 1000),
@@ -888,6 +916,7 @@ def handle_hello(conn, msg):
             conn.room = code
             conn.send({
                 **room.admit(conn, msg, 0),
+                **({"traccia":conn.traccia} if conn.traccia else {}),
                 **({"follow": True} if "follow" in msg else {}),
                 "t": "welcome", "id": conn.id, "role": "client", "room": code,
                 "handoff": int(room.managed), "hasHost": True, "title": room.title, "players": len(room.clients), "cap": ROOM_CAP,
@@ -966,6 +995,29 @@ def route(conn, msg):
         room = Registry.rooms.get(conn.room)
         if not room:
             return
+        if isinstance(d, dict):
+            if d.get("k") in ("valley", "valley-car") and d.get("c") == "traccia":
+                if not room.fleet or not getattr(conn, "traccia", 0):
+                    return
+                d["owner"] = conn.traccia
+            if d.get("k") == "hey" and d.get("c") == "traccia":
+                return  # Circuit entry requires the race authority.
+            if d.get("k") in ("ros", "valley-list") and isinstance(d.get("s"), list):
+                for member in d["s"]:
+                    if not isinstance(member, dict) or member.get("c") != "traccia":
+                        continue
+                    if d["k"] != "valley-list" or not room.fleet or conn is not room.host:
+                        return
+                    # A new guest's first roster precedes room.seat(). Verify
+                    # the addressed guest, then pin every slot on later lists.
+                    index = member.get("i")
+                    peer = room.host if index == 1 else next((p for p in room.clients.values()
+                                if room.slots.get(p.id) == index and index is not None), None)
+                    if index == d.get("you") and index != 1:
+                        peer = room.clients.get(msg.get("to")) if isinstance(msg.get("to"), (int, float)) else None
+                    if not peer or not getattr(peer,"traccia",0):
+                        return
+                    member["owner"] = peer.traccia
         if room.fleet and isinstance(d, dict) and d.get("k") == "valley-pose":
             return  # No second pose stream through the organiser.
         if conn.role == "client":

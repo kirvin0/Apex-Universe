@@ -127,7 +127,11 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		while crew.net.you>1 and not crew.net.feeds.has(1) and Time.get_ticks_msec()<deadline:
 			await get_tree().process_frame
 		meeting=crew.meeting(field,meeting)
-	if not sim.start_profile(field,app.profile,app.career,spec.id,meeting,options):
+	if spec.id=="traccia" and crew and app.get("traccia") and app.traccia.available():
+		sim.journey=preload("res://scripts/roam/journey.gd").new(app.profile,app.career,field)
+		sim.open(field,spec,meeting,options)
+		sim.player.set_meta("traccia_seat",app.traccia.seat)
+	elif not sim.start_profile(field,app.profile,app.career,spec.id,meeting,options):
 		_failure("Проверь, есть ли машина в гараже активного профиля")
 		return
 	var tone:=str(app.settings.quality)

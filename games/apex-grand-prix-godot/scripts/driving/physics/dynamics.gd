@@ -51,6 +51,7 @@ func dimensions(c)->void:
 	yaw_inertia=mass*(.285*shell.wheelbase*shell.wheelbase+.32*shell.width*shell.width)
 	roll_inertia=mass*(.36*shell.width*shell.width+.085*shell.roof*shell.roof)
 	pitch_inertia=mass*(.265*shell.wheelbase*shell.wheelbase+.072*shell.roof*shell.roof)
+	if c.spec.get("id")=="traccia":yaw_inertia=1530.
 	high=shell.roof
 
 func reset(c)->void:

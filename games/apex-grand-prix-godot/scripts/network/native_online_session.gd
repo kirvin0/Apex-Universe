@@ -4,6 +4,7 @@ extends RefCounted
 const Link = preload("res://scripts/network/native_net_link.gd")
 const Convoy=preload("res://scripts/network/valley_convoy.gd")
 var valley:=false
+var entitlement
 const NetRace = preload("res://scripts/network/native_net_race.gd")
 const RivalField = preload("res://scripts/driving/rival_field.gd")
 const Race = preload("res://scripts/driving/native_race.gd")
@@ -58,6 +59,9 @@ func selected_car() -> Dictionary:
 func selected_track() -> Dictionary:
 	return _track(race.track.id if race!=null else str(config.get("track_id","apex-park")))
 
+func _use_traccia():
+	link.use_traccia(entitlement)
+
 func host(options: Dictionary = {}) -> bool:
 	return _connect("host",options)
 
@@ -75,7 +79,13 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 	if room.length()<4:
 		_status("invalid-room")
 		return false
+	var special:bool=config.get("car_id")=="traccia"
+	if special and (not entitlement or not entitlement.available() or not config.get("server_url","").is_empty()):
+		role=""
+		_status("owner-required")
+		return false
 	var car_spec := _car(str(config.get("car_id","aurora")))
+	if special:car_spec=preload("res://traccia/spec.gd").build()
 	var track_data := _track(str(config.get("track_id","apex-park")))
 	if car_spec.is_empty() or track_data.is_empty():
 		_status("missing-catalog")
@@ -83,6 +93,9 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 	if valley:
 		config.car_id=car_spec.id
 		link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","Пилот"),"title":Convoy.TITLE,"relays":relays,"handoff":true,"terrain":true,"pongTimeout":12000})
+		if special:
+			_use_traccia()
+			config.owner=entitlement.seat
 		net=Convoy.new(link,catalog,config)
 		net.status_changed.connect(_status)
 		net.roster_changed.connect(_roster_changed)
@@ -102,6 +115,7 @@ func _connect(role_value: String,options: Dictionary) -> bool:
 		"tier":race_settings.difficulty,"manual":race_settings.transmission=="manual","paint":config.get("paint",0),
 		"play":config.get("host_plays",true)}
 	link=Link.new({"url":config.get("server_url",DEFAULT_URL),"role":role,"room":room,"name":config.get("name","игрок"),"title":config.get("title","MOTERRAIN"),"relays":routes,"handoff":true,"race_offer":offer})
+	if special:_use_traccia()
 	net=NetRace.new(race,link,catalog,{"role":role,"sync_grid":config.get("sync_grid",false),"car":car_spec.id,"paint":config.get("paint",0),"style":config.get("style",0),"host_plays":config.get("host_plays",true)})
 	net.status_changed.connect(_status)
 	net.roster_changed.connect(_roster_changed)

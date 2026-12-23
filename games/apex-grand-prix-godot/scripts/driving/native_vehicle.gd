@@ -47,6 +47,8 @@ var omega := 0.0
 var forward := Vector3(0,0,1)
 var right := Vector3(-1,0,0)
 var steer := 0.0
+var rear_steer := 0.0
+var has_rack := false
 var steer_input := 0.0
 var throttle := 0.0
 var brake := 0.0
@@ -191,7 +193,9 @@ func _init(car_spec: Dictionary = {},track_data = null) -> void:
 	if powertrain.is_empty(): powertrain=_fallback_powertrain()
 	thermal=Thermal.create()
 	if float(spec.get("batteryKwh",0.0))>0.0: electric=Thermal.electric_state(spec.batteryKwh)
+	has_rack=spec.get("id","")=="traccia"
 	lf=float(phys.get("wb",2.5))*(0.52-0.1*float(phys.get("drift",0.55)))
+	if has_rack: lf=phys.wb*.56
 	lr=float(phys.get("wb",2.5))-lf
 	wing_angle=float(setup.values.get("wing",10.0))
 	reset_tyres()
@@ -300,6 +304,7 @@ func place_at(x: float,z: float,heading: float) -> void:
 	af_rel=0.0
 	ar_rel=0.0
 	steer=0.0
+	rear_steer=0.0
 	slip=0.0
 	drift_state=0.0
 	drifting=0.0
@@ -340,6 +345,8 @@ static func wheel_force(m: Dictionary,speed_value: float,gear_value: int) -> flo
 	if engine_rpm>m.redline*1.015: return 0.0
 	var ratio := clampf(engine_rpm/m.redline,0.0,1.0)
 	var curve := minf(1.0,0.42/maxf(0.1,ratio)) if m.electric else 0.62+0.38*sin(PI*clampf((ratio-0.08)/1.23,0.0,1.0))
+	if m.has("rotors"):
+		curve=preload("res://traccia/spec.gd").torque(engine_rpm)/m.peakTorque
 	return m.peakTorque*curve*m.ecu*m.ratios[gear_value-1]*m.final*m.efficiency/m.radius
 
 func enable_driver_panel() -> DriverPanel:
@@ -593,6 +600,9 @@ func step(dt: float,input: Dictionary) -> void:
 	steer_input=_control(input,"steer",-1.0,1.0)
 	var target_steer:=steer_input*max_steer_angle(phys,speed_abs)
 	steer=lerpf(steer,target_steer,1.0-exp(-11.0*dt)) if network_stock else dynamics.steer(steer,target_steer,speed_abs,lateral_speed)
+	if has_rack:
+		var phase:float=driver_panel.values.rearPhase if driver_panel and not driver_panel.locked and not network_stock else 0.
+		rear_steer=preload("res://traccia/spec.gd").rack(steer,rear_steer,speed_kmh,phase,dt)
 	surface=track.project(pos.x,pos.z,surface.index)
 	off_track=clampf((absf(surface.lateral)-track.half_width)/(track.apron-track.half_width),0.0,1.0)
 	var surface_grip := lerpf(1.0,0.38,off_track*(1.0-phys.offroad*0.75))

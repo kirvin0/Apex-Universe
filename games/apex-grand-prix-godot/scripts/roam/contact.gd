@@ -92,9 +92,10 @@ func locate(car, dt:float) -> void:
 	previous_axis=direction
 	var speed:float=car.speed
 	direction=Vector2(car.forward.x,car.forward.z)
-	if front:
-		var sine:=sin(car.steer)
-		var cosine:float=cos(car.steer)-x*ackermann(speed)*sine/car.phys.wb
+	if front or car.rear_steer!=0.:
+		var angle:float=car.steer if front else car.rear_steer
+		var sine:=sin(angle)
+		var cosine:float=cos(angle)*(1.-x*ackermann(speed)*(tan(car.steer)-tan(car.rear_steer))/car.phys.wb)
 		direction=(direction*cosine+Vector2(car.right.x,car.right.z)*sine).normalized()
 	if not initialized:previous_axis=direction
 	_footprint(car.track)

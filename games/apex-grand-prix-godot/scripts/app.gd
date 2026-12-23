@@ -79,6 +79,7 @@ var _menu_audio: MenuAudio
 const Radio = preload("res://scripts/audio/car_radio.gd")
 var radio: Radio
 var profile
+var traccia
 var pilot_cloud := preload("res://scripts/domain/pilot_cloud.gd").new()
 var social := preload("res://scripts/domain/pilot_social.gd").new()
 var accounts = preload("res://scripts/domain/native_accounts.gd").new()
@@ -210,6 +211,10 @@ func _ready() -> void:
 	_layout()
 	add_child(pilot_cloud)
 	pilot_cloud.setup(self)
+	traccia=preload("res://traccia/entitlement.gd").new()
+	add_child(traccia)
+	traccia.setup(self)
+	traccia.changed.connect(_owner_changed)
 	add_child(social)
 	social.setup(self)
 	add_child(updates)
@@ -310,9 +315,17 @@ func _before_player_change() -> bool:
 		return true
 	return _save_player()
 
+func _owner_changed():
+	if online_session and online_session.link and online_session.config.get("car_id")=="traccia" and not traccia.available():
+		online_session.leave()
+		if screen=="race" and is_instance_valid(race_view):race_view.queue_free()
+		show_screen("home")
+		notify("Доступ к Traccia не подтверждён. Проверь облачный профиль.")
+
 func _after_player_change() -> void:
-	social.switch_pilot()
 	if online_session: online_session.leave()
+	social.switch_pilot()
+	traccia.switch_pilot()
 	online_session = null
 	if weekend: weekend.cancel()
 	funding_route = {}
@@ -390,7 +403,8 @@ func _process(delta: float) -> void:
 
 func _enter_convoy():
 	var id:String=online_session.config.car_id
-	if not save_readable or not accounts.readable or id not in profile.data.ownedCars:
+	var allowed:bool=traccia.available() if id=="traccia" else id in profile.data.ownedCars
+	if not save_readable or not accounts.readable or not allowed:
 		online_session.leave()
 		notify("Выбери машину из своего гаража.")
 		return
@@ -400,7 +414,7 @@ func _enter_convoy():
 	active_event={}
 	if not valley_nav:valley_nav=preload("res://scripts/roam/navigator.gd").new()
 	valley_nav.select(online_session.net.location)
-	_select_owned_car(id)
+	if id!="traccia":_select_owned_car(id)
 	viewed_index=catalog.cars.find(car())
 	valley_return="home"
 	screen="valley"
@@ -774,7 +788,10 @@ func enter_valley() -> void:
 	_set_stage(false, true, online_session if online_session and online_session.valley else null)
 	race_view=session.new()
 	add_child(race_view)
-	race_view.start(self,car(),{"id":"blackstone-valley","name":"Blackstone Valley","mode":"roam"},
+	var trip_car=car()
+	if online_session and online_session.valley and online_session.net and online_session.config.get("car_id")=="traccia" and traccia.available():
+		trip_car=preload("res://traccia/spec.gd").build()
+	race_view.start(self,trip_car,{"id":"blackstone-valley","name":"Blackstone Valley","mode":"roam"},
 		{"transmission":settings.transmission,"camera":settings.camera,"adaptive":settings.adaptive,"mode":"roam"})
 
 func _open_free_race(for_funding: bool = false) -> void:

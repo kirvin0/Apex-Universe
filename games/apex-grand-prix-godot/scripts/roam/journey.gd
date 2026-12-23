@@ -34,7 +34,7 @@ var _cooldown:=0.
 var _flags:=0
 
 static func prepare(c,car_id:String)->Dictionary:
-	if not c or car_id not in c.profile.get("ownedCars",[]):return {}
+	if car_id=="traccia" or not c or car_id not in c.profile.get("ownedCars",[]):return {}
 	var spec:Dictionary=c.car(car_id)
 	if spec.is_empty() or not Energy.FLEET.has(car_id):return {}
 	var setup:Dictionary=c.active_setup(car_id)
@@ -208,7 +208,7 @@ func settle(car)->bool:
 	var before:=Career.level(store.data.xp)
 	var saved:bool=store.transact(func():
 		var data:Dictionary=store.data
-		if _active not in data.ownedCars:return false
+		if _active!="traccia" and _active not in data.ownedCars:return false
 		if int(data.get("native",{}).get("valley",{}).get("generation",0))!=_generation:return false
 		var t:=Energy.new(_active,data)
 		if absf(t.opening-_entry_left)>.000001 or t.spent!=energy.spent:return false

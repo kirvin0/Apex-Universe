@@ -44,7 +44,7 @@ static func definitions(id: String) -> Dictionary:
 	var out := PARTS.duplicate()
 	var spec: Array = Energy.FLEET[id]
 	if not spec[5]: out.erase("turbo")
-	if id in ["veloce","nord","tempest"]:
+	if id in ["veloce","nord","tempest","traccia"]:
 		out.clutch = ["Пакет сцеплений","gearing",195,"clutch","На старте и при частых переключениях диски сильно нагреваются. Если они проскальзывают, до колёс доходит меньше тяги."]
 		out.sync = ["Муфты выбора передач","gearing",185,"transmission","При резких сменах передач муфты изнашиваются быстрее. Коробке нужно больше времени для включения следующей пары."]
 	if id=="volt":
@@ -121,7 +121,7 @@ var committed := false
 func _init(car_id: String, configuration: Dictionary, bank: Dictionary) -> void:
 	id = car_id
 	electric = id=="volt"
-	dct = id in ["nord","veloce","tempest"]
+	dct = id in ["nord","veloce","tempest","traccia"]
 	items = definitions(id)
 	values = configuration.values
 	for key in items:

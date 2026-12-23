@@ -11,12 +11,14 @@ static func prepare(car:NativeVehicle,d:NativeVehicle.Dynamics)->void:
 	var r:Vector3=car.right
 	var sine:=sin(car.steer)
 	var cosine:=cos(car.steer)
-	var rack:float=Wheel.ackermann(car.speed)*sine/car.phys.wb
+	var sr:=sin(car.rear_steer)
+	var cr:=cos(car.rear_steer)
+	var rack:float=Wheel.ackermann(car.speed)*(sine-cosine*sr/cr)/car.phys.wb
 	var rotation:Vector3=f*(-d.pitch_rate*d.shell.cg)+r*(-d.roll_rate*d.shell.cg)
 	for w:Wheel in d.wheels:
 		var i:=w.index
 		var normal:=w.patch.normal
-		var line:Vector3=f*(cosine-w.x*rack)+r*sine if w.front else f
+		var line:Vector3=f*(cosine-w.x*rack)+r*sine if w.front else (f*(cr-w.x*rack*cr/cosine)+r*sr if sr!=0. else f)
 		var axis:Vector3=line.slide(normal).normalized()
 		var lateral:=axis.cross(normal).normalized()
 		var point_v:=rotation
@@ -114,7 +116,7 @@ static func solve(car:NativeVehicle,d:NativeVehicle.Dynamics,sd:float,s:Dictiona
 	# No prescribed rotation and no braking across a released, unloaded tyre.
 	var budget:float=t.grip_budget
 	var limit_rate:=budget/maxf(absf(long),7.)
-	var demand_rate:float=clampf(long*tan(car.steer)*signf(turn)/car.phys.wb,0.,limit_rate)
+	var demand_rate:float=clampf(long*(tan(car.steer)-tan(car.rear_steer))*signf(turn)/car.phys.wb,0.,limit_rate)
 	var over:float=absf(turn)-demand_rate
 	var beta:float=-signf(turn)*lat/maxf(absf(long),3.)
 	var brake_yaw:float=smoothstep(.035,.65,over)*smoothstep(.055,.24,beta)

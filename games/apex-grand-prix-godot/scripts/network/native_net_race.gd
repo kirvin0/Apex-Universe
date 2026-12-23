@@ -208,7 +208,10 @@ func _peer_changed(message: Dictionary) -> void:
 
 func send_hello() -> void:
 	var fallback:String=race.player.spec.id if race.player!=null else "aurora"
-	link.send({"k":"hey","re":return_id,"fv":WHEEL_PHYSICS_VERSION,"gr":1 if options.get("sync_grid",false) else 0,"n":link.name,"c":options.get("car",fallback),"p":int(options.get("paint",0)),"style":options.get("style",0)},"host")
+	var marks=""
+	if options.get("car")=="traccia" and link.get("entitlement"):
+		marks=preload("res://traccia/signature.gd").pack_curve(link.entitlement.seat)
+	link.send({"k":"hey","relief":marks,"re":return_id,"fv":WHEEL_PHYSICS_VERSION,"gr":1 if options.get("sync_grid",false) else 0,"n":link.name,"c":options.get("car",fallback),"p":int(options.get("paint",0)),"style":options.get("style",0)},"host")
 
 const Livery=preload("res://scripts/presentation/livery.gd")
 
@@ -223,6 +226,7 @@ func set_paint(value:int,style:int=0):
 		publish()
 
 func _spec_by_id(id_value: String) -> Dictionary:
+	if id_value=="traccia":return preload("res://traccia/spec.gd").build()
 	for spec in catalog.get("cars",[]):
 		if spec.id==id_value: return spec
 	return catalog.cars[0] if not catalog.get("cars",[]).is_empty() else {}
@@ -276,6 +280,10 @@ func claim(connection_id: int,meta: Dictionary = {}) -> Dictionary:
 		car.remote_parked=false
 		if not wheel_physics:car.reset_tyres()
 	car.num=race.cars.size()+1
+	if car.has_rack:
+		car.set_meta("traccia_seat",int(meta.get("owner",0)))
+		if preload("res://traccia/signature.gd").valid_curve(meta.get("relief")):car.set_meta("relief",meta.relief)
+		car.driver_panel=preload("res://scripts/driving/driver_panel.gd").new(car.spec,car.setup)
 	car.nid=seat.nid
 	car.driver_name=seat.name
 	car.remote=true
@@ -331,6 +339,9 @@ func roster_message(to_connection: int = 0) -> Dictionary:
 	var entries: Array=[]
 	for car in race.grid_cars():
 		entries.append({"i":car.nid,"k":"r" if car.remote else "l" if car.is_player else "a","n":car.driver_name,"c":car.spec.id,"p":car.paint_index,"style":car.style_index})
+		if car.has_rack:
+			entries.back().owner=car.get_meta("traccia_seat",0)
+			entries.back().relief=car.get_meta("relief","")
 	return {"k":"ros","s":entries,"g":{"ack":1,"hits":int(wheel_physics),"fv":WHEEL_PHYSICS_VERSION if wheel_physics else 1,"lp":race.laps,"cd":race.settings.get("difficulty","normal"),"tr":race.settings.get("transmission","auto"),"md":race.settings.mode,"tk":race.track.id,"dm":race.drag_distance_m},"you":null if to_connection<=0 else seats.get(to_connection,{}).get("nid",Codec.seat_nid(to_connection))}
 
 func publish() -> void:
@@ -426,7 +437,7 @@ func receive(data: Dictionary,from: int = 0) -> void:
 func _receive_host(data: Dictionary,from: int) -> void:
 	match str(data.get("k","")):
 		"hey":
-			var seat := claim(from,{"re":data.get("re"),"fv":data.get("fv",1),"gr":data.get("gr",0),"name":data.get("n","игрок"),"car":data.get("c","veloce"),"paint":data.get("p",0),"style":data.get("style",0)})
+			var seat := claim(from,{"re":data.get("re"),"fv":data.get("fv",1),"gr":data.get("gr",0),"name":data.get("n","игрок"),"car":data.get("c","veloce"),"owner":data.get("owner",0),"relief":data.get("relief",""),"paint":data.get("p",0),"style":data.get("style",0)})
 			if not seat.is_empty():
 				link.send(roster_message(from),from)
 				link.send(snapshot_message(),from)
@@ -445,6 +456,8 @@ func _receive_host(data: Dictionary,from: int) -> void:
 			if ticket>0:
 				if ticket<=int(acknowledgments.get(key,0)):return
 				acknowledgments[key]=ticket
+			if car.has_rack and car.driver_panel:
+				car.driver_panel.values.rearPhase=roundi(_input_scalar(data,"rack",-2.,2.))
 			car.remote_input={"throttle":_input_scalar(data,"t",0.0,1000.0)/1000.0,"brake":_input_scalar(data,"b",0.0,1000.0)/1000.0,
 				"steer":_input_scalar(data,"q",-1000.0,1000.0)/1000.0,"handbrake":bool(data.get("h",false)),"reverse":bool(data.get("r",false))}
 			car.remote_age=0.0
@@ -542,6 +555,11 @@ func _accept_roster(data: Dictionary) -> void:
 	var track_data := _track_by_id(str(config.get("tk",race.track.id)))
 	if track_data.is_empty(): return
 	var incoming_you := int(data.get("you",you))
+	# A room organiser cannot put the local driver into a restricted car.
+	for entrant in data.s:
+		if entrant is Dictionary and entrant.get("c")=="traccia":
+			if not dedicated or not (entrant.get("owner")==1 or entrant.get("owner")==2):return
+			if entrant.get("i")==incoming_you and options.get("car")!="traccia":return
 	var identical: bool = incoming_you==you and not roster.is_empty() and roster.get("s",[])==data.s and roster.get("g",{})==config
 	var running:bool=incoming_you==you and not roster.is_empty() and race.player!=null and race.state in ["countdown","racing","paused","finished"] and race.track.id==track_data.id and race.settings.mode==config.get("md","circuit")
 	roster=data.duplicate(true)
@@ -596,6 +614,10 @@ func _accept_roster(data: Dictionary) -> void:
 		car.paint_index=int(_input_scalar(entry,"p",0.,9.))
 		car.style_index=Livery.valid(entry.get("style"))
 		car.is_player=car.nid==you
+		if car.has_rack:
+			if preload("res://traccia/signature.gd").valid_curve(entry.get("relief")):car.set_meta("relief",entry.relief)
+			if (entry.get("owner")==1 or entry.get("owner")==2):car.set_meta("traccia_seat",int(entry.owner))
+			if car.is_player and not car.driver_panel:car.enable_driver_panel()
 		car.ghost=not car.is_player
 		car.remote=car.ghost
 		car.remote_parked=car.ghost
@@ -769,7 +791,9 @@ func step(dt: float,controls: Dictionary = {}) -> void:
 			last_controls=buttons
 			input_accumulator=clampf(input_accumulator-1.0/input_rate,0.,1.0/input_rate)
 			var seq:int=prediction.record(race.player) if wants_ack and race.player!=null else 0
-			link.send({"k":"in","seq":seq,"q":roundi(_input_scalar(controls,"steer",-1.0,1.0)*1000.0),"t":roundi(_input_scalar(controls,"throttle",0.0,1.0)*1000.0),
+			var rack=0
+			if race.player and race.player.has_rack and race.player.driver_panel:rack=race.player.driver_panel.values.rearPhase
+			link.send({"k":"in","rack":rack,"seq":seq,"q":roundi(_input_scalar(controls,"steer",-1.0,1.0)*1000.0),"t":roundi(_input_scalar(controls,"throttle",0.0,1.0)*1000.0),
 				"b":roundi(_input_scalar(controls,"brake",0.0,1.0)*1000.0),"h":1 if controls.get("handbrake",false) else 0,"r":1 if controls.get("reverse",false) else 0,
 				"p":pending_pulses,"fs":1 if race.settings.mode=="drag" and race.state=="countdown" and float(controls.get("throttle",0.0))>0.18 else 0},"host")
 			pending_pulses=0

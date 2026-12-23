@@ -53,10 +53,14 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	if role=="client":_handle=Crypto.new().generate_random_bytes(16).hex_encode()
 	else:_trip=Crypto.new().generate_random_bytes(16).hex_encode()
 	for car in catalog.cars:ids[car.id]=true
+	ids["traccia"]=true
 	for item in Map.survey().launch:sites[item.id]=true
 	if config.get("site","") in sites:location=config.site
 	_last_paint=_paint(config.get("paint"))
 	me={"i":1,"c":config.car_id,"k":"l","n":link.name,"p":_last_paint,"style":Livery.valid(config.get("style"))}
+	if me.c=="traccia":
+		me.owner=config.get("owner",0)
+		me.relief=preload("res://traccia/signature.gd").pack_curve(me.owner)
 	_last_car=me.c
 	link.welcome_received.connect(_welcome)
 	link.terrain_received.connect(soil.receive)
@@ -98,6 +102,7 @@ func follow_leader(returning:bool):
 	else:_hello()
 
 func _welcome(message:Dictionary):
+	if me.c=="traccia":me.owner=message.get("traccia",0)
 	server_motion=message.get("drive")==1
 	server_tick=0
 	last_ack=0
@@ -132,7 +137,7 @@ static func _paint(index)->int:
 
 func _hello():
 	_next_hello=now+1.6
-	link.send({"k":"valley","v":1,"re":_handle,"slot":me.i,"n":me.n,"c":me.c,"p":me.p,"style":me.style},"host")
+	link.send({"k":"valley","relief":me.get("relief",""),"v":1,"re":_handle,"slot":me.i,"n":me.n,"c":me.c,"p":me.p,"style":me.style},"host")
 
 func _host_lost():
 	_lost({})
@@ -207,7 +212,11 @@ func _claim(data:Dictionary,source:int):
 		while pilots.has(slot):slot+=1
 	var title:=str(data.get("n","")).strip_edges().left(14).replace("\n"," ").replace("\r"," ")
 	sources[source]=slot
+	if data.c=="traccia" and not (data.get("owner")==1 or data.get("owner")==2):return
 	pilots[slot]={"i":slot,"k":"r","c":data.c,"p":_paint(data.get("p")),"style":Livery.valid(data.get("style")),"n":title if title!="" else "Пилот %d"%slot}
+	if data.c=="traccia":
+		pilots[slot].owner=data.owner
+		if preload("res://traccia/signature.gd").valid_curve(data.get("relief")):pilots[slot].relief=data.relief
 	_publish()
 
 static func _integer(number,limit:int)->bool:
@@ -223,6 +232,10 @@ func _list(data:Dictionary):
 		var slot:=int(pilot.i)
 		if accepted.has(slot) or not pilot.get("n") is String:return
 		accepted[slot]={"i":slot,"n":pilot.n.left(14).replace("\n"," ").replace("\r"," "),"c":pilot.c,"p":_paint(pilot.get("p")),"style":Livery.valid(pilot.get("style")),"k":"r"}
+		if pilot.c=="traccia":
+			if not (pilot.get("owner")==1 or pilot.get("owner")==2):return
+			accepted[slot].owner=pilot.owner
+			if preload("res://traccia/signature.gd").valid_curve(pilot.get("relief")):accepted[slot].relief=pilot.relief
 	if not accepted.has(1) or not accepted.has(int(data.you)):return
 	if not _terrain_welcome.is_empty():
 		var trip=data.get("trip","")
@@ -266,6 +279,8 @@ func _receive(data:Dictionary,source:int):
 				return
 			_last_change[slot]=now
 			if pilots[slot].c!=data.c:feeds.erase(slot)
+			if data.c=="traccia" and not (data.get("owner")==1 or data.get("owner")==2):return
+			if data.c=="traccia":pilots[slot].owner=data.owner
 			pilots[slot].c=data.c
 			pilots[slot].p=paint
 			pilots[slot].style=style

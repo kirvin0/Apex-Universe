@@ -16,6 +16,19 @@ var serial:=0
 var clock:=0.
 var code_pattern:=RegEx.new()
 var lease_pattern:=RegEx.new()
+var ticket_pattern:=RegEx.new()
+var grant_key:=PackedByteArray()
+
+func verify_traccia(token,nonce:String)->int:
+	if grant_key.size()!=32 or not token is String or token.length()!=77 or not ticket_pattern.search(token):return 0
+	var parts=token.split(".")
+	var now=Time.get_unix_time_from_system()
+	if int(parts[1])<now or int(parts[1])>now+185:return 0
+	var claim=("traccia.v1."+parts[0]+"."+parts[1]+"."+nonce).to_utf8_buffer()
+	var crypto=Crypto.new()
+	var proof=crypto.hmac_digest(HashingContext.HASH_SHA256,grant_key,claim)
+	return int(parts[0]) if crypto.constant_time_compare(proof,parts[2].hex_decode()) else 0
+
 
 class Peer:
 	var socket:=WebSocketPeer.new()
@@ -28,6 +41,7 @@ class Peer:
 	var radio_at:=0.
 	var ready:=false
 	var spectator:=false
+	var owner:=0
 	var left:=false
 	func write(packet:Dictionary,replaceable:=false):
 		if socket.get_ready_state()!=WebSocketPeer.STATE_OPEN:return
@@ -81,6 +95,10 @@ func _initialize():
 	Engine.max_fps=120
 	catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	code_pattern.compile("^[A-Z0-9-]{4,8}$")
+	ticket_pattern.compile("^[12][.][0-9]{10}[.][0-9a-f]{64}$")
+	var folder=OS.get_environment("CREDENTIALS_DIRECTORY")
+	if folder!="" and FileAccess.file_exists(folder.path_join("traccia.key")):
+		grant_key=FileAccess.get_file_as_bytes(folder.path_join("traccia.key"))
 	lease_pattern.compile("^[0-9a-f]{48}$")
 	var port:=int(OS.get_environment("RACE_PORT")) if OS.has_environment("RACE_PORT") else 18753
 	if server.listen(port,"127.0.0.1")!=OK:
@@ -103,6 +121,7 @@ func create(p:Peer,msg:Dictionary)->Room:
 	if rooms.size()>=MAX_ROOMS or not msg.get("race") is Dictionary:return null
 	var opt:Dictionary=msg.race
 	var car:=find_item(catalog.cars,opt.get("car"))
+	if opt.get("car")=="traccia" and p.owner>0:car=preload("res://traccia/spec.gd").build()
 	var track:=find_item(catalog.tracks,opt.get("track"))
 	if car.is_empty() or track.is_empty():return null
 	var tier=opt.get("tier")
@@ -126,6 +145,10 @@ func hello(p:Peer,msg:Dictionary):
 	var role=msg.get("role")
 	if not p.code.is_empty() or msg.get("authority")!=1 or msg.get("handoff")!=1 or role not in ["client","host"] or not code is String or not code_pattern.search(code) or code.begins_with("V-") or not key is String or not lease_pattern.search(key):
 		p.reject("update required")
+		return
+	p.owner=verify_traccia(msg.get("traccia"),key)
+	if not p.owner and (msg.has("traccia") or (msg.get("race") is Dictionary and msg.race.get("car")=="traccia")):
+		p.reject("traccia denied")
 		return
 	p.key=key
 	var r:Room=rooms.get(code)
@@ -156,7 +179,7 @@ func hello(p:Peer,msg:Dictionary):
 	r.reserve.erase(key)
 	if r.members.size()==1:r.leader=key
 	r.abandon=0.
-	p.write({"t":"welcome","id":p.id,"room":code,"role":role,"authority":1,"handoff":1,"radio":1,"participants":r.members.size()})
+	p.write({"t":"welcome","id":p.id,"room":code,"role":role,"authority":1,"traccia":p.owner,"handoff":1,"radio":1,"participants":r.members.size()})
 	if (role=="host")!=(r.leader==key):
 		p.write({"t":"leader","room":code,"role":"host" if r.leader==key else "client"})
 
@@ -206,7 +229,7 @@ func dispatch(p:Peer,msg:Dictionary):
 				if not key is String:return
 				var v=data[key]
 				if v is float and is_finite(v) and absf(v)<2147483648.:continue
-				if v is bool or (v is String and v.length()<=64 and key in ["k","action","c","n","re"]):continue
+				if v is bool or (v is String and v.length()<=64 and key in ["k","action","c","n","re","relief"]):continue
 				return
 			match data.get("k"):
 				"hey":
@@ -214,6 +237,10 @@ func dispatch(p:Peer,msg:Dictionary):
 					if data.get("fv")!=Net.WHEEL_PHYSICS_VERSION:
 						p.reject("update required")
 						return
+					if data.get("c")=="traccia" and not p.owner:
+						p.reject("traccia denied")
+						return
+					data.owner=p.owner
 					p.ready=true
 					if p.spectator:
 						r.watch({})

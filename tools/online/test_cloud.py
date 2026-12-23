@@ -1,4 +1,5 @@
 import concurrent.futures
+import os
 import gzip
 import json
 import secrets
@@ -6,6 +7,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -44,6 +46,41 @@ class CloudTest(unittest.TestCase):
             r = ex
         with r:
             return r.status, int(r.headers["X-Save-Revision"]), r.read()
+
+    def test_traccia_is_tied_to_cloud_identity(self):
+        keys = [secrets.token_hex(32) for i in range(3)]
+        nonce = secrets.token_hex(24)
+        def lookup(key):
+            headers = {"Authorization": "Bearer "+key, "Content-Type": "application/json"}
+            data = json.dumps(dict(action="traccia", seat=1, nickname="same", nonce=nonce)).encode()
+            url = "http://127.0.0.1:%s%s" % (self.server.server_port, cloud.ACCOUNT)
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=3) as r:
+                    return r.status, json.load(r)
+            except urllib.error.HTTPError as ex:
+                return ex.code, {}
+        for key in keys:
+            self.assertEqual(self.query(body=save(0), key=key)[0], 200)
+        with sqlite3.connect(self.path) as db, mock.patch.dict(os.environ, {"CREDENTIALS_DIRECTORY": self.tmp.name}):
+            for seat, key in enumerate(keys[:2], 1):
+                db.execute("INSERT INTO traccia_owners VALUES(?,?)", (cloud.credential_id(key), seat))
+            dev = cloud.DEVICE_PREFIX+secrets.token_hex(24)
+            db.execute("INSERT INTO pilot_devices VALUES(?,?,?)",
+                       (cloud.credential_id(dev), cloud.credential_id(keys[1]), 42))
+            db.commit()
+            self.assertEqual(lookup(keys[0])[1]["pass"], "")
+            (Path(self.tmp.name)/"traccia.key").write_bytes(secrets.token_bytes(32))
+            for key, seat in [(keys[0],1), (keys[1],2), (dev,2)]:
+                status, result = lookup(key)
+                self.assertEqual((status, result["test_seat"]), (200, seat))
+                self.assertEqual(len(result["pass"]), 77)
+            self.assertEqual(lookup(keys[2]), (200, {"vehicle":"traccia", "test_seat":0}))
+            self.assertEqual(lookup("invalid")[0], 401)
+            db.execute("DELETE FROM pilot_devices")
+            db.execute("DELETE FROM traccia_owners WHERE seat=1")
+            db.commit()
+            self.assertEqual(lookup(dev)[0], 401)
+            self.assertNotIn("pass", lookup(keys[0])[1])
 
     def test_roundtrip(self):
         self.assertEqual(self.query(key="broken")[0], 401)

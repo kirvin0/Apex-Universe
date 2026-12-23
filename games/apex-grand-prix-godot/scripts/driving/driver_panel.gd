@@ -16,6 +16,7 @@ const ABS_MODES := ["Обычная","Спорт","Выкл."]
 # Parameter, default (used only for non-setup controls), low, high, increment,
 # cap engraving, name and a description of clockwise rotation.
 const PROFILES := {
+ "traccia":["rearPhase",0,-2,2,1,"4WS","Подруливание задней оси","Минус уменьшает радиус поворота, плюс смягчает смену направления."],
 	"aurora": ["fanDuty",70,30,100,10,"FAN","Вентилятор мотора","Вентилятор лучше охлаждает мотор, но забирает часть мощности."],
 	"veloce": ["shiftFirmness",0,-2,2,1,"DCT","Скорость смены передач","Быстрее смыкаются сцепления, резче возвращается тяга."],
 	"nord": ["powerLock",35,0,80,5,"LSD","Блокировка под газом","Под газом машина устойчивее, но поворачивает менее охотно."],
@@ -140,6 +141,7 @@ func reading(role: String) -> String:
 		TC: return "%d %%"%roundi(values.tc*100) if values.tc>0 else "Выкл."
 		SPECIAL:
 			var n:=float(values[profile[0]])
+			if profile[0]=="rearPhase":return "%+d"%roundi(n)
 			if profile[0]=="migration": return "%+d п. п."%roundi(n)
 			if profile[0]=="shiftFirmness": return ["Плавно","Мягко","Стандарт","Быстро","Спринт"][int(n)+2]
 			return "%d %%"%roundi(n)
