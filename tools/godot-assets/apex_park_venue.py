@@ -443,15 +443,11 @@ def grandstands():
                                        else ("637d55", "a7a95a", "7e9479"))
                 seat_blocks.extend([((x, y+.076, z), (.48, .145, .445), color),
                                     ((x+.204, y+.255, z), (.126, .40, .445), color)])
-                if rng.random() < (.21 if covered else .15):
-                    jacket = rng.choice(("cf5646", "e5c159", "eceadf", "36657b", "394753", "496e53"))
-                    seat_blocks.extend([((x-.055, y+.364, z), (.26, .415, .34), jacket),
-                                        ((x-.068, y+.652, z), (.197, .198, .195), rng.choice(("be8664", "e7b893", "845b49", "493b35")))])
             if aisle:
                 box("Center aisle tread", (x-.222, y-.122, 0), (.44, .249, 2.25), "969a94")
                 for z in (-1.32, 1.32):
                     box("Aisle stanchion", (x, y+.45, z), (.078, .91, .08), ALLOY)
-        painted_blocks("Seat shells and spectators", seat_blocks)
+        painted_blocks("Seat shells", seat_blocks)
         back_x = .68 + (rows-1)*.91
         top = .67 + (rows-1)*.51
         box("Front guard and foundation", (.10, .38, 0), (.24, 2.0, width-.10), STEEL)
@@ -868,7 +864,6 @@ def circuit_equipment():
 def woodland_terrace():
     for suffix in ("","Far"):
         module("WoodlandTerrace"+suffix)
-        rng = random.Random(8803)
         far = bool(suffix)
         box("Terrace base and footing", (4,-.50,0), (10.5,1.86,30.85), "93988b", .11)
         box("Public walkway ledge", (-.80,.27,0), (2.78,.32,30.81), "b0a797", .08)
@@ -883,13 +878,10 @@ def woodland_terrace():
                     z = span+(i-(1 if far else 7.5))*step
                     hue = ("486267","6d8482","988649","bc984f","536d67")[(bay*2+row+i%4)%5]
                     blocks.append(((x,y+.24,z),(.51,.40,2.61 if far else .43),hue))
-                    if not far and rng.random()<.23:
-                        coat = rng.choice(("aa6036","cbab53","566d89","ded9c9","605b51"))
-                        blocks.append(((x-.09,y+.49,z),(.23,.35,.29),coat))
-                        blocks.append(((x-.10,y+.76,z),(.17,.17,.17),"a98360"))
                 if not far and bay < 2:
                     box("Stair access tread", (x-.245,y-.16,span+5.08), (.40,.33,1.25), "99958c")
-        painted_blocks("Seat bands" if far else "Terrace seats and crowd",blocks)
+        # Spectators are animated in the game and never baked into the seats.
+        painted_blocks("Seat bands" if far else "Terrace seats",blocks)
         for z in (-14.24,-5.05,5.05,14.24):
             beam("Terrace roof stanchion", (6.91,.10,z), (6.98,6.46,z), .37,.36, STEEL)
             if not far:

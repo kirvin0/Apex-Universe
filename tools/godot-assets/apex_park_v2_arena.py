@@ -173,38 +173,6 @@ def roof_strip(name, profile, half_span, thickness, top, fascia):
         (.22,thickness*1.17,half_span*2), fascia, .025)
 
 
-def painted_people(people):
-    bones, faces, shades = [], [], []
-    def add(vertices, polygons, color):
-        i = len(bones)
-        bones.extend(xyz(p) for p in vertices)
-        faces.extend(tuple(i+j for j in p) for p in polygons)
-        shades.extend(rgb(color)*len(p) for p in polygons)
-    for (x,y,z,lean,height,w,jacket,skin) in people:
-        # Rounded shoulders, forward lap/thigh and a tapered neck create a
-        # human silhouette even when individuals are a few pixels tall.
-        body=[]
-        for yy,ww,dd,xx in ((.04,.72,.72,0),(.34,1.,1.,lean)):
-            for a,b in ((-1,-.45),(-.57,-1),(.55,-1),(1,-.45),(.66,1),(-.66,1)):
-                body.append((x+b*height*.112*dd+xx,y+yy*height,z+a*w*.5*ww))
-        trunk = [tuple(reversed(range(6)))]+[tuple(range(6,12))]
-        trunk += [(i,(i+1)%6,(i+1)%6+6,i+6) for i in range(6)]
-        add(body,trunk,jacket)
-        hx, hy = x+lean+.017, y+.55*height
-        ring = [(hx+math.cos(i*math.tau/6)*.076,hy,z+math.sin(i*math.tau/6)*.076) for i in range(6)]
-        head = ring+[(hx+.007,hy+.101,z),(hx+.003,hy-.087,z)]
-        add(head,[(i,(i+1)%6,6) for i in range(6)]+[(7,(i+1)%6,i) for i in range(6)],skin)
-    if not bones:
-        return
-    mesh = bpy.data.meshes.new("Faceted spectator silhouettes")
-    mesh.from_pydata(bones,[],faces)
-    mesh.update()
-    shape = bpy.data.objects.new(mesh.name,mesh)
-    finish(shape,mesh.name,INK)
-    flat = [v for color in shades for v in color]
-    shape.data.color_attributes.active_color.data.foreach_set("color",flat)
-
-
 def seat_shells(seats):
     # A single indexed shell: the bucket, hip wings and curved backrest
     # are continuous. Retain the old width, seat pitch and top clearance.
@@ -245,7 +213,6 @@ def seating(name, club, aisle, detail):
         (back_x+1.5,1.54,11.99), SLATE, .10)
     if detail:
         shells = []
-        people = []
         for i in range(rows):
             x, y = .72+i*.92, .74+i*.54
             box("Casting ledge", (x,y-.23,0), (.924,.47,12), PLASTER)
@@ -257,18 +224,11 @@ def seating(name, club, aisle, detail):
                 bright = (i in [1,2,3,8,9] if club else i in [3,4,5])
                 tint = rng.choice((RED,CORAL,RED,"80152d") if bright else ("2c3546","3e4a5b","50586a"))
                 shells.append((x,y,z,tint))
-                occupancy = (.65 if i < 4 else .40) if club else (.45 if i<3 else .25)
-                if rng.random() < occupancy:
-                    jacket = rng.choice(("d58448","5b7189","ddb26a","d6c6b0","446869","b92e4a","343d51"))
-                    people.append((x-.14,y+.16,z+rng.uniform(-.041,.041),rng.uniform(-.09,.075),
-                                   rng.uniform(.72,.93),rng.uniform(.26,.35),jacket,
-                                   rng.choice(("8e604b","c49b78","c68c6e","4c3a36"))))
             if aisle:
                 box("Visible half step", (x-.245,y-.11,0),(.46,.20,2.52), ASH)
                 box("Step nosing", (x-.484,y+.014,0),(.025,.038,2.46), PEARL)
         seat_shells(shells)
-        if people:
-            painted_people(people)
+        # Leave seats empty. The running game places the articulated crowd.
         for z in (-4.2,-2.8,0,2.8,4.2):
             box("Perimeter railing upright",(-.027,1.20,z),(.085,1.03,.095),ALLOY)
     else:

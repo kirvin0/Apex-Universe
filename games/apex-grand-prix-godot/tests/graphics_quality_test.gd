@@ -31,9 +31,15 @@ func run() -> void:
 		root.add_child(view)
 		view.set_process(false)
 		var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tracks/%s.json" % id))
-		view.sim = {"track": NativeTrack.new(raw)}
+		view.sim = {"track": NativeTrack.new(raw), "player":{"surface":{"lateral":-2.6}}}
 		view.app = {"settings": {"quality": "low"}}
 		view._build_world({"id": id})
+		var expected_banks := 3 if id=="apex-park" else 2 if id=="drag-strip" else 0
+		var banks: int = view.spectator_motion.banks.size() if view.spectator_motion else 0
+		checks += 1
+		if banks!=expected_banks:
+			failures += 1
+			push_error("Unexpected number of spectator banks at "+id)
 		checks += 1
 		checks+=1
 		var aligned:bool=view.reflection_eyes.size()==view.REFLECTION_CELLS

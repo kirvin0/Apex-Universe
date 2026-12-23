@@ -134,7 +134,9 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	if quality != "low":
 		_plant_shelves(track, terrain, batches)
 	_install_paddock(venue, circuit, meshes, batches)
-	var stands := _install_grandstands(venue, circuit, meshes, terrain, quality)
+	var fans := preload("res://scripts/presentation/drag_spectators.gd").new()
+	var stands := _install_grandstands(venue, circuit, meshes, terrain, quality, fans)
+	circuit.set_meta("spectator_motion",fans.motion)
 	TECH_V2.attach(venue,track,quality,terrain)
 	var technical := venue.get_node_or_null("APEXParkTechnicalV2")
 	BIOMES_V2.attach(venue,track,quality,terrain)
@@ -173,7 +175,7 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 	var lap_art := WHOLE_LAP.attach(venue, track, terrain, quality, finish, architecture)
 	var landscape_props := _dress_landmarks(venue, track, batches, meshes, terrain)
 	landscape_props += preload("res://scripts/presentation/apex_park_outposts.gd").attach(venue,track,terrain,quality)
-	_install_woodland_terrace(venue, track, meshes, terrain, quality)
+	_install_woodland_terrace(venue, track, meshes, terrain, quality, fans)
 	var near_trees := _scatter_landscape(track, batches, rng, terrain, quality, biomes != null)
 	var forest_trees := _dress_forest_belts(track, batches, terrain, quality, biomes != null)
 	if biomes == null:
@@ -443,7 +445,7 @@ static func _install_paddock(venue: Node3D, circuit: Node3D, meshes: Dictionary,
 			_queue(batches, "PitGallery", pose*Transform3D(front, Vector3(-7.02, 0, (bay-3)*15.18)))
 
 
-static func _install_grandstands(venue: Node3D, circuit: Node3D, meshes: Dictionary, terrain, quality: String) -> int:
+static func _install_grandstands(venue: Node3D, circuit: Node3D, meshes: Dictionary, terrain, quality: String, fans) -> int:
 	var count := 0
 	for entry in [["Mesh_027", "Club", 11], ["Mesh_033", "Ridge", 9]]:
 		var roof := circuit.find_child(entry[0], true, false) as MeshInstance3D
@@ -488,6 +490,7 @@ static func _install_grandstands(venue: Node3D, circuit: Node3D, meshes: Diction
 				if lod > 0.0:
 					var near := _add_instances(section,module,meshes[module],modules[module],0.0,lod)
 					near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		fans.populate_park(cluster,entry[1],placement,tiers,quality)
 		var fascia: String = entry[1] + "End"
 		for end: float in [-1.0, 1.0]:
 			var end_pose := Transform3D(Basis.from_scale(Vector3(1, 1, -end)), Vector3(0, 0, end*float(tiers)*6.0))
@@ -495,10 +498,11 @@ static func _install_grandstands(venue: Node3D, circuit: Node3D, meshes: Diction
 	return count
 
 
-static func _install_woodland_terrace(venue: Node3D, track, meshes: Dictionary, terrain, quality: String) -> void:
+static func _install_woodland_terrace(venue: Node3D, track, meshes: Dictionary, terrain, quality: String, fans) -> void:
 	var pose := _roadside(track, TERRACE_STATION, 23.5)
 	pose.basis = pose.basis.rotated(Vector3.UP, PI)
 	pose.origin.y = terrain.height_at(pose.origin.x, pose.origin.z)-.14
+	fans.populate_park(venue,"Woodland",pose,3,quality)
 	var far := _add_mesh(venue, "WoodlandTerraceFar", meshes.WoodlandTerraceFar, pose)
 	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if quality != "low":

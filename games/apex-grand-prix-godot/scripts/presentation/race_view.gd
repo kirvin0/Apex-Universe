@@ -153,6 +153,8 @@ var loading_card: ColorRect
 var loading_stage: Label
 var loading_bar: ProgressBar
 var sierra_venue: Node3D
+const SpectatorMotion = preload("res://scripts/presentation/spectator_motion.gd")
+var spectator_motion: SpectatorMotion
 var sierra_viewport_captured := false
 var sierra_saved_scaling_mode := Viewport.SCALING_3D_MODE_BILINEAR
 var sierra_saved_scaling_scale := 1.0
@@ -626,6 +628,8 @@ func _build_world(track_data: Dictionary) -> void:
 			PortVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
 		elif track_data.id == "drag-strip":
 			DragVenue.attach(circuit, sim.track, str(app.settings.get("quality", "medium")))
+		if circuit.has_meta("spectator_motion"):
+			spectator_motion = circuit.get_meta("spectator_motion")
 		ScenicHorizon.attach(self, circuit, track_data.id)
 
 		road_mesh = circuit.find_child("Mesh", true, false) as MeshInstance3D
@@ -1553,6 +1557,8 @@ func _update_visuals(delta: float) -> void:
 		VehicleRenderBatch.set_cockpit(wheel_nodes[player_index],camera_mode == "cockpit")
 	var moving: bool = delta > 0.0 and sim.state != "paused" and not is_instance_valid(pause_panel)
 	var laying: bool = moving and sim.state == "racing"
+	if spectator_motion and moving and camera:
+		spectator_motion.advance(delta,sim.cars,camera.global_position,app.settings.get("reduced_motion",false))
 	if spray and moving:
 		if not spray.air.terrain:CircuitWind.sample_air(spray.air)
 		spray.present(sim.player,cabin_view,sim.accumulator)
@@ -2256,6 +2262,7 @@ func _layout_order(factor: float) -> void:
 		pause_button.position.y = previous.position.y+previous.size.y*factor+12
 
 func _reset_visual_motion() -> void:
+	if spectator_motion: spectator_motion.reset()
 	camera_motion=CameraMotion.new()
 	did_position_camera=false
 	for wheels:Dictionary in wheel_nodes:VehicleGeometry.reset_visual_pose(wheels)
