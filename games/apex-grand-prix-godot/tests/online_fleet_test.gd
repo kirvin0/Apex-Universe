@@ -55,6 +55,22 @@ func _run():
 		check(part.scene_file_path.ends_with(spec.id+"-player.glb"),"Real remote driver mesh "+spec.id)
 		check(not rig.shell_paints.is_empty(),"Repaintable body "+spec.id)
 		check(rig.render_batch.is_empty(),"No synchronous rig merging on join "+spec.id)
+		var studio=preload("res://scripts/presentation/livery.gd")
+		var film:=studio.unpack(0) as Dictionary
+		film.merge({"side":36,"hood":21,"number":83,"bands":3,"brand":1,"plate":1,"faces":2},true)
+		human.style_index=studio.pack(Vector4i(13,5,2,2),film)
+		view._update_paint(human,rig,1)
+		check(rig.film_state.groups.size()>=2,"Split authored batches on "+spec.id)
+		check(rig.shell_paints[0].get_shader_parameter("film_number").w==81.,"Remote number "+spec.id)
+		for pair in rig.film_state.groups:
+			check(not pair[0].visible,"No stock duplicate on "+spec.id)
+			for role in pair[1]:
+				if role not in ["Metal","Base"]:check(not pair[1][role].visible,"Hide "+role+" "+spec.id)
+		human.style_index=0
+		view._update_paint(human,rig,1)
+		for pair in rig.film_state.groups:
+			check(pair[0].visible==pair[2],"Restore stock visibility "+spec.id)
+			for layer in pair[1].values():check(not layer.visible,"No extra geometry after restore")
 		if ExtraRims.has(spec.id):
 			check(part.find_child(ExtraRims[spec.id],true,false)!=null,"Model-specific exterior "+spec.id)
 		for index in [1,7,0]:

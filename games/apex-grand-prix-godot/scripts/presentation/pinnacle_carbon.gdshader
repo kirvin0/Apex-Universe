@@ -4,6 +4,7 @@ render_mode cull_disabled;
 // The material follows the panel even when the airfoil is pitched.
 // Fade out the weave as soon as the tow approaches sub-pixel coverage.
 uniform bool wing = false;
+#include "res://scripts/presentation/film.gdshaderinc"
 varying vec3 local;
 void vertex() {
 	local = VERTEX;
@@ -25,6 +26,7 @@ void fragment() {
 	vec3 pigment=vec3(.134,.144,.16)*(1.+.37*tow);
 	vec3 bounce=vec3(.72,.80,.95)*(.012+.026*sky+.084*bevel+rim*.105);
 	ALBEDO=OUTPUT_IS_SRGB?pigment:pow(pigment,vec3(2.2));
+	if (!wing) ALBEDO=film_paint(ALBEDO,local);
 	EMISSION=OUTPUT_IS_SRGB?bounce:bounce*.074;
 	METALLIC=.42;
 	CLEARCOAT=.24;

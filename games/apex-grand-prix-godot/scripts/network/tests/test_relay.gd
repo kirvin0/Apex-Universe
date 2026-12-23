@@ -74,6 +74,17 @@ func run() -> void:
 	var remote=host_race.car_by_nid(client.you)
 	check(remote!=null and remote.paint_index==1 and client_race.car_by_nid(1).paint_index==7,"Circuit peers keep independent garage paint")
 	check(remote!=null and remote.style_index==21 and client_race.car_by_nid(1).style_index==539,"Circuit liveries reach both peers")
+	# The full studio selection is still one scalar, including the upper
+	# precision boundary of a saved JSON profile. Repaint without rejoining.
+	var studio=preload("res://scripts/presentation/livery.gd")
+	host.set_paint(7,studio.LIMIT-1)
+	client.set_paint(1,studio.LIMIT-2)
+	for _i in 60:
+		host.step(1./60.,{"throttle":1.})
+		client.step(1./60.,{"throttle":.9})
+		await create_timer(.005).timeout
+		if remote.style_index==studio.LIMIT-2 and client_race.car_by_nid(1).style_index==studio.LIMIT-1:break
+	check(remote.style_index==studio.LIMIT-2 and client_race.car_by_nid(1).style_index==studio.LIMIT-1,"Custom numbers, independent decals and factory switches survive relay")
 	check(remote!=null and remote.speed>2.0,"Authoritative host drives the remote car from real WebSocket inputs")
 	check(client.snapshots>30 and host.sent>30,"Snapshots and inputs flow repeatedly at configured cadence")
 	check(client_race.state=="racing" and client_race.race_clock>2.0,"Guest follows host state and clock")

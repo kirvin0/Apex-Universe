@@ -12,6 +12,7 @@ uniform bool detailed = true;
 uniform vec4 vinyl_layout = vec4(0.,1.,1.,1.);
 uniform vec4 vinyl_color : source_color = vec4(1.);
 uniform float satin = 0.;
+#include "res://scripts/presentation/film.gdshaderinc"
 
 float vinyl_band(float coordinate, float radius, float aa) {
 	return 1. - smoothstep(radius-aa, radius+aa, abs(coordinate));
@@ -41,9 +42,34 @@ float vinyl_mask(vec3 local, float belt, float footprint) {
 		vec2 cell=abs(fract(uv*.5)-.5)-.25;
 		float tile=smoothstep(-aa,aa,cell.x)*2.-1.;
 		mask=side*vinyl_band(h,.287*size_factor,aa)*(.5+tile*(smoothstep(-aa,aa,cell.y)-.5));
-	} else {
+	} else if (vinyl_layout.x<5.5) {
 		float h=(belt-.58-.16*smoothstep(.05,.7,z))/size_factor;
 		mask=side*max(1.-smoothstep(.0,.0+aa*2.,h),vinyl_band(h-.089,.025,aa));
+	} else if (vinyl_layout.x<6.5) {
+		float y=abs(x)/size_factor;
+		mask=max(vinyl_band(y,.207,aa),vinyl_band(y-.274,.019,aa))*smoothstep(-.7,-.15,z);
+	} else if (vinyl_layout.x<7.5) {
+		float ray=z+.32*belt-.13*abs(x);
+		mask=side*vinyl_band(ray-.08,.49,aa)*vinyl_band(fract(ray*5.)-.5,.28*size_factor,aa*5.);
+	} else if (vinyl_layout.x<8.5) {
+		float crease=abs(abs(x)-.54-.25*abs(z+.18))-.14*size_factor;
+		mask=max(1.-smoothstep(-aa,aa,crease),vinyl_band(crease-.058,.014,aa));
+	} else if (vinyl_layout.x<9.5) {
+		float delta=belt-.66-.47*max(0.,1.-abs(z+.09)*6.)+.24*max(0.,1.-abs(z+.185)*12.);
+		mask=side*vinyl_band(delta,.036*size_factor,aa);
+	} else if (vinyl_layout.x<10.5) {
+		float lane=abs(x)-.60+.14*z;
+		mask=max(vinyl_band(lane,.104*size_factor,aa),vinyl_band(lane+.169,.023,aa));
+	} else if (vinyl_layout.x<11.5) {
+		float ridge=belt-.39-max(.0,max(.52-1.42*abs(z+.31),.35-1.48*abs(z-.05)));
+		mask=side*max(1.-smoothstep(-aa,aa,ridge),vinyl_band(ridge-.067,.018*size_factor,aa));
+	} else if (vinyl_layout.x<12.5) {
+		float v=(abs(x)-.33)/size_factor;
+		mask=vinyl_band(v,.108,aa)*vinyl_band(fract((z-v*.25)*7.)-.5,.315,aa*7.);
+	} else {
+		float tip=clamp(.65-z*.62,.0,1.);
+		float line=belt-.66+.13*z-.42*z*z;
+		mask=side*max(vinyl_band(line,.147*size_factor*tip,aa),vinyl_band(line+.24*tip,.019,aa));
 	}
 	return mask*(1.-smoothstep(.045,.15,footprint));
 }
@@ -69,6 +95,14 @@ float metal_noise(vec3 p){
 }
 
 void vertex() {
+	// The three short PV12 door flashes share the deformable Jade sheet.
+	// Collapse just their two authored rows, keeping the
+	// original contact mesh, vertex colours and shadow LOD intact.
+	if (film_layout.w>.5 && abs(abs(VERTEX.x)-.78)<.011 &&
+			VERTEX.z>-.209 && VERTEX.z<.026 &&
+			min(abs(VERTEX.y-.307),abs(VERTEX.y-.384))<.0005) {
+		VERTEX=vec3(sign(VERTEX.x)*.75,.34,-.10);
+	}
 	vec4 point = MODEL_MATRIX * vec4(VERTEX, 1.0);
 	world_position = point.xyz;
 	panel_metres=(body_from_world*point).xyz;
@@ -105,6 +139,7 @@ void fragment() {
 		float coverage=vinyl_mask(panel_metres,panel,footprint);
 		base=mix(base,vinyl_color.rgb*mix(.17,1.,smoothstep(-1.,.32,joint)),coverage);
 	}
+	base=film_paint(base,panel_metres);
 	float coat_mask=0.;
 	float primer=0.;
 	vec2 ripple=vec2(0.);

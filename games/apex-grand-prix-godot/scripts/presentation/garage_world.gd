@@ -422,6 +422,7 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		current_model.queue_free()
 	current_model = null
 	showroom_paints.clear()
+	film_state={}
 	car_glass.clear()
 	glass_from_cabin=false
 	original_transforms.clear()
@@ -500,6 +501,7 @@ func _replace_model(path: String, prepared: Node3D = null) -> void:
 		preload("res://assets/native_assets.gd").finish_wheels(current_model, current_id)
 		car_glass = Glazing.apply(current_model, true, STUDIO_CAPTURE, Glazing.mirror_finish(STUDIO_CAPTURE, true))
 		_bind_paint()
+		film_state=preload("res://scripts/presentation/factory_film.gd").bind(current_model,current_id)
 	current_model.visible=was_visible
 
 func set_stage_active(active: bool) -> void:
@@ -514,6 +516,7 @@ func set_stage_active(active: bool) -> void:
 
 var showroom_quality := "high"
 var showroom_paints: Array[ShaderMaterial] = []
+var film_state:Dictionary={}
 
 func apply_quality(quality: String, aa: String="auto") -> void:
 	showroom_quality = quality

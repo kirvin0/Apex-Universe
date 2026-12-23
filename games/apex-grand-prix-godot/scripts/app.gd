@@ -1100,6 +1100,7 @@ func _toggle_design() -> void:
 	garage_design = not garage_design
 	style_original.clear()
 	show_screen("garage")
+	if garage_design:_set_garage_angle("side")
 
 func _garage() -> void:
 	var spec: Dictionary = catalog.cars[viewed_index]
@@ -2115,7 +2116,7 @@ func style_index(id: String) -> int:
 func _apply_paint(id: String) -> void:
 	var swatch := paint_index(id)
 	world.paint(paint_color(id,swatch),swatch)
-	Livery.apply(world.showroom_paints,car(id),style_index(id))
+	Livery.apply(world.showroom_paints,car(id),style_index(id),world.film_state)
 
 func set_paint(index: int, id: String = selected_car) -> void:
 	if not settings.get("paints") is Dictionary:

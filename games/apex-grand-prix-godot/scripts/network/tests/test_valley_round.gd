@@ -58,11 +58,12 @@ func connect_room():
 	var c=sessions[1]
 	h.host({"server_url":url,"mode":"roam","car_id":"aurora","name":"Мира","style":214})
 	await wait_for(func():return h.status=="waiting")
-	c.join({"server_url":url,"room":h.room,"car_id":"aurora","name":"Ян","style":53})
+	var design:int=preload("res://scripts/presentation/livery.gd").LIMIT-3
+	c.join({"server_url":url,"room":h.room,"car_id":"aurora","name":"Ян","style":design})
 	await wait_for(func():return c.net.you==2)
 	h.start()
 	await wait_for(func():return c.net.launched)
-	check(h.net.pilots[2].style==53 and c.net.pilots[1].style==214,"Independent liveries in a shared valley")
+	check(h.net.pilots[2].style==design and c.net.pilots[1].style==214,"Independent legacy and studio liveries in a shared valley")
 	for x in sessions:parties.append(Party.new(x.net))
 
 func solo_check():

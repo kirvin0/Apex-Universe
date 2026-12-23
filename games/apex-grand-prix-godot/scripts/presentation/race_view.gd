@@ -910,7 +910,7 @@ const Livery=preload("res://scripts/presentation/livery.gd")
 func _update_paint(vehicle,binding:Dictionary,index:int):
 	if binding.get("display_style",-1)!=vehicle.style_index:
 		binding.display_style=vehicle.style_index
-		Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index)
+		Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index,binding.get("film_state",{}))
 	if binding.get("display_paint",-1)==index:return
 	vehicle.paint_index=index
 	binding.display_paint=index
@@ -1040,7 +1040,8 @@ func _append_car(vehicle,index:int) -> void:
 	binding.shell_paints = paints.values()
 	if vehicle.is_player:vehicle.style_index=Livery.read(app.settings,id)
 	binding.display_style=vehicle.style_index
-	Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index)
+	binding.film_state=preload("res://scripts/presentation/factory_film.gd").bind(visual,id) if detailed else {}
+	Livery.apply(binding.shell_paints,vehicle.spec,vehicle.style_index,binding.film_state)
 	binding.press_panel=panel
 	binding.press_material=panel_finish
 	binding.rest_mesh=rest_mesh
