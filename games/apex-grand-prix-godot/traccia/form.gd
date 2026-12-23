@@ -3,8 +3,9 @@ extends Node3D
 # 114..1472, axle centres 356 and 1223, ground line 444 in the 1586px sheet.
 var mats={}
 var groups={}
-var shell=Node3D.new()
-var cabin=Node3D.new()
+var shell
+var cabin
+const AXIS_X=.28
 var glass_slides=[]
 var skates=[]
 var spinners=[]
@@ -18,7 +19,7 @@ var selector
 var tag
 var plates=[]
 var numbers=[]
-var copper_node=Node3D.new()
+var copper_node
 var start_time=-5.
 var elapsed=0.
 var marker
@@ -43,47 +44,88 @@ func mat(k,hex,metal=.0,rough=.35,emit=.0):
 	mats[k]=m
 	return m
 
+const ASSET="res://traccia/coachwork.scn"
+const LIVE=["blink","light","stop","warm","foil"]
+
+var source:PackedScene
+
 func setup():
 	name="Traccia"
+	source=load(ASSET)
+	var assembly=source.instantiate()
+	vertex_total=assembly.get_meta("vertices")
+	mesh_count=assembly.get_meta("batches")
+	var parts=assembly.get_meta("parts")
+	for key in parts:
+		if parts[key] is Array:
+			for path in parts[key]:get(key).append(assembly.get_node(path))
+		else:set(key,assembly.get_node(parts[key]))
+	var bindings=assembly.get_meta("controls")
+	for key in bindings:controls[key]=assembly.get_node(bindings[key])
+	# Share the mesh buffers, but never share animated lights or the live inlay.
+	mats=assembly.get_meta("materials").duplicate()
+	for key in LIVE:mats[key]=mats[key].duplicate()
+	for part in assembly.find_children("*","MeshInstance3D",true,false):
+		var key=part.mesh.surface_get_material(0).resource_name
+		if key in LIVE:part.material_override=mats[key]
+	for part in assembly.find_children("*","",true,false):part.owner=null
+	for part in assembly.get_children():
+		assembly.remove_child(part)
+		add_child(part)
+	assembly.free()
+	return self
+
+# Source for tools/godot-assets/bake_traccia.gd, not built on a joining frame.
+func construct():
+	name="Traccia"
+	shell=Node3D.new()
+	cabin=Node3D.new()
+	copper_node=Node3D.new()
 	add_child(shell)
 	shell.name="Shell"
 	shell.add_child(cabin)
 	cabin.name="Cockpit"
 	shell.add_child(copper_node)
 	copper_node.name="Traccia_engraving"
-	var paint=mat("Emerald","095348",.67,.218)
-	paint.clearcoat_enabled=true
-	paint.clearcoat=.65
-	paint.clearcoat_roughness=.13
+	var paint=ShaderMaterial.new()
+	paint.shader=preload("res://traccia/coat.gdshader")
+	paint.resource_name="Emerald"
+	mats.Emerald=paint
 	mat("rubber","191a1c",.02,.68)
 	mat("well","07090a",.09,.64)
-	mat("graphite","15191a",.22,.47)
-	mat("seam","06090a",.14,.36)
-	mat("satin","988577",.74,.34)
+	mat("graphite","11171a",.32,.435)
+	mat("seam","050808",.08,.56)
+	mat("satin","9f9388",.82,.31)
 	mat("rim","bbb6ab",.85,.22)
 	mat("edge","dfded6",.81,.16)
-	mat("black","111819",.59,.18)
+	mat("black","0d1113",.39,.215)
 	mat("brass","bc6d39",.79,.235)
-	mat("coin","ed9f5d",.71,.19)
-	mat("foil","ef9953",.54,.22,.11)
+	mat("coin","de9258",.79,.215)
+	mat("foil","e79853",.76,.215,.11)
 	mat("blink","ee630d",.1,.35,.03)
-	mat("light","effbff",.01,.22,2.2)
-	mat("red","ff1d0f",.21,.23,2.5)
+	mat("light","def0ff",.01,.15,2.2)
+	mat("red","ff0c06",.2,.17,3.8)
 	mat("stop","8c0909",.06,.22,.3)
 	mat("leather","1b2926",.025,.61)
 	mat("cognac","67381d",.02,.56)
 	mat("knurl","452717",.085,.47)
 	mat("gauge","080b0c",.07,.59)
 	mat("amber","ffb35a",0.,.31,1.3)
-	var glass=mat("tinted","0f1515",.24,.185)
+	var glass=mat("tinted","0c1517",.11,.095)
 	glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color.a=.76
+	glass.albedo_color.a=.71
+	glass.metallic_specular=.32
 	glass.cull_mode=BaseMaterial3D.CULL_BACK
 	exterior()
 	wheels()
 	interior()
 	trim()
 	flush()
+	for i in 2:
+		for part in spinners[i].get_children():
+			spinners[i+2].add_child(part.duplicate())
+			vertex_total+=part.mesh.surface_get_array_len(0)
+			mesh_count+=1
 	set_id("TEST","T00")
 	return self
 
@@ -97,7 +139,14 @@ func sheet(parent,key,rows,flip=false):
 	for i in rows.size():
 		var p=rows[i]
 		for j in count:
-			var a=p[mini(j+1,count-1)]-p[maxi(j-1,0)]
+			var last=count-1
+			var closed=(j==0 or j==last) and p[0].is_equal_approx(p[last]) and count>3
+			var next=1 if closed else mini(j+1,last)
+			var prev=last-1 if closed else maxi(j-1,0)
+			var a=p[next]-p[prev]
+			if a.length_squared()<1e-14:
+				var adjacent=rows[1 if i==0 else i-1]
+				a=adjacent[next]-adjacent[prev]
 			var b=rows[mini(i+1,rows.size()-1)][j]-rows[maxi(i-1,0)][j]
 			var n=a.cross(b).normalized()
 			if flip:n=-n
@@ -155,6 +204,15 @@ func tube(parent,key,points,r,n=7):
 			row.append(points[i]+(prev*cos(a)+b*sin(a))*r)
 		rows.append(row)
 	sheet(parent,key,rows)
+	if not closed and parent==shell:
+		# Close the cut ends of the light guides, sill trim and coach lines.
+		var low=[]
+		var high=[]
+		for j in n+1:
+			low.append(points.front())
+			high.append(points.back())
+		sheet(parent,key,[low,rows.front()])
+		sheet(parent,key,[rows.back(),high])
 
 func disk(parent,key,c,axis,r,depth,n=24,r2=-1.):
 	var up=Vector3.UP if absf(axis.y)<.8 else Vector3.RIGHT
@@ -214,24 +272,30 @@ func sample_at(a,z,col):
 	var j=1
 	while j<a.size()-1 and a[j][0]<z:j+=1
 	var f=clampf(inverse_lerp(a[j-1][0],a[j][0],z),0.,1.)
-	var p=a[maxi(0,j-2)][col]
+	# Hermite slopes use metres along the body rather than the station index.
+	var l=maxi(0,j-2)
+	var h=mini(a.size()-1,j+1)
 	var q=a[j-1][col]
 	var r=a[j][col]
-	var t=a[mini(a.size()-1,j+1)][col]
-	return .5*((2*q)+(-p+r)*f+(2*p-5*q+4*r-t)*f*f+(-p+3*q-3*r+t)*f*f*f)
+	var span=a[j][0]-a[j-1][0]
+	var m0=(r-a[l][col])*span/(a[j][0]-a[l][0])
+	var m1=(a[h][col]-q)*span/(a[h][0]-a[j-1][0])
+	return lerpf(q,r,f*f*(3.-2.*f))+f*(1.-f)*((1.-f)*m0-f*m1)
 func coord(z,k):return sample_at(SECTIONS,z,k)
 func side(z,y,s):
 	var w=coord(z,1)
 	var shoulder=coord(z,3)
 	var t=clampf((shoulder-y)/.66,0.,1.)
 	var warch=1.-smoothstep(.38,.57,absf(absf(z)-1.28))
-	var x=w-.024*pow(1.-smoothstep(.0,.13,t),2.)-.048*sin(t*PI)*sin(t*PI)*(1.-warch)-.033*smoothstep(.71,1.,t)
+	var x=w-.024*pow(maxf(0.,1.-t/.12),3.)-.048*sin(t*PI)*sin(t*PI)*(1.-warch)-.033*smoothstep(.71,1.,t)
 	return Vector3(s*x,y,z)
 
 func skinpoint(z,t,s):
 	var edge=side(z,coord(z,3),s)
-	var bulge=.018+.024*exp(-pow((z-1.42)/.44,2.))
-	return Vector3(edge.x*t,lerpf(coord(z,2),edge.y,smoothstep(.36,1.,t))+bulge*exp(-pow((t-.805)/.16,2.)),z)
+	var bulge=(.018+.024*exp(-pow((z-1.42)/.44,2.)))*smoothstep(-2.02,-1.7,z)*(1.-smoothstep(1.69,2.,z))
+	var crown=lerpf(coord(z,2),edge.y+.018,smoothstep(.36,.98,t))
+	var curve=bulge*exp(-pow((t-.805)/.16,2.))*(1.-smoothstep(.86,1.,t))
+	return Vector3(edge.x*t,crown+curve-.018*pow(t,48.),z)
 
 func arch(z):
 	var d=absf(absf(z)-1.28)
@@ -253,18 +317,37 @@ func exterior():
 			var row=[]
 			var hi=coord(z,3)
 			var lo=arch(z)
-			for k in 15:row.append(side(z,lerpf(lo,hi,k/14.),s))
+			for k in 17:row.append(side(z,lerpf(lo,hi,1.-pow(1.-k/16.,1.62)),s))
 			flank.append(row)
 			lip.append([row[0],row[0]-Vector3(s*.056,.011,0)])
 			row=[]
-			for k in 25:
-				var u=k/24.
+			for k in 28:
+				var u=1.-pow(1.-k/27.,1.54)
 				var p=skinpoint(z,u,s)
-				if z>-.965 and z<.517 and u<.885:p.y=minf(p.y,.218+.601*pow(u/.885,14.))
+				if u<.906:
+					var footprint=smoothstep(-1.14,-.96,z)*(1.-smoothstep(.42,.56,z))
+					p.y=lerpf(p.y,minf(p.y,.218+.646*pow(u/.906,15.)),footprint)
 				row.append(p)
 			top.append(row)
+		# Changes of tessellation at a wheel opening must not kink the
+		# reflection of the shoulder or the side of the door above it.
+		var first=groups[str(shell.get_instance_id())+"Emerald"][2].size() if groups.has(str(shell.get_instance_id())+"Emerald") else 0
 		sheet(shell,"Emerald",flank,s<0.)
 		sheet(shell,"Emerald",top,s>0.)
+		var normals=groups[str(shell.get_instance_id())+"Emerald"][3]
+		for i in zs.size():
+			var edge=first+i*17+16
+			var start=first+17*zs.size()+i*28
+			var shared=(normals[edge]+normals[start+27]).normalized()
+			normals[edge]=shared
+			normals[start+27]=shared
+			for opening in [.873,1.687]:
+				if absf(absf(zs[i])-opening)>.025:continue
+				for k in 16:
+					var p=flank[i][k]
+					var a=side(p.z,p.y+.0005,s)-side(p.z,p.y-.0005,s)
+					var b=side(p.z+.0005,p.y,s)-side(p.z-.0005,p.y,s)
+					normals[first+i*17+k]=a.cross(b).normalized()*s
 		sheet(shell,"graphite",lip,s>0.)
 		for h in side_signs:
 			var pts=[]
@@ -284,12 +367,14 @@ func exterior():
 			sill.append(side(z,.148+.005*cos(z*3.),s)+Vector3(s*.006,0,0))
 		tube(shell,"brass",sill,.010)
 		var seam=[]
-		for p in [[.455,.81],[.481,.775],[.497,.708],[.496,.418],[.474,.292],[.433,.245],[.328,.232],[-.346,.238],[-.438,.254],[-.50,.286],[-.57,.352],[-.63,.449],[-.671,.57],[-.706,.719],[-.72,.8]]:
+		for p in [[.455,.812],[.481,.775],[.497,.708],[.496,.418],[.474,.292],[.433,.245],[.328,.232],[-.346,.238],[-.438,.254],[-.50,.286],[-.57,.352],[-.63,.449],[-.671,.57],[-.706,.719],[-.72,.8]]:
 			seam.append(side(p[0],p[1],s)+Vector3(s*.002,0,0))
-		tube(shell,"seam",seam,.0034)
+		tube(shell,"seam",seam,.0027)
 		var hnd=side(-.53,.686,s)
 		oval(shell,"seam",hnd+Vector3(s*.002,0,0),Vector3.BACK*.092,Vector3.UP*.017,.005,.54)
-		box(shell,"rim",hnd+Vector3(s*.007,0,0),Vector3(.007,.013,.157))
+		rounded(shell,"black",hnd+Vector3(s*.005,0,0),Vector3(.009,.028,.17))
+		rounded(shell,"satin",hnd+Vector3(s*.011,0,0),Vector3(.008,.010,.143))
+		tube(shell,"edge",[hnd+Vector3(s*.013,.004,-.066),hnd+Vector3(s*.013,.004,.066)],.00085)
 	box(shell,"well",Vector3(0,.15,0),Vector3(1.27,.079,3.28))
 	box(shell,"well",Vector3(0,.179,0),Vector3(1.59,.091,1.80))
 	glazing()
@@ -361,12 +446,11 @@ func ends():
 			var y=lerpf(coord(z,4),limit,v)
 			for j in 65:
 				var u=j/32.-1.
-				var p=skinpoint(z,1.,u)
-				p=side(z,y,u)
+				var p=side(z,y,u)
 				p.y+=pow(v,5.)*(skinpoint(z,absf(u),1.).y-limit)
 				p.z+=sg*(.022*(1.-u*u)*sin(v*PI))
-				if sg<0:p.z-=.026*pow(absf(u),4.)*sin(v*PI)
-				if sg>0:p.z+=.016*pow(absf(u),4.)*sin(v*PI)
+				if sg<0:p.z-=.026*pow(absf(u),4.)*sin(v*PI)*(1.-pow(absf(u),15.))
+				if sg>0:p.z+=.016*pow(absf(u),4.)*sin(v*PI)*(1.-pow(absf(u),15.))
 				row.append(p)
 			rows.append(row)
 		sheet(shell,"Emerald",rows,sg<0.)
@@ -374,20 +458,25 @@ func ends():
 		for j in 61:
 			var x=.012*j
 			line.append(Vector3(sg*x,.506+.029*pow(x/.72,2.)-.047*smoothstep(.673,.72,x),2.017))
-		tube(shell,"black",line,.036,10)
+		tube(shell,"black",line,.034,14)
+		rounded(shell,"black",Vector3(.53*sg,.522,2.024),Vector3(.338,.073,.052),Basis(Vector3.BACK,.05*sg),.54)
 		var drl=[]
 		for j in range(24,61):
 			var p=line[j]+Vector3(0,-.015,.035)
-			p.y-=.03*smoothstep(56,60,j)
+			p.y-=.014*smoothstep(56,60,j)
+			p.z-=.007*smoothstep(56,60,j)
 			drl.append(p)
-		tube(shell,"light",drl,.005)
-		tube(shell,"blink",[Vector3(.668*sg,.528,2.054),Vector3(.715*sg,.515,2.054)],.006)
-		tube(shell,"blink",[Vector3(.66*sg,.691,-2.047),Vector3(.739*sg,.679,-2.047)],.006)
+		tube(shell,"graphite",drl.map(func(v):return v-Vector3.BACK*.012),.013,12)
+		tube(shell,"light",drl,.0041,10)
+		tube(shell,"blink",[Vector3(.663*sg,.528,2.055),Vector3(.704*sg,.51,2.055)],.006)
+		tube(shell,"blink",[Vector3(.618*sg,.666,-2.064),Vector3(.669*sg,.653,-2.064)],.006)
 		for j in 3:
 			var p=Vector3(sg*(.465+.081*j),.531+.007*j,2.049)
-			disk(shell,"rim",p,Vector3.BACK,.024,.016)
-			disk(shell,"gauge",p+Vector3.BACK*.009,Vector3.BACK,.019,.004)
-			disk(shell,"light",p+Vector3.BACK*.013,Vector3.BACK,.013,.004)
+			disk(shell,"graphite",p,Vector3.BACK,.023,.013,36,.021)
+			oval(shell,"rim",p+Vector3.BACK*.006,Vector3.RIGHT*.018,Vector3.UP*.018,.00135,1.,32)
+			disk(shell,"gauge",p+Vector3.BACK*.006,Vector3.BACK,.016,.004,34)
+			oval(shell,"light",p+Vector3.BACK*.009,Vector3.RIGHT*.010,Vector3.UP*.010,.0016,1.,32)
+			disk(shell,"light",p+Vector3.BACK*.009,Vector3.BACK,.0055,.004,24,.004)
 		var ex=Vector3(.51*sg,.277,-2.015)
 		rounded(shell,"graphite",ex,Vector3(.369,.131,.115))
 		rounded(shell,"well",ex-Vector3.BACK*.059,Vector3(.303,.086,.013))
@@ -409,17 +498,25 @@ func ends():
 	for j in 71:
 		var t=j/35.-1.
 		points.append(Vector3(t*.765,.154+.012*t*t,2.03-.033*pow(t,6.)))
-	tube(shell,"graphite",points,.024)
+	var blade=[]
+	for i in 5:
+		var row=[]
+		for p in points:
+			row.append(p-Vector3(0,.018,.114*(1.-i*.25)))
+		blade.append(row)
+	sheet(shell,"graphite",blade,true)
+	tube(shell,"graphite",points,.024,12)
 	tube(shell,"coin",points.map(func(p):return p+Vector3(0,.005,.023)),.005)
 	box(shell,"graphite",Vector3(0,.234,-1.944),Vector3(1.30,.169,.145))
 	for j in 5:box(shell,"well",Vector3((j-2)*.154,.181,-2.006),Vector3(.011,.074,.119))
 	points=[]
 	for j in 97:
 		var u=j/48.-1.
-		points.append(Vector3(.707*u,.702-.012*u*u-.073*pow(absf(u),18.),-2.044+.007*u*u))
-	tube(shell,"black",points,.029)
-	tube(shell,"red",points.map(func(p):return p+Vector3(0,0,-.03)),.0075)
-	tube(shell,"stop",points.map(func(p):return p+Vector3(0,-.012,-.027)),.007)
+		points.append(Vector3(.707*u,.702-.012*u*u-.073*pow(absf(u),14.),-2.044+.007*u*u))
+	tube(shell,"black",points,.026,14)
+	tube(shell,"gauge",points.map(func(p):return p+Vector3(0,-.005,-.022)),.013,10)
+	tube(shell,"red",points.map(func(p):return p+Vector3(0,0,-.036)),.0052)
+	tube(shell,"stop",points.map(func(p):return p+Vector3(0,-.011,-.035)),.0056)
 	var lip=[]
 	for j in 81:
 		var u=j/40.-1.
@@ -432,43 +529,78 @@ func ends():
 	plates.append(label3(shell,"NOVA",plate-Vector3.BACK*.014,.075))
 	for s in side_signs:
 		for j in side_signs:disk(shell,"satin",plate+Vector3(s*.191,j*.053,-.013),Vector3.FORWARD,.005,.007,8)
+# A turned profile in wheel coordinates. Axial offset first, radius second.
+func turn(parent,key,s,profile,n=96):
+	var rows=[]
+	for ring in profile:
+		var row=[]
+		for j in n+1:
+			var a=j*TAU/n
+			row.append(Vector3(s*ring[0],cos(a)*ring[1],sin(a)*ring[1]))
+		rows.append(row)
+	sheet(parent,key,rows,s<0.)
+
+func turbine(wh,s):
+	var axis=Vector3(s,0,0)
+	turn(wh,"sidewall",s,[[-.098,.258],[-.113,.272],[-.119,.292],[-.121,.308],[-.118,.324],[-.114,.334],[-.107,.344],[-.097,.351],[-.083,.355],[-.041,.356],[.041,.356],[.083,.355],[.097,.351],[.107,.344],[.114,.334],[.118,.324],[.121,.308],[.119,.292],[.113,.272],[.098,.258]])
+	# Hollow barrel, separate brake channel and rolled rim.
+	turn(wh,"well",s,[[-.112,.248],[-.112,.261],[.107,.265],[.111,.253],[.086,.244],[-.112,.248]],64)
+	turn(wh,"alloy",s,[[.089,.255],[.104,.271],[.114,.271],[.117,.269],[.118,.265],[.117,.261],[.114,.259],[.113,.255],[.108,.249],[.095,.247],[.089,.255]])
+	turn(wh,"edge",s,[[.116,.267],[.119,.267],[.119,.264],[.116,.263]])
+	turn(wh,"satin",s,[[.077,.163],[.079,.176],[.078,.196],[.076,.204],[.064,.203],[.064,.167],[.077,.163]],72)
+	turn(wh,"graphite",s,[[.064,.055],[.064,.191],[.074,.167],[.088,.056]],64)
+	# Conical dish. The polished lip rolls into a band of swept, tapered fins.
+	turn(wh,"alloy",s,[[.083,.161],[.099,.171],[.104,.171],[.106,.168],[.107,.153],[.105,.130],[.103,.095],[.107,.067],[.118,.052],[.130,.044],[.128,.039]])
+	turn(wh,"graphite",s,[[.126,.05],[.131,.048],[.134,.043],[.129,.035]],64)
+	for j in 40:
+		var theta=TAU*j/40.
+		var rows=[]
+		for span in [[.164,.106,.0074,.0],[.174,.104,.0072,.004],[.241,.110,.0089,.031],[.254,.111,.011,.036]]:
+			var row=[]
+			var b=Basis(Vector3.RIGHT,theta+span[3]*s)
+			var w=span[2]
+			for q in [[-.021,-w-.003],[-.003,-w],[0.,-w+.0019],[.0004,w-.0022],[-.002,w],[-.017,w+.005]]:
+				row.append(b*Vector3((span[1]+q[0])*s,span[0],q[1]))
+			rows.append(row)
+		sheet(wh,"alloy",rows,s>0.)
+	# Centre lock, safety collar, recessed drive face and machined witness marks.
+	turn(wh,"brass",s,[[.121,.044],[.131,.047],[.137,.044],[.138,.039],[.137,.036],[.134,.035]],72)
+	turn(wh,"coin",s,[[.137,.042],[.139,.042],[.139,.040],[.137,.039]],72)
+	disk(wh,"black",axis*.132,axis,.036,.008,48)
+	disk(wh,"brass",axis*.14,axis,.030,.015,12,.028)
+	disk(wh,"coin",axis*.148,axis,.028,.004,12,.025)
+	disk(wh,"knurl",axis*.150,axis,.021,.002,24)
+	turn(wh,"brass",s,[[.15,.016],[.153,.016],[.153,.013],[.15,.013]],36)
+	for j in 6:
+		var b=Basis(Vector3.RIGHT,TAU*j/6.)
+		box(wh,"coin",axis*.138+b.y*.033,Vector3(.003,.004,.002),b)
+	disk(wh,"black",axis*.114+Vector3.UP*.254,axis,.005,.021,10)
+	disk(wh,"satin",axis*.125+Vector3.UP*.254,axis,.0045,.006,10)
+
 func wheels():
+	for key in ["alloy","sidewall"]:
+		var m=ShaderMaterial.new()
+		m.shader=preload("res://traccia/wheel.gdshader")
+		m.resource_name=key
+		m.set_shader_parameter("tyre",key=="sidewall")
+		mats[key]=m
 	for i in 4:
 		var s=1. if i%2==0 else -1.
 		var at=Vector3(s*.792,.356,1.28 if i<2 else -1.28)
 		var knuckle=child(self,"wheel_"+["fl","fr","rl","rr"][i],at)
 		var wh=child(knuckle,"wheel_spin_"+["fl","fr","rl","rr"][i],Vector3.ZERO)
-		var axis=Vector3(s,0,0)
 		skates.append(knuckle)
 		spinners.append(wh)
-		var carcass=[]
-		for profile in [[-.11,.259],[-.121,.301],[-.116,.339],[-.092,.354],[-.07,.356],[.07,.356],[.092,.354],[.116,.339],[.121,.301],[.11,.261]]:
-			var row=[]
-			for j in 81:
-				var a=j*TAU/80.
-				row.append(Vector3(s*profile[0],cos(a)*profile[1],sin(a)*profile[1]))
-			carcass.append(row)
-		sheet(wh,"rubber",carcass,s<0)
-		for j in [-.065,-.022,.022,.065]:oval(wh,"well",axis*j,Vector3.UP*.355,Vector3.BACK*.355,.002)
-		for r in [.296,.331]:oval(wh,"graphite",axis*.119,Vector3.UP*r,Vector3.BACK*r,.0017)
-		disk(wh,"graphite",axis*.026,axis,.269,.148,56)
-		disk(wh,"well",axis*.10,axis,.259,.004,72)
-		disk(wh,"rim",axis*.111,axis,.191,.021,80,.091)
-		oval(wh,"edge",axis*.115,Vector3.UP*.268,Vector3.BACK*.268,.010,1.,84)
-		oval(wh,"satin",axis*.11,Vector3.UP*.255,Vector3.BACK*.255,.004)
-		for j in 46:
-			var a=j*TAU/46.
-			var b=Basis(Vector3.RIGHT,a)
-			box(wh,"rim",axis*.108+b.y*.212,Vector3(.015,.092,.012),b*Basis(Vector3.RIGHT,-.09*s))
-		disk(wh,"brass",axis*.128,axis,.052,.025,32,.041)
-		oval(wh,"coin",axis*.14,Vector3.UP*.043,Vector3.BACK*.043,.004)
-		disk(wh,"knurl",axis*.144,axis,.025,.007,24)
-		disk(wh,"coin",axis*.15,axis,.018,.012,6)
+		# Rear wheel surfaces instance their corresponding front meshes after batching.
+		if i<2:turbine(wh,s)
+		var offset=.155 if i<2 else -.155
+		rounded(knuckle,"brass",Vector3(s*.082,.01,offset),Vector3(.036,.145,.061),Basis.IDENTITY,.53)
 		box(knuckle,"graphite",Vector3(-s*.151,.013,0),Vector3(.063,.18,.11))
 		var rod=child(self,"ToeLink_"+str(i),at)
 		disk(rod,"satin",Vector3(0,0,.0),Vector3.RIGHT,.012,.444,10)
 		rod.position+=Vector3(-s*.226,0,.094)
 		rings.append(rod)
+
 
 const EYE=Vector3(.040,1.016,-.728)
 const FACE=Vector3.FORWARD
@@ -481,75 +613,12 @@ var interior_path=[]
 var ignition
 var running
 var dynamic_lights=[]
-var inlay_shader
+const TRIM=preload("res://traccia/trim.gdshader")
 
 func fabric(name4,tint,rough,kind,metal=0.):
-	if not inlay_shader:
-		inlay_shader=Shader.new()
-		inlay_shader.code="""
-shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-uniform vec3 dye : source_color;
-uniform float grain;
-uniform float shine;
-uniform int style;
-varying vec3 rest;
-varying vec3 norm;
-float hash(vec3 p) {
-	p=fract(p*vec3(.1031,.1030,.0973));
-	p+=dot(p,p.yzx+33.33);
-	return fract((p.x+p.y)*p.z);
-}
-float noise3(vec3 p){
-	vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-	vec3 x=vec3(1.,0.,0.),y=x.zxy,z=x.yzx;
-	return mix(mix(mix(hash(i),hash(i+x),f.x),mix(hash(i+y),hash(i+y+x),f.x),f.y),
-	mix(mix(hash(i+z),hash(i+z+x),f.x),mix(hash(i+y+z),hash(i+x+y+z),f.x),f.y),f.z);
-}
-void vertex(){rest=VERTEX;norm=NORMAL;}
-void fragment(){
-	vec3 p=rest*1000.;
-	vec3 n=abs(norm);
-	vec2 uv=(n.y>n.x&&n.y>n.z)?p.xz:((n.x>n.z)?p.zy:p.xy);
-	float px=max(length(dFdx(p)),length(dFdy(p)));
-	float micro=1.-smoothstep(.75,2.4,px);
-	float cloud=noise3(p*.053);
-	float a=noise3(p*.54+cloud),b=noise3(p*1.35);
-	float f=mix(a,b,.42)-.5;
-	float color=1.+.14*(cloud-.5)+.39*f*micro;
-	float bump=.16;
-	if(style==1||style==5){
-		vec3 streaks=style==1?vec3(.012,2.,.12):vec3(1.7,.05,.03);
-		f=noise3(p*streaks+cloud*.3)-.5;
-		color=1.+.39*f*micro+.13*(cloud-.5);
-		bump=.055;
-	}
-	if(style==2||style==4){
-		float span=style==2?5.:2.6;
-		vec2 h=uv/span;
-		h.x+=.5*mod(floor(h.y),2.);
-		float puncture=(1.-smoothstep(.09,.19,length(fract(h)-.5)))*(1.-smoothstep(span*.32,span*.7,px));
-		color*=1.-.94*puncture;
-		f-=puncture*.66;
-	}
-	if(style==3){color*=.93+.15*(b-.5)+.16*pow(1.-abs(dot(NORMAL,VIEW)),2.);bump=.11;}
-	float ao=mix(.43,1.,smoothstep(.0,.91,rest.y));
-	if(style==2||style==0){ao+=.12;}
-	ALBEDO=dye*color*ao;
-	// Warm cabin bounce for recesses hidden from the directional light.
-	float facing=clamp(dot(NORMAL, normalize(vec3(.32,.68,.46))),0.,1.);
-	EMISSION=ALBEDO*vec3(1.,.817,.69)*(.068+.22*facing+shine*.29);
-	if(style==3||style==4) EMISSION+=vec3(.003,.0022,.0016)*color;
-	SPECULAR=.26;
-	AO=ao;
-	AO_LIGHT_AFFECT=.48;
-	ROUGHNESS=clamp(grain+f*.23*micro,.08,1.);
-	METALLIC=shine;
-	NORMAL=normalize(NORMAL+vec3(dFdx(f),-dFdy(f),0.)*micro*bump*2.);
-}
-"""
 	var m=ShaderMaterial.new()
-	m.shader=inlay_shader
+	m.resource_name=name4
+	m.shader=TRIM
 	m.set_shader_parameter("dye",Color(tint))
 	m.set_shader_parameter("grain",float(rough))
 	m.set_shader_parameter("shine",float(metal))
@@ -557,19 +626,21 @@ void fragment(){
 	mats[name4]=m
 
 func interior():
-	fabric("saddle","884a2b",.48,0)
-	fabric("punch","8a5032",.58,2)
+	fabric("saddle","72391f",.43,0)
+	fabric("punch","794124",.51,2)
 	fabric("suede","181412",.86,3)
-	fabric("hide","182321",.53,0)
-	fabric("split","211b19",.49,0)
-	fabric("forest","102921",.45,1,.20)
-	fabric("hairline","403933",.45,5,.64)
-	fabric("nickel","c4ab93",.30,5,.73)
+	fabric("hide","162320",.45,0)
+	fabric("split","211b18",.398,0)
+	fabric("forest","142c22",.385,1,.16)
+	fabric("hairline","332b26",.40,5,.62)
+	fabric("nickel","b9a58f",.316,5,.75)
+	fabric("dial_face","101112",.54,6,.12)
+	fabric("burnish","c27b45",.244,8,.79)
 	fabric("weave","302620",.68,4)
-	mat("thread","cd8b52",.12,.52)
+	mat("bronze_tick","c59266",.42,.34,.06)
+	mat("thread","bc814e",.12,.52)
 	mat("shadow","090707",0.,.86)
 	mat("ivory","ffdfaa",0.,.53,.39)
-	mat("burnish","b56a39",.67,.27,.25)
 	mat("lcd","ffb756",.015,.38,1.05)
 	mat("warm","ffbf81",.14,.28,.2)
 	dash()
@@ -620,21 +691,26 @@ func hook(parent,key,p):
 	controls[key]=h
 	return h
 func dash():
-	# A padded overhang wraps the binnacle. The horizontal grain continues behind the inlay.
+	# The gauge, wheel shaft, driver and crown share one transverse datum.
+	# Sample the centre separately so both halves have identical tangents.
 	var rows=[]
 	var joint=[]
 	var hem=[]
 	var below=[]
 	var base=[]
-	for i in 121:
-		var x=-.742+1.484*i/120.
-		var brow=.083*exp(-pow(absf(x-.307)/.122,3.2))
-		var e=pow(absf(x)/.744,7.)
-		var h=.847+brow-.055*e
-		var z=.191-.056*e-.037*brow/.083
-		rows.append([Vector3(x,.634,z+.15),Vector3(x,.633,z+.01),Vector3(x,.646,z-.002),Vector3(x,.662,z-.005),Vector3(x,h-.026,z-.006),Vector3(x,h-.013,z-.014),Vector3(x,h-.01,z-.022),Vector3(x,h+.001,z-.027),Vector3(x,h+.015,z-.026),Vector3(x,h+.027,z-.019),Vector3(x,h+.037,z+.019),Vector3(x,h+.038,z+.046),Vector3(x,.842-e*.039,.45),Vector3(x,.791-e*.013,.53)])
+	var xs=[]
+	for i in 57:xs.append(lerpf(-.742,AXIS_X-.233,i/57.))
+	for i in 113:xs.append(AXIS_X+.233*(i-56)/56.)
+	for i in range(1,19):xs.append(lerpf(AXIS_X+.233,.742,i/18.))
+	for x in xs:
+		var t=absf(x-AXIS_X)/.228
+		var brow=pow(maxf(0.,1.-t*t),3.35)
+		var e=smoothstep(.530,.804,absf(x))
+		var h=.847+.087*brow-.057*e
+		var z=.191-.056*e-.039*brow
+		rows.append([Vector3(x,.634,z+.15),Vector3(x,.633,z+.01),Vector3(x,.646,z-.002),Vector3(x,.662,z-.005),Vector3(x,h-.026,z-.006),Vector3(x,h-.013,z-.014),Vector3(x,h-.01,z-.022),Vector3(x,h-.006,z-.026),Vector3(x,h+.002,z-.029),Vector3(x,h+.010,z-.029),Vector3(x,h+.019,z-.026),Vector3(x,h+.027,z-.019),Vector3(x,h+.033,z-.008),Vector3(x,h+.037,z+.013),Vector3(x,h+.038,z+.046),Vector3(x,h+.031,z+.094),Vector3(x,.88+.031*brow-e*.046,.34),Vector3(x,.842-e*.039,.45),Vector3(x,.791-e*.013,.53)])
 		base.append([Vector3(x,.50,.34),Vector3(x,.55,z+.036),Vector3(x,.629,z+.011),Vector3(x,.644,z+.018)])
-		joint.append(Vector3(x,h+.002,z-.028))
+		joint.append(Vector3(x,h+.001,z-.0295))
 		hem.append(Vector3(x,.652,z-.006))
 		below.append(Vector3(x,.646,z-.004))
 	var wood=[]
@@ -642,8 +718,9 @@ func dash():
 	sheet(cabin,"hide",rows)
 	sheet(cabin,"forest",wood.map(func(r):return r.map(func(p):return p+FACE*.0015)))
 	sheet(cabin,"suede",base)
-	tube(cabin,"split",joint,.0021)
-	seam(cabin,joint.map(func(p):return p+Vector3(0,.004,-.0012)))
+	tube(cabin,"split",joint,.0018)
+	for y in [.005,.009]:
+		seam(cabin,joint.map(func(p):return p+Vector3(0,y,-.0006)),.00059,.0046)
 	seam(cabin,hem.map(func(p):return p+FACE*.0015))
 	tube(cabin,"burnish",below,.0013)
 	for x in [.603,-.652,.034,-.107]:
@@ -657,9 +734,10 @@ func dash():
 		arc(vent,"nickel",FACE*.008,.042,.0038)
 		arc(vent,"coin",FACE*.009,.038,.0009)
 		disk(vent,"shadow",FACE*.006,FACE,.038,.002,48)
-		for j in 17:
-			var b=Basis(Vector3.BACK,j*TAU/17.)
-			box(vent,"satin",b*Vector3(0,.022,-.008),Vector3(.0009,.032,.004),b*Basis(Vector3.UP,.23))
+		for j in 16:
+			var b=Basis(Vector3.BACK,j*TAU/16.)
+			sheet(vent,"hairline",[[b*Vector3(.0004,.007,-.009),b*Vector3(.005,.007,-.0075)],[b*Vector3(-.001,.038,-.012),b*Vector3(.005,.038,-.0075)]])
+			tube(vent,"nickel",[b*Vector3(.0004,.007,-.009),b*Vector3(-.001,.038,-.012)],.00052,5)
 		disk(vent,"nickel",FACE*.013,FACE,.009,.012,28,.007)
 		arc(vent,"coin",FACE*.019,.006,.0006)
 	# Serialized inset, raised bevel and four captive screws.
@@ -680,30 +758,35 @@ func dash():
 		box(b,"ivory",Vector3(0,.006,-.0082),Vector3(.001,.003,.001))
 
 func instruments():
-	var g=child(cabin,"Veglia",Vector3(.28,.824,.143))
+	var g=child(cabin,"Veglia",Vector3(AXIS_X,.824,.143))
 	g.rotation.x=.175
 	disk(g,"split",Vector3.BACK*.034,FACE,.111,.103,72,.107)
 	arc(g,"split",FACE*.016,.103,.009)
 	arc(g,"burnish",FACE*.021,.093,.0016)
-	disk(g,"shadow",FACE*.02,FACE,.09,.009,80)
+	disk(g,"dial_face",FACE*.02,FACE,.09,.009,104)
+	arc(g,"hairline",FACE*.023,.086,.0026)
+	arc(g,"bronze_tick",FACE*.025,.0805,.00055,-2.16,1.30,88)
+	arc(g,"red",FACE*.025,.0805,.00076,1.30,2.16,22)
 	arc(g,"nickel",FACE*.024,.084,.0019)
-	arc(g,"burnish",FACE*.025,.077,.0025,1.30,2.13,30)
+	arc(g,"red",FACE*.025,.072,.00065,1.30,2.13,30)
 	for j in 91:
 		var b=Basis(Vector3.BACK,-2.16+j*4.32/90.)
 		var main=j%10==0
-		box(g,"ivory" if j<73 else "red",b*Vector3(0,.077,-.026),Vector3(.0016 if main else .0008,.008 if main else .003,.0009),b)
-		if main:ink(g,str(j/10),b*Vector3(0,.063,-.027),.011)
+		box(g,"ivory" if j<73 else "red",b*Vector3(0,.0763,-.026),Vector3(.0016 if main else .0008,.008 if main else .003,.0009),b)
+		if main:ink(g,str(j/10),b*Vector3(0,.062,-.027),.0105)
 	ink(g,"× 1000  /  min",Vector3(0,.026,-.027),.0056)
-	cap(g,"well",Vector3(-.015,-.024,-.027),.058,.019,.005)
-	dash_speed=ink(g,"0",Vector3(-.005,-.024,-.030),.0118,"ffb550")
-	dash_gear=ink(g,"D",Vector3(-.031,-.024,-.030),.009,"ffb550")
+	cap(g,"well",Vector3(-.030,-.019,-.027),.054,.021,.005)
+	dash_speed=ink(g,"0",Vector3(-.023,-.017,-.030),.0118,"ffb550")
+	dash_gear=ink(g,"D",Vector3(-.046,-.018,-.030),.0085,"ffb550")
+	ink(g,"km/h",Vector3(-.023,-.026,-.030),.0035,"df9751")
 	needle=child(g,"Rev counter",FACE*.032)
-	box(needle,"amber",Vector3(0,.029,0),Vector3(.002,.088,.0016))
+	box(needle,"hairline",Vector3(0,-.013,0),Vector3(.0045,.012,.002))
+	sheet(needle,"amber",[[Vector3(-.0016,0,-.001),Vector3(.0016,0,-.001)],[Vector3(-.00051,.076,-.001),Vector3(.00051,.076,-.001)]],true)
 	disk(g,"nickel",FACE*.034,FACE,.01,.006,32,.008)
 	disk(g,"split",FACE*.038,FACE,.0078,.004)
 	needle.rotation.z=-2.16
 func rim_detail():
-	var column=child(cabin,"Column",Vector3(.28,.79,-.053))
+	var column=child(cabin,"Column",Vector3(AXIS_X,.8,-.028))
 	column.rotation.x=.16
 	var shaft=Vector3(0,-.093,.165)
 	disk(column,"split",shaft*.5,shaft.normalized(),.031,.20,48,.046)
@@ -725,7 +808,7 @@ func rim_detail():
 	sheet(steering,"split",ring)
 	seam(steering,welt,.00065,.0045)
 	for a in [0.,-.84,.84,PI]:
-		var b=Basis(Vector3.BACK,a+.011)
+		var b=Basis(Vector3.BACK,a)
 		var mid=b*Vector3.UP*.151
 		if a==0:
 			disk(steering,"burnish",mid,b*Vector3.RIGHT,.019,.008,36)
@@ -773,10 +856,10 @@ func rim_detail():
 		sheet(blade4,"nickel",metal)
 		for s in side_signs:cap(blade4,"nickel",Vector3(side4*.002,.067*s,0),.009,.009,.006,.92)
 		ink(blade4,"+" if side4<0 else "−",Vector3(.005*side4,.052,-.0036),.007,"312018")
-	disk(steering,"split",Vector3.ZERO,FACE,.052,.026,64,.048)
-	arc(steering,"nickel",FACE*.013,.045,.003)
-	arc(steering,"burnish",FACE*.017,.040,.001)
-	cap(steering,"hide",FACE*.015,.081,.081,.022,.96)
+	disk(steering,"split",Vector3.ZERO,FACE,.046,.026,64,.043)
+	arc(steering,"nickel",FACE*.013,.041,.0024)
+	arc(steering,"burnish",FACE*.017,.038,.001)
+	cap(steering,"hide",FACE*.015,.073,.073,.023,.96)
 	for s in side_signs:
 		var stick=Vector3(.153*s,.009,.095)
 		tube(column,"split",[Vector3(0,0,.10),stick],.006)
@@ -800,10 +883,13 @@ func tunnel():
 		dials.append(dial)
 		disk(dial,"split",Vector3.DOWN*.009,Vector3.UP,.026,.008,42)
 		disk(dial,"nickel",Vector3.ZERO,Vector3.UP,.022,.018,48)
+		for sign in side_signs:
+			oval(dial,"burnish",Vector3.UP*.0076*sign,Vector3.RIGHT*.022,Vector3.BACK*.022,.00068,1.,42)
 		for j in 42:
 			var rot=Basis(Vector3.UP,TAU*j/42.)
 			box(dial,"hairline",rot*Vector3(0,0,.022),Vector3(.0015,.014,.001),rot*Basis(Vector3.BACK,.22))
 		disk(dial,"split",Vector3.UP*.009,Vector3.UP,.018,.002,42)
+		oval(dial,"nickel",Vector3.UP*.0101,Vector3.RIGHT*.016,Vector3.BACK*.016,.00046,1.,42)
 		box(dial,"ivory",Vector3(0,.011,.015),Vector3(.002,.001,.004))
 		var lab=ink(base,["BB","TC","4WS"][i],Vector3(x,.034,.132),.0085)
 		lab.rotation=Vector3(-PI*.5,PI,0)
@@ -823,6 +909,8 @@ func tunnel():
 	disk(ignition,"split",Vector3.ZERO,Vector3.UP,.032,.011,44)
 	disk(ignition,"burnish",Vector3.UP*.006,Vector3.UP,.029,.008,44,.026)
 	disk(ignition,"hairline",Vector3.UP*.01,Vector3.UP,.024,.002,44)
+	oval(ignition,"coin",Vector3.UP*.011,Vector3.RIGHT*.0238,Vector3.BACK*.0238,.00072)
+	oval(ignition,"burnish",Vector3.UP*.011,Vector3.RIGHT*.0205,Vector3.BACK*.0205,.00045)
 	running=ink(ignition,"START",Vector3.UP*.012,.008)
 	running.rotation=Vector3(-PI*.5,PI,0)
 	cap(base,"nickel",Vector3(0,.013,-.102),.049,.011,.093)
@@ -915,32 +1003,52 @@ func coachwork():
 			v.y-=.016
 			rail.append(v)
 		tube(cabin,"suede",rail,.025,12)
-		tube(cabin,"suede",[Vector3(.711*s,.806,.322),Vector3(.658*s,.951,.127),Vector3(.593*s,1.039,-.111)],.036,12)
-		seam(cabin,[Vector3(.679*s,.811,.316),Vector3(.625*s,.945,.121),Vector3(.56*s,1.031,-.117)])
+		var pillar=[]
+		var stitching=[]
+		for j in 35:
+			var u=j/34.
+			var p=Vector3(s*(.718-.125*u),.79+.347*u-.116*u*u,.344-.441*u)
+			pillar.append(p)
+			stitching.append(p+Vector3(-.0324*s,-.012,-.007))
+		tube(cabin,"suede",pillar,.034,18)
+		seam(cabin,stitching,.00064,.0052)
 		cap(cabin,"suede",Vector3(.635*s,.828,-.762),.095,.394,.156)
 		tube(cabin,"split",[Vector3(.614*s,.931,-.709),Vector3(.601*s,.452,-.604),Vector3(.581*s,.306,-.385)],.016)
 	cap(cabin,"suede",Vector3(0,.425,.524),1.517,.433,.114)
 	cap(cabin,"split",Vector3(0,.466,-.937),1.49,.663,.204)
-	cap(cabin,"suede",Vector3(0,1.092,-.46),1.18,.032,.875)
+	# Follow the glass seal and the side rails, including the corners above the A pillars.
+	var liner=[]
+	for i in 32:
+		var row=[]
+		var z=lerpf(-.944,-.026,i/31.)
+		for j in 39:
+			var t=j/19.-1.
+			row.append(roof(z,signf(t),absf(t))-Vector3.UP*.012)
+		liner.append(row)
+	sheet(cabin,"suede",liner)
+	tube(cabin,"split",liner.back(),.0075,10)
 	for s in side_signs:
-		cap(cabin,"split",Vector3(s*.298,1.079,-.204),.389,.023,.163)
-		seam(cabin,[Vector3(s*.126,1.067,-.248),Vector3(s*.45,1.067,-.248)])
+		cap(cabin,"split",Vector3(s*.298,1.098,-.305),.369,.017,.128)
+		seam(cabin,[Vector3(s*.126,1.089,-.322),Vector3(s*.45,1.089,-.322)])
+	# The left pad bolts to the floor. Only the brake and accelerator pivot.
 	for i in 3:
-		var p=child(cabin,"Pedale",Vector3([.49,.305,.181][i],.353,.253))
+		var p=child(cabin,"Footrest" if i==0 else "Pedale",Vector3([.49,.305,.181][i],.353,.253))
 		p.rotation.x=[.38,.26,.23][i]
 		pedal.append(p)
 		var w=[.091,.10,.049][i]
 		var h=[.172,.075,.172][i]
 		cap(p,"split",Vector3.ZERO,w+.006,h+.008,.026)
 		cap(p,"nickel",FACE*.013,w,h,.008)
-		tube(p,"split",[Vector3.ZERO,Vector3(0,.117,.037),Vector3(0,.201,.172)],.011)
+		if i>0:tube(p,"split",[Vector3.ZERO,Vector3(0,.117,.037),Vector3(0,.201,.172)],.011)
 		if i==0:
+			cap(p,"suede",Vector3(0,-.009,.034),.109,.203,.07)
 			for j in 5:cap(p,"shadow",Vector3((j-2)*.014,0,-.018),.007,.142,.004)
 		else:
 			for j in (5 if i==1 else 2):
 				for k in (3 if i==1 else 8):
 					disk(p,"split",Vector3((j-(2 if i==1 else .5))*.017,(k-(1 if i==1 else 3.5))*.018,-.018),FACE,.0048,.0022,12)
 	# Glove compartment and a recessed pull below the passenger ledge.
+	cap(cabin,"suede",Vector3(0,.401,.396),1.297,.333,.062)
 	var glove=child(cabin,"Glovebox",Vector3(-.361,.586,.225))
 	glove.rotation.x=.43
 	oval(glove,"shadow",Vector3.ZERO,Vector3.RIGHT*.203,Vector3.UP*.046,.002,.25)
@@ -1119,8 +1227,8 @@ func trim():
 		var boundary=[]
 		for i in 45:
 			var v=i/44.
-			var y=.373+.409*v
-			var w=(.617+.091*pow(sin(v*2.35),.72))
+			var y=.37+.433*v
+			var w=.59+.137*pow(sin(v*1.72),.58)
 			var row=[]
 			var inset=Vector3(s*w,y,-2.047+.01*pow(v-.5,2.))
 			var outer=side(-1.868,y,s)
@@ -1133,7 +1241,7 @@ func trim():
 			sweep.append(row)
 			boundary.append(inset)
 		sheet(shell,"Emerald",sweep,s>0.)
-		tube(shell,"Emerald",boundary,.009)
+		tube(shell,"Emerald",boundary,.005)
 	# Front lower grille outline.
 	var inlay=[]
 	for i in 47:

@@ -20,7 +20,7 @@ static func build()->Dictionary:
 		"rideF":101.,"rideR":109.,"springF":66.,"springR":78.,"arbF":26.,"arbR":21.,"bumpF":3.9,"bumpR":4.2,"reboundF":5.7,"reboundR":6.2,"camberF":-1.6,"camberR":-1.4,"toeF":0.,"toeR":.1,"pressureF":28.,"pressureR":28.}
 	for i in 6:v["gear%d"%(i+1)]=ratios[i]
 	return {"id":"traccia","name":"Traccia","klass":"Club","color":0x093c32,"accent":0xcc834b,
-		"cockpit":{"eye":{"x":.293,"y":1.005,"z":-.442}},"body":{"L":4.02,"W":1.85,"H":.54,"wheelR":m.radius,"track":1.584,"tyreWidth":.235,"roof":"coupe","spoiler":false},
+		"cockpit":{"eye":{"x":.28,"y":1.005,"z":-.442}},"body":{"L":4.02,"W":1.85,"H":.54,"wheelR":m.radius,"track":1.584,"tyreWidth":.235,"roof":"coupe","spoiler":false},
 		"phys":{"top":61.1111,"base":11.8,"grip":6.05,"down":.000068,"brake":12.8,"steer":41.,"wb":2.56,"mass":1260./1180.,"drift":.57,"offroad":.38},
 		"powertrain":m,"forecast":{"mass":1260.,"powerKw":219.,"topKmh":220.},"engineering":{"thermal":{"heatFactor":1.08}},
 		"schema":[],"setup":{"version":1,"installed":{},"carId":"traccia","compound":"sport","values":v,"components":{}}}

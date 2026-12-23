@@ -34,8 +34,28 @@ func verify_blackstone() -> void:
 		var file:=FileAccess.open("res://assets/blackstone/"+asset+".bsv",FileAccess.READ)
 		check(file!=null and file.get_length()>4,"Blackstone asset "+asset)
 
+func verify_traccia() -> void:
+	var model=load("res://traccia/form.gd")
+	check(model!=null and ResourceLoader.exists("res://traccia/coachwork.scn"),"Traccia body")
+	if not model or not ResourceLoader.exists("res://traccia/coachwork.scn"):return
+	var first=model.new().setup()
+	var second=model.new().setup()
+	check(first.skates.size()==4 and first.spinners.size()==4 and first.rings.size()==4,"Traccia suspension")
+	check(first.steering!=second.steering and first.controls.has("rack") and first.paddles.size()==2,"Traccia cabin")
+	check(is_equal_approx(first.steering.get_parent().position.x,first.needle.get_parent().position.x),"Instrument alignment")
+	check(first.mats.stop!=second.mats.stop and first.mats.foil!=second.mats.foil,"Independent Traccia lamps and inlays")
+	check(first.shell.get_node("Emerald").mesh==second.shell.get_node("Emerald").mesh,"Shared Traccia geometry")
+	first.set_id("ONE","T01")
+	second.set_id("TWO","T02")
+	check(first.plates[0].text=="ONE" and second.plates[0].text=="TWO","Separate plates")
+	for key in ["Emerald","hide","alloy","sidewall"]:
+		check(first.mats[key] is ShaderMaterial and first.mats[key].shader!=null,"Traccia material "+key)
+	first.free()
+	second.free()
+
 func _initialize() -> void:
 	verify_blackstone()
+	verify_traccia()
 	for layer in ["presentation","roam"]:
 		var panel=load("res://scripts/%s/panel_reflection.gdshader"%layer)
 		check(panel is Shader,"Panel reflection resolve for "+layer)

@@ -115,6 +115,7 @@ var telemetry
 var session_id := ""
 var telemetry_clock := 0.0
 var network_session
+var _network_coachwork: PackedScene
 var player_index := 0
 var visual_roster_signature := ""
 var minimap: Control
@@ -875,6 +876,9 @@ func _exit_tree() -> void:
 	_restore_port_viewport()
 
 func _build_cars() -> void:
+	# Keep geometry resident for late joins, even if the room started with stock cars.
+	if not _network_coachwork and app.get("online_session") and app.online_session.link:
+		_network_coachwork=load(preload("res://traccia/form.gd").ASSET)
 	if sim is NativeRace and not sim.contacts_sampled.is_connected(_sample_contacts):
 		sim.contacts_sampled.connect(_sample_contacts)
 	if is_instance_valid(cockpit_presentation):
