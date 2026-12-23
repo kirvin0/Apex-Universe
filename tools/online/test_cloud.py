@@ -1,16 +1,17 @@
 import concurrent.futures
-import os
 import gzip
 import json
+import os
 import secrets
 import sqlite3
 import tempfile
 import threading
 import unittest
-from unittest import mock
 import urllib.error
 import urllib.request
+from contextlib import closing
 from pathlib import Path
+from unittest import mock
 import cloud
 
 
@@ -61,7 +62,7 @@ class CloudTest(unittest.TestCase):
                 return ex.code, {}
         for key in keys:
             self.assertEqual(self.query(body=save(0), key=key)[0], 200)
-        with sqlite3.connect(self.path) as db, mock.patch.dict(os.environ, {"CREDENTIALS_DIRECTORY": self.tmp.name}):
+        with closing(sqlite3.connect(self.path)) as db, mock.patch.dict(os.environ, {"CREDENTIALS_DIRECTORY": self.tmp.name}):
             for seat, key in enumerate(keys[:2], 1):
                 db.execute("INSERT INTO traccia_owners VALUES(?,?)", (cloud.credential_id(key), seat))
             dev = cloud.DEVICE_PREFIX+secrets.token_hex(24)
@@ -115,9 +116,8 @@ class CloudTest(unittest.TestCase):
         self.assertEqual(sorted(result),[200,409])
         for i in range(2,7):
             self.assertEqual(self.query(i,save(i+10))[0],200)
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM saves").fetchone()[0],3)
-        db.close()
 
 if __name__ == "__main__":
     unittest.main()
