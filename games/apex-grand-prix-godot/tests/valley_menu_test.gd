@@ -257,6 +257,33 @@ func _test():
 	menu.chart.visit.emit("pit")
 	menu.panel.get_node("ValleyGo").pressed.emit()
 	check(g.chosen=="pit" and j.energy.left==before,"Travel without resetting fuel")
+	# Use the actual controls and room event state without connecting the UI fixture.
+	var room={"meet":preload("res://scripts/network/valley_round.gd").new(),"you":1,"link":{"online":true},"pilots":{1:{},2:{}},"now":0.}
+	view.crew=preload("res://scripts/roam/convoy_view.gd").new({"net":room})
+	view.crew.build(view)
+	j.tour.online=true
+	view.events("brake")
+	var board=view.pause_panel.get_node("ValleyEvents")
+	check(board.panel.has_node("Solo") and board.panel.has_node("Team") and board.panel.has_node("Versus"),"Three room choices")
+	board.panel.get_node("List3").pressed.emit()
+	check(board.panel.has_node("Solo") and not board.panel.has_node("Team") and not board.panel.has_node("Versus"),"Personal field activities in a room")
+	board.panel.get_node("List0").pressed.emit()
+	board.select("brake")
+	board.panel.get_node("Solo").pressed.emit()
+	check(board.confirm and j.tour.id=="","Personal confirmation before moving")
+	board.panel.get_node("Solo").pressed.emit()
+	check(j.tour.id=="brake" and not j.tour.online and s.state=="racing","Solo start from room menu")
+	view.open_atlas()
+	menu=view.pause_panel.get_node("ValleyPlan")
+	menu.get_node("SelectJobs").pressed.emit()
+	check(menu.panel.get_node("ValleyGo").disabled and not menu.panel.has_node("AcceptHere"),"Atlas cannot cancel a running challenge")
+	view._resume()
+	view.events()
+	view.pause_panel.get_node("ValleyEvents").panel.get_node("Abandon").pressed.emit()
+	view.crew.events.tick_drive(s,false)
+	check(j.tour.online and j.tour.id=="","Back to shared events")
+	view.crew=null
+	j.tour.online=false
 	await key(KEY_ESCAPE)
 	view.grime.show_coating(true)
 	check(view.grime.active and not view.grime.faces.is_empty(),"Car carries body and wheel deposits into unloading")

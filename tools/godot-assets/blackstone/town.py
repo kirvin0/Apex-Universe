@@ -311,7 +311,7 @@ class Lot:
     def shore(self):
         for x,z,a in [(897,407,-90.),(903,402,-76.),(919,414,-104.),(924,419,-106.),
                      (909,392,-90.),(852,419,109.),(844,415,130.),(835,423,25.),
-                     (767,348,42.),(1111,253,5.),(596,35,0.),(362,122,0.),(1083,536,-144.)]:
+                     (767,348,42.),(596,35,0.),(362,122,0.),(1083,536,-144.)]:
             self.place('Shack',x,z,a,31,relief=.77)
         pier=xz((936,424))
         self.put('Pier',pier,-84.,height=10.62,check=False)
@@ -324,7 +324,7 @@ class Lot:
             if bed(p)[2]>90:self.put("Boat",p,t,height=10.095,check=False)
 
     def process_lines(self):
-        for name,x,z in [('stack',548,694),('stack',547,635),('silos',569,697),
+        for name,x,z in [('stack',547,635),('silos',569,697),
                            ('freight',391,658),('mill',404,603),('mill',543,582),
                            ('eastmill',614,629),('switchyard',313,617),
                            ('machine-shop',760,648),('core',510,625),('storage',576,541)]:

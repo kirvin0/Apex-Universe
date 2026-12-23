@@ -43,7 +43,7 @@ func chevrons(x,y,z,count,spacing,yaw):
 
 func concrete():
 	# Bearings, boxed beam ends and the transverse falsework seen on approach.
-	for x in [-1463,-1437,-1411]:
+	for x in [-1463,-1437,-1416]:
 		for z in [-4.6,-2.3,0.,2.3,4.6]:
 			box(x,36.39,1153+z,2.1,.22,1.16,BLACK)
 		for h in [25.,25.67,33.75,34.07]:

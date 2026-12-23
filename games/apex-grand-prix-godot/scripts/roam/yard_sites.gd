@@ -149,7 +149,9 @@ func access():
 		var q:=path[j]
 		var normal:=path[j-1].direction_to(path[mini(36,j+1)]).orthogonal()
 		var floor_y:float=kit.yard.height(q.x,q.y)
-		var h:=lerpf(floor_y,maxf(12.99,floor_y+.15),smoothstep(6.,11.,j))
+		# Ease back to ground before the eastern-shore crossing.
+		var raised:=smoothstep(6.,11.,j)*(1.-smoothstep(32.,36.,j))
+		var h:=lerpf(floor_y,maxf(12.99,floor_y+.15),raised)
 		var at:=Vector3(q.x,h,q.y)
 		guide.append_array([q.x,h,q.y,0.])
 		if j>6:

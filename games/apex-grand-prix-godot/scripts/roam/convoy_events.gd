@@ -55,6 +55,15 @@ func blocked(sim,choice:Dictionary)->String:
 	if not net.link.online or not net.you:return "Восстанавливаем связь…"
 	return Log.admit(choice.key,choice.alt,trip.tour.data,sim.player.spec,trip.energy)
 
+# Only the challenge becomes local. Convoy poses and terrain stay connected.
+func solo(sim,key:String,alt:bool,cup:String)->bool:
+	if not consent.is_empty() or prepared or blocked(sim,{"key":key,"alt":alt})!="":return false
+	var t=sim.journey.tour
+	t.online=false
+	if t.enter(sim,key,alt,cup):return true
+	t.online=true
+	return false
+
 func offer(sim,key:String,alt:bool,cup:String,mode:String)->bool:
 	if race.phase() in race.LIVE or not consent.is_empty():return false
 	var choice={"key":key,"alt":alt,"cup":cup,"mode":mode,"token":Crypto.new().generate_random_bytes(12).hex_encode()}
@@ -120,12 +129,15 @@ func grid(sim)->bool:
 	return race.request(net,"loaded",{"total":t.gates.size()})
 
 func tick_drive(sim,paused:bool)->String:
-	if consent.is_empty():return ""
+	var t=sim.journey.tour
+	if consent.is_empty():
+		# Keep local scoring through the result page, including mid-drive joins.
+		if not t.online and t.id=="" and t.result.is_empty():t.online=true
+		return ""
 	if not mine():
 		if not prepared and net.now<_ready_until and race.phase() not in ["grid","run"]:return ""
 		release(sim,true)
 		return "cancel"
-	var t=sim.journey.tour
 	if race.phase()=="invite":return ""
 	if race.phase()=="grid" and not prepared:
 		if grid(sim):return "grid"
@@ -202,7 +214,7 @@ func tick(view):
 	if not is_instance_valid(prompt):return
 	if net.now<_hud_stamp:return
 	_hud_stamp=net.now+.12
-	var invite:bool=race.phase()=="invite" and dismissed!=race.token() and not mine()
+	var invite:bool=sim.journey.tour.online and sim.journey.jobs.id=="" and race.phase()=="invite" and dismissed!=race.token() and not mine()
 	prompt.visible=invite
 	if invite:
 		prompt.text="%s   ·   %s"%["Вместе" if race.state.mode=="team" else "Соперничество",Book.EVENTS[race.state.key][1]]

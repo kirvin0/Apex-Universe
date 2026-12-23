@@ -121,7 +121,7 @@ func parking():
 		for x in [-1417,-1403]:part(x,30.3,z,5,.11,.33,6)
 	for j in 9:part(-1423+j*3,31.16,1176,2.92,.34,17,8)
 	# Incomplete viaduct well above both existing access roads.
-	for x in [-1463,-1437,-1411]:
+	for x in [-1463,-1437,-1416]:
 		post(x,1153,24.,12.,1.75)
 		part(x,35.65,1153,3,1.4,13,8)
 	for z in range(1148,1159,2):part(-1434,36.86,z,69,1.55,1.13,0)
@@ -252,39 +252,31 @@ func districts():
 		labels.append([Vector3(x,30.,1255.5),PI,"P2    /    ПАРКИНГ"])
 	for z in [1260,1282]:pad(-1340,z,7,10)
 	# Transshipment loop. Keep the old west hall and its service lane open.
-	canopy(-1210,413,14.,34.,4,"04    /    ТРАНЗИТ",PI*.5,6.)
-	canopy(-1081,407,18.,13.,1,"ВЕСОВАЯ",1.46)
+	canopy(-1081,407,22.,13.,1,"ВЕСОВАЯ",1.46)
 	for j in range(3):
 		canopy(-1211+12*j,369,11.,12.,4 if j!=2 else 1,"БOKC  0"+str(j+1))
 		asset("Pallet",-1215+12*j,375)
 		asset("Drums",-1207+12*j,375)
 	for x in [-1271,-1181]:
 		asset("FreightTeal",x,419,1.57,2.4,11.)
-		asset("Forklift",x+5,412,0.,1.7,3.)
-		part(x,height(x,410)+.32,410,8,.75,3,8,true)
-	for q in [Vector2(-1172,329),Vector2(-1282,343)]:
-		asset("Scrap",q.x,q.y,.37,4.,4.)
-		asset("FreightRed",q.x+5,q.y)
+	asset("Scrap",-1172,328,.37,4.,4.)
+	asset("FreightRed",-1167,328)
 	# Paddock and marked clipping edges off the practice line.
 	for j in 3:
-		canopy(-469-j*10,787,9.,12.,5,"P  /  0"+str(j+1),.15,4.)
-		parking_spot(-469-j*10,787,.15,["cinder","nord","veloce"][j])
+		canopy(-473-j*10,789,9.,12.,5,"P  /  0"+str(j+1),.15,4.)
+		parking_spot(-473-j*10,789,.15,["cinder","nord","veloce"][j])
 	asset("Bleachers",-451,879,-.5,9.,6.)
-	asset("GarageTent",-391,874,.37)
 	for j in 9:
 		var p:Vector2=heights.routes["s-ribbon"].path[20+j*3]
 		var u:Vector2=(heights.routes["s-ribbon"].path[21+j*3]-p).normalized().orthogonal()
-		var marker:Vector2=p+u*10.
+		var marker:Vector2=p+u*12.5
 		part(marker.x,height(marker.x,marker.y)+.23,marker.y,.28,.49,.28,2)
 	# Quarry conveyor, service spur, loaders and weigh house.
-	canopy(-947,-213,18.,8.,7,"КАРЬЕР   /   01",1.94,7.)
+	canopy(-947,-213,21.,8.,7,"КАРЬЕР   /   01",1.94,7.)
 	for j in 14:part(-974+j*4,heights.field_height(Vector2(-947,-213))+7.5,-213,4.02,.65,2.7,1 if j%2 else 8)
 	asset("Hauler",-977,-236,1.3,4.,8.)
-	asset("Shack",-1117,-455,1.45,3.,6.)
-	asset("Digger",-1473,-219,.4,3.,5.)
-	canopy(-1117,-429,11.,9.,2,"ВЕСЫ",1.57,4.5)
+	canopy(-1117,-427,11.,9.,2,"ВЕСЫ",1.57,4.5)
 	# Summit service station with a terrace rail and turnout.
-	asset("Shack",-515,-1737,1.4,3.,5.)
 	asset("Pylon",-519,-1762)
 	asset("Marshal",-813,-1242,.21,2.,4.)
 	canopy(-357,-1881,11.,9.,1,"ПЕРЕВАЛ",.4,3.9)
@@ -297,44 +289,30 @@ func districts():
 		asset("Woodpile",138,-556+j*2,.24)
 		part(142+j*1.2,height(142,-753)+.22,-753+j*.16,1.05,.44,5,7,true)
 	asset("Flatbed",98,-771)
-	# Peat equipment, drowned boards, dry markers on the natural ridges.
+	# Drowned boards and dry markers on the natural ridges.
 	embankment()
-	asset("Digger",1047,-1114,.6,3.,5.)
-	asset("Scrap",1033,-1084,.5,3.,3.)
 	for p in [Vector2(1001,-1161),Vector2(1092,-1232),Vector2(982,-1085)]:
 		for j in 8:part(p.x+j*.62,height(p.x+j*.62,p.y)+.04,p.y,.54,.11,4.6,7)
 		part(p.x,height(p.x,p.y)+1.2,p.y-2.2,.15,2.4,.15,2)
-	for index in [0,14]:
-		var p:Vector2=heights.routes["marsh-cut"].path[36-index]
-		p.x+=8
-		canopy(p.x,p.y,5.,5.,7,"ПOCT",0.,7.)
 	# Old slipway, waiting crew above the beach and a stone viewpoint.
 	asset("Boat",550,-301,-.42,2.,5.)
 	asset("Shack",638,-232,.45,3.,5.)
 	parking_spot(717,-178,1.2,"kerbside")
 	for j in 7:part(1193-j*1.3,height(1193-j*1.3,-69)+.26,-69,1.21,.56,.63,8,true)
 	# Side taxiway only. The entire runway remains unobstructed.
-	canopy(887,917,19.,31.,4,"HANGAR   02",.5,8.)
 	asset("Trainer",921,978,1.2,7.,7.)
-	asset("Tanker",859,933,.58,3.,9.)
-	asset("GarageTent",893,994,.36)
-	parking_spot(882,925,.4,"stratos")
 	# Pull-offs on both sides of the motorway interchange.
 	canopy(-498,1612,15.,10.,4,"СЕРВИС",1.48)
 	parking_spot(-498,1616,1.4,"cinder")
 	parking_spot(-499,1609,1.4,"pinnacle")
-	asset("Shack",1163,1428,1.7,3.,6.)
-	asset("Tanker",1158,1381,1.4,3.,9.)
-	asset("GarageTent",1403,1409,-.4)
 	asset("Marshal",1479,1520,.23,2.,4.)
-	asset("SkidTrailer",1449,1544,.63)
 
 
 func build(parent:Node3D,rotation_index:=0):
 	for bay in parked:
 		var model:String=bay[2]
-		if absf(bay[0].z-787.)<.1:
-			model=["cinder","nord","veloce","stratos","tempest"][posmod(roundi((-469-bay[0].x)/10.)+rotation_index,5)]
+		if absf(bay[0].z-789.)<.1:
+			model=["cinder","nord","veloce","stratos","tempest"][posmod(roundi((-473-bay[0].x)/10.)+rotation_index,5)]
 		var car=load("res://assets/cars/"+model+"-race.glb").instantiate()
 		parent.add_child(car)
 		preload("res://assets/native_assets.gd").apply_source_visibility(car)

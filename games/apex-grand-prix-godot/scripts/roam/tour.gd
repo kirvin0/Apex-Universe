@@ -64,7 +64,6 @@ func nearest(at:Vector2,known:=false)->String:
 	var d:=INF
 	var target:=""
 	for key in book.starts:
-		if online and key in Book.FIELD:continue
 		if known and not Log.open(data,key):continue
 		var m:=at.distance_squared_to(book.starts[key])
 		if m<d:
@@ -171,7 +170,7 @@ func configure(sim):
 			course.delay=0.
 			course.pace=29. if not alt else 32.
 		"rut":
-			if not online:sim.track.ruts.reset_corridor(course.line,10.)
+			if not online and not sim.player.online_driver:sim.track.ruts.reset_corridor(course.line,10.)
 			course.delay=0.
 			course.rival=course.rival.slice(1)
 			_state.pause=3.
@@ -399,7 +398,6 @@ func encounter(trip,player,dt:float):
 		offer=""
 		return
 	for k in book.starts:
-		if online and k in Book.FIELD:continue
 		if seen.has(k) and p.distance_squared_to(book.starts[k])>14400.:seen.erase(k)
 		if not data.places.has(k) and p.distance_to(book.starts[k])<(25. if k in Book.HIDDEN else 56.):
 			data.places[k]=1

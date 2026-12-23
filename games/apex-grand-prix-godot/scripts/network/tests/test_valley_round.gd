@@ -65,6 +65,43 @@ func connect_room():
 	check(h.net.pilots[2].style==53 and c.net.pilots[1].style==214,"Independent liveries in a shared valley")
 	for x in sessions:parties.append(Party.new(x.net))
 
+func solo_check():
+	var s=sims[0]
+	var t=s.journey.tour
+	var host=parties[0]
+	var friend=sims[1]
+	var origin=friend.player.pos
+	var credits=friend.journey.store.data.credits
+	var attempts=friend.journey.tour.data.attempts
+	check(not host.solo(s,"brake",false,"invalid") and t.online,"Failed solo start keeps room mode")
+	check(host.solo(s,"grand",false,"") and t.peer!=null and not t.online,"Solo loop keeps its AI opponent")
+	check(not host.offer(s,"brake",false,"","team"),"Cannot replace solo drive with a room offer")
+	t.clear()
+	host.tick_drive(s,false)
+	check(t.online and host.consent.is_empty(),"Cancel returns to room events")
+	check(friend.request_job("pit"),"Friend starts an independent job")
+	check(host.solo(s,"brake",false,""),"Solo challenge alongside a friend's job")
+	var driver=Driver.new().lay(t.course.line,32.,3.)
+	var cash=s.journey.store.data.credits
+	for i in 3600:
+		pulse()
+		host.tick_drive(s,false)
+		if t.id=="":break
+		var gas=driver.controls(s.player)
+		var dst=(t.gates[1].at-t.pos(s.player)).dot(t.course.gates[1].dir)
+		if dst<s.player.speed*s.player.speed/15.+2. or dst<1.:
+			gas.throttle=0.
+			gas.brake=1. if s.player.speed>.45 else .0
+		s.step(1./60.,gas)
+		if i%6==0:await process_frame
+	check(t.result.get("won",false) and not t.online and s.journey.store.data.credits>cash,"Solo result and reward without waiting")
+	check(friend.journey.jobs.id=="pit" and friend.player.pos==origin and friend.journey.tour.data.attempts==attempts and friend.journey.store.data.credits==credits,"No change to the other player")
+	check(host.race.state.is_empty() and parties[1].race.state.is_empty() and sessions[1].connected,"No round announced")
+	friend.journey.cancel()
+	t.result={}
+	host.tick_drive(s,false)
+	check(t.online,"After results, shared rounds are available again")
+
 func grid_check():
 	# Admission fixtures only. Do not mark the courses complete.
 	var s=sims[0]
@@ -75,12 +112,15 @@ func grid_check():
 		t.data.places[key]=1
 		t.data.wins[key+"/1"]=1
 		for alt in [false,true]:
+			check(parties[0].solo(s,key,alt,"") and t.id==key and not t.online,"Personal entry "+key)
+			t.clear()
+			parties[0].tick_drive(s,false)
 			for i in 4:
 				var wide:bool=key in ["brake","match","clip","signals","loads"]
 				var offset:float=i-1.5 if wide else -.5 if i%2==0 else .5
 				var entered:bool=t.enter(s,key,alt,"",offset*2.85,5.8 if i>=2 and not wide else 0.)
 				if key in t.book.FIELD:
-					check(not entered and t.id=="","Solo field activity cannot start online "+key)
+					check(not entered and t.id=="","Local field activity cannot enter a shared grid "+key)
 					continue
 				check(entered,"Online grid "+key)
 				if key=="grand":check(t.peer==null and t.gates.size()==162,"Online circuit uses human opponents")
@@ -100,6 +140,7 @@ func drive(mode:String,owner:int,abort:=false):
 	var old=sims[1-owner].resets
 	var before=[sims[0].journey.store.data.credits,sims[1].journey.store.data.credits]
 	check(a.offer(sims[owner],"brake",false,"cup" if mode=="team" else "",mode),"Offer by either seat")
+	check(not a.solo(sims[owner],"brake",false,""),"No solo override after accepting a round")
 	await wait_for(func():return b.race.phase()=="invite")
 	check(not h.race.command(h.net,owner+1,{"op":"start","token":h.race.token()}),"Need two participants")
 	b.tick_drive(sims[1-owner],false)
@@ -182,6 +223,7 @@ func long_round():
 func run():
 	if not setup():quit(2);return
 	await connect_room()
+	if not errors:await solo_check()
 	if not errors:await drive("team",1)
 	if not errors:await drive("versus",0)
 	if not errors:await drive("team",1,true)

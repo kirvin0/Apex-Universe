@@ -350,9 +350,6 @@ func _prime():
 
 func _process(delta:float):
 	if not opening.is_empty():_poll_invite(delta)
-	# Finish an already running solo trial under its original scoring rules.
-	if crew and not sim.journey.tour.online and sim.journey.tour.id=="" and sim.journey.tour.result.is_empty():
-		sim.journey.tour.online=true
 	if crew and cabin_ready:crew.tick(self,delta)
 	super(delta)
 

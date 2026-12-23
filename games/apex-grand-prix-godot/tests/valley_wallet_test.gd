@@ -174,6 +174,10 @@ func recovery():
 	var t:=trip.journey.fuel_offer(trip.player)
 	check(not trip.journey.refuel(trip.player,t.capacity,true),"No free full tank")
 	check(trip.journey.refuel(trip.player,t.recommended,true) and p.data.tanks.aurora.sponsored>0.,"Team advance")
+	# Running dry cuts the engine. Restart with the throttle released.
+	trip.step(DT,{"ignition":true})
+	for i in 60:trip.step(DT,{})
+	check(trip.player.engine_running,"Restart after emergency refuelling")
 	for i in 120:trip.step(DT,{"throttle":1.})
 	check(trip.player.speed>1. and trip.save_drive() and p.data.tanks.aurora.sponsored<t.recommended and p.data.credits==0,"Drive out without profile reset")
 

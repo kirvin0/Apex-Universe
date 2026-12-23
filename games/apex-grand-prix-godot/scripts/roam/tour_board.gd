@@ -70,16 +70,12 @@ func open(host,guide,drive=null,choice:="",invite:=false):
 	draw_page()
 
 func available_events()->Array:
-	var ids:=Book.EVENTS.keys()
-	if party or (t and t.online):
-		for k in Book.FIELD:ids.erase(k)
-	return ids
+	return Book.EVENTS.keys()
 
 func nearby()->String:
 	var nearest:=""
 	var distance:=INF
 	for k in book.starts:
-		if (party or (t and t.online)) and k in Book.FIELD:continue
 		var d:=origin.distance_to(book.starts[k])
 		if d<distance and Log.open(data,k):distance=d;nearest=k
 	return nearest
@@ -106,9 +102,8 @@ func draw_page():
 	text("СВОБОДНАЯ ЕЗДА     /     BLACKSTONE VALLEY",72,44,890,30,18,ACC,730)
 	text("События долины",68,78,930,78,58,FG,780)
 	btn("Back","Продолжить поездку" if view else "Назад",close,1550,62,298,66)
-	var multiplayer:bool=party!=null or (t!=null and t.online)
-	var tab_width:=235 if multiplayer else 176
-	for i in (3 if multiplayer else 4):
+	var tab_width:=176
+	for i in 4:
 		var category=btn("List"+str(i),["Все события","Для тебя","Серии","Выезды"][i],section.bind(i),72+tab_width*i,185,tab_width-9,56,false,19)
 		UI.tab(category,tab==i)
 	var start:=page*6
@@ -190,7 +185,7 @@ func card():
 	if key=="grand":
 		stats[1]=["ДИСТАНЦИЯ","19,5 км   ·   1 круг"]
 		if pb>0.:stats[4][1]=Log.lap_time(roundi(pb*1000.))
-		if party:stats[5]=["СОПЕРНИКИ","Пилоты комнаты"]
+		if party:stats[5]=["СОПЕРНИКИ","Бот или пилоты комнаты"]
 	if pb==0. and history>0.:
 		stats[4]=["АРХИВ  ·  "+car.name,Log.lap_time(roundi(history*1000.)) if key=="grand" else ("%.2f м" if key in ["survey","brake"] else "%.2f с")%history]
 	if class_best>0.:
@@ -204,7 +199,7 @@ func card():
 		text(stats[i][1],x,y+28,325,42,22,FG,630)
 	UI.rule(panel,Rect2(864,634,980,1),Page.LINE)
 	if key=="grand":
-		var hint:="В соперничестве награда за финиш, место по времени. За контакт +4 с." if party else "Опереди Миру по времени с учётом штрафов. За контакт +4 с."
+		var hint:="Один — обгони Миру. В соперничестве — лучшее время. За контакт +4 с." if party else "Опереди Миру по времени с учётом штрафов. За контакт +4 с."
 		text(hint,864,647,975,45,20,DIM)
 	elif key in Book.FIELD:
 		text("Чистая езда   ·   За контакт +4 с. Бонус за первое прохождение включён." if bonus else "Повтор   ·   За контакт +4 с. Можно улучшить результат.",864,647,975,45,20,DIM)
@@ -221,11 +216,20 @@ func card():
 		if party.race.phase()=="done" and party.race.deadline-party.net.now>56.:
 			busy=true
 			refresh_at=party.race.deadline-56.
-		text("В комнате уже собирается группа" if party.race.phase() in party.race.LIVE else "Вместе — пройти всем. Соперничество — показать лучший результат.",864,855,990,45,20,ACC)
-		if t.route==key:btn("Unroute","Убрать маршрут",unroute,864,935,275,76)
-		else:btn("Route","Маршрут",navigate,864,935,275,76).disabled=locked!=""
-		btn("Team","Вместе",create_round.bind("team"),1152,935,292,76,true,23).disabled=busy or locked!=""
-		btn("Versus","Соперничество",create_round.bind("versus"),1457,935,391,76,false,23).disabled=busy or locked!=""
+		var private_only:bool=key in Book.FIELD
+		var hint:="Один — свой результат. Вместе — общая цель. Соперничество — за место."
+		if private_only:hint="Личный выезд. Ты останешься в комнате с друзьями."
+		elif busy:hint="В комнате идёт другой заезд. Можно ехать одному."
+		if confirm:hint="Старт только для тебя. Друзья продолжат свою поездку."
+		text(hint,864,855,990,45,20,ACC)
+		if t.route==key:btn("Unroute","Убрать маршрут",unroute,864,935,234,76,false,21)
+		else:btn("Route","Маршрут",navigate,864,935,234,76).disabled=locked!=""
+		var solo=btn("Solo","Подтвердить" if confirm else "Ехать одному",start,1110,935,738 if private_only else 238,76,true,22)
+		solo.disabled=locked!="" or not party.consent.is_empty() or party.prepared
+		if not solo.disabled:solo.grab_focus()
+		if private_only:return
+		btn("Team","Вместе",create_round.bind("team"),1360,935,181,76,false,23).disabled=busy or locked!=""
+		btn("Versus","Соперничество",create_round.bind("versus"),1553,935,295,76,false,23).disabled=busy or locked!=""
 		return
 	if result.get("id","")==key:
 		var timing:=Log.lap_time(roundi(result.time*1000.)) if key=="grand" else "%.2f с"%result.time
@@ -319,8 +323,12 @@ func rematch():
 func start():
 	if not confirm:confirm=true;draw_page();return
 	if view:
-		if t.enter(view.sim,key,alt,cup):view._resume()
-		else:draw_page()
+		var entered:bool=party.solo(view.sim,key,alt,cup) if party else t.enter(view.sim,key,alt,cup)
+		if entered:view._resume()
+		else:
+			confirm=false
+			draw_page()
+			app.notify("Не удалось начать заезд. Проверь условия старта")
 	else:
 		nav.job=""
 		nav.ticket={"route":false,"id":key,"alt":alt,"cup":cup}
@@ -440,7 +448,7 @@ func room_page(race):
 				btn("Launch","Общий старт   →",start_round,1390,930,438,76,true,24).disabled=rows.size()<2
 		else:
 			hint=eligible if eligible!="" else "После подтверждения дождись старта на этом экране. Машина переедет к старту."
-			btn("Browse","Пропустить",browse,85,930,340,76)
+			btn("Browse","К другим событиям",browse,85,930,340,76)
 			btn("Join","Я готов",join_room,1390,930,438,76,true,24).disabled=eligible!="" or not party.consent.is_empty()
 	elif mine:
 		hint="Заезд идёт. Пауза не останавливает время."

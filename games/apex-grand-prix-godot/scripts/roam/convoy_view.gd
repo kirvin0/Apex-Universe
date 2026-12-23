@@ -122,8 +122,9 @@ func tick(view,delta:float):
 	var sim=view.sim
 	events.tick(view)
 	var parked:bool=sim.state!="racing" or is_instance_valid(view.pause_panel)
-	# Invite-only challenges keep their existing non-contact grids and rules.
-	net.offer(sim.player,parked,events.mine() and events.race.phase() in ["grid","run"])
+	# Keep broadcasting positions, but prevent other cars from spoiling a personal run.
+	var personal:bool=sim.journey.jobs.id!="" or (not sim.journey.tour.online and sim.journey.tour.id!="")
+	net.offer(sim.player,parked,personal or (events.mine() and events.race.phase() in ["grid","run"]))
 	sim.player.nid=net.you
 	var poses:={}
 	var near:={}

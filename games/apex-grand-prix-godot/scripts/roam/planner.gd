@@ -376,14 +376,16 @@ func _live_summary(active:bool):
 			button(panel,app,"GuideToGoal","Маршрут к цели",_guide_to_target,Rect2(396,764,334,62))
 		elif not mission:
 			paragraph(panel,"Переезд прервёт задание",Rect2(397,783,324,52),18,AMBER)
+	elif data.tour.id!="":
+		line="Сначала заверши заезд или отмени его в событиях."
 	elif mission:
-		line="К месту старта можно приехать самостоятельно или сразу переместиться туда."
+		line="Личное задание. Друзья остаются в комнате и могут ехать своим маршрутом." if view.crew else "К месту старта можно приехать самостоятельно или сразу переместиться туда."
 	else:
 		line="При перемещении расход и износ сохранятся."
 	paragraph(panel,line,Rect2(51,690,680,69),20,SOFT)
 	if not active:
 		button(panel,app,"ToHere","Маршрут сюда",chart.pin.bind(nav.start_point()),Rect2(50,764,321,62))
-		if mission:button(panel,app,"AcceptHere","Взять задание",view.accept_here.bind(nav.job,nav.pro),Rect2(386,764,344,62))
+		if mission and data.tour.id=="":button(panel,app,"AcceptHere","Взять одному" if view.crew else "Взять задание",view.accept_here.bind(nav.job,nav.pro),Rect2(386,764,344,62))
 
 func _guide_to_target():
 	if not nav.marker.is_finite() or not live:return
@@ -403,7 +405,9 @@ func _actions(active:bool):
 	back_button.tooltip_text="Esc"
 	primary=button(panel,app,"ValleyGo",go,_go,Rect2(275,867,455,78),true,25)
 	UI.slanted(primary,true)
-	if live and active and mission and not ongoing:
+	if live and view.sim.journey.tour.id!="":
+		primary.disabled=true
+	elif live and active and mission and not ongoing:
 		primary.disabled=true
 		primary.tooltip_text="Сначала закончи текущее задание или откажись от него"
 		if not panel.has_node("Conflict"):
@@ -429,6 +433,7 @@ func _filled():
 
 func _go():
 	if live:
+		if view.sim.journey.tour.id!="":return
 		if view.sim.journey.jobs.id!="" and view.sim.journey.jobs.id==nav.job:
 			view._resume()
 		elif view.sim.journey.jobs.id=="" or nav.job=="":

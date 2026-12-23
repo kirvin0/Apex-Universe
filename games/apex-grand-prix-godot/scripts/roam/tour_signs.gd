@@ -231,7 +231,6 @@ func update_signs(view):
 		shell.hide()
 		if not t.data.quiet and sim.journey.jobs.id=="":
 			for k in t.book.starts:
-				if t.online and k in Book.FIELD:continue
 				var at:Vector2=t.book.starts[k]
 				if p.distance_to(at)<95. and not t.seen.has(k) and t.data.places.has(k):
 					marks.append([project(view,at,view.field.field_height(at)+3.),Book.EVENTS[k][1],UI.ACCENT,[]])

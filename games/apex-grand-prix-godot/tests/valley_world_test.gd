@@ -41,11 +41,22 @@ func _initialize():
 			hits+=1
 	print(n," samples / ",hits," hits, ",g.road_points.size()," recovery sites")
 	verify(hits==0,"Road obstructions")
+	clear_verges()
 	survey()
 	parked()
 	root_crossing()
 	print("VALLEY MAP ",checks," checks, ",fails," failures")
 	quit(1 if fails else 0)
+
+# Centre-line probes miss roadside buildings and non-solid scenery.
+func clear_verges():
+	var lots:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/blackstone_sites.json"))
+	for k in g.yards.props:lots[k].append_array(g.yards.props[k])
+	verify(g.obstacles.available(Vector2(-479.71,548.74),24.,1.1),"Drift clearance in the factory yard")
+	for point in [Vector2(1163,1428),Vector2(1403,1409),Vector2(-391,874),Vector2(893,994),Vector2(1066.57,-1065.01),Vector2(1064.38,-1056.49),Vector2(1078.09,-1059.78),Vector2(1053.43,-1066.2)]:
+		for label in ["Shack","GarageTent","Pallet","Drums"]:
+			verify(not lots[label].any(func(v):return Vector2(v[0],v[2]).distance_to(point)<1.),"Clear site "+str(point)+" "+label)
+		verify(g.obstacles.available(point,g.field_height(point),.9),"No stale collision "+str(point))
 
 const Fleet=preload("res://scripts/roam/settlements.gd")
 func parked():
