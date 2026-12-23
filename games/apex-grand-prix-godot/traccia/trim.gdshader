@@ -42,6 +42,8 @@ void fragment(){
 	float sheen=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
 	float cavity=1.;
 	float metal=shine;
+	CLEARCOAT=0.;
+	CLEARCOAT_ROUGHNESS=.35;
 	if(style==5 || style==8){
 		// Drawn nickel and bead-blasted bronze. Filter individual tool marks at distance.
 		float along=style==5?p.x+.07*p.z:p.y+.07*p.z;
@@ -57,10 +59,12 @@ void fragment(){
 		float coarse=noise3(vec3(uv.x*.007,y*.31,p.z*.012))-.5;
 		float pores=noise3(vec3(uv.x*.031,y*1.52,0.))-.5;
 		f=coarse+.39*pores*micro;
-		tone+=.38*coarse+.23*pores*micro+.13*cloud;
+		tone+=.44*coarse+.19*pores*micro+.11*cloud;
 		cavity*=1.-.52*smoothstep(.803,.844,rest.y);
 		bump=.045;
 		rough+=.09*f;
+		CLEARCOAT=.30;
+		CLEARCOAT_ROUGHNESS=.25;
 	} else if(style==6){
 		// Recessed anodised dial with the shadow of the bezel baked in local space.
 		float r=length(p.xy);
@@ -74,9 +78,9 @@ void fragment(){
 		float high=noise3(p*1.55);
 		float valleys=smoothstep(.185,.36,low);
 		f=((valleys-.74)*.58+(high-.5)*.62)*micro;
-		tone+=.31*cloud+.44*f;
+		tone+=.165*cloud+.40*f;
 		if(style==2||style==4){
-			float span=style==2?4.7:2.05;
+			float span=style==2?4.35:2.05;
 			vec2 h=uv/span;
 			h.x+=.5*mod(floor(h.y),2.);
 			float fade=1.-smoothstep(.27,.72,px/span);
@@ -99,8 +103,8 @@ void fragment(){
 	vec2 gradient=vec2(dFdx(f),-dFdy(f));
 	NORMAL=normalize(NORMAL+vec3(gradient,0.)*bump);
 	ALBEDO=dye*max(.02,tone);
-	float bounce=.055+.16*clamp(dot(NORMAL,normalize(vec3(.30,.75,.49))),0.,1.);
-	EMISSION=ALBEDO*(vec3(1.,.839,.73)*(bounce+.12*metal)+.11*sheen);
+	float bounce=.035+.14*clamp(dot(NORMAL,normalize(vec3(.30,.75,.49))),0.,1.);
+	EMISSION=ALBEDO*(vec3(1.,.839,.73)*(bounce+.062*metal)+.068*sheen);
 	SPECULAR=style==6?.12:(style==3?.17:.31);
 	AO=cavity;
 	AO_LIGHT_AFFECT=.52;

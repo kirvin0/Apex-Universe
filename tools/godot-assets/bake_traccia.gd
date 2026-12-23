@@ -5,7 +5,7 @@ const Form=preload("res://traccia/form.gd")
 const SINGLE=["shell","cabin","copper_node","steering","needle","knob","dash_gear","dash_speed",
 	"selector","tag","radio_text","ignition","running"]
 const LIST=["glass_slides","skates","spinners","rings","plates","numbers","paddles","pedal",
-	"switches","dials","dynamic_lights"]
+	"switches","dials","dynamic_lights","range_lights"]
 
 func _initialize():
 	var car=Form.new()

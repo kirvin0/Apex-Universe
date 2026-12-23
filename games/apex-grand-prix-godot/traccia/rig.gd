@@ -12,9 +12,12 @@ var blinking:=false
 var lit:=false
 var lamps:=true
 var windows:=[false,false]
+var window_drop:=[0.,0.]
+var panes=[]
 var shift:=-1.
 var blade:=0
 var last_gear:=0
+var press:=0.
 
 func build(root,vehicle,view):
 	model=Form.new()
@@ -25,6 +28,10 @@ func build(root,vehicle,view):
 		mirrors=preload("res://traccia/rearview.gd").new()
 		model.add_child(mirrors)
 		mirrors.build(model)
+		for window in model.glass_slides:
+			var pane=window.get_node("window")
+			pane.material_override=model.mats.window.duplicate()
+			panes.append(pane)
 		if tag in [1,2]:
 			signature=Marks.new()
 			signature.open(tag)
@@ -50,14 +57,19 @@ func update(view,car,dt):
 		if view.app.get("radio"):
 			var station:int=view.app.radio.station
 			model.radio_text.text=["RADIO   OFF","BLUE  MILE","TAPE  DECK","REDLINE"][clampi(station,0,3)]
-			model.controls.station.rotation.z=-station*.68
+			model.controls.station.rotation.z=station*.68
+			model.controls.volume.rotation.z=(float(view.app.settings.get("radio",.25))-.5)*4.2
 		for i in 2:
-			var pane=model.glass_slides[i]
-			pane.position.y=move_toward(pane.position.y,-.32 if windows[i] else 0.,.29*dt)
-			pane.visible=pane.position.y>-.264
+			var drop=move_toward(window_drop[i],.278 if windows[i] else 0.,.29*dt)
+			if window_drop[i]!=drop:
+				window_drop[i]=drop
+				panes[i].material_override.set_shader_parameter("travel",drop)
+				panes[i].visible=drop<.275
 		if signature and signature.state=="record":
 			signature.tick(car.pos)
 			if signature.state=="review":model.engrave(signature.curve,0)
+		press=maxf(0.,press-dt)
+		model.ignition.position.y=.016-.003*sin(PI*press/.22)
 		if last_gear!=car.gear:
 			blade=int(last_gear<car.gear)
 			last_gear=car.gear
@@ -96,12 +108,12 @@ func action(view,role,step):
 				view.app.notify("В гонке настройки фиксированы. Доступен регулятор 4WS.")
 				return true
 			var panel=car.driver_panel
-			if panel and panel.adjust(role,step):view.app.notify(panel.caption(role)+"   ·   "+panel.reading(role))
+			if panel and panel.adjust(role,step if role.ends_with("_dial") else 0):view.app.notify(panel.caption(role)+"   ·   "+panel.reading(role))
 		"lamp_switch":
 			lit=not lit
 			model.switches[4].rotation.x=.38 if lit else -.38
 			model.mats.warm.emission_energy_multiplier=3. if lit else .2
-			for i in 3:model.dynamic_lights[i].light_energy=[.126,.111,.023][i]*(2.2 if lit else 1.)
+			for i in 3:model.dynamic_lights[i].light_energy=[.094,.077,.020][i]*(2.2 if lit else 1.)
 		"lights_switch":
 			lamps=not lamps
 			model.mats.light.emission_energy_multiplier=2.2 if lamps else .08
@@ -120,11 +132,14 @@ func action(view,role,step):
 			view.app.settings.radio=clampf(view.app.settings.get("radio",.25)+.05*step,0.,1.)
 			view.app.radio.apply_settings()
 			view.app.radio_notice(true)
-		"ignition":view.pulses.ignition=true
+		"ignition","ignition_switch":
+			press=.22
+			view.pulses.ignition=true
 		"range":
-			if car.speed<1.:
-				if car.selector>0:view.pulses.shift_down=true
-				else:view.pulses.shift_up=true
+			if absf(car.speed)<1.:
+				if step==0:view.pulses.neutral=true
+				elif step>0 and car.selector<1:view.pulses.shift_up=true
+				elif step<0 and car.selector>-1:view.pulses.shift_down=true
 			else:view.app.notify("Остановись перед переключением селектора")
 		"up":view.pulses.shift_up=true
 		"down":view.pulses.shift_down=true
@@ -143,16 +158,28 @@ func click(view,event):
 	for id in controls:
 		var node=controls[id]
 		var point=node.global_position
-		if id in ["up","down"]:point=node.to_global(Vector3(0,.045,0))
+		if id in ["up","down"]:point=node.to_global(Vector3(.007 if id=="down" else -.007,.045,0))
+		elif id=="range":point=node.to_global(Vector3.UP*.011)
+		elif id.ends_with("_dial"):point=node.to_global(Vector3.UP*.01)
+		elif id.ends_with("_switch") or id in ["lamp","hazard"]:point=node.to_global(Vector3.UP*.016)
 		if cam.is_position_behind(point):continue
 		var p=cam.unproject_position(point)
 		var r=.013 if id.ends_with("_switch") or id.begins_with("glass") or id in ["lamp","hazard"] else .025
+		if id=="range":r=.037
+		if id in ["traction","rack"]:r=.020
 		var pixels=cam.unproject_position(point+cam.global_basis.x*r).distance_to(p)
 		var distance=p.distance_to(event.position)/maxf(11.,pixels)
 		if distance<best:
 			hit=id
 			best=distance
-			step=1 if event.position.x>=p.x else -1
+			# Resolve +/- in the moving control's own projected coordinates.
+			var axis=-node.global_basis.x
+			if id=="range":axis=node.global_basis.z
+			elif id.ends_with("_dial") or id=="volume":axis=-node.get_parent().global_basis.x
+			var projected=cam.unproject_position(point+axis*.015)-p
+			var along=(event.position-p).dot(projected)/maxf(.001,projected.length_squared())
+			step=1 if along>=0. else -1
+			if id=="range" and absf(along)<.8:step=0
 	if hit=="":return false
 	if event.button_index!=1:
 		if not hit.ends_with("_dial") and hit not in ["rack","traction","volume"]:return false

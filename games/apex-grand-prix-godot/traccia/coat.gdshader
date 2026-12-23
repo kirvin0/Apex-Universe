@@ -19,12 +19,12 @@ void fragment() {
 	float flakes=(fleck(floor(p*1.56))-.5)*filter_weight;
 	float rim=1.-clamp(dot(NORMAL,VIEW),0.,1.);
 	float undercut=smoothstep(.08,.58,panel.y);
-	vec3 base=mix(vec3(.0026,.041,.031),vec3(.008,.113,.083),rim);
+	vec3 base=mix(vec3(.003,.060,.036),vec3(.011,.156,.095),rim);
 	ALBEDO=base*(.53+.47*undercut)*(1.+.47*flakes);
-	METALLIC=.71;
-	ROUGHNESS=.274-.074*rim+.042*flakes;
+	METALLIC=.56;
+	ROUGHNESS=.244-.061*rim+.031*flakes;
 	SPECULAR=.51;
-	CLEARCOAT=.82;
+	CLEARCOAT=.74;
 	CLEARCOAT_ROUGHNESS=.165;
 	AO=.42+.58*undercut;
 	AO_LIGHT_AFFECT=.48;

@@ -1682,9 +1682,9 @@ func _update_visuals(delta: float) -> void:
 	camera.look_at(target,frame.up)
 	if camera_mode=="cockpit" and wheel_nodes[player_index].has("traccia"):
 		var rig=wheel_nodes[player_index].traccia
-		var tilt=.36 if rig.inspection else .105
+		var tilt=.331 if rig.inspection else .092
 		camera.near=.023
-		camera.fov=53.66 if rig.inspection else 62.
+		camera.fov=59. if rig.inspection else 61.
 		camera.global_position=transform*(rig.model.EYE if rig.inspection else local_eye)
 		camera.look_at(camera.global_position+transform.basis*Vector3(0,-sin(tilt),cos(tilt)),transform.basis.y)
 	if camera_mode=="cockpit":
@@ -1928,14 +1928,18 @@ func _unhandled_input(event_input: InputEvent) -> void:
 				app.radio_notice(true,true)
 				get_viewport().set_input_as_handled()
 				return
-			if sim.player and sim.player.is_player and is_instance_valid(cockpit_presentation):
+			if sim.player and sim.player.is_player:
 				var role:=""
 				match event_input.button_index:
 					JOY_BUTTON_DPAD_LEFT:role="lights_switch"
 					JOY_BUTTON_DPAD_RIGHT:role="wipers_switch"
 					JOY_BUTTON_A:role="horn_switch"
 					JOY_BUTTON_TOUCHPAD,JOY_BUTTON_BACK:role="hazard_switch"
-				if role!="" and cockpit_presentation.activate(role):
+				if role!="" and player_index<wheel_nodes.size() and wheel_nodes[player_index].has("traccia"):
+					if wheel_nodes[player_index].traccia.action(self,role,0):
+						get_viewport().set_input_as_handled()
+						return
+				if role!="" and is_instance_valid(cockpit_presentation) and cockpit_presentation.activate(role):
 					_cabin_feedback()
 					return
 			if event_input.button_index==JOY_BUTTON_B and sim.player.is_player and sim.allows_manual_recovery():
@@ -1945,11 +1949,9 @@ func _unhandled_input(event_input: InputEvent) -> void:
 	if event_input is InputEventJoypadButton and _queue_gamepad_shift(event_input,_primary_gamepad()):
 		get_viewport().set_input_as_handled()
 		return
-	if camera_mode=="cockpit" and not is_instance_valid(pause_panel) and not results_shown and not is_instance_valid(app.get("popup")) and player_index<wheel_nodes.size() and wheel_nodes[player_index].has("traccia"):
-		if wheel_nodes[player_index].traccia.click(self,event_input):
-			get_viewport().set_input_as_handled()
-			return
-	if camera_mode!="cockpit" or not is_instance_valid(cockpit_presentation) or is_instance_valid(pause_panel) or results_shown or (is_instance_valid(app) and is_instance_valid(app.get("popup"))):return
+	if camera_mode!="cockpit" or is_instance_valid(pause_panel):return
+	var has_traccia=player_index<wheel_nodes.size() and wheel_nodes[player_index].has("traccia")
+	if not has_traccia and not is_instance_valid(cockpit_presentation):return
 	if event_input is InputEventMouseButton and event_input.button_index==MOUSE_BUTTON_RIGHT:
 		cockpit_looking=event_input.pressed
 		get_viewport().set_input_as_handled()
@@ -1958,6 +1960,9 @@ func _unhandled_input(event_input: InputEvent) -> void:
 		orbit.cabin_mouse(event_input.relative)
 		cockpit_look=orbit.angle
 		get_viewport().set_input_as_handled()
+		return
+	if has_traccia:
+		if wheel_nodes[player_index].traccia.click(self,event_input):get_viewport().set_input_as_handled()
 		return
 	if event_input is InputEventMouseMotion and is_instance_valid(driving_notices):
 		driving_notices.instrument(cockpit_presentation.hint(camera,event_input.position,app.settings))

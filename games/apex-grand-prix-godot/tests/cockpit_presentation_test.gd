@@ -32,7 +32,7 @@ func run() -> void:
 			pivot.add_child(face)
 	var rig=load(path).new()
 	root.add_child(rig)
-	check(rig.setup(model,{}),"Tagged source controls bind without replacing source geometry")
+	check(rig.setup(model,{"id":"fixture"}),"Tagged source controls bind without replacing source geometry")
 	var vehicle={"speed_kmh":72.0,"rpm":.4,"gear":3,"forward_speed":20.0,"throttle":1.0,"brake":.65,"handbrake":true,"shift_flash":.1,"thermal":{"coolant":94.0,"oil":102.0},"powertrain":{"idle":900.0,"redline":7200.0}}
 	var untouched=vehicle.duplicate(true)
 	for frame in 12:rig.tick(vehicle,.1,true,false)
