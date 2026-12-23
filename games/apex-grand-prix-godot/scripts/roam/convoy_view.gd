@@ -3,13 +3,14 @@ extends RefCounted
 ## impulses. Solving against a delayed visual rig would hit the driver twice.
 const Vehicle=preload("res://scripts/roam/valley_vehicle.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
+const HUD=preload("res://scripts/presentation/race_instruments.gd")
 const Page=preload("res://scripts/roam/planner.gd")
 const Optics=preload("res://scripts/roam/optics.gd")
 var session
 var net
 var events
 var tags:Dictionary={}
-var strip:Panel
+var strip:Control
 var state:Label
 var meeting_button:Button
 var meeting_hint:Label
@@ -53,16 +54,19 @@ func offset(field,origin:Vector3,slot:int)->Vector3:
 
 func build(view):
 	events.build(view)
-	strip=UI.plate(view.hud,Rect2(1556,30,324,49),Color("fbfbfcef"),UI.LINE,6)
+	strip=HUD.floating(view.hud,Rect2(1540,30,340,36))
 	strip.name="ConvoyStatus"
-	strip.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	state=Page.label(strip,"",Rect2(9,0,306,49),18,UI.PRIMARY,650)
-	state.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	state=Page.label(strip,"",Rect2(0,0,340,36),20,HUD.GUIDE,690,true)
+	HUD.ink(state,HUD.GUIDE)
 
-func arrange(cabin:bool,touch:bool):
-	var right:=1640. if cabin else 1445. if touch else 1880.
-	strip.position.x=right-strip.size.x
-	events.standings.position=Vector2(right-events.standings.size.x,strip.position.y+strip.size.y+8.)
+func arrange(cabin:bool,touch:bool,zoom:=1.):
+	# Only the exterior touch map uses the upper right of the valley HUD.
+	var right:=1445. if touch and not cabin else HUD.RIGHT
+	var factor:=clampf(zoom,.85,1. if cabin else 1.3)
+	strip.scale=Vector2.ONE*factor
+	strip.position.x=roundf(right-strip.size.x*factor)
+	events.standings.scale=strip.scale
+	events.standings.position=Vector2(right-events.standings.size.x*factor,strip.position.y+strip.size.y*factor+4.).round()
 
 func _remove(view,i:int):
 	var id:int=view.sim.cars[i].nid

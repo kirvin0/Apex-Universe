@@ -61,6 +61,11 @@ func _run() -> void:
 	check(app.screen=="workshop" and app.workshop.tab=="service","Direct service entry")
 	app._leave_workshop()
 	check(app.screen=="home","Return from service")
+	app.notify("Приглашение отправлено")
+	await process_frame
+	check(app.toast.get_parent()==app.canvas and app.toast.size.y<=52 and app.toast.get_rect().end.y<=1041,"Menu message is fitted after wrapping and stays on screen")
+	app.clear_controls()
+	app.screen="race"
 	_check_hud()
 	app.queue_free()
 	await process_frame
@@ -76,12 +81,39 @@ func _bounds(node: Control) -> Rect2:
 
 func _check_hud() -> void:
 	var race := Race.new()
+	app.race_view=race
 	race.app = app
 	race.source_track = app.catalog.tracks[0]
 	race.source_car = app.car()
 	race.sim = Race.Simulation.create(race.source_car,race.source_track,{"opponents":7,"laps":3})
 	race.sim.state = "racing"
+	app.notify("Восстанавливаем связь…")
+	check(app.toast.get_theme_stylebox("normal") is StyleBoxEmpty,"No studio toast while loading")
 	race._build_hud()
+	app._process(.01)
+	check(app.toast==race.driving_notices.info and app.toast.text=="Восстанавливаем связь…","Pending notice reaches the live HUD")
+	app.toast.hide()
+	race.pause_panel=Control.new()
+	app.canvas.add_child(race.pause_panel)
+	app.notify("Приглашение отправлено")
+	var transient=app.toast
+	check(transient.get_theme_stylebox("normal") is StyleBoxEmpty and transient.position.x<120.,"Paused feedback never creates a lower-centre panel")
+	app.social._enqueue("Максим приглашает · Blackstone Valley","invites")
+	app.social._show_notice(.01)
+	check(not is_instance_valid(app.social.banner) and app.social.notifications.size()==1,"Hold an invitation while paused")
+	race.pause_panel.free()
+	race.pause_panel=null
+	app._process(.01)
+	app.social._show_notice(.01)
+	var feed=race.driving_notices
+	check(not transient.is_visible_in_tree() and app.toast==feed.info and feed.info.text=="Приглашение отправлено","Resume restores exactly one line at the left")
+	app.notify("   ")
+	check(feed.info.text=="Приглашение отправлено" and feed.info.visible,"Blank messages cannot replace useful feedback")
+	check(not is_instance_valid(app.social.banner) and feed.social.visible and feed.social.text.contains("Максим") and feed.social.life>6.,"Friend invitations get a dedicated line")
+	feed.instrument("Баланс тормозов\nПередняя ось   58 %")
+	check(not _bounds(feed.hint).intersects(_bounds(feed.social)) and feed.hint.get_theme_stylebox("normal") is StyleBoxEmpty,"Transparent cockpit guidance stays clear of friends")
+	feed.instrument("")
+	feed.info.hide()
 	check(race.instruments.find_children("*","ColorRect",true,false).is_empty(),"Tachometer has no filled backing")
 	check(race.instruments.strokes.size()==2*race.instruments.TICKS,"All RPM segments are available")
 	var nav := Navigation.new()
@@ -174,8 +206,9 @@ func _check_hud() -> void:
 					else:
 						check(not box.intersects(_bounds(race.instruments)),"Dials clear")
 				check(not race.timing_panel.visible or not _bounds(race.minimap).intersects(_bounds(race.timing_panel)),"Lap clock clear")
-				for line in [notices.warning,notices.info]:
+				for line in [notices.warning,notices.info,notices.social]:
 					check(safe.encloses(_bounds(line)) and not _bounds(line).intersects(_bounds(race.minimap)),"Alerts clear the map at "+mode+" x"+str(factor))
+				check(not _bounds(notices.warning).intersects(_bounds(notices.social)),"Invites do not replace safety warnings")
 				check(not _bounds(notices.warning).intersects(_bounds(notices.info)),"Stack clear at "+mode)
 				for disabled in ["map","minimal"]:
 					app.settings.map = disabled!="map"
@@ -183,6 +216,8 @@ func _check_hud() -> void:
 					race._update_camera_hud()
 					journey.arrange(mode,app.settings)
 					check(not race.minimap.visible and not journey.pulse.visible,"Both maps respect "+disabled)
+	notices._process(7.)
+	check(not notices.social.visible and notices.warning.visible,"Social message expires without clearing the fuel warning")
 	race.overlay.queue_free()
 	race.free()
 	journey.queue_free()

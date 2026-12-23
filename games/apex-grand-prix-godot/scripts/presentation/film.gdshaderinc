@@ -23,8 +23,8 @@ vec3 film_paint(vec3 base, vec3 p) {
 	vec3 black=OUTPUT_IS_SRGB?vec3(.06,.069,.096):vec3(.005,.006,.009);
 	if (film_hood.w>.5 && p.y>.32 && abs(p.x)<.65) {
 		vec2 uv=vec2(p.x,p.z-film_hood.x)/film_hood.z;
-		float ink=film_alpha(film_hood.w,uv,px/film_hood.z);
-		base=mix(base,film_hood_color.rgb,ink);
+		float hood_alpha=film_alpha(film_hood.w,uv,px/film_hood.z);
+		base=mix(base,film_hood_color.rgb,hood_alpha);
 	}
 	if (abs(p.x)<film_layout.z || p.y<.10) return base;
 	vec2 pos=vec2(-p.z*sign(p.x),-p.y);
@@ -40,15 +40,15 @@ vec3 film_paint(vec3 base, vec3 p) {
 			q.x+=disc?0.:q.y*.105;
 			float bound=disc?length(q)-.484:max(abs(q.x)-.475,abs(q.y)-.403);
 			float plate=1.-smoothstep(-aa,aa,bound);
-			vec3 ink=disc?black:paper;
+			vec3 digit_ink=disc?black:paper;
 			vec3 card=disc?paper:black;
-			vec3 frame=mix(card,ink,smoothstep(-.029-aa,-.029+aa,bound));
+			vec3 frame=mix(card,digit_ink,smoothstep(-.029-aa,-.029+aa,bound));
 			if(film_layout.y<1.5) base=mix(base,frame,plate);
-			else ink=film_digit_color.rgb;
+			else digit_ink=film_digit_color.rgb;
 			float digit=q.x<0.?floor(film_number.w*.1):mod(film_number.w,10.);
 			vec2 glyph=(q-vec2(q.x<0.?-.184:.184,0.))/vec2(.421,.718);
 			float number=film_alpha(40.+digit,glyph,aa*1.6);
-			base=mix(base,ink,number*(1.-smoothstep(.055,.185,aa)));
+			base=mix(base,digit_ink,number*(1.-smoothstep(.055,.185,aa)));
 		}
 	}
 	return base;

@@ -1,6 +1,6 @@
 extends Control
 ## Share a quiet left margin with the circuit map, trip feedback and telemetry.
-## Two reusable lines: a live warning must never be replaced by a switch press.
+## Alerts, switch feedback and invitations have independent lifetimes.
 const UI = preload("res://scripts/presentation/ui.gd")
 const Ink = preload("res://scripts/presentation/race_instruments.gd")
 const WEAR = Color("ffc886")
@@ -27,6 +27,9 @@ class Line extends Label:
 		hide()
 
 	func present(value: String, icon: String, tint: Color, duration: float) -> void:
+		if value.strip_edges().is_empty():
+			hide()
+			return
 		if not visible or text != value or kind != icon:
 			age = 0.
 			text = value
@@ -66,6 +69,15 @@ class Line extends Label:
 		for stroke in [5.,2.2]:
 			var color := Color("061221c9") if stroke>3. else tone
 			match kind:
+				"social":
+					draw_arc(Vector2(9,7),4.5,0.,TAU,24,color,stroke,true)
+					draw_arc(Vector2(9,21),7.5,PI,TAU,24,color,stroke,true)
+					draw_line(Vector2(20,7),Vector2(20,15),color,stroke,true)
+					draw_line(Vector2(16,11),Vector2(24,11),color,stroke,true)
+				"hint":
+					draw_arc(Vector2(12,12),10.,0.,TAU,32,color,stroke,true)
+					draw_circle(Vector2(12,7),stroke*.6,color,true,-1,true)
+					draw_line(Vector2(12,11),Vector2(12,18),color,stroke,true)
 				"wear":
 					draw_polyline(PackedVector2Array([Vector2(15,3),Vector2(11,5),Vector2(10,11),Vector2(2,19),Vector2(5,22),Vector2(14,14),Vector2(19,13),Vector2(22,9),Vector2(17,10),Vector2(14,7),Vector2(15,3)]),color,stroke,true)
 				"warning":
@@ -78,6 +90,10 @@ class Line extends Label:
 
 var info := Line.new()
 var warning := Line.new()
+var social := Line.new()
+var hint := Line.new()
+var _primary: Button
+var _secondary: Button
 var _bottom := Ink.BOTTOM
 var _scale := 1.
 var _reduced := false
@@ -90,20 +106,44 @@ func _init() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	info.name = "DriverFeedback"
 	warning.name = "VehicleWarning"
+	social.name = "FriendNotice"
+	hint.name = "InstrumentHint"
+	hint.add_theme_font_size_override("font_size",19)
 	add_child(info)
 	add_child(warning)
+	add_child(social)
+	add_child(hint)
 	set_process(false)
 
+func actions(first: Button, second: Button = null) -> void:
+	if _primary==first and _secondary==second:return
+	if first and first!=_primary and first!=_secondary:UI.reveal(first,_reduced)
+	if second and second!=_primary and second!=_secondary:UI.reveal(second,_reduced)
+	_primary=first
+	_secondary=second
+	_layout()
+
+func _place_action(item: Button, bottom: float) -> float:
+	if not is_instance_valid(item) or not item.visible:return bottom
+	var zoom:=clampf(_scale,.95,1.08)
+	item.scale=Vector2.ONE*zoom
+	item.size.x=floorf((MAX_WIDTH+38.)/zoom)
+	item.size.y=maxf(52.,item.get_minimum_size().y+6.)
+	item.position=Vector2(Ink.EDGE.x,bottom-item.size.y*zoom).round()
+	return item.position.y-5.
+
 func _layout() -> void:
-	warning.fit(info.fit(_bottom,_scale),_scale)
+	var y:=_place_action(_secondary,_place_action(_primary,_bottom))
+	y=warning.fit(info.fit(y,_scale),_scale)
+	hint.fit(social.fit(y,_scale),_scale)
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():return
-	for line in [info,warning]:
+	for line in [info,warning,social,hint]:
 		if line.visible:line.animate(delta,_reduced)
 	_layout()
 	# Only a steady, persistent warning can sleep. Its exit needs every frame.
-	if not info.visible and (not warning.visible or (warning.life<0. and warning.age>.24)):
+	if not info.visible and not social.visible and not hint.visible and (not warning.visible or (warning.life<0. and warning.age>.24)):
 		set_process(false)
 
 func arrange(settings: Dictionary, bottom: float, cockpit: bool) -> void:
@@ -117,12 +157,27 @@ func arrange(settings: Dictionary, bottom: float, cockpit: bool) -> void:
 	_process(0.)
 
 func post(value: String, duration := 3.2) -> Label:
+	if value.strip_edges().is_empty():return info
+	hint.hide()
 	var wear := value.contains("Износ") or value.contains("замен")
 	var problem := value.begins_with("Не удалось") or value.begins_with("Сначала") or value.begins_with("Нет ")
 	info.present(value,"wear" if wear else "warning" if problem else "control",WEAR if wear or problem else Ink.GUIDE,duration)
 	_process(0.)
 	set_process(true)
 	return info
+
+func friend_notice(value: String, duration: float) -> void:
+	social.present(value,"social",Ink.GUIDE,duration)
+	_process(0.)
+	set_process(true)
+
+func instrument(value: String) -> void:
+	if value.is_empty():
+		hint.hide()
+		return
+	hint.present(value,"hint",Ink.COOL,1.6)
+	_process(0.)
+	set_process(true)
 
 func _service(player, enabled: bool, clock: float) -> void:
 	if not player.service or clock<_next_service_check:return

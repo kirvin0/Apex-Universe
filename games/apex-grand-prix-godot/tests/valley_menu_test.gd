@@ -262,6 +262,36 @@ func _test():
 	view.crew=preload("res://scripts/roam/convoy_view.gd").new({"net":room})
 	view.crew.build(view)
 	j.tour.online=true
+	var party=view.crew.events
+	var lead_row={"name":"Длинное имя участника","status":"run","gates":162,"total":162}
+	var second={"name":"Ян","status":"run","gates":81,"total":162}
+	party.display_rows([lead_row,second],second)
+	check(not view.crew.strip is Panel and not party.standings is Panel,"Group and scores have no paper backing")
+	check(party.names[0].clip_text and party.scores[0].text=="162 / 162" and party.names[0].get_rect().end.x<party.scores[0].position.x,"Long names leave room for gate progress")
+	check(party.names[1].get_theme_color("font_color")!=party.names[0].get_theme_color("font_color"),"Local driver highlighted")
+	party.display_rows([second],second)
+	check(not party.names[1].visible and not party.scores[1].visible and party.names[0].text=="Ян","Departed drivers leave no ghost rows")
+	for control in [party.prompt,view.event_signs.invite,view._at_pump,view.pause_button]:
+		for mode in ["normal","hover","pressed","disabled","focus"]:
+			check(control.get_theme_stylebox(mode) is StyleBoxEmpty,"Floating action "+str(control.name)+" "+mode)
+	room.meet.state={"phase":"invite","token":"round-1","owner":2,"rows":{"2":second},"key":"brake","mode":"team"}
+	party.tick(view)
+	check(party.prompt.visible and party.prompt.text.contains("Ян") and party.prompt.text.contains("Вместе") and party.prompt.text.contains("Enter"),"One actionable invitation contains the sender, mode and key")
+	view._at_pump.text="Enter   ·   Заправиться"
+	view._at_pump.show()
+	var feed=view.driving_notices
+	feed.actions(party.prompt,view._at_pump)
+	feed.post("Пора заменить   ·   Сцепление")
+	for factor in [.8,1.,1.3]:
+		feed.arrange({"hud_scale":factor,"reduced_motion":true},680.,false)
+		check(party.prompt.position.y+party.prompt.size.y*party.prompt.scale.y<=681. and party.prompt.position.x==40.,"Invitation stays above the map")
+		check(view._at_pump.position.y+view._at_pump.size.y*view._at_pump.scale.y<party.prompt.position.y and feed.info.position.y+feed.info.size.y*feed.info.scale.y<view._at_pump.position.y,"Prompts and warnings never overlap")
+	room.meet.state.clear()
+	room.now+=.2
+	party.tick(view)
+	check(not party.prompt.visible,"Expired invitation is no longer actionable")
+	view._at_pump.hide()
+	feed.actions(null)
 	view.events("brake")
 	var board=view.pause_panel.get_node("ValleyEvents")
 	check(board.panel.has_node("Solo") and board.panel.has_node("Team") and board.panel.has_node("Versus"),"Three room choices")

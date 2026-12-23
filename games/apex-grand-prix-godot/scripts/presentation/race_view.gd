@@ -34,7 +34,6 @@ var terrain_lens
 var player_glazing: Array[ShaderMaterial]=[]
 var glazing_in_cabin := false
 var cockpit_presentation
-var cabin_hint: Label
 var cockpit_look := Vector2.ZERO
 var cockpit_looking := false
 var glance_key := 0
@@ -882,7 +881,7 @@ func _build_cars() -> void:
 	if sim is NativeRace and not sim.contacts_sampled.is_connected(_sample_contacts):
 		sim.contacts_sampled.connect(_sample_contacts)
 	if is_instance_valid(cockpit_presentation):
-		if is_instance_valid(cabin_hint): cabin_hint.queue_free()
+		if is_instance_valid(driving_notices):driving_notices.hint.hide()
 		cockpit_presentation.shutdown()
 		remove_child(cockpit_presentation)
 		cockpit_presentation.queue_free()
@@ -1262,12 +1261,12 @@ func _build_hud() -> void:
 	RaceInstruments.ink(sensor_label)
 	UI.place(sensor_label,sensor_panel,Rect2(0,6,472,85))
 	pause_button = UI.button("Пауза",_pause)
-	UI.slanted(pause_button)
+	RaceInstruments.action(pause_button)
 	UI.place(pause_button,hud,Rect2(48,HUD_TOP,90,42))
 	finish_button = null
 	if not session_kind.is_empty():
 		finish_button = UI.button("Завершить сессию",sim.finish_session)
-		UI.slanted(finish_button)
+		RaceInstruments.action(finish_button)
 		UI.place(finish_button,hud,Rect2(1614,320,281,44))
 	_update_camera_hud()
 	_update_hud()
@@ -1313,6 +1312,8 @@ func _build_touch() -> void:
 			buttons.append_array([["←",Rect2(50,720,140,140),"steer",-1.0],["→",Rect2(210,720,140,140),"steer",1.0]])
 		for info in buttons:
 			var button := UI.button(info[0],func():pass)
+			RaceInstruments.action(button)
+			button.add_theme_font_size_override("font_size",34 if info[2]=="steer" else 23)
 			button.button_down.connect(_touch.bind(info[2],info[3]))
 			button.button_up.connect(_touch.bind(info[2],0.0))
 			UI.place(button,touch_panel,info[1])
@@ -1890,7 +1891,7 @@ func _cabin_feedback() -> void:
 		pulses.ignition=true
 		get_viewport().set_input_as_handled()
 		return
-	if is_instance_valid(cabin_hint): cabin_hint.hide()
+	if is_instance_valid(driving_notices):driving_notices.hint.hide()
 	app._menu_sound("latch")
 	app.notify(cockpit_presentation.status_text)
 	get_viewport().set_input_as_handled()
@@ -1958,11 +1959,8 @@ func _unhandled_input(event_input: InputEvent) -> void:
 		cockpit_look=orbit.angle
 		get_viewport().set_input_as_handled()
 		return
-	if event_input is InputEventMouseMotion and is_instance_valid(app.canvas):
-		if not is_instance_valid(cabin_hint):
-			cabin_hint=preload("res://scripts/presentation/cabin_hint.gd").new()
-			app.canvas.add_child(cabin_hint)
-		cabin_hint.point(cockpit_presentation,camera,event_input.position,app.settings)
+	if event_input is InputEventMouseMotion and is_instance_valid(driving_notices):
+		driving_notices.instrument(cockpit_presentation.hint(camera,event_input.position,app.settings))
 	if event_input is InputEventMouseButton and event_input.pressed:
 		if cockpit_presentation.mouse_action(camera,event_input): _cabin_feedback()
 
@@ -2102,7 +2100,9 @@ func _pause() -> void:
 	else:
 		sim.pause()
 	pause_panel = Control.new()
-	if is_instance_valid(driving_notices):driving_notices.hide()
+	if is_instance_valid(driving_notices):
+		driving_notices.hint.hide()
+		driving_notices.hide()
 	glance_key=0
 	cockpit_looking = false
 	overlay.add_child(pause_panel)
@@ -2277,6 +2277,7 @@ func _update_camera_hud() -> void:
 		if is_instance_valid(block) and block.visible and block.position.x<620. and block.position.y>360.:
 			bottom = minf(bottom,block.position.y-16.)
 	driving_notices.arrange(app.settings,bottom,cabin)
+	if not cabin:driving_notices.hint.hide()
 	var radio := hud.get_node_or_null("RadioDial")
 	if radio:radio.place_for_camera(cabin,touch)
 	if is_instance_valid(finish_button):

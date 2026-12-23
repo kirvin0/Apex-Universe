@@ -292,13 +292,24 @@ func _enqueue(text:String, tab:String):
 func _show_notice(dt:float):
 	toast_time -= dt
 	if is_instance_valid(banner):
-		if toast_time>0.:return
+		if toast_time>0. and app.screen!="race":return
+		banner.hide()
 		banner.queue_free()
 		banner=null
 	if notifications.is_empty() or not app.canvas:return
+	if app.screen=="race":
+		var feed=app.driving_feed()
+		if not feed:return
+		var next:Array=notifications.front()
+		if feed.social.visible and (next[1]!="invites" or banner_tab=="invites"):return
+		notifications.pop_front()
+		banner_tab=next[1]
+		if banner_tab=="friends" and (not app.settings.get("notices",true) or app.settings.hud=="minimal"):return
+		feed.friend_notice(next[0],6.5 if banner_tab=="invites" else 3.8)
+		return
 	var data:Array=notifications.pop_front()
 	banner_tab=data[1]
-	var can_open:bool=app.screen!="race" and (not is_instance_valid(app.popup) or app.popup.has_meta("lobby_controller"))
+	var can_open:bool=not is_instance_valid(app.popup) or app.popup.has_meta("lobby_controller")
 	banner=UI.button(data[0]+("     →" if can_open else ""),_tap)
 	banner.name="FriendNotification"
 	banner.z_index=8

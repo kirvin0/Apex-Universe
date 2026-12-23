@@ -3,7 +3,7 @@ extends RefCounted
 ## offer / acceptance arms the grid. A late viewer receives standings only.
 const Book=preload("res://scripts/roam/trials.gd")
 const Log=preload("res://scripts/roam/tour_log.gd")
-const UI=preload("res://scripts/presentation/ui.gd")
+const HUD=preload("res://scripts/presentation/race_instruments.gd")
 const Page=preload("res://scripts/roam/planner.gd")
 var net
 var race
@@ -14,11 +14,12 @@ var started:=false
 var gate:=-1
 var sent:=0.
 var dismissed:=""
-var notified:=""
 var revision:=0
 var prompt:Button
-var standings:Panel
+var standings:Control
 var names:Array=[]
+var places:Array=[]
+var scores:Array=[]
 var _hud_stamp:=0.
 var _ready_until:=0.
 var _last_time:=0.
@@ -28,14 +29,23 @@ func _init(channel):
 	race=net.meet
 
 func build(view):
-	prompt=Page.button(view.hud,view.app,"RoundInvite","",view.events,Rect2(590,30,740,64),true,21)
+	prompt=Page.button(view.hud,view.app,"RoundInvite","",view.events,Rect2(40,0,560,64),true,21)
+	HUD.action(prompt,true)
 	prompt.hide()
-	standings=UI.plate(view.hud,Rect2(1148,40,362,157),Color("fbfbfcef"),Page.LINE,10)
-	standings.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	standings=HUD.floating(view.hud,Rect2(1540,70,340,140))
+	standings.name="ConvoyStandings"
 	for i in 4:
-		var line=Page.label(standings,"",Rect2(16,6+35*i,330,35),18,UI.ON_PRIMARY,630)
+		var rank=Page.label(standings,"",Rect2(0,35*i,30,35),18,HUD.COOL,760,true)
+		HUD.ink(rank,HUD.COOL)
+		places.append(rank)
+		var line=Page.label(standings,"",Rect2(44,35*i,160,35),19,HUD.LIGHT,655)
+		HUD.ink(line)
 		line.clip_text=true
+		line.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 		names.append(line)
+		var score=Page.label(standings,"",Rect2(213,35*i,127,35),18,HUD.COOL,690,true)
+		HUD.ink(score,HUD.COOL)
+		scores.append(score)
 	standings.hide()
 
 func matching()->bool:
@@ -217,18 +227,26 @@ func tick(view):
 	var invite:bool=sim.journey.tour.online and sim.journey.jobs.id=="" and race.phase()=="invite" and dismissed!=race.token() and not mine()
 	prompt.visible=invite
 	if invite:
-		prompt.text="%s   ·   %s"%["Вместе" if race.state.mode=="team" else "Соперничество",Book.EVENTS[race.state.key][1]]
+		prompt.text="%s приглашает   ·   %s\n%s"%[race.row(race.state.owner).name,"Вместе" if race.state.mode=="team" else "Соперничество",Book.EVENTS[race.state.key][1]]
 		if not view.display.touch:prompt.text+="   ·   "+view.interaction_hint()
-		if notified!=race.token() and not paused:
-			notified=race.token()
-			view.app.notify(race.row(race.state.owner).name+" приглашает в заезд «"+Book.EVENTS[race.state.key][1]+"»")
 	standings.visible=race.phase() in ["grid","run"] and mine()
 	if standings.visible:
-		var rows:Array=race.ranked()
-		standings.size.y=15+35*rows.size()
-		for i in 4:
-			names[i].visible=i<rows.size()
-			if i>=rows.size():continue
-			var r:Dictionary=rows[i]
-			names[i].text="%s    ·    %s"%[r.name,summary(r)]
-			names[i].modulate=UI.PRIMARY if is_same(r,race.row(net.you)) else UI.TEXT
+		display_rows(race.ranked(),race.row(net.you))
+
+func display_rows(rows:Array,player:Dictionary):
+	standings.size.y=35*rows.size()
+	for i in 4:
+		names[i].visible=i<rows.size()
+		places[i].visible=names[i].visible
+		scores[i].visible=names[i].visible
+		if i>=rows.size():continue
+		var r:Dictionary=rows[i]
+		var local:=is_same(r,player)
+		places[i].text=str(i+1)
+		names[i].text=r.name
+		scores[i].text=summary(r)
+		if names[i].get_meta("current",false)==local:continue
+		names[i].set_meta("current",local)
+		places[i].add_theme_color_override("font_color",HUD.GUIDE if local else HUD.COOL)
+		names[i].add_theme_color_override("font_color",HUD.GUIDE if local else HUD.LIGHT)
+		scores[i].add_theme_color_override("font_color",HUD.GUIDE if local else HUD.COOL)

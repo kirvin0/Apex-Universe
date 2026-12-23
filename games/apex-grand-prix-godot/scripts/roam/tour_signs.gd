@@ -130,7 +130,8 @@ func place_clues(view,t):
 func setup(view):
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	size=Vector2(1920,1080)
-	invite=Page.button(self,view.app,"Challenge","",func():view.events(view.sim.journey.tour.offer,true),Rect2(680,126,560,66),true,22)
+	invite=Page.button(self,view.app,"Challenge","",func():view.events(view.sim.journey.tour.offer,true),Rect2(40,0,560,66),true,22)
+	HUD.action(invite,true)
 	invite.hide()
 	shell=HUD.floating(self,Rect2(40,30,760,84))
 	turn=HUD.pointer(shell,Vector2(14,20))
@@ -152,7 +153,6 @@ func arrange(cabin:bool,factor:float):
 	shell.scale=Vector2.ONE*factor
 	reference.scale=Vector2.ONE*minf(factor,.58 if cabin else 1.)
 	reference.position=Vector2(shell.position.x,shell.position.y+shell.size.y*factor+12.)
-	invite.position.y=30.
 
 # Size once per event. Time and checkpoint changes do not move the other fields.
 func _heading(title:String,counter:String,elapsed:String):
@@ -318,5 +318,5 @@ func _draw():
 		if rect.position.y<12.:continue
 		boxes.append(rect)
 		xy.y=rect.position.y+34.
-		draw_rect(rect,Color("07101de8"))
+		draw_string_outline(font,xy-Vector2(w*.5,11),m[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18,5,Color("061221e8"))
 		draw_string(font,xy-Vector2(w*.5,11),m[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18,m[2])

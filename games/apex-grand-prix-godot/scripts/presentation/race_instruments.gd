@@ -75,6 +75,7 @@ static func floating(parent: Control, rect: Rect2) -> Control:
 
 static func ink(item: Label, color: Color = LIGHT) -> void:
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	item.add_theme_color_override("font_color",color)
 	item.add_theme_color_override("font_outline_color",RIM)
 	item.add_theme_constant_override("outline_size",4)
@@ -82,6 +83,23 @@ static func ink(item: Label, color: Color = LIGHT) -> void:
 	item.add_theme_constant_override("shadow_offset_x",0)
 	item.add_theme_constant_override("shadow_offset_y",2)
 	item.add_theme_constant_override("shadow_outline_size",3)
+
+# Keep the hit area and focus feedback without inheriting the studio's paper.
+static func action(item: Button, left := false) -> void:
+	var empty:=StyleBoxEmpty.new()
+	for state in ["normal","disabled","focus","pressed","hover","hover_pressed"]:
+		item.add_theme_stylebox_override(state,empty)
+	item.add_theme_font_override("font",UI.font(695))
+	item.add_theme_constant_override("outline_size",5)
+	item.add_theme_color_override("font_outline_color",Color("061221e8"))
+	item.add_theme_color_override("font_color",LIGHT)
+	item.add_theme_color_override("font_disabled_color",COOL)
+	for state in ["hover","focus","hover_pressed","pressed"]:
+		item.add_theme_color_override("font_"+state+"_color",GUIDE if state!="pressed" else LOW)
+	if left:
+		item.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		item.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		item.focus_mode=Control.FOCUS_NONE
 
 static func pointer(parent: Control, at: Vector2) -> Polygon2D:
 	var arrow := Polygon2D.new()

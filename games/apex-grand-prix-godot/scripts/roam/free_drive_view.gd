@@ -454,10 +454,11 @@ func _build_hud():
 	if crew:crew.build(self)
 	minimap=display.radar
 	pause_button=Planner.button(hud,app,"PauseDrive","Пауза",_pause,Rect2(1654,393,221,62))
+	RaceInstruments.action(pause_button)
 
 	_forecourt=guide.start_point("fuel")+Vector2(0.,-29.)
-	_at_pump=Planner.button(hud,app,"AtPump","",_serve,Rect2(754,191,412,60),false,21)
-	_at_pump.focus_mode=Control.FOCUS_NONE
+	_at_pump=Planner.button(hud,app,"AtPump","",_serve,Rect2(40,0,560,60),false,21)
+	RaceInstruments.action(_at_pump,true)
 	_at_pump.hide()
 	event_signs=preload("res://scripts/roam/tour_signs.gd").new()
 	hud.add_child(event_signs)
@@ -517,20 +518,17 @@ func _update_hud():
 	_show_pump()
 	# Match keyboard precedence and never stack two prompts on the same spot.
 	var online_invite:bool=crew!=null and crew.events.prompt.visible
-	var busy:bool=display.mission.visible or display.series.visible or event_signs.shell.visible
-	var prompt_y:=30. if not busy else 181.
-	if online_invite:
-		crew.events.prompt.position.y=prompt_y
-	if event_signs.invite.visible:
-		event_signs.invite.visible=not online_invite and not _at_pump.visible
-		event_signs.invite.position.y=prompt_y
-	if _at_pump.visible:
-		_at_pump.position.y=prompt_y+(74. if online_invite else 0.)
+	var fuel:Button=_at_pump if _at_pump.visible else null
+	if online_invite or fuel:event_signs.invite.hide()
+	if online_invite:driving_notices.actions(crew.events.prompt,fuel)
+	elif event_signs.invite.visible:driving_notices.actions(event_signs.invite)
+	else:driving_notices.actions(fuel)
 	if sim.journey.overdue or field.ruts.blocked():_pause()
 
 func _update_camera_hud():
 	if not is_instance_valid(display):return
 	display.arrange(camera_mode,app.settings)
+	if not display.cockpit:driving_notices.hint.hide()
 	var radio := hud.get_node_or_null("RadioDial")
 	if radio:radio.place_for_camera(display.cockpit,display.touch)
 	instruments.arrange(camera_mode=="cockpit",display.touch,float(app.settings.hud_scale))
@@ -538,7 +536,7 @@ func _update_camera_hud():
 	if is_instance_valid(event_signs):
 		event_signs.arrange(display.cockpit,display.scale_ui)
 	if crew:
-		crew.arrange(display.cockpit,display.touch)
+		crew.arrange(display.cockpit,display.touch,display.scale_ui)
 
 
 func _apply_shadow_budget(quality:String):
@@ -671,13 +669,14 @@ func _unhandled_input(e:InputEvent):
 	if not is_instance_valid(pause_panel):super(e)
 
 func _interrupt()->void:
-	if is_instance_valid(driving_notices):driving_notices.hide()
+	if is_instance_valid(driving_notices):
+		driving_notices.hint.hide()
+		driving_notices.hide()
 	_hide_radio()
 	triggers.close()
 	orbit.release()
 	reset_hold=-1.
 	in_atlas=false
-	if is_instance_valid(cabin_hint):cabin_hint.hide()
 	glance_key=0
 	cockpit_looking=false
 	if is_instance_valid(app.toast):app.toast.hide()

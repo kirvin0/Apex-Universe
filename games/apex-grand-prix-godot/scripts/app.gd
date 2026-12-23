@@ -3,6 +3,7 @@ extends Node
 const FuelStation = preload("res://scripts/presentation/fuel_station.gd")
 const Feedback=preload("res://scripts/presentation/dual_sense.gd")
 const UI = preload("res://scripts/presentation/ui.gd")
+const DrivingNotices = preload("res://scripts/presentation/driving_notices.gd")
 const GarageWorld = preload("res://scripts/presentation/garage_world.gd")
 const RenderProfile=preload("res://scripts/presentation/render_profile.gd")
 var hardware=preload("res://scripts/presentation/hardware_profile.gd").new()
@@ -111,6 +112,7 @@ var cabin_keys_editor: CabinKeyEditor
 var settings: Dictionary = {}
 var toast: Label
 var toast_tween: Tween
+var _overlay_notice: DrivingNotices
 var popup: Control
 var dialog_opener: Control
 var race_view: Node3D
@@ -386,6 +388,15 @@ func _controller_changed(id:int,connected:bool) -> void:
 		race_view.orbit.cancel()
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_overlay_notice):
+		var active:=driving_feed()
+		var line:=_overlay_notice.info
+		if active and line.visible and not active.info.visible:
+			toast=active.post(line.text,line.life)
+		if active or not line.visible:
+			_overlay_notice.hide()
+			_overlay_notice.queue_free()
+			_overlay_notice=null
 	if playtime: playtime.poll(self, Time.get_ticks_msec())
 	if screen=="race" and settings.get("quality_auto",false) and is_instance_valid(race_view) and race_view.sim and race_view.sim.state=="racing" and not is_instance_valid(race_view.pause_panel) and get_window().has_focus():
 		hardware.drive(get_viewport(),race_view.frame_budget.level>0)
@@ -456,6 +467,7 @@ func clear_controls() -> void:
 		child.queue_free()
 	popup = null
 	toast = null
+	_overlay_notice = null
 	dialog_opener = null
 	orbit_button = MOUSE_BUTTON_NONE
 	catalog_scroll = null
@@ -2144,9 +2156,27 @@ func set_paint(index: int, id: String = selected_car) -> void:
 	_apply_paint(id)
 	_save_settings()
 
+func driving_feed() -> DrivingNotices:
+	if screen!="race" or not is_instance_valid(race_view) or is_instance_valid(popup):return null
+	if is_instance_valid(race_view.pause_panel) or race_view.results_shown:return null
+	var feed:DrivingNotices=race_view.driving_notices
+	return feed if is_instance_valid(feed) and feed.is_visible_in_tree() else null
+
 func notify(message: String) -> void:
-	if screen=="race" and is_instance_valid(race_view) and is_instance_valid(race_view.driving_notices) and not is_instance_valid(race_view.pause_panel) and not is_instance_valid(popup) and not race_view.results_shown:
-		toast = race_view.driving_notices.post(message)
+	message=message.strip_edges()
+	if message.is_empty():return
+	if screen=="race":
+		var feed:=driving_feed()
+		if not feed:
+			# Loading, pause, map and dialogs can all finish before a reply arrives.
+			# The short-lived line follows the driver back to the live HUD.
+			if not is_instance_valid(_overlay_notice):
+				_overlay_notice=DrivingNotices.new()
+				canvas.add_child(_overlay_notice)
+				_overlay_notice.z_index=8
+				_overlay_notice.arrange(settings,972.,true)
+			feed=_overlay_notice
+		toast=feed.post(message)
 		return
 	if is_instance_valid(toast) and toast.get_parent()==canvas:
 		toast.queue_free()
@@ -2162,7 +2192,10 @@ func notify(message: String) -> void:
 	note.shadow_color=Color("111e3d25")
 	toast.add_theme_stylebox_override("normal",note)
 	UI.place(toast,canvas,Rect2((1920.-width)*.5,0,width,49))
-	toast.position.y=(955. if bench_note else 1040.)-maxf(toast.get_minimum_size().y,49.)
+	# Word wrapping at zero width can cache one line per letter on insertion.
+	# Fit again at the actual width before vertically centring the text.
+	toast.size.y=maxf(toast.get_minimum_size().y,49.)
+	toast.position.y=(955. if bench_note else 1040.)-toast.size.y
 	UI.reveal(toast,settings.reduced_motion,Vector2(0,8))
 	if is_instance_valid(toast_tween):
 		toast_tween.kill()
