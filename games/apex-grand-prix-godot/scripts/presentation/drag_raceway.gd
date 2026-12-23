@@ -24,7 +24,7 @@ var mid := false
 var boxes := BoxMesh.new()
 var tubes := CylinderMesh.new()
 var glass := BoxMesh.new()
-var gear := CylinderMesh.new()
+var fans := preload("res://scripts/presentation/drag_spectators.gd").new()
 var batches := {}
 
 func build(circuit: Node3D, track, quality: String) -> void:
@@ -44,12 +44,6 @@ func build(circuit: Node3D, track, quality: String) -> void:
 	tubes.radial_segments = 12 if mid else 8
 	tubes.rings = 0
 	tubes.material = _finish(.5, .28)
-	gear.top_radius = .5
-	gear.bottom_radius = .5
-	gear.height = 1.
-	gear.radial_segments = 8
-	gear.rings = 0
-	gear.material = _finish(.92, .0)
 	_control()
 	_pits()
 	_bridge()
@@ -58,12 +52,14 @@ func build(circuit: Node3D, track, quality: String) -> void:
 	_stand(114.,-1.,4,true)
 	_stand(127.,1.,3,false)
 	_flush("LaunchTerraces")
+	fans.flush(stage,"Start")
 	_airside()
 	_flush("Apron")
 	_stand(336.,-1.,4,true)
 	_stand(367.,1.,2,false)
 	_shutdown()
 	_flush("SpeedTrap")
+	fans.flush(stage,"Finish")
 	_track_furniture()
 	_landscape()
 
@@ -90,8 +86,8 @@ func _surface(circuit: Node3D, grid: Dictionary, track) -> void:
 		for key in groups[i]:
 			var part := circuit.find_child(key,true,false) as MeshInstance3D
 			if part: part.set_surface_override_material(0,surf)
-	# Replace floating legacy billboards with a supported identical pair at the traps.
-	for key in ["Mesh_022","Mesh_023","Mesh_024","Mesh_025"]:
+	# Retire the floating timing boards and both smooth placeholder hill rings.
+	for key in ["Mesh_022","Mesh_023","Mesh_024","Mesh_025","Mesh_026","Mesh_027"]:
 		var board := circuit.find_child(key,true,false) as MeshInstance3D
 		if board: board.hide()
 
@@ -124,7 +120,7 @@ func _flush(zone: String) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.name = zone + str(index)
 		node.multimesh = group
-		if mesh == gear or mesh == glass or mesh is ArrayMesh:
+		if mesh == glass or mesh is ArrayMesh:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		stage.add_child(node)
 		index += 1
@@ -271,19 +267,17 @@ func _stand(x: float, side: float, sections: int, covered: bool) -> void:
 		for i in sections:
 			var bx := x-length*.5+8.+i*16.
 			var seats := BLUE if (i+floori(row/4.))%3 else FLAG
-			_box(bx,y+.39,z,14.4,.29,.45,seats)
-			_box(bx,y+.64,z+.24*side,14.4,.47,.12,seats)
+			_box(bx,y+.528,z,14.4,.236,.42,seats)
+			_box(bx,y+.78,z+.242*side,14.4,.458,.106,seats)
 			for k in 19:
 				var take := rng.randf()
 				var px := bx-6.72+k*.747+rng.randf_range(-.08,.08)
-				var h := rng.randf_range(.62,.95)
+				var rise := rng.randf()
 				var shirt: Color = [DARK,INK,BLUE,CLOUD,OXIDE,FLAG,SAFFRON,STEEL,PALE][rng.randi_range(0,8)]
-				var skin: Color = [Color("c4916e"),Color("825540"),Color("edbf94")][rng.randi_range(0,2)]
-				if take > (.79 if covered else .62) or (not mid and k%2): continue
-				_part(gear,Vector3(px,y+.77,z-.15*side),Vector3(.51,h,.4),shirt)
-				_part(gear,Vector3(px,y+.862+h*.5,z-.23*side),Vector3(.247,.29,.252),skin)
-				if detailed:
-					_part(gear,Vector3(px,y+.993+h*.5,z-.23*side),Vector3(.29,.145,.288),DARK if k%4 else shirt)
+				var occupancy := rng.randf_range(.71,.91) if covered else rng.randf_range(.54,.76)
+				if take > occupancy or (not mid and k%2): continue
+				var standing := rise > (.68 if row>rows-4 else .864)
+				fans.seat(Vector3(px,y+.27,z),side,shirt,standing)
 	_box(x,2.,side*(base-.55),length,1.44,.15,BLUE)
 	_box(x,2.67,side*(base-.55),length,.12,.19,FLAG)
 	_rail(x,2.72,side*(base-.6),length)
@@ -496,48 +490,7 @@ func _shutdown() -> void:
 	for j in 12:_box(589.+j*15.,0.,0.,6.2,.024,.22,CLOUD)
 
 func _landscape() -> void:
-	# Two independent ridges. Variation is continuous around the azimuth,
-	# and the profile dips at the runway end to keep the direction legible.
-	var noise := FastNoiseLite.new()
-	noise.seed = 6387
-	noise.frequency = .003
-	noise.fractal_octaves = 4
-	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	var mesh := SurfaceTool.new()
-	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var steps := 576 if mid else 288
-	var rings := 22 if mid else 14
-	var idx := 0
-	for k in 2:
-		for j in rings:
-			var t := j/float(rings-1)
-			var r := lerpf(433.,868.,t)+k*497.
-			for i in steps:
-				var a := i*TAU/steps
-				var x := cos(a)*(r+176.)
-				var z := sin(a)*r
-				var peak := noise.get_noise_2d(x*.84,z*1.23)
-				var rib := noise.get_noise_2d(x*.36-510.,z*.48)
-				var crest := 1.-smoothstep(.72,.958,t)
-				var valley := .46+.54*smoothstep(.03,.65,absf(sin(a+.048)))
-				var h := (74.+85.*k+peak*43.+rib*71.)*valley
-				var y := (smoothstep(.0,.62,t)*crest)*(maxf(h,42.)+33.)-29.
-				mesh.add_vertex(Vector3(248.+x,y,z))
-				if j<rings-1:
-					var v := idx+j*steps+i
-					var next := idx+j*steps+(i+1)%steps
-					for id in [v,v+steps,next,next,v+steps,next+steps]:mesh.add_index(id)
-		idx+=rings*steps
-	mesh.generate_normals()
-	var terrain := MeshInstance3D.new()
-	terrain.name = "SandstoneRange"
-	terrain.mesh = mesh.commit()
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://scripts/presentation/drag_sandstone.gdshader")
-	mat.set_shader_parameter("stone",preload("res://assets/tracks/sierra-alta-stone-grain.png"))
-	terrain.material_override = mat
-	terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	stage.add_child(terrain)
+	preload("res://scripts/presentation/drag_ranges.gd").build(stage,mid,detailed)
 	# Outlying hangars, ridge-side groves and skyline break up the service road.
 	for j in 17:
 		var x := -54.+j*47.

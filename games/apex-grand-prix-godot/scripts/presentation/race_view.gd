@@ -70,7 +70,8 @@ var drift_goal_panel: Control
 var drift_goal_readout: Label
 var drift_goal_bar: ProgressBar
 var drag_tree_lamps: Array[StandardMaterial3D] = []
-var drag_tree_last := Vector2i(-2, 0)
+var drag_tree_banks: Array = []
+var drag_tree_last := Vector3i(-2, 0, 0)
 const DRAG_GO_CUE_SECONDS := 1.15
 var drag_amber: StyleBoxFlat
 var light_on: StyleBoxFlat
@@ -698,36 +699,35 @@ func _bind_road_edges(circuit: Node3D) -> void:
 	left.hide()
 
 func _bind_drag_tree(circuit: Node3D) -> void:
-	# Use the authored tree and clone only its five lenses, never the shared glTF materials.
-	for node: Node3D in circuit.find_children("*", "Node3D", true, false):
-		if str(node.get_meta("source_name", node.name)) != "drag-start-tree":
-			continue
-		var lenses: Array[MeshInstance3D] = []
-		for child in node.get_children():
-			if child is MeshInstance3D:
-				var material := child.get_active_material(0) as StandardMaterial3D
-				if material and material.emission_enabled:
-					lenses.append(child)
-		# The authored order from top to bottom is amber, amber, amber, green, red.
-		lenses.sort_custom(func(a: MeshInstance3D, b: MeshInstance3D): return a.position.y > b.position.y)
-		if lenses.size() == 5:
-			for lens in lenses:
-				var material := lens.get_active_material(0).duplicate() as StandardMaterial3D
-				lens.material_override = material
-				drag_tree_lamps.append(material)
-			_set_drag_tree(-1, false)
-		break
+	drag_tree_banks = preload("res://scripts/presentation/drag_timing_tree.gd").build(circuit,sim.track)
+	drag_tree_last = Vector3i(-2,0,0)
+	_set_drag_tree(-1,false)
 
 func _set_drag_tree(phase: int, false_start: bool) -> void:
-	var signal_state := Vector2i(phase, int(false_start))
-	if signal_state == drag_tree_last:
-		return
-	drag_tree_last = signal_state
-	for i in drag_tree_lamps.size():
-		var lamp := drag_tree_lamps[i]
-		var lit := (phase >= 0 and phase <= 3 and i < phase) or (phase == 4 and i == 3) or (false_start and i == 4)
-		lamp.albedo_color = lamp.emission if lit else Color("20262a")
-		lamp.emission_energy_multiplier = 2.1 if lit else 0.0
+	if drag_tree_banks.is_empty(): return
+	# Use staged positions, including reversed grid order on network clients.
+	# Hold the assigned bank after launch even if the driver crosses the stripe.
+	var flags := 0
+	var occupied := 0
+	if phase >= 0 and phase <= 3:
+		for car in sim.cars:
+			var lane := int(car.surface.lateral>0.)
+			occupied |= 1<<lane
+			if (false_start if car==sim.player else car.false_start):
+				flags |= 1<<lane
+	if drag_tree_lamps.is_empty() or phase in [0,1,2,3]:
+		drag_tree_lamps = drag_tree_banks[int(sim.player.surface.lateral>0.)].lights
+	var state := Vector3i(phase,flags,occupied)
+	if state == drag_tree_last: return
+	drag_tree_last = state
+	for lane in 2:
+		var bank: Dictionary = drag_tree_banks[lane]
+		bank.stage.emission_energy_multiplier = 1.65 if occupied & (1<<lane) else 0.
+		for i in 5:
+			var lamp: StandardMaterial3D = bank.lights[i]
+			var lit := (phase>=0 and phase<=3 and i<phase) or (phase==4 and i==3) or (i==4 and (flags & (1<<lane))!=0)
+			lamp.albedo_color = lamp.emission if lit else Color("242830")
+			lamp.emission_energy_multiplier = 2.7 if lit else 0.
 
 func _apply_race_quality() -> void:
 	var quality := str(app.settings.quality)

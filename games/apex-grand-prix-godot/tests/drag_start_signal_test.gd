@@ -63,7 +63,8 @@ func run() -> void:
 	_check_drag_venue(view)
 	_check_airfield(view)
 	_check_runway(view)
-	check(view.drag_tree_lamps.size() == 5,"All five authored 3D lenses are controlled")
+	_check_timing_tree(view)
+	check(view.drag_tree_lamps.size() == 5,"All five driver-side signals are controlled")
 	check(view.camera_mode == "cockpit" and view.start_panel.is_visible_in_tree() and not view.drag_go_label.visible,"The cockpit gets the countdown even on minimal HUD")
 	check(lit_lenses(view).is_empty(),"Before the countdown advances the lenses are dark")
 	var message := view.start_panel.get_node_or_null("DragStartMessage") as Label
@@ -150,6 +151,37 @@ func _drive_quarter_mile(view: Node, with_audio: bool) -> bool:
 			heard = heard or view.native_audio.race_active
 	return heard
 
+func _check_timing_tree(view: Node) -> void:
+	var tree := view.find_child("TimingTree",true,false) as Node3D
+	check(tree != null and view.drag_tree_banks.size()==2,"Each lane has a bank on the same physical tree")
+	if not tree or view.drag_tree_banks.size()!=2: return
+	var t = view.sim.track
+	var at: Dictionary = t.at(t.drag_start_s+13.)
+	check(tree.position.is_equal_approx(Vector3(at.x,at.y,at.z)) and tree.basis.y.is_equal_approx(Vector3.UP),"The post is upright on the centre of the runway")
+	check(tree.basis.z.dot(Vector3(at.tx,0,at.tz)) < -.999,"Both banks face upstream")
+	var legacy := view.find_child("drag-start-tree",true,false) as Node3D
+	check(not legacy or not legacy.is_visible_in_tree(),"The old floating bulbs are hidden")
+	for i in 5:
+		var l := tree.get_node("Left"+str(i)) as MeshInstance3D
+		var r := tree.get_node("Right"+str(i)) as MeshInstance3D
+		check(is_equal_approx(l.position.x,-r.position.x) and is_equal_approx(l.position.y,r.position.y) and l.position.x<0.,"Paired lenses align across lanes")
+		check(l.position.y-.182 > 1.83 and l.position.y+.182 < 4.39,"Every lens fits inside its backing plate")
+		check(l.material_override!=r.material_override,"Lanes cannot accidentally share a penalty signal")
+	var player = view.sim.player
+	var other = view.sim.cars[0] if view.sim.cars[0]!=player else view.sim.cars[1]
+	var player_side := int(player.surface.lateral>0.)
+	check(player_side!=int(other.surface.lateral>0.),"Players are staged opposite each other")
+	for side in 2:
+		other.false_start = side!=player_side
+		view._set_drag_tree(3,side==player_side)
+		for lane in 2:
+			var bank: Dictionary = view.drag_tree_banks[lane]
+			check(bank.stage.emission_energy_multiplier>0.,"Occupied lane has staging markers")
+			check((bank.lights[4].emission_energy_multiplier>0.)==(lane==side),"Only the offending lane shows red")
+			check(bank.lights[2].emission_energy_multiplier>0. and bank.lights[3].emission_energy_multiplier==0.,"The countdown keeps running for both lanes")
+	other.false_start = false
+	view._set_drag_tree(0,false)
+
 func _check_drag_venue(view: Node) -> void:
 	var gantry := view.find_child("DragQuarterMileGantry",true,false) as Node3D
 	check(gantry != null,"The actual drag race loads its quarter-mile landmark")
@@ -183,6 +215,23 @@ func _check_runway(view: Node) -> void:
 		check(district.has_node(title),"Missing airfield detail: "+title)
 	var groups := district.find_children("*","MultiMeshInstance3D",true,false)
 	check(groups.size() <= 30, "Track props are batched by zone and finish")
+	var fans := 0
+	var poses := {}
+	for group: MultiMeshInstance3D in groups:
+		if str(group.name).begins_with("Fans"):
+			fans += group.multimesh.instance_count
+			poses[group.multimesh.mesh] = true
+	check(poses.size()==6 and fans>900,"Spectators share six full-body poses even at low quality")
+	var range_node := district.get_node("SandstoneRange") as MeshInstance3D
+	var belt := range_node.mesh.surface_get_arrays(0)
+	var rock_vertices: PackedVector3Array = belt[Mesh.ARRAY_VERTEX]
+	var safe := true
+	for v in rock_vertices:
+		if not v.is_finite() or (absf(v.z)<t.apron and v.x> -8. and v.x<525.):
+			safe = false
+			break
+	check(safe and rock_vertices.size()>17000,"Layered mountain geometry never touches the strip")
+	check(range_node.material_override.get_shader_parameter("cliff")!=null and range_node.material_override.get_shader_parameter("scree")!=null,"The rock textures are present in the game")
 	var clear := true
 	# The dummy rendering server returns identity for every MultiMesh transform.
 	if DisplayServer.get_name() != "headless":
