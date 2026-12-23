@@ -7,6 +7,7 @@
 uniform vec4 paint_color : source_color = vec4(1.0);
 uniform sampler2D base_map : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform bool has_base_map = false;
+uniform bool film_removed = false;
 uniform bool detailed = true;
 // Pattern, scale, inverse half-width and inverse half-length of this model.
 uniform vec4 vinyl_layout = vec4(0.,1.,1.,1.);
@@ -130,7 +131,10 @@ void fragment() {
 	NORMAL = n;
 	float edge = 1.0 - clamp(dot(n, VIEW), 0.0, 1.0);
 	float coat = .103 + .66 * edge * edge * edge;
-	vec3 base = paint_color.rgb * mix(.12,.83,smoothstep(-1.,0.,joint))*mix(1.,1./.83,smoothstep(.0,.56,joint));
+	// Green also pins old factory lettering in the deformation mesh. Do not
+	// shade its silhouette onto exposed paint. Negative joints are real hems.
+	float panel_light=film_removed ? 1./.83 : mix(1.,1./.83,smoothstep(.0,.56,joint));
+	vec3 base = paint_color.rgb * mix(.12,.83,smoothstep(-1.,0.,joint))*panel_light;
 	if (has_base_map) { base *= texture(base_map, UV).rgb; }
 	// Sub-millimetre aluminium flakes are integrated to their mean beyond
 	// the pixel footprint. Noise is locked to the panel, including in mirrors.

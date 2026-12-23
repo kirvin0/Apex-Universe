@@ -72,6 +72,7 @@ static func apply(materials:Array,spec:Dictionary,code:int,state:Dictionary={}):
 	var body:Dictionary=spec.body
 	var layout:=Vector4(float(style.x),float(style.w)*.25+.75,2./body.W,2./body.L)
 	for paint:ShaderMaterial in materials:
+		paint.set_shader_parameter("film_removed",s.brand!=0 or s.number!=0 or s.bands!=0)
 		paint.set_shader_parameter("vinyl_layout",layout)
 		paint.set_shader_parameter("vinyl_color",Color(INKS[style.y]))
 		paint.set_shader_parameter("satin",float(style.z)*.5)
