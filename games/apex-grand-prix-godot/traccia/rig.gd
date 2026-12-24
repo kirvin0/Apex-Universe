@@ -51,7 +51,7 @@ func build(root,vehicle,view):
 func update(view,car,dt):
 	var inside:bool=car.is_player and view.camera_mode=="cockpit"
 	if mirrors:
-		mirrors.tick(inside,view.camera.environment if view.camera else null)
+		mirrors.activate(inside)
 		for lamp in model.dynamic_lights:lamp.visible=inside
 		if not inside:inspection=false
 		if view.app.get("radio"):

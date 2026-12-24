@@ -377,7 +377,7 @@ func _warm_race_views() -> void:
 		# cockpit pass, so live mirrors always open on the real grid.
 		if lens == "hood" and grid_probe and grid_probe.visible and warm_sectors:
 			await _warm_probe_materials()
-		# The cockpit updates at most one mirror per frame. Give each visible
+		# The cold budget starts with one mirror per frame. Give each visible
 		# mirror a first render before the grid opens, without advancing physics.
 		if lens == "cockpit" and is_instance_valid(cockpit_presentation):
 			for i in range(1, cockpit_presentation.mirrors.size()):
@@ -1711,6 +1711,10 @@ func _update_visuals(delta: float) -> void:
 		cockpit_presentation.main_camera=camera
 		cockpit_presentation.tick(player,delta,camera_mode=="cockpit",sim.state=="paused" or is_instance_valid(pause_panel))
 		if render_timing:render_spans[2]=Time.get_ticks_usec()-cockpit_start
+	elif camera_mode=="cockpit" and wheel_nodes[player_index].has("traccia"):
+		# Make the visibility decision after the current eye pose, including glances.
+		var glass=wheel_nodes[player_index].traccia.mirrors
+		if glass:glass.draw_frame(camera,delta,app.settings.quality,sim.state=="paused" or is_instance_valid(pause_panel))
 
 static func sensor_text(vehicle) -> String:
 	var thermal: Dictionary=vehicle.thermal

@@ -1,19 +1,30 @@
 extends Node
+const MirrorPasses=preload("res://scripts/presentation/mirror_passes.gd")
+const Graphics=preload("res://scripts/presentation/render_profile.gd")
 var mirrors=[]
-var counter=0
+var slots:Array[Dictionary]=[]
+var passes:=MirrorPasses.new()
+var source:Environment
+var sky:Environment
+var tier:=""
 var was_active=false
+
 func build(car):
-	for sign4 in [1.,-1.,0.]:
+	for sign4 in [0.,1.,-1.]:
 		var center=sign4==0.
 		var vp=SubViewport.new()
-		vp.size=Vector2i(448,112) if center else Vector2i(320,160)
+		var aspect:=.0775/.0206 if center else .0825/.042
+		vp.size=MirrorPasses.dimensions("medium",center,aspect)
 		vp.render_target_update_mode=SubViewport.UPDATE_DISABLED
-		vp.positional_shadow_atlas_size=0
+		vp.positional_shadow_atlas_size=512
+		vp.msaa_3d=Viewport.MSAA_2X
+		vp.mesh_lod_threshold=3.
 		add_child(vp)
 		var rear=Camera3D.new()
 		vp.add_child(rear)
-		rear.fov=17. if center else 31.
-		rear.far=650.
+		var angle:=MirrorPasses.HORIZONTAL_CENTER if center else MirrorPasses.HORIZONTAL_SIDE
+		rear.fov=rad_to_deg(2.*atan(tan(deg_to_rad(angle)*.5)/aspect))
+		rear.far=2800.
 		rear.near=.086
 		rear.current=true
 		var m=StandardMaterial3D.new()
@@ -51,22 +62,44 @@ func build(car):
 		car.add_child(pane)
 		pane.visible=false
 		mirrors.append([pane,vp,rear,sign4])
-func tick(active,env):
-	var refresh=active and not was_active
+		var origin:Vector3=Vector3(0,1.018,-1.91) if center else pane.position+Vector3(.028*sign4,0,-.045)
+		var heading:=Vector3(.21*sign4,-.024 if center else -.052,-1.)
+		var pose:=Transform3D(Basis.looking_at(heading),origin)
+		rear.global_transform=car.global_transform*pose
+		slots.append({"role":"mirror_center" if center else "mirror_side","face":pane,
+			"viewport":vp,"camera":rear,"target_size":vp.size,"aspect":aspect,"pose":pose,
+			"visible":false,"clock":0.,"render_requests":0})
+
+func activate(active:bool):
+	if active==was_active:return
 	was_active=active
-	counter+=1
-	for entry in mirrors:
-		var pane=entry[0]
-		pane.visible=active
-		if not active:continue
-		var side=entry[3]
-		# Fill all three on camera entry, then alternate centre / driver /
-		# centre / passenger. Use the vehicle axes, not the tilted housing.
-		var due=counter%2==0 if side==0. else counter%4==(1 if side>0. else 3)
-		if not refresh and not due:continue
-		var rear=entry[2]
-		rear.environment=env
-		var origin=Vector3(0,1.018,-1.91) if side==0. else pane.position+Vector3(.028*side,0,-.045)
-		var heading=Vector3(.351*side,-.052 if side==0. else -.086,-1.)
-		rear.global_transform=pane.get_parent().global_transform*Transform3D(Basis.looking_at(heading),origin)
-		entry[1].render_target_update_mode=SubViewport.UPDATE_ONCE
+	passes.reset()
+	for e in slots:
+		e.face.visible=active
+		e.visible=false
+		e.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+
+func draw_frame(eye:Camera3D,dt:float,level:String,paused:bool):
+	if not was_active:return
+	if paused:
+		for e in slots:e.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		return
+	var quality:=Graphics.tier("mirror-tier",level)
+	if tier!=quality:
+		tier=quality
+		passes.reset()
+		for e in slots:
+			e.target_size=MirrorPasses.dimensions(tier,e.role=="mirror_center",e.aspect)
+			e.viewport.mesh_lod_threshold=2. if tier=="cinematic" else 3.
+	var env:=eye.environment if eye.environment else eye.get_world_3d().environment
+	if source!=env:
+		source=env
+		sky=Graphics.secondary(env)
+		for e in slots:e.camera.environment=sky
+	if sky and sky!=source:sky.tonemap_exposure=source.tonemap_exposure
+	passes.schedule(slots,eye,dt,tier,Graphics.option("mirrors","round"))
+	for e in slots:
+		if not e.due:continue
+		e.camera.far=eye.far
+		e.camera.global_transform=e.face.get_parent().global_transform*e.pose
+		MirrorPasses.submit(e)

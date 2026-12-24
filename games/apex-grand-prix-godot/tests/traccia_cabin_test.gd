@@ -102,6 +102,14 @@ func run():
 	rig.action(view,"window_switch_left",0)
 	rig.update(view,driver,1.)
 	check(rig.panes[0].visible and rig.window_drop[0]==0.,"Window closes")
+	view.camera.far=11500.
+	for e in rig.mirrors.slots:
+		view.camera.look_at(e.face.global_position)
+		for i in 12:rig.mirrors.draw_frame(view.camera,1./60.,"high",false)
+		check(e.render_requests>0 and e.camera.far==view.camera.far,"Visible Traccia glass renders to the valley horizon")
+		check(e.viewport.size==e.target_size,"Mirror uses the actual selected quality")
+		rig.mirrors.draw_frame(view.camera,1./60.,"high",true)
+		check(e.viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Traccia mirrors pause")
 	for entry in rig.mirrors.mirrors:
 		var pane=entry[0]
 		var rear=entry[2]
@@ -110,6 +118,7 @@ func run():
 	view.camera_mode="chase"
 	rig.update(view,driver,.03)
 	check(rig.mirrors.mirrors.all(func(e):return not e[0].visible),"Mirror renderers hidden outside")
+	check(rig.mirrors.slots.all(func(e):return e.viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED),"No rear passes outside the cabin")
 	view.free()
 	print("Traccia cabin ",count," checks, ",failures," failures")
 	quit(1 if failures else 0)

@@ -80,12 +80,16 @@ func run() -> void:
 					for i in 4:
 						var previous:=rig.mirror_render_requests
 						rig.tick(SAMPLE,1./60.,true)
-						check(rig.mirror_render_requests-previous<=1,label+" shares the one-pass frame budget")
+						check(rig.mirror_render_requests-previous<=1,label+" shares the cold-start frame budget")
 					check(entry.render_requests>requests and face.material_override==surface.live_mirror_material,label+" glass resumes when the cockpit returns")
 					var horizon:=local_uv(entry,model,target)
 					check(horizon.distance_to(Vector2(.5,.5))<.035,label+" rear-lane horizon stays centered in the moving car")
 					var left:=local_uv(entry,model,target+Vector3.RIGHT*.7)
 					var right:=local_uv(entry,model,target-Vector3.RIGHT*.7)
+					var span:float=1.4/(left.x-right.x)
+					var expected:=40. if entry.role=="mirror_center" else 48.
+					check(absf(rad_to_deg(2.*atan(span/48.))-expected)<3.,label+" calibrated lane coverage at 24 metres")
+					check(entry.camera.far>=camera.far-.1,label+" rear road reaches the horizon")
 					check(left.x>right.x and left.x<1.0 and right.x>0.0,label+" both sides of rear traffic fit and reflect in the correct order")
 				camera.global_position+=model.global_basis.x*.035
 				rig._mirror_projection(entry)

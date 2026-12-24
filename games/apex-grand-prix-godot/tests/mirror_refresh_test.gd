@@ -28,7 +28,8 @@ func advance(rig,frames: int,delta: float) -> Array:
 				counts[index]+=1;passes+=1
 			viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		peak_passes=maxi(peak_passes,passes)
-	check(peak_passes<=1,"At most one mirror pass is requested in one frame")
+	var maximum:=2 if rig._mirror_tier in ["high","cinematic"] and delta<.032 else 1
+	check(peak_passes<=maximum,"Bound mirror passes by tier and frame time")
 	return counts
 
 func run() -> void:
@@ -40,11 +41,11 @@ func run() -> void:
 	var rig:=Rig.new();root.add_child(rig);rig.main_camera=camera;rig.setup(model,{})
 	var counts:=advance(rig,120,1.0/60.0)
 	print("MIRROR_REFRESH_COUNTS medium=",counts)
-	check(counts.all(func(count):return count>=28 and count<=31),"Each of three visible mirrors receives its own 15Hz schedule")
+	check(counts.all(func(count):return count==40),"Medium distributes the 60 passes per second across visible mirrors")
 	check(absi(counts.max()-counts.min())<=1,"The per-frame mirror budget never starves one visible mirror")
 	camera.fov=10
 	counts=advance(rig,60,1.0/60.0)
-	check(counts.all(func(count):return count>=14 and count<=16),"A mirror partly inside the camera view keeps refreshing when its pivot is offscreen")
+	check(counts.all(func(count):return count==20),"A mirror partly inside the camera view keeps refreshing when its pivot is offscreen")
 	camera.fov=75
 	var owned_children:=rig.get_child_count()
 	var old_sizes:=rig.mirrors.map(func(entry):return entry.viewport.size)
@@ -57,14 +58,22 @@ func run() -> void:
 	check(resized==1,"Only the scheduled visible mirror reallocates on the first frame after a quality change")
 	counts=advance(rig,120,1.0/60.0)
 	print("MIRROR_REFRESH_COUNTS high=",counts)
-	check(counts.all(func(count):return count>=38 and count<=41),"High quality refreshes every visible mirror at 20Hz")
-	check(rig.mirrors[0].viewport.size.x==768 and rig.mirrors[1].viewport.size.x==512,"High quality increases the actual center and side render detail")
+	check(counts.all(func(count):return count>=71 and count<=75),"High quality warms a second pass after stable frame times")
+	counts=advance(rig,120,1./60.)
+	check(counts.all(func(count):return count==80),"Three visible mirrors average 40 Hz at 60 FPS")
+	rig.mirror_schedule="focus"
+	counts=advance(rig,120,1./60.)
+	check(counts[0]>=119 and counts[1]>=59 and counts[2]>=59,"Centre priority retains both sides at 30 Hz")
+	rig.mirror_schedule="round"
+	check(rig.mirrors[0].viewport.size.x==576 and rig.mirrors[1].viewport.size.x==384,"High quality increases actual centre and side render detail over medium")
 	check(rig.mirrors.all(func(entry):return entry.viewport.msaa_3d==Viewport.MSAA_2X),"Mirror render targets use edge antialiasing")
 	check(rig.get_child_count()==owned_children,"Changing quality reuses the existing cameras and viewports")
-	check(rig.mirrors.all(func(entry):return entry.camera.far>=200.0),"High quality keeps distant rear traffic in view")
+	check(rig.mirrors.all(func(entry):return is_equal_approx(entry.camera.far,camera.far)),"Rear and forward views retain the same distant road")
 	rig.roles.mirror_right.node.position.x=10.0
 	counts=advance(rig,120,1.0/60.0)
-	check(counts[0]>=59 and counts[0]<=61 and counts[1]>=59 and counts[1]<=61 and counts[2]==0,"Two visible mirrors share the frame budget at 30 Hz each")
+	check(counts==[120,120,0],"Two visible mirrors share the full 60 Hz without drawing the hidden glass")
+	counts=advance(rig,240,1./120.)
+	check(counts[0] in [120,121] and counts[1] in [120,121] and counts[2]==0,"High refresh panels cannot cause unbounded mirror passes")
 	rig.roles.mirror_right.node.position.x=.4
 	advance(rig,90,1.0/20.0)
 	counts=advance(rig,40,1.0/20.0)
@@ -85,7 +94,7 @@ func run() -> void:
 	check(rig.viewports.is_empty() and rig.get_child_count()==0,"Mirror quality and refresh state retain no resources after teardown")
 	var preset:=Rig.new();root.add_child(preset);preset.main_camera=camera;preset.configure_quality("low");preset.setup(model,{})
 	counts=advance(preset,120,1.0/60.0)
-	check(counts.all(func(count):return count>=23 and count<=25),"A quality preset configured before setup gives each low-quality mirror its own 12Hz schedule")
+	check(counts.all(func(count):return count==40),"Low quality shares one pass across three visible mirrors without gaps")
 	check(preset.mirrors[0].viewport.size.x==256 and preset.mirrors[1].viewport.size.x==192,"A preset configured before setup controls the actual allocated render sizes")
 	preset.shutdown()
 	for frame in 2:await process_frame

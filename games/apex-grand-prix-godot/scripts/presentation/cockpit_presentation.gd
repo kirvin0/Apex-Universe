@@ -50,12 +50,11 @@ var mirror_render_requests := 0
 var disposed := false
 var elapsed := 0.0
 var mirror_quality := "medium"
-var mirror_refresh_hz := 15.0
-var mirror_frame_time := 1.0/60.0
+const MirrorPasses=preload("res://scripts/presentation/mirror_passes.gd")
+var passes:=MirrorPasses.new()
 var instrument_clock := 1.0
 var auxiliary_clock := .04
 var window_cabin_view := false
-var next_mirror := 0
 const Graphics=preload("res://scripts/presentation/render_profile.gd")
 var mirror_sky: Environment
 var sky_source: Environment
@@ -230,7 +229,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 	plaque.set_corner_radius_all(4)
 	pit_badge.add_theme_stylebox_override("normal",plaque)
 	pit_badge.position=Vector2(7,4)
-	if spec.id=="aurora":
+	if spec.get("id","")=="aurora":
 		# Occupy the S1 wordmark slot without clipping half a letter.
 		pit_badge.position=Vector2(13,17)
 		pit_badge.custom_minimum_size=Vector2(96,34)
@@ -275,7 +274,7 @@ func setup(source: Node3D,spec: Dictionary) -> bool:
 		viewport.add_child(camera)
 		camera.current=true
 		viewports.append(viewport)
-		var entry:={"role":role,"viewport":viewport,"camera":camera,"size":size,"clock":0.0,"visible":false,"render_requests":0}
+		var entry:={"role":role,"face":face,"viewport":viewport,"camera":camera,"size":size,"clock":0.0,"visible":false,"render_requests":0}
 		var seat: Dictionary=spec.get("cockpit",{}).get("eye",{})
 		if not seat.is_empty():
 			var eye:=preload("res://scripts/presentation/volt_trim.gd").EYE if roles.has("energy_graph") else Vector3(seat.x,seat.y,seat.z)
@@ -460,7 +459,7 @@ func configure_quality(level: String) -> void:
 	mirror_quality=selected
 	for beam in headlights:RoadOptics.driver(beam,selected,preview)
 	if trim and trim.bound: trim.material.set_shader_parameter("fine",selected in ["high","cinematic"])
-	mirror_refresh_hz=30.0 if _mirror_tier in ["high","cinematic"] else (12.0 if _mirror_tier=="low" else 15.0)
+	passes.reset()
 	for entry in mirrors:
 		_configure_mirror_target(entry)
 		entry.clock=0.0;entry.visible=false
@@ -468,37 +467,14 @@ func configure_quality(level: String) -> void:
 func _configure_mirror_target(entry: Dictionary) -> void:
 	var level:=Graphics.tier("mirror-tier",mirror_quality)
 	var center: bool=entry.role=="mirror_center"
-	var width: int=384 if center else 256
-	if level=="cinematic":width=960 if center else 640
-	elif level=="high":width=768 if center else 512
-	elif level=="low":width=256 if center else 192
-	# Keep distant geometry cheap in the much smaller secondary view.
-	entry.far_plane=260.0 if level=="cinematic" else (210.0 if level=="high" else 110.0)
+	# Match the scene's rear horizon instead of cutting through the road
+	# just beyond the first corner. Geometry LOD still uses viewport pixels.
+	entry.far_plane=main_camera.far if is_instance_valid(main_camera) else 2800.
 	entry.viewport.mesh_lod_threshold=2.0 if level=="cinematic" else 3.0
-	entry.target_size=Vector2i(width,maxi(8,roundi(width*entry.size.y/maxf(.001,entry.size.x))))
+	entry.target_size=MirrorPasses.dimensions(level,center,entry.size.x/maxf(.001,entry.size.y))
 	# Resizing invalidates the texture. A live glass keeps its previous image
 	# until the renderer can draw the replacement at the new preset.
 	if entry.render_requests==0:entry.viewport.size=entry.target_size
-
-func _mirror_interval() -> float:
-	# A sustained slow frame lowers the target frequency; the per-frame cap below
-	# remains in force even when the frame rate cannot meet that target.
-	var hz: float=mirror_refresh_hz
-	if mirror_frame_time>.045:hz=minf(hz,12.0)
-	elif mirror_frame_time>.035:hz=minf(hz,18.0 if mirror_quality in ["high","cinematic"] else 12.0)
-	elif mirror_frame_time>.0185:hz=minf(hz,20.0)
-	return 1.0/hz
-
-func _mirror_in_frustum(face: MeshInstance3D,planes: Array) -> bool:
-	if face==null or face.mesh==null:return false
-	var bounds: AABB=face.mesh.get_aabb()
-	var pose:=face.global_transform
-	var center: Vector3=pose*bounds.get_center()
-	var half: Vector3=bounds.size*.5
-	for plane: Plane in planes:
-		var extent: float=absf(plane.normal.dot(pose.basis.x))*half.x+absf(plane.normal.dot(pose.basis.y))*half.y+absf(plane.normal.dot(pose.basis.z))*half.z
-		if plane.distance_to(center)>extent:return false
-	return true
 
 func sync_displays(env:Environment)->void:
 	var gain:=DisplayTransfer.gain(env)
@@ -521,54 +497,17 @@ func _update_mirrors(delta: float) -> void:
 		sync_displays(env)
 		if mirror_sky and sky_source==env and mirror_sky!=env:
 			mirror_sky.tonemap_exposure=env.tonemap_exposure
-	if mirrors.is_empty():return
-	if delta>0:mirror_frame_time=lerpf(mirror_frame_time,delta,1-exp(-2*delta))
-	var interval:=_mirror_interval()
-	var planes: Array=main_camera.get_frustum() if is_instance_valid(main_camera) else []
-	var priority:=-1.
-	var winner:=-1
-	var index:=-1
-	for entry in mirrors:
-		index+=1
-		# UPDATE_ONCE reverts to disabled on presentation. Only cancel a
-		# request that is still pending, e.g. after a hidden window.
-		if entry.viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED:
-			entry.viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
-		if mirror_schedule=="off":continue
-		var visible:=_mirror_in_frustum(roles[entry.role].face,planes)
-		if not visible:
-			entry.clock=0.0;entry.visible=false
-			continue
-		if mirror_schedule=="focus":entry.age=float(entry.get("age",0.))+delta if entry.visible else interval*2.
-		entry.clock=minf(float(entry.clock)+delta,interval*2) if entry.visible else interval
-		entry.visible=true
-		if mirror_schedule=="focus" and float(entry.clock)+.000001>=interval:
-			# The wait time itself has no cap so an overdue side always wins.
-			var score:=float(entry.age)/interval*(1.68 if entry.role=="mirror_center" else 1.)
-			if score>priority:
-				priority=score
-				winner=index
-	if mirror_schedule=="off":return
-	if winner>=0:next_mirror=winner
-	for attempt in mirrors.size():
-		var entry: Dictionary=mirrors[next_mirror]
-		next_mirror=(next_mirror+1)%mirrors.size()
-		if not entry.visible or float(entry.clock)+.000001<interval:continue
+	passes.schedule(mirrors,main_camera,delta,_mirror_tier,mirror_schedule)
+	for entry:Dictionary in mirrors:
+		if not entry.due:continue
 		if not _mirror_projection(entry):
-			entry.clock=0.0;entry.visible=false
+			entry.visible=false
 			continue
-		entry.clock=maxf(0.0,float(entry.clock)-interval)
-		if mirror_schedule=="focus":
-			entry.clock=0.
-			entry.age=0.
-		if entry.viewport.size!=entry.target_size:entry.viewport.size=entry.target_size
-		entry.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
-		var surface: Dictionary=roles[entry.role]
+		MirrorPasses.submit(entry)
+		var surface:Dictionary=roles[entry.role]
 		if surface.face.material_override!=surface.live_mirror_material:
 			surface.face.material_override=surface.live_mirror_material
-		entry.render_requests+=1
 		mirror_render_requests+=1
-		break # One extra 3D view per main frame.
 
 func _pose(role: String,axis: Vector3,target: float,delta: float,response: float=14.) -> void:
 	if not roles.has(role):return
@@ -727,15 +666,7 @@ func tick(vehicle,delta: float,cockpit_visible: bool,paused: bool=false) -> void
 			if viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED:viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		for entry in mirrors:entry.clock=0.0;entry.visible=false
 		return
-	if not cockpit_mirrors_active:
-		# Loading warms one viewport at a time; it must not decide which
-		# mirror gets first light after a lens change. Discard its artificial
-		# 30 Hz clock. Side-only views still use the frustum scan below.
-		mirror_frame_time=1./60.
-		for index in mirrors.size():
-			if mirrors[index].role=="mirror_center":
-				next_mirror=index
-				break
+	if not cockpit_mirrors_active:passes.reset()
 	cockpit_mirrors_active=true
 	instrument_clock+=dt
 	auxiliary_clock+=dt
@@ -807,8 +738,19 @@ func _mirror_projection(entry: Dictionary) -> bool:
 	if entry.has("optical_adjustment"):
 		var vehicle_frame:=model.global_basis.orthonormalized()
 		var adjustment: Basis=vehicle_frame*entry.optical_adjustment*vehicle_frame.transposed()
-		optical_frame=adjustment*optical_frame
 		camera_origin=center+adjustment*(reflected-center)
+		# Calibrated wide-angle glass. Keep the reflected eye and its lateral
+		# parallax, but align the optical axis with the corrected chief ray.
+		# Otherwise the same pane zooms in as the seat moves farther away,
+		# and the passenger glass compresses one edge at oblique angles.
+		var chief:=center-camera_origin
+		var field:=MirrorPasses.HORIZONTAL_CENTER if entry.role=="mirror_center" else MirrorPasses.HORIZONTAL_SIDE
+		var clip:=chief.length()+.002
+		camera.global_transform=Transform3D(Basis.looking_at(chief,vehicle_frame.y),camera_origin)
+		var height:float=2.*clip*tan(deg_to_rad(field)*.5)*entry.size.y/entry.size.x
+		camera.keep_aspect=Camera3D.KEEP_HEIGHT
+		camera.set_frustum(height,Vector2.ZERO,clip,entry.far_plane)
+		return true
 	camera.global_transform=Transform3D(optical_frame,camera_origin)
 	var near_plane: float=distance+.002
 	var offset:=Vector2((center-reflected).dot(right),(center-reflected).dot(up))*near_plane/distance
