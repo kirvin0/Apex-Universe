@@ -1,5 +1,6 @@
 extends Control
 ## Destination selection, shared by the paddock and the paused drive.
+const Stops=preload("res://scripts/roam/roadside.gd")
 const Guide=preload("res://scripts/roam/navigator.gd")
 const Atlas=preload("res://scripts/roam/atlas.gd")
 const Jobs=preload("res://scripts/roam/jobs.gd")
@@ -164,6 +165,8 @@ func _create_map():
 	if live:chart.elevation=view.sim.player.ride_y
 	chart.visit.connect(_selected)
 	chart.changed.connect(_legend)
+	var roadside:=button(self,app,"Roadside","АЗС, мойки и сервис",_services,Rect2(814,30,277,55),false,19)
+	roadside.tooltip_text="Выбрать точку и проложить маршрут"
 	var tool:=Control.new()
 	tool.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	UI.place(tool,self,Rect2(1852,0,68,996))
@@ -185,7 +188,9 @@ func _create_map():
 
 func _legend():
 	if nav.pin.is_finite():
-		destination_note.text="До метки  ·  "+Guide.units(nav.distance)+"       ПКМ   Убрать метку"
+		var id:=nav.pinned_stop()
+		var title:String="До метки" if id=="" else Stops.SITES[id].name
+		destination_note.text=title+"  ·  "+Guide.units(nav.distance)+"       ПКМ   Убрать метку"
 		destination_note.add_theme_color_override("font_color",BLUE)
 	else:
 		destination_note.text="ЛКМ  ·  Поставить метку          Колесо  ·  Масштаб"
@@ -204,7 +209,49 @@ func _tab(jobs:bool):
 	refresh()
 	UI.reveal(panel,app.settings.reduced_motion)
 
+func _services():
+	var content:=VBoxContainer.new()
+	content.custom_minimum_size.x=900
+	content.add_theme_constant_override("separation",9)
+	var here:=nav.driver if live else nav.start_point()
+	var first:Button
+	var tank=tank_for(app)
+	var heading:=UI.label("Выбери точку для маршрута. Остановись у колонки или внутри бокса.",20,SOFT)
+	heading.custom_minimum_size.y=45
+	content.add_child(heading)
+	for id in Stops.SITES:
+		var s:Dictionary=Stops.SITES[id]
+		var row:=UI.button("",_pin_service.bind(id))
+		row.name="Route_"+id
+		row.custom_minimum_size=Vector2(900,77)
+		row.accessibility_name=s.name
+		content.add_child(row)
+		if not first or id==nav.pinned_stop():first=row
+		var active:bool=id==nav.pinned_stop()
+		var detail:="%d CR за 1 %s   ·   Топливо и зарядка"%[tank.rate,tank.unit]
+		if s.kind==Stops.WASH:detail="%d–%d CR   ·   Кузов, стёкла и колёса"%[Stops.WASH_MIN,Stops.WASH_MAX]
+		if s.kind==Stops.SHOP:detail="Проверка износа и замена деталей"
+		UI.row_action(row,"",active,77)
+		var symbol:="tank" if s.kind==Stops.FUEL else ("service" if s.kind==Stops.SHOP else "drop")
+		UI.glyph(row,symbol,Rect2(23,23,31,31),PRIMARY)
+		label(row,s.name,Rect2(78,6,475,36),22,PRIMARY if active else TEXT,650)
+		label(row,detail,Rect2(78,40,567,31),17,SOFT)
+		label(row,Guide.units(here.distance_to(s.at))+" по прямой",Rect2(603,16,254,45),18,PRIMARY,615,true)
+	app.dialog("Услуги в долине",content)
+	first.grab_focus()
+
+func _pin_service(id:String):
+	app._dismiss_dialog()
+	_selected(id)
+	get_node("Roadside").grab_focus()
+
 func _selected(key:String):
+	if key in Stops.SITES:
+		chart.pin(Stops.SITES[key].at)
+		if nav.zoom>1.01:
+			nav.focus=nav.pin
+			chart.confine()
+		return
 	if mission:
 		var id=Jobs.SITE.find_key(key)
 		if id==null:return
@@ -425,6 +472,7 @@ func _choose(id:String):
 	refresh()
 
 func _fuel():
+	if live:return
 	Station.open(app,tank_for(app),Callable(),Callable(),_filled)
 
 func _filled():

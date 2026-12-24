@@ -4,6 +4,14 @@ extends RefCounted
 const Map=preload("res://scripts/roam/blackstone.gd")
 const Jobs=preload("res://scripts/roam/jobs.gd")
 const ASSETS="res://assets/blackstone/"
+const Stops=preload("res://scripts/roam/roadside.gd")
+
+func pinned_stop()->String:
+	if pin.is_finite():
+		for id in Stops.SITES:
+			if pin.is_equal_approx(Stops.SITES[id].at):return id
+	return ""
+
 const FAR=Vector2.INF
 var friends:Dictionary={}
 var atlas:Dictionary
@@ -86,7 +94,8 @@ func follow(car,journey)->void:
 	marker=aim(target)
 	if linked_target!="" and linked_target!=target:navigate(FAR,driver)
 	if not pin.is_finite():return
-	if driver.distance_squared_to(pin)<20.*20. and not car.airborne:
+	var close:=driver.distance_squared_to(pin)<400.
+	if close and not car.airborne and (pinned_stop()=="" or Stops.at_car(car)==pinned_stop()):
 		navigate(FAR,driver)
 		journey.push("Метка достигнута","Можно выбрать новое место на карте")
 		return

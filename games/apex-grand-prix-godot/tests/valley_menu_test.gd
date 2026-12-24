@@ -100,6 +100,8 @@ func _test():
 	check(is_instance_valid(app.popup) and app.screen=="valley","No launch on an empty tank")
 	var buy=app.popup.find_child("ConfirmFuel",true,false)
 	check(not buy.disabled,"Request crew support with no money")
+	var menu_tank=app.popup.find_child("Station",true,false).trip
+	check(menu_tank.delivery and menu_tank.quote(10.)==105,"Lobby fuel markup on a 10 l Aurora order")
 	buy.pressed.emit()
 	await process_frame
 	check(p.data.credits==0 and p.data.tanks.aurora.left>0,"Crew aid active")
@@ -257,6 +259,36 @@ func _test():
 	menu.chart.visit.emit("pit")
 	menu.panel.get_node("ValleyGo").pressed.emit()
 	check(g.chosen=="pit" and j.energy.left==before,"Travel without resetting fuel")
+	view.pause_front()
+	view.pause_panel.get_node("FuelDrive").pressed.emit()
+	check(not app.popup and s.state=="racing" and g.pinned_stop()!="" and j.energy.left==before,"Pause away from a pump only sets a route")
+	view.open_atlas()
+	menu=view.pause_panel.get_node("ValleyPlan")
+	menu.get_node("Roadside").pressed.emit()
+	for key_id in Guide.Stops.SITES:
+		check(app.popup.find_child("Route_"+key_id,true,false)!=null,"Service route "+key_id)
+	app.popup.find_child("Route_lake_wash",true,false).pressed.emit()
+	check(g.pinned_stop()=="lake_wash" and not g.route.is_empty(),"Choose wash without travel")
+	menu.chart.pin(Vector2.INF)
+	view._resume()
+	s.place(Guide.Stops.bay("east"))
+	view._update_hud()
+	check(view._at_pump.visible,"Station interaction")
+	await pad(JOY_BUTTON_A)
+	check(app.popup!=null and s.state=="paused","Controller opens the station")
+	if app.popup:
+		check(not app.popup.find_child("Station",true,false).trip.delivery,"Local tariff in pump dialog")
+		app._close_dialog()
+	view._resume()
+	s.place(Guide.Stops.bay("west_wash"))
+	s.player.film.soil=Vector4.ONE
+	view._update_hud()
+	await key(KEY_ENTER)
+	check(app.popup!=null and app.popup.find_child("PayOrder",true,false).disabled,"No wash on credit")
+	app._close_dialog()
+	view._resume()
+	s.place(s.origin)
+	view._update_hud()
 	# Use the actual controls and room event state without connecting the UI fixture.
 	var room={"meet":preload("res://scripts/network/valley_round.gd").new(),"you":1,"link":{"online":true},"pilots":{1:{},2:{}},"now":0.}
 	view.crew=preload("res://scripts/roam/convoy_view.gd").new({"net":room})

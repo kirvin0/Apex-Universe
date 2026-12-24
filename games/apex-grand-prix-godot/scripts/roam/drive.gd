@@ -40,6 +40,13 @@ func swap(id:String) -> bool:
 	change_vehicle(tuned,track.recovery(Vector2(player.pos.x,player.pos.z)))
 	return true
 
+func tow_to_fuel()->bool:
+	if not journey or journey.energy.left>Journey.Energy.EMPTY:return false
+	var id:=Journey.Stops.nearest(Vector2(player.pos.x,player.pos.z))
+	if not travel(Journey.Stops.bay(id)):return false
+	player.engine_running=false
+	return true
+
 func travel(site:Vector3)->bool:
 	if not save_drive():return false
 	if journey:

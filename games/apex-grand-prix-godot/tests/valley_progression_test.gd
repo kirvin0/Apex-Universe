@@ -75,6 +75,7 @@ func _initialize():
 		if lap==0:expect(sim.journey.records.found,"First discovery")
 		expect(trial("pit",true,true,14.4,2.4),"A hill climb")
 		expect(trial("range",true,true,13.2,2.4),"Fuel challenge")
+	sim.place(preload("res://scripts/roam/roadside.gd").bay("central"))
 	var fees:=sim.journey.energy.capacity
 	expect(sim.journey.refuel(sim.player,fees),"Pay for all consumed fuel")
 	expect(c.car_status(id).canBuy and p.data.races==0,"Valley-only promotion")

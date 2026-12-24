@@ -7,6 +7,7 @@ const Grid=preload("res://scripts/roam/heightfield.gd")
 # Layer 18 is the main view's individual branch and micro-cover pass.
 # Rear glass keeps the same trunks and crowns via the three profiles.
 const FINE_LEAVES:=Ground.DRIVER_MASK
+const Stops=preload("res://scripts/roam/roadside.gd")
 const STEPS:=[64,256,64,128,64]
 const REACH:=[Vector4(33.,1280.,37.,392.),Vector4(43.,2180.,56.,558.),Vector4(56.,3530.,75.,899.),Vector4(67.,4850.,89.,1260.)]
 var verge:=preload('res://scripts/roam/verge.gd').new()
@@ -104,7 +105,33 @@ func _slender()->void:
 	tree_line.surface_set_material(0,silhouettes)
 	tree_line.custom_aabb=AABB(Vector3(-7.,-24.,-7.),Vector3(14.,70.,14.))
 
+# Cull baked low scrub on the new hardstanding once, before the first
+# stream. Keep each block's starting offset and the original tree colliders.
+func _clear_aprons(start:int,count:int,site:Dictionary)->int:
+	var kept:=0
+	var center:Vector2=site.at
+	for i in count:
+		var b:=start+i*64
+		var point:=Vector2(payload.decode_float(b+12),payload.decode_float(b+44))
+		var d:=point-center
+		if d.length_squared()<200.:
+			var local:=d.rotated(site.yaw).abs()
+			if local.x<8.2 and local.y<9.5:continue
+		if kept!=i:
+			for k in range(0,64,4):payload.encode_u32(start+kept*64+k,payload.decode_u32(b+k))
+		kept+=1
+	return kept
+
 func _layout()->bool:
+	var clearings:Dictionary={}
+	for id in Stops.SITES:
+		if id=="central":continue
+		var site:Dictionary=Stops.SITES[id]
+		var cell:=Vector2(site.at)+Vector2.ONE*Bounds.HALF
+		var lo:=Vector2i(((cell-Vector2.ONE*14.)/STEPS[2]).floor())
+		var hi:=Vector2i(((cell+Vector2.ONE*14.)/STEPS[2]).floor())
+		for x in range(lo.x,hi.x+1):
+			for z in range(lo.y,hi.y+1):clearings[Vector2i(x,z)]=site
 	if payload.size()<4:return false
 	var count:=payload.decode_u32(0)
 	var i:=4
@@ -122,10 +149,15 @@ func _layout()->bool:
 		if species>=36 or (species>8 and species<16) or n<=0 or stride!=STEPS[type_id]:return false
 		var set:Dictionary=bins[type_id]
 		var key:=Vector2i(floori((x+2048.)/stride),floori((z+2048.)/stride))
-		if not set.has(key):set[key]=[]
-		set[key].append(Vector3i(species,b,n))
+		var keep:=n
+		if b+64*n>payload.size():return false
+		if type_id==2 and clearings.has(key):
+			keep=_clear_aprons(b,n,clearings[key])
+		if keep>0:
+			if not set.has(key):set[key]=[]
+			set[key].append(Vector3i(species,b,keep))
 		b+=n*64
-		instances+=n
+		instances+=keep
 	if b!=payload.size():return false
 	# Split shadow casters by 64 m plots. The 256 m profile tiles contain
 	# thousands of unrelated trees in every near shadow cascade. Reuse

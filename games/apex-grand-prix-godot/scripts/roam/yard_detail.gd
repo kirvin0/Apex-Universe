@@ -147,4 +147,5 @@ func install(owner):
 	yard=owner
 	concrete()
 	preload("res://scripts/roam/yard_sites.gd").new().install(self)
+	preload("res://scripts/roam/roadside_sites.gd").new().install(self)
 	yard=null

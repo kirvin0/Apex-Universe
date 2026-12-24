@@ -31,6 +31,10 @@ func _draw() -> void:
 			for i in 4:
 				var n:=Vector2.UP.rotated(i*PI*.5)
 				draw_line(Vector2(12,12)+n*7.,Vector2(12,12)+n*12.,ink,1.8,true)
+		"drop":
+			_path([4.9,10.6,12,1,19.1,10.6])
+			draw_arc(Vector2(12,14),7.9,-.47,PI+.47,24,ink,1.8,true)
+			draw_arc(Vector2(12,14),4.4,.15,1.3,12,ink,1.8,true)
 		"tank":
 			_path([2,22,15,22])
 			_path([4,22,4,3,13,3,13,22])

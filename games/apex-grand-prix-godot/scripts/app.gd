@@ -2420,7 +2420,7 @@ func _controls(page_index:int=0) -> void:
 		["Фары",legend.call("lights_switch"),"Крестовина ←"],
 		["Дворники · 3 режима",legend.call("wipers_switch"),"Крестовина →"],
 		["Сигнал",legend.call("horn_switch"),"A / ×"],
-		["Событие или АЗС в долине","Enter","A / × у точки"],
+		["События и услуги в долине","Enter","A / × у точки"],
 		["Аварийка на трассе",legend.call("hazard_switch"),"Back / сенсорная панель"],
 		["Тяга и пробуксовка","—","R2 · DualSense по USB"],
 		["Тормозное усилие и ABS","—","L2 · DualSense по USB"]

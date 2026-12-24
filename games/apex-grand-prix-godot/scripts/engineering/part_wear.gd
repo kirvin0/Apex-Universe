@@ -176,7 +176,28 @@ func due() -> Array:
 	return keys
 
 func replace_all(profile, configuration: Dictionary, keys: Array) -> bool:
-	if keys.is_empty() or not id in profile.data.ownedCars or configuration.get("carId")!=id: return false
+	if not id in profile.data.ownedCars or configuration.get("carId")!=id:return false
+	return _replace(profile,configuration,keys)
+
+# The driver already passed the ownership gate when mounting this live car.
+# The special online car has no garage entry. Never rebuild a running motor
+# from already degraded effects, or reset the fuel, heat or driver controls.
+func replace_fitted(profile,car,keys:Array) -> bool:
+	if car.service!=self or not car.is_player or car.spec.id!=id:return false
+	if id not in profile.data.ownedCars and not (id=="traccia" and car.has_meta("traccia_seat")):return false
+	if not _replace(profile,car.setup,keys):return false
+	for key in keys:
+		loss[key]=0.
+		initial[key]=0.
+	for i in 4:
+		if "tyre"+CORNERS[i] in keys:car.wheel_tyre_wear[i]=0.
+	car.refresh_tyre_averages()
+	_rank()
+	_refresh(car.powertrain.effects,car.selected_gear(),0.,car.thermal.brakes)
+	return true
+
+func _replace(profile,configuration:Dictionary,keys:Array)->bool:
+	if keys.is_empty():return false
 	var tags := {}
 	var cost := 0
 	var bank: Dictionary = profile.data.get("service",{}).get(id,{})

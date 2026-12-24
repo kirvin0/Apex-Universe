@@ -1,6 +1,7 @@
 extends RefCounted
 ## A wallet is scoped to one profile and one live car. The profile remains
 ## the single source of ownership, hardware, setup, fuel and wear.
+const Stops=preload("res://scripts/roam/roadside.gd")
 const Ledger=preload("res://scripts/roam/ledger.gd")
 const Slide=preload("res://scripts/roam/slide.gd")
 const Jobs=preload("res://scripts/roam/jobs.gd")
@@ -70,8 +71,38 @@ func fuel_offer(car)->Energy:
 	plan(t,car.powertrain.ecu)
 	return t
 
+func stop_key(car)->String:
+	if car.spec.id!=_active or not car.is_player or not car.service or car.service.tank!=energy:return ""
+	return Stops.at_car(car)
+
+func _can_pay(car,kind:String)->bool:
+	var id:=stop_key(car)
+	if id=="" or Stops.SITES[id].kind!=kind or not settle(car):return false
+	if not is_same(career.profile,store.data):return false
+	if int(store.data.get("native",{}).get("valley",{}).get("generation",0))!=_generation:return false
+	var check:=Energy.new(_active,store.data)
+	return check.spent==energy.spent and absf(check.left-energy.left)<.000001
+
+func wash(car,quoted:int)->bool:
+	if quoted<=0 or not _can_pay(car,Stops.WASH):return false
+	if quoted!=Stops.wash_price(car.film) or store.data.credits<quoted:return false
+	if not store.transact(func():
+		store.data.credits-=quoted
+		return true):return false
+	car.film.clean()
+	return true
+
+func repair(car,keys:Array,quoted:int)->bool:
+	if keys.is_empty() or not _can_pay(car,Stops.SHOP):return false
+	var total:=0
+	for key in keys:
+		if not car.service.items.has(key) or car.service.loss[key]<=0.:return false
+		total+=car.service.price(key)
+	if total!=quoted:return false
+	return car.service.replace_fitted(store,car,keys)
+
 func refuel(car,to:float,aid:=false)->bool:
-	if not settle(car):return false
+	if not _can_pay(car,Stops.FUEL):return false
 	var tank:=fuel_offer(car)
 	if not tank.purchase(store,to,aid):return false
 	energy=fuel_offer(car)
@@ -190,10 +221,10 @@ func tick(car,dt:float)->void:
 		_prize("Путь к озеру открыт","Просека теперь видна на карте",Jobs.DISCOVERY.x,Jobs.DISCOVERY.y)
 	if energy.left<=Energy.EMPTY and _flags<2:
 		_flags=2
-		push("Заряд исчерпан" if energy.electric else "Бак пуст","Открой паузу, чтобы вызвать команду")
+		push("Заряд исчерпан" if energy.electric else "Бак пуст","В паузе доступна эвакуация к ближайшей АЗС")
 	elif energy.fraction()<.1 and _flags<1:
 		_flags=1
-		push("Осталось "+energy.display(),"До заправки можно вызвать команду из паузы")
+		push("Осталось "+energy.display(),"В паузе выбери «К АЗС», чтобы проложить маршрут")
 	if _earned!=Vector2i.ZERO or _time>=SAVE_INTERVAL or (energy.left==0. and _entry_left>0.):
 		settle(car)
 

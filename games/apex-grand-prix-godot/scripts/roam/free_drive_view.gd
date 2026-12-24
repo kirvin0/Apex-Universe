@@ -39,7 +39,7 @@ var stage:=""
 var quality_key:=""
 var _visual_revision:=-1
 var _at_pump:Button
-var _forecourt:=Vector2.INF
+const Stops=preload("res://scripts/roam/roadside.gd")
 var _last_stamp:=0.
 var _auto_quit:=true
 var _owns_close:=false
@@ -456,7 +456,6 @@ func _build_hud():
 	pause_button=Planner.button(hud,app,"PauseDrive","Пауза",_pause,Rect2(1654,393,221,62))
 	RaceInstruments.action(pause_button)
 
-	_forecourt=guide.start_point("fuel")+Vector2(0.,-29.)
 	_at_pump=Planner.button(hud,app,"AtPump","",_serve,Rect2(40,0,560,60),false,21)
 	RaceInstruments.action(_at_pump,true)
 	_at_pump.hide()
@@ -464,18 +463,31 @@ func _build_hud():
 	hud.add_child(event_signs)
 	event_signs.setup(self)
 
-func _pump_nearby()->bool:
-	# A car must actually stop alongside the dispensers, not merely drive
-	# through the zone. The service menu is also available on pause.
-	var car=sim.player
-	if car.speed>.48 or sim.journey.overdue or field.ruts.blocked():return false
-	var p:=Vector2(car.pos.x,car.pos.z)-_forecourt
-	return absf(p.x)<=21.5 and absf(p.y)<=8.2
+func roadside_key()->String:
+	if sim.journey.overdue or field.ruts.blocked():return ""
+	return sim.journey.stop_key(sim.player)
 
 func _serve():
-	if not cabin_ready or is_instance_valid(pause_panel) or is_instance_valid(app.popup) or not _pump_nearby():return
+	if not cabin_ready or is_instance_valid(pause_panel) or is_instance_valid(app.popup) or roadside_key()=="":return
 	pause_front()
-	if not sim.journey.overdue:pause_panel.pump()
+	if not sim.journey.overdue:pause_panel.counter()
+
+func nearest_station():
+	var id:=Stops.nearest(Vector2(sim.player.pos.x,sim.player.pos.z))
+	guide.navigate(Stops.SITES[id].at,Vector2(sim.player.pos.x,sim.player.pos.z),sim.player.ride_y)
+	sim.journey.push(Stops.SITES[id].name,"Маршрут   ·   "+Guide.units(guide.distance))
+	_resume()
+
+func tow_to_station():
+	if not _depleted() or not _save_service():return
+	if crew and crew.events.mine():crew.events.leave(sim)
+	if not sim.tow_to_fuel():
+		pause_front()
+		return
+	guide.select(guide.chosen)
+	guide.navigate(Vector2.INF,Vector2(sim.player.pos.x,sim.player.pos.z))
+	pause_front()
+	if roadside_key()!="":pause_panel.pump()
 
 func interaction_hint()->String:
 	var device:=_primary_gamepad()
@@ -484,17 +496,26 @@ func interaction_hint()->String:
 	return "Enter / ×" if sony else "Enter / A"
 
 func _show_pump():
-	var near:=_pump_nearby() and not display.monitor.visible
-	if near:
-		var energy=sim.journey.energy
-		var verb:="Зарядить" if energy.electric else "Заправиться"
-		var key:=interaction_hint()+"   ·   " if not display.touch else ""
-		if energy.capacity-energy.left<.05:
-			verb="Батарея заряжена" if energy.electric else "Бак полон"
-			key=""
-		_at_pump.disabled=energy.capacity-energy.left<.05
-		_at_pump.text=key+verb+"     "+energy.display()
-	_at_pump.visible=near
+	var id:=roadside_key() if not display.monitor.visible and not is_instance_valid(pause_panel) else ""
+	_at_pump.visible=id!=""
+	if id=="":return
+	var key:=interaction_hint()+"   ·   " if not display.touch else ""
+	_at_pump.disabled=false
+	match Stops.SITES[id].kind:
+		Stops.FUEL:
+			var energy=sim.journey.energy
+			var verb:="Зарядить" if energy.electric else "Заправиться"
+			if energy.capacity-energy.left<=energy.EMPTY:
+				verb="Батарея заряжена" if energy.electric else "Бак полон"
+				key=""
+				_at_pump.disabled=true
+			_at_pump.text=key+verb+"     "+energy.display()
+		Stops.WASH:
+			var cost:=Stops.wash_price(sim.player.film)
+			_at_pump.disabled=cost==0
+			_at_pump.text=key+"Мойка   ·   "+UI.money(cost) if cost else "Машина чистая"
+		Stops.SHOP:
+			_at_pump.text=key+"Сервис   ·   Состояние деталей"
 
 func _update_hud():
 	if not is_instance_valid(display):return

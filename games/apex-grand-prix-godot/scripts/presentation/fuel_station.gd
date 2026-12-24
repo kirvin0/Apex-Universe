@@ -8,6 +8,7 @@ var app
 var trip: Energy
 var launch: Callable
 var travelling: Callable
+var in_valley := false
 var replenished: Callable
 var slider: HSlider
 var goal: Label
@@ -52,13 +53,15 @@ static func refresh(button: Button, model: Energy) -> void:
 	if button.size.x>=320:
 		title="Зарядить" if model.electric else "Заправить"
 	button.text = "%s   ·   %s   ↗"%[title,model.display()]
-	button.tooltip_text = "Зарядная станция" if model.electric else "Заправка"
+	button.tooltip_text = "Доставка в лобби +50 %%  ·  На АЗС в долине %d CR за 1 %s"%[model.rate,model.unit]
 	button.add_theme_color_override("font_color",WARN if low else UI.PRIMARY)
 
 static func open(owner_app, model: Energy, start := Callable(), purchase:=Callable(),on_filled:=Callable()) -> void:
 	var card = new()
 	card.app=owner_app
 	card.trip=model
+	card.in_valley=purchase.is_valid()
+	model.delivery=not card.in_valley
 	card.launch=start
 	card.travelling=purchase
 	card.replenished=on_filled
@@ -80,6 +83,8 @@ func build() -> void:
 	var venue: Dictionary = {"name":"Blackstone Valley"} if free_drive else app.track(trip.route)
 	var energy := "Зарядка" if trip.electric else "Заправка"
 	var title := energy+"   /   "+str(car.name)
+	if trip.delivery:title+="    ·    Лобби  +50 %"
+	else:title+="    ·    На станции"
 	_text("В батарее" if trip.electric else "В баке",0,0,320,26,18,DIM)
 	_text("%.1f / %d %s"%[trip.left,trip.capacity,trip.unit],0,28,396,58,37)
 	_text("%s   ·   %.2f км"%[venue.name,trip.kms],350,0,550,26,18,DIM,true)
@@ -123,12 +128,13 @@ func build() -> void:
 	money.visible=not full
 	var stats := "Средний расход   %.1f %s/100 км"%[trip.history,trip.unit] if trip.history>0 else "Ориентир   %.1f %s/100 км"%[trip.target,trip.unit]
 	_text(stats,0,285,515,30,18,DIM)
-	_text("%d CR за 1 %s     ·     Баланс  %s"%[trip.rate,trip.unit,UI.money(app.profile.data.credits)],430,285,470,30,18,DIM,true)
+	_text("%.1f CR за 1 %s     ·     Баланс  %s"%[trip.unit_price(),trip.unit,UI.money(app.profile.data.credits)],430,285,470,30,18,DIM,true)
 	UI.plate(self,Rect2(0,336,900,116),Color("f0f2f7"),Color("c8cdd8"),10)
 	if free_drive:
-		_text("Свободная езда",22,343,850,33,21,UI.PRIMARY)
+		_text("Доставка в лобби" if trip.delivery else "Blackstone Valley   /   Базовый тариф",22,343,850,33,21,UI.PRIMARY)
 		_text("Расчёт на 9 км. На бездорожье и в заносе запас уходит быстрее.",22,378,856,30,18)
-		_text("Заправиться можно и в пути. Открой паузу и вызови команду.",22,411,856,30,18,DIM)
+		var tariff:="На трёх АЗС в долине — %d CR за 1 %s. В лобби наценка 50 %%."%[trip.rate,trip.unit]
+		_text(tariff,22,411,856,30,18,DIM)
 	elif trip.route in Energy.CIRCUITS:
 		var count := int(trip.awards.get(trip.route,0))
 		var next := "Максимальный тариф" if count>=7 else "До %d %%   ·   осталось %d"%[50 if count<3 else 65,(3 if count<3 else 7)-count]
@@ -199,7 +205,8 @@ func _valid() -> bool:
 
 func _pay() -> void:
 	if not _valid() or buy.disabled: return
-	var saved:bool=travelling.call(target,grants) if travelling.is_valid() else trip.purchase(app.profile,target,grants)
+	if in_valley and not travelling.is_valid():return
+	var saved:bool=travelling.call(target,grants) if in_valley else trip.purchase(app.profile,target,grants)
 	if not saved:
 		app.notify("Заправка не сохранена. Проверь баланс и место на диске.")
 		return

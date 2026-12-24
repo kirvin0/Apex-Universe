@@ -20,7 +20,7 @@ const GLOW=UI.PRIMARY
 const TrackMap=preload("res://scripts/presentation/track_map.gd")
 const MiniCamera=preload("res://scripts/presentation/minimap_camera.gd")
 var lens:=MiniCamera.new()
-const MARKS:={"factory":[-23,-40],"skid":[50,41],"pass":[-76,-36],"grove":[46,-39],"strip":[-44,-39],
+const MARKS:={"factory":[45,-46],"skid":[50,41],"pass":[-76,-36],"grove":[46,-39],"strip":[-44,-39],
 	"pit":[33,-37],"highway":[61,0],"works":[10,39],"fen":[0,-37],"summit":[72,2],"lake":[50,-8],"fuel":[50,1]}
 signal visit(id:String)
 signal changed
@@ -28,6 +28,8 @@ var nav:Guide
 var small:=false
 var interactive:=true
 var pick:Dictionary={}
+const Stops=preload("res://scripts/roam/roadside.gd")
+var amenities:Dictionary={}
 var down:=Vector2.ZERO
 var grabbed:=false
 var dragging:=false
@@ -118,7 +120,7 @@ func _roads():
 		else:
 			draw_polyline(piece.pts,piece.tone,width,true)
 			if piece.kind==1:draw_polyline(piece.pts,Color("46596d"),1.9/m,true)
-	draw_set_transform(Vector2.ZERO)
+	draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 
 func refresh(dt:float,v:float,velocity:=Vector2.INF):
 	if not visible or not nav.driver.is_finite():return
@@ -161,6 +163,8 @@ func centre(on_driver:bool):
 	confine()
 
 func _hit(p:Vector2)->String:
+	for id in amenities:
+		if p.distance_to(amenities[id])<=19.:return id
 	var nearest:=""
 	var closest:=34.
 	for k in pick:
@@ -301,7 +305,7 @@ func _line(curve:PackedVector2Array,tone:Color,w:float):
 		draw_set_transform_matrix(lens.projection(_placed,size*.5,m))
 		draw_polyline(curve,Color("0b1628d6"),(w+3.8)/m,true)
 		draw_polyline(curve,MINI_AMBER if tone==ORANGE else tone,(w+.65)/m,true)
-		draw_set_transform(Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
 	else:
 		var pts:=Transform2D(0.,Vector2(m,m),0.,to_ui(Vector2.ZERO))*curve
 		draw_polyline(pts,Color("ffffffeb") if tone==BLUE else Color("03101aed"),w+3.,true)
@@ -360,6 +364,39 @@ func _route():
 func _arrow(location:Vector2,yaw:float):
 	TrackMap.draw_heading(self,to_ui(location),yaw)
 
+func _services():
+	amenities.clear()
+	for id in Stops.SITES:
+		var s:Dictionary=Stops.SITES[id]
+		var p:=to_ui(s.at)
+		if not Rect2(Vector2.ZERO,size).grow(-10.).has_point(p):continue
+		if small and p.distance_squared_to(size*.5)<23.*23.:continue
+		var active:bool=(nav.pin.is_finite() and nav.pin.is_equal_approx(s.at)) or hover==id
+		var color:=Color("ffa949") if s.kind==Stops.FUEL else (Color("50dcec") if s.kind==Stops.WASH else Color("bca7ff"))
+		var r:=12.5 if small else 17.
+		if not small:amenities[id]=p
+		draw_circle(p,r+1.6,Color.WHITE if active else color,true,-1.,true)
+		draw_circle(p,r,INK,true,-1.,true)
+		draw_set_transform(p,0.,Vector2.ONE*(r/15.))
+		match s.kind:
+			Stops.FUEL:
+				draw_polyline(PackedVector2Array([Vector2(-7,9),Vector2(-7,-8),Vector2(2,-8),Vector2(2,9)]),color,2.,true)
+				draw_line(Vector2(-9,9),Vector2(4,9),color,2.,true)
+				draw_line(Vector2(-7,-1),Vector2(2,-1),color,2.,true)
+				draw_polyline(PackedVector2Array([Vector2(2,1),Vector2(5,1),Vector2(5,6),Vector2(8,6),Vector2(8,-4),Vector2(5,-7)]),color,2.,true)
+			Stops.WASH:
+				draw_polyline(PackedVector2Array([Vector2(-6,0),Vector2(0,-9),Vector2(6,0)]),color,2.,true)
+				draw_arc(Vector2(0,3),6.6,-.49,PI+.49,25,color,2.,true)
+				draw_arc(Vector2(0,3),3.,.15,1.3,9,color,1.7,true)
+			Stops.SHOP:
+				draw_line(Vector2(-7,7),Vector2(2,-2),color,4.,true)
+				draw_arc(Vector2(3,-3),5.,-.2,4.84,20,color,3.,true)
+		draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)
+		if not small and hover==id:
+			var c:Vector2=(p+Vector2(0,-42)).clamp(Vector2(156,22),size-Vector2(156,22))
+			draw_style_box(UI.box(INK,Color.TRANSPARENT,8),Rect2(c-Vector2(150,19),Vector2(300,38)))
+			_label(s.name,c,18,Color.WHITE,UI.font(650))
+
 func _draw():
 	if not nav:return
 	pick.clear()
@@ -386,6 +423,7 @@ func _draw():
 				if task=="":continue
 			_place(place,task)
 	_route()
+	_services()
 	for friend in nav.friends.values():
 		var p:Vector2=to_ui(friend.at)
 		if small:

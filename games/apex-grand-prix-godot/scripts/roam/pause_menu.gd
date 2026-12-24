@@ -1,6 +1,7 @@
 extends Control
 const UI=preload("res://scripts/presentation/ui.gd")
 const Page=preload("res://scripts/roam/planner.gd")
+const Stops=preload("res://scripts/roam/roadside.gd")
 const PRIMARY=UI.PRIMARY
 const LIGHT=UI.TEXT
 const MUTED=UI.SECONDARY
@@ -45,6 +46,8 @@ func build(view):
 	var live:bool=not job.id.is_empty() or trip.tour.id!=""
 	var dry:bool=view._depleted()
 	var next:Button
+	var stop:String=view.roadside_key()
+	var at_fuel:bool=stop!="" and Stops.SITES[stop].kind==Stops.FUEL
 	if not stored:
 		Page.paragraph(self,"Не удалось сохранить поездку. "+trip.issue,Rect2(52,y,589,100),22,ORANGE)
 		next=Page.button(self,app,"RetryDriveSave","Повторить сохранение",view.pause_front,Rect2(52,y+114,594,72),true,24)
@@ -57,7 +60,8 @@ func build(view):
 		next.grab_focus()
 		return
 	if dry:
-		next=Page.button(self,app,"CallTeam","Вызвать команду",pump,Rect2(52,y,598,79),true,26)
+		var caption:="Зарядить" if trip.energy.electric else "Заправиться"
+		next=Page.button(self,app,"CallTeam",caption if at_fuel else "Эвакуация к АЗС",pump if at_fuel else view.tow_to_station,Rect2(52,y,598,79),true,26)
 	else:
 		next=Page.button(self,app,"ContinueDrive","Продолжить",view._resume,Rect2(52,y,598,79),true,26)
 		Page.label(next,"Esc",Rect2(454,0,108,77),18,UI.ON_PRIMARY,630,true)
@@ -75,7 +79,9 @@ func build(view):
 	garage.disabled=app.profile.data.ownedCars.size()<2
 	garage.tooltip_text="В гараже одна машина" if garage.disabled else "Смена машины прервёт задание" if live else "Мои машины"
 	var fill:=Page.button(self,app,"FuelDrive","",pump,Rect2(355,y,295,64))
-	fill.accessibility_name="Зарядка" if trip.energy.electric else "Заправка"
+	fill.accessibility_name=("Зарядка" if trip.energy.electric else "Заправка") if at_fuel else "К АЗС"
+	fill.tooltip_text=Stops.SITES[stop].name if at_fuel else "Маршрут до ближайшей АЗС с зарядной колонкой"
+	fill.disabled=dry
 	Page.label(fill,fill.accessibility_name,Rect2(21,0,154,64),21,LIGHT,620)
 	Page.label(fill,trip.energy.display(),Rect2(146,0,126,64),20,ORANGE if trip.energy.fraction()<.12 else PRIMARY,645,true)
 	y+=78
@@ -95,10 +101,12 @@ func build(view):
 	y+=88
 	var info:="М   Карта      ·      F7   Колёса      ·      F9   Частота кадров"
 	if dry:
-		info="Запас исчерпан. Если денег не хватает, команда поможет с выездом."
+		info="После оплаты заведи двигатель, чтобы продолжить." if at_fuel else "Эвакуация бесплатна. Текущее задание прервётся. Запас пополняется на станции."
 	elif live:
 		info="Эвакуация сохранит задание и добавит время. Смена машины и места старта его прервёт."
-	Page.paragraph(self,info,Rect2(52,y,604,71),19,ORANGE if live or dry else MUTED)
+	if stop!="" and not at_fuel and not dry:
+		Page.button(self,app,"VisitShop",Stops.SITES[stop].name,counter,Rect2(52,y,598,62),false,21)
+	else:Page.paragraph(self,info,Rect2(52,y,604,71),19,ORANGE if live or dry else MUTED)
 	UI.rule(self,Rect2(53,862,597,1),Page.LINE)
 	Page.button(self,app,"LeaveDrive","Завершить поездку",view.leave.bind("valley"),Rect2(52,895,598,67),false,22)
 	Page.label(self,"Прогресс сохранён",Rect2(53,977,590,41),18,MUTED).name="Saved"
@@ -126,11 +134,22 @@ func build(view):
 func choose_car():
 	Page.vehicles(app,session.change_car)
 
+func counter():
+	var id:String=session.roadside_key()
+	if id=="":return
+	if Stops.SITES[id].kind==Stops.FUEL:pump()
+	else:preload("res://scripts/roam/roadside_order.gd").new().open(session,id)
+
 func pump():
+	var id:String=session.roadside_key()
+	if id=="" or Stops.SITES[id].kind!=Stops.FUEL:
+		if not session._depleted():session.nearest_station()
+		return
 	var journey=session.sim.journey
 	Page.Station.open(app,journey.fuel_offer(session.sim.player),Callable(),_purchase,_filled)
 
 func _purchase(to:float,aid:bool)->bool:
+	if session.pause_panel!=self or session.sim.state!="paused" or session.roadside_key()=="":return false
 	return session.sim.journey.refuel(session.sim.player,to,aid)
 
 func _filled():
@@ -139,4 +158,5 @@ func _filled():
 	var status:=v.pause_panel.get_node_or_null("Saved") as Label
 	if status:
 		status.text="Запас пополнен   ·   "+v.sim.journey.energy.display()
+		if not v.sim.player.engine_running:status.text+="   ·   Включи зажигание"
 		status.add_theme_color_override("font_color",PRIMARY)

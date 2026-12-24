@@ -48,6 +48,8 @@ func ownership():
 	check(remaining<45. and j.jobs.spent>0.,"Burnt actual fuel")
 	var used:float=j.jobs.spent
 	var target:=remaining+.02
+	check(not j.refuel(drive.player,target),"No remote fuel on the runway")
+	drive.place(Journey.Stops.bay("central"))
 	check(j.refuel(drive.player,target) and absf(used-j.jobs.spent)<.00001,"Top-up cannot erase efficiency history")
 	check(store.data.credits==899 and absf(j.energy.left-target)<1.e-6,"Paid top-up")
 	drive.respawn()
@@ -171,6 +173,8 @@ func recovery():
 	check(trip.start_profile(world,p,c,"aurora",world.spawn("strip")),"Dry tank")
 	for i in 50:trip.step(DT,{"throttle":1.})
 	check(trip.player.speed<.1 and trip.journey.energy.left==0.,"Cannot drive on an empty tank")
+	check(not trip.journey.refuel(trip.player,1.),"Delivery is unavailable on the road")
+	check(trip.tow_to_fuel() and trip.journey.energy.left==0.,"Tow moves the car, not the fuel")
 	var t:=trip.journey.fuel_offer(trip.player)
 	check(not trip.journey.refuel(trip.player,t.capacity,true),"No free full tank")
 	check(trip.journey.refuel(trip.player,t.recommended,true) and p.data.tanks.aurora.sponsored>0.,"Team advance")

@@ -61,3 +61,14 @@ func advance(wheels:Array[Wheel],speed:float,clearance:float,dt:float) -> void:
 
 func visible() -> bool:
 	return soil.length_squared()>.00018 or damp.length_squared()>.0005 or screen>.01 or dew>.015
+
+func clean() -> void:
+	soil=Vector4.ZERO
+	damp=Vector4.ZERO
+	grit=Vector4.ZERO
+	lift=Vector4.ZERO
+	aft=Vector4.ZERO
+	screen=0.
+	dew=0.
+	# Keep cumulative spray counters monotonic for the blade controller.
+	sweep_history.fill(1.)

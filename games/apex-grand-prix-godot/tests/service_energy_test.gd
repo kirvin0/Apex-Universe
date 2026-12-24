@@ -24,7 +24,9 @@ func check(ok: bool, message: String) -> void:
 func _initialize() -> void:
 	catalog=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
 	track=catalog.tracks[0]
-	check(catalog.cars.size()==Energy.FLEET.size(),"Fleet coverage")
+	var ids:Array=catalog.cars.map(func(c):return c.id)
+	ids.append("traccia") # Owner-only online model lives outside the public catalog.
+	check(ids.size()==Energy.FLEET.size() and Energy.FLEET.keys().all(func(id):return id in ids),"Fleet coverage")
 	for car in catalog.cars: fleet(car)
 	money()
 	reward()

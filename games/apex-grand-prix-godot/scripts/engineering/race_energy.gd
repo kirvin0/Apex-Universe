@@ -20,7 +20,14 @@ const EMPTY := .00001
 var id: String
 var capacity: float
 var electric: bool
+# Keep race rebates at the base tariff even when fuel was delivered.
+const LOBBY_FACTOR := 1.5
+var delivery := false
 var rate: int
+
+func unit_price() -> float:
+	return rate*LOBBY_FACTOR if delivery else float(rate)
+
 var reference: float
 var opening: float
 var left: float
@@ -118,7 +125,7 @@ func plan(track: Dictionary, laps: int, ecu: float, practice := false) -> void:
 func quote(to: float) -> int:
 	# CR are integers. Carry fractional overpayment so small top-ups cost
 	# exactly as much as buying the same quantity in one visit.
-	return maxi(0,ceili((minf(capacity,to)-opening)*rate-credit_offset-.000001))
+	return maxi(0,ceili((minf(capacity,to)-opening)*unit_price()-credit_offset-.000001))
 
 func _same(data: Dictionary) -> bool:
 	var record: Dictionary = data.get("tanks",{}).get(id,{})
@@ -141,9 +148,9 @@ func purchase(store, to: float, aid: bool = false) -> bool:
 		var updated = get_script().new(id,store.data)
 		updated.left = to
 		updated.spent += mini(cost,cash)
-		var exact := (to-opening)*rate-credit_offset
+		var exact := (to-opening)*unit_price()-credit_offset
 		updated.credit_offset = 0.0 if aid else clampf(cost-exact,0,.999999)
-		if aid: updated.assist += maxf(0.0,exact-cash)/rate
+		if aid: updated.assist += maxf(0.0,exact-cash)/unit_price()
 		store.data.credits -= mini(cost,cash)
 		updated._record(store.data)
 		return true)
