@@ -2276,7 +2276,8 @@ func _update_camera_hud() -> void:
 		sensor_panel.position.y = pause_button.position.y + pause_button.size.y*factor + 12 if touch else HUD_BOTTOM-sensor_panel.size.y*factor
 		reserved = sensor_panel.size.y*factor+12.
 	var clock_space := (timing_panel.size.y+40.)*factor if timing_panel.visible else 0.
-	RaceInstruments.place_map(minimap,cabin,touch,factor,clock_space,reserved)
+	minimap.navigation(app.settings)
+	RaceInstruments.place_map(minimap,cabin,touch,factor,clock_space,reserved,app.settings.get("map_corner","auto"))
 	var bottom := 630. if touch else HUD_BOTTOM
 	for block in [minimap,sensor_panel,drift_goal_panel]:
 		if is_instance_valid(block) and block.visible and block.position.x<620. and block.position.y>360.:
@@ -2287,7 +2288,7 @@ func _update_camera_hud() -> void:
 	if radio:radio.place_for_camera(cabin,touch)
 	if is_instance_valid(finish_button):
 		finish_button.position = Vector2(HUD_RIGHT-finish_button.size.x,HUD_TOP+clock_space)
-		if touch and minimap.visible:
+		if minimap.visible and minimap.position.y<HUD_TOP+clock_space+1.:
 			finish_button.position.y += minimap.size.y*minimap.scale.y+10.
 
 func _layout_order(factor: float) -> void:

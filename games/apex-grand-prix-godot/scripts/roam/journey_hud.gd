@@ -96,20 +96,15 @@ func arrange(mode:String,settings:Dictionary):
 	radar.size.y=148 if cockpit else 214
 	local.position.y=radar.size.y
 	pulse.size.y=local.position.y+local.size.y
-	if cockpit:
-		var extent:=Instruments.fit_map(pulse,true,scale_ui)
-		# The steering arrows extend to x=350, the wheel to x=330.
-		var left:=370. if touch else Instruments.EDGE.x
-		pulse.position=Vector2(left,Instruments.BOTTOM-extent.y).round()
-	else:
-		Instruments.place_map(pulse,false,touch,scale_ui)
+	Instruments.place_map(pulse,cockpit,touch,scale_ui,0.,0.,settings.get("map_corner","auto"),true)
+	radar.lens.preferences(settings)
 	pulse.visible=settings.get("map",true) and not minimal
-	if pulse.visible and nav.driver.is_finite(): radar.refresh(.04,0.)
+	if pulse.visible and nav.driver.is_finite():radar.refresh(0.,0.)
 	_fresh=true
 
 func left_limit(bottom:float,gap:float)->float:
 	# Touch prompts already sit above the steering controls.
-	if touch or not pulse.visible:return bottom
+	if touch or not pulse.visible or pulse.position.x>960.:return bottom
 	return minf(bottom,pulse.position.y-gap)
 
 func _message(item:Dictionary):
@@ -146,7 +141,7 @@ func render(sim,elapsed:float):
 	var jobs=trip.jobs
 	nav.follow(car,trip)
 	if monitor.visible:monitor.refresh(car,elapsed)
-	if pulse.visible:radar.refresh(elapsed,car.speed)
+	if pulse.visible:radar.refresh(elapsed,car.speed,Vector2(car.vx,car.vz))
 	_age+=elapsed
 	var tag:String=jobs.id+nav.target+str(nav.pin.is_finite())+str(jobs.running)
 	if _age-_last>.083 or _fresh or tag!=_old:

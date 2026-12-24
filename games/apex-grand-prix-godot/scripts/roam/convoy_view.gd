@@ -59,9 +59,12 @@ func build(view):
 	state=Page.label(strip,"",Rect2(0,0,340,36),20,HUD.GUIDE,690,true)
 	HUD.ink(state,HUD.GUIDE)
 
-func arrange(cabin:bool,touch:bool,zoom:=1.):
-	# Only the exterior touch map uses the upper right of the valley HUD.
-	var right:=1445. if touch and not cabin else HUD.RIGHT
+func arrange(cabin:bool,touch:bool,zoom:=1.,navigator:Control=null):
+	var right:=HUD.RIGHT
+	if navigator and navigator.visible and navigator.position.y<100.:
+		right=navigator.position.x-18.
+	elif not navigator and touch and not cabin:
+		right=1445.
 	var factor:=clampf(zoom,.85,1. if cabin else 1.3)
 	strip.scale=Vector2.ONE*factor
 	strip.position.x=roundf(right-strip.size.x*factor)

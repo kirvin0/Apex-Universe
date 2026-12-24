@@ -8,7 +8,7 @@ const CATEGORIES = [
 	["Управление", "controls", "Коробка, обзор и сенсорный ввод"],
 	["Экран и графика", "graphics", "Полный экран, качество и FPS"],
 	["Звук", "audio", "Микшер, радио в машине и воспроизведение"],
-	["Интерфейс", "hud", "Яркость меню, подсказки и вид из машины"],
+	["Интерфейс", "hud", "Мини-карта, приборы, уведомления и камера"],
 ]
 
 static func build(app,parent: Control,category: String = "controls") -> void:
@@ -75,7 +75,7 @@ static func _explain(fields:Control,key:String)->void:
 		"controls":["За рулём","Меняй камеру кнопкой C или Y на геймпаде. Справочник слева показывает управление для каждого режима."],
 		"graphics":["Изображение","Выбери профиль качества или настрой отдельные эффекты. Значения «По профилю» меняются вместе с ним."],
 		"audio":["Радио в машине","Послушай станции до выезда. Клавиши для переключения станции и трека можно поменять в разделе «Кнопки салона»."],
-		"hud":["Вид из салона","В салоне мини-карта находится справа вверху. В минимальном режиме она скрыта даже при включённой настройке карты."]}
+		"hud":["Мини-карта","Выбери удобный угол для всех камер. Масштаб и поворот можно менять независимо. В минимальном режиме интерфейса карта скрыта."]}
 	title.text=info[key][0]
 	note.text=info[key][1]
 	var tips:={
@@ -85,7 +85,10 @@ static func _explain(fields:Control,key:String)->void:
 		"touch":"Добавляет на экран руль и педали для управления касанием.",
 		"touch_style":"Выбери отдельные кнопки поворота или виртуальный руль при включённом сенсорном управлении.",
 		"hud":"Минимальный режим скрывает карту. В салоне данные приборной панели не дублируются поверх дороги.",
-		"map":"Карта появится в гонках и Blackstone Valley. В салоне она переместится в верхний правый угол. В минимальном режиме карта скрыта.",
+		"map":"Карта в гонках и Blackstone Valley. В минимальном режиме интерфейса она скрыта.",
+		"map_corner":"Авто сохраняет привычное место для каждой камеры. Выбранный угол действует во всех заездах и в салоне.",
+		"map_zoom":"На скорости видно больше дороги, при торможении приближаются повороты. Чтобы видеть всю трассу, выключи также поворот карты.",
+		"map_rotate":"Карта поворачивается по ходу движения. Стрелка показывает направление кузова. Выключи, чтобы север всегда был сверху.",
 		"hud_scale":"Размер приборов и карты меняется вместе. В салоне размер карты ограничен, чтобы сохранить обзор.",
 		"camera_shake":"Уменьши значение, если в поворотах или на неровностях трудно следить за дорогой.",
 		"camera_horizon":"Повышай значение, чтобы при крене машины горизонт оставался ровнее.",
@@ -222,18 +225,32 @@ static func _category_controls(app,column: BoxContainer,category: String) -> voi
 			_audio_levels(app,_group(column,"Микшер"))
 			_audio_output(app,_group(column,"Воспроизведение"))
 		"hud":
-			var display := _group(column,"Меню и приборы")
+			var page:=UI.column(column,14)
+			page.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			var top:=UI.row(page,22)
+			var display := _group(top,"Меню и приборы")
+			display.add_theme_constant_override("separation",3)
 			if app.screen!="race": _slider(app,display,"Яркость меню","menu_brightness",0.6,1.0,0.05)
 			_select(app,display,"Информация в гонке","hud",[["full","Полная"],["compact","Компактная"],["minimal","Минимальная"]])
 			_slider(app,display,"Размер интерфейса гонки","hud_scale",0.8,1.3,0.05)
-			_toggle(app,display,"Мини-карта в гонке и в долине","map")
 			_toggle(app,display,"Гоночные уведомления","notices")
 			_toggle(app,display,"Уменьшить движение интерфейса","reduced_motion")
-			var rig:=_group(column,"Камера")
-			_slider(app,rig,"Инерция камеры","camera_inertia",0.,1.,.05)
-			_slider(app,rig,"Расширение обзора на скорости","camera_fov",0.,1.,.05)
-			_slider(app,rig,"Тряска и удары","camera_shake",0.,1.,.05)
-			_slider(app,rig,"Стабилизация горизонта","camera_horizon",0.,1.,.05)
+			var chart:=_group(top,"Мини-карта")
+			chart.add_theme_constant_override("separation",8)
+			_toggle(app,chart,"Показывать в заезде","map")
+			_select(app,chart,"Расположение","map_corner",[["auto","Авто"],["top_right","Справа вверху"],["bottom_left","Слева внизу"],["bottom_right","Справа внизу"]])
+			_toggle(app,chart,"Масштаб по скорости","map_zoom")
+			_toggle(app,chart,"Поворот по ходу движения","map_rotate")
+			var rig:=_group(page,"Камера")
+			rig.add_theme_constant_override("separation",4)
+			var camera_fields:=UI.row(rig,62)
+			var movement:=UI.column(camera_fields,4)
+			var stability:=UI.column(camera_fields,4)
+			for group in [movement,stability]:group.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			_slider(app,movement,"Инерция камеры","camera_inertia",0.,1.,.05,40)
+			_slider(app,movement,"Расширение обзора на скорости","camera_fov",0.,1.,.05,40)
+			_slider(app,stability,"Тряска и удары","camera_shake",0.,1.,.05,40)
+			_slider(app,stability,"Стабилизация горизонта","camera_horizon",0.,1.,.05,40)
 
 const MODES:=[["auto","По профилю"],["on","Включено"],["off","Выключено"]]
 const LEVELS:=[["auto","По профилю"],["low","Низкое"],["medium","Среднее"],["high","Высокое"],["cinematic","Кинематографическое"]]

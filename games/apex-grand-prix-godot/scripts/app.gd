@@ -265,6 +265,10 @@ func _load_player() -> bool:
 		if stored is Dictionary:
 			if stored.has("quality") and not stored.has("quality_auto"):settings.quality_auto=false
 			settings.merge(stored,true)
+	if settings.get("map_corner") not in preload("res://scripts/presentation/minimap_camera.gd").CORNERS:
+		settings.map_corner="auto"
+	for key in ["map_zoom","map_rotate"]:
+		if not settings.get(key) is bool:settings[key]=true
 	Radio.normalize(settings)
 	var luminance = settings.get("menu_brightness",.95)
 	settings.menu_brightness=clampf(float(luminance),.6,1.) if (luminance is float or luminance is int) and is_finite(luminance) else .95
@@ -2003,6 +2007,15 @@ func reset_graphics_options()->void:
 	_flush_settings()
 
 func set_setting(key: String,value) -> void:
+	if key in ["map","map_zoom","map_rotate","map_corner"]:
+		# A live navigation preference must not reset the player's camera,
+		# rebuild the world or switch driving aids when leaving pause.
+		if key=="map_corner" and value not in preload("res://scripts/presentation/minimap_camera.gd").CORNERS:return
+		settings[key]=value
+		if is_instance_valid(race_view) and race_view.has_method("_update_camera_hud"):
+			race_view._update_camera_hud()
+		_save_settings()
+		return
 	if key=="menu_brightness":
 		settings.menu_brightness=clampf(float(value),.6,1.)
 		_menu_exposure()

@@ -18,6 +18,8 @@ const BASE=Color("eef1f7")
 const PALE=Color("dbe6ee")
 const GLOW=UI.PRIMARY
 const TrackMap=preload("res://scripts/presentation/track_map.gd")
+const MiniCamera=preload("res://scripts/presentation/minimap_camera.gd")
+var lens:=MiniCamera.new()
 const MARKS:={"factory":[-23,-40],"skid":[50,41],"pass":[-76,-36],"grove":[46,-39],"strip":[-44,-39],
 	"pit":[33,-37],"highway":[61,0],"works":[10,39],"fen":[0,-37],"summit":[72,2],"lake":[50,-8],"fuel":[50,1]}
 signal visit(id:String)
@@ -33,7 +35,6 @@ var hover:=""
 var missions:=false
 var elevation:=INF
 var pilot:=false
-var rate:=0.
 var _placed:=Vector2.ZERO
 var _pointer:=0.
 var _clock:=0.
@@ -99,12 +100,14 @@ func _cache_road(raw:Array,stride:int,width:float,tone:Color,kind:int):
 
 func _roads():
 	var m:=scale_m()
-	var area:=Rect2(_placed-size*.5/m,size/m)
+	var view:=lens.projection(_placed,size*.5,m)
+	var area:=view.affine_inverse()*Rect2(Vector2.ZERO,size)
 	var shader:=relief.material as ShaderMaterial
-	shader.set_shader_parameter("crop",Vector4(area.position.x+2048.,area.position.y+2048.,area.size.x,area.size.y)/4096.)
+	shader.set_shader_parameter("crop",Vector4(_placed.x+2048.,_placed.y+2048.,size.x/m,size.y/m)/4096.)
+	shader.set_shader_parameter("east",Vector2.RIGHT.rotated(lens.heading))
 	shader.set_shader_parameter("extent",size)
 	var visible_area:=area.grow(14./m)
-	draw_set_transform(to_ui(Vector2.ZERO),0,Vector2.ONE*m)
+	draw_set_transform_matrix(view)
 	for piece in road_sections:
 		if not visible_area.intersects(piece.rect):continue
 		var width:float=piece.width/m
@@ -117,26 +120,27 @@ func _roads():
 			if piece.kind==1:draw_polyline(piece.pts,Color("46596d"),1.9/m,true)
 	draw_set_transform(Vector2.ZERO)
 
-func refresh(dt:float,v:float):
-	if not visible:return
-	# North stays up, the needle points in the actual direction of travel.
+func refresh(dt:float,v:float,velocity:=Vector2.INF):
+	if not visible or not nav.driver.is_finite():return
 	_clock+=dt
-	if _clock<.0333:return
-	var elapsed:=_clock
-	_clock=0.
+	if _clock<1./125. and lens.last.is_finite() and dt>0.:return
 	_placed=nav.driver
-	_pointer=nav.bearing
-	rate=lerpf(rate,smoothstep(12.,57.,v),1.-exp(-elapsed*3.))
+	if not velocity.is_finite():velocity=Vector2.UP.rotated(nav.bearing)*v
+	lens.advance(_placed,nav.bearing,velocity,_clock)
+	_pointer=nav.bearing-lens.heading
+	_clock=0.
 	queue_redraw()
 
 func scale_m()->float:
-	if small:return lerpf(.51,.265,rate)
+	if small:return lerpf(.62,.255,lens.zoom_out)
 	return minf(size.x,size.y)*nav.zoom/4096.
 
 func to_ui(p:Vector2)->Vector2:
-	return (p-(_placed if small else nav.focus))*scale_m()+size*.5
+	if small:return (p-_placed).rotated(-lens.heading)*scale_m()+size*.5
+	return (p-nav.focus)*scale_m()+size*.5
 
 func world(point:Vector2)->Vector2:
+	if small:return _placed+(point-size*.5).rotated(lens.heading)/scale_m()
 	return nav.focus+(point-size*.5)/scale_m()
 
 func confine():
@@ -293,11 +297,13 @@ func _place(key:String,job_id:String):
 func _line(curve:PackedVector2Array,tone:Color,w:float):
 	if curve.size()<=1:return
 	var m:=scale_m()
-	var pts:=Transform2D(0.,Vector2(m,m),0.,to_ui(Vector2.ZERO))*curve
 	if small:
-		draw_polyline(pts,Color("0b1628d6"),w+3.8,true)
-		draw_polyline(pts,MINI_AMBER if tone==ORANGE else tone,w+.65,true)
+		draw_set_transform_matrix(lens.projection(_placed,size*.5,m))
+		draw_polyline(curve,Color("0b1628d6"),(w+3.8)/m,true)
+		draw_polyline(curve,MINI_AMBER if tone==ORANGE else tone,(w+.65)/m,true)
+		draw_set_transform(Vector2.ZERO)
 	else:
+		var pts:=Transform2D(0.,Vector2(m,m),0.,to_ui(Vector2.ZERO))*curve
 		draw_polyline(pts,Color("ffffffeb") if tone==BLUE else Color("03101aed"),w+3.,true)
 		draw_polyline(pts,MAP_BLUE if tone==BLUE else tone,w,true)
 
@@ -384,7 +390,7 @@ func _draw():
 			if offset.length()<24.:
 				if offset.length()<.1:offset=Vector2.UP
 				p=size*.5+offset.normalized()*24.
-			p=p.clamp(Vector2.ONE*11.,size-Vector2.ONE*11.)
+			p=MiniCamera.edge_point(p-size*.5,size*.5,12.)
 		if not Rect2(Vector2.ZERO,size).has_point(p):continue
 		draw_circle(p,11.,Color("09141e"),true,-1,true)
 		draw_circle(p,7.,Color("54d7ff"),true,-1,true)
@@ -397,10 +403,12 @@ func _draw():
 	if pilot and nav.driver.is_finite():
 		_arrow(_placed if small else nav.driver,_pointer if small else nav.bearing)
 	if small:
-		# A fixed north indicator must stay legible when a road runs underneath it.
-		draw_circle(Vector2(24,24),15.,Color("101c2cda"),true,-1.,true)
-		draw_arc(Vector2(24,24),14.5,0.,TAU,36,Color("b6cede80"),1.3,true)
-		_label("С",Vector2(24,24),17,Color("d4e0ea"),UI.font(710))
+		var dial:=Vector2(26,26)
+		var north:=Vector2.UP.rotated(-lens.heading)
+		draw_circle(dial,17.,Color("101c2cda"),true,-1.,true)
+		draw_arc(dial,16.5,0.,TAU,36,Color("b6cede80"),1.3,true)
+		_label("С",dial,16,Color("d4e0ea"),UI.font(710))
+		draw_colored_polygon(PackedVector2Array([dial+north*21.,dial+north*11.+north.orthogonal()*5.,dial+north*11.-north.orthogonal()*5.]),MINI_AMBER)
 	elif pad_pointer.is_finite() and interactive:
 		var ink:=GLOW if hover!="" else Color.WHITE
 		draw_arc(pad_pointer,14.,0.,TAU,32,INK,6.,true)

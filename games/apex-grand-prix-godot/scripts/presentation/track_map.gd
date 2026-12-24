@@ -2,7 +2,11 @@ extends Control
 
 const DEFAULT_DRAG_DISTANCE_M := 402.336
 const UI = preload("res://scripts/presentation/ui.gd")
+const MiniCamera = preload("res://scripts/presentation/minimap_camera.gd")
 const ROUTE_COLOR := Color("c9d6e1")
+var lens := MiniCamera.new()
+var navigating := false
+var _origin := Vector2.ZERO
 
 var vehicles: Array = []
 var followed_car
@@ -33,6 +37,7 @@ func _redraw_route() -> void:
 
 func configure(track_data: Dictionary,cars: Array,focus = null,drag_distance_m := DEFAULT_DRAG_DISTANCE_M) -> void:
 	vehicles = cars
+	if followed_car != focus:lens.last=Vector2.INF
 	followed_car = focus
 	points.clear()
 	drag_leg.clear()
@@ -81,7 +86,32 @@ func _sample_leg(track_data: Dictionary,from_s: float,to_s: float,spacing: float
 		samples.append(first.lerp(second,sample-a))
 	return samples
 
+# Only the live HUD follows a driver. Loading, pause and results share the
+# same route data but always retain the complete north-up track.
+func navigation(settings:Dictionary) -> void:
+	lens.preferences(settings)
+	navigating = followed_car != null and (lens.rotating or lens.automatic)
+	clip_contents = navigating
+	projected_size = Vector2.ZERO
+	if navigating:_follow(0.)
+	_redraw_route()
+
+func _follow(delta:float) -> void:
+	var car = followed_car
+	_origin = Vector2(car.pos.x,car.pos.z)
+	lens.advance(_origin,atan2(car.forward.x,-car.forward.z),Vector2(car.vx,car.vz),delta)
+
+func _scale_m() -> float:
+	# Circuit straights are several hundred metres long. Keep the next
+	# braking zone and bend in view even before the car reaches full pace.
+	return lerpf(.345,.145,lens.zoom_out) if drag_leg.is_empty() else lerpf(.28,.155,lens.zoom_out)
+
+func _anchor() -> Vector2:
+	return size*Vector2(.5,.67 if lens.rotating else .5)
+
 func _point(point: Vector2) -> Vector2:
+	if navigating:
+		return (point-_origin).rotated(-lens.heading)*_scale_m()+_anchor()
 	var usable := (size - Vector2(34,34)).max(Vector2.ONE)
 	var factor := minf(usable.x/maxf(extent.x,1),usable.y/maxf(extent.y,1))
 	return (size - extent*factor)*0.5+(point-minimum)*factor
@@ -90,6 +120,17 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	timer += delta
+	if navigating:
+		if timer>=1./125.:
+			var previous:=_origin
+			var previous_course:=lens.heading
+			var previous_zoom:=lens.zoom_out
+			_follow(timer)
+			timer=0.
+			if previous!=_origin or previous_course!=lens.heading or previous_zoom!=lens.zoom_out:
+				queue_redraw()
+			markers.queue_redraw()
+		return
 	if timer>=.05:
 		timer = 0
 		markers.queue_redraw()
@@ -97,7 +138,10 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if points.size() < 2:
 		return
-	if size != projected_size:
+	if navigating:
+		var view:=lens.projection(_origin,_anchor(),_scale_m())
+		projected=view*points
+	elif size != projected_size:
 		projected.clear()
 		for point in points:
 			projected.append(_point(point))
@@ -116,7 +160,10 @@ func _draw() -> void:
 		var normal := (race_segment[1]-start).normalized().orthogonal()*7.0
 		draw_line(start-normal,start+normal,Color("121821"),5.0,true)
 		draw_line(start-normal,start+normal,UI.PRIMARY,2.5,true)
-	_finish_marker(_point(finish_point))
+	var finish:=_point(finish_point)
+	if navigating and not drag_leg.is_empty():
+		finish=MiniCamera.edge_point(finish-size*.5,size*.5,10.)
+	_finish_marker(finish)
 
 func _draw_markers() -> void:
 	if points.size() < 2:
@@ -135,14 +182,15 @@ func _finish_marker(point: Vector2) -> void:
 			draw_rect(cell,UI.ON_PRIMARY if (row+column)%2 == 0 else Color("323a43"))
 
 func _marker(car,focused: bool) -> void:
-	var point := _point(Vector2(car.pos.x,car.pos.z)).clamp(Vector2(15,15),size-Vector2(15,15))
+	var point := _point(Vector2(car.pos.x,car.pos.z))
 	if focused:
-		# The circuit keeps its north-up orientation in every camera.
 		var bearing := atan2(car.forward.x,-car.forward.z)
-		draw_heading(markers,point,bearing)
+		draw_heading(markers,_anchor() if navigating else point,bearing-lens.heading if navigating else bearing)
 	else:
-		markers.draw_circle(point,5.6,Color("111218"),true,-1,true)
-		markers.draw_circle(point,3.45,ROUTE_COLOR,true,-1,true)
+		var edge:=MiniCamera.edge_point(point-size*.5,size*.5,8.)
+		var distant:=not edge.is_equal_approx(point)
+		markers.draw_circle(edge,4. if distant else 5.6,Color("111218"),true,-1,true)
+		markers.draw_circle(edge,2.4 if distant else 3.45,Color("a4b7ca") if distant else ROUTE_COLOR,true,-1,true)
 
 static func draw_heading(layer:Control, point:Vector2, bearing:float) -> void:
 	# A broad nose and cut-out tail remain directional on a cockpit-size map.

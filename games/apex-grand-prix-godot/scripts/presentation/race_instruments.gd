@@ -17,7 +17,7 @@ const TICKS := 37
 
 # Shared safe areas for the 1920 × 1080 reference canvas, before display scaling.
 # Both driving modes use the same compact footprint in the cockpit.
-# Circuits keep the visor location. Free drive docks it by the driver's door.
+# Auto preserves each camera's original layout. A manual corner takes priority.
 const EDGE := Vector2(40,30)
 const RIGHT := 1920.0-EDGE.x
 const BOTTOM := 1080.0-EDGE.y
@@ -30,12 +30,22 @@ static func fit_map(panel: Control, cabin: bool, factor: float) -> Vector2:
 	panel.scale = Vector2.ONE*zoom
 	return panel.size*zoom
 
-static func place_map(panel: Control, cabin: bool, touch: bool, factor: float, top_reserved := 0.0, bottom_reserved := 0.0) -> void:
+static func place_map(panel: Control, cabin: bool, touch: bool, factor: float, top_reserved := 0.0, bottom_reserved := 0.0, corner := "auto", valley := false) -> void:
 	var extent := fit_map(panel,cabin,factor)
-	if cabin:
-		panel.position = Vector2(RIGHT-extent.x,EDGE.y)
-	elif touch:
+	if corner=="auto":
+		corner="top_right" if (cabin and not valley) or (touch and not cabin) else "bottom_left"
+	if corner=="top_right":
 		panel.position = Vector2(RIGHT-extent.x,EDGE.y+top_reserved)
+	elif touch:
+		# Fit between the steering arrows, the centred cluster and the pedals.
+		var limit:=224. if corner=="bottom_right" else 252.
+		if extent.x>limit:
+			panel.scale=Vector2.ONE*(limit/panel.size.x)
+			extent=panel.size*panel.scale
+		panel.position=Vector2(1518.-extent.x if corner=="bottom_right" else 370.,BOTTOM-extent.y)
+	elif corner=="bottom_right":
+		var instruments_height:=0. if cabin else SIZE.y*factor+16.
+		panel.position=Vector2(RIGHT-extent.x,BOTTOM-instruments_height-extent.y)
 	else:
 		panel.position = Vector2(EDGE.x,BOTTOM-bottom_reserved-extent.y)
 	panel.position = panel.position.round()

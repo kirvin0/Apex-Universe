@@ -65,7 +65,39 @@ func _run() -> void:
 	await process_frame
 	check(app.toast.get_parent()==app.canvas and app.toast.size.y<=52 and app.toast.get_rect().end.y<=1041,"Menu message is fitted after wrapping and stays on screen")
 	app.clear_controls()
+	app.screen="settings"
+	var settings_ui:=Control.new()
+	app.canvas.add_child(settings_ui)
+	settings_ui.size=Vector2(1920,1080)
+	preload("res://scripts/presentation/settings_screen.gd").build(app,settings_ui,"hud")
+	await process_frame
+	await process_frame
+	var picker:=settings_ui.find_child("Setting_map_corner",true,false) as OptionButton
+	check(picker and picker.item_count==4,"Automatic and three explicit map positions")
+	for key in ["map_corner","map_zoom","map_rotate"]:
+		var field:=settings_ui.find_child("Setting_"+key,true,false) as Control
+		check(field and settings_ui.get_node("SettingsFields").get_global_rect().encloses(field.get_global_rect()),"Visible without scrolling "+key)
+	picker.select(3)
+	picker.item_selected.emit(3)
+	check(app.settings.map_corner=="bottom_right","Corner selector updates preferences")
+	settings_ui.find_child("Setting_map_rotate",true,false).button_pressed=false
+	check(app._flush_settings(),"Map preferences saved")
+	var saved:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(app.settings_path))
+	check(saved.map_corner=="bottom_right" and not saved.map_rotate and saved.map_zoom,"Map preferences survive serialization")
+	settings_ui.free()
 	app.screen="race"
+	var pause_ui:=VBoxContainer.new()
+	app.canvas.add_child(pause_ui)
+	preload("res://scripts/presentation/settings_screen.gd").build_controls(app,pause_ui)
+	pause_ui.find_child("DriveTab_hud",true,false).pressed.emit()
+	await process_frame
+	await process_frame
+	var pause_corner:=pause_ui.find_child("Setting_map_corner",true,false) as OptionButton
+	check(pause_corner.selected==3 and not pause_ui.find_child("Setting_map_rotate",true,false).button_pressed,"Pause reflects main settings")
+	pause_corner.item_selected.emit(0)
+	pause_ui.find_child("Setting_map_rotate",true,false).button_pressed=true
+	check(app.settings.map_corner=="auto" and app.settings.map_rotate,"Pause updates the same preferences")
+	pause_ui.free()
 	_check_hud()
 	app.queue_free()
 	await process_frame
@@ -210,6 +242,20 @@ func _check_hud() -> void:
 					check(safe.encloses(_bounds(line)) and not _bounds(line).intersects(_bounds(race.minimap)),"Alerts clear the map at "+mode+" x"+str(factor))
 				check(not _bounds(notices.warning).intersects(_bounds(notices.social)),"Invites do not replace safety warnings")
 				check(not _bounds(notices.warning).intersects(_bounds(notices.info)),"Stack clear at "+mode)
+				for position in ["top_right","bottom_right","bottom_left"]:
+					app.set_setting("map_corner",position)
+					journey.arrange(mode,app.settings)
+					for panel in [race.minimap,journey.pulse]:
+						var rect:=_bounds(panel)
+						check(safe.encloses(rect),"Map inside safe area "+position)
+						check((rect.get_center().x<960.)==(position=="bottom_left") and (rect.get_center().y<540.)==(position=="top_right"),"Chosen corner "+position)
+						check(not race.instruments.visible or not rect.intersects(_bounds(race.instruments)),"Clear the speedometer "+position)
+						if touch:
+							check(not rect.intersects(Rect2(50,700,300,280)) and not rect.intersects(Rect2(1535,670,325,305)),"Clear touch controls "+position)
+						if panel==race.minimap:
+							check(not race.timing_panel.visible or not rect.intersects(_bounds(race.timing_panel)),"Clock clear "+position)
+							check(not rect.intersects(_bounds(notices.warning)),"Alert clear "+position)
+				app.settings.map_corner="auto"
 				for disabled in ["map","minimal"]:
 					app.settings.map = disabled!="map"
 					app.settings.hud = "minimal" if disabled=="minimal" else "full"

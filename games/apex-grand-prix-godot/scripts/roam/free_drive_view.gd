@@ -536,7 +536,7 @@ func _update_camera_hud():
 	if is_instance_valid(event_signs):
 		event_signs.arrange(display.cockpit,display.scale_ui)
 	if crew:
-		crew.arrange(display.cockpit,display.touch,display.scale_ui)
+		crew.arrange(display.cockpit,display.touch,display.scale_ui,display.pulse)
 
 
 func _apply_shadow_budget(quality:String):

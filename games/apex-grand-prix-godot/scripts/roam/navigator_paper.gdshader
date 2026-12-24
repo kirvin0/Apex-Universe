@@ -4,9 +4,12 @@ render_mode unshaded;
 // Use the survey at two scales. Streets are traced separately at screen width,
 // so treetops and bright pixels on the relief never compete with the route.
 uniform vec4 crop;
+uniform vec2 east = vec2(1.,0.);
 uniform vec2 extent = vec2(324.,214.);
 void fragment() {
-	vec2 at = crop.xy + UV * crop.zw;
+	// Rotate in metres, not normalized UVs, so the road and terrain agree.
+	vec2 delta = (UV - .5) * crop.zw;
+	vec2 at = crop.xy + east * delta.x + vec2(-east.y, east.x) * delta.y;
 	vec3 smooth_land = textureLod(TEXTURE, clamp(at,vec2(.001),vec2(.999)),1.9).rgb;
 	vec3 relief = textureLod(TEXTURE, clamp(at,vec2(.001),vec2(.999)),.0).rgb;
 	vec3 ink = mix(smooth_land,relief,.57);
@@ -18,6 +21,8 @@ void fragment() {
 	land += vec3(-.032,.046,-.024)*forest + vec3(.068,.004,-.055)*stone;
 	land = mix(land,vec3(.08,.27,.39)+.15*ink,water);
 	land += .20*clamp(relief-smooth_land,vec3(-.26),vec3(.26));
+	vec2 outside = max(abs(at-.5)-.5,vec2(0.));
+	land = mix(land,vec3(.083,.137,.187),smoothstep(.0,.012,length(outside)));
 	vec2 edge = abs(UV-.5)*extent - extent*.5 + 13.;
 	float sd = length(max(edge,0.)) + min(max(edge.x,edge.y),0.)-13.;
 	float pixel = max(.55, fwidth(sd));

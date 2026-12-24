@@ -206,6 +206,7 @@ static func _settings_valid(raw, catalog: Dictionary) -> bool:
 	var ids: Array = []
 	for car in catalog.cars: ids.append(car.id)
 	var enums = {"car":ids,"quality":["low","medium","high","cinematic"],"camera":["chase","hood","cockpit","tv"],"hud":["full","compact","minimal"],"hudMode":["full","compact","minimal"],"transmission":["auto","manual"],"frameRate":["auto","30","60"],"hudScale":["normal","large"],"difficulty":["easy","normal","hard","insane"]}
+	enums["map_corner"]=preload("res://scripts/presentation/minimap_camera.gd").CORNERS
 	for key in enums:
 		if raw.has(key) and raw[key] not in enums[key]: return false
 	if raw.has("fps") and (not Telemetry._finite(raw.fps) or float(raw.fps) not in [0.0,30.0,60.0,120.0]): return false
@@ -217,7 +218,7 @@ static func _settings_valid(raw, catalog: Dictionary) -> bool:
 	for key in ["master","engine","tyres","music","radio","ui","volume","engineVolume","roadVolume","uiVolume"]:
 		if raw.has(key) and (not Telemetry._finite(raw[key]) or raw[key] < 0 or raw[key] > 1): return false
 	if raw.has("hud_scale") and (not Telemetry._finite(raw.hud_scale) or raw.hud_scale < 0.5 or raw.hud_scale > 2): return false
-	for key in ["reduced_motion","touch","muted"]:
+	for key in ["reduced_motion","touch","muted","map_zoom","map_rotate"]:
 		if raw.has(key) and not raw[key] is bool: return false
 	var track_ids: Array = []
 	for track in catalog.tracks: track_ids.append(track.id)

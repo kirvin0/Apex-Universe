@@ -68,6 +68,8 @@ func present(receiver: Radio, pad := false) -> void:
 func place_for_camera(inside: bool, touch: bool) -> void:
 	cockpit = inside
 	var x := 1870.-WIDTH*scale.x if inside and not touch else 960.-WIDTH*scale.x*.5
+	if inside and not touch and deck and deck.settings.get("map_corner","auto")=="bottom_right" and deck.settings.get("map",true) and deck.settings.get("hud","full")!="minimal":
+		x-=246.
 	_rest = Vector2(x,(715. if touch else 980.)-30.*scale.y).round()
 	position = _rest
 
