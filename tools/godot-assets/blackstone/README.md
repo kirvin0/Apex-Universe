@@ -103,3 +103,35 @@ python "$tools/pack_volumes.py" $env:APEX_PROBE_PATH
 - `irradiance.bsv` хранит один диффузный отскок, видимость неба и дальнее перекрытие солнца рельефом. У сетки 1024 × 1024 та же точка отсчёта, что у исходных `altitude`, `survey` и `ground`. Проверьте освещение при смене высоты в тоннеле отдельно от верхнего слоя.
 - Центры и границы 16 проб находятся в `scripts/roam/light_volumes.tscn`. Порядок узлов задаёт порядок слоёв в `light_volumes.bsv`. При изменении количества согласуйте размеры массивов в шейдере, загрузчике и упаковщике. После захвата проверьте 96 изображений и `bounds.json` в папке `APEX_PROBE_PATH`. Проезд под эстакадой и пересечение границы тоннеля помогают заметить ошибки привязки.
 - В Windows штатный кинематографический режим использует MSAA ×8. Для сопоставления света при ×2 доступен параметр `APEXGrandPrix.exe -- --cinematic-msaa-2`. Вариант `--max-lighting` повышает число выборок лучей и поиска отражений в долине на кинематографическом уровне. Оба параметра можно указать вместе после разделителя `--`. Они действуют только на текущий процесс.
+
+## Street premises (2.2.28)
+
+The fixed plots live in `games/apex-grand-prix-godot/data/blackstone_premises.json`.
+World X/Z and dimensions are metres, yaw is in radians, local +Z faces the street.
+The plot origin is the centre of the plan at the door sill height. Keep the plot
+ID when moving or renaming a unit. The number in the sign is presentation only.
+Width, depth and nominal height come from the model table. The height is for
+ground collision, excluding rooftop equipment. Leave at least 6.4 m of open
+frontage centred on the door, retain route and parking access and avoid
+existing barriers, event approaches and water. Run `valley_premises_test.gd`,
+`valley_world_test.gd` and `roadside_test.gd` after placement changes.
+
+Run Blender from the repository root with
+`blender --background --factory-startup --python-exit-code 1 --python tools/godot-assets/blackstone/precincts.py`
+to rebuild the static district kit, then reimport in Godot. Rebuild only for
+shape or model changes. Block meshes carry silhouettes and shadows. Trim
+meshes share their pivots and weathering seeds and have a shorter visibility
+range. No site is generated at random in the game. Previous works.glb
+units receive the matching external kit at their original transforms.
+
+Activity code can look up `field.yards.premises.by_id[id]` or call
+`field.yards.premises.nearest(world_position, radius_metres)` on demand.
+An address has a world-space door, outward normal and vehicle approach.
+Existing yards are keyed by their original model and rounded X/Z. Preserve
+these keys if a legacy unit moves. The active fuel, wash and service triggers
+remain owned by `roadside.gd`. An address alone does not grant an interaction.
+
+The monitor and loading bays, parapets, and timber window assemblies adapt
+the industrial, retail and alpine building techniques in
+[Cinematic City Blender](https://github.com/Prithvi-Web/cinematic-city-blender).
+The MIT notice is retained in [CINEMATIC_CITY_LICENSE.txt](../CINEMATIC_CITY_LICENSE.txt).

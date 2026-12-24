@@ -5,6 +5,7 @@ var solid:Dictionary={}
 var signs:=[]
 var spans
 var heights
+var premises := preload("res://scripts/roam/premises.gd").new()
 const PALETTE:=["a29883","353d42","e39123","d5d3b6","336a77","a04632","b6efff","605444","6c746f","1d262c","ae562e","1f4c51","eceada","b54127","20292c","ffb72b"]
 
 func part(x,y,z,w,h,d,c,blocking:=false,angle:=0.,pitch:=0.):
@@ -38,6 +39,7 @@ func install(world):
 	parking()
 	districts()
 	preload("res://scripts/roam/yard_detail.gd").new().install(self)
+	premises.install(self)
 	heights=null
 	spans=null
 	var grid=world.obstacles
@@ -59,6 +61,7 @@ func install(world):
 	grid.spans=cells
 	grid.offsets=offsets
 	solid.clear()
+	premises.index_original(world)
 
 func post(x,z,y,h,w:=.8):
 	part(x,y+h*.5,z,w,h,w,0,true)

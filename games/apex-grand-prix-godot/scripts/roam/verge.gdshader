@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, skip_vertex_transform;
 #include "res://scripts/roam/passage.gdshaderinc"
 uniform sampler2D needles : filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D clearings : filter_linear,repeat_disable;
 uniform sampler2D sediment : filter_nearest,repeat_disable;
 uniform sampler2D relief_map : filter_linear,repeat_disable;
 uniform sampler2D tracks : filter_linear,repeat_enable;
@@ -123,7 +124,7 @@ void vertex() {
 			factor*=max(.0,1.-pressed*1.83);
 			if(submerged>=.347 || (ground<10.9 && submerged>.014))factor=.0;
 		}
-		if(factor>=u.y && factor>=.001 && strand.r<=.54) {
+		if(factor>=u.y && factor>=.001 && strand.r<=.54 && textureLod(clearings,(p+2048.)/4096.,0.).r<.36) {
 			VERTEX=local_vertex;
 			float base=ground;
 			float ring=1.-smoothstep(.315,.41,d/rut_width);

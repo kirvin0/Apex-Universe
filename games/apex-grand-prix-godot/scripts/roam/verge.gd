@@ -72,11 +72,30 @@ func _shoots()->ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,attrs)
 	return mesh
 
+# Rasterise the same footprints as the baked shrub pass. This cuts dynamic
+# vegetation only. The sediment, ground contact and water maps remain intact.
+static func apron_mask(plots:Array)->Image:
+	var mask:=Image.create(2048,2048,false,Image.FORMAT_R8)
+	for plot:Dictionary in plots:
+		var centre:=Vector2(plot.at)*.5+Vector2.ONE*1024.
+		var half_size:=Vector2(plot.extent)*.5
+		var radius:=ceili(half_size.length())
+		var axis:=Vector2.RIGHT.rotated(-plot.yaw)
+		var other:=Vector2(-axis.y,axis.x)
+		for y in range(maxi(0,floori(centre.y)-radius),mini(2048,ceili(centre.y)+radius)):
+			for x in range(maxi(0,floori(centre.x)-radius),mini(2048,ceili(centre.x)+radius)):
+				var offset:=Vector2(x+.5,y+.5)-centre
+				if absf(offset.dot(axis))<half_size.x and absf(offset.dot(other))<half_size.y:
+					mask.set_pixel(x,y,Color.WHITE)
+	return mask
+
 func build(ground:Ground,needles:Texture2D,quality:String):
+	var mask:=ImageTexture.create_from_image(apron_mask(ground.field.yards.premises.clearings))
 	name="Undergrowth"
 	for i in 4:
 		var mat:=ShaderMaterial.new()
 		mat.shader=preload("res://scripts/roam/verge.gdshader")
+		mat.set_shader_parameter("clearings",mask)
 		mat.set_shader_parameter("sediment",ground.ground.get_shader_parameter("sediment"))
 		mat.set_shader_parameter("passage",ground.ground.get_shader_parameter("passage"))
 		mat.set_shader_parameter("needles",needles)

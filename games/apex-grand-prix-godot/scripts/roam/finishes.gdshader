@@ -21,8 +21,20 @@ void vertex(){
 	local=VERTEX;
 	wall=NORMAL;
 	point=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
-	contact=point.y-textureLod(relief_map,point.xz*grid_uv.z+grid_uv.xy,0.).x;
+	float bed=textureLod(relief_map,point.xz*grid_uv.z+grid_uv.xy,0.).x;
+	if (abs(UV.x-.375)<.001){
+		VERTEX.y+=bed-point.y+.024;
+		point.y=bed+.024;
+	}
+	contact=point.y-bed;
 	tint=INSTANCE_CUSTOM.xy;
+	// Only recolour the new painted fascias and shutters. Masonry, galvanised
+	// parts and original assets retain their authored pigments.
+	if(INSTANCE_CUSTOM.z<.5 && (abs(UV.x-7./32.)<.001 || abs(UV.x-9./32.)<.001)){
+		if(tint.y<.2) COLOR.rgb=COLOR.bgr;
+		else if(tint.y>.83) COLOR.rgb=mix(COLOR.rgb,vec3(.212,.245,.232),.61);
+		else if(tint.y>.48 && tint.y<.64) COLOR.rgb=mix(COLOR.rgb,vec3(.063,.165,.128),.81);
+	}
 }
 void fragment(){
 	int slot=int(round(UV.x*32.));
@@ -109,6 +121,24 @@ void fragment(){
 		float hollow=(1.-smoothstep(.015,.067+fwidth(board),board))*detail;
 		hue*=.69+.3*scuff.b+.19*grain.g+.23*patina.r-hollow*.264;
 		high=-.009*hollow;
+	}else if(slot==12){
+		// Sun-bleached lane paint is projected only on the paved apron.
+		hue*=.59+.27*scuff.r+.25*grain.b;
+		ground_ao=.95;
+		resistance=.82;
+	}else if(slot==11){
+		// Staggered masonry with a filtered mortar line and per-brick firing.
+		vec2 uv=st*vec2(2.28,5.35);
+		float resolve=1.-smoothstep(.23,1.,max(fwidth(uv.x),fwidth(uv.y)));
+		uv.x+=mod(floor(uv.y),2.)*.5;
+		vec2 rim=abs(fract(uv)-.5);
+		float mortar=smoothstep(.417,.495,max(rim.x*.945,rim.y))*resolve;
+		float baked=fract(52.982*fract(dot(floor(uv),vec2(.06711,.005837))));
+		hue*=.81+.22*scuff.r+.14*grain.r+.27*resolve*(baked-.5);
+		hue=mix(hue,vec3(.39,.337,.274),mortar*.72);
+		resistance=.87;
+		pores=.0032;
+		high=-mortar*.011;
 	}else if(slot==10){
 		if(mod(st.y+st.x*.7,.87)<.45)hue*=.19;
 	}

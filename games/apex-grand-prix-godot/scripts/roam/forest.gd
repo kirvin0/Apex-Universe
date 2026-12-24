@@ -107,31 +107,43 @@ func _slender()->void:
 
 # Cull baked low scrub on the new hardstanding once, before the first
 # stream. Keep each block's starting offset and the original tree colliders.
-func _clear_aprons(start:int,count:int,site:Dictionary)->int:
+func _clear_aprons(start:int,count:int,sites:Array)->int:
 	var kept:=0
-	var center:Vector2=site.at
 	for i in count:
 		var b:=start+i*64
 		var point:=Vector2(payload.decode_float(b+12),payload.decode_float(b+44))
-		var d:=point-center
-		if d.length_squared()<200.:
+		var hidden:=false
+		for site:Dictionary in sites:
+			var d:Vector2=point-site.at
+			var extent:Vector2=site.extent
+			if d.length_squared()>extent.length_squared():continue
 			var local:=d.rotated(site.yaw).abs()
-			if local.x<8.2 and local.y<9.5:continue
+			if local.x<extent.x and local.y<extent.y:
+				hidden=true
+				break
+		if hidden:continue
 		if kept!=i:
 			for k in range(0,64,4):payload.encode_u32(start+kept*64+k,payload.decode_u32(b+k))
 		kept+=1
 	return kept
 
-func _layout()->bool:
+func _layout(aprons:Array)->bool:
 	var clearings:Dictionary={}
+	var plots:Array=aprons.duplicate()
 	for id in Stops.SITES:
 		if id=="central":continue
-		var site:Dictionary=Stops.SITES[id]
+		var stop:Dictionary=Stops.SITES[id]
+		plots.append({"at":stop.at,"yaw":stop.yaw,"extent":Vector2(8.2,9.5)})
+	for site:Dictionary in plots:
 		var cell:=Vector2(site.at)+Vector2.ONE*Bounds.HALF
-		var lo:=Vector2i(((cell-Vector2.ONE*14.)/STEPS[2]).floor())
-		var hi:=Vector2i(((cell+Vector2.ONE*14.)/STEPS[2]).floor())
+		var radius:=Vector2.ONE*Vector2(site.extent).length()
+		var lo:=Vector2i(((cell-radius)/STEPS[2]).floor())
+		var hi:=Vector2i(((cell+radius)/STEPS[2]).floor())
 		for x in range(lo.x,hi.x+1):
-			for z in range(lo.y,hi.y+1):clearings[Vector2i(x,z)]=site
+			for z in range(lo.y,hi.y+1):
+				var bin_id:=Vector2i(x,z)
+				if not clearings.has(bin_id):clearings[bin_id]=[]
+				clearings[bin_id].append(site)
 	if payload.size()<4:return false
 	var count:=payload.decode_u32(0)
 	var i:=4
@@ -434,7 +446,7 @@ func build(ground:Ground,quality:String)->bool:
 	_slender()
 	configure(quality)
 	payload=Bounds.bytes("bank")
-	if not _meshes(Bounds.bytes("plants")) or not _meshes(Bounds.bytes("schist"),true) or not _layout():return false
+	if not _meshes(Bounds.bytes("plants")) or not _meshes(Bounds.bytes("schist"),true) or not _layout(ground.field.yards.premises.clearings):return false
 	_low_clearance=ground.low_clearance
 	_bind_trunks()
 	return true
