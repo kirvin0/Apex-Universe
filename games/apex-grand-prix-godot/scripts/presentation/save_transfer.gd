@@ -4,6 +4,7 @@ const UI = preload("res://scripts/presentation/ui.gd")
 const Profile = preload("res://scripts/domain/native_profile.gd")
 const Tuning = preload("res://scripts/domain/native_tuning.gd")
 const Telemetry = preload("res://scripts/engineering/native_telemetry.gd")
+const RadioCatalog = preload("res://scripts/audio/radio_catalog.gd")
 const MAX_BYTES = 16000000
 const PRACTICE_PATH = "user://practice-history.json"
 
@@ -213,8 +214,8 @@ static func _settings_valid(raw, catalog: Dictionary) -> bool:
 	if raw.has("radio_station") and raw.radio_station not in [0,1,2,3]: return false
 	if raw.has("radio_tracks"):
 		if not raw.radio_tracks is Array or raw.radio_tracks.size()!=3: return false
-		for slot in raw.radio_tracks:
-			if slot not in [0,1,2,3,4]: return false
+		for slot in raw.radio_tracks.size():
+			if not RadioCatalog.valid_index(slot,raw.radio_tracks[slot]): return false
 	for key in ["master","engine","tyres","music","radio","ui","volume","engineVolume","roadVolume","uiVolume"]:
 		if raw.has(key) and (not Telemetry._finite(raw[key]) or raw[key] < 0 or raw[key] > 1): return false
 	if raw.has("hud_scale") and (not Telemetry._finite(raw.hud_scale) or raw.hud_scale < 0.5 or raw.hud_scale > 2): return false

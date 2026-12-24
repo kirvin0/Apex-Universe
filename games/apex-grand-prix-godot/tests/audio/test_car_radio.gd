@@ -36,17 +36,42 @@ func _run() -> void:
 	var before := AudioServer.bus_count
 	var names := {}
 	for station in range(1,4):
-		check(Radio.TRACKS[station-1].size()==5,"Station rotation")
-		for index in 5:
-			var song = Radio.TRACKS[station-1][index]
+		check(Radio.TRACKS[station-1].size()==7,"Station rotation")
+		for index in Radio.TRACKS[station-1].size():
+			var song = Radio.TRACKS[station-1][index].title
 			check(not names.has(song),"Distinct title "+song)
 			names[song] = true
 			var stream := load(Radio.path(station,index)) as AudioStreamOggVorbis
 			check(stream!=null and stream.get_length()>130 and not stream.loop,"Full programme "+song)
-			check(stream and absi(roundi(stream.get_length()*1000.)-Radio.Air.LENGTHS[station-1][index])<=1,"Room clock duration "+song)
+			check(stream and absi(roundi(stream.get_length()*1000.)-Radio.TRACKS[station-1][index].ms)<=1,"Room clock duration "+song)
+	var latest := {"radio_tracks":[5.,6.,6]}
+	Radio.normalize(latest)
+	check(latest.radio_tracks==[5,6,6],"Load new presets from JSON")
+	var transfer = preload("res://scripts/presentation/save_transfer.gd")
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	check(transfer._settings_valid({"radio_tracks":[0,3,4]},catalog),"Earlier save slots remain valid")
+	check(transfer._settings_valid({"radio_tracks":[5.,6.,6.]},catalog),"Import expanded station presets")
+	check(not transfer._settings_valid({"radio_tracks":[7,1,2]},catalog),"Reject unknown track")
+	check(not transfer._settings_valid({"radio_tracks":[1,2.5,2]},catalog),"Reject fractional track")
 	var invalid := {"radio":NAN,"radio_station":"x","radio_tracks":[99,1,null]}
 	Radio.normalize(invalid)
 	check(invalid.radio_station==2 and invalid.radio==.25 and invalid.radio_tracks==[0,1,0],"Repair invalid radio settings")
+	var probe := Radio.new()
+	for i in 12: probe._adjust_playhead([.1,0.,-.1][i%3],300*i)
+	check(not probe._retune and is_equal_approx(probe.player.pitch_scale,1.),"Isolated jitter never skips or bends music")
+	for i in 8: probe._adjust_playhead(.092,4000+250*i)
+	check(not probe._retune and probe.player.pitch_scale>1. and probe.player.pitch_scale<=1.00301,"Persistent drift uses bounded trim")
+	for i in 8: probe._adjust_playhead(-.11,6500+250*i)
+	check(not probe._retune and probe.player.pitch_scale<1. and probe.player.pitch_scale>=.99699,"Reverse trim without seeking")
+	probe._reset_sync()
+	for i in 2: probe._adjust_playhead(.7,9000+250*i)
+	check(not probe._retune,"No seek on a brief clock excursion")
+	probe._adjust_playhead(.7,9500)
+	check(probe._retune,"Confirm sustained large drift before fading and seeking")
+	probe._reset_sync()
+	check(is_equal_approx(probe.player.pitch_scale,1.),"Rate reset")
+	probe.player.free()
+	probe.free()
 	var bound := Keys.bindings({"cabin_keys":{"horn_switch":KEY_T}})
 	check(bound.horn_switch==KEY_T and bound.radio_station==0,"Preserve old custom bindings")
 	var app = load("res://main.tscn").instantiate()
@@ -99,7 +124,11 @@ func _run() -> void:
 		await process_frame
 	check(await settled(11),"Rapid tuning leaves only the last request")
 	for i in 4: deck.next_track()
-	check(await settled(15),"Last Redline track")
+	check(await settled(15),"Original Redline slots preserved")
+	deck.next_track()
+	check(await settled(20) and deck.title()=="Vector Coast","Extended Redline rotation")
+	deck.next_track()
+	check(await settled(21) and deck.title()=="Brake Lights","Last Redline track")
 	deck.player.seek(deck.player.stream.get_length()-.14)
 	check(await settled(11) and deck.title()=="Cold Start","Natural end advances and wraps")
 	deck.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)

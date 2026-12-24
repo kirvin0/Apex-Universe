@@ -8,11 +8,8 @@ signal preview_changed(enabled: bool)
 
 const DIR := "res://assets/audio/radio/"
 const STATIONS := ["Выключено", "Blue Mile · джаз", "Tape Deck · lo-fi", "Redline · электроника"]
-const TRACKS := [
-	["Table for Two", "Paloma", "Amber Booth", "The Long Way", "Tail Lights"],
-	["Rain Check", "VHS Summer", "Underpass", "Polaroid", "Platform 6"],
-	["Cold Start", "Countersteer", "Sector Purple", "Overtake", "Daybreak Run"]
-]
+const Catalog = preload("res://scripts/audio/radio_catalog.gd")
+const TRACKS = Catalog.SONGS
 const DEFAULT_STATION := 2
 const DEFAULT_VOLUME := .25
 
@@ -32,6 +29,9 @@ var _pending := ""
 var _bus: StringName
 var _resume := {}
 var _failed := ""
+var _drift_samples := PackedFloat32Array()
+var _retune := false
+var _seek_cooldown := 0
 
 static func normalize(prefs: Dictionary) -> void:
 	var selected = prefs.get("radio_station")
@@ -47,12 +47,12 @@ static func normalize(prefs: Dictionary) -> void:
 	if saved is Array and saved.size()==slots.size():
 		for i in slots.size():
 			var index = saved[i]
-			if (index is float or index is int) and index in [0,1,2,3,4]:
+			if Catalog.valid_index(i,index):
 				slots[i] = int(index)
 	prefs.radio_tracks = slots
 
 static func path(channel: int, index: int) -> String:
-	return DIR + "%02d.ogg" % ((channel-1)*5+index+1)
+	return DIR + "%02d.ogg" % TRACKS[channel-1][index].file
 
 func _ready() -> void:
 	_bus = "CarRadio_"+str(get_instance_id())
@@ -129,16 +129,39 @@ func _on_air() -> void:
 	changed.emit()
 	tuned.emit()
 
+func _reset_sync() -> void:
+	_drift_samples.clear()
+	_retune = false
+	player.pitch_scale = 1.
+
 func _correct_drift() -> void:
-	if not station or _current!=path(station,track()) or not player.playing: return
+	if not station or _current!=path(station,track()) or not player.playing or _retune: return
 	var target := air.position()
 	var actual := player.get_playback_position()+AudioServer.get_time_since_last_mix()
-	if absf(target-actual)>.055 and target<player.stream.get_length():
-		player.seek(target)
+	_adjust_playhead(target-actual,Time.get_ticks_msec())
+
+# Sampled four times per second. A single delayed frame or relay response
+# must never repeat / skip a beat. Use a tiny rate trim for sustained skew.
+func _adjust_playhead(error: float, now: int) -> void:
+	if now < _seek_cooldown: return
+	_drift_samples.append(error)
+	if _drift_samples.size()<3: return
+	var low := minf(_drift_samples[0],minf(_drift_samples[1],_drift_samples[2]))
+	var high := maxf(_drift_samples[0],maxf(_drift_samples[1],_drift_samples[2]))
+	_drift_samples.remove_at(0)
+	var skew := low if low>0. else minf(high,0.)
+	if absf(skew)>.24:
+		# A resumed device or a large clock correction. Dip the gain before
+		# touching the decoder and resolve the target again after the dip.
+		_retune = true
+		set_process(true)
+		return
+	var rate := 1. + signf(skew)*clampf((absf(skew)-.025)*.055,0.,.003)
+	player.pitch_scale = move_toward(player.pitch_scale,rate,.00075)
 
 func title() -> String:
 	if station==0: return "Радио выключено"
-	return TRACKS[station-1][track()]
+	return TRACKS[station-1][track()].title
 
 func set_preview(active: bool) -> void:
 	active = active and not driving and station>0 and _gain>0. and not testing
@@ -188,6 +211,8 @@ func _remember_solo() -> void:
 			return
 
 func _stop() -> void:
+	_reset_sync()
+	_seek_cooldown = 0
 	player.stop()
 	player.stream = null
 	_current = ""
@@ -224,6 +249,14 @@ func _process(delta: float) -> void:
 		# Save the point only for a station that still owns this song.
 		_remember_solo()
 		_stop()
+	if _retune and _current!="" and _current==target and air:
+		_fade = move_toward(_fade,0.,delta/.045)
+		player.volume_linear = _gain*smoothstep(0.,1.,_fade)
+		if _fade>0.: return
+		_reset_sync()
+		player.seek(air.position())
+		_seek_cooldown = Time.get_ticks_msec()+1500
+		return
 	if _pending!="": return
 	if target=="" or _failed==target:
 		set_process(false)

@@ -5,12 +5,8 @@ signal track_changed
 signal check_playhead
 
 const Link = preload("res://scripts/network/native_net_link.gd")
-# Per-file lengths in ms. The audio test verifies all fifteen Oggs.
-const LENGTHS := [
-	[137483,135340,156619,139470,153940],
-	[151919,162268,164911,169131,148032],
-	[155179,155634,148032,156619,163052]
-]
+const Catalog = preload("res://scripts/audio/radio_catalog.gd")
+const SONGS = Catalog.SONGS
 
 var link: Link
 var station := 0
@@ -27,18 +23,18 @@ func _init(connection: Link, channel: int) -> void:
 # Resolve any point directly. Untuned stations need no timers, packets or
 # saved playheads. Integer remainders avoid accumulated drift over long runs.
 static func programme(channel: int, utc_ms: int) -> Vector2i:
-	if channel < 1 or channel > LENGTHS.size(): return Vector2i.ZERO
-	var lengths: Array = LENGTHS[channel-1]
+	if channel < 1 or channel > SONGS.size(): return Vector2i.ZERO
+	var playlist: Array = SONGS[channel-1]
 	var cycle := 0
-	for duration: int in lengths: cycle += duration
+	for song in playlist: cycle += song.ms
 	var cursor := posmod(utc_ms,cycle)
-	for index in lengths.size():
-		if cursor < lengths[index]: return Vector2i(index,cursor)
-		cursor -= lengths[index]
+	for index in playlist.size():
+		if cursor < playlist[index].ms: return Vector2i(index,cursor)
+		cursor -= playlist[index].ms
 	return Vector2i.ZERO
 
 func tune(channel: int) -> void:
-	if channel < 0 or channel > LENGTHS.size(): return
+	if channel < 0 or channel > SONGS.size(): return
 	station = channel
 	track = 0
 	set_process(station != 0)
@@ -53,7 +49,7 @@ func _resolve(now: int) -> void:
 	_revision = link.server_time.revision
 	track = slot.x
 	_start_ms = now - slot.y
-	_end_ms = _start_ms + int(LENGTHS[station-1][track])
+	_end_ms = _start_ms + int(SONGS[station-1][track].ms)
 
 func position() -> float:
 	if not station: return 0.

@@ -3,14 +3,16 @@
 ## In-car radio
 
 Each driver controls their own station, volume and off switch. Each channel
-loops its five local files on an independent UTC schedule. Elapsed milliseconds
+loops its seven local files on an independent UTC schedule. Elapsed milliseconds
 modulo the channel duration give the song and playhead, even when nobody was
 listening. Joining, switching hosts and reconnecting leave the schedule intact.
 Only solo playback offers manual track skipping and resumes from a local cursor.
 
 The receiver anchors UTC to monotonic ticks using the welcome timestamp and
 matching pong samples corrected for half the measured round trip. It rejects
-latency spikes and corrects decoder drift over 55 ms. On the original dedicated
+latency spikes. Three consecutive samples must agree before it trims the rate
+by at most 0.3%. Only persistent errors above 240 ms cause a faded seek, with
+a 1.5 s cooldown. Solo playback always runs at normal speed. On the original dedicated
 service without timestamps, the client queries the public relay with an
 anonymous ping. Until a time sample arrives it uses the local UTC clock.
 Current clients never transmit station, audio or song messages and ignore legacy

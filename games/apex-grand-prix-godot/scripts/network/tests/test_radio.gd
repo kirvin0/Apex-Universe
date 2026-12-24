@@ -66,7 +66,7 @@ func playing(r: Radio) -> bool:
 
 func schedule_checks() -> void:
 	for channel in range(1,4):
-		var lengths: Array = Radio.Air.LENGTHS[channel-1]
+		var lengths: Array = Radio.TRACKS[channel-1].map(func(song):return song.ms)
 		var total := 0
 		var ok := true
 		for i in lengths.size():
@@ -89,7 +89,7 @@ func schedule_checks() -> void:
 # This does not depend on which file the live service is playing today.
 func rollover() -> void:
 	var cycle := 0
-	for length: int in Radio.Air.LENGTHS[0]: cycle+=length
+	for song in Radio.TRACKS[0]: cycle+=song.ms
 	var start := Time.get_ticks_msec()
 	for role in ["host","client"]:
 		var link := Session.Link.new({"role":role})
@@ -97,7 +97,7 @@ func rollover() -> void:
 		radio({"link":link},1)
 	var a: Radio = decks[0]
 	var b: Radio = decks[1]
-	await wait_for(func():return a.track()==4 and playing(a) and playing(b) and same(a,b),"both decoders on final track",1000)
+	await wait_for(func():return a.track()==Radio.TRACKS[0].size()-1 and playing(a) and playing(b) and same(a,b),"both decoders on final track",1000)
 	await wait_for(func():return a.track()==0 and playing(a) and playing(b) and same(a,b),"automatic wrap in sync")
 	for r in decks:
 		r.enter(false,r.settings)
