@@ -2,17 +2,19 @@
 
 ## In-car radio
 
-The organiser sends station, song index, playback milliseconds and relay RTT
-on tune, song transitions and every 1.5 seconds. Clients estimate one-way
-delay from the two relay RTTs, advance a monotonic clock and correct decoder
-drift above 55 ms. No audio files or profile settings travel over WebSockets.
-Only the organiser can change the programme. Volume remains local.
+Each driver controls their own station, volume and off switch. Each channel
+loops its five local files on an independent UTC schedule. Elapsed milliseconds
+modulo the channel duration give the song and playhead, even when nobody was
+listening. Joining, switching hosts and reconnecting leave the schedule intact.
+Only solo playback offers manual track skipping and resumes from a local cursor.
 
-The Valley and legacy race relays already carry these room messages.
-The dedicated race service advertises `radio: 1` in its welcome after
-deployment. Older dedicated servers use a read-only programme calculated
-from the invite code and the clients' UTC clocks. All players need updated
-clients. Check that the service is idle before restarting it.
+The receiver anchors UTC to monotonic ticks using the welcome timestamp and
+matching pong samples corrected for half the measured round trip. It rejects
+latency spikes and corrects decoder drift over 55 ms. On the original dedicated
+service without timestamps, the client queries the public relay with an
+anonymous ping. Until a time sample arrives it uses the local UTC clock.
+Current clients never transmit station, audio or song messages and ignore legacy
+organiser broadcasts. Update all clients for the same behaviour.
 
 Run three native clients against local test instances from the repository root.
 Set RELAY to the loopback /ws URL and AUTHORITY to the loopback /online/race URL.

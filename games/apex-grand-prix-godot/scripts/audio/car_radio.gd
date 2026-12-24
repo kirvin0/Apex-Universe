@@ -1,6 +1,6 @@
 extends Node
 ## One local receiver per application. Only the current file is decoded.
-## Each station remembers its track and its playhead when tuning away.
+## Solo presets resume locally. In multiplayer a station is a live broadcast.
 signal changed
 signal tuned
 signal preference_changed
@@ -95,21 +95,20 @@ func enter(in_car: bool, prefs: Dictionary, connection=null) -> void:
 		settings = prefs
 	driving = in_car
 	if connection and not air:
-		# A solo Valley drive can become a convoy in place, mid-song.
-		var keep: bool = connection.role=="host" and player.playing and station>0 and _current==path(station,track())
-		if not keep: _stop()
-		air = Air.new(connection,prefs)
-		if keep:
-			air.start_ms -= roundi(1000.*player.get_playback_position())
-			air.locked = true
+		# Inviting a friend can turn a local drive into a convoy mid-song.
+		# Keep the solo cursor separate from the live station.
+		_remember_solo()
+		_stop()
+		air = Air.new(connection,settings.radio_station)
 		add_child(air)
-		air.tuned.connect(_on_air)
+		air.track_changed.connect(_on_air)
 		air.check_playhead.connect(_correct_drift)
 	set_preview(false)
 	apply_settings()
 
 func apply_settings() -> void:
-	station = air.station if air else settings.radio_station
+	station = settings.radio_station
+	if air and air.station!=station: air.tune(station)
 	_gain = float(settings.master)*settings.radio*.84
 	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(_bus),0,settings.get("audio_output")=="mono")
 	if station==0 or _gain<=0.: set_preview(false)
@@ -117,15 +116,14 @@ func apply_settings() -> void:
 	set_process(true)
 	changed.emit()
 
-func can_tune() -> bool:
-	return not air or air.can_tune()
+func can_skip() -> bool:
+	return air==null and station>0
 
 func track() -> int:
 	if not station: return 0
-	return (air.tracks if air else settings.radio_tracks)[station-1]
+	return air.track if air else settings.radio_tracks[station-1]
 
 func _on_air() -> void:
-	station = air.station
 	_failed = ""
 	set_process(true)
 	changed.emit()
@@ -157,9 +155,6 @@ func set_testing(active: bool) -> void:
 
 func select(channel: int) -> void:
 	if channel<0 or channel>=STATIONS.size(): return
-	if air:
-		if station!=channel: air.tune(channel,false)
-		return
 	settings.radio_station = channel
 	apply_settings()
 	preference_changed.emit()
@@ -168,10 +163,7 @@ func next_station() -> void:
 	select((station+1)%STATIONS.size())
 
 func next_track() -> void:
-	if station==0: return
-	if air:
-		air.tune(station,true)
-		return
+	if not can_skip(): return
 	var slot := station-1
 	_resume.erase(path(station,settings.radio_tracks[slot]))
 	settings.radio_tracks[slot] = (settings.radio_tracks[slot]+1)%TRACKS[slot].size()
@@ -187,6 +179,13 @@ func _finished() -> void:
 	if advance and not air:
 		next_track()
 		if driving: tuned.emit()
+
+func _remember_solo() -> void:
+	if air or _current=="": return
+	for i in TRACKS.size():
+		if path(i+1,settings.radio_tracks[i])==_current:
+			_resume[_current] = player.get_playback_position()
+			return
 
 func _stop() -> void:
 	player.stop()
@@ -223,9 +222,7 @@ func _process(delta: float) -> void:
 		player.volume_linear = _gain*smoothstep(0.,1.,_fade)
 		if _fade>0.: return
 		# Save the point only for a station that still owns this song.
-		for i in TRACKS.size():
-			if not air and path(i+1,settings.radio_tracks[i])==_current:
-				_resume[_current] = player.get_playback_position()
+		_remember_solo()
 		_stop()
 	if _pending!="": return
 	if target=="" or _failed==target:

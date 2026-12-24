@@ -40,14 +40,14 @@ func _refresh() -> void:
 	title.text = receiver.title()
 	if is_instance_valid(picker):
 		picker.select(receiver.station)
-		picker.disabled = not receiver.can_tune()
-	if not receiver.can_tune():
-		title.text = ("Автоэфир" if receiver.air.automatic else "Эфир ведущего")+"  ·  "+title.text
-
+		picker.disabled = false
+	if receiver.air and receiver.station:
+		title.text = "В эфире  ·  "+title.text
 	listen.visible = not receiver.driving
 	listen.text = "Остановить" if receiver.preview else "Слушать"
 	listen.disabled = receiver.station==0 or receiver.settings.master<=0. or receiver.settings.radio<=0.
-	skip.disabled = receiver.station==0 or not receiver.can_tune()
+	skip.visible = receiver.air==null
+	skip.disabled = not receiver.can_skip()
 
 func _exit_tree() -> void:
 	if is_instance_valid(receiver):

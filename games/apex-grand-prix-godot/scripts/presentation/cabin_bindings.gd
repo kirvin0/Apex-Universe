@@ -22,7 +22,7 @@ const CONTROLS := {
 # Radio keys are available in every camera. They are not cabin mesh roles.
 const RADIO := {
 	"radio_station": ["Радио · станция / выкл.", KEY_T],
-	"radio_next": ["Радио · следующий трек", KEY_Y],
+	"radio_next": ["Радио · следующий трек (соло)", KEY_Y],
 }
 const LOOK := "panel_view"
 const BLOCKED := [KEY_W, KEY_A, KEY_S, KEY_D, KEY_C, KEY_R, KEY_F8, KEY_F9, KEY_F11]

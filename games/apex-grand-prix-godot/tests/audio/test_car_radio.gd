@@ -85,6 +85,15 @@ func _run() -> void:
 	check(await settled(1),"Retune to Blue Mile")
 	deck.select(2)
 	check(await settled(7) and deck.player.get_playback_position()>=start,"Resume playback point")
+	# A solo drive can become an online convoy without leaving the car.
+	var cursor := deck.player.get_playback_position()
+	var guest := Radio.Air.Link.new({"role":"client"})
+	deck.enter(true,app.settings,guest)
+	check(deck.air!=null and not deck.can_skip(),"Mid-drive invite enters live radio")
+	deck.select(3)
+	deck.select(2)
+	deck.enter(true,app.settings)
+	check(await settled(7) and deck.player.get_playback_position()>=cursor and deck.player.get_playback_position()<cursor+2.,"Solo cursor survives live radio")
 	for i in 12:
 		deck.select(1+i%3)
 		await process_frame

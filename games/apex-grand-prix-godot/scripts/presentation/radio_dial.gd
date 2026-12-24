@@ -36,7 +36,7 @@ func present(receiver: Radio, pad := false) -> void:
 		_caption = ""
 	else:
 		_age = minf(_age,.32)
-	var title := deck.title() if not deck.air or deck.air.locked else "Подключаемся к эфиру"
+	var title := deck.title()
 	if title!=_caption:
 		_old = _caption
 		_caption = title
@@ -45,12 +45,10 @@ func present(receiver: Radio, pad := false) -> void:
 	if not _motion: _needle = deck.station
 	var keys := Keys.bindings(deck.settings)
 	var hints := PackedStringArray()
-	if not deck.can_tune():
-		hints.append("Общий эфир" if deck.air.automatic else "Станцию выбирает ведущий")
-	else:
-		if pad or keys.radio_station: hints.append(("R3 + ← →" if pad else Keys.legend(keys.radio_station))+"   Станция")
-		if deck.station and (pad or keys.radio_next):
-			hints.append(("R3 + ↑" if pad else Keys.legend(keys.radio_next))+"   Далее")
+	if pad or keys.radio_station:
+		hints.append(("R3 + ← →" if pad else Keys.legend(keys.radio_station))+"   Станция")
+	if deck.can_skip() and (pad or keys.radio_next):
+		hints.append(("R3 + ↑" if pad else Keys.legend(keys.radio_next))+"   Далее")
 	if deck.settings.radio<=0. or deck.settings.master<=0.: hints.append("Без звука")
 	_hint = "      ·      ".join(hints)
 	var factor := clampf(deck.settings.get("hud_scale",1.),.9,1.08)
@@ -59,7 +57,7 @@ func present(receiver: Radio, pad := false) -> void:
 	size = Vector2(WIDTH,48)
 	# In the cabin keep the wheel and physical dash clear.
 	place_for_camera(cockpit,touch)
-	mouse_filter = MOUSE_FILTER_STOP if deck.can_tune() else MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	show()
 	set_process(true)
@@ -79,7 +77,7 @@ func _notification(what: int) -> void:
 		queue_redraw()
 
 func _gui_input(event: InputEvent) -> void:
-	if not deck or not deck.can_tune(): return
+	if not deck: return
 	if event is InputEventMouseMotion:
 		_hover = clampi(int(event.position.x/STEP),0,3)
 		queue_redraw()
@@ -117,7 +115,7 @@ func _draw() -> void:
 	if not is_instance_valid(deck): return
 	var ink: Color = TINT[deck.station]
 	var genre: String = GENRES[deck.station]
-	if deck.air: genre = "ОБЩИЙ ЭФИР" if genre.is_empty() else "ОБЩИЙ ЭФИР    /    "+genre
+	if deck.air and deck.station: genre = "В ЭФИРЕ    /    "+genre
 	if not genre.is_empty():
 		var w := UI.font(750).get_string_size(genre,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 		_text(genre,Vector2(299,-61),UI.font(750),16,ink)

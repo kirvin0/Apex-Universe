@@ -1935,8 +1935,9 @@ func _unhandled_input(event_input: InputEvent) -> void:
 				if event_input.button_index==JOY_BUTTON_DPAD_UP: radio_up_pad=event_input.device
 				if event_input.button_index==JOY_BUTTON_DPAD_LEFT: app.radio.select((app.radio.station+3)%4)
 				elif event_input.button_index==JOY_BUTTON_DPAD_RIGHT: app.radio.next_station()
-				elif app.radio.station: app.radio.next_track()
-				else: app.radio.select(1)
+				elif not app.radio.air:
+					if app.radio.station: app.radio.next_track()
+					else: app.radio.select(1)
 				app.radio_notice(true,true)
 				get_viewport().set_input_as_handled()
 				return
@@ -2035,8 +2036,9 @@ func _unhandled_key_input(event_input: InputEvent) -> void:
 		var bound:=CockpitPresentation.Keys.bindings(app.settings)
 		if key and key in [bound.radio_station,bound.radio_next] and not (event_input.ctrl_pressed or event_input.alt_pressed or event_input.meta_pressed):
 			if key==bound.radio_station: app.radio.next_station()
-			elif app.radio.station: app.radio.next_track()
-			else: app.radio.select(1)
+			elif not app.radio.air:
+				if app.radio.station: app.radio.next_track()
+				else: app.radio.select(1)
 			app.radio_notice(true)
 			get_viewport().set_input_as_handled()
 			return

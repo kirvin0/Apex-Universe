@@ -39,6 +39,7 @@ var rtt_max := 0.0
 var loss := 0.0
 var attempt := 0
 var welcome: Dictionary = {}
+var server_time := preload("res://scripts/network/relay_time.gd").new()
 var host_retry_until:=-1.
 # The private lease is sent only to the relay, never to another pilot.
 var handoff:=false
@@ -257,7 +258,7 @@ func poll(dt: float) -> void:
 		if elapsed>=next_ping:
 			next_ping=elapsed+ping_every
 			sequence+=1
-			probes[sequence]=elapsed
+			probes[sequence]=[elapsed, Time.get_ticks_msec()]
 			sent_pings+=1
 			raw({"t":"ping","k":sequence})
 			while probes.size()>6: probes.erase(probes.keys()[0])
@@ -286,6 +287,7 @@ func accept_message(message: Dictionary) -> void:
 			if authoritative and not relays.is_empty():relays=[url]
 			id=int(message.get("id",0))
 			FuelMarket.sync_clock(message.get("server"))
+			server_time.observe(message.get("server"))
 			welcome=message
 			host_retry_until=-1.
 			attempt=0
@@ -323,7 +325,10 @@ func accept_message(message: Dictionary) -> void:
 			var key := int(message.get("k",0))
 			got_pongs+=1
 			if probes.has(key):
-				pings.append((elapsed-float(probes[key]))*1000.0)
+				var probe: Array = probes[key]
+				var now := Time.get_ticks_msec()
+				server_time.observe(message.get("s"), now - int(probe[1]), now)
+				pings.append((elapsed-float(probe[0]))*1000.0)
 				FuelMarket.sync_clock(message.get("s"),pings.back())
 				probes.erase(key)
 				if pings.size()>12: pings.pop_front()

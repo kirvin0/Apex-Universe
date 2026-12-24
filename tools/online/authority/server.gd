@@ -179,7 +179,7 @@ func hello(p:Peer,msg:Dictionary):
 	r.reserve.erase(key)
 	if r.members.size()==1:r.leader=key
 	r.abandon=0.
-	p.write({"t":"welcome","id":p.id,"room":code,"role":role,"authority":1,"traccia":p.owner,"handoff":1,"radio":1,"participants":r.members.size()})
+	p.write({"t":"welcome","id":p.id,"room":code,"role":role,"authority":1,"traccia":p.owner,"handoff":1,"radio":1,"server":int(Time.get_unix_time_from_system()*1000.),"participants":r.members.size()})
 	if (role=="host")!=(r.leader==key):
 		p.write({"t":"leader","room":code,"role":"host" if r.leader==key else "client"})
 
@@ -212,7 +212,7 @@ func dispatch(p:Peer,msg:Dictionary):
 	match msg.get("t"):
 		"ping":
 			if msg.get("k") is float or msg.get("k") is int:
-				p.write({"t":"pong","k":msg.k,"authority":1,"busy":rooms.size()>=MAX_ROOMS or capacity()<1})
+				p.write({"t":"pong","k":msg.k,"s":int(Time.get_unix_time_from_system()*1000.),"authority":1,"busy":rooms.size()>=MAX_ROOMS or capacity()<1})
 		"rooms":
 			# Public connections join by invitation, as on both legacy relays.
 			p.write({"t":"roomlist","rooms":[]})
@@ -249,6 +249,7 @@ func dispatch(p:Peer,msg:Dictionary):
 						data.re=p.key.sha256_text().left(32)
 						r.net.receive(data,p.id)
 					r.count()
+				# Compatibility with pre-2.2.29 drivers only. New receivers use UTC.
 				"radio-ask":
 					if not p.ready or p.key==r.leader or clock<p.radio_at:return
 					p.radio_at=clock+1.
