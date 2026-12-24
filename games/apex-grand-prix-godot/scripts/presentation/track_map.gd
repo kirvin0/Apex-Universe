@@ -181,12 +181,21 @@ func _finish_marker(point: Vector2) -> void:
 			var cell := Rect2(point-Vector2(6,6)+Vector2(column,row)*3.0,Vector2(3,3))
 			draw_rect(cell,UI.ON_PRIMARY if (row+column)%2 == 0 else Color("323a43"))
 
+func _rival_point(point:Vector2) -> Vector2:
+	if not navigating:return point
+	# Keep the closest cars visible around the arrow. Leave distant cars
+	# at their true positions and keep the bearing of each neighbour.
+	var offset:=point-_anchor()
+	if offset.length_squared()>=22.*22.:return point
+	return _anchor()+(offset.normalized() if offset.length_squared()>.00001 else Vector2.DOWN)*22.
+
 func _marker(car,focused: bool) -> void:
 	var point := _point(Vector2(car.pos.x,car.pos.z))
 	if focused:
 		var bearing := atan2(car.forward.x,-car.forward.z)
 		draw_heading(markers,_anchor() if navigating else point,bearing-lens.heading if navigating else bearing)
 	else:
+		point=_rival_point(point)
 		var edge:=MiniCamera.edge_point(point-size*.5,size*.5,8.)
 		var distant:=not edge.is_equal_approx(point)
 		markers.draw_circle(edge,4. if distant else 5.6,Color("111218"),true,-1,true)

@@ -363,6 +363,9 @@ func _arrow(location:Vector2,yaw:float):
 func _draw():
 	if not nav:return
 	pick.clear()
+	# A pinned route can be present while the loading screen still owns
+	# the view and the pilot has no world position yet.
+	if small and pilot and not nav.driver.is_finite():return
 	if small:
 		_roads()
 	else:
