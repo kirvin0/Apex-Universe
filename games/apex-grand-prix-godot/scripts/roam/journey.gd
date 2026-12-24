@@ -62,12 +62,14 @@ func mount(car)->void:
 	_cooldown=0.
 
 static func plan(tank:Energy,ecu:float)->void:
-	# Quote the same per-car tariff, round-off credit and emergency-aid
+	# Use the same per-car consumption, round-off credit and emergency-aid
 	# policy as a circuit. The team supports a short, nine-km outing.
 	tank.plan({"id":"blackstone-valley","length":9000.},1,ecu)
 
 func fuel_offer(car)->Energy:
 	var t:=Energy.new(_active,store.data)
+	var site:=stop_key(car)
+	if site in Energy.Market.SITES:t.station_id=site
 	plan(t,car.powertrain.ecu)
 	return t
 
@@ -111,9 +113,16 @@ func repair(car,keys:Array,quoted:int)->bool:
 	if total!=quoted:return false
 	return car.service.replace_fitted(store,car,keys)
 
-func refuel(car,to:float,aid:=false)->bool:
+func refuel(car,to:float,aid:=false,offer:Energy=null)->bool:
 	if not _can_pay(car,Stops.FUEL):return false
+	# Keep the displayed slot across a price change. Recheck the bay, car,
+	# allowance and saved balance at checkout, never accept a client total.
 	var tank:=fuel_offer(car)
+	if tank.station_id=="":return false
+	if offer!=null:
+		if offer.delivery or offer.id!=_active or offer.station_id!=tank.station_id:return false
+		if not offer._same(store.data) or offer.recommended!=tank.recommended:return false
+		tank.market_slot=offer.market_slot
 	if not tank.purchase(store,to,aid):return false
 	energy=fuel_offer(car)
 	_entry_left=energy.left

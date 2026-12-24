@@ -2,6 +2,9 @@ extends Control
 
 const UI = preload("res://scripts/presentation/ui.gd")
 const Energy = preload("res://scripts/engineering/race_energy.gd")
+const Market = Energy.Market
+const Stops = preload("res://scripts/roam/roadside.gd")
+const SURCHARGE := (Market.DELIVERY_FACTOR-1)*100
 const WARN := Color("9d4c02")
 const DIM := Color("485260")
 var app
@@ -53,7 +56,7 @@ static func refresh(button: Button, model: Energy) -> void:
 	if button.size.x>=320:
 		title="Зарядить" if model.electric else "Заправить"
 	button.text = "%s   ·   %s   ↗"%[title,model.display()]
-	button.tooltip_text = "Доставка в лобби +50 %%  ·  На АЗС в долине %d CR за 1 %s"%[model.rate,model.unit]
+	button.tooltip_text = "В лобби +%d %% к средней цене трёх АЗС. Сравнить цены можно на карте долины."%SURCHARGE
 	button.add_theme_color_override("font_color",WARN if low else UI.PRIMARY)
 
 static func open(owner_app, model: Energy, start := Callable(), purchase:=Callable(),on_filled:=Callable()) -> void:
@@ -62,6 +65,7 @@ static func open(owner_app, model: Energy, start := Callable(), purchase:=Callab
 	card.trip=model
 	card.in_valley=purchase.is_valid()
 	model.delivery=not card.in_valley
+	if model.delivery:model.market_slot=Market.slot()
 	card.launch=start
 	card.travelling=purchase
 	card.replenished=on_filled
@@ -83,8 +87,8 @@ func build() -> void:
 	var venue: Dictionary = {"name":"Blackstone Valley"} if free_drive else app.track(trip.route)
 	var energy := "Зарядка" if trip.electric else "Заправка"
 	var title := energy+"   /   "+str(car.name)
-	if trip.delivery:title+="    ·    Лобби  +50 %"
-	else:title+="    ·    На станции"
+	if trip.delivery:title+="    ·    Лобби  +%d %%"%SURCHARGE
+	else:title+="    /    "+Stops.SITES[trip.station_id].name.trim_prefix("АЗС · ")
 	_text("В батарее" if trip.electric else "В баке",0,0,320,26,18,DIM)
 	_text("%.1f / %d %s"%[trip.left,trip.capacity,trip.unit],0,28,396,58,37)
 	_text("%s   ·   %.2f км"%[venue.name,trip.kms],350,0,550,26,18,DIM,true)
@@ -96,6 +100,8 @@ func build() -> void:
 	meter.size.x=trip.fraction()*900
 	meter.visible=trip.left>0
 	UI.rule(self,Rect2(clampf(900.0*trip.recommended/trip.capacity,1,897),92,2,30),UI.TEXT)
+	if not free_drive:
+		_text("В лобби +%d %% к средней цене трёх АЗС. Цена зафиксирована до закрытия."%SURCHARGE,0,310,900,24,16,DIM)
 	var full := trip.capacity-trip.left<=Energy.EMPTY
 	slider=HSlider.new()
 	slider.name="FillLevel"
@@ -128,13 +134,11 @@ func build() -> void:
 	money.visible=not full
 	var stats := "Средний расход   %.1f %s/100 км"%[trip.history,trip.unit] if trip.history>0 else "Ориентир   %.1f %s/100 км"%[trip.target,trip.unit]
 	_text(stats,0,285,515,30,18,DIM)
-	_text("%.1f CR за 1 %s     ·     Баланс  %s"%[trip.unit_price(),trip.unit,UI.money(app.profile.data.credits)],430,285,470,30,18,DIM,true)
+	var unit_price:=Market.display(roundi(trip.unit_price()*100),trip.unit)
+	_text("%s     ·     Баланс  %s"%[unit_price,UI.money(app.profile.data.credits)],430,285,470,30,18,DIM,true).name="UnitPrice"
 	UI.plate(self,Rect2(0,336,900,116),Color("f0f2f7"),Color("c8cdd8"),10)
 	if free_drive:
-		_text("Доставка в лобби" if trip.delivery else "Blackstone Valley   /   Базовый тариф",22,343,850,33,21,UI.PRIMARY)
-		_text("Расчёт на 9 км. На бездорожье и в заносе запас уходит быстрее.",22,378,856,30,18)
-		var tariff:="На трёх АЗС в долине — %d CR за 1 %s. В лобби наценка 50 %%."%[trip.rate,trip.unit]
-		_text(tariff,22,411,856,30,18,DIM)
+		_prices()
 	elif trip.route in Energy.CIRCUITS:
 		var count := int(trip.awards.get(trip.route,0))
 		var next := "Максимальный тариф" if count>=7 else "До %d %%   ·   осталось %d"%[50 if count<3 else 65,(3 if count<3 else 7)-count]
@@ -167,6 +171,23 @@ func build() -> void:
 		UI.place(close,self,Rect2(0,499,900,62))
 		close.grab_focus()
 	elif not buy.disabled:buy.grab_focus()
+
+func _prices() -> void:
+	var tick:=trip.market_slot
+	var best:=Market.cheapest(trip.rate,tick)
+	var heading:="Цены в долине"
+	if trip.delivery:
+		heading="Средняя цена АЗС    "+Market.display(Market.average_cents(trip.rate,tick),trip.unit)
+	_text(heading,22,341,466,31,19,UI.TEXT)
+	_text("Цена зафиксирована до закрытия",463,341,415,31,17,DIM,true)
+	for i in Market.SITES.size():
+		var id:String=Market.SITES[i]
+		var x:=22+i*293
+		if i>0:UI.rule(self,Rect2(x-15,380,1,57),Color("c8cdd8"))
+		var station:String=Stops.SITES[id].name.trim_prefix("АЗС · ")
+		_text(station+("   ·   Вы здесь" if id==trip.station_id else ""),x,374,277,30,17,DIM)
+		var price:=trip.station_price(id,tick)
+		_text(price+("   ·   Лучшая цена" if id==best else ""),x,404,279,35,18,UI.PRIMARY if id==best else UI.TEXT).name="Price_"+id
 
 func _choose(value: float) -> void:
 	slider.set_value_no_signal(value)

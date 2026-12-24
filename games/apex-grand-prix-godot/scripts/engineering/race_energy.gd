@@ -21,12 +21,24 @@ var id: String
 var capacity: float
 var electric: bool
 # Keep race rebates at the base tariff even when fuel was delivered.
-const LOBBY_FACTOR := 1.5
+const Market = preload("res://scripts/engineering/fuel_market.gd")
 var delivery := false
+var station_id := ""
+var market_slot := Market.slot()
 var rate: int
 
 func unit_price() -> float:
-	return rate*LOBBY_FACTOR if delivery else float(rate)
+	if delivery:
+		return _delivered(market_slot)
+	if station_id!="":
+		return Market.cents(rate,station_id,market_slot)*.01
+	return float(rate)
+
+func _delivered(tick: int) -> float:
+	return Market.average_cents(rate,tick)*Market.DELIVERY_FACTOR*.01
+
+func station_price(site: String, tick: int) -> String:
+	return Market.display(Market.cents(rate,site,tick),unit)
 
 var reference: float
 var opening: float
@@ -122,14 +134,22 @@ func plan(track: Dictionary, laps: int, ecu: float, practice := false) -> void:
 	# Include the starting grid and leave a buffer for overtaking and traffic.
 	recommended = minf(capacity,ceilf(kms*estimate*.0135 + (.7 if drag else 1.0)))
 
-func quote(to: float) -> int:
+func _bill(amount: float, price: float) -> int:
 	# CR are integers. Carry fractional overpayment so small top-ups cost
 	# exactly as much as buying the same quantity in one visit.
-	return maxi(0,ceili((minf(capacity,to)-opening)*unit_price()-credit_offset-.000001))
+	return maxi(0,ceili(amount*price-credit_offset-.000001))
+
+func quote(to: float) -> int:
+	return _bill(minf(capacity,to)-opening,unit_price())
+
+func delivery_estimate() -> int:
+	# The event can finish several price periods after the starting grid.
+	return _bill(used,_delivered(Market.slot()))
 
 func _same(data: Dictionary) -> bool:
 	var record: Dictionary = data.get("tanks",{}).get(id,{})
-	return absf(record.get("left",capacity)-opening)<.000001 and spent==int(record.get("spent",0))
+	return (absf(record.get("left",capacity)-opening)<.000001 and spent==int(record.get("spent",0))
+		and absf(record.get("offset",0.)-credit_offset)<.000001)
 
 func _record(data: Dictionary) -> void:
 	if not data.has("tanks"): data.tanks={}

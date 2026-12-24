@@ -514,7 +514,7 @@ func _show_pump():
 				verb="Батарея заряжена" if energy.electric else "Бак полон"
 				key=""
 				_at_pump.disabled=true
-			_at_pump.text=key+verb+"     "+energy.display()
+			_at_pump.text=key+verb+"   ·   "+energy.station_price(id,Energy.Market.slot())+"   ·   "+energy.display()
 		Stops.WASH:
 			var cost:=Stops.wash_price(sim.player.film)
 			_at_pump.disabled=cost==0

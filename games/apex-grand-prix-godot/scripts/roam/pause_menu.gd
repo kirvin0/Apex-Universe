@@ -146,11 +146,12 @@ func pump():
 		if not session._depleted():session.nearest_station()
 		return
 	var journey=session.sim.journey
-	Page.Station.open(app,journey.fuel_offer(session.sim.player),Callable(),_purchase,_filled)
+	var offer=journey.fuel_offer(session.sim.player)
+	Page.Station.open(app,offer,Callable(),_purchase.bind(offer),_filled)
 
-func _purchase(to:float,aid:bool)->bool:
+func _purchase(to:float,aid:bool,offer)->bool:
 	if session.pause_panel!=self or session.sim.state!="paused" or session.roadside_key()=="":return false
-	return session.sim.journey.refuel(session.sim.player,to,aid)
+	return session.sim.journey.refuel(session.sim.player,to,aid,offer)
 
 func _filled():
 	var v=session

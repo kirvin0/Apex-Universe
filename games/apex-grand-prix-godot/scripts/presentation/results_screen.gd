@@ -451,7 +451,7 @@ static func _service_report(app, service) -> void:
 		units.name="EnergyReport"
 		column.add_child(units)
 		var avg := "%.1f %s/100 км"%[tank.average,tank.unit] if tank.distance>=.1 else "—"
-		column.add_child(UI.label("Средний расход   %s      ·      На пополнение   %s"%[avg,UI.money(maxi(0,ceili(tank.used*tank.rate-tank.credit_offset-.000001)))],19))
+		column.add_child(UI.label("Средний расход   %s      ·      Пополнение в лобби сейчас   %s"%[avg,UI.money(tank.delivery_estimate())],19))
 		if tank.bonus>0:
 			column.add_child(UI.label("Экономичный финиш   +%d CR    ·    Включено в награду"%tank.bonus,19,ACCENT))
 	column.add_child(UI.label(("Мотор" if service.electric else "Антифриз")+" до %.0f °C     ·     Потери тяги до %.1f %%" % [service.peak_heat,service.peak_penalty*100],19,UI.SECONDARY))

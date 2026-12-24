@@ -101,7 +101,7 @@ func _test():
 	var buy=app.popup.find_child("ConfirmFuel",true,false)
 	check(not buy.disabled,"Request crew support with no money")
 	var menu_tank=app.popup.find_child("Station",true,false).trip
-	check(menu_tank.delivery and menu_tank.quote(10.)==105,"Lobby fuel markup on a 10 l Aurora order")
+	check(menu_tank.delivery and menu_tank.quote(10.)==ceili(Energy.Market.average_cents(7,menu_tank.market_slot)*.2-.000001),"Lobby fuel markup on a 10 l Aurora order")
 	buy.pressed.emit()
 	await process_frame
 	check(p.data.credits==0 and p.data.tanks.aurora.left>0,"Crew aid active")
@@ -267,6 +267,11 @@ func _test():
 	menu.get_node("Roadside").pressed.emit()
 	for key_id in Guide.Stops.SITES:
 		check(app.popup.find_child("Route_"+key_id,true,false)!=null,"Service route "+key_id)
+	var prices:Label=app.popup.find_child("MarketClock",true,false)
+	var tick:int=prices.get_meta("slot")
+	for stop in Energy.Market.SITES:
+		var price=app.popup.find_child("Route_"+stop,true,false).get_node("Detail")
+		check(price.text.begins_with(s.journey.energy.station_price(stop,tick)) and price.text.contains("Лучшая цена")==(Energy.Market.cheapest(s.journey.energy.rate,tick)==stop),"Route price "+stop)
 	app.popup.find_child("Route_lake_wash",true,false).pressed.emit()
 	check(g.pinned_stop()=="lake_wash" and not g.route.is_empty(),"Choose wash without travel")
 	menu.chart.pin(Vector2.INF)
@@ -277,7 +282,9 @@ func _test():
 	await pad(JOY_BUTTON_A)
 	check(app.popup!=null and s.state=="paused","Controller opens the station")
 	if app.popup:
-		check(not app.popup.find_child("Station",true,false).trip.delivery,"Local tariff in pump dialog")
+		var order=app.popup.find_child("Station",true,false)
+		var unit=order.trip.station_price("east",order.trip.market_slot)
+		check(not order.trip.delivery and order.trip.station_id=="east" and order.get_node("UnitPrice").text.begins_with(unit),"Local tariff in pump dialog")
 		app._close_dialog()
 	view._resume()
 	s.place(Guide.Stops.bay("west_wash"))

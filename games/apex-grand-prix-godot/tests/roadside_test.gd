@@ -4,6 +4,7 @@ const Stops=preload("res://scripts/roam/roadside.gd")
 const Drive=preload("res://scripts/roam/drive.gd")
 const Guide=preload("res://scripts/roam/navigator.gd")
 const Energy=preload("res://scripts/engineering/race_energy.gd")
+const Market=Energy.Market
 const Station=preload("res://scripts/presentation/fuel_station.gd")
 const Map=preload("res://scripts/roam/blackstone.gd")
 var world:=Map.new()
@@ -21,6 +22,7 @@ func check(result:bool,title:String):
 func _initialize():
 	if not world.open(false):quit(1);return
 	coating_roundtrip()
+	price_schedule()
 	var nav:=Guide.new()
 	var counts:={"fuel":0,"wash":0,"shop":0}
 	for id in Stops.SITES:
@@ -44,11 +46,41 @@ func _initialize():
 		var store=NativeProfile.new(catalog)
 		store.data.tanks={id:{"left":0.}}
 		var t:=Energy.new(id,store.data)
-		var normal:=t.quote(10)
+		var average:=Market.average_cents(t.rate,t.market_slot)
+		t.used=10.
+		var estimate:=t.delivery_estimate()
 		t.delivery=true
-		check(t.quote(10)*2==normal*3,"Fifty percent markup "+id)
+		check(estimate==t.quote(10.),"Current post-race delivery estimate "+id)
+		check(roundi(t.unit_price()*100)==average*2 and t.quote(10)==ceili(average*.2-.000001),"Delivery doubles the mean "+id)
 	print("ROADSIDE ",checks," checks, ",failures," failures")
 	quit(1 if failures>0 else 0)
+
+func price_schedule():
+	var t:=1963000
+	var link:=NativeNetLink.new()
+	link.accept_message({"t":"welcome","server":(t*Market.INTERVAL+10)*1000.})
+	check(Market.slot()==t and Market.slot(t*900-1)==t-1,"UTC boundary and server time")
+	link.accept_message({"t":"recv","d":{"t":"pong","s":(t+50)*900000}})
+	Market.sync_clock(NAN)
+	check(Market.slot()==t,"No peer or invalid price clock")
+	var winners:={}
+	var ranges_ok:=true
+	var distinct:=true
+	var moving:=true
+	for tick in range(t,t+7*96):
+		var prices:=[]
+		var best:=Market.cheapest(7,tick)
+		winners[best]=true
+		for site in Market.SITES:
+			var price:=Market.cents(7,site,tick)
+			ranges_ok=ranges_ok and price>=560 and price<=840
+			distinct=distinct and price not in prices
+			moving=moving and abs(price-Market.cents(7,site,tick-1))<=7*15
+			prices.append(price)
+		distinct=distinct and Market.cents(7,best,tick)==prices.min()
+	check(winners.size()==3 and distinct,"Different stations and rotating best price over seven days")
+	check(ranges_ok and moving,"Bounded demand and no price spikes")
+	link.close()
 
 func coating_roundtrip():
 	var f:=Film.new()
@@ -98,8 +130,17 @@ func trial(id:String):
 		check(not trip.refuel(car,6.),"No purchase in air")
 		car.airborne=false
 		var goal:=trip.energy.left+1.
-		check(trip.refuel(car,goal) and not trip.refuel(car,goal),"Exactly once at "+stop)
-		cash-=trip.energy.rate
+		var offer:=trip.fuel_offer(car)
+		var bill:=offer.quote(goal)
+		check(offer.station_id==stop and roundi(offer.unit_price()*100)==Market.cents(offer.rate,stop,Market.slot()),"Local rate "+id+" "+stop)
+		# Advance the relay clock with the payment dialog still open.
+		Market.sync_clock(((offer.market_slot+6)*Market.INTERVAL+10)*1000)
+		var wrong:=trip.fuel_offer(car)
+		wrong.station_id="central" if stop!="central" else "east"
+		check(not trip.refuel(car,goal,false,wrong) and profile.data.credits==cash,"Cannot present a quote from another pump")
+		check(trip.refuel(car,goal,false,offer) and not trip.refuel(car,goal+.5,false,offer),"Exactly once at "+stop)
+		check(roundi(trip.energy.credit_offset*100)==roundi((bill-offer.unit_price()+offer.credit_offset)*100),"Fraction carried on old price "+id)
+		cash-=bill
 		check(cash==profile.data.credits and trip.energy.left==goal,"Fuel and balance "+id)
 		if id=="volt":check(is_equal_approx(car.electric.soc,goal/82.),"Battery follows charge")
 		if id=="aurora":check(is_equal_approx(car.powertrain.mass,car.powertrain.wetReference+.745*(goal-22.5)),"Fuel mass")
@@ -153,7 +194,7 @@ func trial(id:String):
 	var lobby:=Energy.new(id,profile.data)
 	lobby.delivery=true
 	check(lobby.purchase(profile,10.),"Lobby purchase")
-	cash-=lobby.rate*3
+	cash-=lobby.quote(10.)
 	var saved:=NativeProfile.new(catalog)
 	check(saved.load_from(path) and saved.data.credits==cash and absf(saved.data.tanks[id].left-10.)<.00001,"Reload "+id)
 	check(not saved.data.service[id].has("radiator@0") and saved.data.service[id]["pump@0"]>.72,"Reload wear")

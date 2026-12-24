@@ -4,6 +4,7 @@ extends RefCounted
 # WebSocketPeer speaks the existing Python relay directly. No WebView, browser
 # process, JavaScript bridge or replacement relay is needed for native play.
 const Pool = preload("res://scripts/network/relay_pool.gd")
+const FuelMarket = preload("res://scripts/engineering/fuel_market.gd")
 const BACKOFF := [0.4,0.9,1.8,3.2,5.0,6.0,6.0]
 const ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 signal opened
@@ -284,6 +285,7 @@ func accept_message(message: Dictionary) -> void:
 			# into a second simulation on a different relay.
 			if authoritative and not relays.is_empty():relays=[url]
 			id=int(message.get("id",0))
+			FuelMarket.sync_clock(message.get("server"))
 			welcome=message
 			host_retry_until=-1.
 			attempt=0
@@ -304,7 +306,9 @@ func accept_message(message: Dictionary) -> void:
 		"valley-frame","valley-contact":
 			# Peer envelopes ('recv') cannot enter this channel.
 			if terrain_enabled and welcome.get("drive")==1:valley_packet.emit(message)
-		"roomlist": rooms_received.emit(message.get("rooms",[]),message)
+		"roomlist":
+			FuelMarket.sync_clock(message.get("server"))
+			rooms_received.emit(message.get("rooms",[]),message)
 		"peer": peer_changed.emit(message)
 		"hostgone":
 			host_gone.emit()
@@ -320,6 +324,7 @@ func accept_message(message: Dictionary) -> void:
 			got_pongs+=1
 			if probes.has(key):
 				pings.append((elapsed-float(probes[key]))*1000.0)
+				FuelMarket.sync_clock(message.get("s"),pings.back())
 				probes.erase(key)
 				if pings.size()>12: pings.pop_front()
 				rtt=0.0

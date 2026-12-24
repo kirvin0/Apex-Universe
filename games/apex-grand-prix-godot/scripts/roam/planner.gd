@@ -8,6 +8,7 @@ const Journey=preload("res://scripts/roam/journey.gd")
 const Ledger=preload("res://scripts/roam/ledger.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
 const Energy=preload("res://scripts/engineering/race_energy.gd")
+const Market=Energy.Market
 const Station=preload("res://scripts/presentation/fuel_station.gd")
 const TEXT=UI.TEXT
 const SOFT=UI.SECONDARY
@@ -215,8 +216,9 @@ func _services():
 	content.add_theme_constant_override("separation",9)
 	var here:=nav.driver if live else nav.start_point()
 	var first:Button
-	var tank=tank_for(app)
-	var heading:=UI.label("Выбери точку для маршрута. Остановись у колонки или внутри бокса.",20,SOFT)
+	var tank:=Energy.new(app.selected_car,app.profile.data)
+	var heading:=UI.label("",19,SOFT)
+	heading.name="MarketClock"
 	heading.custom_minimum_size.y=45
 	content.add_child(heading)
 	for id in Stops.SITES:
@@ -228,17 +230,41 @@ func _services():
 		content.add_child(row)
 		if not first or id==nav.pinned_stop():first=row
 		var active:bool=id==nav.pinned_stop()
-		var detail:="%d CR за 1 %s   ·   Топливо и зарядка"%[tank.rate,tank.unit]
+		var detail:=""
 		if s.kind==Stops.WASH:detail="%d–%d CR   ·   Кузов, стёкла и колёса"%[Stops.WASH_MIN,Stops.WASH_MAX]
 		if s.kind==Stops.SHOP:detail="Проверка износа и замена деталей"
 		UI.row_action(row,"",active,77)
 		var symbol:="tank" if s.kind==Stops.FUEL else ("service" if s.kind==Stops.SHOP else "drop")
 		UI.glyph(row,symbol,Rect2(23,23,31,31),PRIMARY)
 		label(row,s.name,Rect2(78,6,475,36),22,PRIMARY if active else TEXT,650)
-		label(row,detail,Rect2(78,40,567,31),17,SOFT)
+		label(row,detail,Rect2(78,40,567,31),17,SOFT).name="Detail"
 		label(row,Guide.units(here.distance_to(s.at))+" по прямой",Rect2(603,16,254,45),18,PRIMARY,615,true)
+	var clock:=Timer.new()
+	clock.wait_time=1.
+	clock.process_mode=Node.PROCESS_MODE_ALWAYS
+	clock.ignore_time_scale=true
+	clock.timeout.connect(_refresh_prices.bind(content,tank))
+	content.add_child(clock)
+	_refresh_prices(content,tank)
 	app.dialog("Услуги в долине",content)
+	clock.start()
 	first.grab_focus()
+
+func _refresh_prices(content:Control,tank:Energy):
+	var now:=Market.now()
+	var tick:=Market.slot(now)
+	var left:=Market.INTERVAL-now%Market.INTERVAL
+	var heading:=content.get_node("MarketClock") as Label
+	heading.text="Выбери точку для маршрута.     Цены меняются каждые %d мин   ·   До обновления %02d:%02d"%[Market.INTERVAL/60,left/60,left%60]
+	if heading.get_meta("slot",-1)==tick:return
+	heading.set_meta("slot",tick)
+	var best:=Market.cheapest(tank.rate,tick)
+	for id in Market.SITES:
+		var row:=content.get_node("Route_"+id) as Button
+		var text:=row.get_node("Detail") as Label
+		text.text=tank.station_price(id,tick)+("    ·    Лучшая цена" if id==best else "")
+		text.add_theme_color_override("font_color",PRIMARY if id==best else SOFT)
+		row.accessibility_name=Stops.SITES[id].name+"   "+text.text
 
 func _pin_service(id:String):
 	app._dismiss_dialog()
