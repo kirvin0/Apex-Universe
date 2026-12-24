@@ -386,8 +386,18 @@ func run():
 	# Switching the pilot dispatches an independent threaded presence request.
 	# Wait for its completion and deferred deletion before disposing the tree.
 	if not await wait_for(func():return c.social.get_child_count()==1 and c.social.http.get_parent()==c.social,"offline presence request released",12000):return
-	for app in [a,b,c]:app.queue_free()
+	# The three clients share their Ogg resources. Two headless frames can
+	# finish before the audio thread handles stop(), even with the Dummy driver.
+	var streams: Array[WeakRef] = []
+	for app in [a,b,c]:
+		for player in app._menu_audio.music:
+			streams.append(weakref(player.stream))
+		app.queue_free()
 	await process_frame
 	await process_frame
+	var deadline:=Time.get_ticks_msec()+1000
+	while streams.any(func(stream):return stream.get_ref()!=null) and Time.get_ticks_msec()<deadline:
+		await process_frame
+	check(streams.all(func(stream):return stream.get_ref()==null),"Menu streams released after closing all pilots")
 	print("FRIENDS ",count," checks ",int(failed)," failures")
 	quit(1 if failed else 0)
