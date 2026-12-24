@@ -14,6 +14,8 @@ var lamps:=true
 var windows:=[false,false]
 var window_drop:=[0.,0.]
 var panes=[]
+var received_windows:=false
+var glazing:Array[ShaderMaterial]=[]
 var shift:=-1.
 var blade:=0
 var last_gear:=0
@@ -23,15 +25,17 @@ func build(root,vehicle,view):
 	model=Form.new()
 	root.add_child(model)
 	model.setup()
+	glazing.append(model.mats.tinted)
 	tag=int(vehicle.get_meta("traccia_seat",0))
+	for window in model.glass_slides:
+		var pane=window.get_node("window")
+		pane.material_override=model.mats.window.duplicate()
+		panes.append(pane)
+		glazing.append(pane.material_override)
 	if vehicle.is_player:
 		mirrors=preload("res://traccia/rearview.gd").new()
 		model.add_child(mirrors)
 		mirrors.build(model)
-		for window in model.glass_slides:
-			var pane=window.get_node("window")
-			pane.material_override=model.mats.window.duplicate()
-			panes.append(pane)
 		if tag in [1,2]:
 			signature=Marks.new()
 			signature.open(tag)
@@ -43,10 +47,37 @@ func build(root,vehicle,view):
 		var marks=Marks.unpack_curve(vehicle.get_meta("relief",""))
 		model.engrave(marks,0)
 	var binding=Geometry.bind(model,vehicle.spec)
-	binding.merge({"traccia":self,"seat_key":view._seat_key(vehicle),"landscape_finishes":[],"shell_paints":[],
+	binding.merge({"traccia":self,"seat_key":view._seat_key(vehicle),"landscape_finishes":glazing,"valley_glass":glazing,"shell_paints":[],
 		"tail_lights":[],"reverse_lights":[],"render_batch":{},"contact":null,"braking":false,"reversing":false,
 		"display_style":vehicle.style_index,"display_paint":vehicle.paint_index})
 	return binding
+
+func _place_pane(i:int,drop:float):
+	var pane:MeshInstance3D=panes[i]
+	var glass:ShaderMaterial=pane.material_override
+	if window_drop[i]!=drop:
+		window_drop[i]=drop
+		pane.visible=drop<.275
+		glass.set_shader_parameter("moving_window",drop>0.)
+		# The runner tilts outwards from the roof to the belt.
+		var side:=signf(pane.get_aabb().get_center().x)
+		glass.set_shader_parameter("track_offset",Vector3(side*.60,-1.,0.)*drop)
+	if drop>0. and pane.visible:
+		# Follow the sprung shell even when the motor is stationary.
+		var up:=pane.global_basis.y.normalized()
+		var belt:=pane.to_global(Vector3(0.,.811,0.))
+		glass.set_shader_parameter("cassette_plane",Vector4(up.x,up.y,up.z,-up.dot(belt)))
+
+# Two one-byte measurements. A joining spectator sees the current positions
+# even if the driver released the switch or paused mid-travel.
+func window_state()->int:
+	return roundi(window_drop[0]*255./.278) | (roundi(window_drop[1]*255./.278)<<8)
+
+func receive_windows(code:int,delta:float):
+	for i in 2:
+		var target:=float((code>>(8*i))&255)*.278/255.
+		_place_pane(i,move_toward(window_drop[i],target,.34*delta) if received_windows else target)
+	received_windows=true
 
 func update(view,car,dt):
 	var inside:bool=car.is_player and view.camera_mode=="cockpit"
@@ -59,12 +90,7 @@ func update(view,car,dt):
 			model.radio_text.text=["RADIO   OFF","BLUE  MILE","TAPE  DECK","REDLINE"][clampi(station,0,3)]
 			model.controls.station.rotation.z=station*.68
 			model.controls.volume.rotation.z=(float(view.app.settings.get("radio",.25))-.5)*4.2
-		for i in 2:
-			var drop=move_toward(window_drop[i],.278 if windows[i] else 0.,.29*dt)
-			if window_drop[i]!=drop:
-				window_drop[i]=drop
-				panes[i].material_override.set_shader_parameter("travel",drop)
-				panes[i].visible=drop<.275
+		for i in 2:_place_pane(i,move_toward(window_drop[i],.278 if windows[i] else 0.,.29*dt))
 		if signature and signature.state=="record":
 			signature.tick(car.pos)
 			if signature.state=="review":model.engrave(signature.curve,0)

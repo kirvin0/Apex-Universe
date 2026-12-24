@@ -86,9 +86,19 @@ func _can_pay(car,kind:String)->bool:
 func wash(car,quoted:int)->bool:
 	if quoted<=0 or not _can_pay(car,Stops.WASH):return false
 	if quoted!=Stops.wash_price(car.film) or store.data.credits<quoted:return false
+	# Commit the clean car and the charge together, even if the driver
+	# closes the game before the next simulation tick.
+	var updated:=records.duplicate(true)
+	updated.coats.erase(_active)
+	updated.generation=_generation+1
 	if not store.transact(func():
+		if not store.data.has("native"):store.data.native={}
+		store.data.native.valley=updated
 		store.data.credits-=quoted
 		return true):return false
+	_generation+=1
+	records.generation=_generation
+	records.coats.erase(_active)
 	car.film.clean()
 	return true
 
@@ -236,6 +246,9 @@ func settle(car)->bool:
 	# write leaves the car, the earnings and the old generation retryable.
 	var updated:=records.duplicate(true)
 	updated.generation=_generation+1
+	var coat:String=car.film.snapshot()
+	if coat.is_empty():updated.coats.erase(_active)
+	else:updated.coats[_active]=coat
 	var before:=Career.level(store.data.xp)
 	var saved:bool=store.transact(func():
 		var data:Dictionary=store.data
@@ -266,6 +279,7 @@ func settle(car)->bool:
 	_earned=Vector2i.ZERO
 	_generation+=1
 	records.generation=_generation
+	records.coats=updated.coats.duplicate()
 	_dirty=false
 	var now:=Career.level(store.data.xp)
 	if now>before:

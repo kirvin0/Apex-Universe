@@ -76,6 +76,16 @@ func test():
 				check(b.net.pilots[1].owner==1 and b.net.pilots[2].owner==2,"different verified seats")
 				a.start()
 				await wait_for(func():return b.net.launched and a.net.server_motion and b.net.server_motion,"shared Valley started")
+				var car={"spec":{"id":"traccia"},"film":preload("res://scripts/roam/coating.gd").new()}
+				car.film.screen=.62
+				b.net._offer_coat(car,255)
+				await wait_for(func():return a.net.pilots[2].get("windows")==255 and a.net.pilots[2].get("coat")==car.film.snapshot(),"guest glass and dirt")
+				car.film.clean()
+				a.net._offer_coat(car,255<<8)
+				await wait_for(func():return b.net.pilots[1].get("windows")==65280,"host passenger window")
+				await wait_for(func():return b.net.now>=b.net._coat_due,"next glass sample")
+				b.net._offer_coat(car,0)
+				await wait_for(func():return a.net.pilots[2].get("windows")==0 and a.net.pilots[2].get("coat")=="","remote shut and washed")
 		else:
 			if await wait_for(func():return b.ready and a.race.cars.size()>=4 and b.race.cars.size()>=4,"two racers and bots"):
 				check(a.race.player.has_rack and b.race.player.has_rack,"players have Traccia")

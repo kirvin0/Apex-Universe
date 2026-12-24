@@ -4,6 +4,7 @@ extends RefCounted
 const Link=preload("res://scripts/network/native_net_link.gd")
 const Map=preload("res://scripts/roam/blackstone.gd")
 const Motion=preload("res://scripts/network/valley_motion.gd")
+const Film=preload("res://scripts/roam/coating.gd")
 const LIMIT:=4
 const TITLE:="Blackstone Valley"
 signal status_changed(value:String)
@@ -42,6 +43,9 @@ var _sequence:=0
 var _awaiting:=true
 var _closing:=false
 var _last_car:=""
+var _sent_coat:="?"
+var _sent_windows:=0
+var _coat_due:=0.
 const Livery=preload("res://scripts/presentation/livery.gd")
 var _last_paint:=-1
 var _last_change:Dictionary={}
@@ -71,6 +75,8 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	link.closed.connect(_lost)
 
 func take_over(peers:Array):
+	_sent_coat="?"
+	_coat_due=0.
 	meet.reset()
 	role="host"
 	you=1
@@ -91,6 +97,8 @@ func take_over(peers:Array):
 	_publish()
 
 func follow_leader(returning:bool):
+	_sent_coat="?"
+	_coat_due=0.
 	meet.reset()
 	role="client"
 	feeds.clear()
@@ -102,6 +110,8 @@ func follow_leader(returning:bool):
 	else:_hello()
 
 func _welcome(message:Dictionary):
+	_sent_coat="?"
+	_coat_due=0.
 	if me.c=="traccia":me.owner=message.get("traccia",0)
 	server_motion=message.get("drive")==1
 	server_tick=0
@@ -232,7 +242,9 @@ func _list(data:Dictionary):
 		var slot:=int(pilot.i)
 		if accepted.has(slot) or not pilot.get("n") is String:return
 		accepted[slot]={"i":slot,"n":pilot.n.left(14).replace("\n"," ").replace("\r"," "),"c":pilot.c,"p":_paint(pilot.get("p")),"style":Livery.valid(pilot.get("style")),"k":"r"}
+		if Film.valid_snapshot(pilot.get("coat")):accepted[slot].coat=pilot.coat
 		if pilot.c=="traccia":
+			accepted[slot].windows=_windows(pilot)
 			if not (pilot.get("owner")==1 or pilot.get("owner")==2):return
 			accepted[slot].owner=pilot.owner
 			if preload("res://traccia/signature.gd").valid_curve(pilot.get("relief")):accepted[slot].relief=pilot.relief
@@ -255,8 +267,52 @@ func _list(data:Dictionary):
 	roster_changed.emit(roster)
 	status_changed.emit("racing" if launched else "waiting")
 
+static func _windows(packet:Dictionary)->int:
+	var code=packet.get("windows")
+	return int(code) if packet.get("c")=="traccia" and _integer(code,65535) else 0
+
+# Appearance is a separate, optional message. Old builds keep their 54-field
+# motion packet and a late join gets the current film in the normal roster.
+func _offer_coat(car,windows:int):
+	if now<_coat_due:return
+	_coat_due=now+.16
+	var coat:String=car.film.snapshot()
+	if coat==_sent_coat and windows==_sent_windows:return
+	var packet:={"k":"valley-film","i":you,"c":car.spec.id,"coat":coat}
+	if car.spec.id=="traccia":packet.windows=windows
+	if role=="host":
+		if not sources.is_empty() and not link.send(packet):return
+	elif not link.send(packet,"host"):return
+	me.coat=coat
+	if car.spec.id=="traccia":me.windows=windows
+	_sent_coat=coat
+	_sent_windows=windows
+
+func _receive_coat(data:Dictionary,source:int):
+	if _awaiting or not launched:return
+	var slot:int
+	if role=="host":
+		if not sources.has(source):return
+		slot=sources[source]
+	else:
+		if not _integer(data.get("i"),LIMIT):return
+		slot=int(data.i)
+	if slot==you or not pilots.has(slot) or pilots[slot].c!=data.get("c"):return
+	var coat=data.get("coat")
+	if not Film.valid_snapshot(coat):return
+	var windows:=_windows(data)
+	if pilots[slot].get("coat","")==coat and pilots[slot].get("windows",0)==windows:return
+	if data.c=="traccia":pilots[slot].windows=windows
+	pilots[slot].coat=coat
+	# Only forward the room-assigned slot, never a sender-supplied identity.
+	if role=="host" and sources.size()>1:
+		link.send({"k":"valley-film","i":slot,"c":pilots[slot].c,"coat":coat,"windows":windows})
+
 func _receive(data:Dictionary,source:int):
 	var k=data.get("k")
+	if k=="valley-film":
+		_receive_coat(data,source)
+		return
 	if server_motion and k=="valley-pose":return
 	if k==meet.CHANNEL:
 		if launched and not _awaiting:meet.receive(self,data,source)
@@ -278,7 +334,10 @@ func _receive(data:Dictionary,source:int):
 				link.send({"k":"valley-retry"},source)
 				return
 			_last_change[slot]=now
-			if pilots[slot].c!=data.c:feeds.erase(slot)
+			if pilots[slot].c!=data.c:
+				feeds.erase(slot)
+				pilots[slot].erase("coat")
+				pilots[slot].erase("windows")
 			if data.c=="traccia" and not (data.get("owner")==1 or data.get("owner")==2):return
 			if data.c=="traccia":pilots[slot].owner=data.owner
 			pilots[slot].c=data.c
@@ -360,7 +419,7 @@ func step(dt:float,_controls:Dictionary={}):
 	if launched:meet.tick(self)
 	if role=="client" and not you and now>_next_hello:_hello()
 
-func offer(car,parked:bool,trial:=false):
+func offer(car,parked:bool,trial:=false,windows:=0):
 	if not launched or not link.online or _awaiting or not you:return
 	soil.bind(car.track)
 	if server_motion and not _hits.is_empty():_apply_contacts(car,parked or trial)
@@ -368,6 +427,11 @@ func offer(car,parked:bool,trial:=false):
 		soil.flush(link,now)
 		return
 	if car.spec.id!=_last_car or car.paint_index!=_last_paint or car.style_index!=me.style:
+		if _last_car!=car.spec.id:
+			me.erase("coat")
+			me.erase("windows")
+			_sent_coat="?"
+			_coat_due=0.
 		_last_car=car.spec.id
 		_last_paint=_paint(car.paint_index)
 		me.c=_last_car
@@ -379,8 +443,9 @@ func offer(car,parked:bool,trial:=false):
 	# backlog of stale inputs after a stall.
 	var period:=.20 if parked else (1./30. if server_motion else .04)
 	_due=now+period if now>_due+period else _due+period
-	if role=="host" and sources.is_empty() and not soil.grid.shared:return
 	if link.socket and link.socket.get_current_outbound_buffered_amount()>3500:return
+	_offer_coat(car,windows)
+	if role=="host" and sources.is_empty() and not soil.grid.shared:return
 	_sequence+=1
 	var pose:=Motion.pack(car,parked)
 	# The pose was produced on a physics tick, not in this render frame.

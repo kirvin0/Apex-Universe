@@ -1,4 +1,5 @@
 extends SceneTree
+const Film=preload("res://scripts/roam/coating.gd")
 const Stops=preload("res://scripts/roam/roadside.gd")
 const Drive=preload("res://scripts/roam/drive.gd")
 const Guide=preload("res://scripts/roam/navigator.gd")
@@ -19,6 +20,7 @@ func check(result:bool,title:String):
 
 func _initialize():
 	if not world.open(false):quit(1);return
+	coating_roundtrip()
 	var nav:=Guide.new()
 	var counts:={"fuel":0,"wash":0,"shop":0}
 	for id in Stops.SITES:
@@ -47,6 +49,29 @@ func _initialize():
 		check(t.quote(10)*2==normal*3,"Fifty percent markup "+id)
 	print("ROADSIDE ",checks," checks, ",failures," failures")
 	quit(1 if failures>0 else 0)
+
+func coating_roundtrip():
+	var f:=Film.new()
+	var copy:=Film.new()
+	check(f.snapshot()=="","No payload for clean paint")
+	f.soil=Vector4(.2,.3,.4,.5)
+	f.damp=Vector4(.1,.2,.3,.4)
+	f.grit=Vector4(.4,.1,.2,.3)
+	f.aft=Vector4(.8,.7,.6,.5)
+	f.lift=Vector4(.15,.16,.17,.18)
+	f.screen=.79
+	f.dew=.24
+	f.sweep_history.resize(Film.MASK_SIZE)
+	f.sweep_history.fill(1.)
+	var plain:=f.snapshot()
+	check(plain.length()==88 and copy.restore(plain) and copy.snapshot()==plain,"All corners and glass, no blade path")
+	for i in Film.MASK_SIZE:f.sweep_history[i]=float(i%2)
+	var longest:=f.snapshot()
+	check(copy.restore(longest) and copy.sweep_history==f.sweep_history and copy.snapshot()==longest,"Every swept bin survives the wire")
+	for bad in [null,12,{},[],plain+"0000",plain+"0101",longest+"0101","-"+plain.substr(1),"z"+plain.substr(1)]:
+		check(not Film.valid_snapshot(bad),"Invalid film rejected")
+	check(not copy.restore(plain+"0101") and copy.snapshot()==longest,"Bad data leaves the last visible film intact")
+	check(copy.restore("") and not copy.visible() and copy.sweep_history[0]==1.,"Clear the glass and body together")
 
 func trial(id:String):
 	var profile:=NativeProfile.new(catalog)
@@ -89,12 +114,23 @@ func trial(id:String):
 		f.damp=Vector4.ONE
 		f.dew=.75
 		f.screen=1.
+		f.sweep_history.resize(Film.MASK_SIZE)
+		f.sweep_history.fill(1.)
+		f.sweep_history[56]=.05
+		trip.tick(car,1./60.)
+		var snapshot:String=f.snapshot()
+		check(sim.save_drive() and not snapshot.is_empty(),"Save the dirty car")
+		var cold:=NativeProfile.new(catalog)
+		var fresh:=Drive.new()
+		check(cold.load_from(path) and fresh.start_profile(world,cold,NativeCareer.new(catalog,cold.data),id,Stops.bay(stop)) and fresh.player.film.snapshot()==snapshot,"Restore body and windscreen "+id)
 		var bill:=Stops.wash_price(f)
 		check(bill>dust and bill==Stops.WASH_MAX and not trip.wash(car,dust),"Quote tied to dirt")
 		profile.path=path+"/out"
 		check(not trip.wash(car,bill) and f.visible() and profile.data.credits==cash,"Failed wash rolled back")
+		check(profile.data.native.valley.coats.get(id)==snapshot,"Failed payment keeps saved grime")
 		profile.path=path
 		check(trip.wash(car,bill) and not f.visible() and not trip.wash(car,bill),"Paid wash once")
+		check(cold.load_from(path) and not cold.data.native.valley.coats.has(id) and cold.data.credits==cash-bill,"Clear persisted grime and charge in the same save")
 		cash-=bill
 		check(cash==profile.data.credits and sim.deposits[id]==f,"Clean same mounted film")
 	sim.place(Stops.bay("works_shop"))

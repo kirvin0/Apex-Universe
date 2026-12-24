@@ -933,6 +933,13 @@ func _append_car(vehicle,index:int) -> void:
 		var base=Node3D.new()
 		add_child(base)
 		var rig=preload("res://traccia/rig.gd").new().build(base,vehicle,self)
+		if vehicle.is_player:player_glazing=rig.valley_glass
+		for pane:ShaderMaterial in rig.valley_glass:
+			pane.set_shader_parameter("venue_reflection",sector_atlas if sector_atlas else venue_reflection)
+			if sector_atlas:pane.set_shader_parameter("sector_eyes",reflection_eyes)
+		if sector_atlas:
+			rig.reflection_finishes=rig.valley_glass
+			rig.reflection_step=-1
 		car_nodes.append(base)
 		wheel_nodes.append(rig)
 		return
@@ -1051,6 +1058,7 @@ func _append_car(vehicle,index:int) -> void:
 			geometry.get("rear_track",geometry.track) * .5,geometry.axles_z[0],geometry.axles_z[1]))
 	if sim.track.mode == "roam":
 		binding.landscape_finishes = paints.values() + [mirrors] + glass
+		if vehicle.online_driver and not vehicle.is_player:binding.valley_glass=glass
 	binding.shell_paints = paints.values()
 	if vehicle.is_player:vehicle.style_index=Livery.read(app.settings,id)
 	binding.display_style=vehicle.style_index

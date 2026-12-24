@@ -98,6 +98,9 @@ func attach(rig:Dictionary,glazing:Array,cabin,noise:Texture2D,film:Film,id:="")
 	if cabin:
 		wipers=cabin.fit_wipers(id,root,glazing)
 		if wipers:wipers.bind_film(film,glazing)
+	elif not panes.is_empty() and id in BladeRig.SETUPS:
+		wipers=BladeRig.new()
+		wipers.bind_remote(id,film,panes)
 	for pane in panes:pane.set_shader_parameter("valley_grime",source)
 
 func show_coating(visible:bool) -> void:

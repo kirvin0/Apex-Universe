@@ -18,7 +18,7 @@ const SETUPS={
 	"apex-gt": [Vector4(.639,.631,1.084,.024),Vector4(.417,.552,.149,1.619),Vector4(-.078,.466,.147,1.564)],
 }
 const SIZE:=Vector2i(177,101)
-const BINS:=144
+const BINS:=Film.BINS
 var was_visible:Array[bool]=[]
 static var lens_cache:={}
 var sources:Array=[]
@@ -158,13 +158,22 @@ static func reach(link:Vector4,theta:float)->float:
 	# Intersection with the angled header of the single-arm canopy.
 	return minf(length_m,link.w/maxf(.25,sin(theta)-.23708*cos(theta))) if link.w>0. else length_m
 
-func install(id:String,rig:Node3D,panes:Array,cabin)->bool:
-	if not cabin or id not in SETUPS or panes.is_empty():return false
-	var config:Array=SETUPS[id]
+func _linkage(config:Array):
 	frame=config[0]
 	origin=Vector3(0,frame.x,frame.y)
 	plane=Vector3(0,frame.z-frame.x,frame.w-frame.y).normalized()
 	outward=Vector3(0,-plane.z,plane.y)
+	for i in config.size()-1:
+		var drive:Vector4=config[1+i]
+		joints.append(Vector4(drive.x,.021 if i==0 else .009,.069 if i==0 else .043,drive.w))
+		# The mono-blade retracts under the curved canopy at full travel.
+		drive.w=.6680 if config.size()==2 else .0
+		rails.append(drive)
+
+func install(id:String,rig:Node3D,panes:Array,cabin)->bool:
+	if not cabin or id not in SETUPS or panes.is_empty():return false
+	var config:Array=SETUPS[id]
+	_linkage(config)
 	for key in ["wiper_left","wiper_right"]:
 		if key in cabin.roles:sources.append(cabin.roles[key])
 	if sources.size()+1!=config.size():return false
@@ -179,12 +188,8 @@ func install(id:String,rig:Node3D,panes:Array,cabin)->bool:
 	motor.set_shader_parameter("sill",origin)
 	motor.set_shader_parameter("slope",plane)
 	for i in sources.size():
-		var drive:Vector4=config[1+i]
-		var arm:=Vector4(drive.x,.021 if i==0 else .009,.069 if i==0 else .043,drive.w)
-		joints.append(arm)
-		# The mono-blade retracts under the curved canopy at full travel.
-		drive.w=.6680 if sources.size()==1 else .0
-		rails.append(drive)
+		var drive:=rails[i]
+		var arm:=joints[i]
 		_blade(i,drive)
 		# The moving proxies and stalk stay bound to the original controls.
 		# Hide the old short decorative blade and any attached trim together.
@@ -225,10 +230,19 @@ func release()->void:
 	sources.clear()
 	was_visible.clear()
 
+# Another driver's glass needs the same projection, but no cockpit, motor
+# geometry, or second sweep simulation. Only update its mask on a new sample.
+func bind_remote(id:String,film:Film,panes:Array):
+	_linkage(SETUPS[id])
+	_bind_mask(film,panes)
+
 # Circuit races only need the motor. Allocate the per-car film after
 # free drive has replaced the glass finishes with their valley variants.
 func bind_film(film:Film,panes:Array)->void:
 	if not motor:return
+	_bind_mask(film,panes)
+
+func _bind_mask(film:Film,panes:Array):
 	if film.sweep_history.size()!=BINS*4:
 		film.sweep_history.resize(BINS*4)
 		film.sweep_history.fill(1.)
@@ -246,6 +260,9 @@ func bind_film(film:Film,panes:Array)->void:
 
 func sweep(film:Film,dirty:bool)->void:
 	if not wash:return
+	if not motor:
+		if dirty:wash.update(_mask())
+		return
 	var change:=false
 	var arrival:=Vector2(film.deposits,film.droplets)
 	var gain:=(arrival-seen).max(Vector2.ZERO)

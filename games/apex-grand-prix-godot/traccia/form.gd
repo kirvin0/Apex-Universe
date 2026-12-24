@@ -44,10 +44,20 @@ func mat(k,hex,metal=.0,rough=.35,emit=.0):
 	mats[k]=m
 	return m
 
+const Glazing=preload("res://scripts/presentation/vehicle_glazing.gd")
 const ASSET="res://traccia/coachwork.scn"
 const LIVE=["blink","light","stop","warm","foil"]
 
 var source:PackedScene
+
+static func pane(key:String)->ShaderMaterial:
+	var material:=Glazing.finish("clear" if key=="tinted" else "tinted",false)
+	material.resource_name=key
+	# The packed model combines the front and back sheets under "tinted".
+	# Its windscreen runs from the cowl to the front edge of the roof.
+	material.set_shader_parameter("sill",Vector3(0.,.822,.556))
+	material.set_shader_parameter("slope",Vector3(0.,.27,-.576).normalized())
+	return material
 
 func setup():
 	name="Traccia"
@@ -65,9 +75,11 @@ func setup():
 	# Share the mesh buffers, but never share animated lights or the live inlay.
 	mats=assembly.get_meta("materials").duplicate()
 	for key in LIVE:mats[key]=mats[key].duplicate()
+	# Only reuse geometry from earlier bakes. Each car owns its glazing.
+	for key in ["tinted","window"]:mats[key]=pane(key)
 	for part in assembly.find_children("*","MeshInstance3D",true,false):
 		var key=part.mesh.surface_get_material(0).resource_name
-		if key in LIVE:part.material_override=mats[key]
+		if key in LIVE or key in ["tinted","window"]:part.material_override=mats[key]
 	for part in assembly.find_children("*","",true,false):part.owner=null
 	for part in assembly.get_children():
 		assembly.remove_child(part)
@@ -112,11 +124,7 @@ func construct():
 	mat("gauge","080b0c",.07,.59)
 	mat("amber","ffb35a",0.,.31,1.3)
 	for key in ["tinted","window"]:
-		var glass=ShaderMaterial.new()
-		glass.resource_name=key
-		glass.shader=preload("res://traccia/crystal.gdshader")
-		glass.set_shader_parameter("door",key=="window")
-		mats[key]=glass
+		mats[key]=pane(key)
 	exterior()
 	wheels()
 	interior()

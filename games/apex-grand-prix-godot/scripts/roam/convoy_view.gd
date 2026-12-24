@@ -3,6 +3,7 @@ extends RefCounted
 ## impulses. Solving against a delayed visual rig would hit the driver twice.
 const Vehicle=preload("res://scripts/roam/valley_vehicle.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
+const Grime=preload("res://scripts/roam/grime.gd")
 const HUD=preload("res://scripts/presentation/race_instruments.gd")
 const Page=preload("res://scripts/roam/planner.gd")
 const Optics=preload("res://scripts/roam/optics.gd")
@@ -73,6 +74,8 @@ func arrange(cabin:bool,touch:bool,zoom:=1.,navigator:Control=null):
 
 func _remove(view,i:int):
 	var id:int=view.sim.cars[i].nid
+	var binding:Dictionary=view.wheel_nodes[i]
+	if binding.has("convoy_grime"):binding.convoy_grime.show_coating(false)
 	var parent:Node3D=view.car_nodes[i]
 	parent.hide()
 	# Retain material references until the render server has processed the
@@ -129,13 +132,29 @@ func _add(view,slot:int):
 	net.feeds[slot].discontinuity=true
 	return car
 
+func _coat(view,slot:int,car,rig:Dictionary,delta:float):
+	if rig.has("traccia"):rig.traccia.receive_windows(net.pilots[slot].get("windows",0),delta)
+	var data:String=net.pilots[slot].get("coat","")
+	if rig.get("convoy_coat","")==data:return
+	if not car.film.restore(data):return
+	if not rig.has("convoy_grime"):
+		var layer:=Grime.new()
+		layer.attach(rig,rig.get("valley_glass",[]),null,view.speckles,car.film,car.spec.id)
+		rig.convoy_grime=layer
+	rig.convoy_coat=data
+	rig.convoy_grime.apply(car.film)
+
 func tick(view,delta:float):
 	var sim=view.sim
 	events.tick(view)
 	var parked:bool=sim.state!="racing" or is_instance_valid(view.pause_panel)
 	# Keep broadcasting positions, but prevent other cars from spoiling a personal run.
 	var personal:bool=sim.journey.jobs.id!="" or (not sim.journey.tour.online and sim.journey.tour.id!="")
-	net.offer(sim.player,parked,personal or (events.mine() and events.race.phase() in ["grid","run"]))
+	var windows:=0
+	if sim.player.spec.id=="traccia" and view.player_index<view.wheel_nodes.size():
+		var player_rig:Dictionary=view.wheel_nodes[view.player_index]
+		if player_rig.has("traccia"):windows=player_rig.traccia.window_state()
+	net.offer(sim.player,parked,personal or (events.mine() and events.race.phase() in ["grid","run"]),windows)
 	sim.player.nid=net.you
 	var poses:={}
 	var near:={}
@@ -162,6 +181,7 @@ func tick(view,delta:float):
 			other.style_index=int(pilot.get("style",0))
 			view._update_paint(other,view.wheel_nodes[i],int(pilot.get("p",0)))
 			near[slot]=other
+			_coat(view,slot,other,view.wheel_nodes[i],delta)
 	# Finish at most one incoming vehicle per frame. Already-present cars,
 	# the map, steering, the socket and the driver's camera never wait for it.
 	var attached:=false
@@ -169,6 +189,7 @@ func tick(view,delta:float):
 		if not near.has(slot):
 			if attached:continue
 			near[slot]=_add(view,slot)
+			_coat(view,slot,near[slot],view.wheel_nodes.back(),delta)
 			attached=true
 		net.feeds[slot].pose(near[slot],poses[slot],0. if parked else delta)
 	view.field.prepare(sim.player.ride_y)

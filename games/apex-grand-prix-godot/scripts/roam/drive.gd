@@ -74,6 +74,9 @@ func open(world: Valley, car: Dictionary, start: Vector3, options: Dictionary={}
 func change_vehicle(car: Dictionary, start: Vector3) -> void:
 	player=RoadCar.new(car,track)
 	if deposits.has(car.id):player.film=deposits[car.id]
+	elif journey:
+		player.film.restore(journey.records.coats.get(car.id,""))
+		deposits[car.id]=player.film
 	else:deposits[car.id]=player.film
 	player.is_player=true
 	player.num=1

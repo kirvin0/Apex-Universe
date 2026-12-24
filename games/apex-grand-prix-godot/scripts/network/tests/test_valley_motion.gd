@@ -69,6 +69,36 @@ func controls():
 		if not seen:return
 		print("PASS two Valley peers: ",state[4])
 
+func coatings(url:String,catalog:Dictionary):
+	var host=sessions[0]
+	var guest=sessions[1]
+	var film=sims[1].player.film
+	film.soil=Vector4(.12,.34,.56,.78)
+	film.screen=.5
+	film.sweep_history.resize(576)
+	film.sweep_history.fill(1.)
+	film.sweep_history[101]=.11
+	var dirty:String=film.snapshot()
+	await spin(func():return guest.net.now>=maxf(guest.net._due,guest.net._coat_due))
+	guest.net.offer(sims[1].player,true)
+	await spin(func():return host.net.pilots[2].get("coat")==dirty and sessions[2].net.pilots[2].get("coat")==dirty)
+	# Malformed appearance packets and another driver's slot cannot affect the host.
+	guest.link.send({"k":"valley-film","i":1,"c":"aurora","coat":"xyz"},"host")
+	guest.link.send({"k":"valley-film","i":1,"c":"volt","coat":""},"host")
+	var late:=Session.new(catalog)
+	sessions.append(late)
+	late.join({"server_url":url,"room":host.room,"car_id":"aurora","name":"Late driver"})
+	await spin(func():return late.net.you==4 and late.net.launched and late.net.pilots[2].get("coat")==dirty)
+	check(host.net.pilots[1].get("coat","")=="" and host.net.pilots[2].get("coat")==dirty,"Reject invalid film")
+	await spin(func():return guest.net.now>=guest.net._due)
+	film.clean()
+	guest.net.offer(sims[1].player,true)
+	await spin(func():return host.net.pilots[2].get("coat")=="" and sessions[2].net.pilots[2].get("coat")=="" and late.net.pilots[2].get("coat")=="")
+	late.leave()
+	sessions.pop_back()
+	await spin(func():return host.net.pilots.size()==3)
+	if not failed:print("PASS parked dirt, peer relay, late join and clean update")
+
 func run():
 	var url:=OS.get_cmdline_user_args()[0]
 	var catalog:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
@@ -142,6 +172,7 @@ func run():
 	check(velocities.get(1,0.)>1. and velocities.get(2,7.)<6.,"Wrong impulse directions")
 	check(h.net.contacts==0,"Unrelated pilot received contact")
 	if not failed:await controls()
+	if not failed:await coatings(url,catalog)
 	for s in sessions:s.leave()
 	if not failed:print("VALLEY MOTION OK")
 	quit(1 if failed else 0)

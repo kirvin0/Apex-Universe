@@ -72,3 +72,83 @@ func clean() -> void:
 	dew=0.
 	# Keep cumulative spray counters monotonic for the blade controller.
 	sweep_history.fill(1.)
+
+# Appearance only. Five per-wheel vectors, then sediment and dew on the glass.
+# The same bounded snapshot is used in the pilot save and the convoy. No
+# cumulative spray counters, wallet state or simulation inputs travel with it.
+const BINS:=144
+const BASE_BYTES:=44
+const MASK_SIZE:=BINS*4
+
+func snapshot()->String:
+	if not visible():return ""
+	var raw:=PackedByteArray()
+	raw.resize(BASE_BYTES)
+	var index:=0
+	for v:Vector4 in [soil,damp,grit,aft,lift]:
+		for i in 4:
+			raw.encode_u16(index,roundi(clampf(v[i],0.,1.)*65535.))
+			index+=2
+	raw.encode_u16(40,roundi(clampf(screen,0.,1.)*65535.))
+	raw.encode_u16(42,roundi(clampf(dew,0.,1.)*65535.))
+	# Consecutive bins usually hold a single value even on a partial stroke.
+	if sweep_history.size()==MASK_SIZE and (screen>.001 or dew>.001):
+		var last:=-1
+		var run:=0
+		var wiped:=false
+		for fraction in sweep_history:
+			var value:=roundi(clampf(fraction,0.,1.)*255.)
+			if value!=255:wiped=true
+			if value!=last or run==255:
+				if run>0:
+					raw.append(run)
+					raw.append(last)
+				run=0
+				last=value
+			run+=1
+		if wiped:
+			raw.append(run)
+			raw.append(last)
+		else:raw.resize(BASE_BYTES)
+	return raw.hex_encode()
+
+static func valid_snapshot(value)->bool:
+	if not value is String:return false
+	if value=="":return true
+	var n:int=value.length()
+	if n<2*BASE_BYTES or n>2*(BASE_BYTES+2*MASK_SIZE) or n%4!=0:return false
+	if value[0] in ["+","-"] or not value.is_valid_hex_number(false):return false
+	if n==2*BASE_BYTES:return true
+	var raw:PackedByteArray=value.hex_decode()
+	var total:=0
+	for index in range(BASE_BYTES,raw.size(),2):
+		if raw[index]==0:return false
+		total+=raw[index]
+	return total==MASK_SIZE
+
+static func _row(raw:PackedByteArray,i:int)->Vector4:
+	return Vector4(raw.decode_u16(i),raw.decode_u16(i+2),raw.decode_u16(i+4),raw.decode_u16(i+6))/65535.
+
+func restore(value:String)->bool:
+	if not valid_snapshot(value):return false
+	if value.is_empty():
+		clean()
+		return true
+	var raw:=value.hex_decode()
+	soil=_row(raw,0)
+	damp=_row(raw,8)
+	grit=_row(raw,16)
+	aft=_row(raw,24)
+	lift=_row(raw,32)
+	screen=float(raw.decode_u16(40))/65535.
+	dew=float(raw.decode_u16(42))/65535.
+	if raw.size()>BASE_BYTES:
+		sweep_history.resize(MASK_SIZE)
+		var cursor:=0
+		for index in range(BASE_BYTES,raw.size(),2):
+			var remainder:=float(raw[index+1])/255.
+			for i in raw[index]:
+				sweep_history[cursor]=remainder
+				cursor+=1
+	else:sweep_history.fill(1.)
+	return true

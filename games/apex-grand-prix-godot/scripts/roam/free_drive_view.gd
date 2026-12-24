@@ -234,7 +234,7 @@ func _release():
 func _prepare_car():
 	# Clear the secondary material on each old draw surface before
 	# releasing its owning car. Keep the actual film in the simulation.
-	if grime:grime.show_coating(false)
+	_release_coatings()
 	if crew:
 		sim.player.online_driver=true
 		sim.player.paint_index=app.paint_index(sim.player.spec.id)
@@ -357,9 +357,14 @@ func _process(delta:float):
 	if crew and cabin_ready:crew.tick(self,delta)
 	super(delta)
 
+func _release_coatings():
+	if grime:grime.show_coating(false)
+	for rig in wheel_nodes:
+		if rig.has("convoy_grime"):rig.convoy_grime.show_coating(false)
+
 func _exit_tree():
 	_cancel_invite()
-	if grime:grime.show_coating(false)
+	_release_coatings()
 	if crew and crew.session.valley:
 		crew.session.leave()
 		guide.friends.clear()
@@ -916,7 +921,7 @@ func _leave_drive(destination:String)->void:
 		guide.friends.clear()
 		crew.session.leave()
 		crew=null
-	if grime:grime.show_coating(false)
+	_release_coatings()
 	guide.select(guide.chosen)
 	if destination=="workshop":
 		app.workshop_return="valley"

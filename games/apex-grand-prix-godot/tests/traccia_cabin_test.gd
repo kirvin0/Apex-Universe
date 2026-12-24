@@ -48,8 +48,31 @@ func run():
 	driver.is_player=true
 	driver.enable_driver_panel()
 	view.sim.player=driver
-	rig.build(view,driver,view)
+	var binding=rig.build(view,driver,view)
 	var m=rig.model
+	var glass=binding.valley_glass
+	var film=preload("res://scripts/roam/coating.gd").new()
+	var dirt=preload("res://scripts/roam/grime.gd").new()
+	var glazing=preload("res://scripts/presentation/vehicle_glazing.gd")
+	check(glass.size()==3 and glass==binding.landscape_finishes,"Traccia reflection targets")
+	for pane in glass:
+		check(pane.shader==glazing.GLASS_SHADER,"Common vehicle glass")
+	check(rig.panes[0].material_override!=rig.panes[1].material_override,"Separate window drives")
+	for node in m.shell.find_children("*","MeshInstance3D",true,false):
+		if node.mesh and node.mesh.surface_get_material(0).resource_name in ["window","tinted"]:
+			check(node.get_active_material(0) in glass,"All packed panes use live glass")
+	dirt.attach(binding,glass,null,null,film,"traccia")
+	film.soil=Vector4.ONE*.67
+	film.screen=.62
+	dirt.apply(film)
+	for pane in glass:
+		check(pane.get_shader_parameter("valley_film")==true and is_equal_approx(pane.get_shader_parameter("mist").x,.62),"Valley glass catches dirt")
+	film.clean()
+	dirt.apply(film)
+	for pane in glass:check(pane.get_shader_parameter("valley_film")==false,"Cleaned pane")
+	glazing.set_cabin(glass,true)
+	check(glass.all(func(pane):return pane.get_shader_parameter("cabin_view")==true),"Cabin optics")
+	glazing.set_cabin(glass,false)
 	m.engrave([],0)
 	check(m.strokes.size()==10 and not m.marker,"Factory finish must not create a personal recording")
 	var curve=[]
@@ -97,11 +120,31 @@ func run():
 	rig.action(view,"window_switch_left",0)
 	rig.update(view,driver,.5)
 	check(rig.window_drop[0]>.1 and rig.window_drop[1]==0. and rig.panes[0].visible,"Independent window travel")
+	var left=rig.panes[0].material_override
+	check(left.get_shader_parameter("track_offset").y<-.1 and left.get_shader_parameter("moving_window"),"Pane follows the door rail")
+	check(not rig.panes[1].material_override.get_shader_parameter("moving_window"),"Opposite pane is still up")
 	rig.update(view,driver,.6)
 	check(not rig.panes[0].visible and rig.panes[1].visible,"Window fully retracts")
 	rig.action(view,"window_switch_left",0)
 	rig.update(view,driver,1.)
 	check(rig.panes[0].visible and rig.window_drop[0]==0.,"Window closes")
+	check(left.get_shader_parameter("track_offset")==Vector3.ZERO and not left.get_shader_parameter("moving_window"),"No clip when closed")
+	rig.action(view,"window_switch_right",0)
+	rig.update(view,driver,1.)
+	check(rig.panes[0].visible and not rig.panes[1].visible,"Independent passenger window")
+	rig.action(view,"window_switch_right",0)
+	rig.update(view,driver,1.)
+	check(rig.panes[1].visible and rig.window_drop[1]==0.,"Passenger pane returns")
+	var other:=Rig.new()
+	var observer=NativeVehicle.new(Spec.build(),RefCounted.new())
+	var peer=other.build(view,observer,view)
+	check(glass.all(func(pane):return not pane in peer.valley_glass),"Independent online glass")
+	other.receive_windows(255,.016)
+	check(not other.panes[0].visible and other.panes[1].visible and rig.panes[0].visible,"Late join respects driver's window")
+	other.receive_windows(255<<8,1.)
+	check(other.panes[0].visible and not other.panes[1].visible and other.window_state()==65280,"Remote passenger pane")
+	other.receive_windows(0,1.)
+	check(other.window_state()==0 and other.panes[1].visible,"Peer closes without a dirt change")
 	view.camera.far=11500.
 	for e in rig.mirrors.slots:
 		view.camera.look_at(e.face.global_position)

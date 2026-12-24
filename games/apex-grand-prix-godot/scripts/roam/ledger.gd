@@ -1,8 +1,10 @@
 extends RefCounted
-## Only aggregate native data is serialized. No route state, unclaimed payouts,
+## Save totals and the visible layer on each vehicle. No route state, unclaimed payouts,
 ## spawns, terrain buffers or grant commands survive loading a save file.
 const Tuning=preload("res://scripts/domain/native_tuning.gd")
 const Programs=preload("res://scripts/domain/native_programs.gd")
+const Film=preload("res://scripts/roam/coating.gd")
+const Energy=preload("res://scripts/engineering/race_energy.gd")
 const JOBS:=["night","pit","range","forest"]
 const MEMORY:=12
 const RECENT:=4
@@ -10,6 +12,11 @@ const RECENT:=4
 static func normalize(value)->Dictionary:
 	var raw:Dictionary=value if value is Dictionary else {}
 	var out:={"version":1,"found":raw.get("found") is bool and raw.found,"wins":{},"recent":[],"districts":[]}
+	out.coats={}
+	if raw.get("coats") is Dictionary:
+		for id in Energy.FLEET:
+			var film=raw.coats.get(id)
+			if Film.valid_snapshot(film) and film!="":out.coats[id]=film
 	out.signal_found=raw.get("signal_found") is bool and raw.signal_found
 	out.tour=preload("res://scripts/roam/tour_log.gd").clean(raw.get("tour"))
 	for key in ["generation","credits","xp","chains","longest","best","changes"]:
