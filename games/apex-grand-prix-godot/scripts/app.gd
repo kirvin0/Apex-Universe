@@ -808,7 +808,7 @@ func enter_valley() -> void:
 	if online_session and online_session.valley and online_session.net and online_session.config.get("car_id")=="traccia" and traccia.available():
 		trip_car=preload("res://traccia/spec.gd").build()
 	race_view.start(self,trip_car,{"id":"blackstone-valley","name":"Blackstone Valley","mode":"roam"},
-		{"transmission":settings.transmission,"camera":settings.camera,"adaptive":settings.adaptive,"mode":"roam"})
+		{"transmission":settings.transmission,"camera":settings.camera,"adaptive":settings.adaptive,"difficulty":settings.get("difficulty","normal"),"mode":"roam"})
 
 func _open_free_race(for_funding: bool = false) -> void:
 	funding_route = {}

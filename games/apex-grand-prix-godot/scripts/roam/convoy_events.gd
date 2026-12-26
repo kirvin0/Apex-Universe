@@ -76,7 +76,7 @@ func solo(sim,key:String,alt:bool,cup:String)->bool:
 
 func offer(sim,key:String,alt:bool,cup:String,mode:String)->bool:
 	if race.phase() in race.LIVE or not consent.is_empty():return false
-	var choice={"key":key,"alt":alt,"cup":cup,"mode":mode,"token":Crypto.new().generate_random_bytes(12).hex_encode()}
+	var choice={"key":key,"level":sim.journey.tour.difficulty,"alt":alt,"cup":cup,"mode":mode,"token":Crypto.new().generate_random_bytes(12).hex_encode()}
 	if not race.valid_event(choice) or blocked(sim,choice)!="":return false
 	return arm(choice,"offer")
 
@@ -85,7 +85,7 @@ func join(sim)->bool:
 	return arm(race.state,"join")
 
 func arm(choice:Dictionary,op:String)->bool:
-	consent={"key":choice.key,"alt":choice.alt,"cup":choice.cup,"mode":choice.mode,"token":choice.token}
+	consent={"key":choice.key,"level":choice.get("level","normal"),"alt":choice.alt,"cup":choice.cup,"mode":choice.mode,"token":choice.token}
 	prepared=false
 	submitted=false
 	started=false
@@ -131,7 +131,7 @@ func grid(sim)->bool:
 		var idx:=seats.find(str(net.you))
 		lane=-.5 if idx%2==0 else .5
 		if idx>=2:back=5.8
-	if not t.enter(sim,consent.key,consent.alt,cup,lane*2.85,back):return false
+	if not t.enter(sim,consent.key,consent.alt,cup,lane*2.85,back,race.state):return false
 	prepared=true
 	t.start_held=true
 	t.team_pending=consent.mode=="team"

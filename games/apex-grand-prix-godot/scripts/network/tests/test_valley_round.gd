@@ -238,6 +238,8 @@ func run():
 func four_pilots():
 	var lead=sessions[0]
 	var first=parties[0]
+	sims[0].journey.tour.difficulty="hard"
+	sims[1].journey.tour.difficulty="easy"
 	check(first.offer(sims[0],"deck",false,"","versus"),"Open another event")
 	for i in [3,4]:
 		var guest=Session.new(catalog)
@@ -249,7 +251,13 @@ func four_pilots():
 	await wait_for(func():return first.race.ranked().size()==4)
 	first.race.request(lead.net,"start")
 	await wait_for(func():return sessions.all(func(x):return x.net.meet.phase()=="grid"))
-	for i in 3:sessions[i].net.meet.request(sessions[i].net,"loaded",{"total":4})
+	var remote=sessions[1].net.meet.state
+	check(remote.get("level")=="hard" and remote.rows["1"].get("car")=="aurora","Roster and host challenge level travel with the grid")
+	check(first.grid(sims[0]) and parties[1].grid(sims[1]),"Both pilots prepare their actual duel")
+	var left=sims[0].journey.tour
+	var right=sims[1].journey.tour
+	check(left.peer!=null and right.peer!=null and left.peer.spec.id==right.peer.spec.id and left.pilot.speeds==right.pilot.speeds and left.pilot.skill>.7,"Same car and speed plan regardless of local preferences")
+	sessions[2].net.meet.request(sessions[2].net,"loaded",{"total":4})
 	for i in 15:
 		pulse()
 		await process_frame

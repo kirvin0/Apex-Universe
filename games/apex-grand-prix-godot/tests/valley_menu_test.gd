@@ -71,6 +71,17 @@ func _test():
 	var plan=app.body.get_node("ValleyPlan")
 	var g:Guide=app.valley_nav
 	reach(g)
+	plan.events()
+	var card=app.canvas.get_node("ValleyEvents")
+	card.select("deck")
+	var before_tier:String=app.settings.get("difficulty","normal")
+	card.panel.get_node("RivalLevel").pressed.emit()
+	check(app.settings.difficulty!=before_tier and app.difficulty==app.settings.difficulty,"Valley changes driver difficulty")
+	var new_tier:String=app.difficulty
+	card.select("brake")
+	check(not card.panel.has_node("RivalLevel"),"No opponent setting on a braking drill")
+	card.close()
+	await process_frame
 	plan.panel.get_node("ValleyGarage").pressed.emit()
 	check(app.popup.find_children("Take_*","Button",true,false).size()==1,"Only owned cars in the menu")
 	await key(KEY_ESCAPE)
@@ -133,6 +144,15 @@ func _test():
 	app.radio.select(0)
 	var s=view.sim
 	var j=s.journey
+	check(j.tour.difficulty==new_tier and s.settings.difficulty==new_tier,"Valley launch carries the selected driver level")
+	view.events("chase")
+	var duel=view.pause_panel.get_node("ValleyEvents")
+	duel.panel.get_node("RivalLevel").pressed.emit()
+	check(j.tour.difficulty==app.settings.difficulty and j.tour.difficulty!=new_tier,"Paused event sheet updates the next duel")
+	for i in 2:duel.panel.get_node("RivalLevel").pressed.emit()
+	check(app.difficulty==before_tier and j.tour.difficulty==before_tier,"Cycle all four levels")
+	duel.close()
+	await process_frame
 	check(s.laps==0 and s.state=="racing" and s.cars.size()==1,"Start driving without a grid, countdown or laps")
 	check(j.energy.left<=first and j.energy.left>first-.02,"Tank follows menu")
 	view.orbit.orbit({"position":Vector3(0,2,6),"target":Vector3.ZERO},Vector3.ZERO,.1,Vector2.RIGHT,false)

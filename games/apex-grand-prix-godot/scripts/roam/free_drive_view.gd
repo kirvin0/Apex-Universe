@@ -235,9 +235,9 @@ func _prepare_car():
 	# Clear the secondary material on each old draw surface before
 	# releasing its owning car. Keep the actual film in the simulation.
 	_release_coatings()
+	sim.player.paint_index=app.paint_index(sim.player.spec.id)
 	if crew:
 		sim.player.online_driver=true
-		sim.player.paint_index=app.paint_index(sim.player.spec.id)
 		sim.player.style_index=Livery.read(app.settings,sim.player.spec.id)
 	await _build_cars()
 	Shine.bind(wheel_nodes[player_index].landscape_finishes,terrain,camera.environment,quality_key)

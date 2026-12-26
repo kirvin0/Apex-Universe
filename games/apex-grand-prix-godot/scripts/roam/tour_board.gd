@@ -1,5 +1,6 @@
 extends Control
 const Book=preload("res://scripts/roam/trials.gd")
+const Rival=preload("res://scripts/roam/valley_rival.gd")
 const Log=preload("res://scripts/roam/tour_log.gd")
 const Page=preload("res://scripts/roam/planner.gd")
 const UI=preload("res://scripts/presentation/ui.gd")
@@ -147,19 +148,35 @@ func draw_page():
 	if key=="":return
 	card()
 
+func duel_distance()->String:
+	var plan:Dictionary=book.course(key,alt)
+	var line:PackedVector2Array=plan.line
+	var end:Vector2=plan.gates.back().at
+	var length:=0.
+	var nearest:=INF
+	var metres:=0.
+	for i in range(1,line.size()):
+		var point:=Geometry2D.get_closest_point_to_segment(end,line[i-1],line[i])
+		var gap:=point.distance_squared_to(end)
+		if gap<=nearest:
+			nearest=gap
+			metres=length+line[i-1].distance_to(point)
+		length+=line[i-1].distance_to(line[i])
+	return ("%.2f км"%(metres*.001)).replace(".",",") if metres>=1000. else "%d м"%roundi(metres)
+
 func card():
 	var e:Array=Book.EVENTS[key]
 	var area:String=Book.AREAS[e[0]]
 	var person:Array=Book.PEOPLE[e[5]]
 	var person_data:Dictionary=data.people.get(str(e[5]),{})
 	var known:=Log.open(data,key)
-	var car:Dictionary=app.car()
+	var car:Dictionary=view.sim.player.spec if trip else app.car()
 	var tank=trip.energy if trip else Page.tank_for(app)
 	var locked:=Log.admit(key,alt,data,car,tank)
 	var active:bool=t!=null and t.id!=""
 	if trip and trip.jobs.id!="":locked="Сначала заверши текущее задание"
 	if active:locked="Идёт заезд «"+Book.EVENTS[t.id][1]+"»"
-	text(area.to_upper()+"    /    "+("МАСТЕРСТВО" if alt else "ОСНОВНОЙ"),862,184,640,52,19,ACC,730)
+	text(area.to_upper()+"    /    "+("МАСТЕРСТВО" if alt else "ОСНОВНОЙ"),862,184,444 if key in Rival.DUELS else 640,52,19,ACC,730)
 	btn("Favorite","Открепить" if data.favorite==key else "Закрепить",toggle.bind("favorite"),1632,185,216,51)
 	if not known:
 		text("Неизвестный маршрут",860,270,960,78,46,FG,760)
@@ -185,13 +202,26 @@ func card():
 	if key=="grand":
 		stats[1]=["ДИСТАНЦИЯ","19,5 км   ·   1 круг"]
 		if pb>0.:stats[4][1]=Log.lap_time(roundi(pb*1000.))
-		if party:stats[5]=["СОПЕРНИКИ","Бот или пилоты комнаты"]
 	if pb==0. and history>0.:
 		stats[4]=["АРХИВ  ·  "+car.name,Log.lap_time(roundi(history*1000.)) if key=="grand" else ("%.2f м" if key in ["survey","brake"] else "%.2f с")%history]
 	if class_best>0.:
 		var value:=Log.lap_time(roundi(class_best*1000.)) if key=="grand" else ("%.2f м" if key in ["survey","brake"] else "%.2f с")%class_best
 		text("Класс "+division+"   ·   "+value,1441,265,405,48,20,DIM,650)
-	if key in Book.FIELD:stats[5]=["СОПЕРНИК","Кира   ·   Cinder V8"] if key=="draft" else ["ФОРМАТ","Одиночный выезд"]
+	if key in Book.FIELD:stats[5]=["ФОРМАТ","Одиночный выезд"]
+	if key in Rival.DUELS:
+		if key!="grand":stats[1]=["ДИСТАНЦИЯ",duel_distance()]
+		var level:=Rival.level(app.settings.get("difficulty","normal"))
+		var spec:Dictionary=car if trip else Page.Journey.prepare(app.career,car.id)
+		var opponent:Dictionary=app.car(person[1])
+		if active and key==t.id and t.peer:opponent=t.peer.spec
+		elif not spec.is_empty():opponent=Rival.grid(app.career.catalog,spec,key,opponent,t.pools if t else {})
+		var caption:="СОПЕРНИЦА" if e[5] in [0,3] else "СОПЕРНИК"
+		if party and key not in Book.FIELD:caption="ЛИЧНЫЙ ЗАЕЗД" if not active or not t.online else "В КОМНАТЕ"
+		stats[5]=[caption,person[0]+"  ·  "+opponent.name]
+		if active and t.online and key=="grand":stats[5]=["СОПЕРНИКИ","Пилоты комнаты"]
+		if not active:
+			btn("RivalLevel","Уровень  ·  "+Rival.LABELS[level]+"  ›",cycle_level,1312,185,304,51,false,19)
+		elif not t.online:stats[5][0]+="  ·  "+Rival.LABELS[level].to_upper()
 	for i in stats.size():
 		var x:=864+i%3*332
 		var y:=438+i/3*95
@@ -287,6 +317,19 @@ func select(k):
 	cup=Book.SERIES.keys()[list.find(k)] if tab==2 else ""
 	confirm=false
 	draw_page()
+
+func cycle_level():
+	if t and t.id!="":return
+	var index:=Rival.level(app.settings.get("difficulty","normal"))
+	var value:String=Rival.LEVELS[(index+1)%Rival.LEVELS.size()]
+	app.difficulty=value
+	app.settings.difficulty=value
+	app._save_settings()
+	if t:
+		t.difficulty=value
+		view.sim.settings.difficulty=value
+	draw_page()
+	panel.get_node("RivalLevel").grab_focus()
 
 func variant():
 	alt=not alt
@@ -408,7 +451,10 @@ func room_page(race):
 	text(title,80,97,1450,85,54,FG,780)
 	btn("Back","К машине",close,1534,76,293,66).disabled=mine and r.phase in ["invite","grid"]
 	UI.rule(panel,Rect2(84,215,1744,1),Page.LINE)
-	text(Book.AREAS[e[0]].to_upper()+"    /    "+("МАСТЕРСТВО" if r.alt else "ОСНОВНОЙ"),86,281,744,38,19,ACC,740)
+	var area:String=Book.AREAS[e[0]].to_upper()+"    /    "+("МАСТЕРСТВО" if r.alt else "ОСНОВНОЙ")
+	if r.key in Rival.DUELS and r.key!="grand":
+		area+="    /    "+Rival.LABELS[Rival.level(r.get("level","normal"))].to_upper()
+	text(area,86,281,744,38,19,ACC,740)
 	text(e[1],82,329,801,72,44,FG,760)
 	Page.paragraph(panel,e[7] if r.alt else e[2],Rect2(86,424,753,133),26,FG)
 	text("УСЛОВИЯ ЗАЧЁТА",86,583,740,35,18,DIM,690)

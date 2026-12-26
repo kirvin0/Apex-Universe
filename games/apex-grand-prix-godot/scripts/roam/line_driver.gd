@@ -14,6 +14,7 @@ var highest:=0.
 var maximum:=18.
 var aggression:=1.
 var stop_at_end:=false
+var braking:=3.84
 
 func lay(p:PackedVector2Array,speed:=18.,lat:=4.3):
 	route=p
@@ -38,10 +39,13 @@ func lay(p:PackedVector2Array,speed:=18.,lat:=4.3):
 			var curve:=absf(a.angle_to(b))/arc
 			speeds[i]=maxf(5.,minf(speed,sqrt(lat/maxf(.0001,curve))))
 	if stop_at_end:speeds[-1]=0.
-	for i in range(p.size()-2,-1,-1):
-		var next:=speeds[i+1]
-		speeds[i]=minf(speeds[i],sqrt(next*next+2.*3.84*(distance[i+1]-distance[i])))
+	plan_braking()
 	return self
+
+func plan_braking():
+	for i in range(route.size()-2,-1,-1):
+		var next:=speeds[i+1]
+		speeds[i]=minf(speeds[i],sqrt(next*next+2.*braking*(distance[i+1]-distance[i])))
 
 func sample(s:float)->Vector2:
 	var i:=clampi(distance.bsearch(s)-1,0,route.size()-2)
@@ -52,7 +56,7 @@ func departure()->Vector3:
 	var d:=route[1]-route[0]
 	return Vector3(route[0].x,atan2(-d.x,d.y),route[0].y)
 
-func controls(car)->Dictionary:
+func track_line(car)->float:
 	var p:=Vector2(car.pos.x,car.pos.z)
 	var near:=INF
 	for i in range(maxi(0,cursor-1),mini(route.size()-1,cursor+5)):
@@ -77,9 +81,13 @@ func controls(car)->Dictionary:
 	var target:float=2.*car.phys.wb*sin(e)/radius
 	var lateral:=atan2(car.lateral_speed,maxf(4.,car.forward_speed))
 	var command:float=(target+e*.29-.32*lateral-car.omega*.076)/car.max_steer_angle(car.phys,car.speed)
+	return clampf(command,-1.,1.)
+
+func controls(car)->Dictionary:
+	var steer:=track_line(car)
 	var i:=mini(speeds.size()-1,distance.bsearch(along+maxf(1.,car.speed*.21)))
 	var desired:=minf(speeds[i],speeds[cursor]+1.)
 	var delta:float=desired-car.speed
 	var gas:=clampf(.14+.24*delta-car.g_pitch*.9,0.,aggression)
 	var brake:=clampf(-.34*(delta+.36)+car.g_pitch*.54,0.,1.)
-	return {"steer":clampf(command,-1.,1.),"throttle":gas,"brake":brake}
+	return {"steer":steer,"throttle":gas,"brake":brake}

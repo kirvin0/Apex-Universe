@@ -2,6 +2,8 @@ extends RefCounted
 const Book=preload("res://scripts/roam/trials.gd")
 
 static func bracket(career,car:Dictionary)->String:
+	# The temporary online seat has its own engine, no garage entry.
+	if car.id=="traccia":return "Club"
 	var spec:Dictionary=career.car(car.id)
 	var setup:Dictionary=career.active_setup(car.id)
 	return preload("res://scripts/domain/native_tuning.gd").classification(spec,setup).classId

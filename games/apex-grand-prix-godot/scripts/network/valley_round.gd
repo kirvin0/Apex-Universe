@@ -64,6 +64,7 @@ static func number(v,cap:int)->bool:
 static func valid_event(d:Dictionary)->bool:
 	if not valid_id(d.get("token")) or not Book.EVENTS.has(d.get("key")):return false
 	if d.get("mode") not in ["team","versus"] or not d.get("alt") is bool:return false
+	if d.get("level","normal") not in ["easy","normal","hard","insane"]:return false
 	var cup=d.get("cup")
 	return cup=="" or (Book.SERIES.has(cup) and d.key in Book.SERIES[cup])
 
@@ -77,7 +78,7 @@ func request(net,action:String,data:Dictionary={})->bool:
 	return net.link.send(msg,"host")
 
 func _add(net,slot:int):
-	state.rows[str(slot)]={"name":net.pilots[slot].n,"status":"ready","gates":0,"total":0,"score":0,"time":0}
+	state.rows[str(slot)]={"name":net.pilots[slot].n,"car":net.pilots[slot].get("c",""),"status":"ready","gates":0,"total":0,"score":0,"time":0}
 
 func _phase(net,value:String,seconds:float):
 	state.phase=value
@@ -92,7 +93,7 @@ func command(net,slot:int,msg:Dictionary)->bool:
 	if op=="offer":
 		if phase() in LIVE or not valid_event(msg) or _closed.has(msg.token):return false
 		if phase()=="done" and deadline-net.now>56.:return false
-		state={"token":msg.token,"key":msg.key,"mode":msg.mode,"alt":msg.alt,"cup":msg.cup,"owner":slot,"rows":{}}
+		state={"token":msg.token,"key":msg.key,"level":msg.get("level","normal"),"mode":msg.mode,"alt":msg.alt,"cup":msg.cup,"owner":slot,"rows":{}}
 		_add(net,slot)
 		_phase(net,"invite",120.)
 	elif msg.get("token")!=token() or phase() not in LIVE:return false
@@ -180,6 +181,7 @@ func receive(net,d:Dictionary,source:int):
 		for i in x.rows:
 			var r=x.rows[i]
 			if i not in ["1","2","3","4"] or not r is Dictionary or not r.get("name") is String or r.name.length()>32:return
+			if not r.get("car","") is String or r.get("car","").length()>48:return
 			if r.get("status") not in ["ready","loaded","driving","ok","out","left"]:return
 			if not number(r.get("total"),512) or not number(r.get("gates"),r.total) or not number(r.get("time"),MAX_ROUND_MS) or not number(r.get("score"),99999999):return
 			for field in ["gates","total","time","score"]:r[field]=int(r[field])

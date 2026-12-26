@@ -61,6 +61,7 @@ func open(world: Valley, car: Dictionary, start: Vector3, options: Dictionary={}
 	track=world
 	settings=options.duplicate(true)
 	settings.mode="roam"
+	if journey:journey.tour.difficulty=settings.get("difficulty","normal")
 	session_stats={"last_collision_clock":-10.,"collisions":0}
 	laps=0
 	lights_out=true
@@ -84,7 +85,9 @@ func change_vehicle(car: Dictionary, start: Vector3) -> void:
 	player.enable_driver_panel()
 	cars=[player]
 	place(start)
-	if journey:journey.mount(player)
+	if journey:
+		journey.mount(player)
+		journey.tour.match_car(journey.career.catalog,player.spec)
 
 func place(where: Vector3) -> void:
 	player.place_at(where.x,where.z,where.y)

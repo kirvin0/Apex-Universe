@@ -5,6 +5,9 @@ const Book=preload("res://scripts/roam/trials.gd")
 const Log=preload("res://scripts/roam/tour_log.gd")
 const Driver=preload("res://scripts/roam/line_driver.gd")
 const Vehicle=preload("res://scripts/roam/valley_vehicle.gd")
+const Rival=preload("res://scripts/roam/valley_rival.gd")
+var difficulty:="normal"
+var pools:Dictionary={}
 var book
 var data:Dictionary
 var enabled:=false
@@ -57,6 +60,10 @@ func _init(world,records):
 	book=Book.new(world.atlas if "atlas" in world else {})
 	data=records.tour
 
+func match_car(catalog:Dictionary,spec:Dictionary):
+	pools.clear()
+	for sprint in [false,true]:pools[sprint]=Rival.shortlist(catalog,spec,sprint)
+
 static func pos(car)->Vector2:
 	return Vector2(car.pos.x,car.pos.z)
 
@@ -103,7 +110,7 @@ func dismiss(key:String):
 	if route==key:route=""
 	offer=""
 
-func enter(sim,key:String,variant:=false,cup:="",lateral:=0.,back:=0.)->bool:
+func enter(sim,key:String,variant:=false,cup:="",lateral:=0.,back:=0.,match_state:Dictionary={})->bool:
 	var trip=sim.journey
 	if not enabled or id!="" or trip.jobs.id!="" or not book.starts.has(key):return false
 	if online and key in Book.FIELD:return false
@@ -147,38 +154,38 @@ func enter(sim,key:String,variant:=false,cup:="",lateral:=0.,back:=0.)->bool:
 	data.places[id]=1
 	trip._dirty=true
 	trip.drift.reset()
-	configure(sim)
+	configure(sim,match_state)
 	countdown=1.6
-	if course.rival.size()>1:spawn(trip,sim.track,id,course.rival,false)
+	if course.rival.size()>1:spawn(trip,sim.track,id,course.rival,false,sim.player,match_state)
 	return true
 
-func configure(sim):
+func configure(sim,match_state:Dictionary={}):
 	var handicap:=0.
 	if series!="":handicap=clampf(data.series.get(series,{}).get("score",0)*.01,0.,1.8)
-	if online:handicap=0.
-	var pace:float=trip_power(sim.journey)
+	if online or id in Rival.DUELS:handicap=0.
+	var pace:float=sim.player.spec.forecast.powerKw
 	_state={"spent":0.,"speed":0.,"last":0.,"beat":0.,"error":0.,"smooth":0.,"deep":0.,"spin":0.,"loss":[0.,0.],"hits":0,"style":0.,"side":0,"switch":false,"close":0.,"form":0.,"lead":0.,"peak":0.,"pause":0.,"photo":0.,"trace":[],"gap":0.,"bias":handicap,"reference":0.,"measures":[],"minimum":clampf(10.+pace*.018,11.,21.)}
-	course.pace={"deck":13.,"tandem":15.,"chase":17.5,"rut":12.,"escort":14.,"shore":21. if alt else 11.,"roll":32.,"catch":16.}.get(id,16.)
+	course.pace={"tandem":15.,"rut":12.,"escort":14.}.get(id,16.)
+	var tier:=Rival.level(match_state.get("level","normal") if online else difficulty)
 	if id=="shore":course.opposite=book.road_gate("reed-gate",52,-1 if alt else 1,14.)
-	course.delay=(1.65 if id=="deck" else .6)+handicap
+	course.delay=.6+handicap
+	if id=="deck":course.delay=[1.65,1.15,.45,0.][tier]
 	match id:
 		"grand":
-			course.delay=.25 if alt else 1.15
-			course.pace=38. if alt else 29.
+			course.delay=[1.15,.55,.18,0.][tier]
 			if online:course.rival=PackedVector2Array()
 		"draft":
 			course.delay=0.
-			course.pace=29. if not alt else 32.
 		"rut":
 			if not online and not sim.player.online_driver:sim.track.ruts.reset_corridor(course.line,10.)
 			course.delay=0.
 			course.rival=course.rival.slice(1)
 			_state.pause=3.
 		"chase":
-			course.rival=course.rival.slice(4 if not alt else 6)
+			course.rival=course.rival.slice(2 if not alt else 3)
 			course.delay=handicap
 		"catch":
-			course.rival=course.rival.slice(5)
+			course.rival=course.rival.slice(2)
 			course.delay=0.
 		"roll":
 			course.delay=0.
@@ -249,7 +256,7 @@ func scan_world(trip,player,p:Vector2,key:String):
 		line=line.slice(maxi(0,line.size()-26))
 		if p.distance_to(line[0])<50.:return
 	elif found!="chase":line=line.slice(0,mini(48,line.size()))
-	spawn(trip,player.track,found,line,true)
+	spawn(trip,player.track,found,line,true,player)
 	seen["seen/"+found]=true
 	seen.next=player.track.seconds+37.
 	peer_finish=INF
@@ -276,7 +283,7 @@ func transfer(trip,player,p:Vector2,f:Vector2):
 			chosen=k
 			first=i
 	if chosen=="":return
-	spawn(trip,player.track,chosen,book.transfers[chosen].slice(first),true)
+	spawn(trip,player.track,chosen,book.transfers[chosen].slice(first),true,player)
 	transferring=true
 	seen["link/"+chosen]=player.track.seconds+161.
 	seen.next=player.track.seconds+45.
@@ -286,13 +293,6 @@ func transfer(trip,player,p:Vector2,f:Vector2):
 func adjust_peer(player,input,dt):
 	var delta:=pos(player)-pos(peer)
 	var along:=delta.dot(Vector2(peer.forward.x,peer.forward.z))
-	if id in ["chase","catch"] and along<0. and along> -23. and absf(pilot.offset)<2.8:
-		# Leave the inside free when the following car draws alongside.
-		var target:Vector2=pilot.sample(pilot.along+maxf(10.,peer.speed*.78))
-		var right:=Vector2(peer.forward.z,-peer.forward.x)
-		var shoulder:float=clampf(2.25-(pos(peer)-pilot.sample(pilot.along)).dot(right),-.8,1.8)
-		var heading:=Vector2(peer.forward.x,peer.forward.z).angle_to(target+right*shoulder-pos(peer))
-		input.steer=lerpf(input.steer,clampf(heading*1.6,-1.,1.),.38)
 	if id=="roll" and current==0:
 		var target:=18.+clampf(along*.5,-4.,4.)
 		input.throttle=clampf(.17+(target-peer.speed)*.29,0.,1.)
@@ -331,35 +331,41 @@ func adjust_peer(player,input,dt):
 			input.throttle=.86
 		elif absf(peer.lateral_speed)>2.:input.steer=clampf(input.steer-peer.omega*.23,-1.,1.)
 
-func trip_power(trip)->float:
-	return float(trip.career.car(trip._active).forecast.powerKw)
-
-func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool):
+func spawn(trip,world,key:String,line:PackedVector2Array,practice:bool,player,match_state:Dictionary={}):
 	transferring=false
 	var event:Array=Book.EVENTS[key]
 	var info:Array=Book.PEOPLE[event[5]]
-	var car=Vehicle.new(trip.career.car(info[1]),world)
+	var spec:Dictionary=trip.career.car(info[1])
+	var compete:=key in Rival.DUELS or (practice and key not in ["tandem","clip","search","escort","rut"])
+	# Shared events run one common scenario on every client. A private
+	# challenge inside a room follows the same grid as an offline start.
+	if compete:
+		var reference:Dictionary=Rival.room_reference(trip.career.catalog,match_state) if online else player.spec
+		if not reference.is_empty():spec=Rival.grid(trip.career.catalog,reference,key,spec,{} if online else pools)
+	var car=Vehicle.new(spec,world)
 	car.driver_name=info[0]
 	car.nid=61+event[5]
 	car.num=car.nid
-	var best:Dictionary=data.people.get(str(event[5]),{})
-	var rate:float=clampf(trip_power(trip)/600.,.2,1.)
-	var skill:=minf(.65,best.get("clean",0)*.06+rate*.22)
-	if online:skill=.22
-	var speed:=float(course.get("pace",13.)) if not practice else 14.
-	var lat:float=[3.9,4.4,3.55,3.8][event[5]]
-	pilot=Driver.new()
-	pilot.stop_at_end=practice
-	if key in ["grand","draft"] and not practice:pilot.lane_offset=2.3
-	if key=="grand" and alt:lat=5.1
-	if key in ["shore","catch"]:lat=2.6
-	pilot.lay(line,speed+skill,lat+skill)
-	if key=="shore" and not practice and alt:
-		for j in range(218,line.size()):pilot.speeds[j]=minf(pilot.speeds[j],10.)
+	if online:car.paint_index=1+event[5]
+	elif car.spec.id==player.spec.id:
+		car.paint_index=1+posmod(player.paint_index+2+event[5],9)
+	if compete:
+		pilot=Rival.new()
+		pilot.prepare(line,spec,key,match_state.get("level","normal") if online else difficulty,alt and not practice,practice)
+	else:
+		var best:Dictionary=data.people.get(str(event[5]),{})
+		var rate:float=clampf(player.spec.forecast.powerKw/600.,.2,1.)
+		var skill:=minf(.65,best.get("clean",0)*.06+rate*.22)
+		if online:skill=.22
+		var speed:=float(course.get("pace",13.)) if not practice else 14.
+		var lat:float=[3.9,4.4,3.55,3.8][event[5]]
+		pilot=Driver.new()
+		pilot.stop_at_end=practice
+		pilot.lay(line,speed+skill,lat+skill)
 	var place=pilot.departure()
 	var dir:Vector2=(line[1]-line[0]).normalized()
 	var at:Vector2=line[0]
-	if not practice and at.distance_to(prev)<3.:at+=dir.orthogonal()*3.45-dir*2.6
+	if not practice and at.distance_to(course.line[0])<3.:at+=dir.orthogonal()*3.45-dir*2.6
 	car.place_at(at.x,at.y,place.y)
 	peer=car
 	peer_key=key
@@ -422,13 +428,7 @@ func advance_peer(player,dt:float):
 		delayed-=dt
 		return
 	var peer_before:=pos(peer)
-	if id in ["grand","draft"]:
-		# Keep a passing lane open while the cars are close. Ease back to
-		# the racing line when clear, without moving the physical vehicle.
-		var gap:=peer_before.distance_to(pos(player))
-		var goal:=2.3*(1.-smoothstep(20.,40.,gap))
-		pilot.lane_offset=move_toward(pilot.lane_offset,goal,dt*1.65)
-	var input:Dictionary=pilot.controls(peer)
+	var input:Dictionary=pilot.drive(peer,player,dt,current) if pilot is Rival else pilot.controls(peer)
 	if pilot.along>pilot.total-2.:
 		if peer_finish==INF and id not in ["grand","deck","chase","shore","roll","catch","draft"]:peer_finish=time
 		input={"handbrake":true,"brake":.75 if peer.speed>1. else 0.}
@@ -441,7 +441,7 @@ func advance_peer(player,dt:float):
 		adjust_peer(player,input,dt)
 		var delta:=pos(player)-pos(peer)
 		var f:=Vector2(peer.forward.x,peer.forward.z)
-		if delta.dot(f)>0. and delta.length()<8. and absf(delta.cross(f))<2.2 and peer.speed>player.speed:
+		if not pilot is Rival and delta.dot(f)>0. and delta.length()<8. and absf(delta.cross(f))<2.2 and peer.speed>player.speed:
 			input.throttle=0.
 			input.brake=.46
 	peer.step(dt,input)
@@ -605,7 +605,7 @@ func progress(trip,car,dt)->bool:
 				if wheel.load_n>0. and absf(wheel.slip_speed)>2.:s.spin+=dt*.25
 			note="Пробуксовка %.1f с   ·   Выбери колею или прямую"%s.spin if id=="rut" else "Путь %d м   ·   "%roundi(metres)+("К весовой" if current==3 else "Порядок замеров свободный")
 		"chase","shore","catch","roll":
-			var ahead:float=(p-pos(peer)).dot(f)
+			var ahead:float=pilot.lead_at(p) if id in ["chase","catch"] else (p-pos(peer)).dot(f)
 			if id=="roll" and current==0:
 				if absf(ahead)<6. and gap<10. and absf(speed-peer.speed)<3.2 and speed>12.:s.form+=dt
 				else:s.form=maxf(.0,s.form-dt*.72)
@@ -614,10 +614,12 @@ func progress(trip,car,dt)->bool:
 				var left:float=maxf(.0,pilot.total-pilot.along-20.)
 				note=("Кира уже на финише" if is_finite(peer_finish) else "Кире до финиша %.0f м"%left)+"   ·   "+("Западный берег" if alt else "Через мост")
 			elif id=="catch":
-				note="Съезд к югу   ·   Отрыв %.0f м   ·   Впереди %.1f с"%[ahead,s.lead]
 				s.lead=s.lead+dt if ahead>2. and speed>8. and car.forward_speed>6. else .0
+				if ahead< -1.:note="Кира впереди на %.0f м   ·   Обойди без контакта"%(-ahead)
+				elif ahead<=2.:note="Бок о бок   ·   Оторвись более чем на 2 м"
+				else:note="Отрыв %.0f м   ·   Удержание %.1f / 1,5 с"%[ahead,minf(s.lead,1.5)]
 			else:
-				note="До соперника %d м   ·   "%roundi(gap)+("Финишировал" if is_finite(peer_finish) else "Впереди" if ahead>0 else "Догоняй")
+				note="Соперница на финише" if is_finite(peer_finish) else ("Отрыв %d м"%roundi(ahead) if ahead>0. else "До соперницы %d м"%roundi(-ahead))
 				if s.gap!=.0:note+="   ·   Отсечка %+.1f с"%s.gap
 		"pace":
 			if current==0:note="Задай свой темп на первом секторе"
