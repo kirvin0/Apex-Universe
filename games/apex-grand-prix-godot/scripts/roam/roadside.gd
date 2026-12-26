@@ -15,6 +15,15 @@ const SITES := {
 const WASH_MIN := 15
 const WASH_MAX := 55
 
+static func clearings(plots:Array)->Array:
+	var result:=plots.duplicate()
+	for id in SITES:
+		if id=="central":continue
+		var stop:Dictionary=SITES[id]
+		for half_size:Vector2 in [Vector2(8.2,9.5),Vector2(4.5,12.5)]:
+			result.append({"at":stop.at,"yaw":stop.yaw,"extent":half_size})
+	return result
+
 static func nearest(p:Vector2,kind:=FUEL)->String:
 	var key:=""
 	var best:=INF

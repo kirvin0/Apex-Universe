@@ -37,6 +37,11 @@ spawns=np.stack([np.asarray(s['at'])[[0,2]] for s in __import__('roadbook').site
 ROAD=RoadZone()
 
 
+# Model-local X/Z, full width/depth, lower and upper faces in metres.
+# The same profiles place the runtime yard equipment (yards.gd).
+CONTACTS=json.loads((GAME/'data/blackstone_contacts.json').read_text(encoding='utf-8'))
+
+
 class Lot:
     def __init__(self):
         self.items=defaultdict(list)
@@ -71,17 +76,33 @@ class Lot:
     def hit(self,name,p,yaw,y,w,d,h):
         def pillar(x,z,width,depth,base=-.9,height=h+.87):
             self.hard.add(mapped(p,yaw,x,z),width*.5,depth*.5,y+base,height,yaw)
-        if name=='Pipeline':
+        profile='Freight' if name.startswith('Freight') else 'Tractor' if name=='Tanker' else name
+        if profile in CONTACTS:
+            for x,z,width,depth,low,high in CONTACTS[profile]:
+                pillar(x,z,width,depth,low,high-low)
+        elif name=='BatchPlant':
+            # Leave the drive-through aisle under the twin hoppers clear.
+            for x in (-4.2,4.2):
+                for z in (-2.7,2.7):
+                    pillar(x,z,5.72,.32,-.96,10.63)
+                pillar(x,0.,7.8,7.8,3.8,27.2)
+            pillar(0,5.55,.97,.4,-1.1,35.)
+        elif name=='Pipeline':
             for k in (-1,1):
                 for edge in (-1,1):pillar(14.5*k,2.21*edge,1.21,1.27)
                 pillar(14.5*k,0,.62,4.63,.93,6.49)
             pillar(0,0,w,d,8.48,2.8)
         elif name=='GarageTent':
-            for k in (-1,1):pillar(6.26*k,0,.57,10.7)
+            for k in (-1,1):pillar(6.26*k,0,.68,11.4)
             pillar(0,0,w,d,3.04,2.1)
         elif name=='Cooling':
-            for x in (-7.92,.0,7.92):pillar(x,0.,.59,32.28)
-            pillar(0,0,w,d,3.93,7.8)
+            for x in (-7.92,0.,7.92):
+                for z in range(-16,17,8):
+                    pillar(x,z,.51,.54,-.48,7.56)
+                    if z<16:
+                        # The diagonal stay reaches roof height after ~2 m.
+                        pillar(x,z+1.,.23,2.,.16,1.62)
+            pillar(0,0,17.65,36.69,6.52,4.8)
         elif name=='Beacon':pillar(0.,0.,2.83,2.83)
         elif name=='Charge':
             for dx in [-15.,-5.,5.,15.]:pillar(dx,0.,2.05,14.89,height=6.9)
@@ -98,41 +119,28 @@ class Lot:
         elif name=='Belt':
             for z in (-12.19,12.19):pillar(0,z,3.28,.741,-12.,14.)
             pillar(0,0,3.46,31.2,-.18,2.5)
-        elif name in ['Tanker','Tractor']:
-            pillar(0.,2.15,2.48,6.62)
-            pillar(0.,-5.67,2.48,8.67)
-        elif name=='Marshal':pillar(0.,.0,2.046,5.076)
-        elif name=='Forklift':pillar(0.,.58,1.45,3.81)
         elif name=='Feeder':
             for x in (-3.1,3.1):
                 for z in (-3.046,3.046):pillar(x,z,1.34,1.22)
             pillar(0.,0.,4.14,4.14)
             pillar(0.,.0,w,d,10.38,8.3)
         elif name in ['BlueHall','JetBay']:
+            # The shed dimensions in SIZE include roof eaves. Cars meet
+            # the doorway and its yellow uprights, not the roof projection.
+            side,face=(15.5,27.) if name=='BlueHall' else (29.5,27.5)
             for s in (-1.,1.):
-                pillar(s*(w*.5-.97),0.,1.17,d-1.6)
+                pillar(s*(side-.4),0.,1.18,face*2+.24)
                 for end in (-1,1):
-                    wall=(w-10.43)*.5
-                    pillar(s*(wall*.5+4.71),end*(d*.5-1.11),wall,1.09)
-                    for i in (-1.,1.):pillar(s*(wall*.5+4.71)+i*min(4.02,wall*.35),end*(d*.5-.32),.25,.25)
-            pillar(0,0,w,d,6.3,h-6.3)
-        elif name=='Trainer':
-            pillar(0.,-.16,1.44,9.87)
-            pillar(0.,.51,13.2,2.23)
-            pillar(0.,-4.57,5.3,1.37)
-        elif name=='Digger':
-            pillar(.0,.0,4.1,4.79)
-            pillar(.42,6.91,2.01,2.02)
+                    pillar(s*(side+4.8)*.5,end*(face-.09),side-4.8,.74)
+                    pillar(s*4.87,end*(face+.14),.44,.34,-.12,6.63)
+            pillar(0,0,w,d,6.49,h-6.49)
+        elif name in ('Northlight','ColdStore','Strip','Transfer','Club'):
+            width,depth={'Northlight':(27.4,47.78),'ColdStore':(19.4,38.78),
+                         'Strip':(36.4,29.78),'Transfer':(66.,43.26),'Club':(41.24,16.9)}[name]
+            pillar(0.,0.,width,depth)
         elif name=='Kiln':self.hard.cylinder(p,5.14,y-2.4,h+2.4)
         elif name=='Reservoir':self.hard.cylinder(p,10.52,y-2.4,h+2.4)
-        elif name=='Pylon':pillar(0.,0.,2.89,.94)
         elif name=='Tower':pillar(0.,0.,13.72,13.72)
-        elif name=='Shack':pillar(0.,0.,11.82,8.65)
-        elif name=='Boat':
-            pillar(0.,-.45,2.52,5.48)
-            pillar(0.,2.84,1.79,1.12)
-            pillar(0.,3.59,.66,.68)
-            pillar(0.,-3.39,.76,.82)
         elif name=='Pier':pillar(0.,0.,w,d,-1.8,2.12)
         elif name=='Dispatch':
             pillar(0.,0.,30.6,16.6)
@@ -263,7 +271,8 @@ class Lot:
     def pits(self):
         # A continuous belt with overlapping bearing flanges. Never search
         # for individual spans; both towers and every pier share one axis.
-        start=xz((268,473))
+        # Keep the east hopper feet outside the full pit-entry carriageway.
+        start=xz((268,473))+[0.,-5.2]
         for m in range(3):
             assert self.put('Belt',start+[31.16*m,0.],90.,height=24.32,check=False)
         for t in (-17.28,79.67):

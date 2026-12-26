@@ -90,7 +90,7 @@ static func apron_mask(plots:Array)->Image:
 	return mask
 
 func build(ground:Ground,needles:Texture2D,quality:String):
-	var mask:=ImageTexture.create_from_image(apron_mask(ground.field.yards.premises.clearings))
+	var mask:=ImageTexture.create_from_image(apron_mask(preload("res://scripts/roam/roadside.gd").clearings(ground.field.yards.premises.clearings)))
 	name="Undergrowth"
 	for i in 4:
 		var mat:=ShaderMaterial.new()

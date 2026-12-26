@@ -72,7 +72,7 @@ func _furnish(yard, kind: String, front: Vector3, axis: Basis, width: float, yaw
 		var side := 1. if (variant + i) % 2 == 0 else -1.
 		var edge := maxf(width * .36, 3.45 + size.x * .5)
 		var p := front + axis.x * side * edge + axis.z * (1.19 + size.y * .5)
-		yard.asset(cargo, p.x, p.z, yaw + (PI if variant % 3 == 2 else 0.), size.x, size.y)
+		yard.asset(cargo, p.x, p.z, yaw + (PI if variant % 3 == 2 else 0.))
 
 func install(yard):
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FILE))

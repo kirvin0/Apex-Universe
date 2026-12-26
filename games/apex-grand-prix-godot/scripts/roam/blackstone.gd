@@ -129,8 +129,7 @@ func open(load_art:=true) -> bool:
 		if line.bed>Ground.CONCRETE or not line.visible:continue
 		for i in range(2,route.size()-1,4):
 			var dir:=(route[i+1]-route[i-1]).normalized()
-			if Corridors.elevation(structures.bridges,route[i])>Corridors.EMPTY:continue
-			if not obstacles.available(route[i],field_height(route[i])):continue
+			if not clear_pad(route[i]):continue
 			road_points.append(Vector3(route[i].x,atan2(-dir.x,dir.y),route[i].y))
 	return not road_points.is_empty()
 
@@ -178,12 +177,51 @@ func base_material(p:Vector2,patch:Ground.Patch) -> void:
 	if _deck(p)>Corridors.EMPTY:patch.material(Ground.ROAD,Ground.ROAD,0,0,1,0)
 	else:super(p,patch)
 
-func recovery(p:Vector2) -> Vector3:
+# Validate the complete landing area, not just the centre. Placement initially
+# samples the highest deck. A wheel over an upper span would lift one corner
+# several metres above the rest of the car on the very first physics tick.
+func clear_pad(p:Vector2)->bool:
+	if maxf(absf(p.x),absf(p.y))>extent-4.:return false
+	var y:=field_height(p)
+	if not obstacles.available(p,y,2.95):return false
+	var patch:=Ground.Patch.new()
+	for offset:Vector2 in [Vector2.ZERO,Vector2(2.5,0),Vector2(-2.5,0),Vector2(0,2.5),Vector2(0,-2.5),
+			Vector2(1.8,1.8),Vector2(-1.8,1.8),Vector2(1.8,-1.8),Vector2(-1.8,-1.8)]:
+		var q:=p+offset
+		if Corridors.elevation(structures.bridges,q)>Corridors.EMPTY:return false
+		if absf(field_height(q)-y)>.86:return false
+		super.base_material(q,patch)
+		if patch.water>.06:return false
+	return true
+
+# Old meeting pins can end up inside a moved building. Stay in the same
+# yard when a clear level patch is nearby. An explicit reset still uses
+# the road anchors and never drops the car into an obstacle's courtyard.
+func vacant_near(p:Vector2,heading:float)->Vector3:
+	var road:=recovery(p)
+	var to_road:=p.distance_to(Vector2(road.x,road.z))
+	var h:=field_height(p)
+	for reach in [3.,5.,8.,12.]:
+		if reach>=to_road:break
+		for i in 12:
+			var spot:=p+Vector2.DOWN.rotated(heading+i*TAU/12.)*float(reach)
+			if clear_pad(spot) and absf(field_height(spot)-h)<1.2:
+				return Vector3(spot.x,heading,spot.y)
+	return road
+
+func recovery(p:Vector2,avoid:=PackedVector2Array()) -> Vector3:
 	var shortest:=INF
 	var safe:=super(p)
 	for anchor in road_points:
-		var d:=p.distance_squared_to(Vector2(anchor.x,anchor.z))
-		if d<shortest:
-			shortest=d
-			safe=anchor
+		var point:=Vector2(anchor.x,anchor.z)
+		var d:=p.distance_squared_to(point)
+		if d>=shortest:continue
+		if not avoid.is_empty() and not separated(point,avoid):continue
+		shortest=d
+		safe=anchor
 	return safe
+
+static func separated(p:Vector2,occupied:PackedVector2Array)->bool:
+	for other in occupied:
+		if p.distance_squared_to(other)<5.65*5.65:return false
+	return true

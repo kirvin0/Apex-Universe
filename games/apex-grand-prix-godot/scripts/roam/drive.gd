@@ -88,6 +88,13 @@ func change_vehicle(car: Dictionary, start: Vector3) -> void:
 
 func place(where: Vector3) -> void:
 	player.place_at(where.x,where.z,where.y)
+	# Reject a stale destination inside static scenery before its first
+	# impulse. Remote interpolated poses never pass through this method.
+	if player.dynamics.solids:
+		var p:=Vector2(where.x,where.z)
+		if player.overlap_depth(p,Vector2(-sin(where.y),cos(where.y)))>.001:
+			var safe:Vector3=track.vacant_near(p,where.y) if track.has_method("vacant_near") else track.recovery(p)
+			player.place_at(safe.x,safe.z,safe.y)
 	pending_pulses.clear()
 
 func respawn(_car=null) -> void:

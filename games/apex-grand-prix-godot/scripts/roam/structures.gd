@@ -62,14 +62,24 @@ func load_set(label:String,material:ShaderMaterial,end:float,casts:bool) -> bool
 	sets[label]={"boxes":boxes,"end":end}
 	return cursor==raw.size()
 
+# Range culling measures distance to a batch's centre. On a diagonal
+# fence tile the driver can be 150 m from it while touching a post.
+# Reserve the whole bounds plus a clear approach before either fade.
+const APPROACH:=32.
+const MARGIN:=36.
+
+static func tile_range(bounds:AABB,requested:float)->float:
+	if requested<=0.:return 0.
+	return maxf(requested,bounds.size.length()*.5+MARGIN+APPROACH)
+
 func configure(quality:String):
 	lights.configure(quality)
 	var reach:float={"low":.51,"medium":.73,"high":.91,"cinematic":1.}.get(quality,.91)
 	for group:Dictionary in sets.values():
 		var far:float=group.end
 		for tile:MeshInstance3D in group.boxes:
-			tile.visibility_range_end=far*reach if far else 0.
-			tile.visibility_range_end_margin=36. if far else 0.
+			tile.visibility_range_end=tile_range(tile.mesh.get_aabb(),far*reach)
+			tile.visibility_range_end_margin=MARGIN if far else 0.
 			preload("res://scripts/presentation/render_profile.gd").soften_distance(tile)
 	for m:ShaderMaterial in surfaces.values():m.set_shader_parameter("grade",maxi(0,["low","medium","high","cinematic"].find(quality)))
 

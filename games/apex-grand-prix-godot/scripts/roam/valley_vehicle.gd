@@ -21,6 +21,8 @@ var airborne:=false
 var _ready_wheels:=false
 var _roughness:=0.
 var _separation:=Vector2.ZERO
+var _before_contact:=Vector2.ZERO
+var _before_yaw:=0.
 var _contacts:Array[Dictionary]=[]
 
 func accept_contact(hit:Dictionary)->bool:
@@ -67,6 +69,8 @@ func place_at(x:float,z:float,heading:float) -> void:
 
 func step(dt:float,input:Dictionary) -> void:
 	if dt<=0 or not is_finite(dt) or wheels.is_empty():return
+	_before_contact=Vector2(pos.x,pos.z)
+	_before_yaw=yaw
 	if not _separation.is_zero_approx():
 		# The impulse changes velocity once. Resolve residual overlap over
 		# several physics ticks without injecting energy or a camera snap.
@@ -92,8 +96,28 @@ func step(dt:float,input:Dictionary) -> void:
 	film.advance(wheels,speed,clearance,dt)
 	pos.y=ride_y
 
+# Use the actual car hull at the current floor, including the narrower
+# roof section under a canopy. The clearance disc alone misses corners.
+func overlap_depth(p:Vector2,axis:Vector2)->float:
+	if not dynamics.solids:return 0.
+	var grid=track.obstacles
+	var depth:=float(Sweeps.obstacle(self,grid,p,axis).get("depth",0.))
+	if grid.landscape:
+		depth=maxf(depth,Sweeps.obstacle(self,grid.landscape,p,axis).get("depth",0.))
+	return depth
+
 func _resolve_wall(_dt:float)->void:
 	Sweeps.world(self)
+	# Opposing faces in a narrow gap can undo one another's separation.
+	# Keep the solved impulses, but reject an unresolved step back into a
+	# solid. Only roll back to a clear pose from this very tick, including
+	# any position correction from a remote contact. No rescue for mud,
+	# reaching a standstill, normal side scrapes or a distant last position.
+	if dynamics.solids and not ghost and (not dynamics.begins.is_empty() or not dynamics.sliding.is_empty()):
+		if overlap_depth(Sweeps.position(self),Sweeps.facing(self))>.012:
+			var prior_axis:=Vector2(-sin(_before_yaw),cos(_before_yaw))
+			if overlap_depth(_before_contact,prior_axis)<=.001:
+				Sweeps.move(self,_before_contact,_before_yaw)
 	surface=track.project(pos.x,pos.z)
 
 func _update_road_pose() -> void:

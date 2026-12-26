@@ -30,6 +30,8 @@ const GEAR:={
 }
 static func seated(label:String,record:Array,grid)->Transform3D:
 	var transform:=stamp(record)
+	# Flush the 20 cm cooler base with the apron between the steel stays.
+	if label=="Cooling":transform.origin.y-=.20
 	if label=="Tanker":label="Tractor"
 	if not GEAR.has(label):return transform
 	var points:Array=GEAR[label]
@@ -132,7 +134,9 @@ func configure(quality:String):
 	if volumes:volumes.bind(paint,quality)
 	for i in tiles.size():
 		var tile:=tiles[i]
-		tile.visibility_range_end=reach[i]*[.45,.65,.83,1.][grade]
+		var requested:float=reach[i]*[.45,.65,.83,1.][grade]
+		# Include the distance to the outermost instance in this batch.
+		tile.visibility_range_end=maxf(requested,tile.multimesh.get_aabb().size.length()*.5+74.) if requested>0. else 0.
 		tile.visibility_range_end_margin=42.
 		preload("res://scripts/presentation/render_profile.gd").soften_distance(tile)
 		tile.lod_bias=[.37,.6,.84,1.1][grade]

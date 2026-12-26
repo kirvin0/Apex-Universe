@@ -136,7 +136,7 @@ func sawmill():
 	for side_sign in [-1,1]:
 		for z in [-5.,4.]:
 			var q:=spot((edge+2.)*(-1.) if side_sign<0 else edge+8.,0,z)
-			kit.yard.asset("Woodpile",q.x,q.z,-yaw,2.6,4.)
+			kit.yard.asset("Woodpile",q.x,q.z,-yaw)
 	fascia(0,5.32,-7.3,8.,7,"ЛЕСОПИЛКА   2")
 
 # A narrow service road alongside the bottom of the marsh cut. Bridges are
@@ -170,7 +170,7 @@ func access():
 					kit.box(p.x,h+.13,p.y,.19,1.52,.19,7,turn)
 					kit.box(p.x,h+.83,p.y,.23,.19,.23,15,turn)
 		prev=at
-	kit.yard.spans.add({"guide":guide,"width":3.94})
+	kit.yard.causeway(guide,3.94)
 
 func gauge():
 	access()
@@ -208,7 +208,7 @@ func lifeboat():
 		for j in range(-4,5):piece(s*edge,1.,j,.19,1.74,.94,7,true)
 	fascia(0,4.56,-5.24,9.,11,"СПАСАТЕЛИ   /   01")
 	var q:=spot(edge+4.,0,0)
-	kit.yard.asset("Boat",q.x,q.z,-yaw,2.,5.)
+	kit.yard.asset("Boat",q.x,q.z,-yaw)
 
 func hangar():
 	# Curved, open-span repair hangar clear of the main runway.

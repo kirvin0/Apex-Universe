@@ -164,7 +164,7 @@
     {"id":"air-transit-12","type":"Transit","x":976.034,"z":973.856,"y":22.25,"yaw":2.87832,"title":"ЛОГИСТИКА  /  12","street":"threshold","variant":6},
     {"id":"air-transit-13","type":"Transit","x":1258.736,"z":780.455,"y":21.545,"yaw":-0.39312,"title":"ЛОГИСТИКА  /  13","street":"threshold","variant":2},
     {"id":"pit-ranger-01","type":"Ranger","x":-1338.121,"z":-196.314,"y":13.01,"yaw":-1.020362,"title":"КОРДОН  /  01","street":"pit-entry","variant":0},
-    {"id":"pit-ranger-02","type":"Ranger","x":-1205.602,"z":-6.33,"y":23.965,"yaw":0.861654,"title":"КОРДОН  /  02","street":"pit-entry","variant":7},
+    {"id":"pit-ranger-02","type":"Ranger","x":-1175,"z":18,"y":24.084,"yaw":0.48,"title":"КОРДОН  /  02","street":"pit-entry","variant":7},
     {"id":"pit-ranger-03","type":"Ranger","x":-997.576,"z":-235.648,"y":13.019,"yaw":-0.057124,"title":"КОРДОН  /  03","street":"shelf","variant":0},
     {"id":"pit-ranger-04","type":"Ranger","x":-835.093,"z":35.414,"y":24.832,"yaw":-2.416218,"title":"КОРДОН  /  04","street":"haul","variant":2},
     {"id":"build-machine-16","type":"Machine","x":-1358.764,"z":885.138,"y":25.98,"yaw":1.492192,"title":"МЕХАНИКА  /  16","street":"works","variant":7},

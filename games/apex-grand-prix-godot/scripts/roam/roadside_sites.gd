@@ -48,17 +48,21 @@ func foundation():
 	# Match the height and tyre material under the concrete slab, including
 	# the two entrances. Feather the margins without changing a traffic lane.
 	var world=kit.yard.heights
-	for i in range(-16,17):
-		for j in range(-16,17):
+	for i in range(-20,21):
+		for j in range(-20,21):
 			var d:=Vector2(i,j)
 			var q:=d.rotated(yaw).abs()
 			var margin:=maxf(q.x-7.,q.y-8.)
-			if margin>=3.:continue
+			# The back of the mountain forecourt meets a bank. Give the
+			# driveway a long run-out, retaining the original road and slab.
+			var lane:=1.-smoothstep(3.,7.,q.x)
+			var blend:=3.+5.*lane
+			if margin>=blend:continue
 			var idx:int=int(centre.y+j+2048)*4096+int(centre.x+i+2048)
-			var delta:float=(world.heights[idx]-base)*(1.-smoothstep(0.,3.,margin))
+			var delta:float=(world.heights[idx]-base)*(1.-smoothstep(0.,blend,margin))
 			world.heights[idx]-=delta
 			kit.yard.cut[idx]=delta
-			if margin>.1:continue
+			if margin>.1+4.*lane:continue
 			world.strata[4*idx]=0x22
 			world.strata[4*idx+1]=0
 			world.strata[4*idx+2]=0

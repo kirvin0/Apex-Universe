@@ -87,7 +87,7 @@ func concrete():
 			sign_at(x,29.5,z+.15,0.,"A1" if x==-1417 else "A2",.011)
 	# Recess the front pair behind the diagonal access road. The canopy
 	# overhang stays above a car even at the crest of the entry jump.
-	for x in [-1443.,-1455.]:
+	for x in [-1446.,-1455.]:
 		for z in [1178.,1195.]:
 			yard.post(x,z,22.,8.,.68)
 		rod(Vector3(x,27.7,1178.),Vector3(x,29.65,1172.),.24,10)
@@ -143,8 +143,32 @@ func concrete():
 			box(-1334.29,25.22,z+i,.15,.07,2.13,3)
 		box(-1334.43,26.86,z,.46,.1,9.3,1)
 
+# The playable square already has a hard stop in the Valley sweep. Mark
+# its reachable sections with a rail on the same datum, leaving sheer
+# rock faces alone. These are instances only, never a second solid.
+func perimeter():
+	var edge:=int(yard.heights.extent)
+	for normal:Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var across:=normal.orthogonal()
+		var base:=normal*edge
+		var prev:=Vector3.ZERO
+		for i in range(-edge,edge+1,2):
+			var q:=base+across*i
+			var ground:float=yard.height(q.x,q.y)
+			var p:=Vector3(q.x,ground,q.y)
+			if i>-edge and absf(ground-prev.y)<3.:
+				var inset:=q-normal*2.
+				var slope:float=ground-yard.height(inset.x,inset.y)
+				if absf(slope)<2.8:
+					rod(prev+Vector3.UP*.78,p+Vector3.UP*.78,.18,0)
+					rod(prev+Vector3.UP*.42,p+Vector3.UP*.42,.10,1)
+					box(q.x,ground+.34,q.y,.15,1.63,.15,1)
+					box(q.x,ground+1.,q.y,.17,.22,.17,YELLOW if i%4==0 else WHITE)
+			prev=p
+
 func install(owner):
 	yard=owner
+	if not yard.heights.colour.is_empty():perimeter()
 	concrete()
 	preload("res://scripts/roam/yard_sites.gd").new().install(self)
 	preload("res://scripts/roam/roadside_sites.gd").new().install(self)

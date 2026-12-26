@@ -27,31 +27,44 @@ func meeting(field,origin:Vector3)->Vector3:
 	if net.you<=1:return origin
 	# Use a validated snapshot only during initial placement. Always snap
 	# to a local recovery road, even if the host is on water or in the air.
+	var occupied:=PackedVector2Array()
 	if net.feeds.has(1):
 		var pose:Array=net.feeds[1].sample(net.now)
 		if not pose.is_empty():
 			var at:=Vector2(pose[0],pose[2])*.01
+			occupied.append(at)
 			var road:Vector3=field.recovery(at)
 			if at.distance_to(Vector2(road.x,road.z))<5.:road.y=pose[3]*.0001
 			origin=road
-	return offset(field,origin,net.you-1)
+	for slot in net.feeds:
+		if slot==1 or slot==net.you:continue
+		var point:Array=net.feeds[slot].sample(net.now)
+		if not point.is_empty():occupied.append(Vector2(point[0],point[2])*.01)
+	return offset(field,origin,net.you-1,occupied)
 
-func offset(field,origin:Vector3,slot:int)->Vector3:
-	var road:=Vector2(origin.x,origin.z)
-	var back:=Vector2(sin(origin.y),-cos(origin.y))*float(slot)*7.4
-	var entry:Vector3=field.recovery(road+back)
-	var stop:=Vector2(entry.x,entry.z)
-	if stop.distance_to(road+back)<4.5 and stop.distance_to(road)>5.:
-		entry.y=origin.y
-		return entry
-	# Some launch pads are off the road. Prefer a sampled shoulder to
-	# starting on top of the lead driver.
-	for d in [back,-back,back*.82]:
-		var place:Vector2=road+d
-		if place.abs().x>1990. or place.abs().y>1990.:continue
-		if absf(field.base_height(place)-field.base_height(road))<1.6:
-			return Vector3(place.x,origin.y,place.y)
-	return origin
+func offset(field,origin:Vector3,slot:int,occupied:=PackedVector2Array())->Vector3:
+	# Each client reconstructs the earlier seats in order. Never let a
+	# rejected shoulder fold a later car back onto the host or another seat.
+	var host:=Vector2(origin.x,origin.z)
+	var back:=Vector2(sin(origin.y),-cos(origin.y))*7.4
+	var taken:=PackedVector2Array()
+	taken.append(host)
+	var spot:=host
+	for i in range(1,slot+1):
+		# Keep earlier seats deterministic even when their actual drivers
+		# have already appeared in the local snapshot.
+		if i==slot:taken.append_array(occupied)
+		var target:=host+back*i
+		var road:Vector3=field.recovery(target,taken)
+		spot=Vector2(road.x,road.z)
+		if spot.distance_to(target)>4.5:
+			for guess:Vector2 in [target,host-back*i,target+back.orthogonal(),target-back.orthogonal()]:
+				if not field.separated(guess,taken) or not field.clear_pad(guess):continue
+				if absf(field.field_height(guess)-field.field_height(host))>1.6:continue
+				spot=guess
+				break
+		taken.append(spot)
+	return Vector3(spot.x,origin.y,spot.y)
 
 func build(view):
 	events.build(view)
@@ -246,10 +259,12 @@ func _refresh_meeting(view):
 func _meet(view):
 	if view.guide.friends.is_empty() or view.sim.journey.jobs.id!="" or view.sim.journey.tour.id!="" or events.mine():return
 	var person:Dictionary=view.guide.friends.values()[0]
+	var busy:=PackedVector2Array()
+	for peer:Dictionary in view.guide.friends.values():busy.append(peer.at)
 	var road:Vector3=view.field.recovery(person.at)
-	if person.at.distance_to(Vector2(road.x,road.z))<5.:
+	if not view.field.separated(Vector2(road.x,road.z),busy):
 		road.y=person.heading
-		road=offset(view.field,road,1)
+		road=offset(view.field,road,1,busy)
 	if view.sim.travel(road):
 		view.guide.navigate(person.at,Vector2(road.x,road.z))
 		view._resume()

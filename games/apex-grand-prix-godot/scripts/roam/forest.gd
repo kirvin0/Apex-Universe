@@ -129,12 +129,7 @@ func _clear_aprons(start:int,count:int,sites:Array)->int:
 
 func _layout(aprons:Array)->bool:
 	var clearings:Dictionary={}
-	var plots:Array=aprons.duplicate()
-	for id in Stops.SITES:
-		if id=="central":continue
-		var stop:Dictionary=Stops.SITES[id]
-		plots.append({"at":stop.at,"yaw":stop.yaw,"extent":Vector2(8.2,9.5)})
-	for site:Dictionary in plots:
+	for site:Dictionary in Stops.clearings(aprons):
 		var cell:=Vector2(site.at)+Vector2.ONE*Bounds.HALF
 		var radius:=Vector2.ONE*Vector2(site.extent).length()
 		var lo:=Vector2i(((cell-radius)/STEPS[2]).floor())

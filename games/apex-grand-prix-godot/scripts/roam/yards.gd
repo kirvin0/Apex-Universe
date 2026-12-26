@@ -90,8 +90,16 @@ func parking():
 				part(x+s*5.28,mid+.018,z-1,.15,.025,2.07,3,false,0.,pitch)
 				if j%4==0:
 					part(x+s*6.28,y+.81,z,.28,.09,.28,6)
-					if j>=12:post(x+s*5.4,z,23.8,y-24.25)
+					if j>=12:
+						# Bring the outside pier inside the beam, off the jump approach.
+						var span:=4.4 if x==-1387. and s<0 and j==24 else 5.4
+						post(x+s*span,z,23.8,y-24.25)
 				if j<=14:part(x+s*6.28,mid-2.2,z-1,.38,4.4,2.,8,true)
+		# Close the taper under the ramp at the last full-height section.
+		# The top is below the deck, so cars on the ramp see no step.
+		part(x,25.32,1227.72,12.42,3.0,.48,8,true)
+		for j in 12:
+			part(x-5.5+j,26.47,1227.98,1.,.32,.05,2 if j%2==0 else 1)
 		spans.add({"guide":guide,"width":12.3})
 	part(-1371,30.50,1275,50,.6,38,0)
 	spans.add({"guide":[-1371.,30.8,1256.,0.,-1371.,30.8,1294.,0.],"width":49.3})
@@ -168,14 +176,21 @@ func excavate():
 		part(-1376+cos(a)*10.7,24.78,1189+sin(a)*6.,.21,.2,.21,3)
 var cut:Dictionary={}
 
+# One set of ground footprints for works.glb, shared with the baked town.
+# Rows are local X/Z, width, length and the bottom/top of the solid (metres).
+var _contacts:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/blackstone_contacts.json"))
 var props:Dictionary={}
 var parked:=[]
 var labels:=[]
-func asset(kind:String,x:float,z:float,yaw:=0.,width:=0.,depth:=0.):
+func asset(kind:String,x:float,z:float,yaw:=0.):
 	var y:float=heights.field_height(Vector2(x,z))
 	if not props.has(kind):props[kind]=[]
 	props[kind].append([x,y,z,yaw,1.])
-	if width>0.:barrier(Vector3(x,y+1.,z),width,2.,depth,-yaw)
+	var profile:="Freight" if kind.begins_with("Freight") else kind
+	var basis:=Basis(Vector3.UP,-yaw)
+	for row:Array in _contacts[profile]:
+		var centre:=Vector3(x,y,z)+basis*Vector3(row[0],(row[4]+row[5])*.5,row[1])
+		barrier(centre,row[2],row[5]-row[4],row[3],-yaw)
 
 func height(x,z)->float:
 	return heights.field_height(Vector2(x,z))
@@ -209,6 +224,39 @@ func pad(x,z,w,d,c:=8):
 	part(x,y-.23,z,w,.5,d,c)
 	for i in [-1,1]:part(x+i*(w*.5-.36),y+.033,z,.13,.024,d,3)
 
+# The two low wooden causeways are approached sideways through the ford.
+# Give their exposed sides a graded bank on the shared metre grid. The
+# deck still owns the boards, while tyres on either side ride the visible
+# terrain. Tall bridges with a road underneath must never get this fill.
+func causeway(guide:Array,width:float):
+	spans.add({"guide":guide,"width":width})
+	var bank:Dictionary={}
+	var inside:=width*.5+.35
+	var outside:=inside+2.9
+	for i in range(4,guide.size(),4):
+		var a:=Vector2(guide[i-4],guide[i-2])
+		var b:=Vector2(guide[i],guide[i+2])
+		var start:=Vector2i((a.min(b)-Vector2.ONE*outside).floor())
+		var finish:=Vector2i((a.max(b)+Vector2.ONE*outside).ceil())
+		for z in range(start.y,finish.y+1):
+			for x in range(start.x,finish.x+1):
+				var p:=Vector2(x,z)
+				var q:=Geometry2D.get_closest_point_to_segment(p,a,b)
+				var lateral:=p.distance_to(q)
+				if lateral>=outside:continue
+				var idx:=(2048+z)*4096+2048+x
+				var y:=lerpf(guide[i-3],guide[i+1],a.distance_to(q)/a.distance_to(b))
+				var rise:float=(y-.035-heights.heights[idx])*(1.-smoothstep(inside,outside,lateral))
+				# At bends take the envelope once instead of summing both spans.
+				if rise>bank.get(idx,0.):bank[idx]=rise
+	for idx in bank:
+		var rise:float=bank[idx]
+		heights.heights[idx]+=rise
+		cut[idx]=cut.get(idx,0.)-rise
+		# Water is stored as depth in 5 mm units. Keep the waterline fixed.
+		var water:int=heights.strata[4*idx+2]
+		heights.strata[4*idx+2]=maxi(0,water-roundi(rise*200.))
+
 func embankment():
 	# Raised corduroy path along the old marsh approach, with room for
 	# the original ruts and the lower, unprotected edges on either side.
@@ -239,18 +287,18 @@ func embankment():
 					part(edge.x,y-.1,edge.y,.16,1.47,.16,7)
 					part(edge.x,y+.54,edge.y,.17,.16,.17,3)
 		prev=y
-	spans.add({"guide":guide,"width":4.65})
+	causeway(guide,4.65)
 
 func districts():
 	# Parking deck meet, laydown stock and mobile site office.
 	for j in 3:parking_spot(-1352-j*4.2,1290,PI+(.09*j),"veloce" if j==0 else "kerbside" if j==1 else "tempest",30.8)
 	for j in 2:
-		asset("Forklift",-1371+j*6,1205,.3,1.7,3.8)
-		asset("Pallet",-1341,1224+j*4,.5)
-		asset("Drums",-1341,1232+j*4)
-	asset("Digger",-1374,1198,.12,3.,5.)
-	asset("TowerCrane",-1334,1247,.81,4.,4.)
-	asset("Cable",-1340,1270)
+		asset("Forklift",-1371+j*6,1205,.3)
+		asset("Pallet",-1347,1224+j*4,.5)
+		asset("Drums",-1347,1232+j*4)
+	asset("Digger",-1374,1198,.12)
+	asset("TowerCrane",-1331,1247,.06)
+	asset("Cable",-1326,1270)
 	for x in [-1387,-1358]:
 		labels.append([Vector3(x,30.,1255.5),PI,"P2    /    ПАРКИНГ"])
 	for z in [1260,1282]:pad(-1340,z,7,10)
@@ -261,14 +309,14 @@ func districts():
 		asset("Pallet",-1215+12*j,375)
 		asset("Drums",-1207+12*j,375)
 	for x in [-1271,-1181]:
-		asset("FreightTeal",x,419,1.57,2.4,11.)
-	asset("Scrap",-1172,328,.37,4.,4.)
+		asset("FreightTeal",x,419,1.57)
+	asset("Scrap",-1172,328,.37)
 	asset("FreightRed",-1167,328)
 	# Paddock and marked clipping edges off the practice line.
 	for j in 3:
 		canopy(-473-j*10,789,9.,12.,5,"P  /  0"+str(j+1),.15,4.)
 		parking_spot(-473-j*10,789,.15,["cinder","nord","veloce"][j])
-	asset("Bleachers",-451,879,-.5,9.,6.)
+	asset("Bleachers",-451,879,-.5)
 	for j in 9:
 		var p:Vector2=heights.routes["s-ribbon"].path[20+j*3]
 		var u:Vector2=(heights.routes["s-ribbon"].path[21+j*3]-p).normalized().orthogonal()
@@ -277,17 +325,17 @@ func districts():
 	# Quarry conveyor, service spur, loaders and weigh house.
 	canopy(-947,-213,21.,8.,7,"КАРЬЕР   /   01",1.94,7.)
 	for j in 14:part(-974+j*4,heights.field_height(Vector2(-947,-213))+7.5,-213,4.02,.65,2.7,1 if j%2 else 8)
-	asset("Hauler",-977,-236,1.3,4.,8.)
+	asset("Hauler",-977,-236,1.3)
 	canopy(-1117,-427,11.,9.,2,"ВЕСЫ",1.57,4.5)
 	# Summit service station with a terrace rail and turnout.
 	asset("Pylon",-519,-1762)
-	asset("Marshal",-813,-1242,.21,2.,4.)
+	asset("Marshal",-813,-1242,.21)
 	canopy(-357,-1881,11.,9.,1,"ПЕРЕВАЛ",.4,3.9)
 	parking_spot(-359,-1882,.27,"nord")
 	for i in 9:part(-363+i*1.6,height(-363+i*1.6,-1874)+.44,-1874,1.56,.91,.39,8,true)
 	# No residential modules in the forest.
-	asset("Woodpile",73,-455,.5,3.,4.)
-	asset("Tractor",164,-547,.28,2.1,10.)
+	asset("Woodpile",73,-455,.5)
+	asset("Tractor",164,-547,.28)
 	for j in 4:
 		asset("Woodpile",138,-556+j*2,.24)
 		part(142+j*1.2,height(142,-753)+.22,-753+j*.16,1.05,.44,5,7,true)
@@ -298,17 +346,17 @@ func districts():
 		for j in 8:part(p.x+j*.62,height(p.x+j*.62,p.y)+.04,p.y,.54,.11,4.6,7)
 		part(p.x,height(p.x,p.y)+1.2,p.y-2.2,.15,2.4,.15,2)
 	# Old slipway, waiting crew above the beach and a stone viewpoint.
-	asset("Boat",550,-301,-.42,2.,5.)
-	asset("Shack",638,-232,.45,3.,5.)
+	asset("Boat",550,-301,-.42)
+	asset("Shack",638,-232,.45)
 	parking_spot(717,-178,1.2,"kerbside")
 	for j in 7:part(1193-j*1.3,height(1193-j*1.3,-69)+.26,-69,1.21,.56,.63,8,true)
 	# Side taxiway only. The entire runway remains unobstructed.
-	asset("Trainer",921,978,1.2,7.,7.)
+	asset("Trainer",921,978,1.2)
 	# Pull-offs on both sides of the motorway interchange.
 	canopy(-498,1612,15.,10.,4,"СЕРВИС",1.48)
 	parking_spot(-498,1616,1.4,"cinder")
 	parking_spot(-499,1609,1.4,"pinnacle")
-	asset("Marshal",1479,1520,.23,2.,4.)
+	asset("Marshal",1479,1520,.23)
 
 
 func build(parent:Node3D,rotation_index:=0):
