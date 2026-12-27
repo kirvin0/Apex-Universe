@@ -29,6 +29,7 @@ var city:City
 const Encounter=preload("res://scripts/roam/echo_encounter.gd")
 var encounter:Encounter
 var village:Districts
+var traffic:=preload("res://scripts/roam/traffic_visuals.gd").new()
 var forest:Forest
 var grime:Film
 var speckles:Texture2D
@@ -163,7 +164,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	await _loading_step("Открываем дороги и тоннели",52.)
 	city=City.new()
 	add_child(city)
-	field.yards.build(city,0 if crew else guide.trip_number+sim.journey.tour.data.attempts)
+	field.yards.build(city,0 if crew else guide.trip_number+sim.journey.tour.data.attempts,traffic.parked)
 	if not city.build(terrain,tone):
 		_failure("Не удалось загрузить дорожную сеть")
 		return
@@ -195,6 +196,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	speckles=Film.texture()
 	terrain_lens=Lens.new()
 	await _prepare_car()
+	if present:await traffic.prepare(self)
 	if crew:await crew.models.prepare(self)
 	_build_hud()
 	apply_settings()
@@ -248,7 +250,8 @@ func _prepare_car():
 	grime=Film.new()
 	grime.attach(wheel_nodes[player_index],player_glazing,cockpit_presentation,speckles,sim.player.film,str(sim.player.spec.id))
 	if is_instance_valid(native_audio):
-		sim.player_contact.disconnect(native_audio.contact_event)
+		if sim.player_contact.is_connected(native_audio.contact_event):
+			sim.player_contact.disconnect(native_audio.contact_event)
 		native_audio.stop_all()
 		remove_child(native_audio)
 		native_audio.queue_free()
@@ -349,6 +352,7 @@ func _prime():
 					await RenderingServer.frame_post_draw
 	remove_child(lamp)
 	lamp.free()
+	await traffic.prime(self)
 	await _prime_compatibility()
 	camera_mode=chosen
 	did_position_camera=false
@@ -733,20 +737,12 @@ func meet_visuals():
 	if visual_peer==other:return
 	var index:int=sim.cars.find(visual_peer) if visual_peer else -1
 	if index>0:
-		var node=car_nodes.pop_at(index)
-		var rig=wheel_nodes.pop_at(index)
-		for finish in rig.shell_paints:car_paints.erase(finish)
-		node.hide()
-		node.set_meta("leaving",rig)
-		node.queue_free()
+		traffic.leave(self,index,visual_peer.spec.id)
 		sim.cars.remove_at(index)
 	visual_peer=other
 	if other:
-		_append_car(other,sim.cars.size())
+		traffic.join(self,other)
 		sim.cars.append(other)
-		Shine.bind(wheel_nodes.back().landscape_finishes,terrain,camera.environment,quality_key)
-		for m in wheel_nodes.back().landscape_finishes:
-			if m and Shine.FINISHES.values().has(m.shader):city.lights.bind(m)
 
 func _pause():
 	if not cabin_ready or is_instance_valid(pause_panel):return
@@ -884,6 +880,11 @@ func change_car(id:String):
 	if not sim.swap(id):
 		pause_front()
 		return
+	# swap() already replaced sim.cars. The old solo AI rig is still in
+	# the view until _build_cars() frees the old player hierarchy.
+	if visual_peer and car_nodes.size()==2:
+		traffic.leave(self,1,visual_peer.spec.id)
+		visual_peer=null
 	app._select_owned_car(id)
 	app.viewed_index=app.catalog.cars.find(app.car())
 	source_car=app.car()

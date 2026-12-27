@@ -1,11 +1,11 @@
-// The same dither in the two opaque passes hands silhouettes from one
-// mesh to the other without a transparent draw or a changing random seed.
+// Retained for rock cut faces only. Foliage coverage follows the plant,
+// never the screen grid.
 float needle_rank(vec2 px) {
 	return fract(52.982*.9993*fract(dot(floor(px),vec2(.06711056,.00583715))));
 }
 
 // Bands include the 5 m CPU repack stride in forest.gd. On low settings
-// all three meshes can overlap. They partition ONE rank, never two masks.
+// all three meshes can overlap. Keep the solid core through the swap.
 float crown_mix(float d,float limit,float seed){
 	return smoothstep(.715,1.072,d/(limit*(.85+.15*seed)));
 }
@@ -15,6 +15,14 @@ float branch_mix(float d,float seed){
 	return smoothstep(start,start+11.,d);
 }
 
+// Peel away the thin tips first, then the woody core. Pigment separates
+// dense sprays on the same branch even at the last mip. Both captures
+// are linear premultiplied atlases, so no unstable divide at their edges.
+float canopy_cut(vec4 ink,float threshold,float presence){
+	float fade=clamp(1.-presence,.0,1.);
+	return ink.a-threshold-fade*fade*(1.025-threshold+.21*(1.-ink.r));
+}
+
 // At grazing angles a single projected texel can span a neighbouring
 // species. Keep the mip footprint within 1/8 of a 256 px profile cell.
 vec4 canopy_sample(sampler2D page,vec2 uv,float bias){
@@ -22,7 +30,7 @@ vec4 canopy_sample(sampler2D page,vec2 uv,float bias){
 	vec2 dy=dFdy(uv);
 	float major=max(dot(dx,dx),dot(dy,dy));
 	float minor=min(dot(dx,dx),dot(dy,dy));
-	float footprint=min(.015625,3.*sqrt(minor)*exp2(bias));
+	float footprint=min(.015625,max(3.*sqrt(minor)*exp2(bias),.5*sqrt(major)));
 	float scale=min(exp2(bias),max(.00025,footprint)*inversesqrt(max(major,1.e-12)));
 	return textureGrad(page,uv,dx*scale,dy*scale);
 }

@@ -103,7 +103,7 @@ void vertex() {
 }
 
 void fragment() {
-	float slot=UV2.x;
+	float slot=round(UV2.x);
 	vec3 base=COLOR.rgb;
 	float h=light_field.y;
 	float d=light_field.z;
@@ -111,11 +111,13 @@ void fragment() {
 	vec3 n=world_n;
 	float transmission=0.;
 	bool tree=slot<2.5 || slot>6.5;
+	float presence=1.;
 	if(tree && d>20.){
-		float rank=needle_rank(FRAGCOORD.xy);
 		float distant=crown_mix(d,limits.x,light_field.w);
-		float medium=mix(distant,1.,branch_mix(d,light_field.w));
-		if(rank<distant || (rank<medium)!=(COLOR.a>.5))discard;
+		float mid=branch_mix(d,light_field.w);
+		presence=(1.-distant)*(COLOR.a>.5?mid:1.-mid);
+		// Near and middle bark share one stem. Never perforate it.
+		if(slot>.5 && ((mid>.5)!=(COLOR.a>.5) || distant>.68))discard;
 	}
 	if(slot>2.5 && slot<3.5) {
 		float edge=limits.w*(.82+.18*light_field.w);
@@ -141,9 +143,9 @@ void fragment() {
 		n+=vec3(bark.x,bark.y,bark.x*.57)*.37;
 	} else {
 		if(d<9. && into_cabin(world_p))discard;
-		vec4 stamp=canopy_sample(needles,UV,OUTPUT_IS_SRGB?-.43:.04);
+		vec4 stamp=canopy_sample(needles,UV,OUTPUT_IS_SRGB?-.15:.14);
 		float limit=mix(.444,.247,smoothstep(8.,77.,d));
-		if(stamp.a<limit)discard;
+		if(canopy_cut(stamp,limit,presence)<.0)discard;
 		stamp.rgb/=max(.1,stamp.a);
 		float wood=stamp.g;
 		float scatter=stamp.b;

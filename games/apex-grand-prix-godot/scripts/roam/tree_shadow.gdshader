@@ -41,6 +41,6 @@ void vertex() {
 }
 
 void fragment(){
-	if(texture(silhouette,vec3(UV,slice_index),OUTPUT_IS_SRGB?-.46:.04).r<.397)discard;
-	if(strength<1. && needle_rank(FRAGCOORD.xy)>=strength)discard;
+	float density=texture(silhouette,vec3(UV,slice_index),OUTPUT_IS_SRGB?-.46:.04).r;
+	if(density<.397+.61*(1.-strength)*(1.-strength))discard;
 }

@@ -110,7 +110,7 @@ void fragment(){
 	float d=local_state.x;
 	if(d<12. && into_cabin(world_p))discard;
 	if(length(world_p-CAMERA_POSITION_WORLD)<.215)discard;
-	float sp=tint.x;
+	float sp=round(tint.x);
 	float wet=tint.z;
 	float dusty=tint.w*(1.-smoothstep(.03,.61,shoot.y));
 	// Centroid extrapolation on sub-pixel silhouettes must stay in
@@ -141,9 +141,18 @@ void fragment(){
 		float veins=.0;
 		if(shoot.z>1.5){
 			vec2 tile=vec2(min(3.,floor(shoot.w*5.)),sp);
-			vec2 atlas=(clamp(UV,vec2(.017),vec2(.983))+tile)/vec2(4.,8.);
-			vec4 a=texture(sprays,atlas,-.27);
+			vec2 factor=vec2(.25,.125);
+			vec2 atlas=(clamp(UV,vec2(.017),vec2(.983))+tile)*factor;
+			// Differentiate inside the tile. The clamped edge and adjacent
+			// species must not affect the footprint of a grazing spray.
+			vec2 dx=dFdx(UV);
+			vec2 dy=dFdy(UV);
+			float scale=min(1.,.125*inversesqrt(max(1.e-10,max(dot(dx,dx),dot(dy,dy)))));
+			vec4 a=textureGrad(sprays,atlas,dx*factor*scale,dy*factor*scale);
 			aa=a.a;
+#ifndef BRUSH_COVERAGE
+			if(aa<.432)discard;
+#endif
 			c*=.58+a.r*.72;
 			c=mix(c,vec3(.345,.273,.178),smoothstep(.27,.65,a.g));
 		} else if(d<14.) {
@@ -151,17 +160,19 @@ void fragment(){
 			float side=abs(st.x-.5)*2.;
 			float line=abs(fract(st.y*8.-side*(1.53-.47*side))-.5);
 			float ridge=sin(39.*st.x+sin(54.*st.y)*.86)*sin(37.*st.y+side*7.);
-			c*=1.025+.055*ridge;
+			float detail=1.-smoothstep(.035,.113,max(fwidth(UV.x),fwidth(UV.y)));
+			c*=1.025+.055*ridge*detail;
 			c*=mix(vec3(1.,.98,.97),vec3(1.124,1.051,.845),st.y);
 			float soft=max(.008,fwidth(UV.x));
 			veins=(1.-smoothstep(.0,.043+min(.04,soft),side))*.74+(1.-smoothstep(.0,.089,line))*.279;
-			veins*=1.-smoothstep(4.,13.,d);
+			veins*=(1.-smoothstep(4.,13.,d))*detail;
 			c=mix(c,c*vec3(1.49,1.33,1.28),veins);
 			c*=1.02-.085*side;
 		}
-		float back=step(.0,dot(n,world_p-CAMERA_POSITION_WORLD));
+		vec3 eye=normalize(CAMERA_POSITION_WORLD-world_p);
+		float back=1.-smoothstep(-.16,.16,dot(n,eye));
 		c=mix(c,c*vec3(1.12,1.08,1.32),back*(sp==3.?1.:.54));
-		n=mix(n,-n,back);
+		n=normalize(n*(1.-2.*back)+eye*(4.*back*(1.-back)));
 		shine=.64+.11*back+.08*veins;
 		trans=(.20+.41*depth)*(1.-.46*veins);
 	}
@@ -180,7 +191,5 @@ void fragment(){
 	ALPHA_SCISSOR_THRESHOLD=.42;
 	ALPHA_ANTIALIASING_EDGE=.295;
 	ALPHA_TEXTURE_COORDINATE=UV*256.;
-#else
-	if(aa<.432)discard;
 #endif
 }

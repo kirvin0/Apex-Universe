@@ -359,13 +359,17 @@ func districts():
 	asset("Marshal",1479,1520,.23)
 
 
-func build(parent:Node3D,rotation_index:=0):
+func build(parent:Node3D,rotation_index:=0,previews:Array[Node3D]=[]):
+	var models:Dictionary={}
 	for bay in parked:
 		var model:String=bay[2]
 		if absf(bay[0].z-789.)<.1:
 			model=["cinder","nord","veloce","stratos","tempest"][posmod(roundi((-473-bay[0].x)/10.)+rotation_index,5)]
 		var car=load("res://assets/cars/"+model+"-race.glb").instantiate()
 		parent.add_child(car)
+		if not models.has(model):
+			previews.append(car)
+			models[model]=true
 		preload("res://assets/native_assets.gd").apply_source_visibility(car)
 		car.position=bay[0]
 		car.rotation.y=bay[1]

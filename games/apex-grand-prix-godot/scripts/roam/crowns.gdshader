@@ -81,10 +81,9 @@ void vertex() {
 
 void fragment(){
 	vec4 ink=canopy_sample(profile,UV,OUTPUT_IS_SRGB?-.45:.04);
-	float rank=needle_rank(FRAGCOORD.xy);
-	if(rank<coverage.x || rank>=coverage.y)discard;
 	float limit=mix(.433,.303,smoothstep(130.,713.,light_field.y))-.116*smoothstep(1064.,3049.,light_field.y);
-	if(ink.a<limit)discard;
+	float cut=canopy_cut(ink,limit,coverage.y-coverage.x);
+	if(cut<.0)discard;
 	ink.rgb/=max(.1,ink.a);
 	// Captures already contain occlusion. Keep the fine branch response
 	// at the seam instead of multiplying an already dark baked base twice.
