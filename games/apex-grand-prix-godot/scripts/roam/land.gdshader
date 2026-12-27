@@ -18,6 +18,8 @@ uniform sampler2D arete : filter_linear_mipmap,repeat_disable;
 #include "res://scripts/roam/contact_shadow.gdshaderinc"
 
 uniform sampler2D habitat : filter_linear,repeat_disable;
+uniform sampler2D yard_clearings : hint_default_black,filter_linear,repeat_disable;
+varying float cleared;
 varying vec4 ecosystem;
 void vertex() {
 	float cell=MODEL_MATRIX[0][0];
@@ -25,6 +27,7 @@ void vertex() {
 	float h=displaced(p);
 	VERTEX=vec3(p.x,h,p.y);
 	place=VERTEX;
+	cleared=textureLod(yard_clearings,(p+2048.)/4096.,0.).r;
 	ecosystem=textureLod(habitat,(p+2050.)/4096.,0.)*(1.-foothills(p));
 	// Match the normal scale at a snapped edge. On the two contact
 	// rings a finer derivative preserves the shape of the displaced lip.
@@ -63,6 +66,11 @@ void fragment() {
 		NORMAL=normalize(mat3(VIEW_MATRIX)*world_n);
 	}
 	float breakup=texture(folds,xz*.278).r;
+	// Reuse the verge cut on meadow only. Leave water, road paint, ruts
+	// and all ground contact maps untouched. Soften worn edges with grain.
+	float wear=smoothstep(.22,.96,cleared+.28*(breakup-.5))*country*(1.-rim);
+	float luma=dot(soil.rgb,vec3(.25,.62,.13));
+	soil.rgb=mix(soil.rgb,vec3(1.09,.98,.79)*luma*(.94+.28*detail.r),wear*.84);
 	vec2 subsoil=texture(sediment,uv).rg;
 	Micro m=surface_detail(place,subsoil,d,world_n,breakup);
 	float low=texture(folds,xz*.017).r;

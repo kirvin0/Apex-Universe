@@ -124,6 +124,14 @@ meshes share their pivots and weathering seeds and have a shorter visibility
 range. No site is generated at random in the game. Previous works.glb
 units receive the matching external kit at their original transforms.
 
+The `fascia` list names the new district structures with a flush entrance
+panel. Its centre sits 1.449 m forward of the wall at 3.57 m above the
+foundation. Preserve their functional paint across both draw distances.
+The separate `equipment` list uses `features` dimensions for solid plinths.
+It has no door markers or actions. Keep the centre of each plinth and the
+approach in sync with the collision grid. Finish slot 29 is reserved for
+the rotating windsock assembly, driven by the existing valley wind.
+
 Activity code can look up `field.yards.premises.by_id[id]` or call
 `field.yards.premises.nearest(world_position, radius_metres)` on demand.
 An address has a world-space door, outward normal and vehicle approach.

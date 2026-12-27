@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Mirror completed public Windows releases. No repository token or incoming write API."""
-import base64, datetime, fcntl, gzip, hashlib, json, os, re, shutil, struct, subprocess, tempfile
+import base64, datetime, fcntl, gzip, hashlib, json, os, re, shutil, struct, subprocess, tempfile, time
 from pathlib import Path
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
@@ -11,6 +11,10 @@ API = 'https://api.github.com/repos/' + REPO + '/releases/tags/windows-main'
 EXE, INDEX, PATCH = ('APEXGrandPrix.' + s for s in ('exe', 'blocks', 'delta'))
 MAX = {EXE: 2 << 30, INDEX: 10 << 20, PATCH: 2 << 30}
 RESERVE = 2200 << 20
+# Reserve after retiring the previous copy. During the atomic switch,
+# both executables must fit, with space for concurrent saves and logs.
+OVERLAP_RESERVE = 1536 << 20
+DOWNLOAD_GRACE = 300
 BUNDLE = "APEX-services.zip"
 STACK = os.environ.get("APEX_STACK") == "1"
 if STACK:
@@ -141,6 +145,60 @@ def companions(assets, meta):
     return True
 
 
+def build_files(folder):
+    """Only a standalone launcher cache directory is eligible for retirement."""
+    if not HASH.fullmatch(folder.name) or folder.is_symlink() or not folder.is_dir():
+        return []
+    entries = list(folder.iterdir())
+    names = {p.name for p in entries}
+    if not {EXE, INDEX} <= names <= {EXE, INDEX, PATCH}:
+        return []
+    if any(p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1 for p in entries):
+        return []
+    return entries
+
+
+def remove_build(folder):
+    files = build_files(folder)
+    if files:
+        for p in files:
+            p.unlink()
+        folder.rmdir()
+        print('Retired Windows build', folder.name)
+
+
+def retire_after_switch(channel, current, assets):
+    # Recheck the promoted bytes on a later pass. A failed transfer, a changed
+    # pointer or a still-running rollout can never evict the serving version.
+    if time.time() - channel.stat().st_mtime < DOWNLOAD_GRACE:
+        return
+    if shutil.disk_usage(ROOT).free >= RESERVE:
+        return
+    retired = [p for p in ROOT.iterdir() if p != current and build_files(p)]
+    if not retired or not build_files(current):
+        return
+    for name in (INDEX, PATCH, EXE):
+        if name in assets and digest(current / name) != assets[name]['sha']:
+            raise ValueError('active files changed, preserving previous release')
+    for folder in retired:
+        remove_build(folder)
+
+
+def staging_floor(assets, old, target):
+    need = sum(a['size'] for a in assets.values())
+    free = shutil.disk_usage(ROOT).free
+    if free >= need + RESERVE:
+        return RESERVE
+    # No credit for the new target, non-game files, sparse holes or links.
+    # Only the preceding build can be released once the channel has switched.
+    if old and target.name != old['sha'] and free >= need + OVERLAP_RESERVE:
+        files = build_files(ROOT / old['sha'])
+        releasable = sum(p.stat().st_blocks * 512 for p in files)
+        if free + releasable >= need + RESERVE:
+            return OVERLAP_RESERVE
+    raise OSError('not enough headroom to stage this build')
+
+
 def publish():
     # Discard only our own interrupted staging trees, never the active release.
     for p in ROOT.glob('incoming-*'):
@@ -157,16 +215,16 @@ def publish():
         raise ValueError('refusing game version downgrade')
     target = ROOT / meta['sha']
     if old == meta and (target/EXE).exists() and (target/INDEX).exists() and (not meta['patch'] or (target/PATCH).exists()):
+        retire_after_switch(path, target, assets)
         return
     if not companions(assets,meta):
         return
     keep = {meta['sha'],old['sha'] if old else None}
     # Leave the preceding version online during promotion and interrupted downloads.
     for p in ROOT.iterdir():
-        if p.name not in keep and HASH.fullmatch(p.name) and not p.is_symlink() and p.is_dir():
-            shutil.rmtree(p)
-    if shutil.disk_usage(ROOT).free < sum(a['size'] for a in assets.values()) + RESERVE:
-        raise OSError('not enough headroom to stage this build')
+        if p.name not in keep:
+            remove_build(p)
+    floor = staging_floor(assets, old, target)
     with tempfile.TemporaryDirectory(prefix='incoming-',dir=ROOT) as tmp:
         folder = Path(tmp)/'files'
         folder.mkdir(mode=0o755)
@@ -183,6 +241,8 @@ def publish():
             download(EXE,assets[EXE],folder/EXE)
         if release()[1] != meta:
             raise ValueError('newer build appeared, retry next run')
+        if shutil.disk_usage(ROOT).free < floor:
+            raise OSError('insufficient free space at promotion')
         if target.exists():
             for asset in folder.iterdir():
                 os.replace(asset, target / asset.name)

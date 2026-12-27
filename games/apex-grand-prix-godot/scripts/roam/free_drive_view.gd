@@ -182,6 +182,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	if not forest.build(terrain,RenderProfile.tier("forest",tone)):
 		_failure("Не удалось загрузить лес")
 		return
+	forest.wind_targets.append(village.paint) # Airfield windsocks share the foliage clock.
 	forest.follow(sim.player.pos)
 	spray=preload("res://scripts/roam/spray.gd").new(field,sun_light)
 	add_child(spray)

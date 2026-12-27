@@ -24,7 +24,7 @@ func _initialize():
 	var modules := template.instantiate()
 	var used := {}
 	for mesh: MeshInstance3D in modules.find_children("*", "MeshInstance3D"):
-		used[String(mesh.name)] = true
+		used[String(mesh.name)] = mesh.mesh.get_aabb().size
 		verify(mesh.mesh.get_surface_count() == 1, "Unbatched mesh " + str(mesh.name))
 	modules.free()
 	for label: String in registry.lots:
@@ -32,6 +32,28 @@ func _initialize():
 	var mask := preload("res://scripts/roam/verge.gd").apron_mask(registry.clearings)
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Premises.FILE))
 	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Premises.ORIGINAL))
+	# Vacated plots must not leave the old cafe walls in the collision grid.
+	for pt in [Vector2(84.56, 689.566), Vector2(-341.341, 604.189), Vector2(-978.746, 340.736),
+			Vector2(-872.387, 703.175), Vector2(35.729, 477.195), Vector2(-477.983, -42.7),
+			Vector2(-903.365, 455.828), Vector2(-601.588, 399.852)]:
+		verify(world.obstacles.available(pt, world.field_height(pt), 1.65), "Retired cafe wall at " + str(pt))
+	verify(not data.models.has("Cafe") and not used.has("BlockCafe"), "Obsolete storefront")
+	verify(registry.equipment.size() == data.equipment.size(), "Missing or duplicate roadside kit")
+	var fixtures := {}
+	for item: Dictionary in data.equipment:
+		var id: String = item.id
+		var point := Vector2(item.x, item.z)
+		var heading := Vector2(-sin(item.yaw), cos(item.yaw))
+		var dims: Array = data.features[item.type]
+		var ahead: Vector2 = point + heading * (dims[1] * .5 + 2.0)
+		var shape: Vector3 = used.get("Block" + item.type, Vector3.ZERO)
+		verify(registry.equipment.has(id) and not registry.by_id.has(id), "Equipment address " + id)
+		verify(registry.lots.has("Trim" + item.type), "Missing detail batch " + id)
+		verify(absf(shape.x - dims[0]) < .3 and absf(shape.z - dims[1]) < .3, "Plinth footprint " + id)
+		verify(not world.obstacles.available(point, item.y, .15), "Missing equipment contact " + id)
+		verify(world.obstacles.available(ahead, world.field_height(ahead), 1.1), "Obstructed verge " + id)
+		fixtures[item.type] = true
+	verify(fixtures.size() == data.features.size(), "Unused equipment type")
 	var industrial := 0
 	var prior := 0
 	var zones := {}
@@ -60,6 +82,8 @@ func _initialize():
 			if q.distance_squared_to(face) < nearest:
 				nearest = q.distance_squared_to(face)
 				toward = q - face
+		var mid := Vector2i((face + toward * .5) * .5 + Vector2.ONE * 1024.)
+		verify(mask.get_pixelv(mid).r > .5, "Brush on driveway " + id)
 		verify(toward.normalized().dot(heading) > .72, "Back to road " + id)
 		verify(not world.obstacles.available(face - heading, entry.y, .25), "No wall " + id)
 		var clear := true
@@ -72,7 +96,10 @@ func _initialize():
 		verify(width > 8. and record.title == s.title, "Incorrect tenant " + id)
 		for label in ["Block", "Trim"]:
 			verify(registry.lots.has(label + s.type), "Missing mesh group " + id)
+		if id.begins_with("pit-"):
+			verify(s.type not in ["Ranger", "Cottage", "Inn"], "Misplaced quarry site " + id)
 		if id.begins_with("port-"):
+			verify(s.type not in ["Chalet", "Cottage", "Inn", "Ranger"], "Misplaced port site " + id)
 			industrial += 1
 		zones[id.get_slice("-", 0)] = true
 		types[s.type] = true

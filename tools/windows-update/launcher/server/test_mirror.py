@@ -89,6 +89,78 @@ class MirrorTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             mirror.main()
         self.assertEqual(self.file.read_bytes(),good)
+    def pressure(self, initial_free, remaining, floor=3000, reserve=9000):
+        before = self.meta()
+        self.assets = artifact([b'X'*8000])
+        free = lambda root: type('Disk', (), {'free': initial_free if not list(root.glob('incoming-*')) and self.meta()==before else remaining})
+        ctx = patch.multiple(mirror, RESERVE=reserve, OVERLAP_RESERVE=floor)
+        ctx.start()
+        self.addCleanup(ctx.stop)
+        space = patch.object(mirror.shutil, 'disk_usage', side_effect=free)
+        space.start()
+        self.addCleanup(space.stop)
+        return self.root / before['sha']
+
+    def test_overlap_then_retire_verified_previous(self):
+        mirror.main()
+        old = self.pressure(12500, 4100)
+        mirror.main()
+        new = self.root / self.meta()['sha']
+        self.assertNotEqual(new, old)
+        mirror.main()
+        self.assertTrue((old / mirror.EXE).exists())
+        with patch.object(mirror, 'DOWNLOAD_GRACE', 0):
+            mirror.main()
+        self.assertFalse(old.exists())
+        self.assertEqual((new / mirror.EXE).read_bytes(), self.assets[mirror.EXE])
+
+    def test_pressure_keeps_the_only_copy_on_low_disk_or_bad_download(self):
+        mirror.main()
+        good = self.file.read_bytes()
+        old = self.pressure(12500, 2200)
+        with self.assertRaises(OSError):
+            mirror.main()
+        with patch.object(mirror, 'OVERLAP_RESERVE', 6000):
+            with self.assertRaises(OSError):
+                mirror.main()
+        self.invalid = True
+        with self.assertRaises(ValueError):
+            mirror.main()
+        self.assertEqual(self.file.read_bytes(), good)
+        self.assertTrue((old / mirror.EXE).exists())
+
+    def test_refuse_if_even_removing_the_old_copy_would_not_be_enough(self):
+        mirror.main()
+        good = self.file.read_bytes()
+        self.pressure(12500, 4000, reserve=1<<20)
+        with self.assertRaises(OSError):
+            mirror.main()
+        self.assertEqual(self.file.read_bytes(), good)
+
+    def test_missing_or_changed_new_build_keeps_fallback(self):
+        mirror.main()
+        old = self.pressure(12500, 4100)
+        mirror.main()
+        (self.root / self.meta()['sha'] / mirror.EXE).write_bytes(b'changed')
+        with patch.object(mirror, 'DOWNLOAD_GRACE', 0):
+            with self.assertRaises(ValueError):
+                mirror.main()
+        self.assertTrue((old / mirror.EXE).exists())
+
+    def test_no_credit_for_shared_or_foreign_data(self):
+        mirror.main()
+        old = self.pressure(12500, 4100)
+        extra = old / 'notes.txt'
+        extra.write_text('keep')
+        with self.assertRaises(OSError):
+            mirror.main()
+        self.assertTrue(extra.exists())
+        extra.unlink()
+        os.link(old / mirror.EXE, self.root / 'in-use')
+        with self.assertRaises(OSError):
+            mirror.main()
+        self.assertTrue((old / mirror.EXE).exists())
+
     def test_bad_delta_falls_back_to_full(self):
         mirror.main()
         self.calls.clear()

@@ -86,12 +86,13 @@ func build(terrain:Territory,quality:String)->bool:
 	modules.free()
 	lots.merge(terrain.field.yards.premises.lots)
 	for label in terrain.field.yards.props:lots[label].append_array(terrain.field.yards.props[label])
+	var facades: Dictionary = terrain.field.yards.premises.authored
 	for label:String in lots:
 		if not library.has(label):return false
 		var m:Mesh=library[label]
 		var bins:Dictionary={}
 		var trim:=label.begins_with("Trim")
-		var small_prop:=label in ["Drums","Pallet","Bundle","Cable","Woodpile"]
+		var small_prop:=(label.begins_with("Block") and m.get_aabb().size.x<6.) or label in ["Drums","Pallet","Bundle","Cable","Woodpile"]
 		var small:=small_prop or label in ["SkidTrailer","Flatbed","Scrap","Sections","GarageTent","Hauler","Digger","Shack","Trainer","Forklift","Tanker","Tractor","Marshal","Boat","Pier","Pylon"] or label.begins_with("Freight")
 		var cell:=174. if small_prop or trim else 295. if small else 465.
 		for v:Array in lots[label]:
@@ -115,11 +116,12 @@ func build(terrain:Territory,quality:String)->bool:
 				# deriving paint from the local tile order.
 				var unit:=label.begins_with("Block") or (trim and not label.begins_with("TrimOld"))
 				var seed:float=(v[4]-.55)/.826 if unit else float(i%13)/13.
-				mm.set_instance_custom_data(i,Color(v[4]-.5,seed,0. if unit else 1.,1.))
+				mm.set_instance_custom_data(i,Color(v[4]-.5,seed,0. if unit and not facades.has(label) else 1.,1.))
 			var block:=MultiMeshInstance3D.new()
 			block.name=label+str(tiles.size())
 			block.multimesh=mm
 			block.material_override=paint
+			if label=="BlockAnemometer":block.extra_cull_margin=3.
 			block.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if trim else GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 			add_child(block)
 			tiles.append(block)

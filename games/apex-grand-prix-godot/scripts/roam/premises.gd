@@ -16,11 +16,13 @@ const CARGO := {
 	"Bundle": Vector2(1.52, 1.52),
 }
 const INDUSTRY := ["Transit", "Millhouse", "Crush", "Turbine", "Machine", "Depot", "Aero", "Stores"]
-const PARKING := ["DispatchLab", "Office", "Weigh", "Inn", "Cafe", "Clubhouse"]
+const PARKING := ["DispatchLab", "Office", "Weigh", "Inn", "Clubhouse"]
 var lots: Dictionary = {}
 var by_id: Dictionary = {}
 var _blocks: Dictionary = {}
 var clearings: Array[Dictionary] = []
+var equipment: Dictionary = {}
+var authored: Dictionary = {}
 var _retrofit: Dictionary
 
 func _register(id: String, kind: String, title: String, street: String, door: Vector3,
@@ -74,9 +76,42 @@ func _furnish(yard, kind: String, front: Vector3, axis: Basis, width: float, yaw
 		var p := front + axis.x * side * edge + axis.z * (1.19 + size.y * .5)
 		yard.asset(cargo, p.x, p.z, yaw + (PI if variant % 3 == 2 else 0.))
 
+func _assemble(unit: Dictionary, dims: Array, axis: Basis, p: Vector3, apron: float):
+	# A verge prop has a solid plinth, not a parking space or an activity marker.
+	var record := [unit.x, unit.y, unit.z, unit.yaw, .55 + unit.variant * .118]
+	_record("Block" + unit.type, record)
+	_record("Trim" + unit.type, record)
+	var centre := p + axis.z * apron * .5
+	clearings.append({"at": Vector2(centre.x, centre.z), "yaw": -unit.yaw,
+		"extent": Vector2(dims[0] * .5 + 1.4, dims[1] * .5 + 1.7 + apron * .5)})
+
+func _driveway(s: Dictionary, front: Vector3, road: PackedVector2Array, width: float):
+	# A mown access follows the actual frontage-to-road vector, including
+	# corners. The airfield crew needs the full span of all four exits.
+	var face := Vector2(front.x, front.z)
+	var delta := Vector2.ZERO
+	for i in range(1, road.size()):
+		var d := Geometry2D.get_closest_point_to_segment(face, road[i - 1], road[i]) - face
+		if i == 1 or d.length_squared() < delta.length_squared():
+			delta = d
+	var radius := 3.8
+	if s.type == "AirRescue":
+		radius = width * .5 + .8
+	elif s.type in ["Saw", "Winter", "TyreLab", "Quarry", "Plant", "Patrol", "Launch", "Rescue"]:
+		radius = width * .5
+	elif s.type in ["Watch", "Hide", "Ranger", "Chalet", "WaterLab"]:
+		radius = 2.45
+	if delta.length_squared() > 36.:
+		clearings.append({"at": face + delta * .5, "yaw": Vector2.DOWN.angle() - delta.angle(),
+			"extent": Vector2(radius, delta.length() * .5)})
+
 func install(yard):
 	var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FILE))
 	_retrofit = plan.retrofit
+	# Keep the functional colours of rescue services, control huts and signs.
+	for kind: String in plan.fascia + plan.features.keys():
+		authored["Block" + kind] = true
+		authored["Trim" + kind] = true
 	for s: Dictionary in plan.sites:
 		var shape: Array = plan.models[s.type]
 		var axis := Basis(Vector3.UP, -s.yaw)
@@ -85,20 +120,26 @@ func install(yard):
 		var bay := front + axis.z * 4.4
 		bay.y = yard.height(bay.x, bay.z)
 		_register(s.id, s.type, s.title, s.street, front, axis.z, bay, false)
-		var v := [s.x, s.y, s.z, s.yaw, .55 + s.variant * .118]
-		_record("Block" + s.type, v)
-		_record("Trim" + s.type, v)
+		_assemble(s, shape, axis, p, 5.2)
+		_driveway(s, front, yard.heights.routes[s.street].path, shape[0])
 		var high: float = shape[2]
 		yard.barrier(p + Vector3.UP * ((high - 1.6) * .5), shape[0] + .42,
 			high + 1.6, shape[1] + .58, -s.yaw)
-		var house: bool = s.type in ["Cottage", "Ranger", "Chalet"]
-		var sign: Vector3 = front + axis.z * (.405 if house else 2.485) + Vector3.UP * 3.56
+		var house: bool = s.type in ["Ranger", "Chalet"]
+		var flush: bool = s.type in plan.fascia
+		var forward := 1.449 if flush else (.405 if house else 2.485)
+		var sign := front + axis.z * forward + Vector3.UP * (3.57 if flush else 3.56)
 		var scale := minf(.0105, minf(shape[0] * .55, 7.8) / (s.title.length() * 66.))
-		var center := p + axis.z * 2.6
-		clearings.append({"at": Vector2(center.x, center.z), "yaw": -s.yaw,
-			"extent": Vector2(shape[0] * .5 + 1.4, shape[1] * .5 + 4.3)})
 		yard.labels.append([sign, -s.yaw, s.title, scale])
 		_furnish(yard, s.type, front, axis, shape[0], s.yaw, int(s.variant))
+	for s: Dictionary in plan.equipment:
+		var shape: Array = plan.features[s.type]
+		var p := Vector3(s.x, s.y, s.z)
+		var axis := Basis(Vector3.UP, -s.yaw)
+		_assemble(s, shape, axis, p, 0.)
+		equipment[s.id] = s
+		yard.barrier(p + Vector3.UP * ((shape[2] - .67) * .5), shape[0],
+			shape[2] + .67, shape[1], -s.yaw)
 	var original: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ORIGINAL))
 	for kind: String in plan.retrofit:
 		for v: Array in original[kind]:

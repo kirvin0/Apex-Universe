@@ -5,6 +5,7 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://scripts/roam/cladding.gdshaderinc"
 #include "res://scripts/roam/sunlight.gdshaderinc"
 #include "res://scripts/roam/skyline.gdshaderinc"
+#include "res://scripts/presentation/gust.gdshaderinc"
 uniform sampler2D folds : filter_linear_mipmap,repeat_enable;
 uniform sampler2D grains : filter_linear_mipmap,repeat_enable;
 uniform sampler2D earth_tint : filter_linear_mipmap,repeat_disable;
@@ -20,6 +21,30 @@ varying float contact;
 void vertex(){
 	local=VERTEX;
 	wall=NORMAL;
+	// Only the sleeve and its cage pivot. All bands sample the gust at
+	// the mast so adjacent rings stay joined, including in the mirrors.
+	if(abs(UV.x-29./32.)<.001){
+		vec3 root=vec3(-.82,5.89,0.);
+		vec3 p=(MODEL_MATRIX*vec4(root,1.)).xyz;
+		float t=breeze_stamp(INV_VIEW_MATRIX[3].xyz);
+		vec2 wind=breeze_at(p,.18,t);
+		float v=length(wind);
+		vec3 flow=transpose(mat3(MODEL_MATRIX))*vec3(wind.x,0.,wind.y);
+		vec3 dir=v>.01?normalize(flow):vec3(1.,0.,0.);
+		vec3 up=vec3(0.,1.,0.);
+		vec3 across=cross(dir,up);
+		float x=max(VERTEX.x+.42,0.);
+		float f=x/2.4;
+		float sag=mix(1.39,.09,smoothstep(.03,3.8,v));
+		float phase=t*5.2-dot(p.xz,vec2(.13,.21))-f*6.3;
+		float gust=f*f*smoothstep(.07,2.3,v);
+		vec3 ring=root+dir*min(VERTEX.x+.82,.4);
+		vec3 axis=dir*cos(sag)-up*sin(sag);
+		vec3 top=up*cos(sag*f)+dir*sin(sag*f);
+		VERTEX=ring+axis*x+top*(VERTEX.y-5.89)+across*VERTEX.z;
+		VERTEX+=gust*(.136*sin(phase)*across+.091*sin(phase*.73)*up);
+		NORMAL=normalize(mat3(dir*cos(sag*f)-up*sin(sag*f),top,across)*NORMAL);
+	}
 	point=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	float bed=textureLod(relief_map,point.xz*grid_uv.z+grid_uv.xy,0.).x;
 	if (abs(UV.x-.375)<.001){
