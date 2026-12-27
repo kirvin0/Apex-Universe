@@ -92,10 +92,13 @@ static func apron_mask(plots:Array)->Image:
 func build(ground:Ground,needles:Texture2D,quality:String):
 	var mask:=ImageTexture.create_from_image(apron_mask(preload("res://scripts/roam/roadside.gd").clearings(ground.field.yards.premises.clearings)))
 	ground.ground.set_shader_parameter("yard_clearings",mask)
+	var pixels:=preload("res://scripts/roam/obstacles.gd").bytes("brush_cover")
+	var cover:=ImageTexture.create_from_image(Image.create_from_data(4096,4096,false,Image.FORMAT_R8,pixels))
 	name="Undergrowth"
 	for i in 4:
 		var mat:=ShaderMaterial.new()
 		mat.shader=preload("res://scripts/roam/verge.gdshader")
+		mat.set_shader_parameter("brush_cover",cover)
 		mat.set_shader_parameter("clearings",mask)
 		mat.set_shader_parameter("sediment",ground.ground.get_shader_parameter("sediment"))
 		mat.set_shader_parameter("passage",ground.ground.get_shader_parameter("passage"))

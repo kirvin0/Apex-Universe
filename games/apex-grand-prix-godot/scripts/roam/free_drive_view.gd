@@ -414,11 +414,12 @@ func _update_visuals(delta:float)->void:
 	if render_timing:
 		render_spans[3]=Time.get_ticks_usec()-span
 		span=Time.get_ticks_usec()
-	forest.follow(player.pos)
+	forest.follow(player.pos,absf(player.speed))
 	if render_timing:
 		render_spans[4]=Time.get_ticks_usec()-span
 		span=Time.get_ticks_usec()
 	spray.meadow.present(player,spray.air,forest.wind_targets,forest.bend_targets)
+	forest.brush.present(spray.air)
 	if render_timing:render_spans[5]=Time.get_ticks_usec()-span
 	# Carry the surface texture along the existing fetch. A change of wind
 	# changes its derivative, never the UV location of an existing ripple.

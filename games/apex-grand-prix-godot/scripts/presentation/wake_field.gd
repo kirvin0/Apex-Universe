@@ -34,6 +34,11 @@ class Body:
 	var nose:Vector3
 	var width:float
 	var height:float
+	# Hull height alone is not the ground-to-roof clearance. Soft plants
+	# use the upper envelope; the pre-existing flow solver still uses height.
+	var bonnet:float
+	var roof:float
+	var cabin_half:float
 	var length:float
 	var dir:Vector3
 	var side:Vector3
@@ -108,6 +113,9 @@ func register(car:NativeVehicle):
 	body.nose=car.forward
 	body.width=.5*float(spec.get("W",float(spec.track)+.26))
 	body.height=float(spec.get("H",1.24))
+	body.bonnet=maxf(float(spec.get("nose",body.height)),body.height+.64*float(spec.get("wheelR",0.)))
+	body.roof=maxf(body.bonnet,body.height+float(spec.get("cabin",0.)))
+	body.cabin_half=.5*float(spec.get("cabinL",0.))
 	body.length=.5*float(spec.get("L",4.15))
 	var relative:=Vector3(car.vx,0.,car.vz)-ambient(car.pos)
 	relative.y=0.

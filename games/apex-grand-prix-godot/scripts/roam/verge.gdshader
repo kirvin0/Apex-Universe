@@ -12,6 +12,7 @@ uniform sampler2D history_map : filter_linear_mipmap,repeat_disable;
 uniform sampler2D folds : filter_linear_mipmap,repeat_enable;
 uniform vec3 grid_uv;
 uniform vec2 focus;
+uniform sampler2D brush_cover : repeat_disable,filter_linear;
 uniform float rut_width;
 uniform float pitch;
 uniform int flank;
@@ -122,6 +123,7 @@ void vertex() {
 				factor=max(factor,(kind==6||kind==7)?.86-.3*shade:.0);
 			}
 			factor*=max(.0,1.-pressed*1.83);
+			if(!reed)factor*=1.-.84*textureLod(brush_cover,key,0.).r;
 			if(submerged>=.347 || (ground<10.9 && submerged>.014))factor=.0;
 		}
 		if(factor>=u.y && factor>=.001 && strand.r<=.54 && textureLod(clearings,(p+2048.)/4096.,0.).r<.36) {

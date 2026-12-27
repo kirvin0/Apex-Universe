@@ -10,6 +10,7 @@ const FINE_LEAVES:=Ground.DRIVER_MASK
 const Stops=preload("res://scripts/roam/roadside.gd")
 const STEPS:=[64,256,64,128,64]
 const REACH:=[Vector4(33.,1280.,37.,392.),Vector4(43.,2180.,56.,558.),Vector4(56.,3530.,75.,899.),Vector4(67.,4850.,89.,1260.)]
+var brush:=preload("res://scripts/roam/brush.gd").new()
 var verge:=preload('res://scripts/roam/verge.gd').new()
 var material:=ShaderMaterial.new()
 var outcrop:=ShaderMaterial.new()
@@ -127,7 +128,7 @@ func _clear_aprons(start:int,count:int,sites:Array)->int:
 		kept+=1
 	return kept
 
-func _layout(aprons:Array)->bool:
+func _layout(aprons:Array,_terrain:Ground)->bool:
 	var clearings:Dictionary={}
 	for site:Dictionary in Stops.clearings(aprons):
 		var cell:=Vector2(site.at)+Vector2.ONE*Bounds.HALF
@@ -139,6 +140,10 @@ func _layout(aprons:Array)->bool:
 				var bin_id:=Vector2i(x,z)
 				if not clearings.has(bin_id):clearings[bin_id]=[]
 				clearings[bin_id].append(site)
+	# Slots 22/23 in bank are replaced as one family. Reeds (19),
+	# ground ferns (21), tree meshes and the hard collision bake are shared.
+	add_child(brush)
+	if not brush.build(_terrain,read_models(Bounds.bytes("brush_models"),108),clearings):return false
 	if payload.size()<4:return false
 	var count:=payload.decode_u32(0)
 	var i:=4
@@ -160,6 +165,7 @@ func _layout(aprons:Array)->bool:
 		if b+64*n>payload.size():return false
 		if type_id==2 and clearings.has(key):
 			keep=_clear_aprons(b,n,clearings[key])
+		if species in [22,23]:keep=0
 		if keep>0:
 			if not set.has(key):set[key]=[]
 			set[key].append(Vector3i(species,b,keep))
@@ -206,7 +212,7 @@ func _grow(k:Vector3i,lod:int)->MultiMeshInstance3D:
 	asset.instance_count=k.z
 	asset.buffer=(sun_bytes if k.x==36 else payload).slice(k.y,k.y+k.z*64).to_float32_array()
 	live_count+=k.z
-	plant.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if rock or k.x==19 or k.x==22 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plant.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if rock or k.x==19 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	plant.layers=FINE_LEAVES if k.x<8 or (k.x>=28 and k.x<32) else 1
 	plant.material_override=occluders if k.x==36 else null
 	if k.x==36:plant.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -363,9 +369,10 @@ func _refresh(p:Vector2,family:int):
 var wind_targets:Array[ShaderMaterial]=[]
 var bend_targets:Array[ShaderMaterial]=[]
 
-func follow(world:Vector3):
+func follow(world:Vector3,speed:=0.):
 	var p:=Vector2(world.x,world.z)
 	verge.follow(p)
+	brush.follow(p,speed)
 	for m in [material,silhouettes,occluders,outcrop]:m.set_shader_parameter("focus",p)
 	# Stagger the four passes. Never let a centre lag by more than the
 	# original 14 m, even on a long frame or when crossing several cells.
@@ -388,6 +395,7 @@ func configure(quality:String):
 	verge.configure(quality)
 	shadows=tier>0
 	distances=REACH[tier]
+	brush.configure(tier,float(Ground.RADII[tier]))
 	rock_bands=Vector4(.85,1.27,2.77,3.55)*distances.x
 	outcrop.set_shader_parameter("bands",rock_bands)
 	for m in [material,silhouettes,occluders,outcrop]:
@@ -439,9 +447,12 @@ func build(ground:Ground,quality:String)->bool:
 	bend_targets=[material,verge.paints[0],verge.paints[1],verge.paints[3]]
 	wind_targets=[material,silhouettes,occluders,verge.paints[0],verge.paints[1],verge.paints[3]]
 	_slender()
-	configure(quality)
 	payload=Bounds.bytes("bank")
-	if not _meshes(Bounds.bytes("plants")) or not _meshes(Bounds.bytes("schist"),true) or not _layout(ground.field.yards.premises.clearings):return false
+	if not _meshes(Bounds.bytes("plants")) or not _meshes(Bounds.bytes("schist"),true) or not _layout(ground.field.yards.premises.clearings,ground):return false
+	for paint in [brush.wood,brush.foliage]:
+		bend_targets.append(paint)
+		wind_targets.append(paint)
+	configure(quality)
 	_low_clearance=ground.low_clearance
 	_bind_trunks()
 	return true
