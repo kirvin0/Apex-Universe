@@ -20,7 +20,7 @@ internal static class StartGame {
     // Only the launcher's three fixed backends are valid. The file is local
     // to this device, so moving a career cannot force a different driver.
     static string ReadDriver(string root, string fallback) {
-        string file = Path.Combine(root, "Godot", "app_userdata", "MOTERRAIN Forward Local", "renderer.txt");
+        string file = Path.Combine(root, "Godot", "app_userdata", "MOTERRAIN Valley Local", "renderer.txt");
         if (!File.Exists(file) || new FileInfo(file).Length > 32) return fallback;
         string choice = File.ReadAllText(file, Encoding.UTF8).Trim();
         return choice == "vulkan" || choice == "d3d12" || choice == "opengl3" ? choice : fallback;
