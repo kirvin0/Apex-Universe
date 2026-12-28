@@ -10,8 +10,8 @@ BLACK='25323607'
 RED='c0403207'
 DUSK='64615c10'
 
-def marker(f,x,z,a,caption,small='',width=7.68,bottom=2.,colour=ROAD):
-    y=f.bed(x,z)
+def marker(f,x,z,a,caption,small='',width=7.68,bottom=2.,colour=ROAD,fill=0.):
+    y=f.bed(x,z)+fill
     g=f.at(x,y,z,a)
     h=2.31 if small else 1.55
     for s in SIDES:

@@ -88,6 +88,8 @@ func build(ground,quality:String,focus:Vector3)->bool:
 		for slot in ["folds","grains","relief_map","grid_uv"]:
 			surface.set_shader_parameter(slot,ground._textures[slot])
 		ground.bind_bounce(surface)
+	ground.bind_tracks(floor_finish)
+	floor_finish.set_shader_parameter("rut_width",ground._textures.rut_width)
 	ground.receivers.append(floor_finish)
 	for surface in [paint,floor_finish]:ground.library.bind(surface)
 	glass.set_shader_parameter("sundome",ground.library.daylight())

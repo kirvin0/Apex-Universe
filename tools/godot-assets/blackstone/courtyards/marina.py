@@ -291,9 +291,11 @@ def slip(f):
     # trailer can be reversed here without teetering at a break in grade.
     # Ease the tow ramp into the underwater toe before the waterline.
     # Limit the grade change across a long coupe's front overhang.
+    # Run out the last 13 m at decreasing grade. Keep the final point
+    # below the water line so that the trailer can back right in.
     approach=[(-9.242,2.004,-16.132),(-9.241,1.955,-12.536),(-9.228,1.547,-6.673),
-              (-9.243,.856,-.64),(-9.264,.553,2.081),(-9.271,.357,4.026),
-              (-9.271,.233,5.576),(-9.271,.036,9.819),(-9.271,-.129,12.215)]
+              (-9.243,.871,-.64),(-9.264,.596,2.081),(-9.271,.4203,4.026),
+              (-9.271,.2927,5.576),(-9.271,.0002,9.819),(-9.271,-.1283,12.215)]
     haul(f,approach,7.621,2,1.823,None,.009,wet_ramp=True)
     # Pavers below the lip are free-draining and match the natural apron.
     f.paving(-9.241,-2.613,7.673,20.56,'928b7610',.032,.841)

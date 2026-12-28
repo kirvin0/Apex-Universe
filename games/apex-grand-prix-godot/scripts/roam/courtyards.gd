@@ -25,6 +25,10 @@ func install(yard) -> bool:
 		_grade(yard,row)
 	for row in plan.get("rolling",[]):
 		_roll(yard, row)
+	# Refit the few cambered junctions across both wheel paths after the
+	# shoulders have been rolled. These are dry, surveyed approaches.
+	for row in plan.get("finish",[]):
+		_grade(yard,row)
 	# Truck and plant kits already have authored hulls and multiple visual
 	# distances. Install after the yard was levelled so tyres meet the deck.
 	for row in plan.get("equipment",[]):
@@ -84,6 +88,7 @@ static func _grade(yard, row: Array):
 	var samples:Array=row[4]
 	var slipway:=row.size()>5 and str(row[5])=="slipway"
 	var fair:=row.size()>5 and str(row[5])=="fair"
+	var ridge:=row.size()>5 and str(row[5])=="ridge"
 	var limit:=radius+feather
 	var grid=yard.heights
 	var nearest:Dictionary={}
@@ -109,10 +114,21 @@ static func _grade(yard, row: Array):
 				# The road continues beyond a spur. A round, flat end cap there
 				# creates a step at the toe. Return to the longitudinal grade
 				# over a full span, including on the outside of a fork.
+				# Optional crossfall at each survey station, in m/m in the
+				# two map directions. Ease a bend into the normal plane
+				# without putting a ridge on the outside wheel line.
+				if p.size()==5:
+					var direction:=Vector2(p[3],p[4]).lerp(Vector2(q[3],q[4]),t)
+					y+=direction.dot(offset-edge*t)
 				if fair:
 					var f:=smoothstep(.0,1.,t)
 					if i==1:y=lerpf(grid.heights[k],y,f)
 					if i==samples.size()-1:y=lerpf(y,grid.heights[k],f)
+				# A broad, feathered fill across the pass affects both forks.
+				# Finish on the existing tangent on each end and keep the
+				# crossfall, ground strata and the cut below the turnout.
+				if ridge:
+					y=grid.heights[k]+lerpf(p[1],q[1],smoothstep(0.,1.,t))
 				nearest[k]=Vector2(dist,y)
 	for k:int in nearest:
 		var mark:Vector2=nearest[k]
@@ -171,9 +187,12 @@ static func _roll(yard,row:Dictionary):
 		var distance:float=roads[k]
 		# The ends are open. Blend out the rolled surface at the sides.
 		var top:int=bed[j]&15
-		if top in [Ground.GRAVEL,Ground.DIRT,Ground.LOAM]:
+		if (top in [Ground.GRAVEL,Ground.DIRT,Ground.LOAM]
+				or (top==Ground.BEACH and row.has("beach")) or (top==Ground.SAND and row.has("sand"))):
 			var amount:=1.-smoothstep(half-.5,half+.83,distance)
-			var depth:float=row.gravel if top!=Ground.LOAM else row.loam
+			var depth:float=row.loam if top==Ground.LOAM else row.gravel
+			if top==Ground.BEACH:depth=row.beach
+			if top==Ground.SAND:depth=row.sand
 			bed[j+3]=roundi(lerpf(bed[j+3],minf(bed[j+3],depth),amount))
 	var before:=PackedFloat32Array()
 	for k in idx:before.append(field[k])

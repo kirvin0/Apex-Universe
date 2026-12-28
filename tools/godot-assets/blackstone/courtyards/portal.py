@@ -266,19 +266,21 @@ def road(f,yard):
     f.paving(20.334,-27.47,16.912,23.11,PATCH,.039)
     f.track([(20.326,-41.748),(20.354,-37.175),(19.689,-29.139),
              (20.69,-25.125),(23.493,-22.836),(27.152,-22.553)])
-    marker(f,19.762,-100.711,-2.984,'↑    Т  01','',4.166,1.288,PINE)
-    q=f.at(18.367,-3.241,-67.993,PI-.322)
+    # Finished grade at the approach sign and the fork is 265.28 m
+    # and 270.28 m respectively. Keep the footing below the swept apron.
+    marker(f,19.762,-100.711,-2.984,'↑    Т  01','',4.166,1.288,PINE,fill=.971)
+    q=f.at(18.367,-1.773,-67.993,PI-.322)
     q.box(0,.813,0,.175,3.044,.164,IRON,True)
     q.box(0,2.051,.032,2.802,.913,.141,ZINC)
     q.sign(0,2.053,.112,2.746,.849,'←   ВИД    P',PALE,PINE)
     q.box(0,1.262,.032,2.802,.675,.141,ZINC)
     q.sign(0,1.265,.112,2.736,.606,'Т  01   →',PALE,PINE)
-    for t in (0.,19.217,64.04):
+    for t,level in [(0.,263.603),(19.217,264.807),(64.04,269.362)]:
         # Snow stakes stand on the downhill edge of the service road,
         # never in the flare where it meets the spur.
         x=7.712 if t<58 else 7.954
         z=-133.73+t
-        y=f.bed(x,z)
+        y=level-f.o[1]
         f.tube((x,y-.78,z),(x,y+1.543,z),.068,RUST,8,'join')
         f.tube((x,y+.84,z),(x,y+1.18,z),.072,PALE,8,'join')
     def coords(v):return [f.plan(x,z) for x,y,z in v]

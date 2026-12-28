@@ -57,13 +57,20 @@ class BodyProbe:
 
 	func build(scene:Node,spec:Dictionary)->bool:
 		var path:="res://assets/cars/%s-player.glb"%spec.id
-		if not ResourceLoader.exists(path):return false
+		if spec.id!="traccia" and not ResourceLoader.exists(path):return false
 		var root:=Node3D.new()
 		scene.add_child(root)
-		var view:Node3D=(load(path) as PackedScene).instantiate()
-		root.add_child(view)
-		preload("res://assets/native_assets.gd").apply_source_visibility(view)
-		preload("res://scripts/presentation/coachwork.gd").fit(view,spec.id,false,true,"high")
+		var view:Node3D
+		if spec.id=="traccia":
+			var form:=preload("res://traccia/form.gd").new()
+			root.add_child(form)
+			form.setup()
+			view=form
+		else:
+			view=(load(path) as PackedScene).instantiate()
+			root.add_child(view)
+			preload("res://assets/native_assets.gd").apply_source_visibility(view)
+			preload("res://scripts/presentation/coachwork.gd").fit(view,spec.id,false,true,"high")
 		var binding:=Geometry.bind(view,spec)
 		var bins:={}
 		for m:MeshInstance3D in view.find_children("*","MeshInstance3D",true,false):
@@ -217,6 +224,43 @@ static func speed_limit(label:String)->float:
 		"Portal","Spur","Alpine","Layby","FuelNorth","FuelSouth","Refuge":return 11.6
 	return 35. if label.ends_with("Street") else 16.
 
+func verify_approaches():
+	const Ground=preload("res://scripts/roam/ground.gd")
+	var tyre:=Ground.Patch.new()
+	var edge:=Ground.Patch.new()
+	for sample in [[-1165,-439,-432],[-1142,-248,-254]]:
+		world.base_material(Vector2(sample[0],sample[1]),tyre)
+		world.base_material(Vector2(sample[0],sample[2]),edge)
+		check(tyre.ground==Ground.SAND and tyre.depth>.003 and tyre.depth<.035,"Truck lane lost its working layer")
+		check(edge.ground==Ground.SAND and edge.depth>.18 and edge.depth>tyre.depth*6.,"Sand flattened off the haul road")
+	world.base_material(Vector2(1140,-1339),tyre)
+	world.base_material(Vector2(1135,-1337),edge)
+	check(tyre.ground==Ground.GRAVEL and tyre.water==0.,"Mud across dry exit from gauge yard")
+	check(edge.water>.0 and edge.depth>.06,"The shoulder of the ford must stay soft and wet")
+	var deck:=Vector2(1140,-1337)
+	world.base_material(deck,tyre)
+	check(tyre.ground==Ground.ROAD and tyre.water==0.,"Missing dry deck at the gauge")
+	check(absf(world.field_height(deck)-world.base_height(deck))<.015,"Step from the apron onto the deck")
+	var visible:=world.visible_bed().to_float32_array()
+	for p:Vector2i in [Vector2i(-710,-1400),Vector2i(-706,-1387),Vector2i(-731,-1358),Vector2i(-1165,-439),
+			Vector2i(1140,-1337),Vector2i(545,-417),Vector2i(1848,-375),Vector2i(-1280,1207)]:
+		var k:=(p.y+2048)*4096+p.x+2048
+		check(absf(visible[k]-world.field_height(Vector2(p)))<.0001,"Road collision and relief disagree at "+str(p))
+	for x in [573,574]:
+		var wet:=Vector2(x,-431)
+		world.base_material(wet,tyre)
+		check(tyre.ground==Ground.CONCRETE and tyre.water>.01,"Trailer needs grip below the water line")
+		check(absf(world.field_height(wet)+tyre.water-10.)<.005,"Slipway changed the lake level")
+	# The lower panel must remain above the highest bank across its width.
+	for row in world.yards.courts.plan.hard:
+		if absf(row[0]+704.666)<.08 and absf(row[2]+1400.552)<.08:
+			var grade:=world.field_height(Vector2(row[0],row[2]))
+			var head:float=row[1]+row[4]*.5-grade
+			check(head>1.92 and head<2.71,"Pass sign covered by the new fill")
+			check(row[1]-row[4]*.5<grade,"Pass sign above terrain")
+			return
+	check(false,"Missing pass sign")
+
 func verify_logging_road():
 	const Ground=preload("res://scripts/roam/ground.gd")
 	var tyre:=Ground.Patch.new()
@@ -270,6 +314,7 @@ func run():
 	if not world.open(false):quit(2);return
 	verify_ramps()
 	verify_logging_road()
+	verify_approaches()
 	fleet.append(preload("res://traccia/spec.gd").build())
 	var paths:Array=world.yards.courts.plan.paths.duplicate()
 	if options.has("paths"):

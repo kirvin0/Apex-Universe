@@ -7,11 +7,18 @@ uniform sampler2D folds : filter_linear_mipmap,repeat_enable;
 uniform sampler2D grains : filter_linear_mipmap,repeat_enable;
 uniform sampler2D relief_map : filter_linear,repeat_disable;
 uniform vec3 grid_uv;
+uniform sampler2D tracks : filter_linear,repeat_enable;
+uniform float rut_width;
 uniform int grade;
 varying vec3 point;
 varying vec4 enamel;
 void vertex(){
 	enamel=vec4(floor(UV2/256.),mod(UV2,256.));
+	// The relative stack keeps paint over concrete and rubber over paint.
+	// The old 2–7 cm bias is useful on the coarse rings, but can bury a
+	// tyre or intersect a low nose when the driver reaches the gate.
+	float span=length(VERTEX.xz-shadow_centre.xy);
+	VERTEX.y*=mix(.179,1.,smoothstep(8.,51.,span));
 	VERTEX.y+=textureLod(relief_map,VERTEX.xz*grid_uv.z+grid_uv.xy,0.).x;
 	point=VERTEX;
 }
@@ -22,6 +29,16 @@ void fragment(){
 	vec3 shift=texture(folds,point.xz*.205).rgb;
 	vec3 crumb=texture(grains,point.xz*.789).rgb;
 	float dirt=texture(folds,point.xz*.041).g;
+	// Reveal the actual deformed ground and the tread texture underneath
+	// the gravel, oil and paint in the working window. The same transform
+	// and taper as grid.gdshaderinc prevent repeating a cut across town.
+	vec2 away=abs(point.xz-shadow_centre.xy);
+	float edge_of_ruts=max(away.x,away.y);
+	if(edge_of_ruts<.42*rut_width){
+		vec4 relief=textureLod(tracks,(point.xz+.05)/rut_width,0.);
+		float nearby=1.-smoothstep(.325,.42,edge_of_ruts/rut_width);
+		if(nearby*abs(relief.r)>.001+.0025*crumb.r)discard;
+	}
 	float ao=contact_shadow(point);
 	float rough=.83;
 	vec3 n=vec3(0.,1.,0.);
