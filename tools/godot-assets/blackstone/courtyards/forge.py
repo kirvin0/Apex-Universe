@@ -152,10 +152,10 @@ class Yard:
         side=2048
         atlas=Image.new('RGBA',(side,side),'#25313a')
         draw=ImageDraw.Draw(atlas)
-        font=ImageFont.truetype(str(GAME/'assets/fonts/GolosText.ttf'),64)
+        font=ImageFont.truetype(str(GAME/'assets/fonts/Exo2-ExtraBold.ttf'),64)
         x=y=row=0
         for style in sorted(self.lettering,key=lambda a:-self.lettering[a][1]):
-            title,ink,bg,border=style
+            title,ink,bg,border=style[:4]
             w,h=self.lettering[style]
             if x+w+12>side:
                 y+=row+10
@@ -165,13 +165,32 @@ class Yard:
             draw.rectangle((x,y,x+w+9,y+h+9),fill='#'+bg[:6])
             if border:
                 draw.rounded_rectangle((dx+2,dy+2,dx+w-3,dy+h-3),radius=4,outline='#'+ink[:6],width=2)
-            f=font.font_variant(size=round(h*(.738 if border else .885)))
-            try:
-                f.set_variation_by_name('Bold')
-            except (ValueError,OSError):
-                pass
-            while f.getlength(title)>w-16:f=f.font_variant(size=f.size-1)
-            draw.text((dx+w*.5,dy+h*.476),title,font=f,anchor="mm",fill='#'+ink[:6],stroke_width=1 if h>45 else 0)
+            # Match the roadside Exo 2 faces and their optical tracking.
+            # Exo does not contain direction arrows. Draw them to cap height
+            # instead of baking a replacement glyph into the navigation.
+            dirs={"↑":0.,"→":.5*PI,"↓":PI,"←":-.5*PI}
+            arrow=np.array([(0,-.453),(.46,-.012),(.317,.132),(.103,-.081),
+                            (.103,.451),(-.103,.451),(-.103,-.081),(-.317,.132),(-.46,-.012)])
+            def run(font_size):
+                f=font.font_variant(size=font_size)
+                widths=[(font_size if ch in dirs else f.getlength(ch)) for ch in title]
+                kern=font_size*.045
+                return f,widths,kern,sum(widths)+kern*(len(title)-1)
+            f,widths,gap,total=run(round(h*(.793 if border else .895)))
+            while total>w-14 and f.size>4:
+                f,widths,gap,total=run(max(4,min(f.size-1,math.floor(f.size*(w-14)/total))))
+            assert total<=w-14,(title,w)
+            pen=dx+.5*(w-total)
+            cap=dy+h*.5
+            for ch,advance in zip(title,widths):
+                if ch in dirs:
+                    theta=dirs[ch]
+                    pts=arrow@np.array([[cos(theta),sin(theta)],[-sin(theta),cos(theta)]])
+                    points=pts*f.size+[pen+advance*.5,cap]
+                    draw.polygon([tuple(t) for t in points],fill='#'+ink[:6])
+                elif ch!=' ':
+                    draw.text((pen,cap+f.size*.348),ch,font=f,anchor="ls",fill='#'+ink[:6])
+                pen+=advance+gap
             self.uv[style]=np.array([[dx,dy+h],[dx+w,dy+h],[dx+w,dy],[dx,dy]],float)/side
             x+=w+10
             row=max(row,h)
@@ -335,9 +354,9 @@ class Form:
     def band(self,points,r,c,n=6,tier=None):
         for a,b in zip(points,points[1:]):self.tube(a,b,r,c,n,tier,False)
     def panel(self,x,y,z,w,h,title,fg=CREAM,bg=INK,border=True,floor=False):
-        style=title,fg,bg,border
         dy=56 if h>=.52 else 40
         dx=max(50,min(455,int(dy*w/h)))
+        style=title,fg,bg,border,dx,dy
         assets.lettering[style]=(dx,dy)
         a,b=x-w*.5,x+w*.5
         if floor:
@@ -347,6 +366,19 @@ class Form:
         self.face(points,'ffffff00',style,'ink' if floor else 'sign')
     def sign(self,x,y,z,w,h,title,fg=CREAM,bg=INK,border=True):
         self.box(x,y,z,w+.055,h+.06,.106,mat(bg,7),tier='join',bev=.032)
+        # Standard bay fascias use the same live type, offsets and metrics
+        # as the surrounding storefronts. Small, rotated and directional
+        # plates are baked together in one sheet, including bespoke arrows.
+        if (w>=3.72 and h>=.91 and not self.proto and self.zone[:4]!='exit'
+                and all(k not in title for k in '↑←→↓') and self.b[1,1]>.99999
+                and int(fg[:2],16)>175 and int(bg[:2],16)<160):
+            assets.data['panels'].append([title,*roundv(self.pt(x,y,z+.068)),
+                                          round(self.angle(),6),w,h])
+            if border:
+                for s in SIDES:
+                    self.box(x,y+s*(h*.5-.043),z+.056,w-.063,.026,.014,mat(fg,7),tier='join')
+                    self.box(x+s*(w*.5-.038),y,z+.056,.024,h-.087,.014,mat(fg,7),tier='join')
+            return
         self.panel(x,y,z+.058,w,h,title,fg,bg,border)
     def paving(self,x,z,w,d,c=PAVING,lift=.021,step=1.85):
         # UV mapped in physical metres. Only the vertices follow the shared

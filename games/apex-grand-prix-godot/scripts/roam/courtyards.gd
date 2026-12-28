@@ -12,6 +12,8 @@ func install(yard) -> bool:
 	if plan.get("revision") != 2:
 		return false
 	stops = plan.stops
+	for row in plan.panels:
+		yard.labels.append([Vector3(row[1],row[2],row[3]),-row[4],row[0],Vector2(row[5],row[6])])
 	for row in plan.hard:
 		yard.barrier(Vector3(row[0], row[1], row[2]), row[3], row[4], row[5], -row[6])
 	for row in plan.clear:

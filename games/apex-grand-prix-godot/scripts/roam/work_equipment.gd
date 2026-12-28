@@ -4,6 +4,7 @@ extends Node3D
 const Bays=preload("res://scripts/roam/work_bays.gd")
 const FONT=preload("res://assets/fonts/GolosText.ttf")
 const TYPES:=["read","screen","motor","start","winch"]
+var ore:=preload("res://scripts/roam/ore_train.gd").new()
 var waves:Dictionary={}
 var relays:Array[Label3D]=[]
 var voices:Array[AudioStreamPlayer3D]=[]
@@ -96,6 +97,8 @@ func build(view)->bool:
 	for row in view.field.yards.courts.plan.works:
 		var point:=Vector3(row[1],row[2],row[3])
 		match row[0]:
+			"belt":
+				ore.mount(self,view.terrain,point,Vector3(row[4],row[5],row[6]),row[7])
 			"tree","post":
 				starter_lamps(point,row[4],row[0]=="tree")
 			"repeat":
@@ -149,6 +152,7 @@ func _locate(p:Vector3):
 		voice.play(fposmod(Time.get_ticks_msec()*.001,wave.get_length()))
 
 func tick(view,dt:float):
+	ore.advance(view.camera.global_position,dt)
 	var a=view.native_audio
 	if not a:return
 	var bus:StringName=a.bus_names.ambientVolume

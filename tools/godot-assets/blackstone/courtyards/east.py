@@ -69,9 +69,10 @@ def meet(f):
     shopfront(g,5.547,3.54,1.151,12.882,2.138,8,BLACK)
     g.box(-6.683,2.168,3.581,11.021,2.23,.231,BRICK)
     personnel(g,-2.729,.082,3.637,ROAD)
-    door(g,-8.554,.256,3.831,4.972,3.16,BLACK)
-    g.sign(-8.57,3.99,3.829,6.11,.838,"ДОРОЖНАЯ СЛУЖБА",PALE,BLACK)
-    g.sign(5.36,3.962,3.784,10.43,1.01,"ВОСТОК   /   ПЛОЩАДКА  4",PALE,ROAD)
+    door(g,-8.554,.256,3.831,4.972,2.964,BLACK)
+    g.box(-8.57,4.118,4.016,6.245,.782,.715,BLACK,tier="join")
+    g.sign(-8.57,4.118,4.389,6.11,.724,"ДОРОЖНАЯ СЛУЖБА",PALE,BLACK)
+    g.sign(5.79,3.962,3.784,9.872,1.01,"ВОСТОК   /   ПЛОЩАДКА  4",PALE,ROAD)
     # Dispatch counter, shared table and a laminated road diagram.
     desk(g,4.417,.371,1.322,4.216)
     g.box(7.401,1.18,-.97,4.38,.139,1.012,SAWN,tier='join')
@@ -83,7 +84,7 @@ def meet(f):
         roof.box(x,.097,0,.061,.116,11.584,ZINC,tier='join')
     roof.box(0,-.237,5.887,26.688,.668,.192,RED)
     roof.box(0,-.611,5.887,26.72,.1,.132,HOT,tier="join")
-    for x in [-12.492,-4.717,2.287,11.965]:
+    for x in [-12.492,-4.717,-.264,11.965]:
         girder(g,x,4.783,-.172,4.889,.219,BLACK)
         g.span((x,3.237,4.78),(x,4.978,6.891),.167,.183,BLACK,'join',True)
         g.box(x,4.686,2.68,.161,.242,8.796,ZINC,tier="join")
@@ -238,7 +239,7 @@ def refuge(yard):
     line=ROADS['bypass']
     yard.path('Refuge',[*line[256:260],*[f.plan(*v) for v in pts],
                           *ROADS['fork'][25:21:-1]],8.122)
-    f.paving(-.895,.011,30.119,15.124,'67635c13',.032,1.71)
+    f.paving(-.895,.011,30.119,15.124,'69665910',.032,1.71)
     f.roof(-.78,0,30.94,12.1,6.179)
     # Off-line short stay slots with back stops recessed from the columns.
     for s in SIDES:
@@ -259,9 +260,9 @@ def refuge(yard):
                 f.box(px+.211*s,level,z,.63,.094,.343,ZINC,tier='join')
             grate(f,px-.401*s,z,1.114,.857)
             f.box(px+.162*s,1.139,z-sign*.593,.168,1.952,.709,AMBER,tier='join')
-        pipe(f,[(px,2.04,.141),(px,5.132,.141),(px-s*.49,5.655,.141),(x,5.655,.14)],.072,NICKEL)
-        f.at(px,0,0,s*PI*.5).sign(0,2.37,0,2.173,1.096,'P     03',PALE,ROAD)
-        f.box(px+s*.292,2.34,0,.49,1.375,2.263,IRON,tier='join')
+        pipe(f,[(px,2.04,-1.682),(px,5.132,-1.682),(px-s*.49,5.655,.141),(x,5.655,.14)],.072,NICKEL)
+        f.at(px,0,0,s*PI*.5).sign(0,3.269,.032,2.173,1.096,'P     03',PALE,ROAD)
+        f.box(px+s*.292,3.27,0,.49,1.375,2.263,IRON,tier='join')
     for s in SIDES:
         g=f.at(-.458,0,0,PI if s<0 else .0)
         g.arrow(2.049,-7.981,.0,.76)
@@ -271,11 +272,10 @@ def refuge(yard):
         for x in [-9.675,-.63,9.341]:
             strip_light(g,x,5.442,3.021,3.936,HOT,.237)
             if x<0:g.lamp(x,5.19,3.031,2.4,8.89,HOT)
-        g.box(0,4.734,3.021,6.209,1.165,.362,ROAD,True)
-        for x in [-2.594,2.594]:g.box(x,5.32,3.021,.092,.723,.11,ZINC,tier='join')
-        g.sign(0,4.728,3.219,6.128,1.133,"P    /    ПЕРЕХВАТ",CHALK,ROAD)
-        g.at(a=PI).sign(0,4.728,-2.82,6.12,1.126,
-            '↑    ШОССЕ' if s>0 else '↑    РАЗВЯЗКА',CHALK,BLACK)
+    f.box(0,4.734,0,7.018,1.224,.362,ROAD,True)
+    for x in [-2.594,2.594]:f.box(x,5.755,0,.104,1.347,.151,ZINC,tier='join')
+    f.sign(0,4.728,.198,6.937,1.151,"P    /    ↑   ШОССЕ",CHALK,ROAD)
+    f.at(a=PI).sign(0,4.728,.198,6.937,1.151,"P    /    ↑   РАЗВЯЗКА",CHALK,ROAD)
     # Road crew call point on the east pier, inspection lighting breaker
     # and guarded escape above the concrete sump. Keep the west side spare.
     q=f.at(13.955,.0,1.108,PI*.5)
@@ -286,5 +286,5 @@ def refuge(yard):
     pipe(q,[(-.415,1.71,.161),(-.415,1.21,.161),(-.217,1.21,.161)],.046,RUBBER)
     q.box(-.127,.629,-.371,.184,1.391,.516,IRON,tier='join')
     # A shallow taper keeps the existing road-posts outside the shoulder.
-    marker(f,-13.351,-17.764,PI+.842,'P    ЭСТАКАДА','',5.04,1.88)
-    marker(f,11.314,24.181,-.164,'P    ЭСТАКАДА','',4.72,1.87)
+    marker(f,-13.351,-17.764,PI+.732,'P    ЭСТАКАДА','',5.04,1.88)
+    marker(f,11.314,24.181,-1.382,'P    ЭСТАКАДА','',4.72,1.87)

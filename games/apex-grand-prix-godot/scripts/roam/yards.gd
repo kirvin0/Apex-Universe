@@ -324,11 +324,8 @@ func districts():
 		var u:Vector2=(heights.routes["s-ribbon"].path[21+j*3]-p).normalized().orthogonal()
 		var marker:Vector2=p+u*12.5
 		part(marker.x,height(marker.x,marker.y)+.23,marker.y,.28,.49,.28,2)
-	# Quarry conveyor, service spur, loaders and weigh house.
-	canopy(-947,-213,21.,8.,7,"КАРЬЕР   /   01",1.94,7.)
-	for j in 14:part(-974+j*4,heights.field_height(Vector2(-947,-213))+7.5,-213,4.02,.65,2.7,1 if j%2 else 8)
+	# The truck still picks up from the stock bunker on this apron.
 	asset("Hauler",-977,-236,1.3)
-	canopy(-1117,-427,11.,9.,2,"ВЕСЫ",1.57,4.5)
 	# Summit service station with a terrace rail and turnout.
 	asset("Pylon",-519,-1762)
 	asset("Marshal",-813,-1242,.21)

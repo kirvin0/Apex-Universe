@@ -72,20 +72,6 @@ func dock():
 			var q:=spot(x,ground(x,z)+.039,z)
 			kit.box(q.x,q.y,q.z,.19,.021,.31,9,yaw-a)
 
-func sorter():
-	# Twin hoppers fed by an elevated, open truss conveyor.
-	for s in [-1,1]:
-		for z in [-2.7,2.7]:
-			post(s*edge,z,9.,.47,2)
-			kit.rod(spot(s*edge,3.,z),spot(s*edge,8.,-z),.17,10)
-		kit.joist(spot(-edge-4.,8.,s*2.55),spot(edge+4.,8.,s*2.55),1.25,18,2)
-		for i in 7:piece(s*4.,6.4+i*.23,0,2.5+.64*i,.26,1.54+.52*i,10 if i%3 else 2)
-		for j in range(-4,5):piece(s*edge,8.+j*.38,-2.36,.49,.055,.23,1)
-	for j in range(-16,17):
-		piece(.79*j,9.25,0,.77,.19,4.26,9)
-		piece(.79*j,9.39,0,.11,.14,4.26,1)
-	fascia(0,8.63,-2.87,9.,1,"БД   /   ГРОХОТ   02")
-
 func gallery():
 	# Reinforced snow shed with an open valley face and angled buttresses.
 	for i in range(-4,5):
@@ -225,7 +211,7 @@ func install(builder):
 		match place:
 			"factory":dock()
 			"skid":pass # same post, integrated with pit lane
-			"pit":sorter()
+			"pit":pass # same shelf point, now part of the continuous feed
 			"pass":gallery()
 			"grove":sawmill()
 			"fen":gauge()
