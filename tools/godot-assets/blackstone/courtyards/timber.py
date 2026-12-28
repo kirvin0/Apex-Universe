@@ -363,13 +363,21 @@ def build(yard):
     for x,z in CLEARING:yard.transplant('stump',x,z)
     log=ROADS['logging']; trail=ROADS['hidden-cut']
     yard.path('Timber',log[17:30])
-    yard.path('TimberCut',[*log[18:24],*[f.plan(x,z) for x,y,z in TRAIL],
-                          *trail[-6:-3]],7.093)
-    yard.path('Skidder',[*log[20:24],f.plan(.271,8.421),f.plan(3.622,16.219),f.plan(9.371,21.747),
+    through=[*log[18:24],*[f.plan(x,z) for x,y,z in TRAIL],
+                          *trail[-6:-3]]
+    turn=[*log[20:24],f.plan(.271,8.421),f.plan(3.622,16.219),f.plan(9.371,21.747),
                       f.plan(14.316,23.986),
                       *[f.plan(19.127+6.01*cos(a),18.21+6.007*sin(a)) for a in np.linspace(PI*.5,-PI*.5,9)],
                       f.plan(13.661,12.626),f.plan(8.341,13.667),f.plan(4.202,12.438),
-                      f.plan(.873,7.728),*log[23:19:-1]],6.35)
+                      f.plan(.873,7.728),*log[23:19:-1]]
+    yard.path('TimberCut',through,7.093)
+    yard.path('Skidder',turn,6.35)
+    # The loaded vehicles share one rolled track past the sawmill and
+    # their tyre paths overlap at the sorting fork. Only the mobile cap
+    # is compacted. Keep the existing damp film, material and soft verges.
+    spurs=[[*log[17:30],(-35.75,-640.53)],turn[2:-2],through[2:]]
+    yard.data['rolling']=[dict(lines=[[roundv(p) for p in line] for line in spurs],
+                               width=4.46,verge=2.18,passes=10,gravel=74,loam=21)]
 
 CLEARING=[(-63.57, -609.6), (-60.64, -607.73), (-73.51, -598.16), (-73.07, -592.09), (-70.42, -590.48), (-70.37, -597.06), (-70.33,
         -607.22), (-67.42, -601.24), (-67.31, -585.92), (-66.04, -593.32), (-65.04, -575.69),

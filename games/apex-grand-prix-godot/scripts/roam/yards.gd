@@ -37,6 +37,9 @@ func barrier(p:Vector3,w,h,d,angle):
 func install(world):
 	spans=world.structures
 	heights=world
+	if not Ramp.valid():
+		push_error("Invalid P2 ramp survey")
+		return false
 	parking()
 	districts()
 	preload("res://scripts/roam/yard_detail.gd").new().install(self)
@@ -92,6 +95,9 @@ func parking():
 			var pitch:=-atan(dy)
 			var mid:float=y-dy*.5
 			part(x,mid-.225/cos(pitch),z-.5,13.,.45,sqrt(1.+dy*dy)+.01,8,false,0.,pitch)
+			if z>1200:
+				for s in [-1.,1.]:
+					part(x+s*5.28,mid+.011,z-.5,.15,.009,sqrt(1.+dy*dy)+.002,3,false,0.,pitch)
 		for j in range(1,29):
 			var z:=1200.+2*j
 			var y:=Ramp.height(x,z)
@@ -100,7 +106,6 @@ func parking():
 			var mid:=y-dy*.5
 			for s in [-1,1]:
 				part(x+s*6.28,mid+.34,z-1,.38,.84,2.1,2 if j%4<2 else 1,true,0.,pitch)
-				part(x+s*5.28,mid+.018,z-1,.15,.025,2.07,3,false,0.,pitch)
 				if j%4==0:
 					part(x+s*6.28,y+.81,z,.28,.09,.28,6)
 					if j>=12:

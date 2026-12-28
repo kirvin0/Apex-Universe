@@ -1,24 +1,19 @@
 extends RefCounted
-## Section through both vehicle ramps at P2. Distances are in metres in
-## Blackstone world space. Keep the two aprons, the slab, barriers, rails
-## and the height used for the two challenge gates on the same datum.
-const START := 1194.
-const END := 1256.
-const STREET := 24.
-const DECK := 30.8
-const LOWER_GRADE := .102
-# The lower landing runs from 1194 to 1209, the second vertical curve
-# from 1218 to 1236, the crest from 1249 to 1256. A linear change of
-# gradient integrates to the same rise as a step at the midpoint.
-const UPPER_GRADE := (DECK-STREET-LOWER_GRADE*(1227.-1201.5))/(1252.5-1227.)
+## The sections come from the same survey as the underside beams and
+## their bearings in courts.bsv. Measured from the north edge at 1 m.
+const START := 1194
+const END := 1256
+const ROAD := "res://data/blackstone_p2.json"
+static var _samples:Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ROAD))
 
-static func run(z:float,a:float,b:float)->float:
-	if z<=a:return 0.
-	if z>=b:return z-(a+b)*.5
-	return .5*(z-a)*(z-a)/(b-a)
+static func valid()->bool:
+	for x in ["-1387","-1358"]:
+		var levels:Array = _samples.get(x,[])
+		if levels.size()!=END-START+1 or not is_equal_approx(levels[-1],30.8):
+			return false
+	return true
 
 static func height(x:float,z:float)->float:
-	# The east apron sits 31 mm higher on the old access road.
-	var landing:float=(.033 if x==-1358. else .002)*(1.-smoothstep(START,1224.,z))
-	return STREET+landing+LOWER_GRADE*run(z,START,1209.) \
-		+(UPPER_GRADE-LOWER_GRADE)*run(z,1218.,1236.)-UPPER_GRADE*run(z,1249.,END)
+	var levels:Array = _samples[str(int(x))]
+	var index:=clampf(z-START,0.,END-START)
+	return lerpf(levels[floori(index)],levels[ceili(index)],index-floorf(index))

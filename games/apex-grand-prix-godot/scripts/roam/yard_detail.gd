@@ -22,6 +22,22 @@ func rod(a:Vector3,b:Vector3,w:float,c:int):
 	if not yard.blocks.has(cell):yard.blocks[cell]=[]
 	yard.blocks[cell].append(Transform3D(basis.scaled_local(Vector3(w,w,span.length())),p))
 
+func paint_arrow(x:float,z:float,rise:float,start_width:float,end_width:float):
+	# A painted stripe follows the tangent of each metre of the ramp.
+	# Two short sections per leg avoid a floating end on a vertical curve.
+	var n:=Vector3(0.,1.,-rise).normalized()
+	var y:=Ramp.height(x,z)
+	for side in [-1,1]:
+		var a:=Vector3(x+start_width*side,y,z)
+		var b:=Vector3(x+end_width*side,y+rise,z+1.)
+		var half:=(a+b)*.5
+		var axis:=(b-a).normalized()
+		var basis:=Basis(n.cross(axis),n,axis)
+		var key:=Vector3i(floori(half.x/128.),WHITE,floori(half.z/128.))
+		if not yard.blocks.has(key):yard.blocks[key]=[]
+		var stroke:=basis.scaled_local(Vector3(.21,.009,a.distance_to(b)+.01))
+		yard.blocks[key].append(Transform3D(stroke,half+n*(.011+.0004*side)))
+
 func sign_at(x,y,z,yaw,caption,width:float,height:float):
 	yard.labels.append([Vector3(x,y,z),yaw,caption,Vector2(width,height)])
 
@@ -109,13 +125,13 @@ func concrete():
 					box(top.x,top.y+.1,top.z,.21,.23,.09,6 if j%6==0 else WHITE)
 				last=top
 		for j in [5,11,17,23]:
-			var start:float=Ramp.height(x,1200.+2*j)
-			var finish:float=Ramp.height(x,1202.+2*j)
-			var base:=Vector3(x,.045+(start+finish)*.5,1201.+2*j)
-			var direction:=Vector3(0.,finish-start,2.)
-			for s in [-1,1]:
-				var sign_dir:=1 if x==-1387 else -1
-				rod(base+Vector3.RIGHT*s*1.1-direction*.43*sign_dir,base+direction*.43*sign_dir,.14,WHITE)
+			var z:float=1200.+2*j
+			var y:=Ramp.height(x,z)
+			var mid:=Ramp.height(x,z+1.)
+			var end:=Ramp.height(x,z+2.)
+			var start_width:=1.12 if x==-1387 else 0.
+			paint_arrow(x,z,mid-y,start_width,.56)
+			paint_arrow(x,z+1.,end-mid,.56,1.12-start_width)
 	# Fit out the rear edge of P2 with a cantilevered crew shelter.
 	for i in 6:
 		var x:float=-1364.+i*3.4

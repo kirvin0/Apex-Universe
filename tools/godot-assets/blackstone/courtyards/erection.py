@@ -479,6 +479,47 @@ def frame(approach):
         q.box(0,12.378,0,1.497,.736,.392,JAMB,tier='join')
         for s in SIDES:bolt(q,s*.461,12.439,.221,.074)
 
+def parking_sections():
+    """The ramp deck, wheel support and steelwork share metre stations.
+    Change grade linearly, preserving the rise at the two surveyed landings.
+    The east apron sits 31 mm higher where the old service road joins it."""
+    import forge
+    def transition(z,a,b):
+        if z<=a:return .0
+        if z>=b:return z-(a+b)*.5
+        return .5*(z-a)**2/(b-a)
+
+    def level(z,lip):
+        first=.102
+        second=(6.8-first*(1227.-1201.5))/(1252.5-1227.)
+        t=min(1.,(z-1194.)/30.)
+        return (24.+lip*(1.-t*t*(3.-2.*t))+first*transition(z,1194.,1209.)
+                +(second-first)*transition(z,1218.,1236.)-second*transition(z,1249.,1256.))
+
+    samples={}
+    for x,lip in ((-1387,.002),(-1358,.033)):
+        y=[level(z,lip) for z in range(1194,1257)]
+        if abs(y[-1]-30.8)>1.e-6 or max(abs(np.diff(y,n=2)))>.024:
+            raise ValueError(f'P2 elevation or vertical curve at {x}')
+        samples[str(x)]=y
+    forge.write_new(forge.DATA/'blackstone_p2.json',(forge.textdata(samples)+'\n').encode())
+    return samples
+
+def verify_soffits(yard,frame,previous,samples):
+    # Check the actual geometry, including the bottom ends of angled struts
+    # and bearings, against the piecewise-linear surface used by the tyres.
+    for (zone,tier,proto),faces in yard.shapes.items():
+        if zone!=frame.zone:continue
+        for corners,*_ in faces[previous.get((zone,tier,proto),0):]:
+            if proto:raise ValueError('Check the pose of any instanced P2 bearings')
+            for vx,vy,vz in corners:
+                axle=-1387 if vx<-1372.5 else -1358
+                profile=samples[str(axle)]
+                t=max(0.,min(vz-1194.,len(profile)-1.))
+                y=profile[int(t)]+(profile[math.ceil(t)]-profile[int(t)])*(t-int(t))
+                if vy>y-.21:
+                    raise ValueError(f'P2 {tier} obstruction at {vx},{vy},{vz}, road {y}')
+
 def p2(yard):
     # Existing gameplay rise, rails, concrete slab and 3 meeting vehicles.
     # Pack joints, underside, bearings, ducts and escape stair on that grid.
@@ -529,10 +570,17 @@ def p2(yard):
             for w in (-4.,4.):
                 g.box(x,3.124,z+w,3.131,.061,.159,OXIDE,tier='join')
                 for t in SIDES:g.box(x+1.533*t,1.526,z+w,.052,3.202,.146,OXIDE,tier='join')
+    sections=parking_sections()
+    start={key:len(faces) for key,faces in yard.shapes.items() if key[0]==g.zone}
     for x in (-16.,13.):
-        g.roof(x,-27.6,12.51,20.681,5.71)
+        levels=sections[str(int(x-1371))]
+        def rise(j):
+            return levels[min(6+2*j,len(levels)-1)]-24.
+        # Damp the engine only beneath the ramp. Acoustic rectangles
+        # overlap below the slab but never reach a vehicle on top.
+        for j in range(14,28,2):
+            g.roof(x,-73.+j*2,12.51,7.8,rise(j-1)-.37)
         for j in range(1,29,2):
-            def rise(n):return 3.4*(1.-cos(PI*n/28.))
             p=(x,rise(j)-.539,-75.+j*2)
             g.box(*p,12.895,.167,.319,JAMB,tier='join')
             for s in SIDES:
@@ -548,6 +596,7 @@ def p2(yard):
                 u.box(.0,h-.861,0.,1.157,.233,1.177,IRON,tier='join')
                 u.box(.0,h-.965,0.,1.214,.239,1.238,JAMB,tier='join')
         g.lamp(x,4.932,-23.036,1.737,9.948,COOL)
+    verify_soffits(yard,g,start,sections)
     # The lower lane crosses both bridges through their last unobstructed
     # bearing bay. Keep the dashed lines on the ground, not on the top deck.
     q=g.at(.0,0.,-23.,PI/2)

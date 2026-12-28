@@ -23,6 +23,8 @@ func install(yard) -> bool:
 		_foundation(yard, row)
 	for row in plan.change:
 		_grade(yard,row)
+	for row in plan.get("rolling",[]):
+		_roll(yard, row)
 	# Truck and plant kits already have authored hulls and multiple visual
 	# distances. Install after the yard was levelled so tyres meet the deck.
 	for row in plan.get("equipment",[]):
@@ -128,6 +130,66 @@ static func _grade(yard, row: Array):
 		grid.strata[offset]=17*bed
 		grid.strata[offset+1]=0
 		grid.strata[offset+3]=167
+
+# Finish adjoining grades as a continuous earthwork, with no crown at
+# a change of heading. The underlying soil still deforms. Only the mobile
+# depth is reduced on the compacted wheelway. Use the same height for
+# rendering, collision, trees and tyres, never the transient rut buffer.
+static func _roll(yard,row:Dictionary):
+	var grid=yard.heights
+	var field:PackedFloat32Array=grid.heights
+	var bed:PackedByteArray=grid.strata
+	# The stored mobile layer is a fraction of the material depth
+	# in units of 1/160. Water depths and intervals stay untouched.
+	var roads:Dictionary={}
+	var half:float=row.width*.5
+	var limit:float=half+row.verge
+	for line in row.lines:
+		for i in range(1,line.size()):
+			var a:=Vector2(line[i-1][0],line[i-1][1])
+			var b:=Vector2(line[i][0],line[i][1])
+			var edge:=b-a
+			var inv:=1./maxf(.001,edge.length_squared())
+			var lo:=Vector2i((a.min(b)-Vector2.ONE*limit).floor())
+			var hi:=Vector2i((a.max(b)+Vector2.ONE*limit).ceil())
+			for z in range(lo.y,hi.y+1):
+				for x in range(lo.x,hi.x+1):
+					var d:=Vector2(x,z)-a
+					var dist:float=(d-edge*clampf(d.dot(edge)*inv,0.,1.)).length()
+					if dist>=limit:continue
+					if absi(x)>2046 or absi(z)>2046:continue
+					var k:=(z+2048)*4096+x+2048
+					if not roads.has(k) or dist<roads[k]:roads[k]=dist
+	const Ground=preload("res://scripts/roam/ground.gd")
+	var idx:=PackedInt32Array()
+	var weights:=PackedFloat32Array()
+	for k:int in roads:
+		var j:=4*k
+		if bed[j+2]==0:
+			idx.append(k)
+			weights.append(.19*(1.-smoothstep(half,limit,roads[k])))
+		var distance:float=roads[k]
+		# The ends are open. Blend out the rolled surface at the sides.
+		var top:int=bed[j]&15
+		if top in [Ground.GRAVEL,Ground.DIRT,Ground.LOAM]:
+			var amount:=1.-smoothstep(half-.5,half+.83,distance)
+			var depth:float=row.gravel if top!=Ground.LOAM else row.loam
+			bed[j+3]=roundi(lerpf(bed[j+3],minf(bed[j+3],depth),amount))
+	var before:=PackedFloat32Array()
+	for k in idx:before.append(field[k])
+	var movement:=PackedFloat32Array()
+	movement.resize(idx.size())
+	for step in int(row.passes):
+		for i in idx.size():
+			var k:=idx[i]
+			movement[i]=(field[k-1]+field[k+1]+field[k-4096]+field[k+4096]-4.*field[k])*weights[i]
+		for i in idx.size():
+			var k:=idx[i]
+			field[k]+=movement[i]
+
+	for i in idx.size():
+		var k:=idx[i]
+		yard.cut[k]=yard.cut.get(k,0.)+(before[i]-field[k])
 
 func rebuilt(label: String, placement: Array) -> bool:
 	for item in plan.replace:

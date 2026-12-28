@@ -217,12 +217,59 @@ static func speed_limit(label:String)->float:
 		"Portal","Spur","Alpine","Layby","FuelNorth","FuelSouth","Refuge":return 11.6
 	return 35. if label.ends_with("Street") else 16.
 
+func verify_logging_road():
+	const Ground=preload("res://scripts/roam/ground.gd")
+	var tyre:=Ground.Patch.new()
+	var edge:=Ground.Patch.new()
+	var ford:=Ground.Patch.new()
+	world.base_material(Vector2(-57,-557),tyre)
+	world.base_material(Vector2(-61,-557),edge)
+	world.base_material(Vector2(-44,-603),ford)
+	check(tyre.ground==Ground.LOAM and tyre.depth>.010 and tyre.depth<.024,"Lost the shallow working layer on the timber road")
+	check(edge.depth>tyre.depth*3.,"Shoulder was hardened with the loading lane")
+	check(is_equal_approx(ford.water,.025),"Timber grade drained the low point")
+
+func verify_ramps():
+	const Ramp=preload("res://scripts/roam/parking_ramp.gd")
+	const Spans=preload("res://scripts/roam/corridors.gd")
+	# The baked underside is also checked by the generator. Check the
+	# independently batched concrete, arrows and acoustic levels here.
+	var concrete:=0
+	var stripes:=0
+	for key in world.yards.blocks:
+		for xf:Transform3D in world.yards.blocks[key]:
+			var p:=xf.origin
+			if p.z<Ramp.START or p.z>=Ramp.END:continue
+			var x:float=-1387. if p.x<-1372.5 else -1358.
+			if absf(x-p.x)>5.39:continue
+			if key.y==8 and is_equal_approx(xf.basis.x.length(),13.):
+				concrete+=1
+				var surface:=p+xf.basis.y*.5
+				check(absf(surface.y-Ramp.height(x,surface.z))<.001,"P2 concrete step at "+str(p))
+			if key.y==12 and absf(p.x-x)<1.17:
+				stripes+=1
+				for sign_z in [-.5,.5]:
+					var tip:Vector3=xf*Vector3(0.,.5,sign_z)
+					var gap:=tip.y-Ramp.height(x,tip.z)
+					check(gap>.0 and gap<.019,"Raised arrow at "+str(tip))
+	check(concrete==2*(Ramp.END-Ramp.START) and stripes==32,"Missing ramp or arrows")
+	for x in [-1387.,-1358.]:
+		for i in range(2*(Ramp.END-Ramp.START)+1):
+			var z:=Ramp.START+.5*i
+			var expected:=Ramp.height(x,z)
+			var road:=Spans.elevation(world.structures.bridges,Vector2(x,z))
+			check(absf(road-expected)<.001,"P2 tyre at "+str(z))
+			check(world.yards.courts.enclosure(Vector3(x,road+.18,z))<.01,"Echo on open ramp at "+str(z))
+		check(world.yards.courts.enclosure(Vector3(x,25.19,1252.))>.68,"No echo below P2")
+
 func run():
 	root.add_child(rig)
 	for arg in OS.get_cmdline_user_args():
 		var pair:=arg.trim_prefix("--").split("=",true,1)
 		options[pair[0]]=pair[1] if pair.size()>1 else "true"
 	if not world.open(false):quit(2);return
+	verify_ramps()
+	verify_logging_road()
 	fleet.append(preload("res://traccia/spec.gd").build())
 	var paths:Array=world.yards.courts.plan.paths.duplicate()
 	if options.has("paths"):
