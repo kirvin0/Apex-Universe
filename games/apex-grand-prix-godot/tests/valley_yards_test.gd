@@ -222,6 +222,7 @@ func _initialize():
 static func speed_limit(label:String)->float:
 	match label:
 		"Gauge","Basin":return 7.8
+		"Wings","Relay":return 11.4
 		"Skidder","Timber","TimberCut":return 9.
 		"Rescue","Marina","Slip","Outlook","Trailer":return 10.
 		"Screen","Bench","LowerBelt","Tipper","Sampling","Load":return 11.2
@@ -232,10 +233,12 @@ func verify_approaches():
 	const Ground=preload("res://scripts/roam/ground.gd")
 	var tyre:=Ground.Patch.new()
 	var edge:=Ground.Patch.new()
-	# Three seams once looked sealed from the roof, but reached grass or
+	# Some seams looked sealed from the roof, but reached grass or
 	# deep gravel on the outer tyre line. Probe the actual substrate.
 	var waypoints:={
-		"Cargo":[.0,488.,Ground.CONCRETE,.0,0.],
+		"Cargo":[.0,492.,Ground.CONCRETE,.0,0.],
+		"Wings":[.0,425.,Ground.CONCRETE,.0,0.],
+		"Relay":[.0,453.,Ground.CONCRETE,.0,0.],
 		"Sampling":[90.,109.,Ground.GRAVEL,.003,.017],
 		"Skidder":[48.,97.,Ground.GRAVEL,.008,.024]}
 	var finish_count:=0
@@ -342,15 +345,53 @@ func verify_ramps():
 			check(world.yards.courts.enclosure(Vector3(x,road+.18,z))<.01,"Echo on open ramp at "+str(z))
 		check(world.yards.courts.enclosure(Vector3(x,25.19,1252.))>.68,"No echo below P2")
 
+func verify_airfield_links():
+	const Ground=preload("res://scripts/roam/ground.gd")
+	var tyre:=Ground.Patch.new()
+	var count:=0
+	var probes:=0
+	for site in world.yards.premises.by_id.values():
+		if site.existing or not str(site.id).begins_with("air-"):continue
+		count+=1
+		var face:=Vector2(site.door.x,site.door.z)
+		var street:PackedVector2Array=world.routes[site.street].path
+		var end:=Vector2(INF,INF)
+		for i in range(1,street.size()):
+			var q:=Geometry2D.get_closest_point_to_segment(face,street[i-1],street[i])
+			if q.distance_squared_to(face)<end.distance_squared_to(face):end=q
+		var outward:=face.direction_to(end)
+		var start:=face+outward*3.36
+		var n:=ceili(start.distance_to(end)/.27)
+		var soft:=0
+		var turf:=0
+		var blocked:=0
+		for i in n+1:
+			var centre:=start.lerp(end,float(i)/n)
+			if not world.obstacles.available(centre,world.field_height(centre),1.37):blocked+=1
+			for dx:float in [-.955,.0,.955]:
+				var p:=centre+dx*outward.orthogonal()
+				world.base_material(p,tyre)
+				probes+=1
+				if tyre.water>0. or tyre.ground>Ground.CONCRETE or tyre.depth>.001:soft+=1
+				if not world.colour.is_empty() and tyre.ground==Ground.CONCRETE:
+					var k:=((roundi(p.y)+2048)*4096+roundi(p.x)+2048)*4
+					if world.splat[k]<231 or world.colour[k+1]>world.colour[k]+11:turf+=1
+		check(blocked==0,"Blocked frontage "+str(site.id))
+		check(soft==0,"Unfinished frontage "+str(site.id))
+		check(turf==0,"Visible turf under concrete "+str(site.id))
+	check(count==24 and probes>6500,"Airfield frontage survey incomplete")
+	print("APRON ",count," doors ",probes," probes with art ",not world.colour.is_empty())
+
 func run():
 	root.add_child(rig)
 	for arg in OS.get_cmdline_user_args():
 		var pair:=arg.trim_prefix("--").split("=",true,1)
 		options[pair[0]]=pair[1] if pair.size()>1 else "true"
-	if not world.open(false):quit(2);return
+	if not world.open(options.has("art")):quit(2);return
 	verify_ramps()
 	verify_logging_road()
 	verify_approaches()
+	verify_airfield_links()
 	fleet.append(preload("res://traccia/spec.gd").build())
 	var paths:Array=world.yards.courts.plan.paths.duplicate()
 	if options.has("paths"):

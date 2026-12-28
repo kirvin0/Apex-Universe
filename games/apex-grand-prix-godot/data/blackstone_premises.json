@@ -173,7 +173,7 @@
     {"id":"air-aero-06","type":"Aero","x":901.081,"z":93.728,"y":21.623,"yaw":-0.362512,"title":"АНГАР  /  06","street":"access-jet","variant":2},
     {"id":"air-depot-07","type":"Depot","x":817.556,"z":1074.785,"y":22.24,"yaw":0.284543,"title":"ТЕХНИКА  /  07","street":"last-chance","variant":1},
     {"id":"air-transit-10","type":"Transit","x":893.249,"z":753.936,"y":22.1,"yaw":2.849417,"title":"АВИАГРУЗЫ  /  10","street":"grids","variant":4},
-    {"id":"air-transit-11","type":"Flight","x":1418.049,"z":909.019,"y":21.454,"yaw":-1.788651,"title":"СЛУЖБА ПЕРОНА","street":"airside","variant":6},
+    {"id":"air-transit-11","type":"Flight","x":1418.049,"z":909.019,"y":21.454,"yaw":-1.788651,"title":"СЛУЖБА ПЕРРОНА","street":"airside","variant":6},
     {"id":"air-aero-07","type":"Aero","x":866.537,"z":1087.043,"y":21.857,"yaw":0.294734,"title":"АНГАР  /  07","street":"last-chance","variant":6},
     {"id":"air-depot-08","type":"Depot","x":1297.06,"z":713.78,"y":22.033,"yaw":-2.43888,"title":"ТЕХНИКА  /  08","street":"airside","variant":3},
     {"id":"air-transit-12","type":"Flight","x":973.301,"z":963.718,"y":22.261,"yaw":2.87832,"title":"АВИАСВЯЗЬ","street":"threshold","variant":6},

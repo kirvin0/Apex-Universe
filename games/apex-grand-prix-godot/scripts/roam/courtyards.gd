@@ -46,6 +46,31 @@ func install(yard) -> bool:
 				roofs[bin_id].append(row)
 	return true
 
+# Bring a paved connector into the same colour, cover and surface maps
+# as the rest of the airfield. Do this before generating their mip chains.
+# Otherwise a road decal can disappear at range, revealing green meadow
+# while the tyre, dust and sound simulation still report concrete.
+static func _bed(grid, offset:int, bed:int, amount:int):
+	const Ground=preload("res://scripts/roam/ground.gd")
+	var old:int=grid.strata[offset]&15
+	var old_edge:int=grid.strata[offset]>>4 if grid.strata[offset+1]>0 else old
+	var dry:bool=grid.strata[offset+2]==0
+	grid.strata[offset]=17*bed
+	grid.strata[offset+1]=0
+	grid.strata[offset+3]=amount
+	if not dry or grid.colour.is_empty():return
+	if old!=Ground.GRASS and old!=Ground.DEW and old_edge!=Ground.GRASS and old_edge!=Ground.DEW:return
+	if bed!=Ground.CONCRETE and bed!=Ground.GRAVEL:return
+	# Same sRGB / moisture convention as Landform.optics. Preserve local
+	# exposure and leave the water channel untouched. The normal terrain
+	# shader supplies slab joints, wear and the live tyre marks.
+	var grain:=clampi((int(grid.colour[offset+1])-120)>>1,-8,7)
+	var tone:=0x0d828a8b if bed==Ground.CONCRETE else 0x206c7f8c
+	grid.colour.encode_u32(offset,tone+grain*0x010101)
+	grid.splat[offset]=255 if bed==Ground.CONCRETE else 0
+	grid.splat[offset+1]=0
+	grid.splat[offset+2]=0
+
 static func _foundation(yard, row: Array):
 	var centre := Vector2(row[0], row[1])
 	var half := Vector2(row[2], row[3]) * .5
@@ -72,10 +97,16 @@ static func _foundation(yard, row: Array):
 				yard.cut[index] = yard.cut.get(index, 0.) + fall
 			if edge > .0 or row[5] < 0:
 				continue
+			# Service drives keep the material and grade of existing asphalt,
+			# marked aprons and the original beds they join.
+			if row.size()>8 and row[8]=="infill":
+				# A concrete first nibble can still mean 100% turf. Only
+				# keep a hard/hard blend or an unmixed old slab intact.
+				var old:int=grid.strata[offset]
+				if (old&15)<2 or ((old&15)==2 and ((old>>4)<=2 or grid.strata[offset+1]==0)):
+					continue
 			var bed := int(row[5])
-			grid.strata[offset] = bed * 17
-			grid.strata[offset+1] = 0
-			grid.strata[offset+3] = 160
+			_bed(grid,offset,bed,160)
 
 # Author a changing cross-section on the original metre grid. A vertex at a
 # switch in grade belongs to the nearest segment exactly once. Displacements
@@ -143,9 +174,7 @@ static func _grade(yard, row: Array):
 		grid.heights[k]-=delta
 		yard.cut[k]=yard.cut.get(k,0.)+delta
 		if bed<0 or mark.x>radius:continue
-		grid.strata[offset]=17*bed
-		grid.strata[offset+1]=0
-		grid.strata[offset+3]=167
+		_bed(grid,offset,bed,167)
 
 # Finish adjoining grades as a continuous earthwork, with no crown at
 # a change of heading. The underlying soil still deforms. Only the mobile

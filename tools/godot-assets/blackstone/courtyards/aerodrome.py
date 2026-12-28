@@ -338,18 +338,16 @@ def cargo(yard):
     path=np.array([[623.,738.],[624.,752.6],[629.21,774.],[630.,802.5],[630.,824.],[633.6,833.14],[639.32,836.53],[646.81,837.15],*[
         f.plan(0,z).tolist() for z in (-19,0,19)], [704.,818.52],[715.1,819.],[723.46,821.91],[731.34,828.23],[757.,852.],[806.,897.],[848.,932.],[864.,943.],[880.,949.],[886.74,950.28],[899.25,971.5],[913.,997.],[931.16,1029.48]])
     v=path-a.o[[0,2]]
-    # The road and the west hardstand originally stopped three metres
-    # apart. Set the tie-in square to the actual heading of the entrance.
-    # A two-bay strip of eight cast slabs carries both wheel paths across
-    # that strip at the existing level, retaining both soft shoulders.
+    # Stitch the apron to the existing road on the same concrete grid.
+    # A thin painted decal alone used to let grass and loose soil through.
     tie=a.at(-49.94,0.,-76.81,-.117)
     tie.pad(0.,0.,12.12,11.97,2,None,1.)
-    tie.paving(0.,0.,12.,11.80,'89877f10',.024,1.161)
-    for z in (-5.883,5.883):
-        tie.paving(0.,z,12.,.049,'3b3d3811',.034)
     for s in SIDES:
-        tie.paving(s*5.869,0.,.243,11.784,'756e6211',.028)
-    tie.track([(-.107,-5.89),(-.142,-.101),(.179,5.89)],1.879)
+        tie.at(s*5.288,0.,-.994,.51*s).pad(0.,0.,3.57,6.35,2,None)
+    tie.track([(-1.807,-7.03),(-1.469,-4.41),(1.447,-.101),(2.108,4.81),(3.34,9.37)],1.879)
+    # The stop bar and chevron belong to the lane leaving the sheds.
+    tie.paving(-2.291,.511,4.112,.263,WHITE,.058)
+    tie.ribbon([(-3.24,2.284),(-2.292,4.496),(-1.344,2.284),(-3.242,2.284)],.134,WHITE,.059)
     # Pavers stop at the west apron. Across the intervening grass it
     # really is a surfaced 12.36 m strip, including the shoulder.
     haul(a,[(x,min(.138,max(.0,a.bed(x,z)*.56)),z) for x,z in v[10:21]],
