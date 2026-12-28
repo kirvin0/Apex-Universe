@@ -81,6 +81,7 @@ static func _grade(yard, row: Array):
 	var fall:float=row[3]
 	var samples:Array=row[4]
 	var slipway:=row.size()>5 and str(row[5])=="slipway"
+	var fair:=row.size()>5 and str(row[5])=="fair"
 	var limit:=radius+feather
 	var grid=yard.heights
 	var nearest:Dictionary={}
@@ -102,7 +103,15 @@ static func _grade(yard, row: Array):
 				var k:=(z+2048)*4096+x+2048
 				if nearest.has(k) and nearest[k].x<=dist:continue
 				var eased:=minf(1.,dist/radius)
-				nearest[k]=Vector2(dist,lerpf(p[1],q[1],t)+fall*(1.-eased*eased))
+				var y:=lerpf(p[1],q[1],t)+fall*(1.-eased*eased)
+				# The road continues beyond a spur. A round, flat end cap there
+				# creates a step at the toe. Return to the longitudinal grade
+				# over a full span, including on the outside of a fork.
+				if fair:
+					var f:=smoothstep(.0,1.,t)
+					if i==1:y=lerpf(grid.heights[k],y,f)
+					if i==samples.size()-1:y=lerpf(y,grid.heights[k],f)
+				nearest[k]=Vector2(dist,y)
 	for k:int in nearest:
 		var mark:Vector2=nearest[k]
 		var offset:=k*4

@@ -107,3 +107,44 @@ def contact_file(key,cuts):
         out=struct.pack('<II',int(keep.sum()),len(indices))+shapes[keep].tobytes()
         write(key,out+offsets.astype('<i').tobytes()+indices.astype('<i').tobytes())
         print(key,'retired',n-keep.sum())
+
+def check_footings(plan):
+    """Match Forest._retire on both grass clearings and construction pads.
+
+    Test the source transforms, not the already filtered wall database.
+    A later forestry bake can otherwise put a new tree inside a workshop.
+    Keep the placement decision manual. Never clear a radius around a door.
+    """
+    raw=load('bank')
+    n=struct.unpack_from('<I',raw)[0]
+    groups=np.frombuffer(raw,'<i4',5*n,4).reshape(-1,5)
+    species=np.repeat(groups[:,0],groups[:,4])
+    poses=np.frombuffer(raw,'<f4',offset=4+20*n).reshape(-1,16)
+    if len(poses)!=len(species):
+        raise ValueError('Tree packet layout has changed')
+    alive=poses[species<8][:,[3,11]]
+    rocks=poses[(species>=24)&(species<=27)][:,[3,11]]
+    def keys(p):
+        # Godot Vector2.round rounds halfway values away from zero.
+        cm=(np.sign(p)*np.floor(abs(p*100.)+.5)).astype(np.int64)
+        return cm[:,0]*1000000+cm[:,1]
+    for name,points in [('stump',alive),('stone',rocks)]:
+        cuts=np.asarray([r[1:3] for r in plan['cut'] if r[0]==name],np.float32).reshape(-1,2)
+        wanted=keys(cuts)
+        found=np.isin(keys(points),wanted)
+        if found.sum()!=len(cuts) or len(np.unique(keys(points[found])))!=len(cuts):
+            raise ValueError('Recheck '+name+' coordinates against the forestry bake')
+        if name=='stump':
+            alive=alive[~found]
+    conflicts=[]
+    for x,z,w,d,yaw,*_ in plan['clear']:
+        r=np.hypot(w,d)*.5
+        u=alive[(abs(alive[:,0]-x)<=r)&(abs(alive[:,1]-z)<=r)]
+        if len(u)==0:
+            continue
+        a,b=np.cos(yaw),np.sin(yaw)
+        local=np.abs((u-[x,z])@np.array([[a,-b],[b,a]]))
+        conflicts.extend(u[np.all(local<[w*.5,d*.5],axis=1)])
+    if conflicts:
+        raise ValueError('Tree through an apron: '+str(conflicts[:8]))
+    print('Tree survey:',len(alive),'retained,',len(plan['clear']),'clearings checked')

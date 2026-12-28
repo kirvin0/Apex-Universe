@@ -92,6 +92,7 @@ def scales(yard):
         f.paving(10.251,z,.397,4.403,'40434811',.043)
         for i in range(-7,8):f.paving(10.25,z+i*.264,.318,.106,'85847b11',.054)
     # Hold a tractor and semi clear of both the dispenser and the bypass.
+    yard.transplant("stump",-1075.12,430.26)  # former verge in the trailer lay-by
     f.pad(-17.26,-1.445,14.118,43.941,2)
     f.paving(-17.541,-2.16,13.84,42.841,'88807110',.033,1.13)
     for s in SIDES:

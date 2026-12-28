@@ -2,6 +2,7 @@
 Survey coordinates align with the physical shoulders, not the label map.
 """
 from parts import *
+from east import advance
 
 SIGNAL='19548407'
 SHED='3a4b4507'
@@ -65,5 +66,6 @@ def build(yard):
     point(yard,'depots-west',-54.295,708.76,-1.5728,'←   ПИТ-БОКСЫ',6.769,1.51,1.72,GARAGE)
     # The first board gives braking distance; the nearer pair points to
     # the actual slip. Both faces are independent of the traffic direction.
-    point(yard,'exit415',1721.198,15.735,-.002,'АЗС     200 м   →',8.298,1.977,2.317,GARAGE,True)
-    point(yard,'exit463',1898.635,-661.402,3.0845,'←   АЗС    250 м',8.913,2.041,2.361,GARAGE,True)
+    north,south=(1721.198,15.735),(1898.635,-661.402)
+    point(yard,'exit414',*north,-.002,f'АЗС     {advance(north,428)} м   →',8.298,1.977,2.317,GARAGE,True)
+    point(yard,'exit464',*south,3.0845,f'←   АЗС    {advance(south,449)} м',8.913,2.041,2.361,GARAGE,True)

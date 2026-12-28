@@ -136,6 +136,17 @@ def freight(f):
     for x in np.linspace(-63,-41,6):f.box(x,.543,-17.526,.128,1.154,.121,ZINC,tier='join')
     f.sign(-48.,2.631,-19.163,12.884,1.384,"ТЯГАЧИ   /   СТОЯНКА",PALE,BLACK)
 
+def advance(at,split):
+    # Signed approaches refer to the first point of the taper rather
+    # than the pump island. The curve contributes its full arc length.
+    path=ROADS['bypass']
+    p=np.asarray(at)
+    i=int(np.argmin(np.sum((path-p)**2,axis=1)))
+    along=unit(path[i+1]-path[i-1])
+    start,end=sorted([i,split])
+    run=np.linalg.norm(np.diff(path[start:end+1],axis=0),axis=1).sum()
+    return round((run-np.sign(split-i)*np.dot(p-path[i],along))/10.)*10
+
 def connection(yard,f):
     f.pad(-10.,-7.15,117.,25.66,2,.0,2.994)
     f.paving(-9.813,-7.12,115.195,24.821,DUSK,.024,2.081)
@@ -174,10 +185,13 @@ def connection(yard,f):
         drain_z=5.288 if x<12 else 1.139
         grate(f,x,drain_z,2.099,.528)
     # Two independent approach boards; leave the central reservation open.
-    for i,side in [(415,-1.),(463,1.)]:
+    for i,side,split in [(414,-1.,428),(464,1.,449)]:
         b=yard.route('exit'+str(i),'bypass',i)
-        marker(b,18.653*side,.0,PI if side<0 else 0.,
-               "АЗС   /   95 + EV", "ВОСТОК   ·   "+("200 м" if side<0 else "180 м"),8.99,2.334)
+        distance=advance(p[i],split)
+        marker(b,18.439*side,.0,PI if side<0 else 0.,
+               "АЗС   /   95 + EV", f"СЪЕЗД    ·    {distance} м",8.99,2.334)
+    # One crown crossed the advance plate for 50 m of the fast approach.
+    yard.transplant('stump',1730.41,-57.19)
     # Pylon at the south fork, readable along both the lane and the road.
     for x,z,angle in [(48.08,-1.981,-PI*.5),(-69.877,-2.974,PI*.5)]:
         v=f.at(x,f.bed(x,z),z,angle)
@@ -222,7 +236,7 @@ def refuge(yard):
     """
     f=yard.open('viaduct',1563.4,28.455,1375.808,-.582)
     yard.transplant('stump',1547.71,1358.94)
-    lane=[(-56.,-.076,-41.51),(-44.,-.009,-38.88),(-34.,.057,-36.95),
+    lane=[(-56.,-.204,-41.51),(-44.,-.054,-38.88),(-34.,.057,-36.95),
           (-24.,.11,-33.95),(-15.,.189,-28.78),(-9.96,.233,-23.9),
           (-5.916,.196,-18.518),(-2.01,.094,-11.867),(-.58,.0,-6.315),
           (-.07,.0,.144),(.262,.0,6.496),(1.834,-.106,11.616),

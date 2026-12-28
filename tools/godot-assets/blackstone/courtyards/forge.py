@@ -107,10 +107,17 @@ def textdata(data):
     return json.dumps(data,ensure_ascii=False,separators=(',',':'),allow_nan=False)
 def packet(raw):
     return zstd.ZstdCompressor(level=7, write_checksum=True).compress(raw)
+CHECK_ONLY=False
 def write_new(path,b):
-    if not path.is_file() or path.read_bytes()!=b:
-        path.parent.mkdir(parents=True,exist_ok=True)
-        path.write_bytes(b)
+    if path.is_file():
+        old=path.read_bytes()
+        if path.suffix=='.json':
+            old=old.replace(b'\r\n',b'\n')
+        if old==b:return
+    if CHECK_ONLY:
+        raise ValueError(f'Generated asset out of date: {path.name}')
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.write_bytes(b)
 
 class Yard:
     def __init__(self):
@@ -140,6 +147,30 @@ class Yard:
         return self.open(zone,p[0],sample_bed(*p),p[1],math.atan2(-d[0],d[1]))
     def path(self,name,points,width=7.8):
         self.data['paths'].append([name,width,[roundv(p) for p in points]])
+    def fair(self,line,width=6.,lip=3.,curve=False):
+        """Feather the first and last spans into the surveyed road.
+        Grade only. Keep the existing tyre bed, ruts and water boundary.
+        """
+        assert len(line)>=3 and min(math.dist(a[::2],b[::2]) for a,b in zip(line,line[1:]))>1.
+        if curve:
+            # Hermite fillets through the surveyed controls. Leave the first
+            # and last tangent alone. Those are the blending lengths at the
+            # tie-ins. A hard change of direction on the climb otherwise
+            # leaves flat fans across the outer wheel path.
+            p=np.asarray(line,dtype=float)
+            delta=np.diff(p,axis=0)
+            length=np.linalg.norm(delta[:,::2],axis=1)
+            unit=delta/length[:,None]
+            m=(unit[1:]+unit[:-1])*.5
+            m[:,1]=np.where(unit[:-1,1]*unit[1:,1]<=0.,0.,m[:,1])
+            shaped=[p[0],p[1]]
+            for i in range(1,len(length)-1):
+                for t in np.linspace(.0,1.,1+math.ceil(length[i]/1.18))[1:]:
+                    a=t*t*(3.-2.*t)
+                    bend=m[i-1]*(1.-t)-m[i]*t
+                    shaped.append(p[i]+delta[i]*a+length[i]*t*(1.-t)*bend)
+            line=shaped+[p[-1]]
+        self.data['change'].append([width,lip,-1,.0,[roundv(p) for p in line],'fair'])
     def cut(self,kind,x,z,w,d):
         self.data['cut'].append([kind,x,z,w,d])
     def transplant(self,kind,x,z):

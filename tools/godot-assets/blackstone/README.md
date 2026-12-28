@@ -66,10 +66,14 @@ foreach ($tool in "ecology","horizon","handwork","cartography","thicket") {
     python "$kit/$tool.py"
     if ($LASTEXITCODE) { throw $tool }
 }
+python "$kit/courtyards/build.py"
+if ($LASTEXITCODE) { throw "courtyards" }
 godot --path "$game" --script res://tests/valley_postcards.gd
 ```
 
 После изменения леса обновите проверочные координаты в `valley_world_test.gd` по реальным перепадам высот рядом с дорогой и проедьте их в обоих повторах. При смене исходных моделей перегенерируйте ширину шин. Сверить записанные параметры можно командой `python tools/godot-assets/blackstone/footprints.py --check`.
+
+После изменений старой застройки, леса и адресов повторите последний шаг [проездов и дворов](courtyards/README.md). Он согласует проёмы с дорожными ограждениями и контактами.
 
 ## Проверки
 

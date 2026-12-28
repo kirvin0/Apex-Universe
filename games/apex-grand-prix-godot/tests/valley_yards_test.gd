@@ -53,6 +53,8 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 	var last:=sim.player.pos as Vector3
 	var visual={"chassis":{}}
 	var low:=INF
+	var floor_peak:=0.
+	var low_surface:=-1
 	var ceiling:=0.
 	var narrow:Vector3
 	var first:String=""
@@ -64,12 +66,14 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 			if air==0:lifted=str(sim.player.pos)
 			air+=1
 		var here:Vector3=sim.player.pos
+		floor_peak=maxf(floor_peak,sim.player.dynamics.floor_load*sim.player.dynamics.mass)
 		ceiling=maxf(ceiling,here.y)
 		if options.has("gap") or title in ["Parking","Lower","Underdeck"]:
 			var ground:=clearance(sim.player,visual)
 			if ground<low:
 				low=ground
 				narrow=here
+				low_surface=sim.player.wheels[0].patch.ground
 		time+=1./60.
 		bump=maxf(bump,absf(last.y-here.y))
 		track+=last.distance_to(here)
@@ -83,11 +87,19 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 		"hits":sim.collisions,"missed":snappedf(driver.total-driver.along,.01),"first":first,"first_lift":lifted}
 	if is_finite(low):
 		data.clearance_mm=snappedf(low*1000.,.1)
+		data.ground=low_surface
+		data.floor_peak_n=snappedf(floor_peak,.1)
 		data.peak_y=snappedf(ceiling,.01)
 		data.tightest=str(narrow)
-		print("CLEAR ",name_tag," gap ",data.clearance_mm," mm at ",narrow," peak ",data.peak_y)
+		print("CLEAR ",name_tag," gap ",data.clearance_mm," mm at ",narrow," peak ",data.peak_y," bed ",low_surface," tray ",data.floor_peak_n," N")
+		# A visible intersection and a solver load are different failures.
+		# The loose, deformable approaches do not all have a paved floor.
+		if title in ["Foundry","FoundryStreet","Casting","CastingStreet","Wheelshop","WheelStreet",
+			"Parking","Lower","Underdeck","Cargo","Taxi","Pits","Repair","Bin","Layby","FuelNorth",
+			"FuelSouth","Refuge","TimberCut","Alpine","Portal","Spur","Haul","Loading"]:
+			check(low>.0,name_tag+" apron clip "+str(narrow))
+			check(floor_peak<=.05,name_tag+" floor force "+str(floor_peak))
 		if title in ["Parking","Lower","Underdeck"]:
-			check(low>.0,name_tag+" body contact")
 			check(ceiling>=30.75 if title=="Parking" else ceiling<29.,name_tag+" wrong level")
 	print("ROAD ",name_tag," ",data.metres," m ",data.seconds," s ",data.top," km/h air ",air,
 			" hits ",data.hits," ",first," left ",data.missed," max ",data.max_step," offset ",data.offset)
@@ -100,6 +112,18 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 
 func _initialize():
 	call_deferred("run")
+
+# Approach speeds in m/s before curvature and grade limits. The quarry,
+# slip, water gauge and narrow hairpins are manoeuvring checks. --cap and
+# --lat can override both for paired measurements between two routes.
+static func speed_limit(label:String)->float:
+	match label:
+		"Gauge","Basin":return 7.8
+		"Skidder","Timber","TimberCut":return 9.
+		"Rescue","Marina","Slip","Outlook","Trailer":return 10.
+		"Screen","Bench","LowerBelt","Tipper","Sampling","Load":return 11.2
+		"Portal","Spur","Alpine","Layby","FuelNorth","FuelSouth","Refuge":return 11.6
+	return 35. if label.ends_with("Street") else 16.
 
 func run():
 	root.add_child(rig)
@@ -117,7 +141,7 @@ func run():
 		var bypass:bool=lane[0].ends_with("Street")
 		for i in options.get("cars","0").split(","):
 			for reverse in [false,true]:
-				attempt(lane[0],p,int(i),reverse,float(options.get("cap",35. if bypass else 16.)),
+				attempt(lane[0],p,int(i),reverse,float(options.get("cap",speed_limit(lane[0]))),
 					float(options.get("lat",6.4 if bypass else 3.89)))
 	if options.has("output"):
 		var save:=FileAccess.open(options.output,FileAccess.WRITE)

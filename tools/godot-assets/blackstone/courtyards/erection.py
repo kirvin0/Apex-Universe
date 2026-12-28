@@ -283,6 +283,7 @@ def build(yard):
     approach=yard.open('transfer',-1410.,24.,1176.)
     # Original column grid spans a >2m hump. Step down into the existing
     # parking apron, keep the full height of the viaduct and jump exits.
+    yard.transplant("stump",-1399.83,1186.64)  # through the corner of A1
     approach.pad(0.,-.24,29.851,23.745,2,.117,6.422)
     approach.pad(52.,21.513,12.12,10.291,2,0.,6.385)
     approach.pad(23.,21.513,12.12,10.291,2,0.,6.015)
