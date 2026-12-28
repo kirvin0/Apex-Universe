@@ -337,8 +337,8 @@ class Form:
         assets.data['lamps'].append([*roundv(self.pt(x,y,z)),power,size,c[:6]])
     def prop(self,key,x,z,angle=0):
         assets.data['equipment'].append([key,*roundv(self.plan(x,z)),round(self.angle()+angle,6)])
-    def live(self,key,x,y,z):
-        assets.data['works'].append([key,*roundv(self.pt(x,y,z)),round(self.angle(),5)])
+    def live(self,key,x,y,z,*settings):
+        assets.data['works'].append([key,*roundv(self.pt(x,y,z)),round(self.angle(),5),*settings])
     def collision(self,x,y,z,w,h,d):
         assert not self.proto and w>0 and d>0 and h>0
         if abs(self.b[0,1])+abs(self.b[2,1])>.0001:raise ValueError('use explicit level spans')

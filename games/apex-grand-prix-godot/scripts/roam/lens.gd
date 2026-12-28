@@ -28,7 +28,10 @@ static func _blocked(grid:Grid,point:Vector3,body:float,terrain:bool,radius:floa
 static func _cut(grid:Grid,subject:Vector3,wanted:Vector3,body:float,terrain:bool,radius:=.345,refine:=false,lead:=.0)->float:
 	var length:=wanted.distance_to(subject)
 	var divisions:=maxi(2,ceili(length/(.58 if length<14. else 1.24)))
-	var close:=minf(.65,1.3/maxf(.01,length))
+	# A boom may start within the chassis. The vertical clearance pass
+	# starts at the boom tip itself, often right below a lintel. For that
+	# pass the very first interval must be tested before bisection.
+	var close:=minf(.65,1.3/maxf(.01,length)) if terrain else 0.
 	var nearest:=1.
 	for k in range(1,divisions+1):
 		var fraction:=k/float(divisions)

@@ -57,6 +57,47 @@ func check_drainage(world):
 		verify(gap>.14,"Bucket overlaps the sump rail")
 	verify(nearby==1,"Keep one excavator at the cutoff")
 
+func check_repeaters(world):
+	const Lens=preload("res://scripts/roam/lens.gd")
+	var plan:Dictionary=world.yards.courts.plan
+	var line:Array=plan.stops.scale
+	var origin:=Vector2(line[0],line[1])
+	var directions:={}
+	var sounders:=0
+	var face:=preload("res://assets/fonts/GolosText.ttf")
+	for item in plan.works:
+		var point:=Vector2(item[1],item[3])
+		if item[0]=="weigh_bell":
+			sounders+=1
+			verify(point.distance_to(origin)<9.,"Confirmation tone outside the weighbridge")
+		if item[0]!="repeat":continue
+		var offset:=(point-origin).rotated(-line[4])
+		var distance:=absf(offset.y)
+		var heading:=Vector2(0,1).rotated(item[4])
+		directions[signf(offset.y)]=true
+		verify(heading.dot(point.direction_to(origin))>.996,"Readout faces away from the deck")
+		# The receiver has to be legible beyond the A-pillar but under the
+		# mirror in the low coupes. Check both edges of the six-digit field,
+		# including +/- 0.5 m of lateral and 3.1 m of longitudinal offset.
+		var panel:Array=item
+		var size:=float(panel[5]) if panel.size()>5 else .005
+		var width:=face.get_string_size("ЗАНЯТО",HORIZONTAL_ALIGNMENT_LEFT,-1,75).x*size
+		var worst:=maxf(.1,distance-3.1)
+		var reach:=absf(offset.x)+.5+.5*width
+		verify(reach/worst<.25 and (item[2]-line[5]-.88+.28)/worst<.106,"A-pillar or mirror can hide mass")
+		verify(width<2.96 and width/(distance+3.1)>.081,"Readout too small or beyond the housing")
+		# A chase camera lifting under an overhang starts from the actual
+		# lens position. It cannot skip the first metre like a car pivot.
+		var eye:=Vector3(point.x,item[2]-1.18,point.y)-Vector3(heading.x,0,heading.y)*.244
+		var up:=Vector3.UP*1.41
+		var lift:=Lens._cut(world,eye,eye+up,line[5],false,.48,true)
+		verify(lift>.07 and lift<.112,"Lens crossed the suspended weighbridge head")
+		verify(not Lens._blocked(world,eye+up*lift,line[5],false,.48),"Lens inside the housing")
+		eye+=Vector3(heading.x,0,heading.y)*2.
+		verify(is_equal_approx(Lens._cut(world,eye,eye+up,line[5],false,.48,true),1.),"Camera stuck outside the overhang")
+	verify(directions.size()==2,"Each end of the scale needs a facing display")
+	verify(sounders==1,"Missing or doubled weighbridge sounder")
+
 func _initialize():
 	var world := World.new()
 	if not world.open(false):
@@ -64,6 +105,7 @@ func _initialize():
 		return
 	check_signs(world.yards.labels)
 	check_drainage(world)
+	check_repeaters(world)
 	var registry = world.yards.premises
 	var template: PackedScene = load("res://assets/blackstone/precinct.glb")
 	if not template:

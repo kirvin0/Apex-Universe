@@ -1,5 +1,63 @@
 """Freight Street, receiving plant. Positive X looks north from the truck lane."""
+import math
 from parts import *
+
+def repeater(f, side):
+    # Read the deck from both driving positions. At the old 8 m setback
+    # either an A-pillar or the centre mirror hid the digits in most cars.
+    # Place both posts beyond the taper and on the dispatch shoulder. The
+    # west one sits inside the line of the transit shed. Carry the cabinet
+    # on the inboard cantilever, clear of mirrors and steering sweeps.
+    distance=32.37
+    offset=9.705 if side>0 else 9.086
+    lean=math.atan((offset-4.5)/distance)
+    base=f.at(offset,0,side*distance,(PI if side>0 else 0)-side*lean)
+    rise=.824
+    board=base.at(0,rise,0)
+    post=-side*(.942 if side>0 else .84)
+    # Keep the rear legend clear. Both ties and the post terminate at the
+    # bearing shelf. The enclosure closes on that shelf without a gap.
+    girder(base,post,0,-.074,1.982+rise,.244,IRON)
+    base.box(post,.823,0,.354,1.401,.341,STRIPE,tier='join',bev=.032)
+    base.box(post,1.531,0,.38,.064,.369,IRON,tier='join',bev=.015)
+    board.box(post*.52,2.008,0,abs(post)+.417,.109,.33,IRON,tier='join',bev=.016)
+    board.span((post,1.488,0),(post*.056,1.974,0),.089,.091,ZINC)
+    for k in SIDES:
+        board.box(post+.132*k,1.939,0,.052,.04,.327,IRON,tier='furnish')
+        board.box(post+.132*k,1.939,-.171,.036,.034,.023,NICKEL,tier='bolt')
+        board.box(post+.132*k,1.939,.171,.036,.034,.023,NICKEL,tier='bolt')
+    # Separate collision for the actual head, whose lower lip is just over
+    # 2.8 m. The road-side end clears the chase lens near the shoulder.
+    board.box(0,2.626,0,3.258,1.127,.37,IRON,tier='join',bev=.071)
+    board.collision(0,2.626,0,3.258,1.127,.399)
+    board.box(0,2.626,.182,3.051,.895,.076,RUBBER,tier='join',bev=.029)
+    board.box(0,3.189,.137,3.34,.073,.729,ZINC,tier='join',bev=.022)
+    board.box(0,3.139,.481,3.297,.083,.061,IRON,tier='join')
+    for s in SIDES:
+        board.box(s*1.584,2.615,.196,.059,.84,.042,AMBER,tier='furnish')
+        board.box(s*1.394,2.579,-.211,.098,.893,.068,PLATE,tier='furnish')
+        for d in SIDES:
+            board.box(s*1.586,2.618+d*.446,.204,.044,.044,.04,NICKEL,tier='bolt')
+    board.live('repeat',0,2.621,.244,.0095)
+    back=board.at(0,0,0,PI)
+    back.sign(0,2.602,.235,2.482,.729,"ДО 60 т",PALE,INK,False)
+    for k in SIDES:
+        bollard(base,post,-.015,k*.762,1.046)
+
+def detector(f):
+    # A single sealed amplifier beside the weighbridge. Leave the speaker
+    # here, beside the car, even when both visual repeaters are far away.
+    t=f.at(10.251,0,0,PI/2)
+    t.box(0,2.205,.364,.676,.801,.376,IRON,tier='join',bev=.038)
+    t.box(0,2.234,.548,.563,.589,.041,INK,tier='furnish')
+    for i in range(-4,5):
+        t.box(0,2.255+i*.055,.572,.466,.024,.038,NICKEL,tier='bolt')
+    t.box(0,2.642,.46,.742,.055,.633,ZINC,tier='furnish')
+    t.box(0,1.946,.575,.082,.022,.021,HOT,tier='furnish')
+    t.live('weigh_bell',0,2.24,.606)
+    t.tube((0,2.533,.29),(0,4.981,.29),.032,INK,8,'furnish')
+    for h in [3.057,4.67]:
+        t.box(0,h,.266,.085,.057,.151,PLATE,tier='furnish')
 
 def scales(yard):
     f=yard.open('weigh',-1081.,24.01,407.,-1.46)
@@ -64,23 +122,8 @@ def scales(yard):
             q.box(t*9.39,5.46,.104,.312,.27,.374,GLOW,tier='join')
             drain(q,t*10.543,-.174,-.07,6.67)
         q.collision(0,5.999,.0,21.65,1.33,.428)
-        # Balanced detector head and real scale display on the approach
-        # shoulder. The repeaters face the driver looking *off* the deck.
-        t=q.at(s*8.128,0,-.644,-.331*s)
-        girder(t,0,0,-.071,3.477,.237,IRON)
-        t.box(0,1.167,.151,.748,1.585,.31,PLATE,tier='join',bev=.058)
-        t.box(0,1.323,.315,.628,1.126,.076,NICKEL,tier='furnish')
-        t.box(-.22,1.428,.367,.066,.213,.069,INK,tier='bolt')
-        t.box(0,2.75,.004,2.384,1.32,.427,INK,tier='join',bev=.093)
-        t.sign(0,2.788,.254,2.123,.593,"ДО 60 т",PALE,INK,False)
-        t.box(0,3.438,.029,2.43,.125,.917,IRON,tier='join')
-        inward=q.at(s*8.128,0,-.644,PI-.331*s)
-        inward.box(0,2.717,.173,2.332,1.253,.313,IRON,tier='join',bev=.086)
-        inward.box(0,2.723,.344,2.177,1.037,.091,RUBBER,tier='join')
-        inward.box(0,3.356,.427,2.613,.083,.904,IRON,tier='join')
-        inward.live('repeat',0,2.693,.432)
-        for k in SIDES:
-            bollard(q,8.128*s,-.069,-.644+k*.702,1.142)
+        repeater(f,s)
+    detector(f)
     ridge(f,0,0,21.587,17.638,6.741,.938,SHEET,.387,1.025)
     # Dispatch. Access is from the control alley behind the roof line.
     q=f.at(13.624,0,-.341,PI/2)

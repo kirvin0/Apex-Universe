@@ -15,6 +15,7 @@ godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --c
 godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=4,0,6 --only=Parking --gap --body=pinnacle,aurora,cinder
 godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=0,1,2,3,4,5,6,7,8,9,10 --only=Alpine,Parking,Underdeck,Relay --lens
 godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=4 --only=Foundry,Casting,Repair,Parking,Underdeck,Cargo,Pits,Refuge,Screen,Portal,Alpine,TimberCut,Slip,Wheelshop,Wings,Relay --pan
+godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --station --cars=0,1,2,3,4,5,6,7,8,9,10 --gap --body=aurora,veloce,nord,tempest,pinnacle,kerbside,cinder,volt,stratos,apex-gt,traccia --body-lanes=ScaleThrough,ScaleStreet,ScaleCentre,ScaleEdge
 godot --headless --path "$game" --script res://tests/valley_returns_test.gd
 godot --headless --path "$game" --script res://tests/valley_instruments_test.gd
 godot --headless --path "$game" --script res://tests/valley_wallet_test.gd
@@ -31,6 +32,8 @@ godot --headless --path "$game" --script res://tests/valley_wallet_test.gd
 У аэродрома [aprons.py](aprons.py) продолжает 24 подъезда до существующих улиц. Участки `Wings` и `Relay` идут мимо учебных мастерских и через почтовый ангар. В [hangarettes.py](hangarettes.py) сохранены старые ворота и объём корпусов. Оборудование не занимает проезжую часть. Разметка указывает на правый поворот из ангара. Для проверки дворов дополнительно загрузите карту с материалами через `--art`. В этом режиме тест сверяет слои земли, препятствия и цвет бетонных подъездов с данными физики.
 
 Для подробного прогона кузовов на всех линиях к каждой из четырёх команд проезда добавьте список идентификаторов из соответствующей группы через `--body=aurora,tempest,volt,traccia` и имена линий карты через `--body-lanes=…`. Список берётся из массива `paths` в файле `data/blackstone_courts.json`. Изменения в испытательных сценариях доступны при запуске тестов через редактор или консоль Godot.
+
+Для весовой `--station` подменяет список маршрутов четырьмя проездами. Пилот проходит платформу, полосу объезда, ось улицы и край проезда под табло в обе стороны. На последней линии проверяются движение и поворот внешней камеры, в том числе когда над кузовом ещё есть свободное место. В `valley_premises_test` отдельно проверяются зазор под обоими табло при подъёме камеры, направление экранов, размер текста и положение единственного звукового сигнала у платформы. Проверка размеров не заменяет просмотр через стёкла машин с разной посадкой.
 
 Стандартные тесты `valley_clearance_test`, `valley_events_test`, `valley_premises_test` и `valley_rivals_test` дополняют эти проверки. Сценарий `valley_wallet_test` выполняет базовую и сложную «Ночную смену» от южных ворот на штатной Aurora. Он проверяет зачёт всей серии, выход из заноса без контактов, сохранение результата и отсутствие повторной выплаты.
 

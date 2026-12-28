@@ -237,7 +237,8 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 		# The loose, deformable approaches do not all have a paved floor.
 		if title in ["Foundry","FoundryStreet","Casting","CastingStreet","Wheelshop","WheelStreet",
 			"Parking","Lower","Underdeck","Cargo","Taxi","Pits","Repair","Bin","Layby","FuelNorth",
-			"FuelSouth","Refuge","TimberCut","Alpine","Portal","Spur","Haul","Loading"]:
+			"FuelSouth","Refuge","TimberCut","Alpine","Portal","Spur","Haul","Loading",
+			"ScaleThrough","ScaleCentre","ScaleStreet","ScaleEdge"]:
 			check(low>.0,name_tag+" apron clip "+str(narrow))
 			check(floor_peak<=.05,name_tag+" floor force "+str(floor_peak))
 		if title in ["Parking","Lower","Underdeck"]:
@@ -255,6 +256,10 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 			data.stick_x=probe.pan
 			if fleet[car].id=="pinnacle" and title in ["Repair","Portal","Foundry","Underdeck"]:
 				check(probe.max_turn<12. and probe.max_step<2.,name_tag+" abrupt orbit "+str(probe.max_turn))
+		elif title=="ScaleEdge":
+			# The car still fits under the repeater when the rear camera
+			# does not. A clean contact log alone misses this failure.
+			check(probe.max_turn<2. and probe.max_step<.69,name_tag+" camera under the canopy head")
 		elif title=="Alpine" and reverse:
 			check(probe.ticks>90 and probe.max_turn<2.,name_tag+" abrupt wall release "+str(probe.max_turn))
 	output.append(data)
@@ -433,6 +438,28 @@ func verify_airfield_links():
 	check(count==24 and probes>6500,"Airfield frontage survey incomplete")
 	print("APRON ",count," doors ",probes," probes with art ",not world.colour.is_empty())
 
+# Four continuous traversals around the weighing platform. The last
+# follows the dispatch side instead of the centre of a marked lane.
+func station_lanes()->Array:
+	var deck:Array=world.yards.courts.plan.stops.scale
+	var origin:=Vector2(deck[0],deck[1])
+	var lines:={
+		"ScaleThrough":[[0,40],[.2,35],[1.2,28],[2.6,23],[3.8,19],[4.5,13],[4.5,8],[4.5,2]],
+		"ScaleStreet":[[0,40],[-.38,34],[-1.48,28],[-2.87,22],[-4.1,17],[-4.46,12],[-4.46,5]],
+		"ScaleCentre":[[0,41],[0,20],[0,7]],
+		"ScaleEdge":[[5,39],[6.5,34],[6.89,29],[6.89,26],[6.38,20],[5.4,14],[4.68,8]],
+	}
+	var paths:=[]
+	for key in lines:
+		var half:Array=lines[key]
+		var route:=[]
+		for n in half.size()*2:
+			var point:Array=half[mini(n,2*half.size()-1-n)]
+			var p:=origin+Vector2(point[0]-4.5,point[1] if n<half.size() else -point[1]).rotated(deck[4])
+			route.append([p.x,p.y])
+		paths.append([key,20.,route])
+	return paths
+
 func run():
 	root.add_child(rig)
 	for arg in OS.get_cmdline_user_args():
@@ -445,6 +472,11 @@ func run():
 	verify_airfield_links()
 	fleet.append(preload("res://traccia/spec.gd").build())
 	var paths:Array=world.yards.courts.plan.paths.duplicate()
+	if options.has("station"):
+		paths=station_lanes()
+		options["lens"]="true"
+		if not options.has("cap"):options["cap"]="18.2"
+		if not options.has("lat"):options["lat"]="4.2"
 	if options.has("paths"):
 		paths=JSON.parse_string(FileAccess.get_file_as_string(options.paths))
 	for lane in paths:

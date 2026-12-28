@@ -12,6 +12,7 @@ var gauge:=Vector2.INF
 var reading:=Ground.Patch.new()
 var sample_in:=.0
 var relays:Array[Label3D]=[]
+var weigh_bell:=Vector3.INF
 var voices:Array[AudioStreamPlayer3D]=[]
 var emitters:Array[Dictionary]=[]
 var signal_player:AudioStreamPlayer3D
@@ -106,13 +107,15 @@ func build(view)->bool:
 				ore.mount(self,view.terrain,point,Vector3(row[4],row[5],row[6]),row[7])
 			"tree","post":
 				starter_lamps(point,row[4],row[0]=="tree")
+			"weigh_bell":
+				weigh_bell=point
 			"staff":
 				gauge=Vector2(point.x,point.z)
 			"repeat","depth":
 				var board:=Label3D.new()
 				board.font=FONT
 				board.font_size=75
-				board.pixel_size=.005
+				board.pixel_size=row[5] if row.size()>5 else .005
 				board.outline_size=0
 				board.shaded=false
 				board.double_sided=false
@@ -199,7 +202,7 @@ func tick(view,dt:float):
 		_locate(p)
 	var desk=view.sim.bays
 	signals(desk.lane,silent)
-	if not relays.is_empty() and relays[0].position.distance_squared_to(p)<8100.:
+	if not relays.is_empty() and (relays[0].position.distance_squared_to(p)<8100. or relays[-1].position.distance_squared_to(p)<8100.):
 		var output:String=desk.display
 		if output=="":
 			output="ЗАНЯТО" if Bays.occupied(desk.stops.scale,view.sim) else "0 КГ"
@@ -210,7 +213,7 @@ func tick(view,dt:float):
 	if chime!=desk.chime:
 		chime=desk.chime
 		if not silent and not relays.is_empty():
-			signal_player.position=relays[0].position
+			signal_player.position=weigh_bell if weigh_bell.is_finite() else relays[0].position
 			signal_player.stream=waves.read
 			signal_player.play()
 
