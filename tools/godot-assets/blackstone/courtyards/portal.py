@@ -236,12 +236,30 @@ def road(f,yard):
     haul(f,[(18.82,-4.081,-74.158)]+rise[2:],7.733,3,3.78,'776d6015',.019)
     # Match the two tangents at the fork, then climb at a continuous
     # grade under the apron instead of stepping off a flat toe.
-    yard.fair([(-706.367,267.37,-1384.947),(-707.664,268.001,-1392.51),
-               (-709.111,268.471,-1396.533),(-710.368,269.009,-1399.922),
-               (-712.399,270.442,-1407.772),(-712.686,271.168,-1411.61),
-               (-712.343,271.862,-1415.046),(-711.203,272.438,-1418.04),
-               (-709.272,272.984,-1421.313),(-707.753,273.308,-1423.766),
-               (-705.817,273.445,-1426.421),(-702.241,273.431,-1430.547)],6.366,2.614,curve=True)
+    # Snow-clearing trucks use a broom-finished strip on the steep
+    # switchback. The gravel shoulders, fork and unsurfaced service road
+    # remain loose. Carry the grade smoothly through the tightest arc.
+    strip=yard.fair([(-706.367,267.37,-1384.947),(-707.664,268.001,-1392.51),
+               (-709.111,268.511,-1396.533),(-710.368,269.099,-1399.922),
+               (-712.399,270.501,-1407.772),(-712.686,271.163,-1411.61),
+               (-712.343,271.792,-1415.046),(-711.203,272.384,-1418.04),
+               (-709.272,272.971,-1421.313),(-707.753,273.292,-1423.766),
+               (-705.817,273.445,-1426.421),(-702.241,273.431,-1430.547)],
+               4.912,3.376,curve=True,bed=2)
+    # Set out slab joints in the same world coordinates as the grade.
+    plan=strip[:,[0,2]]
+    axis=np.gradient(plan,axis=0)
+    cross=axis[:,[1,0]]*[1,-1]/np.linalg.norm(axis,axis=1)[:,None]
+    road=Form(f.zone,np.zeros(3),np.eye(3))
+    for j in range(-3,4):
+        road.ribbon(plan+.701*j*cross,.702,'968e7d10',.049,.896)
+    for k in range(1,len(plan)-1,4):
+        a,b=plan[k],cross[k]*2.437
+        road.ribbon([a-b,a+b],.048,'4e463911',.064,.658)
+    for s in SIDES:
+        road.ribbon(plan+2.297*cross*s,.09,'dacc9c11',.062,.992)
+        road.ribbon(plan+.908*cross*s,.285,TRACK,.073,.884)
+
     f.track([(10.,-80.),(15.637,-76.13),(22.402,-72.071)])
     f.pad(20.337,-27.5,17.119,23.431,2,-1.18,2.74)
     f.pad(13.266,-17.32,4.63,3.187,2,-.796,1.23)

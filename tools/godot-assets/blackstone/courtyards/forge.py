@@ -147,9 +147,10 @@ class Yard:
         return self.open(zone,p[0],sample_bed(*p),p[1],math.atan2(-d[0],d[1]))
     def path(self,name,points,width=7.8):
         self.data['paths'].append([name,width,[roundv(p) for p in points]])
-    def fair(self,line,width=6.,lip=3.,curve=False):
+    def fair(self,line,width=6.,lip=3.,curve=False,bed=-1):
         """Feather the first and last spans into the surveyed road.
-        Grade only. Keep the existing tyre bed, ruts and water boundary.
+        Keep the tyre bed unless a bonded running strip is specified.
+        Water and the unsealed shoulders always retain their own behaviour.
         """
         assert len(line)>=3 and min(math.dist(a[::2],b[::2]) for a,b in zip(line,line[1:]))>1.
         if curve:
@@ -170,7 +171,8 @@ class Yard:
                     bend=m[i-1]*(1.-t)-m[i]*t
                     shaped.append(p[i]+delta[i]*a+length[i]*t*(1.-t)*bend)
             line=shaped+[p[-1]]
-        self.data['change'].append([width,lip,-1,.0,[roundv(p) for p in line],'fair'])
+        self.data['change'].append([width,lip,bed,.0,[roundv(p) for p in line],'fair'])
+        return np.asarray(line)
     def cut(self,kind,x,z,w,d):
         self.data['cut'].append([kind,x,z,w,d])
     def transplant(self,kind,x,z):

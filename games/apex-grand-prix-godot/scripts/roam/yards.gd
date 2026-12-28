@@ -77,19 +77,33 @@ func post(x,z,y,h,w:=.8):
 	for dx in [-.24,.24]:
 		for dz in [-.24,.24]:part(x+dx,y+h+.42,z+dz,.04,1.4,.04,7)
 
+# Both P2 approaches keep their original 24.00 / 27.40 / 30.80 m
+# datums. A long downhill brake application used to put the front lip
+# of long cars into the concave part of a cosine. Put the pitch change
+# on the two 10 m easements and use a constant slope between them.
+func ramp_height(index:int)->float:
+	const RISE:=6.8
+	const LENGTH:=56.
+	const TRANSITION:=10.
+	const GRADE:=RISE/(LENGTH-TRANSITION)
+	var s:=2.*index
+	var tail:=LENGTH-s
+	if s<TRANSITION:return 24.+.5*GRADE*s*s/TRANSITION
+	if tail<TRANSITION:return 30.8-.5*GRADE*tail*tail/TRANSITION
+	return 24.+GRADE*(s-.5*TRANSITION)
+
 func parking():
-	# Cambered at neither end. 56 m cosine easement from surveyed 24 m apron.
 	for x in [-1387.,-1358.]:
 		var guide:=[]
 		for j in 29:
-			var y:=24.+3.4*(1.-cos(PI*j/28.))
+			var y:=ramp_height(j)
 			var z:=1200.+2*j
 			guide.append_array([x,y,z,0.])
 			if j==0:continue
 			var dy:float=y-guide[-7]
 			var pitch:=-atan2(dy,2.)
 			var mid:float=y-dy*.5
-			part(x,mid-.225,z-1,13.,.45,sqrt(4.+dy*dy)+.01,8,false,0.,pitch)
+			part(x,mid-.225/cos(pitch),z-1,13.,.45,sqrt(4.+dy*dy)+.01,8,false,0.,pitch)
 			for s in [-1,1]:
 				part(x+s*6.28,mid+.34,z-1,.38,.84,2.1,2 if j%4<2 else 1,true,0.,pitch)
 				part(x+s*5.28,mid+.018,z-1,.15,.025,2.07,3,false,0.,pitch)

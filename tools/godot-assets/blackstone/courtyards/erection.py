@@ -305,7 +305,14 @@ def build(yard):
        (-1358.,1201.),(-1356.633,1194.333),(-1353.513,1191.091),(-1348.171,1191.901),(-1342.463,1193.411),(-1340.17,1198.54),(-1340.,1206.429),(-1340.,1215.)],8.)
     yard.path('Lower',[*j[11:15],(-1439.,1160.7),(-1429.672,1162.261),(-1423.,1163.07),(-1419.783,1165.152),(-1417.365,1168.852),(-1417.,1175.),
                        (-1417.,1183.34),(-1418.567,1189.224),(-1422.613,1191.486),(-1427.033,1191.519),(-1432.671,1186.661),*j[16:12:-1]],7.54)
-    yard.path('Underdeck',[(-1410.,1252.),(-1396.,1252.),(-1377.7,1252.),(-1346.986,1252.),(-1339.,1254.),(-1339.,1273.)],6.342)
+    # A true 8 m bend clears the last pier in both directions. Use the
+    # marked centre curve, including its unchanged two street endpoints.
+    yard.path('Underdeck',[(-1410.,1252.),(-1396.,1252.),(-1377.7,1252.),
+        (-1364.,1252.),(-1353.,1252.),*lower_turn(8.),(-1339.,1266.),(-1339.,1273.)],6.342)
+
+
+def lower_turn(r):
+    return [(-1347.+r*sin(PI*i/12),1260.-r*cos(PI*i/12)) for i in range(7)]
 
 
 def drainage(yard):
@@ -477,6 +484,14 @@ def p2(yard):
     # Pack joints, underside, bearings, ducts and escape stair on that grid.
     g=yard.open('deck',-1371.,24.,1275.)
     g.roof(0.,.0,49.94,37.9,5.581)
+    # A pair of amber guides continues out from under the ramps and
+    # rounds the end of the P2 slab. Keep the tool cabin steps outside it.
+    def mouth(r):
+        return [(x+1371.,z-1275.) for x,z in lower_turn(r)]
+    for radius in (5.32,10.68):
+        g.ribbon([(3.78,-15.-radius),*mouth(radius),(24.+radius,-.72)],.128,LINE,.037)
+    g.track([(10.,-23.),(20.,-23.),*mouth(8.),(32.,-9.),(32.,-2.67)],1.661)
+
     # The 2.38 m rising lane is an intentional jump. Keep the unsealed
     # centre entirely exposed and dress only the outer loading apron.
     g.paving(11.957,.0,22.932,36.911,'88827710',.035,1.08)

@@ -101,15 +101,17 @@ func concrete():
 		for s in [-1,1]:
 			var last:=Vector3(x+s*6.28,25.04,1200.)
 			for j in range(1,29):
-				var top:=Vector3(last.x,25.04+3.4*(1.-cos(PI*j/28.)),1200.+2*j)
+				var top:=Vector3(last.x,yard.ramp_height(j)+1.04,1200.+2*j)
 				rod(last,top,.09,14)
 				if j%2==0:
 					rod(top-Vector3.UP*.52,top,.085,14)
 					box(top.x,top.y+.1,top.z,.21,.23,.09,6 if j%6==0 else WHITE)
 				last=top
 		for j in [5,11,17,23]:
-			var base:=Vector3(x,24.045+3.4*(1.-cos(PI*(j+.5)/28.)),1201.+2*j)
-			var direction:=Vector3(0.,3.4*(cos(PI*j/28.)-cos(PI*(j+1)/28.)),2.)
+			var start:float=yard.ramp_height(j)
+			var finish:float=yard.ramp_height(j+1)
+			var base:=Vector3(x,.045+(start+finish)*.5,1201.+2*j)
+			var direction:=Vector3(0.,finish-start,2.)
 			for s in [-1,1]:
 				var sign_dir:=1 if x==-1387 else -1
 				rod(base+Vector3.RIGHT*s*1.1-direction*.43*sign_dir,base+direction*.43*sign_dir,.14,WHITE)
@@ -130,9 +132,9 @@ func concrete():
 		var a:=PI*(i+.33)/28.
 		for r in [9.,20.]:
 			box(-1372.5-cos(a)*r,30.819,1258.+sin(a)*r,.16,.026,r*.061,3,a)
-	for z in [1259.,1281.]:
-		for i in range(-3,4):
-			box(-1340.+i,24.056,z-4.,.84,.02,.22,2)
+	for z in [1261.,1277.]:
+		for i in range(-2,3):
+			box(-1339.+i,24.056,z,.84,.02,.22,2)
 	# Side office with mullions, doors, rain drip and cable drops.
 	for z in [1259.,1270.,1281.]:
 		box(-1334.19,25.04,z+.12,.14,2.17,1.14,9)

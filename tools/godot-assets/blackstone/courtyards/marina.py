@@ -289,9 +289,11 @@ def slip(f):
     f.pad(-9.227,-6.61,8.118,16.69,2,None,1.514)
     # A shallow towing apron at the water's edge. The loaded end of a
     # trailer can be reversed here without teetering at a break in grade.
-    approach=[(-9.242,2.004,-16.132),(-9.241,1.991,-12.536),(-9.228,1.649,-6.673),
-              (-9.243,.931,-.64),(-9.264,.530,2.081),(-9.271,.287,4.026),
-              (-9.271,.171,5.576),(-9.271,.036,9.819),(-9.271,-.129,12.215)]
+    # Ease the tow ramp into the underwater toe before the waterline.
+    # Limit the grade change across a long coupe's front overhang.
+    approach=[(-9.242,2.004,-16.132),(-9.241,1.955,-12.536),(-9.228,1.547,-6.673),
+              (-9.243,.856,-.64),(-9.264,.553,2.081),(-9.271,.357,4.026),
+              (-9.271,.233,5.576),(-9.271,.036,9.819),(-9.271,-.129,12.215)]
     haul(f,approach,7.621,2,1.823,None,.009,wet_ramp=True)
     # Pavers below the lip are free-draining and match the natural apron.
     f.paving(-9.241,-2.613,7.673,20.56,'928b7610',.032,.841)
@@ -316,6 +318,13 @@ def slip(f):
     # The trailer manoeuvres on the landward side of the slip. Keep two
     # usable lengths free beside the stored cradle and the shore lane open.
     f.pad(-21.598,-2.74,14.064,12.181,3,1.844,4.368)
+    # Spread the change from beach track to trailer stands over a full
+    # drawbar length. This is still a compacted, deformable approach.
+    import forge
+    forge.assets.fair([(546.704,12.182,-398.169),(547.357,12.106,-403.036),
+              (548.268,12.018,-409.596),(550.335,11.917,-414.644),
+              (552.876,11.858,-419.035),(555.436,11.844,-422.073),
+              (559.734,11.844,-422.901)],5.392,2.646,curve=True)
     f.paving(-21.518,-2.651,13.933,11.784,'a6876615',.045,1.342)
     for x in (-27.762,-23.582,-19.402,-15.222):
         f.paving(x,-2.318,.134,10.847,LINE,.062)
