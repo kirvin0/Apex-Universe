@@ -211,7 +211,7 @@ func canopy(x,z,width,depth,colour,caption,angle:=0.,tall:=5.):
 		for j in 3:
 			part(x+side.x*s*width*.5,y+tall-.3*j,z+side.y*s*width*.5,.31,.2,depth,1,false,angle)
 		part(x+face.x*s*depth*.5,y+tall,z+face.y*s*depth*.5,width,1.16,.41,colour,false,angle)
-		labels.append([Vector3(x+face.x*s*(depth*.5+.26),y+tall,z+face.y*s*(depth*.5+.26)),angle+(PI if s<0 else 0.),caption])
+		labels.append([Vector3(x+face.x*s*(depth*.5+.26),y+tall,z+face.y*s*(depth*.5+.26)),angle+(PI if s<0 else 0.),caption,Vector2(width,1.16)])
 		part(x+face.x*s*depth*.34,y+tall-.34,z+face.y*s*depth*.34,width*.66,.08,.28,6,false,angle)
 	part(x,y+tall+.2,z,width+.18,.29,depth+.2,8,false,angle)
 	for i in range(-int(depth/2),int(depth/2),2):
@@ -300,7 +300,7 @@ func districts():
 	asset("TowerCrane",-1331,1247,.06)
 	asset("Cable",-1326,1270)
 	for x in [-1387,-1358]:
-		labels.append([Vector3(x,30.,1255.5),PI,"P2    /    ПАРКИНГ"])
+		labels.append([Vector3(x,30.,1255.5),PI,"P2    /    ПАРКИНГ",Vector2(11.,.66)])
 	for z in [1260,1282]:pad(-1340,z,7,10)
 	# Transshipment loop. Keep the old west hall and its service lane open.
 	canopy(-1081,407,22.,13.,1,"ВЕСОВАЯ",1.46)
@@ -377,15 +377,7 @@ func build(parent:Node3D,rotation_index:=0,previews:Array[Node3D]=[]):
 			mesh.visibility_range_end=220.
 			mesh.visibility_range_end_margin=30.
 			preload("res://scripts/presentation/render_profile.gd").soften_distance(mesh)
+	var lettering := preload("res://scripts/roam/facade_type.gd").new()
 	for spec in labels:
-		var sign:=Label3D.new()
-		sign.text=spec[2]
-		sign.position=spec[0]
-		sign.rotation.y=spec[1]
-		sign.font_size=84
-		sign.pixel_size=spec[3] if spec.size()>3 else .009
-		sign.visibility_range_end=108.
-		preload("res://scripts/presentation/render_profile.gd").soften_scenery(sign)
-		sign.modulate=Color("fff5d3")
-		parent.add_child(sign)
+		parent.add_child(lettering.make(spec))
 	preload("res://scripts/roam/yard_finish.gd").build(parent,blocks,PALETTE)

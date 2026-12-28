@@ -18,6 +18,7 @@ import apex_park_venue as kit
 from apex_park_venue import module, xyz, beam, solid, box
 
 ROOT=Path(__file__).resolve().parents[3]
+EXPORT_FONT=ROOT/"games/apex-grand-prix-godot/assets/fonts/Exo2-ExtraBold.ttf"
 SOURCE=ROOT/"art/tracks/blackstone/blackstone.blend"
 EXPORT=ROOT/"games/apex-grand-prix-godot/assets/blackstone/works.glb"
 WHITE="e3e1d6"
@@ -109,15 +110,17 @@ def cylinder(name,x,y,z,r,h,c,n=16,t=1.):
     return pipe(name,(x,y,z),(x,y+h,z),r,c,n,t)
 
 
-def text(msg,x,y,z,size,width,c=FONT,rear=False):
-    # Avoid loading an OS-dependent proprietary typeface into distributable files.
+def text(msg,x,y,z,size,width,c=FONT,rear=False,*,equipment=False):
+    # Use the same outlines as the live signs. Keep the vehicle decals intact.
     curve=bpy.data.curves.new(msg,'FONT')
+    if not equipment:
+        curve.font=bpy.data.fonts.load(str(EXPORT_FONT),check_existing=True)
     curve.body=msg
     curve.align_x="CENTER"
     curve.align_y="CENTER"
     curve.size=size
     curve.resolution_u=3
-    curve.space_character=1.07
+    curve.space_character=1.07 if equipment else 1.16
     obj=bpy.data.objects.new(msg,curve)
     kit.collection.objects.link(obj)
     obj.location=xyz((x,y,z))
@@ -128,8 +131,18 @@ def text(msg,x,y,z,size,width,c=FONT,rear=False):
     obj=bpy.data.objects.new(msg,mesh)
     obj.location=xyz((x,y,z))
     obj.rotation_euler=(math.pi/2,0,math.pi if rear else 0)
-    bound=max([abs(v.co.x) for v in mesh.vertices]+[.01])
-    obj.scale.x=min(1.,width*.5/bound)
+    if equipment:
+        bound=max([abs(v.co.x) for v in mesh.vertices]+[.01])
+        obj.scale.x=min(1.,width*.5/bound)
+    else:
+        # Fit measured ink rather than squeezing the outlines on narrow plates.
+        xs=[v.co.x for v in mesh.vertices]
+        ys=[v.co.y for v in mesh.vertices]
+        cx,cy=(min(xs)+max(xs))*.5,(min(ys)+max(ys))*.5
+        fit=min(width/(max(xs)-min(xs)),size*.705/(max(ys)-min(ys)))
+        for v in mesh.vertices:
+            v.co.x=(v.co.x-cx)*fit
+            v.co.y=(v.co.y-cy)*fit
     tint(obj,msg,c,0)
 
 
@@ -772,7 +785,7 @@ def earthworks():
     for i in range(9):stripe(.566,.613+.338*i,4.963-.0525*i,.69,.067,.13,ALLOY)
     for x in range(-7,8):stripe(x*.223,2.479,4.628,.026,1.48,.036,DARK)
     stripe(-.996,2.427,4.692,1.023,.376,.05,CHAR)
-    text('B S V',-.996,2.421,4.723,.292,.851,GOLD)
+    text('B S V',-.996,2.421,4.723,.292,.851,GOLD,equipment=True)
     stripe(0,5.452,3.287,4.818,.113,2.314,OCHRE,.051)
     module("Digger")
     for x in (-1.304,1.304):
@@ -784,7 +797,7 @@ def earthworks():
     cylinder("Turntable",0,.66,0,1.372,.83,DARK)
     box("Counterweight",(0,1.97,-.41),(3.87,1.21,3.93),GOLD,.26)
     stripe(0,1.93,-2.36,3.62,.85,.047,CHAR)
-    text('B S V',0,1.94,-2.404,.705,3.12,FONT,True)
+    text('B S V',0,1.94,-2.404,.705,3.12,FONT,True,equipment=True)
     box("Cab",(-1.14,3.21,.539),(1.47,1.683,2.18),WINDOW,.16)
     stripe(-1.14,4.06,.54,1.65,.21,2.41,GOLD)
     for s in (-1,1):
@@ -973,7 +986,7 @@ def quarry_and_lakeside():
     stripe(0,.026,-3.43,.418,.997,.379,SHEET,.12)
     box("Outboard",(0,.72,-3.361),(.737,.816,.748),INK,.165)
     stripe(0,.805,-3.732,.58,.135,.026,CHERRY)
-    text('95',0.,.818,-3.755,.128,.344,FONT,True)
+    text('95',0.,.818,-3.755,.128,.344,FONT,True,equipment=True)
 
 
 def circuit():

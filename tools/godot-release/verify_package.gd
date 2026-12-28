@@ -78,6 +78,8 @@ func _initialize() -> void:
 	check(FileAccess.file_exists("res://assets/manifest.json"),"Pack includes the asset manifest")
 	check(FileAccess.file_exists("res://assets/fonts/OFL.txt"),"Pack includes the Inter font license")
 	check(ResourceLoader.exists("res://assets/fonts/Inter.ttf"),"Pack includes the offline interface font")
+	check(FileAccess.file_exists("res://assets/fonts/Exo2-OFL.txt"),"Pack includes the Exo 2 font license")
+	check(ResourceLoader.exists("res://assets/fonts/Exo2-ExtraBold.ttf"),"Pack includes Blackstone exterior lettering")
 	check(not FileAccess.file_exists("res://data/source-fixtures.json"),"Source fixtures stay outside the release")
 	check(not FileAccess.file_exists("res://tests/domain/goldens.json"),"Generated test goldens stay outside the release")
 	check(not ResourceLoader.exists("res://tests/domain/test_domain.gd"),"Development tests stay outside the release")

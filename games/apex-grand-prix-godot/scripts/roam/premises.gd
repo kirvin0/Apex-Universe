@@ -129,8 +129,8 @@ func install(yard):
 		var flush: bool = s.type in plan.fascia
 		var forward := 1.449 if flush else (.405 if house else 2.485)
 		var sign := front + axis.z * forward + Vector3.UP * (3.57 if flush else 3.56)
-		var scale := minf(.0105, minf(shape[0] * .55, 7.8) / (s.title.length() * 66.))
-		yard.labels.append([sign, -s.yaw, s.title, scale])
+		var board := Vector2(minf(shape[0] * .55, 7.8), .965 if flush else 1.10)
+		yard.labels.append([sign, -s.yaw, s.title, board])
 		_furnish(yard, s.type, front, axis, shape[0], s.yaw, int(s.variant))
 	for s: Dictionary in plan.equipment:
 		var shape: Array = plan.features[s.type]

@@ -21,8 +21,8 @@ func rod(a:Vector3,b:Vector3,w:float,c:int):
 	if not yard.blocks.has(cell):yard.blocks[cell]=[]
 	yard.blocks[cell].append(Transform3D(basis.scaled_local(Vector3(w,w,span.length())),p))
 
-func sign_at(x,y,z,yaw,caption,scale=.006):
-	yard.labels.append([Vector3(x,y,z),yaw,caption,scale])
+func sign_at(x,y,z,yaw,caption,width:float,height:float):
+	yard.labels.append([Vector3(x,y,z),yaw,caption,Vector2(width,height)])
 
 func joist(a:Vector3,b:Vector3,h:float,count:int,c:int):
 	for k in [0.,1.]:rod(a+Vector3.UP*k*h,b+Vector3.UP*k*h,.14,c)
@@ -65,7 +65,7 @@ func concrete():
 		box(px,38.08,1147.+i*.59,1.9+float(i%4)*.26,.048,.048,RUST)
 	# Oncoming direction is +Z. Road signs are physical, clear of the HUD.
 	box(-1425,35.17,1146.7,14.,2.,.32,11)
-	sign_at(-1425,35.16,1146.5,PI,"02   /   ПАРКИНГ    »",.0092)
+	sign_at(-1425,35.16,1146.5,PI,"02   /   ПАРКИНГ    »",11.6,2.)
 	for x in [-1431,-1419]:
 		box(x,35.25,1146.5,.18,1.8,.14,15)
 	# Complete the frame with a second skeleton, exposed shuttering and mesh.
@@ -83,8 +83,8 @@ func concrete():
 			box(x,30.77,z,.17,1.14,1.08,10)
 		for x in [-1417,-1403]:
 			box(x,29.52,z,3.8,1.2,.27,11)
-			sign_at(x,29.5,z-.15,PI,"A1" if x==-1417 else "A2",.011)
-			sign_at(x,29.5,z+.15,0.,"A1" if x==-1417 else "A2",.011)
+			sign_at(x,29.5,z-.15,PI,"A1" if x==-1417 else "A2",3.8,1.2)
+			sign_at(x,29.5,z+.15,0.,"A1" if x==-1417 else "A2",3.8,1.2)
 	# Recess the front pair behind the diagonal access road. The canopy
 	# overhang stays above a car even at the crest of the entry jump.
 	for x in [-1446.,-1455.]:
@@ -95,7 +95,7 @@ func concrete():
 	for j in 9:
 		box(-1449,30.9,1171+j*3,13.2,.18,2.91,8 if j%2 else 0)
 	box(-1449,30.2,1170.7,13.,1.38,.22,11)
-	sign_at(-1449,30.16,1170.53,PI,"МОНТАЖ   /   03",.009)
+	sign_at(-1449,30.16,1170.53,PI,"МОНТАЖ   /   03",13.,1.38)
 	for x in [-1387,-1358]:
 		# Channel sides, intermittent reflectors and guard rails over each rise.
 		for s in [-1,1]:
@@ -122,7 +122,7 @@ func concrete():
 		for j in range(5):box(x,30.847,1289.55+j*.76,.13,.025,.5,3)
 	for j in 14:box(-1355.5,35.46-j*.055,1286.4+j*.55,17.4,.09,.55,4 if j%2 else 11)
 	box(-1355.44,35.,1286.3,17.45,1.3,.33,11)
-	sign_at(-1355.45,35.,1286.1,PI,"ПЛОЩАДКА  02      /      ВСТРЕЧА",.008)
+	sign_at(-1355.45,35.,1286.1,PI,"ПЛОЩАДКА  02      /      ВСТРЕЧА",17.45,1.3)
 	for x in [-1362,-1356,-1350]:box(x,34.79,1287.,3.8,.12,.17,6)
 	chevrons(-1392.,32.12,1293.3,6,2.18,0.)
 	# High visibility route through the top. Each painted dash has its own tangent.
