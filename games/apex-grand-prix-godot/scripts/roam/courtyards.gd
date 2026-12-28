@@ -26,7 +26,7 @@ func install(yard) -> bool:
 	# Truck and plant kits already have authored hulls and multiple visual
 	# distances. Install after the yard was levelled so tyres meet the deck.
 	for row in plan.get("equipment",[]):
-		yard.asset(row[0],row[1],row[2],row[3])
+		yard.asset(row[0],row[1],row[2],row[3],float(row[4]) if row.size()>4 else INF)
 	for row in plan.acoustic:
 		var centre := Vector2(row[0], row[1])
 		var extents := Vector2(row[2], row[3]) * .5
@@ -80,6 +80,7 @@ static func _grade(yard, row: Array):
 	var bed:int=row[2]
 	var fall:float=row[3]
 	var samples:Array=row[4]
+	var slipway:=row.size()>5 and str(row[5])=="slipway"
 	var limit:=radius+feather
 	var grid=yard.heights
 	var nearest:Dictionary={}
@@ -105,8 +106,13 @@ static func _grade(yard, row: Array):
 	for k:int in nearest:
 		var mark:Vector2=nearest[k]
 		var offset:=k*4
-		if grid.strata[offset+2]!=0:continue
+		var water:int=grid.strata[offset+2]
+		if water>0 and not slipway:continue
 		var delta:float=(grid.heights[k]-mark.y)*(1.-smoothstep(radius,limit,mark.x))
+		# Same 5 mm depth units as the existing raised causeway. The apron
+		# ends beneath the water. A wet wheel must meet the real paved ramp.
+		if slipway and water>0:
+			grid.strata[offset+2]=clampi(water+roundi(delta*200.),0,255)
 		grid.heights[k]-=delta
 		yard.cut[k]=yard.cut.get(k,0.)+delta
 		if bed<0 or mark.x>radius:continue

@@ -369,7 +369,7 @@ def conveyor(f,p,q,w=2.7,c=AMBER,cover=True,drive=False):
         forge.assets.data['works'].append(["belt",*roundv(f.pt(*a)),*roundv(f.pt(*b)),w])
 
 
-def haul(f,line,w=9.,bed=3,lip=4.2,paint='94785515',crown=.052):
+def haul(f,line,w=9.,bed=3,lip=4.2,paint='94785515',crown=.052,wet_ramp=False):
     """Build a cambered link. Control points are local (east, height, south).
     Clear only the drivable width, grade the feathered edges into the bank.
     No extra road object, racing line or checkpoints are created by this."""
@@ -377,7 +377,11 @@ def haul(f,line,w=9.,bed=3,lip=4.2,paint='94785515',crown=.052):
     p=np.asarray(line,dtype=float)
     points=p[:,[0,2]]
     survey=[roundv(f.pt(*k)) for k in p]
-    forge.assets.data['change'].append([w,lip,bed,crown,survey])
+    grade=[w,lip,bed,crown,survey]
+    if wet_ramp:
+        assert bed==2
+        grade.append('slipway')
+    forge.assets.data['change'].append(grade)
     for a,b in zip(points[:-1],points[1:]):
         x,z=(a+b)*.5
         v=b-a
@@ -388,9 +392,8 @@ def haul(f,line,w=9.,bed=3,lip=4.2,paint='94785515',crown=.052):
     # The unsealed verge is actual local soil. Only the running band is
     # compacted and resurfaced. Feather two irregular edges into road dust.
     for sign in SIDES:
-        f.ribbon(points+right*w*.463*sign,.61,SCUFF,.052)
-        f.ribbon(points+right*w*.276*sign,.61,SCUFF,.046)
-        f.ribbon(points+right*w*.114*sign,.61,SCUFF,.051)
+        if bed!=2:
+            f.ribbon(points+right*w*.438*sign,.61,SCUFF,.043)
     if paint:
         # Keep the samples close enough over a crown and along the ramp.
         # This geometry samples the same graded field as the wheels.

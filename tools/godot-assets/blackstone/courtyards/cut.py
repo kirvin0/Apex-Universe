@@ -24,8 +24,10 @@ def inside(p,x,z,w,d):
 
 def openings(cuts):
     fence=[row for row in cuts if row[0]=='fence']
-    if fence:
-        for key in ('framework','fittings','fences'):
+    trunks=[row for row in cuts if row[0]=='trunk']
+    for group,keys in ((fence,('framework','fittings','fences')),(trunks,('deadwood',))):
+        if not group:continue
+        for key in keys:
             raw=load(key)
             count=struct.unpack_from('<I',raw)[0]
             dst=bytearray()
@@ -39,12 +41,14 @@ def openings(cuts):
                 pos+=n*40
                 keep=None
                 lo=p.min(axis=(0,1));hi=p.max(axis=(0,1))
-                for kind,x,z,w,d in fence:
+                for kind,x,z,w,d in group:
                     if lo[0]>x+w or hi[0]<x-w or lo[2]>z+d or hi[2]<z-d:continue
                     if keep is None:keep=np.ones(n//4,dtype=bool)
                     centres=p.mean(axis=1)
                     # Uprights/rails lie on the surveyed seam. Exclude overhead lamps.
-                    keep &= ~(inside(centres[:,[0,2]],x,z,w,d)&(centres[:,1]<29.35)&(centres[:,1]>23.6))
+                    picked=inside(centres[:,[0,2]],x,z,w,d)
+                    if kind=='fence':picked &= (centres[:,1]<29.35)&(centres[:,1]>23.6)
+                    keep &= ~picked
                 if keep is None or keep.all():dst.extend(raw[old:pos]);blocks+=1
                 elif keep.any():
                     dst.extend(struct.pack('<I',int(keep.sum())*4))
@@ -58,10 +62,18 @@ def openings(cuts):
                 old=pos
             assert pos==len(raw)
             if removed:
-                assert 0<removed<300
+                if key=='deadwood':
+                    # Each authored trunk is 45 sides, two 9-facet cuts and
+                    # 3 bark strips. Never take just the top of a tree.
+                    assert removed==66*len(group),(key,removed,len(group))
+                else:assert 0<removed<300
                 write(key,struct.pack('<I',blocks)+dst)
                 print(key,'retired',removed,'quads')
-    raw=load('barriers')
+    contact_file("barriers",[c for c in cuts if c[0]!="trunk"])
+    if trunks:contact_file("natural",trunks)
+
+def contact_file(key,cuts):
+    raw=load(key)
     n,m=struct.unpack_from('<II',raw)
     shapes=np.frombuffer(raw,'<f',n*9,8).reshape(-1,9)
     spans=np.frombuffer(raw,'<i',65537,8+36*n)
@@ -70,7 +82,10 @@ def openings(cuts):
     keep=np.ones(n,dtype=bool)
     for kind,x,z,w,d in cuts:
         k=inside(shapes,x,z,w,d)
-        if kind=='fence':
+        if kind=='trunk':
+            k&=(shapes[:,8]==3)
+            assert k.sum() in [0,5],('trunk split',x,z,int(k.sum()))
+        elif kind=='fence':
             k&=(shapes[:,8]==3)&(abs(shapes[:,3]-.0825)<.0002)
             assert k.sum() in [0,3], ('gate does not line up with fence',shapes[k])
         elif kind=='wall':
@@ -87,5 +102,5 @@ def openings(cuts):
         indices=(np.cumsum(keep)[ids[active]//9]-1)*9
         assert indices.max()<keep.sum()*9 and indices.min()>=0 and offsets[-1]==len(indices)
         out=struct.pack('<II',int(keep.sum()),len(indices))+shapes[keep].tobytes()
-        write('barriers',out+offsets.astype('<i').tobytes()+indices.astype('<i').tobytes())
-        print('barriers retired',n-keep.sum())
+        write(key,out+offsets.astype('<i').tobytes()+indices.astype('<i').tobytes())
+        print(key,'retired',n-keep.sum())

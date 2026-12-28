@@ -88,24 +88,6 @@ func gallery():
 			kit.rod(spot(-edge,1.35,z),spot(-edge,1.35,z+3.6),.14,1)
 	fascia(0,6.,-16.32,10.,1,"ГАЛЕРЕЯ   /   221 м")
 
-func sawmill():
-	# Open timber sorting bays on the edge of the old logging road.
-	for j in range(-2,3):
-		var z:=j*3.4
-		for x in [-edge,edge,edge+6.6]:post(x,z,5.36,.35,7)
-		for s in [-1,1]:
-			kit.rod(spot(s*(edge+.6),5.32,z),spot(0.,7.14,z),.24,7)
-			kit.rod(spot(s*edge,3.6,z),spot(s*(edge-1.6),5.34,z),.21,7)
-		piece(3.,5.46,z,edge*2.+7.6,.24,.28,7)
-	for i in 14:
-		for s in [-1,1]:piece(s*(i+.5)*.436,7.18-.13*i,0,.46,.16,14.4,7)
-		piece(edge+3.6,5.51,i-6.5,7.3,.16,.99,10)
-	for side_sign in [-1,1]:
-		for z in [-5.,4.]:
-			var q:=spot((edge+2.)*(-1.) if side_sign<0 else edge+8.,0,z)
-			kit.yard.asset("Woodpile",q.x,q.z,-yaw)
-	fascia(0,5.32,-7.3,8.,7,"ЛЕСОПИЛКА   2")
-
 # A narrow service road alongside the bottom of the marsh cut. Bridges are
 # registered in the same grid as the original deck. The mud remains driveable.
 func access():
@@ -133,49 +115,11 @@ func access():
 				kit.yard.part(pos.x,pos.y-.05,pos.z,4.65,.1,length/6.-.024,8 if j%3 else 0,false,turn,pitch)
 			for sign_dir in [-1,1]:
 				var p:Vector2=q+normal*2.53*sign_dir
-				if j%2==1:
+				if j%2==1 and not (sign_dir<0 and j==21):
 					kit.box(p.x,h+.13,p.y,.19,1.52,.19,7,turn)
 					kit.box(p.x,h+.83,p.y,.23,.19,.23,15,turn)
 		prev=at
 	kit.yard.causeway(guide,3.94)
-
-func gauge():
-	access()
-	# Sample boat landing. Build an observation walk beside the ford, with
-	# space to manoeuvre on either bank and water gauges at wheel height.
-	for s in [-1,1]:
-		for z in [-6.,0.,6.]:
-			post(s*edge,z,2.4,.2,7)
-			for i in 12:piece(s*(edge-.13),i*.155+.26,z,.08,.105,.24,12 if i%2 else 13)
-		for j in 17:
-			var z:=j*.78-6.24
-			piece((edge+1.23)*s,1.21,z,2.55,.14,.76,7)
-		for z in [-6.,0.,6.]:post((edge+2.35)*s,z,2.46,.21,7)
-		for i in [1.71,2.31]:piece((edge+2.35)*s,i,0,.1,.1,12.5,7)
-		for z in [-6.,6.]:
-			kit.rod(spot(edge*s,2.36,z),spot(edge*s,5.3,z),.075,1)
-			piece(edge*s,5.07,z,.14,.43,.14,15)
-			piece((edge+.62)*s,4.55,z,1.24,.65,.065,2 if s<0 else 4)
-	for z in [-4.,4.]:
-		post(-edge-2.3,z,4.24,.24,7)
-		kit.rod(spot(-edge-2.3,4.12,z),spot(-edge,3.8,z),.1,7)
-	for j in 10:piece(-edge-1.18,4.12,-4.+.91*j,3.32,.11,.88,11)
-	fascia(-edge-1.3,3.69,-4.58,4.,11,"МЕРКА")
-
-func lifeboat():
-	# Drive-through slipway and an adjacent berth with a timber A-frame.
-	for z in [-5.,0.,5.]:
-		for s in [-1,1]:
-			post(s*edge,z,4.61,.28,7)
-			kit.rod(spot(s*edge,4.49,z),spot(0,6.65,z),.24,7)
-			kit.rod(spot(s*edge,3.24,z),spot(s*(edge-1.72),4.61,z),.17,7)
-		piece(0,4.56,z,edge*2.+.35,.24,.25,7)
-	for s in [-1,1]:
-		for j in 18:piece((.5+j)*s*.41,6.78-j*.13,0,.426,.16,11.8,4 if j%4 else 11)
-		for j in range(-4,5):piece(s*edge,1.,j,.19,1.74,.94,7,true)
-	fascia(0,4.56,-5.24,9.,11,"СПАСАТЕЛИ   /   01")
-	var q:=spot(edge+4.,0,0)
-	kit.yard.asset("Boat",q.x,q.z,-yaw)
 
 func express():
 	# Inspection lay-by, separate from the two main lanes.
@@ -213,9 +157,9 @@ func install(builder):
 			"skid":pass # same post, integrated with pit lane
 			"pit":pass # same shelf point, now part of the continuous feed
 			"pass":gallery()
-			"grove":sawmill()
-			"fen":gauge()
-			"lake":lifeboat()
+			"grove":pass # same team checkpoint inside the continuous band mill
+			"fen":access() # original deck, walk and calibrated gauge in courts
+			"lake":pass # same protective gate and boat, now on its trailer
 			"strip":pass # same chainage, built with its yard and works equipment
 			"highway":express()
 	kit=null

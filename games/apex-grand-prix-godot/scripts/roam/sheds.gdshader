@@ -97,6 +97,16 @@ void fragment() {
 		rough=.89;
 		colour*=.78+.33*rain.g+.13*grit.b;
 		relief*=1.23;
+	} else if(id==14) {
+		// Exposed end grain. Distances are in metres from the cut centre.
+		vec2 heart=uv+vec2(.014,-.017);
+		float radius=length(heart)+.009*(rain.g-.5)+.003*grit.b;
+		float grain=sin(radius*486.+sin(radius*238.)+.91*grit.r);
+		float visible=1.-smoothstep(.002,.012,footprint.x+footprint.y);
+		float sapwood=smoothstep(.153,.192,radius);
+		colour*=.807+.155*sapwood+.143*grit.r+.139*visible*grain;
+		relief+=.0006*visible*grain;
+		rough=.8;
 	} else if(id==12) {
 		// Closed discharge into the header tank. No water added to the
 		// map or the tyre simulation. Vertical fall, then the weir.

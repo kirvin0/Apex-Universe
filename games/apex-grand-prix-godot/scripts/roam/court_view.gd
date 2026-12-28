@@ -6,6 +6,7 @@ const Profile=preload("res://scripts/presentation/render_profile.gd")
 const RANGE:=[2420.,352.,224.,67.,491.,137.,249.,248.]
 const DEPTH:=[0,0,0,0,1,2,3,2]
 var stock:Array=[]
+var courtyards:Plan
 var plan:Dictionary={}
 var pages:Dictionary={}
 var shaders:Array[ShaderMaterial]=[]
@@ -15,7 +16,6 @@ var last:=Vector2(INF,INF)
 var grade:=2
 var indices:=PackedInt32Array()
 var ink:ImageTexture
-var ready_at:=0
 var late_pages:=0
 
 class Packet:
@@ -36,7 +36,8 @@ class Packet:
 
 func build(ground,quality:String,focus:Vector3)->bool:
 	name="Courtyards"
-	var layout:Dictionary=ground.field.yards.courts.plan
+	courtyards=ground.field.yards.courts
+	var layout:Dictionary=courtyards.plan
 	plan=layout
 	stock=layout.cells
 	var pixels:=Packet.read(layout.atlas)
@@ -77,9 +78,7 @@ func build(ground,quality:String,focus:Vector3)->bool:
 	return true
 
 func rebuilt(id:String,record:Array)->bool:
-	for item in plan.replace:
-		if item[0]==id and absf(record[0]-item[1])<.02 and absf(record[2]-item[2])<.02:return true
-	return false
+	return courtyards.rebuilt(id,record)
 
 func configure(quality:String):
 	grade=maxi(0,["low","medium","high","cinematic"].find(quality))

@@ -96,7 +96,10 @@ static func balance(car)->Dictionary:
 			nose+=w.weight
 		else:r+=w.rest
 	if spread.y-spread.x>.018 or absf(vertical-G)>.112 or absf(nose-f)>.102 or absf(f+r-G)>.019:return {}
-	var kg:float=car.dynamics.mass
+	# Use the live fitted mass used for longitudinal acceleration. The
+	# chassis inertia cache is taken at placement, before Journey mounts
+	# the tank. Neither recompute fuel mass nor reinitialise suspension.
+	var kg:float=car.powertrain.mass
 	if not is_finite(kg) or kg<=0.:return {}
 	return {"kg":kg,"front":kg*f/(f+r),"rear":kg*r/(f+r)}
 

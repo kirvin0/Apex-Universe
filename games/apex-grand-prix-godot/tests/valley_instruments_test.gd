@@ -67,10 +67,36 @@ func weigh():
 		var result:=Ledger.normalize({"instruments":d.bays.memory})
 		check(result.instruments.get(spec.id,{}).has("scale"),"Record "+spec.id)
 
+func wet_mass():
+	var table:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json"))
+	var deck:Array=world.yards.courts.stops.scale
+	var first:=.0
+	for litres in [4.,36.]:
+		var d:=Drive.new()
+		var p=preload("res://scripts/domain/native_profile.gd").new(table)
+		p.path="user://07b-weigh-%d.json"%int(litres)
+		p.data.tanks={"aurora":{"left":litres}}
+		var career=preload("res://scripts/domain/native_career.gd").new(table,p.data)
+		check(d.start_profile(world,p,career,"aurora",spot(deck)),"Begin with fitted tank")
+		hold(d)
+		if not d.bays.command(d):check(false,"Wet weight read");continue
+		var m:float=d.bays.receipt.kg
+		var actual:float=d.player.powertrain.mass
+		print("TANK ",litres," L   engine ",actual," kg   chassis ",d.player.dynamics.mass," kg   scale ",m)
+		check(absf(m-actual)<.001,"Initial mass / "+str(litres))
+		if first>0.:check(absf(m-first-32.*.745)<.015,"Fuel follows the existing mass calculation")
+		first=m
+		d.place(spot(deck,0.,21.))
+		hold(d)
+		d.place(spot(deck))
+		hold(d)
+		check(d.bays.command(d) and absf(m-d.bays.receipt.kg)<.01,"Reset does not change mass")
+
 func _initialize():
 	if not world.open(false):quit(2);return
 	fleet.append(preload("res://traccia/spec.gd").build())
 	weigh()
+	wet_mass()
 	runs()
 	checks_at_pits()
 	print("INSTRUMENTS ",checks," checks ",errors," failures")

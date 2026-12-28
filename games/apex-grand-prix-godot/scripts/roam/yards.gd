@@ -187,8 +187,8 @@ var _contacts:Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://
 var props:Dictionary={}
 var parked:=[]
 var labels:=[]
-func asset(kind:String,x:float,z:float,yaw:=0.):
-	var y:float=heights.field_height(Vector2(x,z))
+func asset(kind:String,x:float,z:float,yaw:=0.,seat:=INF):
+	var y:float=seat if is_finite(seat) else heights.field_height(Vector2(x,z))
 	if not props.has(kind):props[kind]=[]
 	props[kind].append([x,y,z,yaw,1.])
 	var profile:="Freight" if kind.begins_with("Freight") else ("Tractor" if kind=="Tanker" else kind)

@@ -57,9 +57,20 @@ void fragment(){
 		float angle=abs(fract(UV.x*27.)-.5);
 		float groove=(1.-smoothstep(.023,.081,dr.x))*(1.-smoothstep(.09,.27,angle));
 		if(depth>.34+.21*(shift.b-.27)+.12*(crumb.g-.5))discard;
+		if(id==20){
+			// Wind-blown fragments of dry shoulder, not continuous stripes.
+			float broken=.52*shift.g+.34*crumb.r+.14*dirt;
+			if(broken<.44+.27*depth)discard;
+			dye*=.68+.54*broken;
+		}
 		dye*=.86+.21*shift.r+.19*crumb.b;
 		if(id==18)dye*=.93+.18*groove+.42*depth+.098*sin(1.37*UV.y+shift.b);
 		rough=id==19?.44:.81;
+	}else if(id==24){
+		float scatter=.27*shift.g+.26*crumb.r+.47*crumb.b;
+		if(scatter<.416+.22*abs(UV.x-.55))discard;
+		dye*=.767+.39*scatter;
+		rough=.88;
 	}else if(id==22){
 		rough=.18;
 		dye*=.83+.28*shift.r;

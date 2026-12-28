@@ -38,7 +38,10 @@ static func points(raw:Array)->PackedVector2Array:
 	return result
 
 func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,lat:float,allowed_air:=0):
-	if reverse:p.reverse()
+	# A packed route is shared by every driver. Keep its reference direction.
+	if reverse:
+		p=p.duplicate()
+		p.reverse()
 	var driver=Driver.new().lay(p,speed,lat)
 	var sim=Drive.new()
 	sim.open(world,fleet[car],driver.departure())

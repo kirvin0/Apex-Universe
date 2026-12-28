@@ -350,7 +350,10 @@ class Form:
             assert n%2==0
             for centre,v,radius in [(a,ring[::-1],r),(b,ring,r2)]:
                 for i in range(0,n,2):
-                    self.face([centre,centre+radius*v[i],centre+radius*v[i+1],centre+radius*v[(i+2)%n]],c,None,tier)
+                    grain=None
+                    if c[6:]=='0e':
+                        grain=[(0.,0.)]+[(radius*q.dot(m[0]),radius*q.dot(m[1])) for q in (v[i],v[i+1],v[(i+2)%n])]
+                    self.face([centre,centre+radius*v[i],centre+radius*v[i+1],centre+radius*v[(i+2)%n]],c,grain,tier)
     def band(self,points,r,c,n=6,tier=None):
         for a,b in zip(points,points[1:]):self.tube(a,b,r,c,n,tier,False)
     def panel(self,x,y,z,w,h,title,fg=CREAM,bg=INK,border=True,floor=False):
@@ -429,7 +432,8 @@ class Form:
             points=np.vstack([points[0],pairs,points[-1]])
         n=np.gradient(points,axis=0)
         n=n[:,[1,0]]*[1,-1]/np.linalg.norm(n,axis=1)[:,None]
-        for s in SIDES:self.ribbon(points+n*(gauge*.5*s),.285,TRACK,.041)
+        mark='392e2112' if self.zone=='grove' else TRACK
+        for s in SIDES:self.ribbon(points+n*(gauge*.5*s),.285,mark,.041)
     def arrow(self,x,z,angle=0.,scale=1.,c=WHITE):
         p=self.at(x,0,z,angle)
         p.ribbon([(0,-2.16*scale),(0,1.3*scale)],.26*scale,c,.045)

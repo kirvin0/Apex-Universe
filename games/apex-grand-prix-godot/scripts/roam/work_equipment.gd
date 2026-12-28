@@ -1,11 +1,16 @@
 extends Node3D
 ## Two local sound sources, plus one short readout relay. No per-machine
 ## processors. The ambient bus, listener, focus handling and pause are shared.
+const Ground=preload("res://scripts/roam/ground.gd")
 const Bays=preload("res://scripts/roam/work_bays.gd")
 const FONT=preload("res://assets/fonts/GolosText.ttf")
 const TYPES:=["read","screen","motor","start","winch"]
 var ore:=preload("res://scripts/roam/ore_train.gd").new()
 var waves:Dictionary={}
+var recorders:Array[Label3D]=[]
+var gauge:=Vector2.INF
+var reading:=Ground.Patch.new()
+var sample_in:=.0
 var relays:Array[Label3D]=[]
 var voices:Array[AudioStreamPlayer3D]=[]
 var emitters:Array[Dictionary]=[]
@@ -101,7 +106,9 @@ func build(view)->bool:
 				ore.mount(self,view.terrain,point,Vector3(row[4],row[5],row[6]),row[7])
 			"tree","post":
 				starter_lamps(point,row[4],row[0]=="tree")
-			"repeat":
+			"staff":
+				gauge=Vector2(point.x,point.z)
+			"repeat","depth":
 				var board:=Label3D.new()
 				board.font=FONT
 				board.font_size=75
@@ -117,7 +124,12 @@ func build(view)->bool:
 				board.visibility_range_end=73.
 				board.visibility_range_end_margin=6.
 				add_child(board)
-				relays.append(board)
+				if row[0]=="depth":
+					board.pixel_size=.0073
+					board.text=""
+					recorders.append(board)
+				else:
+					relays.append(board)
 			"motor","screen","winch":
 				emitters.append({"position":point,"kind":row[0]})
 	return true
@@ -151,7 +163,23 @@ func _locate(p:Vector3):
 		voice.stream=wave
 		voice.play(fposmod(Time.get_ticks_msec()*.001,wave.get_length()))
 
+func gauge_depth(field,p:Vector3,dt:float):
+	if recorders.is_empty() or not gauge.is_finite():return
+	if Vector2(p.x,p.z).distance_squared_to(gauge)>10201.:
+		sample_in=.0
+		return
+	sample_in-=dt
+	if sample_in>.0:return
+	sample_in=.114
+	# Same bed, ruts and local surface as the wheels. This reads a patch
+	# without advancing the water solve or moving its local simulation.
+	field.sample(gauge,reading)
+	var label:="%d ММ" % maxi(0,roundi(reading.water*1000.))
+	for meter in recorders:
+		if meter.text!=label:meter.text=label
+
 func tick(view,dt:float):
+	gauge_depth(view.field,view.camera.global_position,dt)
 	ore.advance(view.camera.global_position,dt)
 	var a=view.native_audio
 	if not a:return
