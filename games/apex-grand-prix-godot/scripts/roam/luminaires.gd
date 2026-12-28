@@ -67,8 +67,27 @@ func build(root:Node3D,tubes:Array,grade:String)->bool:
 # A pair of fixtures shares a downward pool. Coordinates and mounting
 # heights follow the Charge / warehouse modules in foundry.py.
 func site_lighting(root:Node3D,sites,quality:String):
+	var courts=sites.get("courts")
+	if courts:
+		for v in courts.plan.lamps:
+			var lamp:=SpotLight3D.new()
+			lamp.position=Vector3(v[0],v[1],v[2])
+			lamp.rotation.x=-PI*.5
+			lamp.spot_range=v[4]
+			lamp.spot_angle=53.
+			lamp.spot_angle_attenuation=1.48
+			lamp.spot_attenuation=.845
+			lamp.light_color=Color.from_string(v[5],Color.WHITE)
+			lamp.light_specular=.46
+			lamp.distance_fade_enabled=true
+			lamp.visible=false
+			lamp.name="WorkLight"
+			lamps.append(lamp)
+			strengths.append(v[3])
+			root.add_child(lamp,true)
 	for id in ["Charge","BlueHall","JetBay"]:
 		for record in sites.lots.get(id,[]):
+			if courts and courts.rebuilt(id,record):continue
 			var pose:Transform3D=sites.stamp(record)
 			var canopy:bool=id=="Charge"
 			var drop:=5.42 if canopy else 10.02 if id=="BlueHall" else 13.63

@@ -5,6 +5,7 @@ const Territory=preload("res://scripts/roam/terrain.gd")
 const SITES="res://data/blackstone_sites.json"
 const SOURCE="res://assets/blackstone/works.glb"
 const PRECINCT="res://assets/blackstone/precinct.glb"
+var courts := preload("res://scripts/roam/court_view.gd").new()
 var library:Dictionary={}
 var lots:Dictionary={}
 var paint:=ShaderMaterial.new()
@@ -96,6 +97,8 @@ func build(terrain:Territory,quality:String)->bool:
 		var small:=small_prop or label in ["SkidTrailer","Flatbed","Scrap","Sections","GarageTent","Hauler","Digger","Shack","Trainer","Forklift","Tanker","Tractor","Marshal","Boat","Pier","Pylon"] or label.begins_with("Freight")
 		var cell:=174. if small_prop or trim else 295. if small else 465.
 		for v:Array in lots[label]:
+			var base_label:=label.trim_prefix("TrimOld")
+			if terrain.field.yards.courts.rebuilt(base_label,v):continue
 			var k:=Vector2i((Vector2(v[0],v[2])/cell).floor())
 			if not bins.has(k):bins[k]=[]
 			bins[k].append(v)
@@ -131,6 +134,7 @@ func build(terrain:Territory,quality:String)->bool:
 	return true
 
 func configure(quality:String):
+	if courts.is_inside_tree():courts.configure(quality)
 	var grade:=maxi(0,["low","medium","high","cinematic"].find(quality))
 	paint.set_shader_parameter("grade",grade)
 	if volumes:volumes.bind(paint,quality)

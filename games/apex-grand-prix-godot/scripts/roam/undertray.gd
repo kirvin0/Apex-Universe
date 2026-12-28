@@ -169,6 +169,12 @@ func _space(car,listener:Vector3)->void:
 	var bore:=0.
 	if world.has_method("location"):
 		bore=1. if is_finite(world.structures.overhead(p)) else 0.
+		# The engine is the source. Keep a little return when an external
+		# camera is just outside but the car has entered the workshop.
+		if "yards" in world and world.yards and world.yards.courts:
+			var rooms=world.yards.courts
+			var dry:float=rooms.enclosure(listener)*.65+rooms.enclosure(car.pos)*.35
+			bore=maxf(bore,dry*.73)
 		for a in world.areas:
 			var d:=p.distance_to(a.point)
 			match a.id:

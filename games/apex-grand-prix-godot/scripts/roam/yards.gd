@@ -5,6 +5,7 @@ var solid:Dictionary={}
 var signs:=[]
 var spans
 var heights
+var courts := preload("res://scripts/roam/courtyards.gd").new()
 var premises := preload("res://scripts/roam/premises.gd").new()
 const PALETTE:=["a29883","353d42","e39123","d5d3b6","336a77","a04632","b6efff","605444","6c746f","1d262c","ae562e","1f4c51","eceada","b54127","20292c","ffb72b"]
 
@@ -40,6 +41,9 @@ func install(world):
 	districts()
 	preload("res://scripts/roam/yard_detail.gd").new().install(self)
 	premises.install(self)
+	if not courts.install(self):
+		push_error("Courtyard survey mismatch")
+		return false
 	heights=null
 	spans=null
 	var grid=world.obstacles
@@ -62,6 +66,7 @@ func install(world):
 	grid.offsets=offsets
 	solid.clear()
 	premises.index_original(world)
+	return true
 
 func post(x,z,y,h,w:=.8):
 	part(x,y+h*.5,z,w,h,w,0,true)
@@ -303,11 +308,8 @@ func districts():
 		labels.append([Vector3(x,30.,1255.5),PI,"P2    /    ПАРКИНГ"])
 	for z in [1260,1282]:pad(-1340,z,7,10)
 	# Transshipment loop. Keep the old west hall and its service lane open.
-	canopy(-1081,407,22.,13.,1,"ВЕСОВАЯ",1.46)
-	for j in range(3):
-		canopy(-1211+12*j,369,11.,12.,4 if j!=2 else 1,"БOKC  0"+str(j+1))
-		asset("Pallet",-1215+12*j,375)
-		asset("Drums",-1207+12*j,375)
+	# Freight weigh deck and control room are a single install in courts.
+	# Three dock positions have become the side transfer shed and fitting bay.
 	for x in [-1271,-1181]:
 		asset("FreightTeal",x,419,1.57)
 	asset("Scrap",-1172,328,.37)

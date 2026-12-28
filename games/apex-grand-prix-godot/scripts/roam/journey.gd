@@ -247,6 +247,10 @@ func tick(car,dt:float)->void:
 	if _earned!=Vector2i.ZERO or _time>=SAVE_INTERVAL or (energy.left==0. and _entry_left>0.):
 		settle(car)
 
+func measurement_changed():
+	# Part of the ordinary guarded trip transaction. No payout or new save.
+	_dirty=true
+
 func settle(car)->bool:
 	if not _dirty:return true
 	if car.spec.id!=_active or not car.service or not is_same(career.profile,store.data):return false

@@ -27,16 +27,18 @@ func install(builder):
 			continue
 		var pump:bool=site.kind==Stops.FUEL
 		var wash:bool=site.kind==Stops.WASH
-		var accent:=TEAL if wash else (13 if pump else 1)
-		var title:String="АВТОМОЙКА" if wash else ("АВТОСЕРВИС" if not pump else ("АЗС   /   ПЕРЕВАЛ" if id=="alpine" else "АЗС   /   ВОСТОК"))
+		var accent:=TEAL if wash else 13
+		var title:String="АВТОМОЙКА" if wash else ("АЗС   /   ПЕРЕВАЛ" if id=="alpine" else "АЗС   /   ВОСТОК")
 		foundation()
+		# Same stop, slab, tyre surface, entry guides and billing. The open
+		# service bay now belongs to the surrounding workshop row.
+		if site.kind==Stops.SHOP:continue
 		roof(title,accent,7 if id=="alpine" else 1)
-		totem("АЗС" if pump else ("МОЙКА" if wash else "СЕРВИС"),"95   /   EV" if pump else ("24   /   7" if wash else "БОКС   01"),accent)
+		totem("АЗС" if pump else "МОЙКА","95   /   EV" if pump else "24   /   7",accent)
 		if pump:
 			dispenser(-1)
 			dispenser(1)
 		elif wash:wash_bay()
-		else:shop()
 	kit=null
 
 func front_sign(x,y,z,s,caption,scale,w,h,c):
@@ -136,19 +138,3 @@ func wash_bay():
 		for i in 13:piece(4.38*s,.45+i*.265,0.,.07,.05,9.98,3)
 		piece(0.,.035,5.43*s,4.22,.02,.4,DARK)
 		for i in 26:piece(-2.+i*.16,.05,5.43*s,.035,.02,.38,8)
-
-func shop():
-	for s in [-1,1]:
-		piece(4.86*s,2.19,0.,.21,4.38,12.,1,true)
-		for i in 12:piece(4.72*s,2.13,-5.5+i,.12,4.24,.058,8)
-		piece(4.47*s,.59,0.,.72,1.16,6.2,13,true)
-		piece(4.43*s,1.18,0.,.89,.09,6.33,3)
-		for i in 8:piece(4.09*s,.16+i*.123,0.,.055,.035,6.,1)
-		piece(3.*s,1.92,0.,.42,3.84,.85,AMBER,true)
-		piece(2.78*s,2.03,0.,.048,3.41,.52,1)
-		for z in [-2.5,2.5]:
-			piece(4.63*s,2.78,z,.15,1.33,3.1,4)
-			for j in [-1,0,1]:piece(4.54*s,2.78,z+j,.06,1.33,.06,WHITE)
-			kit.rod(spot(2.94*s,.19,0.),spot(2.22*s,.19,z*.73),.15,AMBER)
-		for i in 6:piece(0.,4.08+i*.1,6.23*s,9.66,.08,.19,3)
-		piece(1.06*s,.035,0.,.46,.025,8.6,1)

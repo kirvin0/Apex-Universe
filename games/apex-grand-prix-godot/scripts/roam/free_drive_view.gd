@@ -24,6 +24,7 @@ var terrain:Landscape
 var exposure:=Day.new()
 const LightTransfer=preload("res://scripts/presentation/display_transfer.gd")
 var water_gain:=Vector2.ZERO
+var equipment:=preload("res://scripts/roam/work_equipment.gd").new()
 var atmosphere:=preload("res://scripts/roam/air.gd").new()
 var city:City
 const Encounter=preload("res://scripts/roam/echo_encounter.gd")
@@ -175,6 +176,10 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		_failure("Не удалось загрузить здания")
 		return
 	await _loading_step("Загружаем лес и берега",72.)
+	village.add_child(village.courts)
+	if not village.courts.build(terrain,tone,sim.player.pos):
+		_failure("Не удалось загрузить дворы долины")
+		return
 	city.lights.site_lighting(city,village,tone)
 	encounter=Encounter.new()
 	add_child(encounter)
@@ -196,6 +201,10 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	speckles=Film.texture()
 	terrain_lens=Lens.new()
 	await _prepare_car()
+	add_child(equipment)
+	if not equipment.build(self):
+		_failure("Не удалось загрузить оборудование долины")
+		return
 	if present:await traffic.prepare(self)
 	if crew:await crew.models.prepare(self)
 	_build_hud()
@@ -419,6 +428,8 @@ func _update_visuals(delta:float)->void:
 		render_spans[3]=Time.get_ticks_usec()-span
 		span=Time.get_ticks_usec()
 	forest.follow(player.pos,absf(player.speed))
+	village.courts.follow(player.pos)
+	if equipment.is_inside_tree():equipment.tick(self,delta)
 	if render_timing:
 		render_spans[4]=Time.get_ticks_usec()-span
 		span=Time.get_ticks_usec()
@@ -479,7 +490,11 @@ func roadside_key()->String:
 	return sim.journey.stop_key(sim.player)
 
 func _serve():
-	if not cabin_ready or is_instance_valid(pause_panel) or is_instance_valid(app.popup) or roadside_key()=="":return
+	if not cabin_ready or is_instance_valid(pause_panel) or is_instance_valid(app.popup):return
+	if roadside_key()=="":
+		if not sim.journey.overdue and sim.bays.command(sim):
+			_show_pump()
+		return
 	pause_front()
 	if not sim.journey.overdue:pause_panel.counter()
 
@@ -508,7 +523,12 @@ func interaction_hint()->String:
 
 func _show_pump():
 	var id:=roadside_key() if not display.monitor.visible and not is_instance_valid(pause_panel) else ""
-	_at_pump.visible=id!=""
+	var bay:bool=id=="" and sim.bays.prompt!="" and not display.monitor.visible and not is_instance_valid(pause_panel) and not sim.journey.overdue
+	_at_pump.visible=id!="" or bay
+	if bay:
+		_at_pump.disabled=not sim.bays.offered
+		_at_pump.text=(interaction_hint()+"   ·   " if sim.bays.offered and not display.touch else "")+sim.bays.prompt
+		return
 	if id=="":return
 	var key:=interaction_hint()+"   ·   " if not display.touch else ""
 	_at_pump.disabled=false
@@ -714,6 +734,7 @@ func _interrupt()->void:
 	if is_instance_valid(app.toast):app.toast.hide()
 	sim.pause()
 	native_audio.set_paused(true)
+	equipment.set_quiet(true)
 	pulses.clear()
 	sim.pending_pulses.clear()
 	if is_instance_valid(pause_panel):
@@ -837,6 +858,7 @@ func _resume():
 	touch_input={"throttle":0.,"brake":0.,"steer":0.,"handbrake":false}
 	sim.resume()
 	native_audio.set_paused(false)
+	equipment.set_quiet(false)
 	_last_stamp=sim.clock
 	_update_hud()
 
@@ -898,6 +920,7 @@ func change_car(id:String):
 		await _loading_step("Меняем машину",32.)
 	await _prepare_car()
 	native_audio.set_paused(true)
+	equipment.set_quiet(true)
 	apply_settings()
 	spray.reset_session()
 	tyre_marks.contacts.clear()

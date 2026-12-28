@@ -13,6 +13,7 @@ var resets:=0
 var collisions:=0
 var deposits:Dictionary={}
 var last_impact:=-1.0
+var bays:=preload("res://scripts/roam/work_bays.gd").new()
 
 
 func start_profile(world:Valley,store,career,id:String,where:Vector3,options:Dictionary={}) -> bool:
@@ -59,6 +60,7 @@ func travel(site:Vector3)->bool:
 
 func open(world: Valley, car: Dictionary, start: Vector3, options: Dictionary={}) -> void:
 	track=world
+	bays.install(world,journey)
 	settings=options.duplicate(true)
 	settings.mode="roam"
 	if journey:journey.tour.difficulty=settings.get("difficulty","normal")
@@ -90,6 +92,7 @@ func change_vehicle(car: Dictionary, start: Vector3) -> void:
 		journey.tour.match_car(journey.career.catalog,player.spec)
 
 func place(where: Vector3) -> void:
+	bays.reset()
 	player.place_at(where.x,where.z,where.y)
 	# Reject a stale destination inside static scenery before its first
 	# impulse. Remote interpolated poses never pass through this method.
@@ -130,6 +133,7 @@ func _fixed_step(dt: float, controls: Dictionary) -> void:
 	player.step(dt,journey.tour.control(controls,dt) if journey else controls)
 	if journey:journey.tick(player,dt)
 	_publish_contacts(player)
+	if not bays.stops.is_empty():bays.tick(self,dt)
 	distance_m+=player.speed*dt
 	session_metres+=player.speed*dt
 	if player.wall_impact>.25 and clock-last_impact>.25:

@@ -123,7 +123,9 @@ func open(load_art:=true) -> bool:
 		line.path=route
 		routes[line.id]=line
 	yards=preload("res://scripts/roam/yards.gd").new()
-	yards.install(self)
+	if not yards.install(self):
+		load_error="Не удалось загрузить застройку долины"
+		return false
 	for line in atlas.roads:
 		var route:PackedVector2Array=line.path
 		if line.bed>Ground.CONCRETE or not line.visible:continue

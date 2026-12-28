@@ -12,6 +12,20 @@ const RECENT:=4
 static func normalize(value)->Dictionary:
 	var raw:Dictionary=value if value is Dictionary else {}
 	var out:={"version":1,"found":raw.get("found") is bool and raw.found,"wins":{},"recent":[],"districts":[]}
+	out.instruments={}
+	var readings=raw.get("instruments")
+	if readings is Dictionary:
+		for id in Energy.FLEET:
+			var own=readings.get(id)
+			if not own is Dictionary:continue
+			var item:={}
+			var deck=own.get("scale")
+			if deck is Dictionary:
+				var kg:=Tuning.number(deck.get("kg"))
+				var front:=Tuning.number(deck.get("front"))
+				if kg>0. and kg<30000. and front>0. and front<kg:
+					item.scale={"kg":kg,"front":front,"rear":kg-front}
+			if not item.is_empty():out.instruments[id]=item
 	out.coats={}
 	if raw.get("coats") is Dictionary:
 		for id in Energy.FLEET:
