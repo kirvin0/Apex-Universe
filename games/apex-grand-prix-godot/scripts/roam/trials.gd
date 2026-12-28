@@ -1,4 +1,5 @@
 extends RefCounted
+const Ramp=preload("res://scripts/roam/parking_ramp.gd")
 ## Stable IDs, world coordinates, route alternatives and skill contracts.
 const PEOPLE:=[["Мира","nord","Позднее торможение"],["Лев","veloce","Широкая дуга"],["Ян","kerbside","Плотный грунт"],["Кира","cinder","Смешанная линия"]]
 const EVENTS:={
@@ -154,7 +155,7 @@ func course(id:String,alt:bool)->Dictionary:
 		"deck":
 			line=deck(not alt)
 			rival=deck(alt)
-			gates=[gate(Vector2(-1387,1228),Vector2.DOWN,6.6,27.4),gate(Vector2(-1372,1274),Vector2.RIGHT,15.,30.8),gate(Vector2(-1358,1228),Vector2.UP,6.6,27.4),gate(Vector2(-1425,1153),Vector2.UP,9.,25.)]
+			gates=[gate(Vector2(-1387,1228),Vector2.DOWN,6.6,Ramp.height(-1387,1228.)),gate(Vector2(-1372,1274),Vector2.RIGHT,15.,30.8),gate(Vector2(-1358,1228),Vector2.UP,6.6,Ramp.height(-1358,1228.)),gate(Vector2(-1425,1153),Vector2.UP,9.,25.)]
 		"bays":
 			line=points([-1433,1180,-1433,1186])
 			var d:=Vector2.UP if alt else Vector2.DOWN

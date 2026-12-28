@@ -1,6 +1,7 @@
 extends RefCounted
 # Structural components use the same metre grid as the wheel contacts.
 # The scene owns all batches. This builder releases its reference after baking.
+const Ramp=preload("res://scripts/roam/parking_ramp.gd")
 var yard
 const RUST=10
 const PETROL=11
@@ -99,17 +100,17 @@ func concrete():
 	for x in [-1387,-1358]:
 		# Channel sides, intermittent reflectors and guard rails over each rise.
 		for s in [-1,1]:
-			var last:=Vector3(x+s*6.28,25.04,1200.)
+			var last:=Vector3(x+s*6.28,Ramp.height(x,1200.)+1.04,1200.)
 			for j in range(1,29):
-				var top:=Vector3(last.x,yard.ramp_height(j)+1.04,1200.+2*j)
+				var top:=Vector3(last.x,Ramp.height(x,1200.+2*j)+1.04,1200.+2*j)
 				rod(last,top,.09,14)
 				if j%2==0:
 					rod(top-Vector3.UP*.52,top,.085,14)
 					box(top.x,top.y+.1,top.z,.21,.23,.09,6 if j%6==0 else WHITE)
 				last=top
 		for j in [5,11,17,23]:
-			var start:float=yard.ramp_height(j)
-			var finish:float=yard.ramp_height(j+1)
+			var start:float=Ramp.height(x,1200.+2*j)
+			var finish:float=Ramp.height(x,1202.+2*j)
 			var base:=Vector3(x,.045+(start+finish)*.5,1201.+2*j)
 			var direction:=Vector3(0.,finish-start,2.)
 			for s in [-1,1]:

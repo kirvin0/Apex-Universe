@@ -37,6 +37,87 @@ static func points(raw:Array)->PackedVector2Array:
 	for u in raw:result.append(Vector2(u[0],u[1]))
 	return result
 
+## Optional mesh check. The public clearance number describes a nominal
+## rectangle. A low splitter, a tucked-in corner and the tyre path may all
+## differ from that rectangle. Test the actual player shell in its sprung pose.
+## Keep a low vertex per 60 mm cell, and revisit all low vertices at tight
+## sections. Wheels and objects rendered only into the shadow map are excluded.
+class BodyProbe:
+	var samples:=PackedVector3Array()
+	var labels:=PackedStringArray()
+	var full:=PackedVector3Array()
+	var parts:=PackedStringArray()
+	var low:=INF
+	var piece:=""
+	var at:=Vector3.ZERO
+	var pose_count:=0
+	var dense:=0
+	var tested:=0
+	var nominal_at:=INF
+
+	func build(scene:Node,spec:Dictionary)->bool:
+		var path:="res://assets/cars/%s-player.glb"%spec.id
+		if not ResourceLoader.exists(path):return false
+		var root:=Node3D.new()
+		scene.add_child(root)
+		var view:Node3D=(load(path) as PackedScene).instantiate()
+		root.add_child(view)
+		preload("res://assets/native_assets.gd").apply_source_visibility(view)
+		preload("res://scripts/presentation/coachwork.gd").fit(view,spec.id,false,true,"high")
+		var binding:=Geometry.bind(view,spec)
+		var bins:={}
+		for m:MeshInstance3D in view.find_children("*","MeshInstance3D",true,false):
+			if not m.mesh or not m.is_visible_in_tree() or m.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:continue
+			var tyre:=false
+			for corner in binding.corners.values():
+				var hub=corner.pivot
+				if is_instance_valid(hub) and (hub==m or hub.is_ancestor_of(m)):tyre=true
+			if tyre:continue
+			var frame:Transform3D=root.global_transform.affine_inverse()*m.global_transform
+			for s in m.mesh.get_surface_count():
+				var points:PackedVector3Array=m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+				for point in points:
+					var v:=frame*point
+					if v.y>.255:continue
+					var k:=Vector2i(roundi(v.x/.06),roundi(v.z/.06))
+					if not bins.has(k) or v.y<full[bins[k]].y:bins[k]=full.size()
+					full.append(v)
+					parts.append(str(m.name))
+		for i in bins.values():
+			samples.append(full[i])
+			labels.append(parts[i])
+		root.free()
+		return samples.size()>10
+
+	func scan(sim_car,frame:Transform3D,exhaustive:bool)->float:
+		var current:=INF
+		var points:=full if exhaustive else samples
+		var names:=parts if exhaustive else labels
+		tested+=points.size()
+		for i in points.size():
+			var p:=frame*points[i]
+			var delta:float=p.y-sim_car.track.height(Vector2(p.x,p.z))
+			current=minf(current,delta)
+			if delta<low:
+				low=delta
+				piece=names[i]
+				at=p
+		return current
+
+	func record(car,frame:Transform3D,at_minimum:bool)->void:
+		pose_count+=1
+		var gap:=scan(car,frame,false)
+		if gap<.012 or at_minimum:
+			dense+=1
+			gap=scan(car,frame,true)
+		if at_minimum:nominal_at=gap
+
+	func report()->Dictionary:
+		return {"model_clearance_mm":snappedf(low*1000.,.1),"body_part":piece,
+			"nearest_vertex":str(at),"at_min_nominal_mm":snappedf(nominal_at*1000.,.1),
+			"mesh_poses":pose_count,"points":samples.size(),"source_points":full.size(),
+			"dense_poses":dense,"sampled_vertices":tested}
+
 func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,lat:float,allowed_air:=0):
 	# A packed route is shared by every driver. Keep its reference direction.
 	if reverse:
@@ -59,6 +140,12 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 	var narrow:Vector3
 	var first:String=""
 	var lifted:String=""
+	var body:BodyProbe
+	if fleet[car].id in options.get("body","").split(",") and title in options.get("body-lanes","Parking").split(","):
+		body=BodyProbe.new()
+		if not body.build(root,fleet[car]):
+			check(false,"No player shell for "+str(fleet[car].id))
+			return
 	var name_tag:=title+(" R " if reverse else " F ")+str(fleet[car].id)
 	for tick in range(int(60.*(driver.total/3.+12.))):
 		sim.step(1./60.,driver.controls(sim.player))
@@ -68,8 +155,9 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 		var here:Vector3=sim.player.pos
 		floor_peak=maxf(floor_peak,sim.player.dynamics.floor_load*sim.player.dynamics.mass)
 		ceiling=maxf(ceiling,here.y)
-		if options.has("gap") or title in ["Parking","Lower","Underdeck"]:
+		if body or options.has("gap") or title in ["Parking","Lower","Underdeck"]:
 			var ground:=clearance(sim.player,visual)
+			if body:body.record(sim.player,rig.global_transform,ground<low)
 			if ground<low:
 				low=ground
 				narrow=here
@@ -103,6 +191,10 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 			check(ceiling>=30.75 if title=="Parking" else ceiling<29.,name_tag+" wrong level")
 	print("ROAD ",name_tag," ",data.metres," m ",data.seconds," s ",data.top," km/h air ",air,
 			" hits ",data.hits," ",first," left ",data.missed," max ",data.max_step," offset ",data.offset)
+	if body:
+		data.merge(body.report())
+		print("METAL ",name_tag," ",data.model_clearance_mm," mm ",body.piece," at ",body.at," poses ",body.pose_count)
+		check(body.low>0. and body.pose_count>0,name_tag+" mesh intrusion at "+str(body.at))
 	output.append(data)
 	check(start.distance_to(p[0])<.31,name_tag+" displaced at departure")
 	check(driver.total-driver.along<.36,name_tag+" did not arrive "+str(last))

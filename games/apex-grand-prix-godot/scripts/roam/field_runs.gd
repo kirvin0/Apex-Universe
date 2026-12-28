@@ -1,4 +1,5 @@
 extends RefCounted
+const Ramp=preload("res://scripts/roam/parking_ramp.gd")
 ## Local challenges use the regular Valley tour, contact simulation, and ledger.
 ## A stop is a timed hold. A split is directional, including reverse travel.
 
@@ -39,9 +40,9 @@ static func build_site(b,id:String,alt:bool,gates:Array)->PackedVector2Array:
 	if alt:path.append_array(b.points([-1406,1191,-1423,1190,-1428,1196,-1423,1210,-1414,1221,-1409,1232]))
 	else:path.append_array(b.points([-1340,1193,-1340,1205]))
 	path.append_array(b.points([end_x,1268,end_x+(4 if alt else -4),1281,-1385 if alt else -1353,1281,-1371,1277]))
-	gates.append(b.gate(Vector2(up,1228),Vector2.DOWN,6.1,27.4))
+	gates.append(b.gate(Vector2(up,1228),Vector2.DOWN,6.1,Ramp.height(up,1228.)))
 	gates.append(pad(b,Vector2(-1371,1277),"Ключи · P2",5.5,30.8))
-	gates.append(b.gate(Vector2(down,1228),Vector2.UP,6.1,27.4))
+	gates.append(b.gate(Vector2(down,1228),Vector2.UP,6.1,Ramp.height(down,1228.)))
 	gates.append(b.gate(Vector2(end_x,1247),Vector2.DOWN,7.,24.))
 	gates.append(pad(b,Vector2(-1371,1277),"Сдать · P1",4.6,24.))
 	return b.dense(path)

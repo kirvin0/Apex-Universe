@@ -77,33 +77,27 @@ func post(x,z,y,h,w:=.8):
 	for dx in [-.24,.24]:
 		for dz in [-.24,.24]:part(x+dx,y+h+.42,z+dz,.04,1.4,.04,7)
 
-# Both P2 approaches keep their original 24.00 / 27.40 / 30.80 m
-# datums. A long downhill brake application used to put the front lip
-# of long cars into the concave part of a cosine. Put the pitch change
-# on the two 10 m easements and use a constant slope between them.
-func ramp_height(index:int)->float:
-	const RISE:=6.8
-	const LENGTH:=56.
-	const TRANSITION:=10.
-	const GRADE:=RISE/(LENGTH-TRANSITION)
-	var s:=2.*index
-	var tail:=LENGTH-s
-	if s<TRANSITION:return 24.+.5*GRADE*s*s/TRANSITION
-	if tail<TRANSITION:return 30.8-.5*GRADE*tail*tail/TRANSITION
-	return 24.+GRADE*(s-.5*TRANSITION)
+const Ramp=preload("res://scripts/roam/parking_ramp.gd")
 
 func parking():
 	for x in [-1387.,-1358.]:
 		var guide:=[]
-		for j in 29:
-			var y:=ramp_height(j)
-			var z:=1200.+2*j
+		# One-metre chords carry both the rendered surface and tyre support.
+		# The extra six metres merge with the existing yard before the rails.
+		for z in range(int(Ramp.START),int(Ramp.END)+1):
+			var y:=Ramp.height(x,z)
 			guide.append_array([x,y,z,0.])
-			if j==0:continue
+			if z==int(Ramp.START):continue
 			var dy:float=y-guide[-7]
-			var pitch:=-atan2(dy,2.)
+			var pitch:=-atan(dy)
 			var mid:float=y-dy*.5
-			part(x,mid-.225/cos(pitch),z-1,13.,.45,sqrt(4.+dy*dy)+.01,8,false,0.,pitch)
+			part(x,mid-.225/cos(pitch),z-.5,13.,.45,sqrt(1.+dy*dy)+.01,8,false,0.,pitch)
+		for j in range(1,29):
+			var z:=1200.+2*j
+			var y:=Ramp.height(x,z)
+			var dy:=y-Ramp.height(x,z-2.)
+			var pitch:=-atan2(dy,2.)
+			var mid:=y-dy*.5
 			for s in [-1,1]:
 				part(x+s*6.28,mid+.34,z-1,.38,.84,2.1,2 if j%4<2 else 1,true,0.,pitch)
 				part(x+s*5.28,mid+.018,z-1,.15,.025,2.07,3,false,0.,pitch)
@@ -116,9 +110,10 @@ func parking():
 				if j<=14:part(x+s*6.28,mid-2.2,z-1,.38,4.4,2.,8,true)
 		# Close the taper under the ramp at the last full-height section.
 		# The top is below the deck, so cars on the ramp see no step.
-		part(x,25.32,1227.72,12.42,3.0,.48,8,true)
+		var head:=Ramp.height(x,1227.5)-.44
+		part(x,(head+23.82)*.5,1227.72,12.42,head-23.82,.48,8,true)
 		for j in 12:
-			part(x-5.5+j,26.47,1227.98,1.,.32,.05,2 if j%2==0 else 1)
+			part(x-5.5+j,head-.35,1227.98,1.,.32,.05,2 if j%2==0 else 1)
 		spans.add({"guide":guide,"width":12.3})
 	part(-1371,30.50,1275,50,.6,38,0)
 	spans.add({"guide":[-1371.,30.8,1256.,0.,-1371.,30.8,1294.,0.],"width":49.3})
