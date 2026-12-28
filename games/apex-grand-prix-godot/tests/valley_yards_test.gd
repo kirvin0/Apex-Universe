@@ -73,6 +73,7 @@ class BodyProbe:
 			preload("res://scripts/presentation/coachwork.gd").fit(view,spec.id,false,true,"high")
 		var binding:=Geometry.bind(view,spec)
 		var bins:={}
+		var seen:={}
 		for m:MeshInstance3D in view.find_children("*","MeshInstance3D",true,false):
 			if not m.mesh or not m.is_visible_in_tree() or m.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:continue
 			var tyre:=false
@@ -85,7 +86,10 @@ class BodyProbe:
 				var points:PackedVector3Array=m.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
 				for point in points:
 					var v:=frame*point
-					if v.y>.255:continue
+					# A hard normal or UV seam can duplicate a position many
+					# times. Reuse exact points only, preserving the first label.
+					if v.y>.255 or seen.has(v):continue
+					seen[v]=true
 					var k:=Vector2i(roundi(v.x/.06),roundi(v.z/.06))
 					if not bins.has(k) or v.y<full[bins[k]].y:bins[k]=full.size()
 					full.append(v)
@@ -228,6 +232,38 @@ func verify_approaches():
 	const Ground=preload("res://scripts/roam/ground.gd")
 	var tyre:=Ground.Patch.new()
 	var edge:=Ground.Patch.new()
+	# Three seams once looked sealed from the roof, but reached grass or
+	# deep gravel on the outer tyre line. Probe the actual substrate.
+	var waypoints:={
+		"Cargo":[.0,488.,Ground.CONCRETE,.0,0.],
+		"Sampling":[90.,109.,Ground.GRAVEL,.003,.017],
+		"Skidder":[48.,97.,Ground.GRAVEL,.008,.024]}
+	var finish_count:=0
+	for lane in world.yards.courts.plan.paths:
+		if not waypoints.has(lane[0]):continue
+		var target:Array=waypoints[lane[0]]
+		var drawn:=points(lane[2])
+		var distance:=0.
+		var probes:=0
+		var seam:=""
+		for i in range(1,drawn.size()):
+			var delta:=drawn[i]-drawn[i-1]
+			var length:=delta.length()
+			var n:=ceili(length/.4)
+			for j in n:
+				var at:=distance+length*float(j)/n
+				if at<target[0] or at>target[1]:continue
+				for side:float in [-.94,0.,.94]:
+					var v:=drawn[i-1]+delta*(float(j)/n)+side*delta.normalized().orthogonal()
+					world.base_material(v,tyre)
+					probes+=1
+					if seam=="" and (tyre.ground!=target[2] or tyre.depth<target[3] or tyre.depth>target[4]):
+						seam=str(lane[0])+" surface discontinuity at "+str(v)
+			distance+=length
+		check(seam=="",seam)
+		check(probes>120,"Missing approach samples "+str(lane[0]))
+		finish_count+=1
+	check(finish_count==waypoints.size(),"Missing surfaced links")
 	for sample in [[-1165,-439,-432],[-1142,-248,-254]]:
 		world.base_material(Vector2(sample[0],sample[1]),tyre)
 		world.base_material(Vector2(sample[0],sample[2]),edge)

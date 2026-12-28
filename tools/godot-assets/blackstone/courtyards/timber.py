@@ -365,11 +365,19 @@ def build(yard):
     yard.path('Timber',log[17:30])
     through=[*log[18:24],*[f.plan(x,z) for x,y,z in TRAIL],
                           *trail[-6:-3]]
-    turn=[*log[20:24],f.plan(.271,8.421),f.plan(3.622,16.219),f.plan(9.371,21.747),
-                      f.plan(14.316,23.986),
-                      *[f.plan(19.127+6.01*cos(a),18.21+6.007*sin(a)) for a in np.linspace(PI*.5,-PI*.5,9)],
-                      f.plan(13.661,12.626),f.plan(8.341,13.667),f.plan(4.202,12.438),
-                      f.plan(.873,7.728),*log[23:19:-1]]
+    loop=[(.271,8.421),(3.622,16.219),(9.371,21.747),(14.316,23.986),
+          *[(19.127+6.01*cos(a),18.21+6.007*sin(a)) for a in np.linspace(PI*.5,-PI*.5,9)],
+          (13.661,12.626),(8.341,13.667),(4.202,12.438),(.873,7.728)]
+    # Follow the outer tyres round the end of the landing. The rectangular
+    # machine bay used to leave a strip of grass across the curved entries.
+    # Same gravel as the turning pad, no hard floor above the live ruts.
+    for leg in (loop[1:6],loop[11:16]):
+        points=np.asarray(leg)
+        for start,end in zip(points,points[1:]):
+            x,z=.5*(start+end)
+            dx,dz=end-start
+            f.at(x,0,z,math.atan2(-dx,dz)).pad(0,0,5.63,math.hypot(dx,dz)+1.55,3,None)
+    turn=[*log[20:24],*[f.plan(*p) for p in loop],*log[23:19:-1]]
     yard.path('TimberCut',through,7.093)
     yard.path('Skidder',turn,6.35)
     # The loaded vehicles share one rolled track past the sawmill and

@@ -66,7 +66,9 @@ def finish(yard):
     roll([path['Layby'][24:30]],5.28,1.88,6,121,141)
     roll([path['Basin'][3:16]],3.776,1.94,10,37,40)
     roll([path['Rescue']],3.8,1.28,1,57,49,beach=49)
-    roll([path['Tipper'][:4],path['Sampling'][10:15]],4.26,1.352,3,37,41,sand=8)
+    # Keep both axles on the compacted line until the end of the
+    # downhill crossfall. The loose apron outside it remains diggable.
+    roll([path['Tipper'][:4],path['Sampling'][8:]],4.26,1.352,3,37,41,sand=8)
 
     skin=data['finish']=[]
     # Carry the dry gravel round the last corner by the water gauge.
