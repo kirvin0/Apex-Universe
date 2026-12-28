@@ -128,7 +128,30 @@ func _clear_aprons(start:int,count:int,sites:Array)->int:
 		kept+=1
 	return kept
 
+# Retire only surveyed stems or individual stones under the new footings.
+# The same X/Z cut retires the solid in the civil bake. Near, horizon,
+# shadows and mirror crowns all use the same filtered transform blocks.
+func _retire(start:int, count:int, removed:Dictionary)->int:
+	var kept:=0
+	for i in count:
+		var b:=start+i*64
+		var point:=Vector2(payload.decode_float(b+12),payload.decode_float(b+44))
+		if removed.has(Vector2i((point*100.).round())):continue
+		if kept!=i:
+			for k in range(0,64,4):payload.encode_u32(start+kept*64+k,payload.decode_u32(b+k))
+		kept+=1
+	return kept
+
 func _layout(aprons:Array,_terrain:Ground)->bool:
+	var relocation:Dictionary={}
+	for cut:Array in _terrain.field.yards.courts.plan.cut:
+		if cut[0] not in ["stump","stone"]:continue
+		var point:=Vector2(cut[1],cut[2])
+		for step in [64,128,256]:
+			var cell:=Vector2i(((point+Vector2.ONE*2048.)/step).floor())
+			var index:=Vector3i(cell.x,step,cell.y)
+			if not relocation.has(index):relocation[index]={}
+			relocation[index][Vector2i((point*100.).round())]=true
 	var clearings:Dictionary={}
 	for site:Dictionary in Stops.clearings(aprons):
 		var cell:=Vector2(site.at)+Vector2.ONE*Bounds.HALF
@@ -163,6 +186,9 @@ func _layout(aprons:Array,_terrain:Ground)->bool:
 		var key:=Vector2i(floori((x+2048.)/stride),floori((z+2048.)/stride))
 		var keep:=n
 		if b+64*n>payload.size():return false
+		if type_id!=2:
+			var group:=Vector3i(key.x,stride,key.y)
+			if relocation.has(group):keep=_retire(b,n,relocation[group])
 		if type_id==2 and clearings.has(key):
 			keep=_clear_aprons(b,n,clearings[key])
 		if species in [22,23]:keep=0

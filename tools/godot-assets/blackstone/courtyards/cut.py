@@ -76,6 +76,9 @@ def openings(cuts):
         elif kind=='wall':
             k&=(shapes[:,8]==0)&(abs(shapes[:,2]-.59)<.001)&(abs(shapes[:,3]-27.12)<.001)
             assert k.sum()<=1
+        elif kind in ('stump','stone'):
+            k&=(shapes[:,8]==(1 if kind=='stump' else 0))
+            assert k.sum()<=1, ('ambiguous placement',kind,x,z,shapes[k])
         else: raise ValueError(kind)
         keep &= ~k
     if not keep.all():

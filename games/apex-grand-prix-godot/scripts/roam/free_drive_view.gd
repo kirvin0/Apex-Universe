@@ -368,7 +368,9 @@ func _prime():
 
 func _process(delta:float):
 	if not opening.is_empty():_poll_invite(delta)
-	if crew and cabin_ready:crew.tick(self,delta)
+	if crew and cabin_ready:
+		crew.tick(self,delta)
+		sim.bays.lane.remote_event=crew.events.race.phase() in crew.events.race.LIVE
 	super(delta)
 
 func _release_coatings():
@@ -492,6 +494,11 @@ func roadside_key()->String:
 func _serve():
 	if not cabin_ready or is_instance_valid(pause_panel) or is_instance_valid(app.popup):return
 	if roadside_key()=="":
+		if sim.bays.parked(sim):
+			pause_front()
+			if not sim.journey.overdue and sim.bays.parked(sim):
+				preload("res://scripts/roam/tyre_card.gd").new().open(self)
+			return
 		if not sim.journey.overdue and sim.bays.command(sim):
 			_show_pump()
 		return
@@ -527,7 +534,8 @@ func _show_pump():
 	_at_pump.visible=id!="" or bay
 	if bay:
 		_at_pump.disabled=not sim.bays.offered
-		_at_pump.text=(interaction_hint()+"   ·   " if sim.bays.offered and not display.touch else "")+sim.bays.prompt
+		var verb:=" · Отмена" if sim.bays.lane.state=="count" else ""
+		_at_pump.text=(interaction_hint()+verb+"   ·   " if sim.bays.offered and not display.touch else "")+sim.bays.prompt
 		return
 	if id=="":return
 	var key:=interaction_hint()+"   ·   " if not display.touch else ""

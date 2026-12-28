@@ -5,6 +5,7 @@ const Plan=preload("res://scripts/roam/courtyards.gd")
 const Hull=preload("res://scripts/driving/physics/shell.gd")
 const G:=9.81
 const STILL:=.115
+var lane:=preload("res://scripts/roam/brake_lane.gd").new()
 var stops:Dictionary={}
 var memory:Dictionary={}
 var active:=""
@@ -24,6 +25,7 @@ func install(track,trip):
 	memory=trip.records.instruments if trip else {}
 
 func reset():
+	lane.clear()
 	active=""
 	prompt=""
 	display=""
@@ -147,8 +149,62 @@ func _scale(drive,row:Array,dt:float):
 			prev="   ·   Без изменений" if delta==0 else "   ·   %+.0f кг к прошлому"%delta
 		prompt="%.0f кг%s\nПеред  %.0f кг  %.1f%%     Зад  %.0f кг  %.1f%%"%[roundi(kg),prev,roundi(receipt.front),share,roundi(kg)-roundi(receipt.front),100.-share]
 
+func _start(drive,row:Array,dt:float):
+	if active!="start":
+		reset()
+		active="start"
+	var car=drive.player
+	offered=false
+	if not still(car):
+		stable=0.
+		prompt=""
+		return
+	stable+=dt
+	if stable<.42:return
+	var reason:=lane.align(drive,row,intersects(row,car,true))
+	if reason!="":
+		prompt=reason
+		return
+	var prior:=previous(car,"strip")
+	offered=true
+	prompt="Проверить разгон и торможение"
+	prompt+="\n0 – 100 – 0   ·   Прямая 300 м" if prior.is_empty() else "\nПрошлый замер   %.2f с   ·   %.1f м"%[prior.ms*.001,prior.metres]
+
+func parked(drive)->bool:
+	if active!="tyres" or stable<.4 or not compatible(drive) or not still(drive.player):return false
+	var row:Array=stops.tyres
+	return intersects(row,drive.player,true) and not occupied(row,drive)
+
+func _tyres(drive,row:Array,dt:float):
+	if active!="tyres":
+		reset()
+		active="tyres"
+	offered=false
+	var car=drive.player
+	if not still(car):
+		stable=0.
+		prompt=""
+		return
+	if not intersects(row,car,true) or occupied(row,drive):
+		prompt="Пост занят" if occupied(row,drive) else "Пост 04   ·   Встаньте в рамку"
+		stable=0.
+		return
+	stable+=dt
+	offered=stable>=.4
+	prompt="Пост 04   ·   Проверить шины" if offered else ""
+
 func command(drive)->bool:
 	if not offered or not compatible(drive) or not still(drive.player):return false
+	if active=="start":
+		if lane.state=="count":
+			lane.finish("cancel","Замер отменён")
+			offered=false
+			prompt=lane.status
+			return true
+		if lane.state!="" or stable<.42 or lane.align(drive,stops.start,intersects(stops.start,drive.player,true))!="":return false
+		lane.begin(drive)
+		prompt=lane.status
+		return true
 	if active=="scale":
 		if stable<.64 or scale_reason(drive,stops.scale)!="" or not receipt.is_empty():return false
 		receipt=balance(drive.player)
@@ -160,6 +216,15 @@ func command(drive)->bool:
 	return false
 
 func tick(drive,dt:float):
+	if lane.state!="":
+		if not compatible(drive):
+			reset()
+			return
+		lane.step(drive,stops.start,dt)
+		prompt=lane.status
+		offered=lane.state=="count"
+		if lane.state=="":reset()
+		return
 	cooldown-=dt
 	if cooldown>0.:return
 	var p:=at(drive.player)
@@ -167,6 +232,12 @@ func tick(drive,dt:float):
 		var row:Array=stops[key]
 		if absf(p.x-row[0])>row[2]+row[3]+8. or absf(p.y-row[1])>row[2]+row[3]+8.:continue
 		if not compatible(drive):break
+		if key=="tyres" and intersects(row,drive.player):
+			_tyres(drive,row,dt)
+			return
+		if key=="start" and intersects(row,drive.player):
+			_start(drive,row,dt)
+			return
 		if key=="scale" and intersects(row,drive.player):
 			_scale(drive,row,dt)
 			return

@@ -72,25 +72,6 @@ func dock():
 			var q:=spot(x,ground(x,z)+.039,z)
 			kit.box(q.x,q.y,q.z,.19,.021,.31,9,yaw-a)
 
-func stand():
-	# Open scrutineering lane. Timing booth and a bank of marshal lights.
-	for z in [-6.,0.,6.]:
-		for x in [edge,edge+8.]:
-			post(x,z,4.4,.22,1)
-		kit.rod(spot(edge-.7,4.4,z),spot(edge+8.9,5.1,z),.23,1)
-	for i in 14:piece(edge-.41+i*.69,4.6+.053*i,0,.7,.12,13.,13 if i<3 else 3)
-	for j in range(-5,6):
-		piece(edge+8.,1.,j,.19,2.4,.98,14 if j%2 else 12,true)
-		piece(edge+8.,2.86,j,.15,1.36,.98,4)
-	fascia(edge+4.,4.,-6.23,8.,13,"ТЕХКОНТРОЛЬ")
-	kit.joist(spot(edge,5.25,-6.),spot(-edge,5.25,-6.),.72,22,1)
-	post(-edge,-6.,6.,.24,1)
-	for group in [-1,1]:
-		for i in 6:
-			piece(group*(3.25+.46*i),5.31,-6.27,.4,.79,.33,1)
-			piece(group*(3.25+.46*i),5.35,-6.46,.25,.25,.09,15 if i<3 else 6)
-	for i in 3:piece(edge+1.6+i*2.35,ground(edge+1.6+i*2.35,0)+.03,0.,.11,.02,10.,12)
-
 func sorter():
 	# Twin hoppers fed by an elevated, open truss conveyor.
 	for s in [-1,1]:
@@ -210,33 +191,6 @@ func lifeboat():
 	var q:=spot(edge+4.,0,0)
 	kit.yard.asset("Boat",q.x,q.z,-yaw)
 
-func hangar():
-	# Curved, open-span repair hangar clear of the main runway.
-	for z in range(-12,13,4):
-		for s in [-1,1]:
-			post(s*edge,z,4.9,.45,1)
-			piece(s*edge,2.,z,.56,.64,.56,2)
-		for j in 24:
-			var a:=PI*j/24.
-			var b:=PI*(j+1)/24.
-			var p:=spot(edge*cos(a),4.7+6.*sin(a),z)
-			var q:=spot(edge*cos(b),4.7+6.*sin(b),z)
-			kit.rod(p,q,.32,1)
-			if z==-12:
-				var ux:=(q-p).normalized()
-				var uz:=Vector3(along.x,0,along.y)
-				var trans:=Transform3D(Basis(ux,uz.cross(ux),uz),p.lerp(q,.5)+uz*12.+Vector3.UP*.18)
-				var code:=Vector3i(floori(trans.origin.x/128.),8 if j%5 else 4,floori(trans.origin.z/128.))
-				if not kit.yard.blocks.has(code):kit.yard.blocks[code]=[]
-				trans.basis=trans.basis.scaled_local(Vector3(p.distance_to(q)+.012,.12,24.5))
-				kit.yard.blocks[code].append(trans)
-	for s in [-1,1]:
-		for j in range(-11,12,2):
-			piece(s*(edge+.21),2.,j,.18,5.59,1.98,4 if j%3 else 11,true)
-			piece(s*(edge-.25),4.1,j,.21,.23,1.2,6)
-		for j in range(-11,12):piece(8.*s,ground(8.*s,j)+.035,j,.1,.022,.81,2)
-	fascia(0,8.52,-12.24,10.5,11,"РЕМОНТ   /   03")
-
 func express():
 	# Inspection lay-by, separate from the two main lanes.
 	for z in [-8.,8.]:
@@ -270,12 +224,12 @@ func install(builder):
 		edge=spec[2]
 		match place:
 			"factory":dock()
-			"skid":stand()
+			"skid":pass # same post, integrated with pit lane
 			"pit":sorter()
 			"pass":gallery()
 			"grove":sawmill()
 			"fen":gauge()
 			"lake":lifeboat()
-			"strip":hangar()
+			"strip":pass # same chainage, built with its yard and works equipment
 			"highway":express()
 	kit=null

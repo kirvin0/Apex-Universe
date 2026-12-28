@@ -5,7 +5,21 @@ extends SceneTree
 const Valley=preload("res://scripts/roam/blackstone.gd")
 const Drive=preload("res://scripts/roam/drive.gd")
 const Driver=preload("res://scripts/roam/line_driver.gd")
+const Geometry=preload("res://scripts/presentation/vehicle_geometry.gd")
 var world:=Valley.new()
+var rig:=Node3D.new()
+
+func clearance(c,visual:Dictionary)->float:
+	Geometry.ground_carrier(rig,visual,c,c.track,.0)
+	var shell=c.dynamics.shell
+	var pose:=rig.global_transform
+	var gap:=INF
+	for x:float in [-shell.width+shell.cut,shell.width-shell.cut]:
+		for z:float in [-shell.tail,0.,shell.nose]:
+			var sample:Vector3=pose*Vector3(x,c.clearance,z)
+			gap=minf(gap,sample.y-c.track.height(Vector2(sample.x,sample.z)))
+	return gap
+
 var fleet:Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/catalog.json")).cars
 var errors:=0
 var checks:=0
@@ -34,12 +48,25 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 	var track:=0.
 	var bump:=0.
 	var last:=sim.player.pos as Vector3
+	var visual={"chassis":{}}
+	var low:=INF
+	var ceiling:=0.
+	var narrow:Vector3
 	var first:String=""
+	var lifted:String=""
 	var name_tag:=title+(" R " if reverse else " F ")+str(fleet[car].id)
 	for tick in range(int(60.*(driver.total/3.+12.))):
 		sim.step(1./60.,driver.controls(sim.player))
-		if sim.player.airborne:air+=1
+		if sim.player.airborne:
+			if air==0:lifted=str(sim.player.pos)
+			air+=1
 		var here:Vector3=sim.player.pos
+		ceiling=maxf(ceiling,here.y)
+		if options.has("gap") or title in ["Parking","Lower","Underdeck"]:
+			var ground:=clearance(sim.player,visual)
+			if ground<low:
+				low=ground
+				narrow=here
 		time+=1./60.
 		bump=maxf(bump,absf(last.y-here.y))
 		track+=last.distance_to(here)
@@ -50,17 +77,29 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 	var data:={"name":title,"reverse":reverse,"car":fleet[car].id,"metres":snappedf(track,.01),
 		"seconds":snappedf(time,.001),"top":snappedf(driver.highest*3.6,.01),"air":air,
 		"max_step":snappedf(bump,.001),"offset":snappedf(driver.max_error,.01),
-		"hits":sim.collisions,"missed":snappedf(driver.total-driver.along,.01),"first":first}
+		"hits":sim.collisions,"missed":snappedf(driver.total-driver.along,.01),"first":first,"first_lift":lifted}
+	if is_finite(low):
+		data.clearance_mm=snappedf(low*1000.,.1)
+		data.peak_y=snappedf(ceiling,.01)
+		data.tightest=str(narrow)
+		print("CLEAR ",name_tag," gap ",data.clearance_mm," mm at ",narrow," peak ",data.peak_y)
+		if title in ["Parking","Lower","Underdeck"]:
+			check(low>.0,name_tag+" body contact")
+			check(ceiling>=30.75 if title=="Parking" else ceiling<29.,name_tag+" wrong level")
 	print("ROAD ",name_tag," ",data.metres," m ",data.seconds," s ",data.top," km/h air ",air,
 			" hits ",data.hits," ",first," left ",data.missed," max ",data.max_step," offset ",data.offset)
 	output.append(data)
 	check(start.distance_to(p[0])<.31,name_tag+" displaced at departure")
 	check(driver.total-driver.along<.36,name_tag+" did not arrive "+str(last))
-	check(air<=allowed_air,name_tag+" airborne "+str(air))
+	check(air<=allowed_air,name_tag+" airborne "+str(air)+" at "+lifted)
 	check(sim.collisions==0,name_tag+" hit "+first)
 	check(bump<.2,name_tag+" vertical step "+str(bump))
 
 func _initialize():
+	call_deferred("run")
+
+func run():
+	root.add_child(rig)
 	for arg in OS.get_cmdline_user_args():
 		var pair:=arg.trim_prefix("--").split("=",true,1)
 		options[pair[0]]=pair[1] if pair.size()>1 else "true"
@@ -83,4 +122,5 @@ func _initialize():
 		save.close()
 	check(not output.is_empty(),"No courtyards")
 	print("YARDS ",output.size()," drives ",checks," checks ",errors," failures")
+	rig.queue_free()
 	quit(1 if errors else 0)

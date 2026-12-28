@@ -191,7 +191,7 @@ func asset(kind:String,x:float,z:float,yaw:=0.):
 	var y:float=heights.field_height(Vector2(x,z))
 	if not props.has(kind):props[kind]=[]
 	props[kind].append([x,y,z,yaw,1.])
-	var profile:="Freight" if kind.begins_with("Freight") else kind
+	var profile:="Freight" if kind.begins_with("Freight") else ("Tractor" if kind=="Tanker" else kind)
 	var basis:=Basis(Vector3.UP,-yaw)
 	for row:Array in _contacts[profile]:
 		var centre:=Vector3(x,y,z)+basis*Vector3(row[0],(row[4]+row[5])*.5,row[1])
@@ -301,7 +301,7 @@ func districts():
 		asset("Forklift",-1371+j*6,1205,.3)
 		asset("Pallet",-1347,1224+j*4,.5)
 		asset("Drums",-1347,1232+j*4)
-	asset("Digger",-1374,1198,.12)
+	asset("Digger",-1374,1198,PI-.087)
 	asset("TowerCrane",-1331,1247,.06)
 	asset("Cable",-1326,1270)
 	for x in [-1387,-1358]:

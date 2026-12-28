@@ -25,6 +25,14 @@ static func normalize(value)->Dictionary:
 				var front:=Tuning.number(deck.get("front"))
 				if kg>0. and kg<30000. and front>0. and front<kg:
 					item.scale={"kg":kg,"front":front,"rear":kg-front}
+			var tyres:=preload("res://scripts/roam/tyre_post.gd").clean(own.get("tyres"))
+			if not tyres.is_empty():item.tyres=tyres
+			var strip=own.get("strip")
+			if strip is Dictionary:
+				var ms:=Tuning.number(strip.get("ms"))
+				var metres:=Tuning.number(strip.get("metres"))
+				if ms>0. and ms<40000. and metres>0. and metres<305.:
+					item.strip={"ms":ms,"metres":metres}
 			if not item.is_empty():out.instruments[id]=item
 	out.coats={}
 	if raw.get("coats") is Dictionary:

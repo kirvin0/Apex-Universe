@@ -19,6 +19,12 @@ func install(yard) -> bool:
 			"extent":Vector2(row[2], row[3]) * .5, "yaw":-row[4]})
 	for row in plan.pave:
 		_foundation(yard, row)
+	for row in plan.change:
+		_grade(yard,row)
+	# Truck and plant kits already have authored hulls and multiple visual
+	# distances. Install after the yard was levelled so tyres meet the deck.
+	for row in plan.get("equipment",[]):
+		yard.asset(row[0],row[1],row[2],row[3])
 	for row in plan.acoustic:
 		var centre := Vector2(row[0], row[1])
 		var extents := Vector2(row[2], row[3]) * .5
@@ -62,6 +68,49 @@ static func _foundation(yard, row: Array):
 			grid.strata[offset] = bed * 17
 			grid.strata[offset+1] = 0
 			grid.strata[offset+3] = 160
+
+# Author a changing cross-section on the original metre grid. A vertex at a
+# switch in grade belongs to the nearest segment exactly once. Displacements
+# are also consumed by visible_bed() and the terrain shader, not just tyres.
+static func _grade(yard, row: Array):
+	var radius:float=row[0]*.5
+	var feather:float=row[1]
+	var bed:int=row[2]
+	var fall:float=row[3]
+	var samples:Array=row[4]
+	var limit:=radius+feather
+	var grid=yard.heights
+	var nearest:Dictionary={}
+	for i in range(1,samples.size()):
+		var p:Array=samples[i-1]
+		var q:Array=samples[i]
+		var a:=Vector2(p[0],p[2])
+		var b:=Vector2(q[0],q[2])
+		var edge:=b-a
+		var reciprocal:=1./maxf(.001,edge.length_squared())
+		var lo:=Vector2i((a.min(b)-Vector2.ONE*limit).floor())
+		var hi:=Vector2i((a.max(b)+Vector2.ONE*limit).ceil())
+		for z in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var offset:=Vector2(x,z)-a
+				var t:=clampf(offset.dot(edge)*reciprocal,0.,1.)
+				var dist:float=(offset-edge*t).length()
+				if dist>limit:continue
+				var k:=(z+2048)*4096+x+2048
+				if nearest.has(k) and nearest[k].x<=dist:continue
+				var eased:=minf(1.,dist/radius)
+				nearest[k]=Vector2(dist,lerpf(p[1],q[1],t)+fall*(1.-eased*eased))
+	for k:int in nearest:
+		var mark:Vector2=nearest[k]
+		var offset:=k*4
+		if grid.strata[offset+2]!=0:continue
+		var delta:float=(grid.heights[k]-mark.y)*(1.-smoothstep(radius,limit,mark.x))
+		grid.heights[k]-=delta
+		yard.cut[k]=yard.cut.get(k,0.)+delta
+		if bed<0 or mark.x>radius:continue
+		grid.strata[offset]=17*bed
+		grid.strata[offset+1]=0
+		grid.strata[offset+3]=167
 
 func rebuilt(label: String, placement: Array) -> bool:
 	for item in plan.replace:

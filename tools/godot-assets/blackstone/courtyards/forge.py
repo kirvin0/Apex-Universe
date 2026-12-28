@@ -119,6 +119,7 @@ class Yard:
         self.site = {}
         self.data = {k:[] for k in ('clear','hard','pave','change','acoustic','lamps','paths','panels','works','replace','cut','cells','porches')}
         self.data['stops']={}
+        self.data['equipment']=[]
         self.data['revision']=2
         self.shapes = defaultdict(list)
         self.multiples={}
@@ -141,6 +142,9 @@ class Yard:
         self.data['paths'].append([name,width,[roundv(p) for p in points]])
     def cut(self,kind,x,z,w,d):
         self.data['cut'].append([kind,x,z,w,d])
+    def transplant(self,kind,x,z):
+        assert kind in ("stone","stump")
+        self.cut(kind,x,z,.029,.029)
     def labels(self):
         # Author a single signed enamel sheet. Exterior boards retain their
         # backing mesh past the last legible mip. No mid-air Label3Ds.
@@ -270,6 +274,8 @@ class Form:
         assets.data['stops'][key]=self.rect(x,z,w,d)+[round(float(self.o[1]),4)]
     def lamp(self,x,y,z,power=2.,size=8.,c=HOT):
         assets.data['lamps'].append([*roundv(self.pt(x,y,z)),power,size,c[:6]])
+    def prop(self,key,x,z,angle=0):
+        assets.data['equipment'].append([key,*roundv(self.plan(x,z)),round(self.angle()+angle,6)])
     def live(self,key,x,y,z):
         assets.data['works'].append([key,*roundv(self.pt(x,y,z)),round(self.angle(),5)])
     def collision(self,x,y,z,w,h,d):
@@ -391,7 +397,7 @@ class Form:
             points=np.vstack([points[0],pairs,points[-1]])
         n=np.gradient(points,axis=0)
         n=n[:,[1,0]]*[1,-1]/np.linalg.norm(n,axis=1)[:,None]
-        for s in SIDES:self.ribbon(points+n*(gauge*.5*s),.285,TRACK,.032)
+        for s in SIDES:self.ribbon(points+n*(gauge*.5*s),.285,TRACK,.041)
     def arrow(self,x,z,angle=0.,scale=1.,c=WHITE):
         p=self.at(x,0,z,angle)
         p.ribbon([(0,-2.16*scale),(0,1.3*scale)],.26*scale,c,.045)

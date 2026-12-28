@@ -367,3 +367,34 @@ def conveyor(f,p,q,w=2.7,c=AMBER,cover=True,drive=False):
     if drive:
         import forge
         forge.assets.data['works'].append(["belt",*roundv(f.pt(*a)),*roundv(f.pt(*b)),w])
+
+
+def haul(f,line,w=9.,bed=3,lip=4.2,paint='94785515',crown=.052):
+    """Build a cambered link. Control points are local (east, height, south).
+    Clear only the drivable width, grade the feathered edges into the bank.
+    No extra road object, racing line or checkpoints are created by this."""
+    import forge
+    p=np.asarray(line,dtype=float)
+    points=p[:,[0,2]]
+    survey=[roundv(f.pt(*k)) for k in p]
+    forge.assets.data['change'].append([w,lip,bed,crown,survey])
+    for a,b in zip(points[:-1],points[1:]):
+        x,z=(a+b)*.5
+        v=b-a
+        q=f.at(x,0,z,math.atan2(-v[0],v[1]))
+        q.clear(.0,.0,w+.57,float(np.linalg.norm(v))+1.142)
+    direction=np.gradient(points,axis=0)
+    right=direction[:,[1,0]]*[1,-1]/np.linalg.norm(direction,axis=1)[:,None]
+    # The unsealed verge is actual local soil. Only the running band is
+    # compacted and resurfaced. Feather two irregular edges into road dust.
+    for sign in SIDES:
+        f.ribbon(points+right*w*.463*sign,.61,SCUFF,.052)
+        f.ribbon(points+right*w*.276*sign,.61,SCUFF,.046)
+        f.ribbon(points+right*w*.114*sign,.61,SCUFF,.051)
+    if paint:
+        # Keep the samples close enough over a crown and along the ramp.
+        # This geometry samples the same graded field as the wheels.
+        for j in range(7):
+            f.ribbon(points+right*(j-3)*w*.121,w*.1211,paint,.028,1.31)
+    f.track(points,w*.247)
+    return points

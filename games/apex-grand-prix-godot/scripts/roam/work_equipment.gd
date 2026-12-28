@@ -9,6 +9,11 @@ var relays:Array[Label3D]=[]
 var voices:Array[AudioStreamPlayer3D]=[]
 var emitters:Array[Dictionary]=[]
 var signal_player:AudioStreamPlayer3D
+var starter:Array[MeshInstance3D]=[]
+var wheel_light:StandardMaterial3D
+var go:StandardMaterial3D
+var cue:=0
+var last_lamp:=-2
 var chime:=0
 var refresh:=0.
 var last_point:=Vector3.INF
@@ -24,6 +29,51 @@ static func sound(parent,bus:StringName,repeating=true)->AudioStreamPlayer3D:
 	voice.attenuation_filter_cutoff_hz=4500.
 	parent.add_child(voice)
 	return voice
+
+static func lens(colour:String)->StandardMaterial3D:
+	var surface:=StandardMaterial3D.new()
+	surface.albedo_color=Color(colour)
+	surface.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	surface.emission_enabled=true
+	surface.emission=Color(colour)
+	surface.emission_energy_multiplier=1.36
+	return surface
+
+func starter_lamps(point:Vector3,angle:float,horizontal:bool):
+	if starter.is_empty():
+		wheel_light=lens("fc5324")
+		go=lens("50ee97")
+	var shape:=SphereMesh.new()
+	shape.radius=.284
+	shape.height=.568
+	shape.radial_segments=16
+	shape.rings=6
+	for i in range(-1,2):
+		var head:=MeshInstance3D.new()
+		head.mesh=shape
+		head.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.visibility_range_end=90.
+		head.position=point+(Vector3(i*.96,0,0).rotated(Vector3.UP,-angle) if horizontal else Vector3(0,-i*.866,0))
+		head.rotation.y=-angle
+		head.scale=Vector3(1.,1.,.207)
+		head.hide()
+		add_child(head)
+		starter.append(head)
+
+func signals(lane,silent:bool):
+	if starter.is_empty():return
+	if last_lamp!=lane.lamp:
+		last_lamp=lane.lamp
+		for i in starter.size():
+			var head:=starter[i]
+			head.material_override=go if last_lamp==4 else wheel_light
+			head.visible=last_lamp==-1 or i%3<last_lamp
+	if cue!=lane.cue:
+		cue=lane.cue
+		if not silent:
+			signal_player.position=starter[1].position
+			signal_player.stream=waves.start
+			signal_player.play()
 
 func build(view)->bool:
 	name="WorksEquipment"
@@ -46,6 +96,8 @@ func build(view)->bool:
 	for row in view.field.yards.courts.plan.works:
 		var point:=Vector3(row[1],row[2],row[3])
 		match row[0]:
+			"tree","post":
+				starter_lamps(point,row[4],row[0]=="tree")
 			"repeat":
 				var board:=Label3D.new()
 				board.font=FONT
@@ -114,6 +166,7 @@ func tick(view,dt:float):
 		refresh=.208
 		_locate(p)
 	var desk=view.sim.bays
+	signals(desk.lane,silent)
 	if not relays.is_empty() and relays[0].position.distance_squared_to(p)<8100.:
 		var output:String=desk.display
 		if output=="":
