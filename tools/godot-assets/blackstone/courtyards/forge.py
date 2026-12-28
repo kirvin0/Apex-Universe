@@ -73,7 +73,7 @@ BED = '72665817'
 TINEDGE = '6b767d07'
 GOLD = 'daad4907'
 GLOW = '84efbe04'
-CHUNK = {'shell':0, 'join':1, 'furnish':2, 'bolt':3, 'window':4, 'ink':5, 'road':6, 'sign':7}
+CHUNK = {'shell':0, 'join':1, 'furnish':2, 'bolt':3, 'window':4, 'ink':5, 'road':6, 'sign':7, 'stream':8}
 assets = None
 heights = None
 def sample_bed(x, z):

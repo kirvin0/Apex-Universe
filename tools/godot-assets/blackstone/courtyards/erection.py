@@ -315,6 +315,65 @@ def lower_turn(r):
     return [(-1347.+r*sin(PI*i/12),1260.-r*cos(PI*i/12)) for i in range(7)]
 
 
+def outfall(q):
+    """The jet narrows as it falls. A vertex carries its fraction of a turn
+    and flight time in seconds so highlights move faster near the receiver."""
+    x,z=6.597,2.57
+    rim,water=1.94,1.1715
+    q.tube((x,1.904,z),(x,1.977,z),.177,IRON,16,'join')
+    q.tube((x,1.913,z),(x,1.926,z),.181,NICKEL,16,'furnish')
+    q.tube((x,1.897,z),(x,1.909,z),.137,INK,16,'join')
+    speed=1.68
+    n,steps=14,12
+    duration=((speed**2+19.62*(rim-water+.039))**.5-speed)/9.81
+    def vertex(i,j):
+        a=TAU*(i%n)/n
+        t=duration*j/steps
+        v=speed+9.81*t
+        r=.114*(speed/v)**.5
+        a1,a2=cos(a),sin(a)
+        r*=1.+.037*cos(a*3.+.24)+.046*sin(a*5.)
+        p=x+r*a1,rim-speed*t-4.905*t*t,z+r*a2
+        return p,(i/n,t),unit(np.array([a1,-r*4.905/v**2,a2]))
+    for j in range(steps):
+        for i in range(n):
+            ring=[vertex(i,j),vertex(i+1,j),vertex(i+1,j+1),vertex(i,j+1)]
+            p,uv,normals=zip(*ring)
+            q.face(p,'7699940c',list(uv),'stream',normals)
+    # The tank comes up past this surface. Centre the wave UV at the
+    # actual point of impact, also on the small raised rim of foam.
+    corners=[(4.035,3.867),(7.999,3.867),(7.999,2.099),(4.035,2.099)]
+    q.face([(s,water,t) for s,t in corners],'4566630c',[(s-x,t-z)for s,t in corners],'stream')
+    def edge(i,j):
+        a=TAU*(i%20)/20.
+        r,h=[(.061,.053),(.106,.066),(.168,.026),(.243,-.005)][j]
+        r*=1.+.101*sin(5.*a)+.071*cos(3.*a+.43)
+        u,v=r*cos(a),r*sin(a)
+        t=(h+.003)*(1.+.26*sin(a*7.+.29))
+        return (x+u,water+t,z+v),(u,v),unit(np.array([u*2.,1.,v*2.]))
+    for j in range(3):
+        for i in range(20):
+            ring=[edge(i,j),edge(i+1,j),edge(i+1,j+1),edge(i,j+1)]
+            p,uv,normals=zip(*ring)
+            q.face(p,'4566630c',list(uv),'stream',normals)
+
+    # A small amount of entrained spray returns to the same basin.
+    # Eight-faced drops are a single batch with the sheet. No emitters.
+    for i in range(19):
+        direction=(i*.618034)%1.
+        seed=(i*.36771+.081)%1.
+        r=.005+.0055*((i*.43012)%1.)
+        angle=direction*TAU
+        root=np.array([x+.065*cos(angle),water,z+.065*sin(angle)])
+        for k in range(4):
+            a,c=TAU*k/4,TAU*(k+1)/4
+            side=np.array([cos(a),0.,sin(a)])
+            next_side=np.array([cos(c),0.,sin(c)])
+            normals=[side,np.array([0.,1.,0.]),next_side,np.array([0.,-1.,0.])]
+            positions=[root+r*side,root+r*normals[1]*1.57,root+r*next_side,root+r*normals[3]*1.57]
+            q.face(positions,'c5dcd40f',[(direction,seed)]*4,'stream',normals)
+
+
 def drainage(yard):
     q=yard.open('sump',-1376.,24.,1189.)
     # Small sump at the bottom of the original surveyed excavation. Keep
@@ -325,7 +384,8 @@ def drainage(yard):
         q.box(.0,-1.645,1.467*s,6.482,.55,.237,BOARD)
         for t in range(-2,3):
             q.box(t*1.371,-1.584,1.45*s,.174,1.053,.228,SAWN,tier='join')
-    q.box(0,-1.593,0.,6.227,.061,2.733,'4c65620c',tier='join')
+    pool=[(-3.113,1.365),(3.113,1.365),(3.113,-1.365),(-3.113,-1.365)]
+    q.face([(x,-1.562,z) for x,z in pool],'4c65620c',[(x+7.,z) for x,z in pool],'stream')
     q.box(.0,-.975,.0,1.194,1.868,1.128,INK,True,tier='join')
     q.tube((0,-.672,0),(0,.328,0),.585,YELLOW,12,'join')
     q.tube((0,.331,0),(0,.437,0),.636,NICKEL,12,'join')
@@ -348,12 +408,11 @@ def drainage(yard):
     pipe(q,[(6.88,1.536,.0),(6.88,2.167,0),(6.597,2.49,.0),(6.597,2.511,2.257),(6.596,2.23,2.57),(6.597,1.94,2.57)],.151,NICKEL)
     # Open discharge. Flow and a thin film downstream are driven in the
     # material. Its lip and outfall physically meet the pump and channel.
-    q.tube((6.597,2.,2.57),(6.597,1.021,2.57),.114,'7a9c8b0c',10,'join',False,.085)
+    outfall(q)
     for z in [2.042,3.891]:
         q.box(6.047,.36,z,4.141,1.954,.144,MARINE,tier='join')
     for x in [4.041,8.059]:
         q.box(x,.36,2.97,.176,1.954,1.982,MARINE)
-    q.box(6.017,1.123,2.983,3.963,.097,1.767,'6688760c',tier='join')
     q.collision(6.05,.403,2.971,4.24,2.039,1.992)
     for i in range(6):
         x=4.282+i*.737

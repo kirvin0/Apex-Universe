@@ -315,7 +315,8 @@ func districts():
 		asset("Forklift",-1371+j*6,1205,.3)
 		asset("Pallet",-1347,1224+j*4,.5)
 		asset("Drums",-1347,1232+j*4)
-	asset("Digger",-1374,1198,PI-.087)
+	# Keep the bucket teeth inside the trench and tracks off the marker.
+	asset("Digger",-1373.62,1197.31,PI-.087)
 	asset("TowerCrane",-1331,1247,.06)
 	asset("Cable",-1326,1270)
 	for x in [-1387,-1358]:

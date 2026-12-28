@@ -29,12 +29,41 @@ func check_signs(panels: Array):
 				and not sign.double_sided and sign.outline_size == 0, "Sign mounting or style " + sign.text)
 		sign.free()
 
+func check_drainage(world):
+	var plan:Dictionary=world.yards.courts.plan
+	var discharge:=0
+	for batch in plan.cells:
+		if int(batch.kind)==8:
+			discharge+=1
+			verify(batch.tag=="sump","Discharge must stay at the sump")
+	verify(discharge==1,"Missing or duplicated discharge")
+	# The contact hull stops just short of the five teeth on the Digger
+	# asset. Check the visible tips too, against the inside of the guard.
+	var inside:=-INF
+	for wall in plan.hard:
+		if absf(wall[0]+1377.84)<.2 and absf(wall[2]-1192.186)<.2:
+			inside=wall[2]-.5*wall[5]
+	var nearby:=0
+	for rig in world.yards.props["Digger"]:
+		var pivot:=Vector2(rig[0],rig[2])
+		if pivot.distance_to(Vector2(-1376,1189))>12.:continue
+		nearby+=1
+		var gap:=INF
+		for j in 5:
+			for x in [-.125,.125]:
+				var tooth:=pivot+Vector2(j*.43-.44+x,6.16-.55).rotated(rig[3])
+				gap=minf(gap,inside-tooth.y)
+		print("SUMP tooth to guard ",gap," m")
+		verify(gap>.14,"Bucket overlaps the sump rail")
+	verify(nearby==1,"Keep one excavator at the cutoff")
+
 func _initialize():
 	var world := World.new()
 	if not world.open(false):
 		quit(1)
 		return
 	check_signs(world.yards.labels)
+	check_drainage(world)
 	var registry = world.yards.premises
 	var template: PackedScene = load("res://assets/blackstone/precinct.glb")
 	if not template:

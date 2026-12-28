@@ -3,8 +3,8 @@ extends Node3D
 ## aperture. Furnishings are requested well outside the visible fade band.
 const Plan=preload("res://scripts/roam/courtyards.gd")
 const Profile=preload("res://scripts/presentation/render_profile.gd")
-const RANGE:=[2420.,352.,224.,67.,491.,137.,249.,248.]
-const DEPTH:=[0,0,0,0,1,2,3,2]
+const RANGE:=[2420.,352.,224.,67.,491.,137.,249.,248.,105.]
+const DEPTH:=[0,0,0,0,1,2,3,2,4]
 var stock:Array=[]
 var courtyards:Plan
 var plan:Dictionary={}
@@ -83,7 +83,9 @@ func build(ground,quality:String,focus:Vector3)->bool:
 	signs.set_shader_parameter("enamel",ink)
 	var floor_finish:=ShaderMaterial.new()
 	floor_finish.shader=preload("res://scripts/roam/yard_floor.gdshader")
-	shaders.assign([paint,glass,signs,floor_finish])
+	var discharge:=ShaderMaterial.new()
+	discharge.shader=preload("res://scripts/roam/outfall.gdshader")
+	shaders.assign([paint,glass,signs,floor_finish,discharge])
 	for surface in shaders:
 		for slot in ["folds","grains","relief_map","grid_uv"]:
 			surface.set_shader_parameter(slot,ground._textures[slot])

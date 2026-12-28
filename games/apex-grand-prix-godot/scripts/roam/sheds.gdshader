@@ -107,16 +107,6 @@ void fragment() {
 		colour*=.807+.155*sapwood+.143*grit.r+.139*visible*grain;
 		relief+=.0006*visible*grain;
 		rough=.8;
-	} else if(id==12) {
-		// Closed discharge into the header tank. No water added to the
-		// map or the tyre simulation. Vertical fall, then the weir.
-		vec2 flow=vec2(world_p.x*1.1+world_p.z*.7, world_p.y*1.7);
-		if(abs(wn.y)>.6)flow=world_p.zx;
-		vec2 wave=texture(folds,flow*.64+vec2(.0,TIME*1.18)).gr;
-		colour*=.794+.388*wave.x+.162*wave.y;
-		colour=mix(colour,vec3(.693,.744,.668),.6*smoothstep(.57,.823,wave.x));
-		rough=.18;
-		relief+=wave.y*.011;
 	} else if(id==13) {
 		// Wound rope or cable.
 		float r=1.-smoothstep(.14,.86,max(footprint.x,footprint.y)*57.);
