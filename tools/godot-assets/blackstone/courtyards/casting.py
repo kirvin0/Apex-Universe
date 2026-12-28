@@ -87,8 +87,8 @@ def ends(f,north):
     f.box(0,9.63,.414,9.912,5.613,.243,'32808509',tier='join')
     door(f,0,-.145,.256,9.418,6.644,AMBER,True,False)
     f.sign(0,8.493,.573,8.661,1.527,'ФОРМОВКА   /   17',PALE,MARINE)
-    f.sign(0,7.262,.635,7.977,.693,'ВЫЕЗД   ↑     /    ПЕРОН   →' if not north else 'ОТГРУЗКА   ↑',INK,YELLOW)
-    f.at(a=PI).sign(0,7.713,.424,7.729,.983,'ПЕРЕВАЛ   ↑' if north else 'ВЕСЫ   →     /    ПЕРОН   ←',INK,YELLOW)
+    f.sign(0,7.262,.635,7.977,.693,'ВЫЕЗД   ↑     /    ПЕРРОН   →' if not north else 'ОТГРУЗКА   ↑',INK,YELLOW)
+    f.at(a=PI).sign(0,7.713,.424,7.729,.983,'ПЕРЕВАЛ   ↑' if north else 'ВЕСЫ   →     /    ПЕРРОН   ←',INK,YELLOW)
     f.box(0,14.608,0,31.12,.283,1.02,IRON)
     # Pitched spandrels cap the roof over the gable, with boxed-out
     # clerestory stop ends that can be seen from upper construction terraces.
@@ -204,7 +204,7 @@ def shop(yard):
     q=f.at(15.1,0,-9,-PI/2)
     q.box(0,11.175,0,12.41,7.11,.656,SIDING)
     q.box(0,7.886,0,12.34,.726,.934,YELLOW,True)
-    q.at(a=PI).sign(0,8.636,.429,9.211,.98,"ПЕРОН   ↑     /    17",INK,YELLOW)
+    q.at(a=PI).sign(0,8.636,.429,9.211,.98,"ПЕРРОН   ↑     /    17",INK,YELLOW)
     for s in SIDES:
         q.box(s*5.917,3.728,.044,.611,8.056,1.092,IRON)
         q.box(s*5.863,1.25,0,.694,2.735,1.194,STRIPE,tier='join')
