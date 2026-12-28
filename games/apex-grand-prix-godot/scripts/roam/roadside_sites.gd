@@ -20,7 +20,7 @@ func install(builder):
 			# Add charging pedestals on the existing islands, outside the lanes.
 			for s in [-1,1]:
 				piece(5.,1.16,7.1*s,1.24,2.32,.56,TEAL)
-				front_sign(5.,1.7,7.42*s,s,"EV",.005,1.18,.81,TEAL)
+				front_sign(5.,1.7,7.42*s,s,"EV",1.18,.81,TEAL)
 				piece(5.,1.12,7.43*s,.66,.28,.08,DARK)
 				piece(5.,1.16,7.49*s,.49,.06,.02,6)
 				kit.rod(spot(4.5,1.9,7.3*s),spot(4.33,.56,7.51*s),.079,DARK)
@@ -41,10 +41,10 @@ func install(builder):
 		elif wash:wash_bay()
 	kit=null
 
-func front_sign(x,y,z,s,caption,scale,w,h,c):
+func front_sign(x,y,z,s,caption,w,h,c):
 	piece(x,y,z,w,h,.14,c)
 	var p:=spot(x,y,z+.082*s)
-	kit.sign_at(p.x,p.y,p.z,yaw+(PI if s<0 else 0.),caption,scale)
+	kit.sign_at(p.x,p.y,p.z,yaw+(PI if s<0 else 0.),caption,w,h)
 
 func foundation():
 	# Match the height and tyre material under the concrete slab, including
@@ -85,7 +85,7 @@ func roof(title,accent,trim):
 	for s in [-1,1]:
 		piece(0.,4.63,6.45*s,11.44,.97,.22,accent)
 		piece(0.,5.16,6.45*s,11.52,.11,.24,trim)
-		front_sign(0.,4.62,6.60*s,s,title,.007,8.35,.86,DARK if accent==TEAL else accent)
+		front_sign(0.,4.62,6.60*s,s,title,8.35,.86,DARK if accent==TEAL else accent)
 		piece(0.,4.13,6.55*s,11.45,.055,.12,6)
 		piece(5.62*s,4.68,0.,.18,1.,13.18,trim)
 		piece(5.73*s,4.34,0.,.08,.12,13.,accent)
@@ -102,8 +102,8 @@ func totem(title,subtitle,accent):
 	piece(-5.4,.31,6.41,1.49,.62,1.,8,true)
 	piece(-5.4,5.95,6.41,2.52,.1,.58,6)
 	for s in [-1,1]:
-		front_sign(-5.4,5.45,6.41+.22*s,s,title,.0057,2.51,.91,accent)
-		front_sign(-5.4,4.56,6.41+.22*s,s,subtitle,.004,2.5,.86,DARK)
+		front_sign(-5.4,5.45,6.41+.22*s,s,title,2.51,.91,accent)
+		front_sign(-5.4,4.56,6.41+.22*s,s,subtitle,2.5,.86,DARK)
 
 func dispenser(s:int):
 	var x:=s*3.48
@@ -112,7 +112,7 @@ func dispenser(s:int):
 	var c:=TEAL if s==1 else 13
 	piece(x,2.43,0.,1.29,.21,1.31,c)
 	for f in [-1,1]:
-		front_sign(x,1.96,.64*f,f,"EV" if s==1 else "95",.004,1.14,.65,c)
+		front_sign(x,1.96,.64*f,f,"EV" if s==1 else "95",1.14,.65,c)
 		piece(x,1.34,.612*f,.86,.49,.09,DARK)
 		piece(x,1.39,.66*f,.58,.13,.024,6)
 		for k in 4:piece(x-.27+k*.18,1.18,.66*f,.1,.051,.035,3)

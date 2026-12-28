@@ -51,13 +51,17 @@ class Decals:
         self.draw.rectangle((x,y,x+width-1,y+height-1),fill=base)
         self.labels[key]=(x+3,y+3,x+width-4,y+height-4)
 
-    def ink(self,s,x,y,width,px,col='#f4f4e7',weight="Bold"):
-        face=self.font.font_variant(size=px)
-        face.set_variation_by_name(weight)
+    def ink(self,s,x,y,width,px,col='#f4f4e7',weight="Bold",*,facade=False):
+        def at_size(size):
+            if facade:
+                return ImageFont.truetype(str(GAME_PATH/"assets/fonts/Exo2-ExtraBold.ttf"),size)
+            f=self.font.font_variant(size=size)
+            f.set_variation_by_name(weight)
+            return f
+        face=at_size(px)
         length=face.getlength(s)
         if length>width:
-            face=self.font.font_variant(size=max(5,int(px*width/length)))
-            face.set_variation_by_name(weight)
+            face=at_size(max(5,int(px*width/length)))
         l,t,r,b=self.draw.textbbox((0,0),s,font=face)
         self.draw.text((x-(l+r)*.5,y-(t+b)*.5),s,font=face,fill=col)
 
@@ -359,18 +363,21 @@ class Decals:
             for j in range(49):
                 seed=1+int(abs(math.cos(j*11.978+2*i))*290)%3
                 self.draw.rectangle((x+30+4*j,y+102,x+30+4*j+seed-1,y+117),'#1c2829')
+        self.facades()
+
+    def facades(self):
         for i in range(8):
             x=i*256
             self.cut("dock"+str(i),x,768,256,128,'#22343d')
             self.draw.rectangle((x+9,777,x+246,886),outline="#d9e3ea",width=4)
             self.draw.rectangle((x+14,782,x+114,881),fill='#bd5a2a' if i<4 else '#156477')
-            self.ink("B" if i<4 else "A",x+64,832,87,74)
-            self.ink("%02d"%(i%4+1),x+176,831,102,83)
+            self.ink("B" if i<4 else "A",x+64,832,87,78,facade=True)
+            self.ink("%02d"%(i%4+1),x+176,831,102,83,facade=True)
         for i,k in enumerate(["КАРЬЕР","ТОПЛИВО","АЭРОКЛУБ","ПРОКАТ"]):
             x=i*512
             self.cut('notice'+str(i),x,896,512,128,['#d48d1f','#9f2438','#225370','#202e33'][i])
-            self.ink(k,x+253,945,417,64)
-            self.ink(["РАБОТАЕТ  ТЕХНИКА","ЗАПРАВКА     •     ЗАРЯДКА","BLACKSTONE   AVIATION","ЛОДКИ     /     РЫБАЛКА"][i],x+251,994,427,25)
+            self.ink(k,x+253,945,417,64,facade=True)
+            self.ink(["РАБОТАЕТ  ТЕХНИКА","ЗАПРАВКА     •     ЗАРЯДКА","BLACKSTONE   AVIATION","ЛОДКИ     /     РЫБАЛКА"][i],x+251,994,427,25,facade=True)
 
     def yards(self,sites):
         for k,key in enumerate(['FreightRed','FreightIvory','FreightTeal','FreightBlue']):

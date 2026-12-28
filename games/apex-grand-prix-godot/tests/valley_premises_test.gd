@@ -11,11 +11,30 @@ func verify(ok: bool, why: String):
 		fails += 1
 		push_error(why)
 
+func check_signs(panels: Array):
+	var lettering := preload("res://scripts/roam/facade_type.gd").new()
+	verify(panels.size() >= 289, "Missing exterior signs")
+	for spec in panels:
+		var sign := lettering.make(spec)
+		var panel: Vector2 = spec[3]
+		var face: Font = sign.font
+		var span := face.get_string_size(sign.text, HORIZONTAL_ALIGNMENT_LEFT, -1, sign.font_size).x * sign.pixel_size
+		var covered := true
+		for i in sign.text.length():
+			covered = covered and face.has_char(sign.text.unicode_at(i))
+		verify(covered and sign.text == spec[2], "Missing sign glyphs for " + sign.text)
+		verify(span > 0. and span <= panel.x * .9 and sign.pixel_size * sign.font_size * .69 <= panel.y * .6,
+				"Lettering outside fascia " + sign.text)
+		verify(sign.position == spec[0] and is_equal_approx(cos(sign.rotation.y - spec[1]), 1.0)
+				and not sign.double_sided and sign.outline_size == 0, "Sign mounting or style " + sign.text)
+		sign.free()
+
 func _initialize():
 	var world := World.new()
 	if not world.open(false):
 		quit(1)
 		return
+	check_signs(world.yards.labels)
 	var registry = world.yards.premises
 	var template: PackedScene = load("res://assets/blackstone/precinct.glb")
 	if not template:

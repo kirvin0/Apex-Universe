@@ -40,8 +40,8 @@ func post(x,z,h,w,c):
 
 func fascia(x,y,z,w,c,caption):
 	piece(x,y,z,w,1.34,.24,c)
-	kit.sign_at(spot(x,y,z-.16).x,base+y,spot(x,y,z-.16).z,yaw+PI,caption,.008)
-	kit.sign_at(spot(x,y,z+.16).x,base+y,spot(x,y,z+.16).z,yaw,caption,.008)
+	kit.sign_at(spot(x,y,z-.16).x,base+y,spot(x,y,z-.16).z,yaw+PI,caption,w,1.34)
+	kit.sign_at(spot(x,y,z+.16).x,base+y,spot(x,y,z+.16).z,yaw,caption,w,1.34)
 
 func dock():
 	# Roof monitors and daylight bands over a covered transshipment lane.
