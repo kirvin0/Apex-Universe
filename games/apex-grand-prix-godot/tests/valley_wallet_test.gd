@@ -31,6 +31,8 @@ func _initialize():
 	atomic()
 	recovery()
 	fleet()
+	night_gate(false)
+	night_gate(true)
 	print("VALLEY WALLET ",count," checks, ",failures," failures")
 	quit(1 if failures>0 else 0)
 
@@ -223,3 +225,30 @@ func fleet():
 		resumed.respawn()
 		resumed.restart()
 		check(resumed.save_drive() and absf(store.data.tanks[spec.id].left-charge)<.00001,"Tank stable "+spec.id)
+
+# Both linked turns and the clean exit must fit between the loading yard
+# and the south gate. A free-drift payout alone is not a completed job.
+func night_gate(advanced:bool):
+	var code:="night+" if advanced else "night"
+	var pilot:=Routes.Slalom.new()
+	if advanced:pilot.legs=9
+	var guest:=NativeProfile.new(catalog)
+	guest.path="user://tests/gate-%s-%d.json"%[code,Time.get_ticks_usec()]
+	var garage:=NativeCareer.new(catalog,guest.data)
+	var trip:=Drive.new()
+	var ready:=trip.start_profile(world,guest,garage,"aurora",world.spawn(Jobs.SITE.night))
+	check(ready and trip.request_job("night",advanced),"South gate start "+code)
+	if not ready:return
+	check(trip.journey.jobs.running,"No approach required "+code)
+	if not trip.journey.jobs.running:return
+	for i in 18*60:
+		trip.step(DT,pilot.controls(trip.player))
+		if trip.journey.jobs.id.is_empty():break
+	var j:=trip.journey
+	var chain:Dictionary=j.last_chain
+	var posted:bool=j.last_job.get("code","")==code and j.records.wins.get(code,0)==1
+	print("NIGHT GATE ",code," ",chain," contacts ",trip.collisions," success ",posted)
+	check(posted and trip.collisions==0 and trip.resets==0,"Cleanly complete "+code)
+	check(chain.get("distance",0.)>=(40. if advanced else 16.) and chain.get("turns",0)>=(3 if advanced else 2) and (not advanced or chain.get("changes",0)>0),"Full slide "+code)
+	var money:int=guest.data.credits
+	check(trip.save_drive() and trip.save_drive() and guest.data.credits==money,"Single settlement "+code)

@@ -51,6 +51,7 @@ static func run(world,job:String,alternate:bool=false,speed:float=17.,lat:=3.6)-
 class Slalom:
 	var frame:=-1
 	var period:=43
+	var legs:=4
 	var magnitude:=.91
 	var power:=.72
 	var tug:=6
@@ -58,10 +59,10 @@ class Slalom:
 		if frame<0 and car.speed<=18.:return {"throttle":1.}
 		frame+=1
 		var leg:=frame/period
-		var turn:=magnitude*(-1. if leg%2==1 else 1.) if leg<4 else 0.
+		var turn:=magnitude*(-1. if leg%2==1 else 1.) if leg<legs else 0.
 		var feedback:float=turn-car.omega*.27+car.slip*.54
-		return {"throttle":power if leg<4 else .18,"steer":clampf(feedback,-1.,1.),
-			"handbrake":frame%period>=5 and frame%period<5+tug and leg<4}
+		return {"throttle":power if leg<legs else .18,"steer":clampf(feedback,-1.,1.),
+			"handbrake":frame%period>=5 and frame%period<5+tug and leg<legs}
 
 # The long test does not reposition the player or reset the physics between
 # laps. It starts at the normal forest site, climbs to the timber road,
