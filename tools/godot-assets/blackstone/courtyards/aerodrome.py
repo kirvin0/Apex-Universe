@@ -350,7 +350,7 @@ def cargo(yard):
         a.ribbon(section,.172,LINE,.047)
         for i in range(1,len(section)-1,3):
             a.arrow(*(section[i]+normal[i]*2.071),math.atan2(-u[i][0],u[i][1]),.863)
-    for x,z,angle,caption in [(612.,754.,PI,"03  /  РАЗГОН    →"),(641.,818.,2.83,"ГРУЗЫ    →"),(727.,833.,1.681,"03    ↑")]:
+    for x,z,angle,caption in [(612.,754.,PI,"03  /  РАЗГОН    →"),(641.,818.,2.83,"←   ГРУЗЫ"),(727.,833.,1.681,"03    ↑")]:
         marker=a.at(x-674.,a.bed(x-674.,z-828.),z-828.,angle)
         for t in [-2.,2.]:girder(marker,t,0,-.17,2.598,.158,ALLOY)
         marker.box(0,2.334,0,5.337,1.464,.243,PRIMER,True)

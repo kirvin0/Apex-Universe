@@ -108,7 +108,7 @@ def end(f,exit_west):
         strip_light(q,0,5.863,.725,2.291,HOT)
     q=interior
     q.box(0,6.383,.378,9.523,.206,.209,MARINE,tier='join')
-    q.sign(0,7.492,.395,7.982,.959,'КАРЬЕР   ↑' if exit_west else 'ВЕСОВАЯ   ↑   /   ПЕРОН',INK,GOLD)
+    q.sign(0,7.492,.395,7.982,.959,'КАРЬЕР   ↑' if exit_west else 'ВЕСОВАЯ   ↑   /   ПЕРРОН',INK,GOLD)
     # Later orange frame stands proud of the cut-back brick reveals.
     door(f,0,-.183,.158,9.514,6.67,OXIDE,True,False)
     for s in SIDES:
@@ -117,7 +117,7 @@ def end(f,exit_west):
         f.box(s*4.876,5.938,.667,.223,.48,.126,GLOW,tier='join')
     f.box(0,7.114,.355,10.409,.42,.674,dark(OXIDE,1.2))
     if exit_west:
-        f.sign(0,6.891,.761,7.335,.621,'ПЕРОН   →     /    ВЕСЫ   ↑',PALE,MARINE)
+        f.sign(0,6.891,.761,7.335,.621,'ПЕРРОН   →     /    ВЕСЫ   ↑',PALE,MARINE)
         f.box(0,6.88,.715,7.461,.712,.112,MARINE,tier='join')
     f.sign(0,8.19,.411,7.62,1.125,'ЛИТЕЙНЫЙ   •   03',INK,'ddbc8807')
     duct(f,0,10.586,.248,4.3,1.068,IRON,9)
@@ -179,7 +179,7 @@ def side_door(f):
     g.box(0,7.931,.0,9.677,3.243,.707,BRICK)
     g.box(0,6.286,0,10.17,.54,1.24,IRON,True)
     g.box(0,7.868,.355,10.228,1.96,.21,REDROOF,tier='join')
-    g.at(a=PI).sign(0,5.841,1.316,7.618,.949,'ПЕРОН   ↑     /    03',INK,GOLD)
+    g.at(a=PI).sign(0,5.841,1.316,7.618,.949,'ПЕРРОН   ↑     /    03',INK,GOLD)
     for s in SIDES:
         g.box(s*2.664,6.136,-1.15,.135,.688,.315,ZINC,tier='join')
         g.box(s*4.82,2.547,-.613,.128,.511,.155,HOT,tier='join')
@@ -241,7 +241,7 @@ def side_door(f):
     p.arrow(-1.899,1.651,0,.85)
     p.arrow(1.88,-1.698,PI,.81)
     flank=g.at(0,0,23.54,PI)
-    flank.sign(0,4.726,.224,8.243,.814,'ПЕРОН   →     /    ВЕСЫ   →',PALE,MARINE,False)
+    flank.sign(0,4.726,.224,8.243,.814,'←   АНГАР   03   /   ВЕСЫ',PALE,MARINE,False)
     gate=f.at(a=-f.angle()).at(-3.83,0,49.681,-.022)
     for s in SIDES:
         jamb=gate.at(s*6.046,0,0)
@@ -250,7 +250,13 @@ def side_door(f):
         jamb.box(0,2.511,0,.424,.19,.414,HOT,tier='join')
         jamb.box(0,.536,s*.0,.536,1.842,.509,STRIPE,tier='join')
         for t in SIDES:
-            jamb.at(a=0 if t>0 else PI).sign(0,1.835,.298,.912,.584,'03',PALE,OXIDE)
+            if t<0 and s>0:
+                arm=jamb.at(a=PI)
+                arm.box(-1.296,1.856,.244,3.124,.137,.116,ZINC,tier='join')
+                arm.span((0,1.191,.255),(-1.263,1.854,.255),.063,.079,MARINE,'join')
+                arm.sign(-1.229,1.856,.375,3.184,.71,'←   АНГАР',INK,GOLD)
+            else:
+                jamb.at(a=0 if t>0 else PI).sign(0,1.835,.298,.912,.584,'03',PALE,OXIDE)
     # Low compressor room on the former loading slab to the east. Pipes
     # serve the roof extractor on the east jamb. Leave the old trailer clear.
     q=gate.at(16.889,-.401,-15.29,.022)

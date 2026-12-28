@@ -88,6 +88,9 @@ def contact_file(key,cuts):
         elif kind=='fence':
             k&=(shapes[:,8]==3)&(abs(shapes[:,3]-.0825)<.0002)
             assert k.sum() in [0,3], ('gate does not line up with fence',shapes[k])
+        elif kind=='northlight':
+            k&=(shapes[:,8]==0)&(abs(shapes[:,2]-13.7)<.001)&(abs(shapes[:,3]-23.89)<.001)
+            assert k.sum()<=1,('northlight near wheel shop',shapes[k])
         elif kind=='wall':
             k&=(shapes[:,8]==0)&(abs(shapes[:,2]-.59)<.001)&(abs(shapes[:,3]-27.12)<.001)
             assert k.sum()<=1

@@ -171,9 +171,14 @@ class Yard:
             dirs={"↑":0.,"→":.5*PI,"↓":PI,"←":-.5*PI}
             arrow=np.array([(0,-.453),(.46,-.012),(.317,.132),(.103,-.081),
                             (.103,.451),(-.103,.451),(-.103,-.081),(-.317,.132),(-.46,-.012)])
+            jet=np.array([(0,-.496),(.059,-.45),(.071,-.141),(.466,.116),
+                          (.466,.235),(.069,.076),(.046,.313),(.162,.411),
+                          (.162,.488),(0,.439),(-.162,.488),(-.162,.411),
+                          (-.046,.313),(-.069,.076),(-.466,.235),(-.466,.116),
+                          (-.071,-.141),(-.059,-.45)])
             def run(font_size):
                 f=font.font_variant(size=font_size)
-                widths=[(font_size if ch in dirs else f.getlength(ch)) for ch in title]
+                widths=[(font_size if ch in dirs or ch=='✈' else f.getlength(ch)) for ch in title]
                 kern=font_size*.045
                 return f,widths,kern,sum(widths)+kern*(len(title)-1)
             f,widths,gap,total=run(round(h*(.793 if border else .895)))
@@ -183,7 +188,10 @@ class Yard:
             pen=dx+.5*(w-total)
             cap=dy+h*.5
             for ch,advance in zip(title,widths):
-                if ch in dirs:
+                if ch=='✈':
+                    points=jet*f.size+[pen+advance*.5,cap]
+                    draw.polygon([tuple(t) for t in points],fill='#'+ink[:6])
+                elif ch in dirs:
                     theta=dirs[ch]
                     pts=arrow@np.array([[cos(theta),sin(theta)],[-sin(theta),cos(theta)]])
                     points=pts*f.size+[pen+advance*.5,cap]
@@ -194,6 +202,7 @@ class Yard:
             self.uv[style]=np.array([[dx,dy+h],[dx+w,dy+h],[dx+w,dy],[dx,dy]],float)/side
             x+=w+10
             row=max(row,h)
+        print('Enamel atlas',len(self.lettering),'plates,',y+row,'of',side,'rows')
         return atlas.tobytes()
     def bake(self):
         folder=ASSETS
@@ -373,7 +382,7 @@ class Form:
         # as the surrounding storefronts. Small, rotated and directional
         # plates are baked together in one sheet, including bespoke arrows.
         if (w>=3.72 and h>=.91 and not self.proto and self.zone[:4]!='exit'
-                and all(k not in title for k in '↑←→↓') and self.b[1,1]>.99999
+                and all(k not in title for k in '↑←→↓✈') and self.b[1,1]>.99999
                 and int(fg[:2],16)>175 and int(bg[:2],16)<160):
             assets.data['panels'].append([title,*roundv(self.pt(x,y,z+.068)),
                                           round(self.angle(),6),w,h])

@@ -12,27 +12,53 @@ var pages:Dictionary={}
 var shaders:Array[ShaderMaterial]=[]
 var jobs:Dictionary={}
 var pending:Array[int]=[]
+var urgent:Array[int]=[]
+var stream:FileAccess
 var last:=Vector2(INF,INF)
 var grade:=2
 var indices:=PackedInt32Array()
 var ink:ImageTexture
 var late_pages:=0
 
+# Only the owner seeks in the file. A task owns exactly one compressed
+# page and builds an independent resource. Nodes, materials, transforms,
+# visibility and disposal stay exclusively on the main thread.
 class Packet:
 	extends RefCounted
-	var index:int
 	var task:=-1
-	var data:PackedByteArray
-	static func read(entry:Array) -> PackedByteArray:
-		var file:=FileAccess.open(Plan.BLOCKS,FileAccess.READ)
-		if not file or file.get_32()!=0x32435642:return PackedByteArray()
-		var count:=int(entry[2])
-		if count<=0 or count>33554432:return PackedByteArray()
-		file.seek(int(entry[0]))
-		var out:=file.get_buffer(int(entry[1])).decompress(count,FileAccess.COMPRESSION_ZSTD)
-		return out if out.size()==count else PackedByteArray()
-	func fetch(spec:Array):
-		data=read(spec)
+	var model:ArrayMesh
+
+	func fetch(compressed:PackedByteArray,size:int,indices:PackedInt32Array):
+		if size<164 or size>33554432:return
+		var b:=compressed.decompress(size,FileAccess.COMPRESSION_ZSTD)
+		if b.size()!=size:return
+		var n:=b.decode_u32(0)
+		if n<4 or n%4 or size!=n*40+4 or n*3/2>indices.size():return
+		var data:=[]
+		data.resize(Mesh.ARRAY_MAX)
+		data[Mesh.ARRAY_VERTEX]=b.slice(4,4+12*n).to_vector3_array()
+		data[Mesh.ARRAY_NORMAL]=b.slice(4+12*n,4+24*n).to_vector3_array()
+		data[Mesh.ARRAY_TEX_UV]=b.slice(4+24*n,4+32*n).to_vector2_array()
+		data[Mesh.ARRAY_TEX_UV2]=b.slice(4+32*n).to_vector2_array()
+		data[Mesh.ARRAY_INDEX]=indices.slice(0,n*3/2)
+		model=ArrayMesh.new()
+		model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+
+func _slice(spec:Array)->PackedByteArray:
+	stream.seek(int(spec[0]))
+	return stream.get_buffer(int(spec[1]))
+
+func _schedule(index:int):
+	var job:=Packet.new()
+	var spec:Array=stock[index].packet
+	job.task=WorkerThreadPool.add_task(job.fetch.bind(_slice(spec),int(spec[2]),indices),false,"Valley courtyard")
+	jobs[index]=job
+
+func _stitch(index:int)->bool:
+	var job:Packet=jobs[index]
+	WorkerThreadPool.wait_for_task_completion(job.task)
+	jobs.erase(index)
+	return _add(index,job.model)
 
 func build(ground,quality:String,focus:Vector3)->bool:
 	name="Courtyards"
@@ -40,7 +66,10 @@ func build(ground,quality:String,focus:Vector3)->bool:
 	var layout:Dictionary=courtyards.plan
 	plan=layout
 	stock=layout.cells
-	var pixels:=Packet.read(layout.atlas)
+	stream=FileAccess.open(Plan.BLOCKS,FileAccess.READ)
+	if not stream or stream.get_32()!=0x32435642:return false
+	if int(layout.atlas[2])!=2048*2048*4:return false
+	var pixels:=_slice(layout.atlas).decompress(2048*2048*4,FileAccess.COMPRESSION_ZSTD)
 	if pixels.size()!=2048*2048*4:return false
 	var sheet:=Image.create_from_data(2048,2048,false,Image.FORMAT_RGBA8,pixels)
 	sheet.generate_mipmaps()
@@ -66,14 +95,28 @@ func build(ground,quality:String,focus:Vector3)->bool:
 	glass.set_shader_parameter("earth_tint",ground._textures.colour_map)
 	ground.volumes.bind(glass,quality)
 	configure(quality)
-	# Fully resident at entry. Later jumps are allowed to stream fine parts,
-	# but the shell and all contacts are present before the first frame.
+	# Geometry shares the same read-only triangle pattern.
+	var count:=0
+	for spec in stock:
+		count=maxi(count,(int(spec.packet[2])-4)/160)
+	if count<=0 or count>210000:return false
+	indices.resize(count*6)
+	for a in range(0,count*6,6):
+		var first:=a/6*4
+		indices[a]=first
+		indices[a+1]=first+2
+		indices[a+2]=first+1
+		indices[a+3]=first
+		indices[a+4]=first+3
+		indices[a+5]=first+2
 	var here:=Vector2(focus.x,focus.z)
 	for i in stock.size():
 		var rec:Dictionary=stock[i]
 		var distance:=_distance(rec,here)
 		if int(rec.kind)==0 or distance<_radius(rec)+80.:
-			if not _add(i,Packet.read(rec.packet)):return false
+			_schedule(i)
+	for i in jobs.keys():
+		if not _stitch(i):return false
 	last=here
 	return true
 
@@ -97,32 +140,10 @@ func _reach(node:GeometryInstance3D,rec:Dictionary):
 	node.visibility_range_end_margin=clampf(_radius(rec)*.118,10.,44.)
 	Profile.soften_distance(node)
 
-func _add(i:int,b:PackedByteArray)->bool:
-	if b.size()<4:return false
-	var n:=b.decode_u32(0)
-	if n<4 or n%4 or b.size()!=n*40+4:return false
+func _add(i:int,model:ArrayMesh)->bool:
+	if not model:return false
 	var rec:Dictionary=stock[i]
 	var kind:=int(rec.kind)
-	var data:=[]
-	data.resize(Mesh.ARRAY_MAX)
-	data[Mesh.ARRAY_VERTEX]=b.slice(4,4+12*n).to_vector3_array()
-	data[Mesh.ARRAY_NORMAL]=b.slice(4+12*n,4+24*n).to_vector3_array()
-	data[Mesh.ARRAY_TEX_UV]=b.slice(4+24*n,4+32*n).to_vector2_array()
-	data[Mesh.ARRAY_TEX_UV2]=b.slice(4+32*n).to_vector2_array()
-	if indices.size()<n*3/2:
-		var begin:=indices.size()
-		indices.resize(n*3/2)
-		for a in range(begin,n*3/2,6):
-			var first:=a/6*4
-			indices[a]=first
-			indices[a+1]=first+2
-			indices[a+2]=first+1
-			indices[a+3]=first
-			indices[a+4]=first+3
-			indices[a+5]=first+2
-	data[Mesh.ARRAY_INDEX]=indices.slice(0,n*3/2)
-	var model:=ArrayMesh.new()
-	model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	var node:GeometryInstance3D
 	if rec.poses.is_empty():
 		var piece:=MeshInstance3D.new()
@@ -157,42 +178,57 @@ func _retire_tasks()->void:
 	for item:Packet in jobs.values():
 		WorkerThreadPool.wait_for_task_completion(item.task)
 	jobs.clear()
+	urgent.clear()
+	pending.clear()
 
 func _exit_tree():
 	_retire_tasks()
 
-func follow(p:Vector3):
+# Start loading before the terrain and trees move. A regular approach
+# has 119 m of slack and never blocks. At a warp, visible bays finish
+# in parallel with terrain preparation, before the first draw.
+func prepare(p:Vector3):
 	var here:=Vector2(p.x,p.z)
-	if here.distance_squared_to(last)>196.:
-		var jumped:=here.distance_squared_to(last)>140.*140.
-		last=here
-		pending.clear()
-		for i in stock.size():
-			var spec:Dictionary=stock[i]
-			if int(spec.kind)==0:continue
-			var edge:=_distance(spec,here)-_radius(spec)
-			if edge>177. and pages.has(i):
+	var delta_sq:=here.distance_squared_to(last)
+	if delta_sq<=196.:return
+	var jumped:=delta_sq>140.*140.
+	last=here
+	pending.clear()
+	for i in stock.size():
+		var spec:Dictionary=stock[i]
+		if int(spec.kind)==0:continue
+		var edge:=_distance(spec,here)-_radius(spec)
+		if pages.has(i):
+			if edge>177.:
 				pages[i].queue_free()
 				pages.erase(i)
-			elif edge<119. and not pages.has(i) and not jobs.has(i):
-				if jumped and edge<44.:
-					if not _add(i,Packet.read(spec.packet)):push_error("Courtyard packet "+str(i))
-				else:pending.append(i)
+			continue
+		if jumped and edge<44.:
+			if not jobs.has(i):_schedule(i)
+			urgent.append(i)
+		elif edge<119. and not jobs.has(i):pending.append(i)
+	if pending.size()>1:
+		pending.sort_custom(func(a,b):
+			return _distance(stock[a],here)-_radius(stock[a])>_distance(stock[b],here)-_radius(stock[b]))
+
+func follow(p:Vector3):
+	if not urgent.is_empty():
+		for i in urgent:
+			if not _stitch(i):push_error("Courtyard packet "+str(i))
+		urgent.clear()
 	if not jobs.is_empty():
-		for i in jobs:
+		var here:=Vector2(p.x,p.z)
+		for i in jobs.keys():
 			var job:Packet=jobs[i]
 			if not WorkerThreadPool.is_task_completed(job.task):continue
-			WorkerThreadPool.wait_for_task_completion(job.task)
 			var rec:Dictionary=stock[i]
 			var distance:=_distance(rec,here)-_radius(rec)
 			if distance<176.:
 				if distance<0.:late_pages+=1
-				if not _add(i,job.data):push_error("Courtyard packet "+str(i))
-			jobs.erase(i)
+				if not _stitch(i):push_error("Courtyard packet "+str(i))
+			else:
+				WorkerThreadPool.wait_for_task_completion(job.task)
+				jobs.erase(i)
 			break
 	while jobs.size()<3 and not pending.is_empty():
-		var index:int=pending.pop_back()
-		var job:=Packet.new()
-		job.index=index
-		job.task=WorkerThreadPool.add_task(job.fetch.bind(stock[index].packet),false,"Valley courtyard")
-		jobs[index]=job
+		_schedule(pending.pop_back())

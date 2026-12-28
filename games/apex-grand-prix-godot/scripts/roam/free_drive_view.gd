@@ -425,6 +425,7 @@ func _update_visuals(delta:float)->void:
 		spray.sources.erase(player.get_instance_id())
 	var span := Time.get_ticks_usec() if render_timing else 0
 	terrain.trace_frame=render_timing
+	village.courts.prepare(player.pos)
 	terrain.follow(player)
 	if render_timing:
 		render_spans[3]=Time.get_ticks_usec()-span
