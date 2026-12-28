@@ -13,6 +13,8 @@ godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --c
 godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=1,6 --gap
 godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=2,5 --gap
 godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=4,0,6 --only=Parking --gap --body=pinnacle,aurora,cinder
+godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=0,1,2,3,4,5,6,7,8,9,10 --only=Alpine,Parking,Underdeck,Relay --lens
+godot --headless --path "$game" --script res://tests/valley_yards_test.gd -- --cars=4 --only=Foundry,Casting,Repair,Parking,Underdeck,Cargo,Pits,Refuge,Screen,Portal,Alpine,TimberCut,Slip,Wheelshop,Wings,Relay --pan
 godot --headless --path "$game" --script res://tests/valley_returns_test.gd
 godot --headless --path "$game" --script res://tests/valley_instruments_test.gd
 godot --headless --path "$game" --script res://tests/valley_wallet_test.gd

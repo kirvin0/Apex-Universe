@@ -129,6 +129,43 @@ class BodyProbe:
 			"mesh_poses":pose_count,"points":samples.size(),"source_points":full.size(),
 			"dense_poses":dense,"sampled_vertices":tested}
 
+## The cliff wall at the overlook used to release the chase boom in 0.58 m
+## steps. Measure the actual view vector at fixed 60 Hz with no orbit input.
+## --lens also follows other lanes, including both floors of the deck.
+## --pan feeds a steady right-stick command through the game's orbit code.
+class ViewProbe:
+	const Lens=preload("res://scripts/roam/lens.gd")
+	var lens:=Lens.new()
+	var orbit:=preload("res://scripts/presentation/race_look.gd").new()
+	var pan:=.0
+	var chase:=preload("res://scripts/presentation/race_camera_motion.gd").new()
+	var last_ray:=Vector3.ZERO
+	var max_turn:=0.
+	var max_step:=0.
+	var last_eye:=Vector3.ZERO
+	var overlaps:=0
+	var ticks:=0
+
+	func record(c,pose:Transform3D):
+		chase.aspect=16./9.
+		var v:=Vector3(c.vx,0.,c.vz)
+		for _warm in (31 if ticks==0 else 1):
+			var frame:Dictionary=chase.sample("chase",pose,pose,Vector3.ZERO,v,v.length(),1./60.,ticks==0,float(c.spec.body.L))
+			if ticks>30 and not is_zero_approx(pan):
+				orbit.orbit(frame,chase.anchor,1./60.,Vector2(pan,0.),false,c.speed_kmh/3.6)
+			lens.adjust(frame,"chase",c,1./60.,ticks==0)
+			var eye:Vector3=frame.position
+			var ray:Vector3=(frame.target-eye).normalized()
+			if ticks>30:
+				max_turn=maxf(max_turn,rad_to_deg(last_ray.angle_to(ray)))
+				max_step=maxf(max_step,last_eye.distance_to(eye))
+			last_eye=eye
+			last_ray=ray
+			ticks+=1
+			var q:=Vector2(eye.x,eye.z)
+			if eye.y<=Lens._floor(c.track,q,c.ride_y)+.04 or eye.y>=Lens._ceiling(c.track,q,c.ride_y)-.04 or c.track.obstacles.correction(q,Vector2.ZERO,0.,.04,eye.y-.04,eye.y+.04)!=Vector2.ZERO:
+				overlaps+=1
+
 func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,lat:float,allowed_air:=0):
 	# A packed route is shared by every driver. Keep its reference direction.
 	if reverse:
@@ -151,6 +188,10 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 	var narrow:Vector3
 	var first:String=""
 	var lifted:String=""
+	var probe:ViewProbe
+	if options.has("lens") or options.has("pan") or (title=="Alpine" and reverse):
+		probe=ViewProbe.new()
+		if options.has("pan"):probe.pan=-.48 if reverse else .48
 	var body:BodyProbe
 	if fleet[car].id in options.get("body","").split(",") and title in options.get("body-lanes","Parking").split(","):
 		body=BodyProbe.new()
@@ -166,8 +207,9 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 		var here:Vector3=sim.player.pos
 		floor_peak=maxf(floor_peak,sim.player.dynamics.floor_load*sim.player.dynamics.mass)
 		ceiling=maxf(ceiling,here.y)
-		if body or options.has("gap") or title in ["Parking","Lower","Underdeck"]:
+		if probe or body or options.has("gap") or title in ["Parking","Lower","Underdeck"]:
 			var ground:=clearance(sim.player,visual)
+			if probe:probe.record(sim.player,rig.global_transform)
 			if body:body.record(sim.player,rig.global_transform,ground<low)
 			if ground<low:
 				low=ground
@@ -206,6 +248,15 @@ func attempt(title:String,p:PackedVector2Array,car:int,reverse:bool,speed:float,
 		data.merge(body.report())
 		print("METAL ",name_tag," ",data.model_clearance_mm," mm ",body.piece," at ",body.at," poses ",body.pose_count)
 		check(body.low>0. and body.pose_count>0,name_tag+" mesh intrusion at "+str(body.at))
+	if probe:
+		data.merge({"camera_clips":probe.overlaps,"camera_turn_deg":probe.max_turn,"camera_step_m":probe.max_step})
+		check(probe.overlaps==0,name_tag+" chase eye inside an obstruction")
+		if options.has("pan"):
+			data.stick_x=probe.pan
+			if fleet[car].id=="pinnacle" and title in ["Repair","Portal","Foundry","Underdeck"]:
+				check(probe.max_turn<12. and probe.max_step<2.,name_tag+" abrupt orbit "+str(probe.max_turn))
+		elif title=="Alpine" and reverse:
+			check(probe.ticks>90 and probe.max_turn<2.,name_tag+" abrupt wall release "+str(probe.max_turn))
 	output.append(data)
 	check(start.distance_to(p[0])<.31,name_tag+" displaced at departure")
 	check(driver.total-driver.along<.36,name_tag+" did not arrive "+str(last))

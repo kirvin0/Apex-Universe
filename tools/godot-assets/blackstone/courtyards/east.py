@@ -187,8 +187,12 @@ def connection(yard,f):
     # Two independent approach boards; leave the central reservation open.
     for i,side,split in [(414,-1.,428),(464,1.,449)]:
         b=yard.route('exit'+str(i),'bypass',i)
-        distance=advance(p[i],split)
-        marker(b,18.439*side,.0,PI if side<0 else 0.,
+        # Along the south slip the lamp at chainage +2.434 m used to
+        # mask the face for the whole approach. Fit the panel and both
+        # uprights upstream of it. Measure back to the taper from here.
+        station=4.21 if i==464 else .0
+        distance=advance(b.plan(.0,station),split)
+        marker(b,18.439*side,station,PI if side<0 else 0.,
                "АЗС   /   95 + EV", f"СЪЕЗД    ·    {distance} м",8.99,2.334)
     # One crown crossed the advance plate for 50 m of the fast approach.
     yard.transplant('stump',1730.41,-57.19)

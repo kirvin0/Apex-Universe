@@ -115,11 +115,43 @@ func fast(lane:String,target:PackedVector2Array,spec:Dictionary):
 	print("EXIT ",label," peak ",roundi(peak)," sign ",roundi(at_sign)," turn ",roundi(on_ramp),
 		" offset ",snappedf(max_cross,.01)," m   left ",snappedf(left,.01)," ",error_at)
 
+
+# Check sight lines to both repeat signs from a low seat. An upright in
+# front of the south sign used to obscure the exit legend all the way from
+# 180 km/h to the start of the taper. Also check the sign on the other side.
+func repeat_sign(zone:Vector2,eyes:Array):
+	var panel:Array=[]
+	for box in world.yards.courts.plan.hard:
+		if box[3]>8. and box[4]>2.2 and zone.distance_to(Vector2(box[0],box[2]))<9.:
+			panel=box
+			break
+	check(not panel.is_empty(),"Missing service area sign near "+str(zone))
+	if panel.is_empty():return
+	var centre:=Vector2(panel[0],panel[2])
+	var axis:=Vector2(cos(panel[6]),sin(panel[6]))
+	for start:Vector2 in eyes:
+		var eye:=world.field_height(start)+1.08
+		var occluded:=false
+		for i in range(-10,11):
+			var target:Vector2=centre+axis*(i*.045*panel[3])
+			var steps:=ceili(start.distance_to(target)/.25)
+			for k in range(1,steps-2):
+				var t:=float(k)/steps
+				var p:=start.lerp(target,t)
+				var h:=lerpf(eye,panel[1],t)
+				if world.obstacles.correction(p,Vector2.ZERO,0.,.11,h-.22,h+.22)!=Vector2.ZERO:
+					occluded=true
+					break
+			if occluded:break
+		check(not occluded,"Roadside furniture in front of "+str(centre)+" viewed from "+str(start))
+
 func run():
 	if not world.open(false):
 		quit(2)
 		return
 	fleet.append(preload("res://traccia/spec.gd").build())
+	repeat_sign(Vector2(1886.,-530.),[Vector2(1916.831,-598.765),Vector2(1913.675,-574.32),Vector2(1910.513,-556.014)])
+	repeat_sign(Vector2(1728.,-65.),[Vector2(1706.382,-39.431)])
 	for lane in world.yards.courts.plan.paths:
 		var line:=PackedVector2Array()
 		for coord in lane[2]:line.append(Vector2(coord[0],coord[1]))
