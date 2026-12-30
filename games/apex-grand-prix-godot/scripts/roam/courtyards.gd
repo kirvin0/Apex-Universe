@@ -108,6 +108,36 @@ static func _foundation(yard, row: Array):
 			var bed := int(row[5])
 			_bed(grid,offset,bed,160)
 
+# Distance to the through road, evaluated once while building the T-01 fork.
+# Preserve a metre-grid interpolation cell past both asphalt edges, then
+# tie into the raised service drive in the verge. At a bend only the nearest
+# segment controls the fill, so neighbouring samples cannot compound it.
+static func _pass_margin(road: Dictionary, samples: Array, limit: float) -> Dictionary:
+	var line: PackedVector2Array = road.path
+	var keep: float = road.width * .5 + 1.5
+	var reach := keep + 2.5
+	var area := Rect2(Vector2(samples[0][0], samples[0][2]), Vector2.ZERO)
+	for p in samples:
+		area = area.expand(Vector2(p[0], p[2]))
+	area = area.grow(limit)
+	var mask := {}
+	for i in range(1, line.size()):
+		var a := line[i-1]
+		var b := line[i]
+		var span := Rect2(a, Vector2.ZERO).expand(b).grow(reach)
+		if not area.intersects(span):
+			continue
+		var bounds := area.intersection(span)
+		for z in range(ceili(bounds.position.y), floori(bounds.end.y)+1):
+			for x in range(ceili(bounds.position.x), floori(bounds.end.x)+1):
+				var point := Vector2(x, z)
+				var d := point.distance_to(Geometry2D.get_closest_point_to_segment(point, a, b))
+				if d >= reach:
+					continue
+				var k := (z + 2048) * 4096 + x + 2048
+				mask[k] = minf(mask.get(k, 1.), smoothstep(keep, reach, d))
+	return mask
+
 # Author a changing cross-section on the original metre grid. A vertex at a
 # switch in grade belongs to the nearest segment exactly once. Displacements
 # are also consumed by visible_bed() and the terrain shader, not just tyres.
@@ -123,6 +153,7 @@ static func _grade(yard, row: Array):
 	var limit:=radius+feather
 	var grid=yard.heights
 	var nearest:Dictionary={}
+	var margin := _pass_margin(grid.routes["pass"], samples, limit) if ridge else {}
 	for i in range(1,samples.size()):
 		var p:Array=samples[i-1]
 		var q:Array=samples[i]
@@ -155,7 +186,7 @@ static func _grade(yard, row: Array):
 					var f:=smoothstep(.0,1.,t)
 					if i==1:y=lerpf(grid.heights[k],y,f)
 					if i==samples.size()-1:y=lerpf(y,grid.heights[k],f)
-				# A broad, feathered fill across the pass affects both forks.
+				# The broad fill affects both service forks, up to the verge.
 				# Finish on the existing tangent on each end and keep the
 				# crossfall, ground strata and the cut below the turnout.
 				if ridge:
@@ -167,6 +198,10 @@ static func _grade(yard, row: Array):
 		var water:int=grid.strata[offset+2]
 		if water>0 and not slipway:continue
 		var delta:float=(grid.heights[k]-mark.y)*(1.-smoothstep(radius,limit,mark.x))
+		if ridge and margin.has(k):
+			# Include the tapered edge of the gravel link, graded before
+			# the ridge. cut is the total drop from the road survey so far.
+			delta = lerpf(-yard.cut.get(k, 0.), delta, margin[k])
 		# Same 5 mm depth units as the existing raised causeway. The apron
 		# ends beneath the water. A wet wheel must meet the real paved ramp.
 		if slipway and water>0:

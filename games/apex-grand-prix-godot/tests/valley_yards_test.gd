@@ -285,6 +285,25 @@ static func speed_limit(label:String)->float:
 		"Portal","Spur","Alpine","Layby","FuelNorth","FuelSouth","Refuge":return 11.6
 	return 35. if label.ends_with("Street") else 16.
 
+# At T-01 both access roads climb to the garage. Their raised shoulder
+# must not reshape the neighbouring 12.6 m road or its wheel tracks.
+func verify_pass():
+	var road:Dictionary=world.routes["pass"]
+	var line:PackedVector2Array=road.path
+	var worst:=0.
+	var at:=Vector2i.ZERO
+	for i in range(469,480):
+		var tangent:=line[i].direction_to(line[i+1])
+		for j in 20:
+			var p:=line[i].lerp(line[i+1],j*.05)
+			for side in range(-13,14):
+				var xy:=Vector2i((p+tangent.orthogonal()*(float(side)/13.*road.width*.5)).round())
+				var cut:=absf(world.yards.cut.get((xy.y+2048)*4096+xy.x+2048,0.))
+				if cut>worst:
+					at=xy
+					worst=cut
+	check(worst<.0005,"T-01 fill on main carriageway "+str(at)+" displacement "+str(worst))
+
 func verify_approaches():
 	const Ground=preload("res://scripts/roam/ground.gd")
 	var tyre:=Ground.Patch.new()
@@ -469,6 +488,7 @@ func run():
 	verify_ramps()
 	verify_logging_road()
 	verify_approaches()
+	verify_pass()
 	verify_airfield_links()
 	fleet.append(preload("res://traccia/spec.gd").build())
 	var paths:Array=world.yards.courts.plan.paths.duplicate()
