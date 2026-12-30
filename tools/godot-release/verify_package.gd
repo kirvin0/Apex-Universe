@@ -19,12 +19,12 @@ func verify_blackstone() -> void:
 	var valley=area.new()
 	check(valley.open(false),"Read packaged elevation, soil, obstacles and roads")
 	check(valley.routes.size()>=89 and valley.launch_sites.size()>=12,"Check valley road book")
-	for label in ["axles","sites"]:
+	for label in ["axles","sites","courts","p2","premises"]:
 		var table=JSON.parse_string(FileAccess.get_file_as_string("res://data/blackstone_"+label+".json"))
 		check(table is Dictionary and not table.is_empty(),"Valley table "+label)
 	var kit:=load("res://assets/blackstone/works.glb") as PackedScene
 	check(kit!=null,"Pack includes the valley scenery kit")
-	var assets:PackedStringArray="aprons arete bank breeze cables civil contours copse daylight decals enamel fasteners fences fittings framework glyphs grains ground guides inlets irradiance light_volumes lines massif needles penumbra plants posters rail ribbon roadkit rootwood rubber schist shelter silva spray strata survey tunnel_masonry undertray watershed weights".split(" ")
+	var assets:PackedStringArray="aprons arete bank breeze cables civil contours copse courts works_sfx daylight decals enamel fasteners fences fittings framework glyphs grains ground guides inlets irradiance light_volumes lines massif needles penumbra plants posters rail ribbon roadkit rootwood rubber schist shelter silva spray strata survey tunnel_masonry undertray watershed weights".split(" ")
 	for item in scenery.LIBRARY:
 		for channel in ["c","n","m"]:
 			assets.append(item+"-"+channel)
