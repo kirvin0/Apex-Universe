@@ -461,6 +461,10 @@ class Conn:
         elif obj.get("t") == "recv" and isinstance(payload, dict):
             if payload.get("k") == "snap":
                 stream = ("snap", obj.get("from"))
+            elif payload.get("k") == "valley-civil" and payload.get("full") is False:
+                # Absolute pose updates may be replaced. Rosters, keyframes
+                # and impact confirmations always keep their place in line.
+                stream = ("valley-civil",)
             elif payload.get("k") == "valley-pose":
                 slot = payload.get("i")
                 if isinstance(slot, (int, float)) and slot in (1, 2, 3, 4):
@@ -629,6 +633,7 @@ class Room:
         if self.terrain and hello.get("terrain") == 1:
             peer.terrain = valley_ground.Cursor(seat)
             return {"terrain": self.terrain.token, "terrainHistory": "room",
+                    **({"civil":1} if self.fleet and self.fleet.civil else {}),
                     "drive": 1 if self.fleet else 0}
         return {}
 
@@ -880,7 +885,7 @@ def handle_hello(conn, msg):
                 room.terrain = Registry.open_terrain(room, resume, msg)
                 if room.terrain and msg.get("drive") == 1 and conn.successor:
                     if room.fleet is None:
-                        room.fleet = valley_ground.Fleet()
+                        room.fleet = valley_ground.Fleet(civil=msg.get("civil") == 1)
                     if not Registry.drive_worker or not Registry.drive_worker.is_alive():
                         Registry.drive_worker = threading.Thread(target=Registry.drive_loop, daemon=True)
                         Registry.drive_worker.start()
@@ -905,6 +910,8 @@ def handle_hello(conn, msg):
         elif "follow" in msg and (not room.managed or msg["follow"] != room.migration_id()):
             error = "no host"
         elif room.fleet and (msg.get("drive") != 1 or msg.get("terrain") != 1):
+            error = "update required"
+        elif room.fleet and room.fleet.civil and msg.get("civil") != 1:
             error = "update required"
         elif room.managed and not conn.successor:
             error = "update required"
@@ -970,7 +977,7 @@ def route(conn, msg):
                 "host": bool(me and me.host),
             })
         return
-    if kind in ("terrain", "drive"):
+    if kind in ("terrain", "drive", "civil-contact"):
         with Registry.lock:
             room = Registry.rooms.get(conn.room)
             cursor = getattr(conn, "terrain", None)
@@ -979,6 +986,12 @@ def route(conn, msg):
                 return
             bank = room.terrain
             fleet = room.fleet
+            if kind == "civil-contact" and conn is not room.host:
+                return
+        if kind == "civil-contact":
+            if fleet and fleet.civil:
+                fleet.civil_hit(conn.id, msg)
+            return
         if kind == "drive":
             if fleet:
                 fleet.submit(conn, msg, time.monotonic())
@@ -996,6 +1009,12 @@ def route(conn, msg):
         if not room:
             return
         if isinstance(d, dict):
+            if d.get("k") == "valley-civil":
+                if (conn is not room.host or not room.fleet or not room.fleet.civil
+                        or not isinstance(d.get("data"), str) or len(d["data"]) > 15360):
+                    return
+            if d.get("k") == "valley-civil-hit" and room.fleet and room.fleet.civil:
+                return  # No unacknowledged fallback impacts on a negotiated room.
             if d.get("k") in ("valley", "valley-car") and d.get("c") == "traccia":
                 if not room.fleet or not getattr(conn, "traccia", 0):
                     return
@@ -1039,6 +1058,9 @@ def route(conn, msg):
         target = msg.get("to")
         if target == "all" or target is None:
             for c in list(room.clients.values()):
+                if (isinstance(d, dict) and d.get("k") == "valley-civil"
+                        and not (c.terrain and c.terrain.slot)):
+                    continue
                 c.send({"t": "recv", "from": "host", "d": d})
         else:
             c = room.clients.get(target)

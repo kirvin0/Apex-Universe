@@ -167,8 +167,12 @@ func tick(view,delta:float):
 	if sim.player.spec.id=="traccia" and view.player_index<view.wheel_nodes.size():
 		var player_rig:Dictionary=view.wheel_nodes[view.player_index]
 		if player_rig.has("traccia"):windows=player_rig.traccia.window_state()
-	net.offer(sim.player,parked,personal or (events.mine() and events.race.phase() in ["grid","run"]),windows)
+	var trial:bool=personal or (events.mine() and events.race.phase() in ["grid","run"])
+	var protected_drive:bool=sim.get("civil")!=null and (sim.civil.exempt or sim.civil.resume_grace>0.)
+	net.offer(sim.player,parked,trial,windows,protected_drive)
 	sim.player.nid=net.you
+	if sim.get("civil"):
+		net.civil.tick(net,sim.civil,sim.player,parked,trial or protected_drive,delta)
 	var poses:={}
 	var near:={}
 	var friends:Dictionary=view.guide.friends

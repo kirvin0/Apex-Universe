@@ -296,6 +296,7 @@ def valid_drive(msg):
             isinstance(msg.get("c"), str) and msg["c"] in HULLS and
             integer(msg.get("kg", 1000), 650, 2200) and
             integer(msg.get("trial", 0), 0, 1) and
+            integer(msg.get("safe", 0), 0, 1) and
             isinstance(p, list) and len(p) == 54 and
             all(integer(n, -250000, 250000) for n in p) and
             max(abs(p[0]), abs(p[2])) <= 200200 and abs(p[1]) < 120000 and
@@ -363,6 +364,7 @@ class Body:
         self.q, self.stamp, self.last = msg["q"], msg["ms"], now
         self.goal, self.v = point, velocity
         self.trial = msg.get("trial", 0)
+        self.safe = msg.get("safe", 0)
         self.yaw = p[3]*.0001
         self.spin = msg["w"]*.001 if not p[21] else 0.
         self.pose = p
@@ -423,9 +425,13 @@ class Body:
 
 class Fleet:
     """One clock and one pair solver per negotiated room, max four drivers."""
-    def __init__(self):
+    def __init__(self, civil=False):
         self.bodies = {}
         self.contacts = {}
+        self.civil = civil
+        self.pending = []
+        self.npc_contacts = {}
+        self.leader = self.ticket = 0
         self.ghosts = set()
         self.tick = self.event = 0
         self.last = None
@@ -447,6 +453,52 @@ class Fleet:
             if cursor:
                 cursor.observe({"i": cursor.slot, "p": msg["p"]})
             return True
+
+    def civil_hit(self, leader, msg):
+        """Only the leader's lane solver sees civilian bodies. Commit its
+        impulse at a room tick, in the same event/ACK stream as pilot pairs."""
+        values = msg.get("v")
+        if not (self.civil and integer(msg.get("id"), 2, 4)
+                and integer(msg.get("uid"), 1) and integer(msg.get("ticket"), 1)
+                and integer(msg.get("other"), 1001, 1999)
+                and integer(msg.get("q"), 1) and integer(msg.get("tick"), 1)
+                and integer(msg.get("placement")) and integer(msg.get("offset"), 0, 550)
+                and isinstance(values, list) and len(values) == 10
+                and all(integer(x, -62000000, 62000000) for x in values)):
+            return False
+        vectors = [complex(values[i], values[i+1])*.001 for i in range(0, 10, 2)]
+        arm, normal, before, after, impulse = vectors
+        if (abs(arm) > 3.5 or abs(abs(normal)-1.) > .005 or abs(impulse) > 62000.
+                or max(abs(before), abs(after)) > 350. or dot(normal, impulse) < 0):
+            return False
+        with self.lock:
+            if len(self.pending) >= 12:
+                return False
+            self.pending.append((leader, msg, vectors))
+            return True
+
+    def _commit_civil(self, slots, now, messages):
+        for leader, msg, vectors in self.pending:
+            uid = msg["uid"]
+            if slots.get(leader) != 1 or slots.get(uid) != msg["id"]:
+                continue  # Election, leave or seat reuse between receipt and step.
+            if self.leader != leader:
+                self.leader, self.ticket = leader, 0
+            if msg["ticket"] <= self.ticket:
+                continue
+            self.ticket = msg["ticket"]
+            driver = self.bodies.get(uid)
+            pair = (uid, msg["other"])
+            if (not driver or not driver.solid or driver.safe or driver.debt_until > now
+                    or driver.model != msg.get("c") or driver.pose[20] != msg["placement"]
+                    or not 0 <= self.tick-msg["tick"] <= 20 or not 0 <= driver.q-msg["q"] <= 10
+                    or now < self.npc_contacts.get(pair, 0.)):
+                continue
+            self.event += 1
+            hit = driver.impulse(self.event, now, pair[1], *vectors, msg["offset"]*.001)
+            self.npc_contacts[pair] = now+.36
+            messages.append((uid, hit))
+        self.pending.clear()
 
     def _pair(self, a, b, sa, sb, key, now):
         delta = a.pos-b.pos
@@ -507,9 +559,12 @@ class Fleet:
                 if uid not in slots or now-self.bodies[uid].last > 3.8:
                     del self.bodies[uid]
             self.contacts = {k:v for k,v in self.contacts.items() if v>now}
+            if self.npc_contacts:
+                self.npc_contacts = {k:v for k,v in self.npc_contacts.items() if v>now}
             self.ghosts = {k for k in self.ghosts if k[0] in self.bodies and k[1] in self.bodies}
             if not self.bodies:
                 self.last = None
+                self.pending.clear()
                 return messages
             if self.last is None:
                 self.last = now-STEP
@@ -525,6 +580,8 @@ class Fleet:
                 self.last += STEP
                 for uid in ids:
                     self.bodies[uid].advance(self.last)
+                if self.pending:
+                    self._commit_civil(slots, self.last, messages)
                 for i, uid in enumerate(ids):
                     for other in ids[i+1:]:
                         pair = self._pair(self.bodies[uid], self.bodies[other], slots[uid],
@@ -534,6 +591,12 @@ class Fleet:
             if count and (self.tick%2 == 0 or count > 1):
                 rows = [[slots[i], i, self.bodies[i].model, self.bodies[i].q,
                          self.bodies[i].packet(now)] for i in ids]
-                messages.append((None,dict(t="valley-frame", seq=self.tick,
-                                           ms=round(self.tick*1000/60), rows=rows)))
+                frame = dict(t="valley-frame", seq=self.tick, ms=round(self.tick*1000/60), rows=rows)
+                if self.civil:
+                    # Preserve the 54-field player poses. The adjacent metadata
+                    # is in that same order, including for distant players.
+                    frame["b"] = [[round(b.mass), round(b.inertia), round(b.spin*1000),
+                                   int(b.solid and b.debt_until <= now and not b.safe), int(b.trial or b.safe)]
+                                  for b in (self.bodies[i] for i in ids)]
+                messages.append((None, frame))
         return messages

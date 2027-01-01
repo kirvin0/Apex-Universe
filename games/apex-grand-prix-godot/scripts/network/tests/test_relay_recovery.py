@@ -440,6 +440,59 @@ class ValleyMotion(unittest.TestCase):
     def step(self, tick):
         return [p for i,p in self.fleet.advance(tick/60, self.slots) if i is not None]
 
+    def test_civil_van_contact_two_seats_one_ack_each(self):
+        self.fleet = relay.valley_ground.Fleet(civil=True)
+        third = Peer()
+        third.terrain = relay.valley_ground.Cursor(3)
+        self.peers.append(third)
+        self.slots[third.id] = 3
+        for tick in range(40):
+            self.drive(0, tick, 45.)
+            self.drive(1, tick, 4.9)
+            self.drive(2, tick, -4.9)
+            self.assertFalse(self.step(tick))
+        leader = self.peers[0].id
+        first = dict(uid=self.peers[1].id, id=2, ticket=1, q=40, tick=self.fleet.tick, c="aurora",
+                     placement=0, other=1101, offset=125, v=[0,-2000,0,1000,0,-4100,0,200,0,4300000])
+        second = dict(first, uid=third.id, id=3, ticket=2, v=[-x for x in first["v"]])
+        for invalid in [dict(first, other=1), dict(first, id=1), dict(first, offset=900),
+                        dict(first, v=[0]*10), dict(first, v=[True]*10)]:
+            self.assertFalse(self.fleet.civil_hit(leader, invalid))
+        for sender, hit in [(third.id,first), (leader,first), (leader,first), (leader,second)]:
+            self.assertTrue(self.fleet.civil_hit(sender,hit))
+        hits = self.step(40)
+        self.assertEqual([p["other"] for p in hits], [1101,1101])
+        self.assertEqual([p["event"] for p in hits], [1,2])
+        self.assertEqual(hits[0]["v"], first["v"])
+        self.assertEqual(hits[1]["v"], second["v"])
+        self.assertFalse(self.drive(1,41,4.9))
+        self.assertTrue(self.drive(1,41,4.91,ack=1))
+        self.assertTrue(self.drive(2,41,-4.91,ack=2))
+        self.fleet.civil_hit(leader,dict(first,ticket=3))
+        self.assertFalse(self.step(41))
+        for tick in range(42,80):
+            self.drive(1,tick,4.91,ack=1)
+            self.assertFalse(self.step(tick))
+        for i, stale in enumerate([{}, {"placement":1}, {"q":1}, {"c":"volt"}]):
+            msg = dict(first,ticket=i+4,tick=self.fleet.tick,q=80)
+            msg.update(stale if stale else {"tick":40})
+            self.assertTrue(self.fleet.civil_hit(leader,msg))
+        self.assertFalse(self.step(80))
+        self.assertTrue(self.fleet.civil_hit(leader,dict(first,ticket=9,tick=self.fleet.tick,q=80)))
+        self.slots[third.id], self.slots[leader] = 1, 3
+        self.assertFalse(self.step(81))
+
+    def test_civil_key_survives_backpressure(self):
+        peer = self.peers[0]
+        def send(q, full):
+            peer.send({"t":"recv","from":"host","d":{"k":"valley-civil","full":full,"seq":q}})
+        send(1, True)
+        send(2, False)
+        send(3, False)
+        send(4, True)
+        send(5, False)
+        self.assertEqual([p["d"]["seq"] for p in peer.frames()], [1,4,5])
+
     def test_bad_motion_does_not_move_ground_origin(self):
         self.assertTrue(self.drive(0,0,0))
         for args in [(0,0,1),(0,1,250),(0,2,1,98),(0,3,2001)]:

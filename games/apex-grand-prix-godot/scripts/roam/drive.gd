@@ -5,6 +5,8 @@ const RoadCar = preload("res://scripts/roam/valley_vehicle.gd")
 const Valley = preload("res://scripts/roam/world.gd")
 const Journey=preload("res://scripts/roam/journey.gd")
 var journey:Journey
+var civil
+var civil_event:=false
 var origin:=Vector3.ZERO
 var last_safe:=Vector3.ZERO
 var distance_m:=0.0
@@ -92,6 +94,7 @@ func change_vehicle(car: Dictionary, start: Vector3) -> void:
 		journey.tour.match_car(journey.career.catalog,player.spec)
 
 func place(where: Vector3) -> void:
+	if civil:where=civil.safe_start(track,where)
 	bays.reset()
 	player.place_at(where.x,where.z,where.y)
 	# Reject a stale destination inside static scenery before its first
@@ -130,6 +133,11 @@ func _fixed_step(dt: float, controls: Dictionary) -> void:
 	_apply_driver_actions()
 	pending_pulses.clear()
 	if journey and journey.overdue:return
+	if civil:
+		var timed:=civil_event or bays.lane.state!=""
+		if journey:
+			timed=timed or journey.jobs.id!="" or journey.tour.id!=""
+		civil.step(player,dt,timed)
 	player.step(dt,journey.tour.control(controls,dt) if journey else controls)
 	if journey:journey.tick(player,dt)
 	_publish_contacts(player)

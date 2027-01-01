@@ -30,6 +30,7 @@ var city:City
 const Encounter=preload("res://scripts/roam/echo_encounter.gd")
 var encounter:Encounter
 var village:Districts
+var civil_view:=preload("res://scripts/roam/civil_view.gd").new()
 var traffic:=preload("res://scripts/roam/traffic_visuals.gd").new()
 var forest:Forest
 var grime:Film
@@ -129,6 +130,14 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 		while crew.net.you>1 and not crew.net.feeds.has(1) and Time.get_ticks_msec()<deadline:
 			await get_tree().process_frame
 		meeting=crew.meeting(field,meeting)
+	sim.civil=preload("res://scripts/roam/civil_traffic.gd").new()
+	var traffic_seed:int=options.get("traffic_seed",Time.get_ticks_usec() ^ guide.trip_number)
+	if OS.has_feature("editor") or OS.has_feature("moterrain_local"):
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--traffic-seed="):traffic_seed=int(arg.get_slice("=",1))
+			if arg=="--traffic-report":sim.civil.diagnostic=preload("res://scripts/roam/civil_metrics.gd").new()
+	sim.civil.prepare(field,int(app.settings.get("traffic",2)),traffic_seed,not crew or crew.net.role=="host")
+	if crew and not sim.civil.authoritative:crew.net.civil.seed_guest(sim.civil)
 	if spec.id=="traccia" and crew and app.get("traccia") and app.traccia.available():
 		sim.journey=preload("res://scripts/roam/journey.gd").new(app.profile,app.career,field)
 		sim.open(field,spec,meeting,options)
@@ -139,6 +148,7 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	var tone:=str(app.settings.quality)
 	sim.journey.tour.enabled=true
 	sim.journey.tour.online=crew!=null
+	sim.civil.begin(sim.player)
 	quality_key=tone
 	terrain=Landscape.new()
 	add_child(terrain)
@@ -205,7 +215,9 @@ func start(owner_app,spec:Dictionary,track_data:Dictionary,options:Dictionary)->
 	if not equipment.build(self):
 		_failure("Не удалось загрузить оборудование долины")
 		return
-	if present:await traffic.prepare(self)
+	if present:
+		await traffic.prepare(self)
+		civil_view.prepare(self)
 	if crew:await crew.models.prepare(self)
 	_build_hud()
 	apply_settings()
@@ -361,6 +373,9 @@ func _prime():
 					await RenderingServer.frame_post_draw
 	remove_child(lamp)
 	lamp.free()
+	civil_view.prime(self)
+	await RenderingServer.frame_post_draw
+	civil_view.unprime()
 	await traffic.prime(self)
 	await _prime_compatibility()
 	camera_mode=chosen
@@ -370,6 +385,7 @@ func _process(delta:float):
 	if not opening.is_empty():_poll_invite(delta)
 	if crew and cabin_ready:
 		crew.tick(self,delta)
+		sim.civil_event=crew.events.mine() and crew.events.race.phase() in ["grid","run"]
 		sim.bays.lane.remote_event=crew.events.race.phase() in crew.events.race.LIVE
 	super(delta)
 
@@ -379,6 +395,12 @@ func _release_coatings():
 		if rig.has("convoy_grime"):rig.convoy_grime.show_coating(false)
 
 func _exit_tree():
+	if sim and sim.get("civil") and sim.civil.diagnostic and sim.civil.authoritative:
+		var record:=FileAccess.open("user://valley-traffic.json",FileAccess.WRITE)
+		if record:
+			record.store_string(JSON.stringify(sim.civil.diagnostic.result(sim.civil),"  "))
+			record.close()
+	civil_view.dispose()
 	_cancel_invite()
 	_release_coatings()
 	if crew and crew.session.valley:
@@ -460,6 +482,10 @@ func _update_visuals(delta:float)->void:
 		water_gain=transfer
 	city.lights.follow(camera.global_position)
 	encounter.present(self)
+	if sim.civil:
+		civil_view.pressure=sim.civil.feedback(delta)
+		civil_view.trial=sim.civil.exempt
+		civil_view.update(self,sim.civil.fleet,delta)
 
 func _build_hud():
 	overlay=Control.new()
@@ -742,6 +768,7 @@ func _interrupt()->void:
 	cockpit_looking=false
 	if is_instance_valid(app.toast):app.toast.hide()
 	sim.pause()
+	civil_view.set_paused(true)
 	native_audio.set_paused(true)
 	equipment.set_quiet(true)
 	pulses.clear()
@@ -866,6 +893,7 @@ func _resume():
 	pause_panel=null
 	touch_input={"throttle":0.,"brake":0.,"steer":0.,"handbrake":false}
 	sim.resume()
+	civil_view.set_paused(false)
 	native_audio.set_paused(false)
 	equipment.set_quiet(false)
 	_last_stamp=sim.clock
@@ -928,6 +956,7 @@ func change_car(id:String):
 		_loading_screen(source_track,source_car.name,0.)
 		await _loading_step("Меняем машину",32.)
 	await _prepare_car()
+	civil_view.set_paused(true)
 	native_audio.set_paused(true)
 	equipment.set_quiet(true)
 	apply_settings()

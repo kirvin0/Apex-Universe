@@ -104,6 +104,7 @@ func _hello() -> Dictionary:
 	if terrain_enabled:
 		hello.terrain=1
 		hello.drive=1
+		hello.civil=1
 	if not race_offer.is_empty():
 		hello.authority=1
 		if role=="host":hello.race=race_offer

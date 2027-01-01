@@ -110,6 +110,7 @@ func build(view):
 	UI.rule(self,Rect2(53,862,597,1),Page.LINE)
 	Page.button(self,app,"LeaveDrive","Завершить поездку",view.leave.bind("valley"),Rect2(52,895,598,67),false,22)
 	Page.label(self,"Прогресс сохранён",Rect2(53,977,590,41),18,MUTED).name="Saved"
+	Page.density_selector(self,app,view,Rect2(52,784,598,61))
 	var summary:=UI.plate(self,Rect2(1256,52,606,238),UI.PANEL,UI.LINE,15)
 	Page.label(summary,"За поездку",Rect2(32,23,316,44),27,LIGHT,690)
 	Page.label(summary,UI.money(app.profile.data.credits),Rect2(332,23,235,44),23,PRIMARY,705,true)

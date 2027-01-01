@@ -12,6 +12,7 @@ signal roster_changed(value:Dictionary)
 var link
 var meet:=preload("res://scripts/network/valley_round.gd").new()
 var soil:=preload("res://scripts/network/valley_terrain.gd").new()
+var civil:=preload("res://scripts/roam/civil_net.gd").new()
 var role:String
 var ids:Dictionary={}
 var sites:Dictionary={}
@@ -75,6 +76,7 @@ func _init(channel,catalog:Dictionary,config:Dictionary):
 	link.closed.connect(_lost)
 
 func take_over(peers:Array):
+	civil.change_leader(true)
 	_sent_coat="?"
 	_coat_due=0.
 	meet.reset()
@@ -97,6 +99,7 @@ func take_over(peers:Array):
 	_publish()
 
 func follow_leader(returning:bool):
+	civil.change_leader(false)
 	_sent_coat="?"
 	_coat_due=0.
 	meet.reset()
@@ -110,6 +113,7 @@ func follow_leader(returning:bool):
 	else:_hello()
 
 func _welcome(message:Dictionary):
+	civil.change_leader(false)
 	_sent_coat="?"
 	_coat_due=0.
 	if me.c=="traccia":me.owner=message.get("traccia",0)
@@ -184,6 +188,7 @@ func _peer(event:Dictionary):
 	_publish()
 
 func _publish():
+	civil._next_full=0.
 	roster={"k":"valley-list","trip":_trip,"s":pilots.values(),"go":launched,"site":location}
 	for connection in sources:
 		var message:=roster.duplicate()
@@ -310,6 +315,9 @@ func _receive_coat(data:Dictionary,source:int):
 
 func _receive(data:Dictionary,source:int):
 	var k=data.get("k")
+	if k in [civil.CHANNEL,civil.CONTACT,civil.INFO]:
+		if launched and not _awaiting:civil.receive(self,data,source)
+		return
 	if k=="valley-film":
 		_receive_coat(data,source)
 		return
@@ -370,7 +378,9 @@ func _server_packet(data:Dictionary):
 	if not server_motion or _awaiting or not launched or not you:return
 	if data.t=="valley-contact":
 		if not _integer(data.get("event"),2147483647) or data.event<=last_hit:return
-		if not _integer(data.get("other"),LIMIT) or not _integer(data.get("q"),_sequence):return
+		var npc:bool=link.welcome.get("civil")==1 and _integer(data.get("other"),1999) and data.other>=1001
+		if npc and not civil.valid_hit(data):return
+		if not (npc or _integer(data.get("other"),LIMIT)) or not _integer(data.get("q"),_sequence):return
 		var values=data.get("v")
 		if not values is Array or values.size()!=10:return
 		for v in values:
@@ -381,7 +391,9 @@ func _server_packet(data:Dictionary):
 	if not _integer(data.get("seq"),2147483647) or data.seq<=server_tick:return
 	if not _integer(data.get("ms"),2147483647) or not data.get("rows") is Array or data.rows.size()>LIMIT:return
 	server_tick=int(data.seq)
-	for row in data.rows:
+	var bodies=data.get("b",[])
+	for index in data.rows.size():
+		var row=data.rows[index]
 		if not row is Array or row.size()!=5 or not _integer(row[0],LIMIT):continue
 		var slot:=int(row[0])
 		if not pilots.has(slot) or pilots[slot].c!=row[2]:continue
@@ -394,11 +406,13 @@ func _server_packet(data:Dictionary):
 			_peers[slot]=row[1]
 		if _accept(slot,{"q":server_tick,"ms":data.ms,"p":row[4]}):
 			feeds[slot].server_clock=true
+			civil.observe(self,row,bodies[index] if bodies is Array and index<bodies.size() else null)
 
-func _apply_contacts(car,parked:bool):
+func _apply_contacts(car,parked:bool,protected_drive:=false):
 	for hit in _hits:
 		if hit.event<=last_hit:continue
 		last_hit=int(hit.event)
+		if protected_drive and hit.other>=1001:continue
 		if parked or car.spec.id!=hit.get("c") or hit.get("placement")!=car.get_meta("visual_placement",0):continue
 		if car.accept_contact(hit):
 			contacts+=1
@@ -419,10 +433,10 @@ func step(dt:float,_controls:Dictionary={}):
 	if launched:meet.tick(self)
 	if role=="client" and not you and now>_next_hello:_hello()
 
-func offer(car,parked:bool,trial:=false,windows:=0):
+func offer(car,parked:bool,trial:=false,windows:=0,protected_drive:=false):
 	if not launched or not link.online or _awaiting or not you:return
 	soil.bind(car.track)
-	if server_motion and not _hits.is_empty():_apply_contacts(car,parked or trial)
+	if server_motion and not _hits.is_empty():_apply_contacts(car,parked or trial,protected_drive)
 	if now<_due:
 		soil.flush(link,now)
 		return
@@ -454,7 +468,8 @@ func offer(car,parked:bool,trial:=false,windows:=0):
 	var sent:bool
 	if server_motion:
 		sent=link.raw({"t":"drive","q":_sequence,"ms":stamp,"c":car.spec.id,
-			"w":roundi(car.omega*1000.),"kg":roundi(car.dynamics.mass),"ack":last_hit,"trial":int(trial),"p":pose})
+			"w":roundi(car.omega*1000.),"kg":roundi(car.dynamics.mass),"ack":last_hit,"trial":int(trial),
+			"safe":int(protected_drive),"p":pose})
 	else:
 		sent=link.send({"k":"valley-pose","i":you,"q":_sequence,"ms":stamp,"p":pose},"all" if role=="host" else "host")
 	if sent:

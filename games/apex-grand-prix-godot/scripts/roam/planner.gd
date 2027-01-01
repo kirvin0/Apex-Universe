@@ -159,6 +159,23 @@ func events():
 	if live:view.events()
 	elif not app.canvas.has_node("ValleyEvents"):load("res://scripts/roam/tour_board.gd").new().open(app,nav)
 
+const Traffic=preload("res://scripts/roam/civil_traffic.gd")
+
+static func density_selector(parent:Control,root,drive,box:Rect2):
+	var manager=drive.sim.civil if drive else null
+	var value:int=manager.density if manager else clampi(int(root.settings.get("traffic",2)),0,3)
+	var cycle:=func():
+		if manager and not manager.authoritative:return
+		var amount:int=((manager.density if manager else int(root.settings.get("traffic",2)))+1)%4
+		root.settings.traffic=amount
+		root._save_settings()
+		if manager:manager.set_density(amount)
+		parent.get_node("RoadTraffic").text="Трафик   ·   "+Traffic.NAMES[amount]
+	var b:=button(parent,root,"RoadTraffic","Трафик   ·   "+Traffic.NAMES[value],cycle,box,false,19)
+	b.disabled=manager!=null and not manager.authoritative
+	b.tooltip_text="Плотность выбирает ведущий" if b.disabled else "Гражданские машины в свободной езде. В заездах дорога свободна."
+	return b
+
 func _create_map():
 	chart.name="Destinations"
 	UI.place(chart,self,Rect2(WIDTH,0.,1920.-WIDTH,996.))
@@ -168,6 +185,7 @@ func _create_map():
 	chart.changed.connect(_legend)
 	var roadside:=button(self,app,"Roadside","АЗС, мойки и сервис",_services,Rect2(814,30,277,55),false,19)
 	roadside.tooltip_text="Выбрать точку и проложить маршрут"
+	density_selector(self,app,view,Rect2(814,98,277,55))
 	var tool:=Control.new()
 	tool.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	UI.place(tool,self,Rect2(1852,0,68,996))
