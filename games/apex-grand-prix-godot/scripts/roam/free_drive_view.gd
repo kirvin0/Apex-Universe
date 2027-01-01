@@ -452,7 +452,8 @@ func _update_visuals(delta:float)->void:
 	if render_timing:
 		render_spans[3]=Time.get_ticks_usec()-span
 		span=Time.get_ticks_usec()
-	forest.follow(player.pos,absf(player.speed))
+	var canopy_focus:Vector3=player.pos
+	forest.follow(canopy_focus,absf(player.speed),true)
 	village.courts.follow(player.pos)
 	if equipment.is_inside_tree():equipment.tick(self,delta)
 	if render_timing:
@@ -469,6 +470,7 @@ func _update_visuals(delta:float)->void:
 	ripple_travel+=ripple_velocity*seconds
 	terrain.water.set_shader_parameter("ripple_travel",ripple_travel)
 	super(delta)
+	forest.cull_driver(canopy_focus,camera)
 	if RenderProfile.forward():forest.verge.cull_driver(camera)
 	if crew:crew.project(self)
 	grime.apply(player.film)

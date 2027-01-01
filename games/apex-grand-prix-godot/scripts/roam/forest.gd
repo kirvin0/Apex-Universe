@@ -64,12 +64,62 @@ static func read_models(raw:PackedByteArray,count:int)->Array[Array]:
 	if i!=raw.size():return []
 	return models
 
+# Keep a single skeleton from the trunk to the outermost sprays. Split the
+# authored strips once at load time instead of cross-fading two differently
+# curved copies of every branch. Together the two index lists reconstruct
+# the original close tree exactly. The circuits still read the baked bank.
+static func _canopy_layers(model:Array, species:int)->Array:
+	var xyz:PackedVector3Array=model[Mesh.ARRAY_VERTEX]
+	var tags:PackedVector2Array=model[Mesh.ARRAY_TEX_UV2]
+	var indices:PackedInt32Array=model[Mesh.ARRAY_INDEX]
+	var crown:=PackedInt32Array()
+	var fine:=PackedInt32Array()
+	var radius2:=0.
+	var height:=0.
+	for point in xyz:
+		height=maxf(height,point.y)
+		radius2=maxf(radius2,point.x*point.x+point.z*point.z)
+	# nursery.py emits contiguous strips, with two triangles per quad.
+	# Treat a whole folded fan or pipe as a unit, including its seam.
+	var start:=0
+	while start<indices.size():
+		var vertex:=indices[start]
+		var stride:=indices[start+2]-vertex
+		var stop:=start+6
+		while stop<indices.size() and indices[stop]==indices[stop-6]+2 and (indices[stop+2]-indices[stop])==stride:
+			stop+=6
+		var slot:=tags[vertex].x
+		var detail:=false
+		# Only folded fans have a four-vertex stride. Keep their framing
+		# sprays, the crown top and the outermost tips at all ranges.
+		if slot<1. and stride==4 and xyz[vertex].y<height*.84:
+			var reach2:=0.
+			for j in range(vertex,indices[stop-1]+1):
+				var pt:=xyz[j]
+				reach2=maxf(reach2,pt.x*pt.x+pt.z*pt.z)
+			detail=reach2<radius2*(.49 if species<4 else .18)
+		elif slot>=1. and not is_equal_approx(slot,floorf(slot)):
+			# The stem and roots stay whole. Only fine twigs are optional.
+			detail=xyz[vertex].distance_squared_to(xyz[vertex+2])<.0019
+		if detail:fine.append_array(indices.slice(start,stop))
+		else:crown.append_array(indices.slice(start,stop))
+		start=stop
+	var base:=model.duplicate()
+	base[Mesh.ARRAY_INDEX]=crown
+	var tips:=model.duplicate()
+	tips[Mesh.ARRAY_INDEX]=fine
+	return [base,tips]
+
 func _meshes(raw:PackedByteArray,rock:=false)->bool:
 	var models:=read_models(raw,24 if rock else 33)
 	if models.is_empty():return false
 	var bounds:=PackedVector2Array()
 	for k in models.size():
 		var mesh:=ArrayMesh.new()
+		if not rock and k<8:
+			var parts:=_canopy_layers(models[k],k)
+			models[k]=parts[0]
+			models[k+25]=parts[1]
 		if rock:
 			# The scan has three versions of each of eight shapes. UV2.x
 			# selects the material, UV2.y is free for the geometry level.
@@ -255,6 +305,47 @@ var last_fine:=Vector2.INF
 var tree_count:=0
 var _low_clearance:Dictionary={}
 
+# Only DRIVER_MASK sees these two layers. Reflections, skyline, collision
+# and the shadow caster bank always keep the full circle. Cache the view
+# wedge between repacks and check it *after* the camera has moved.
+var _eye:=Vector2.INF
+var _left:=Vector2.ZERO
+var _right:=Vector2.ZERO
+const TURN_GUARD:=.082
+const EYE_GUARD:=4.
+const CANOPY_RADIUS:=16. # Includes surveyed scale, leaning stems and wind.
+const DETAIL_END:=38. # End of branch_mix at seed=1.
+
+func cull_driver(world:Vector3, camera:Camera3D)->void:
+	var p:=Vector2(world.x,world.z)
+	var left:=Vector2.ZERO
+	var right:=Vector2.ZERO
+	var eye:=p
+	if camera.is_current() and camera.projection==Camera3D.PROJECTION_PERSPECTIVE:
+		var tr:=camera.get_camera_transform()
+		eye=Vector2(tr.origin.x,tr.origin.z)
+		var axis:=-Vector2(tr.basis.z.x,tr.basis.z.z).normalized()
+		var side:=axis.orthogonal()
+		var size:=camera.get_viewport().get_visible_rect().size
+		var slope:=0.
+		# Include every height, even the tops of trees rooted below a cliff.
+		for corner in [Vector2.ZERO,Vector2(size.x,0.),size,Vector2(0.,size.y)]:
+			var ray:=camera.project_ray_normal(corner)
+			var v:=Vector2(ray.x,ray.z)
+			if v.dot(axis)<=.01:
+				slope=0.
+				break
+			slope=maxf(slope,absf(side.dot(v))/v.dot(axis))
+		if slope>0.:
+			left=(axis*slope+side).normalized()
+			right=(axis*slope-side).normalized()
+	if (p.distance_squared_to(last_fine)<=UPDATE_M*UPDATE_M
+			and eye.distance_squared_to(_eye)<=EYE_GUARD*EYE_GUARD
+			and left.distance_squared_to(_left)<=TURN_GUARD*TURN_GUARD
+			and right.distance_squared_to(_right)<=TURN_GUARD*TURN_GUARD):
+		return
+	_trim(p,eye,left,right)
+
 func _bind_trunks():
 	_trunk_rows.resize(16)
 	for i in 16:
@@ -270,12 +361,17 @@ func _bind_trunks():
 		trunks.append(obj)
 		add_child(obj)
 
-func _trim(p:Vector2):
+func _trim(p:Vector2,eye:=Vector2.ZERO,left:=Vector2.ZERO,right:=Vector2.ZERO):
 	last_fine=p
+	_eye=eye
+	_left=left
+	_right=right
 	live_count-=tree_count
 	tree_count=0
 	var radius:=distances.x*1.073+UPDATE_M+.1
 	var near2:=radius*radius
+	var detail2:=pow(DETAIL_END+UPDATE_M+.1,2.)
+	var guard:=CANOPY_RADIUS+EYE_GUARD+(radius+p.distance_to(eye))*TURN_GUARD
 	var stride:float=STEPS[0]
 	var cell:=(p+Vector2(2048.,2048.))/stride
 	var pad:=Vector2.ONE*radius/stride
@@ -294,16 +390,14 @@ func _trim(p:Vector2):
 					var dz:=payload.decode_float(offset+44)-p.y
 					var d2:=dx*dx+dz*dz
 					if d2>near2:continue
+					var delta:=Vector2(dx,dz)+p-eye
+					if delta.dot(left)<-guard or delta.dot(right)<-guard:continue
 					var row:=payload.slice(offset,offset+64)
-					# Alpha still selects the same LOD pair. A quarter-step tags
-					# only boughs overhanging a cleared strip, never the trunk.
+					# A quarter-step tags overhanging boughs, never the trunk.
 					var prune:=.25 if _low_clearance.has(Vector2i(roundi(dx+p.x),roundi(dz+p.y))) else 0.
-					# Both versions are resident throughout the entire
-					# transition plus at least one refresh stride.
-					if d2<41.*41.:
-						row.encode_float(60,prune)
-						out[info.x].append_array(row)
-					if d2>14.*14.:
+					row.encode_float(60,prune)
+					out[info.x].append_array(row)
+					if d2<detail2:
 						row.encode_float(60,1.-prune)
 						out[info.x+8].append_array(row)
 	var view:=get_viewport() if is_inside_tree() else null
@@ -395,7 +489,7 @@ func _refresh(p:Vector2,family:int):
 var wind_targets:Array[ShaderMaterial]=[]
 var bend_targets:Array[ShaderMaterial]=[]
 
-func follow(world:Vector3,speed:=0.):
+func follow(world:Vector3,speed:=0.,defer_trunks:=false):
 	var p:=Vector2(world.x,world.z)
 	verge.follow(p)
 	brush.follow(p,speed)
@@ -414,7 +508,7 @@ func follow(world:Vector3,speed:=0.):
 			last=p
 		for family in range(1,5):
 			if p.distance_squared_to(_centres[family])>STREAM_GUARD*STREAM_GUARD:_refresh(p,family)
-	if p.distance_squared_to(last_fine)>UPDATE_M*UPDATE_M:_trim(p)
+	if not defer_trunks and (_left!=Vector2.ZERO or p.distance_squared_to(last_fine)>UPDATE_M*UPDATE_M):_trim(p)
 
 func configure(quality:String):
 	var tier:=maxi(0,["low","medium","high","cinematic"].find(quality))

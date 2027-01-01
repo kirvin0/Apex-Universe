@@ -195,18 +195,18 @@ static func apply_visibility_budget(root: Node, quality: String, level: int) -> 
 		if not geometry.has_meta("sierra_base_visibility_end"): continue
 		var base_end := float(geometry.get_meta("sierra_base_visibility_end"))
 		if base_end <= 0.0: continue
-		var base_begin := float(geometry.get_meta("sierra_base_visibility_begin",0.0))
 		var kind := str(geometry.get_meta("sierra_visibility_kind","landmark"))
 		var range_factor: float = factors.get(kind,[1.0,1.0,1.0,1.0])[idx]
 		var quality_scale := 1.0
 		if quality == "medium": quality_scale = .92
 		elif quality == "low": quality_scale = .82
 		var target := base_end if kind == "near_tree" else base_end * range_factor * quality_scale
-		# Retain a fully opaque span between arrival and terminal fade
-		# even under the smallest adaptive budget on a medium preset.
-		geometry.visibility_range_end=maxf(target,base_begin+geometry.visibility_range_begin_margin+12.0)
-		if base_begin>0.0:
-			preload("res://scripts/presentation/render_profile.gd").soften_scenery(geometry)
+		# The furthest member of a paired batch must finish its own handoff
+		# before the terminal fade starts, even at the lowest frame budget.
+		var minimum := 12.0
+		if geometry.has_meta("sierra_tree_band_end"):
+			minimum += float(geometry.get_meta("sierra_tree_band_end")) + geometry.visibility_range_end_margin
+		geometry.visibility_range_end=maxf(target,minimum)
 
 
 static func attach(root: Node3D, track, quality: String) -> Dictionary:
@@ -414,6 +414,7 @@ static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m:
 	center/=poses.size()
 	var instance := MultiMesh.new()
 	instance.transform_format=MultiMesh.TRANSFORM_3D
+	instance.use_custom_data = kind == "near_tree" or (kind == "tree" and from_m > 0.0)
 	instance.mesh=mesh
 	instance.instance_count=poses.size()
 	for i in poses.size():
@@ -424,16 +425,16 @@ static func _instances(root: Node3D,name: String,mesh: Mesh,poses: Array,from_m:
 	node.name=name
 	node.multimesh=instance
 	node.position=center
-	node.visibility_range_begin=from_m
-	node.visibility_range_end=to_m
-	node.set_meta("sierra_base_visibility_begin",from_m)
-	node.set_meta("sierra_base_visibility_end",to_m)
-	node.set_meta("sierra_visibility_kind",kind)
-	node.visibility_range_end_margin=0.0 if kind == "near_tree" else 18.0
-	if kind == "near_tree" or from_m>0.0:
-		preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
-	else:
+	if kind != "near_tree":
+		node.visibility_range_end=to_m
+		node.visibility_range_end_margin=18.0
 		preload("res://scripts/presentation/render_profile.gd").soften_distance(node)
+	if instance.use_custom_data:
+		var band_end := BLACKSTONE.WIND.tree_band(node,poses,LOD_END,kind == "near_tree")
+		if kind == "tree": node.set_meta("sierra_tree_band_end",band_end)
+	node.set_meta("sierra_base_visibility_begin",node.visibility_range_begin)
+	node.set_meta("sierra_base_visibility_end",node.visibility_range_end)
+	node.set_meta("sierra_visibility_kind",kind)
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(node)
 

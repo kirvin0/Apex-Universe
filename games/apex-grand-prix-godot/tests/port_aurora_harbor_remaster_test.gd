@@ -98,6 +98,7 @@ func _run() -> void:
 		check(total.public_assets==Vector2i(4,18),"All four canopy structures and eighteen coastal trees are placed")
 		check(art.get_node_or_null("HarborShipToShore_1385") is MeshInstance3D,"The container zone has its own new crane silhouette")
 		check(circuit.get_node_or_null("PortAuroraVenue/AuroraContainerFreighter") is MeshInstance3D,"The new Blender-authored freighter replaces the old mesh at the berth")
+		var tree_stations := {}
 		for item: MeshInstance3D in art.find_children("Harbor*","MeshInstance3D",false,false):
 			var name_text := String(item.name)
 			var near_tree := (name_text.begins_with("HarborTamarisk_") or name_text.begins_with("HarborHolmOak_"))
@@ -109,10 +110,13 @@ func _run() -> void:
 				var center: Dictionary = track.at(item.get_meta("station_m"))
 				var toward := (Vector3(center.x,0,center.z)-item.position).normalized()
 				check((-item.basis.z).dot(toward)>.9,"Promenade approach is readable from the car: "+name_text)
-			if near_tree:
-				check(preset=="high" and item.visibility_range_end==84.0,"Near tree detail is distance and preset gated")
-			elif far_tree:
-				check(item.visibility_range_begin==(84.0 if preset=="high" else 0.0),"Distant tree has no detail gap at its transition")
+			if near_tree or far_tree:
+				var station_m := float(item.get_meta("station_m"))
+				check(not tree_stations.has(station_m) and near_tree==(preset=="high")
+					and item.visibility_range_begin==0.0 and item.visibility_range_end==199.0,
+					"Single waterfront silhouette for the whole range on "+preset+": "+name_text)
+				tree_stations[station_m]=true
+		check(tree_stations.size()==18,"Every waterfront tree has one continuous visible range")
 		check(info.braking_boards==6 and info.textured_water and info.textured_quay,"Braking boards, water and quay surfaces remain active")
 		var work_assets := Art._meshes("works")
 		for title: String in ["HarborContainerBlue", "HarborContainerOxide", "HarborContainerOchre", "HarborContainerTeal"]:

@@ -8,6 +8,7 @@ const START_BUILDINGS := "res://assets/tracks/apex-park-start-buildings.glb"
 const START_BUILDING_NAMES := {18: "StartRaceServices", 29: "StartTimingAnnex", 43: "StartPaddockClub", 59: "StartScrutineering", 68: "StartMarshalOffice", 80: "StartSafetyGarage"}
 const TECH_V2 = preload("res://scripts/presentation/apex_park_v2_technical.gd")
 const BIOMES_V2 = preload("res://scripts/presentation/apex_park_v2_biomes.gd")
+const WIND = preload("res://scripts/presentation/apex_park_wind.gd")
 const WHOLE_LAP = preload("res://scripts/presentation/apex_park_whole_lap.gd")
 const LAP_SIGNS = preload("res://assets/tracks/apex-park-lap-signs.svg")
 const DISTRICT_ENTRIES := [Vector2(374.0, -1.0), Vector2(1102.0, 1.0), Vector2(1769.0, 1.0), Vector2(2471.0, 1.0)]
@@ -214,11 +215,13 @@ static func attach(circuit: Node3D, track, quality: String, terrain) -> Dictiona
 				near_limit = 82.0 if quality == "medium" else 121.0
 			if name == "VergeSward":
 				near_limit = 31.0 if quality == "low" else 50.0 if quality == "medium" else 71.0
-			var near := _add_instances(venue,key,meshes[name],poses,0.0,near_limit,batch.get("custom_data",[]))
+			var tree_swap := landscape and name in TREE_SPECIES
+			var near := _add_instances(venue,key,meshes[name],poses,0.0,near_limit,batch.get("custom_data",[]),tree_swap)
 			if batch.casts and quality in ["high", "cinematic"]:
 				near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if landscape:
-				_add_instances(venue, key+"_far", meshes[name+"Far"], poses, lod_distance, 580.0 if name in ["PineTall", "SpruceTall", "Aspen"] else 0.0 if name in TREE_SPECIES else 390.0)
+				var reach := 580.0 if name in ["PineTall", "SpruceTall", "Aspen"] else 0.0 if name in TREE_SPECIES else 390.0
+				_add_instances(venue,key+"_far",meshes[name+"Far"],poses,lod_distance,reach,[],tree_swap)
 		count += poses.size()
 	return {"props": count, "batches": venue.get_child_count(), "modules": meshes.size(),
 		"stand_bays": stands, "near_trees": near_trees, "forest_trees": forest_trees, "landmarks": landscape_props, "whole_lap_art": lap_art,
@@ -976,16 +979,16 @@ static func _install_start_lights(parent: Node3D, pose: Transform3D) -> void:
 	lamps.multimesh.visible_instance_count = 0
 
 
-static func _add_instances(parent: Node3D,name: String,mesh: Mesh,poses: Array[Transform3D],begin: float,end: float,custom_data: Array = []) -> MultiMeshInstance3D:
+static func _add_instances(parent: Node3D,name: String,mesh: Mesh,poses: Array[Transform3D],begin: float,end: float,custom_data: Array = [],tree_swap := false) -> MultiMeshInstance3D:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = custom_data.size() == poses.size() and not custom_data.is_empty()
-	multimesh.use_colors = multimesh.use_custom_data
+	multimesh.use_colors = custom_data.size() == poses.size() and not custom_data.is_empty()
+	multimesh.use_custom_data = tree_swap or multimesh.use_colors
 	multimesh.mesh = mesh
 	multimesh.instance_count = poses.size()
 	for index in poses.size():
 		multimesh.set_instance_transform(index, poses[index])
-		if multimesh.use_custom_data:
+		if multimesh.use_colors:
 			var tint: Color = custom_data[index]
 			multimesh.set_instance_custom_data(index,tint)
 			multimesh.set_instance_color(index,Color.WHITE)
@@ -994,8 +997,14 @@ static func _add_instances(parent: Node3D,name: String,mesh: Mesh,poses: Array[T
 	node.multimesh = multimesh
 	if name.begins_with("VergeSward") or name.contains("Pine") or name.contains("Spruce") or name.contains("Aspen"):node.extra_cull_margin=1.1
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.visibility_range_begin = begin
-	node.visibility_range_end = end
-	preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
+	if tree_swap:
+		if begin > 0.0:
+			node.visibility_range_end = end
+			preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
+		WIND.tree_band(node,poses,end if begin == 0.0 else begin,begin == 0.0)
+	else:
+		node.visibility_range_begin = begin
+		node.visibility_range_end = end
+		preload("res://scripts/presentation/render_profile.gd").soften_scenery(node)
 	parent.add_child(node)
 	return node

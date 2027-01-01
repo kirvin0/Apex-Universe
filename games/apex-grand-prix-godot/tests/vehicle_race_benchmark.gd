@@ -16,7 +16,9 @@ class BenchmarkApp extends Node:
 	var opponents := 7
 	var workshop_section := "overview"
 	var settings := {"quality":"high","fps":0,"camera":"chase","hud":"full","hud_scale":1.0,"master":0.0,"engine":0.8,"rivals":0.8,"gearbox":0.7,"tyres":0.6,"impact":0.8,"ambient":0.5,"ui":0.55,"reduced_motion":false,"transmission":"auto","touch":false,"adaptive":false,"map":true,"notices":true,"vsync":false,"audio_quality":"auto","audio_output":"speakers","audio_range":"full","audio_preset":"standard"}
-	func paint_color(_id: String) -> Color: return Color("e8e7e2")
+	var popup: Control
+	func paint_index(_id: String) -> int: return 0
+	func paint_color(_id: String, _index: int = -1) -> Color: return Color("e8e7e2")
 	func car(id: String) -> Dictionary:
 		for entry in catalog.cars:
 			if entry.id==id: return entry

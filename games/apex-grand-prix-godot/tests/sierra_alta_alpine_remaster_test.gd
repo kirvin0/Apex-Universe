@@ -85,6 +85,10 @@ func _run() -> void:
 			shadowless=shadowless and batch.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		check(shadowless and with_colors>30,"Repeated tree batches retain vertex paint and avoid duplicated shadow passes")
 		check(spatial_batches,"MultiMesh scenery is centered per spatial batch for correct distance and frustum culling")
+		if quality == "low":
+			for geometry: MultiMeshInstance3D in place.find_children("*","MultiMeshInstance3D",true,false):
+				if geometry.get_meta("sierra_visibility_kind","")=="tree":
+					check(not geometry.multimesh.use_custom_data and geometry.visibility_range_begin==0.0,"Low retains a single tree profile")
 		if quality in ["medium","high"]:
 			var far_tree: GeometryInstance3D
 			var near_tree: GeometryInstance3D
@@ -96,10 +100,21 @@ func _run() -> void:
 			var reduced:=far_tree!=null and far_tree.visibility_range_end<float(far_tree.get_meta("sierra_base_visibility_end"))
 			var near_kept:=near_tree!=null and is_equal_approx(near_tree.visibility_range_end,float(near_tree.get_meta("sierra_base_visibility_end")))
 			check(reduced and near_kept,"Adaptive culling shortens distant tree LOD while preserving nearby detail")
-			if near_tree!=null:
-				var proxy:=place.get_node_or_null(str(near_tree.name).trim_suffix("_High")) as GeometryInstance3D
-				check(proxy!=null and near_tree.visibility_range_end==proxy.visibility_range_begin and near_tree.visibility_range_end_margin==proxy.visibility_range_begin_margin,"No missing trees at the adaptive swap")
-				check(proxy!=null and proxy.visibility_range_begin+proxy.visibility_range_begin_margin<=proxy.visibility_range_end-proxy.visibility_range_end_margin,"Do not fade the distant tree out while it is fading in")
+			var pairs := 0
+			for detail: MultiMeshInstance3D in place.find_children("*_High","MultiMeshInstance3D",true,false):
+				if detail.get_meta("sierra_visibility_kind","")!="near_tree": continue
+				var proxy:=place.get_node_or_null(str(detail.name).trim_suffix("_High")) as MultiMeshInstance3D
+				check(proxy!=null and proxy.multimesh.use_custom_data and detail.multimesh.use_custom_data
+					and proxy.multimesh.instance_count==detail.multimesh.instance_count and proxy.transform==detail.transform
+					and proxy.layers==detail.layers,"Main and mirror views share matched individual-tree detail")
+				check(proxy!=null and detail.visibility_range_end>Alpine.LOD_END*1.10
+					and proxy.visibility_range_begin<Alpine.LOD_END*.90
+					and detail.visibility_range_end_margin==0.0 and proxy.visibility_range_begin_margin==0.0,
+					"Paired groups remain available for the full per-tree handoff")
+				check(proxy!=null and float(proxy.get_meta("sierra_tree_band_end",INF))+12.0<=proxy.visibility_range_end-proxy.visibility_range_end_margin+.001,
+					"Adaptive budget preserves the final individual transition before terminal fading")
+				pairs+=1
+			check(pairs==art.forest.lod_pairs,"Every paired tree batch is checked at minimum budget")
 			Alpine.apply_visibility_budget(place,quality,0)
 		var road_source:=circuit.find_child("Mesh_004",true,false) as MeshInstance3D
 		check(road_source!=null and road_source.get_active_material(0) is ShaderMaterial,"Red-white kerbs use the revised finish without changing geometry")

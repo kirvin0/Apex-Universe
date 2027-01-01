@@ -1,26 +1,35 @@
-// Retained for rock cut faces only. Foliage coverage follows the plant,
-// never the screen grid.
+// The caller chooses the coordinate frame. Tree ranks must stay on the
+// foliage through camera motion, unlike the rock pass's screen pattern.
 float needle_rank(vec2 px) {
 	return fract(52.982*.9993*fract(dot(floor(px),vec2(.06711056,.00583715))));
 }
 
-// Bands include the 5 m CPU repack stride in forest.gd. On low settings
-// all three meshes can overlap. Keep the solid core through the swap.
+// The near layer only adds fine sprays. Its support, sockets and tips
+// remain in the base layer all the way to the projected crown.
 float crown_mix(float d,float limit,float seed){
-	return smoothstep(.715,1.072,d/(limit*(.85+.15*seed)));
+	// Keep the density change almost linear over distance. Nesting two
+	// smoothsteps compressed most of the transition into a few metres.
+	float t=clamp((d/(limit*(.85+.15*seed))-.635)/.437,0.,1.);
+	return mix(t,smoothstep(0.,1.,t),.13);
 }
 
 float branch_mix(float d,float seed){
-	float start=20.+4.*seed;
-	return smoothstep(start,start+11.,d);
+	return smoothstep(20.+3.*seed,35.+3.*seed,d);
 }
 
-// Peel away the thin tips first, then the woody core. Pigment separates
-// dense sprays on the same branch even at the last mip. Both captures
-// are linear premultiplied atlases, so no unstable divide at their edges.
-float canopy_cut(vec4 ink,float threshold,float presence){
-	float fade=clamp(1.-presence,.0,1.);
-	return ink.a-threshold-fade*fade*(1.025-threshold+.21*(1.-ink.r));
+// Most interior texels of a captured crown are fully opaque. Eroding just
+// the alpha cutout switches entire limbs at the same distance. Spread the
+// handoff across two scales, fixed to the atlas, with thinner tips first.
+// No transparency pass, time-dependent noise or dependency on TAA.
+float canopy_cover(vec4 ink,float threshold,float presence,vec2 cell){
+	float edge=ink.a-threshold;
+	if(edge<0. || presence>=1.)return edge;
+	float tip=1.-clamp(edge/(1.-threshold),0.,1.);
+	vec2 local=cell*.212+ink.rg*.71;
+	float patch=needle_rank(local);
+	float fine=needle_rank(local*2.7+vec2(13.,31.));
+	float rank=.89*patch+.11*fine;
+	return presence-(.008+.79*rank+.41*tip*(1.-rank));
 }
 
 // At grazing angles a single projected texel can span a neighbouring

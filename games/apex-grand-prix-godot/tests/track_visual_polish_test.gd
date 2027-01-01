@@ -86,6 +86,9 @@ func run() -> void:
 	if venue == null or venue.get_node_or_null("APEXParkTechnicalV2/WoodlandCrossingV2") == null or result.venue.get("near_trees", 0) < 280 or result.venue.get("arena_v2_modules",0) < 14 or result.venue.get("biomes_v2_batches",0) < 36 or result.venue.get("landmarks", 0) < 18 or venue.find_children("Birch*", "MultiMeshInstance3D", true, false).is_empty():
 		push_error("The circuit needs its varied woodland and distinct visitor areas around the full lap")
 		failures += 1
+	if not _check_tree_swaps(venue):
+		push_error("Each Park tree needs independent detail in both driving and mirror cameras")
+		failures += 1
 	if not _check_woodland_fascia(venue):
 		push_error("The Blender crossing and lettering must have two faces, safe clearance and no collision objects")
 		failures += 1
@@ -330,6 +333,39 @@ func run() -> void:
 	park.free()
 	sierra.free()
 	quit(failures)
+
+
+func _check_tree_swaps(venue: Node) -> bool:
+	var paired := 0
+	for batch: MultiMeshInstance3D in venue.find_children("*_far","MultiMeshInstance3D",false,false):
+		if not String(batch.name).get_slice("_",0) in ParkVenue.TREE_SPECIES: continue
+		var near := venue.get_node_or_null(String(batch.name).trim_suffix("_far")) as MultiMeshInstance3D
+		if not near or not near.multimesh.use_custom_data or not batch.multimesh.use_custom_data: return false
+		if near.multimesh.instance_count != batch.multimesh.instance_count or near.layers != batch.layers: return false
+		if near.visibility_range_end < 180.0 or batch.visibility_range_begin > 147.0: return false
+		if near.visibility_range_end_margin != 0.0 or batch.visibility_range_begin_margin != 0.0: return false
+		paired += 1
+	if paired < 20: return false
+	# Place two trees at the opposite ends of a 288 m cell. The old
+	# batch-centre cutoff could show a flat tree beside either camera.
+	var grove := Node3D.new()
+	var poses: Array[Transform3D] = [Transform3D.IDENTITY,Transform3D(Basis.IDENTITY,Vector3(286,0,0))]
+	var mesh := BoxMesh.new()
+	var ok := true
+	for distance_m: float in [128.0,164.0]:
+		var near := ParkVenue._add_instances(grove,"NearTree",mesh,poses,0.0,distance_m,[],true)
+		var far := ParkVenue._add_instances(grove,"FarTree",mesh,poses,distance_m,0.0,[],true)
+		var first := ParkVenue.WIND.tree_interval(poses[0].origin,distance_m)
+		var second := ParkVenue.WIND.tree_interval(poses[1].origin,distance_m)
+		ok = ok and first != second and first.y-first.x > 40.0
+		ok = ok and near.visibility_range_end > 143.0 + maxf(first.y,second.y)
+		ok = ok and far.visibility_range_begin <= maxf(0.0,minf(first.x,second.x)-143.0)
+		near.free()
+		far.free()
+	var low := ParkVenue._add_instances(grove,"OnlyProfile",mesh,poses,0.0,0.0)
+	ok = ok and not low.multimesh.use_custom_data and low.visibility_range_begin == 0.0 and low.visibility_range_end == 0.0
+	grove.free()
+	return ok
 
 
 func _check_woodland_fascia(venue: Node) -> bool:

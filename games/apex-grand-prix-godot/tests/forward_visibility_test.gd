@@ -80,6 +80,7 @@ func _streaming():
 		for family in range(1,5):
 			check(forest._centres[family].distance_to(Vector2(pos.x,pos.z))<=14.001,"No stale plots even after teleport")
 	forest.verge.free()
+	forest.brush.free()
 	forest.free()
 
 func _scans():
@@ -102,9 +103,76 @@ func _scans():
 				check(d<=b.z or active.has(Vector3i(16,5,16)),"Low rock must already be resident")
 		check(not forest._resident[3].has(Vector3i(16,3,16)),"Retire expensive scans beyond the band")
 	forest.verge.free()
+	forest.brush.free()
+	forest.free()
+
+func _triangles(ids:PackedInt32Array)->PackedInt64Array:
+	var keys:=PackedInt64Array()
+	for i in range(0,ids.size(),3):
+		keys.append((ids[i]<<32)|(ids[i+1]<<16)|ids[i+2])
+	keys.sort()
+	return keys
+
+func _trees():
+	const Forest=preload("res://scripts/roam/forest.gd")
+	var forest:=Forest.new()
+	var models:=Forest.read_models(Forest.Bounds.bytes("plants"),33)
+	for species in 8:
+		var model:Array=models[species]
+		var layers:=Forest._canopy_layers(model,species)
+		var merged:=PackedInt32Array()
+		var original:PackedInt32Array=model[Mesh.ARRAY_INDEX]
+		for part:Array in layers:
+			var ids:PackedInt32Array=part[Mesh.ARRAY_INDEX]
+			check(ids.size()>0 and ids.size()%6==0,"Invalid tree layer")
+			merged.append_array(ids)
+		check(_triangles(merged)==_triangles(original),"A close tree must keep every authored triangle exactly once")
+		var tags:PackedVector2Array=model[Mesh.ARRAY_TEX_UV2]
+		var stem_ok:=true
+		for i in layers[1][Mesh.ARRAY_INDEX]:
+			if tags[i].x>=1. and is_equal_approx(tags[i].x,floorf(tags[i].x)):stem_ok=false
+		check(stem_ok,"The trunk must never switch with the fine branches")
+	# Ring of stems. Reusing the previous draw for a small turn must be as
+	# safe as a complete refresh on a reverse view or a fast camera cut.
+	root.add_child(forest)
+	var camera:=Camera3D.new()
+	root.add_child(camera)
+	camera.current=true
+	for i in 33:forest.types.append(ArrayMesh.new())
+	forest._bind_trunks()
+	var positions:=PackedVector3Array()
+	for i in 72:
+		var p:=Vector3(0.,0.,-50.).rotated(Vector3.UP,i*TAU/72.)
+		var key:=Vector2i(((Vector2(p.x,p.z)+Vector2.ONE*2048.)/64.).floor())
+		if not forest.bins[0].has(key):forest.bins[0][key]=[]
+		forest.bins[0][key].append(Vector3i(0,forest.payload.size(),1))
+		forest.payload.append_array(PackedFloat32Array([1.,0.,0.,p.x,0.,1.,0.,0.,0.,0.,1.,p.z,1.,1.,1.,0.]).to_byte_array())
+		positions.append(p)
+	forest.configure("high")
+	for angle in [0.,.07,1.43,PI,PI-.07,-1.7]:
+		camera.rotation=Vector3(-.14,angle,.0)
+		camera.position=Vector3(sin(angle)*2.,2.,cos(angle)*2.)
+		forest.cull_driver(Vector3.ZERO,camera)
+		var submitted:=forest._trunk_rows[0].to_float32_array()
+		check(submitted.size()<positions.size()*16,"Back of forest should be culled")
+		for p in positions:
+			var drawn:=false
+			for i in range(0,submitted.size(),16):
+				if Vector2(submitted[i+3],submitted[i+11]).distance_to(Vector2(p.x,p.z))<.001:drawn=true
+			if drawn:continue
+			for side in [-12.,0.,12.]:
+				var tip:Vector3=p+camera.basis.x*side
+				check(not camera.is_position_in_frustum(tip+Vector3.UP*9.),"Crown missing at edge of view")
+	camera.rotation=Vector3(-1.54,0.,0.)
+	forest.cull_driver(Vector3.ZERO,camera)
+	check(forest.tree_count==positions.size(),"Overhead view restores 360 degree coverage")
+	camera.free()
+	forest.verge.free()
+	forest.brush.free()
 	forest.free()
 
 func _test():
+	_trees()
 	_scans()
 	_streaming()
 	_volumes()

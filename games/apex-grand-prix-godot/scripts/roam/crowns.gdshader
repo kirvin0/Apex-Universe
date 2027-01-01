@@ -82,7 +82,7 @@ void vertex() {
 void fragment(){
 	vec4 ink=canopy_sample(profile,UV,OUTPUT_IS_SRGB?-.45:.04);
 	float limit=mix(.433,.303,smoothstep(130.,713.,light_field.y))-.116*smoothstep(1064.,3049.,light_field.y);
-	float cut=canopy_cut(ink,limit,coverage.y-coverage.x);
+	float cut=canopy_cover(ink,limit,coverage.y-coverage.x,UV*2048.);
 	if(cut<.0)discard;
 	ink.rgb/=max(.1,ink.a);
 	// Captures already contain occlusion. Keep the fine branch response

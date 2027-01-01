@@ -33,9 +33,8 @@ void vertex() {
 	if(stone)show=step(d,limits.w*(.82+.18*seed));
 	else if(blade>.5)show=1.-smoothstep(limits.z*.68,limits.z,d);
 	else {
-		// Subordinate sprays and bark replay the same skeleton.
-		float mid=branch_mix(d,seed);
-		show=(COLOR.a<.5?1.-step(1.,mid):float(mid>0.))*(1.-step(swap_range*1.072,d));
+		// The second layer only carries the fine, internal branches.
+		show=(COLOR.a<.5?1.:1.-step(1.,branch_mix(d,seed)))*(1.-step(swap_range*1.072,d));
 	}
 	if(show<.0001) {
 		VERTEX=vec3(0.);
@@ -112,12 +111,10 @@ void fragment() {
 	float transmission=0.;
 	bool tree=slot<2.5 || slot>6.5;
 	float presence=1.;
-	if(tree && d>20.){
+	if(tree){
 		float distant=crown_mix(d,limits.x,light_field.w);
-		float mid=branch_mix(d,light_field.w);
-		presence=(1.-distant)*(COLOR.a>.5?mid:1.-mid);
-		// Near and middle bark share one stem. Never perforate it.
-		if(slot>.5 && ((mid>.5)!=(COLOR.a>.5) || distant>.68))discard;
+		presence=1.-distant;
+		if(COLOR.a>.5)presence*=1.-branch_mix(d,light_field.w);
 	}
 	if(slot>2.5 && slot<3.5) {
 		float edge=limits.w*(.82+.18*light_field.w);
@@ -136,6 +133,9 @@ void fragment() {
 		}
 		shine=.75;
 	} else if((slot>.5 && slot<2.5) || slot>6.5) {
+		// Hold the solid trunk until the matching profile has filled in.
+		// Stagger the final handoff along the grain, never cut a tree at once.
+		if(presence<.52 && needle_rank(UV*vec2(19.,33.))>presence/.52)discard;
 		base=texture(pigment,vec3(UV,8.)).rgb;
 		if(slot>1.5 && slot<2.5)base=mix(base,vec3(.72,.708,.64),smoothstep(.12,.49,base.r)*.88);
 		if(slot>6.5)base=mix(base,base.grr,.5)*1.24;
@@ -145,7 +145,7 @@ void fragment() {
 		if(d<9. && into_cabin(world_p))discard;
 		vec4 stamp=canopy_sample(needles,UV,OUTPUT_IS_SRGB?-.15:.14);
 		float limit=mix(.444,.247,smoothstep(8.,77.,d));
-		if(canopy_cut(stamp,limit,presence)<.0)discard;
+		if(canopy_cover(stamp,limit,presence,UV*vec2(768.,512.))<.0)discard;
 		stamp.rgb/=max(.1,stamp.a);
 		float wood=stamp.g;
 		float scatter=stamp.b;
