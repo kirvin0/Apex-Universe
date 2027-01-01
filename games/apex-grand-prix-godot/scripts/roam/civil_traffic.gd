@@ -276,7 +276,7 @@ func _rebuild():
 		var list:Array=_lanes[key]
 		if list.size()>1:list.sort_custom(_ordered)
 	for key in _pairs.keys():
-		if time-_pairs[key]>.74:_pairs.erase(key)
+		if time-_pairs[key]>1.5:_pairs.erase(key)
 
 static func _ordered(a:Dictionary,b:Dictionary)->bool:
 	return a.sample.station<b.sample.station
@@ -431,7 +431,7 @@ func _conflict(c:Dictionary,b:Dictionary,pair:Vector4)->Vector4:
 	# A ramp vehicle already past the hold line cannot surrender the gap.
 	# Its current crawl underpredicts how soon it reaches the main road.
 	# Allow for modest acceleration, especially after a complete stop.
-	if c.sample.road=="bypass" and b.sample.stop<0. and b.sample.junction.ends_with("/bypass") and ahead>span and alignment>.28:
+	if c.sample.road=="bypass" and c.speed>24. and b.sample.stop<0. and b.sample.junction=="airway/bypass" and ahead>span and alignment>.28:
 		var arriving:=2.*theirs/(cb+sqrt(cb*cb+1.6*theirs))
 		if absf(eta-arriving)<1.9 and ahead>theirs:
 			return _consider(pair,ahead-theirs,b.speed*alignment,span)
@@ -460,12 +460,20 @@ func _cross(c:Dictionary,pair:Vector4)->Vector4:
 			junction=false
 	var look:=maxf(48.,c.speed*3.55)
 	if junction:look=152.
-	var reach:=2 if junction or c.speed>31. else 1
+	var reach:=2 if junction else 1
 	for x in range(at.x-reach,at.x+reach+1):
 		for z in range(at.y-reach,at.y+reach+1):
 			var bucket:Array=_grid.get(Vector2i(x,z),EMPTY)
 			for b:Dictionary in bucket:
 				if b.id==c.id:continue
+				# Same itinerary across a connector: the leader keeps priority
+				# until its rear clears the merge, even at a crawl. Changing
+				# road names does not turn a queue into opposing cross traffic.
+				if c.route==b.route and q.road!=b.sample.road and (q.lanes==1 or b.sample.lanes==1) and minf(c.speed,b.speed)<1.5:
+					var delta:float=b.s-c.s
+					if absf(delta)<16. and c.pos.distance_squared_to(b.pos)<256.:
+						if delta>0.:pair=_consider(pair,delta,b.speed,(b.length+c.length)*.5)
+						continue
 				if q.stop<=0. and q.junction!="" and b.sample.junction==q.junction and b.sample.stop>0.:continue
 				if b.sample.road==q.road and b.recover<=0. and not b.sample.turn and not q.turn and q.stop>100. and b.sample.stop>100.:continue
 				var dv:Vector3=b.pos-c.pos
@@ -678,7 +686,7 @@ func _bump(c:Dictionary):
 				if hit.is_empty():continue
 				# A sustained overlap is one incident. Separate the bodies and
 				# let the leading (or already committed) vehicle clear first.
-				if time-_pairs.get(token,-1.)<.62:
+				if time-_pairs.get(token,-2.)<.62 or (hit.speed<1. and time-_pairs.get(token,-2.)<1.45):
 					_pairs[token]=time
 					var yield_car:Dictionary=c if c.dir.dot(hit.n)<b.dir.dot(-hit.n) else b
 					var lead:Dictionary=b if c.id==yield_car.id else c
