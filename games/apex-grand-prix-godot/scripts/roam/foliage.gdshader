@@ -58,7 +58,8 @@ void vertex() {
 			// an additional lag and flutter only when the wind blows.
 			if(d<68. && socket>.03){
 				if (COLOR.a > .125 && COLOR.a < .875) {
-					float cut = 1.0 - smoothstep(3.2, 5.3, h);
+					// Road clearance must taper out before the local wind cutoff.
+					float cut = (1.0 - smoothstep(3.2, 5.3, h)) * (1.0 - smoothstep(44., 68., d));
 					world_p.xz = mix(world_p.xz, pivot.xz, .82 * cut);
 				}
 				vec3 lever=VERTEX-vec3(0.,socket,0.);

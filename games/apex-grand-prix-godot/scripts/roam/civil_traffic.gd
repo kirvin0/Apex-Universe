@@ -7,6 +7,8 @@ const Contact=preload("res://scripts/roam/civil_impact.gd")
 const COUNTS=[0,39,88,156]
 const NAMES=["Выкл.","Редкий","Обычный","Плотный"]
 const CELL:=74.
+const HIDDEN2:=1530.*1530.
+const RESTART_CLEARANCE:=115.
 const EMPTY:Array=[]
 const STEP:=1./60.
 const HIGHWAY:=542.46
@@ -71,6 +73,7 @@ func set_density(value:int):
 		# Explicit off takes effect under the planner/pause overlay. No new
 		# contacts are admitted. Other reductions retire only out of sight.
 		fleet.clear()
+		hits.clear()
 		_slots.clear()
 		_pairs.clear()
 		_grid.clear()
@@ -119,11 +122,15 @@ func restore(keyframe:Dictionary)->bool:
 	return true
 
 func begin(car):
-	if not authoritative or not density or roads.routes.is_empty():return
+	if not authoritative or not density or roads.routes.is_empty() or not fleet.is_empty():return
 	_seats=[Contact.player(car,true)]
+	_seats.append_array(peers)
+	_populate(2200.)
+
+# Initial load or an explicit switch from Off. Never replace an active fleet.
+func _populate(clearance2:float):
 	var amount:int=COUNTS[density]
-	# Convoys separated by stretches of open highway. No placement during
-	# play here: this seeds the complete world under the loading screen.
+	# Convoys separated by stretches of open highway.
 	var length:=6000.
 	for direction in 2:
 		var count:=roundi(amount*(.31 if direction==0 else .19))
@@ -136,7 +143,7 @@ func begin(car):
 			if direction==0 and s<2160. and roads.routes.size()>3 and _rng.randf()<.69:
 				route=_rng.randi_range(2,3)
 			var kind:=_kind(route,lane)
-			_try_add(route,s,lane,kind,true)
+			_try_add(route,s,lane,kind,clearance2)
 			if group<=0:
 				group=_rng.randi_range(1,density+1)
 				s+=spacing*_rng.randf_range(1.38,1.91)
@@ -149,7 +156,7 @@ func begin(car):
 		tries+=1
 		var r:=_rng.randi_range(0,roads.routes.size()-1)
 		var s:=_rng.randf()*float(roads.routes[r].length)
-		_try_add(r,s,0,_kind(r,0),true)
+		_try_add(r,s,0,_kind(r,0),clearance2)
 	_rebuild()
 
 func _kind(r:int,lane:int)->int:
@@ -164,11 +171,11 @@ func _distance2(pos:Vector3)->float:
 	for a:Dictionary in _seats:best=minf(best,a.pos.distance_squared_to(pos))
 	return best
 
-func _try_add(route:int,s:float,lane:int,kind:int,initial:bool)->bool:
+func _try_add(route:int,s:float,lane:int,kind:int,clearance2:float)->bool:
 	var q:=roads.sample(route,s,lane)
 	if lane and not q.change:return false
 	if absf(q.stop)<22. or q.priority<=0:return false
-	if _distance2(q.pos)<(2200. if initial else 2340900.):return false
+	if _distance2(q.pos)<clearance2:return false
 	for b in fleet:
 		if b.pos.distance_squared_to(q.pos)>4900.:continue
 		var dir:Vector2=q.dir
@@ -203,17 +210,26 @@ func _admit():
 	if fleet.size()>target:
 		for i in range(fleet.size()-1,-1,-1):
 			var c:Dictionary=fleet[i]
-			if c.recover<=0. and _distance2(c.pos)>2340900. and c.parked<=0.:
+			if c.recover<=0. and _distance2(c.pos)>HIDDEN2 and c.parked<=0.:
 				if _slots.get(c.bay)==c.id:_slots.erase(c.bay)
 				fleet.remove_at(i)
 				_next_grid=time
 				break
 	elif fleet.size()<target:
-		for attempt in 6:
+		# Four drivers in different districts can cover every route origin.
+		# Sample the entire route, retaining the exclusion zone of *each*
+		# driver. Batch insertions to avoid sending one full snapshot per car.
+		var pending:=mini(5,target-fleet.size())
+		for attempt in 20:
 			var r:=_entry%roads.routes.size()
 			_entry+=1
 			if attempt%3==0:r=_rng.randi_range(0,mini(3,roads.routes.size()-1))
-			if _try_add(r,_rng.randf_range(36.,110.),0,_kind(r,0),false):break
+			var station:=_rng.randf()*float(roads.routes[r].length)
+			var lane:=1 if r<2 and density==3 and _rng.randf()<.26 else 0
+			if _try_add(r,station,lane,_kind(r,lane),HIDDEN2):
+				_next_grid=time
+				pending-=1
+				if pending==0:break
 
 func safe_start(world,where:Vector3)->Vector3:
 	if density==0:return where
@@ -730,7 +746,16 @@ func step(car,dt:float,event:bool):
 	_seats=[Contact.player(car,not exempt and resume_grace<=0.)]
 	for a in peers:
 		_seats.append(a)
-	if time>=_next_fill:_admit()
+	# Off removes all drivers immediately. Wait for the first active host
+	# tick so the spawn exclusions include current poses and live peers.
+	if fleet.is_empty() and not roads.routes.is_empty() and time>=_next_fill:
+		var gap:=RESTART_CLEARANCE
+		for seat:Dictionary in _seats:
+			var velocity:Vector2=seat.get("vel",Vector2.ZERO)
+			gap=maxf(gap,65.+velocity.length()*2.)
+		_populate(gap*gap)
+		_next_fill=time+.5
+	elif time>=_next_fill and not roads.routes.is_empty():_admit()
 	if time>=_next_grid:_rebuild()
 	_active.clear()
 	for c:Dictionary in fleet:

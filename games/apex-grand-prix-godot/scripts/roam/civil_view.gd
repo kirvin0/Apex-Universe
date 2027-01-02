@@ -145,7 +145,10 @@ func update(view,fleet:Array,dt:float)->void:
 	if not is_instance_valid(root):return
 	# Timed events have a private clear road. Fade before the countdown
 	# while the rest of the room continues to drive the very same traffic.
-	var target:=0. if trial else 1.
+	# Off retires all leases. Bring the restarted fleet into view over
+	# the same short interval on the host and the receiving clients.
+	if fleet.is_empty():visibility=0.
+	var target:=0. if trial or fleet.is_empty() else 1.
 	if visibility!=target:
 		visibility=move_toward(visibility,target,dt*1.6)
 		paint.set_shader_parameter(&"presence",visibility)

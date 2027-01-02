@@ -161,20 +161,47 @@ func events():
 
 const Traffic=preload("res://scripts/roam/civil_traffic.gd")
 
-static func density_selector(parent:Control,root,drive,box:Rect2):
-	var manager=drive.sim.civil if drive else null
-	var value:int=manager.density if manager else clampi(int(root.settings.get("traffic",2)),0,3)
-	var cycle:=func():
-		if manager and not manager.authoritative:return
-		var amount:int=((manager.density if manager else int(root.settings.get("traffic",2)))+1)%4
-		root.settings.traffic=amount
-		root._save_settings()
-		if manager:manager.set_density(amount)
-		parent.get_node("RoadTraffic").text="Трафик   ·   "+Traffic.NAMES[amount]
-	var b:=button(parent,root,"RoadTraffic","Трафик   ·   "+Traffic.NAMES[value],cycle,box,false,19)
-	b.disabled=manager!=null and not manager.authoritative
-	b.tooltip_text="Плотность выбирает ведущий" if b.disabled else "Гражданские машины в свободной езде. В заездах дорога свободна."
-	return b
+# Direct selection is important in a live valley. Cycling through Off
+# would remove the entire population while choosing a different density.
+class TrafficPicker extends OptionButton:
+	var manager
+	var owner_app
+
+	func sync():
+		var mode:int=manager.density if manager else clampi(int(owner_app.settings.get("traffic",2)),0,3)
+		if selected!=mode:select(mode)
+		disabled=manager!=null and not manager.authoritative
+		tooltip_text="Плотность выбирает ведущий" if disabled else "Гражданские машины в свободной езде. В заездах дорога свободна."
+
+	func _process(_delta:float):
+		# A room can change leader or density while this menu remains open.
+		if manager and (selected!=manager.density or disabled==manager.authoritative):sync()
+
+	func choose(mode:int):
+		if mode<0 or mode>=item_count or (manager and not manager.authoritative):
+			sync()
+			return
+		if manager:manager.set_density(mode)
+		owner_app.settings.traffic=mode
+		owner_app._save_settings()
+		sync()
+
+static func density_selector(parent:Control,root,drive,box:Rect2)->TrafficPicker:
+	var picker:=TrafficPicker.new()
+	picker.name="RoadTraffic"
+	picker.accessibility_name="Плотность трафика"
+	picker.owner_app=root
+	picker.manager=drive.sim.civil if drive else null
+	picker.fit_to_longest_item=false
+	picker.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	picker.add_theme_font_size_override("font_size",19)
+	for mode in Traffic.NAMES.size():
+		picker.add_item("Трафик   ·   "+Traffic.NAMES[mode],mode)
+	UI.place(picker,parent,box)
+	picker.set_process(picker.manager!=null)
+	picker.item_selected.connect(picker.choose)
+	picker.sync()
+	return picker
 
 func _create_map():
 	chart.name="Destinations"

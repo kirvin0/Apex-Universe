@@ -1,6 +1,8 @@
 uniform vec3 grid_uv;
 uniform vec2 focus;
 uniform float end_m;
+uniform vec4 lod_edges;
+uniform vec3 lod_fade;
 uniform bool bark=false;
 uniform sampler2D sprays : filter_linear_mipmap,repeat_disable;
 uniform sampler2D canes : filter_nearest,repeat_disable;
@@ -42,68 +44,85 @@ void vertex(){
 	float age=INSTANCE_CUSTOM.x;
 	float wet=INSTANCE_CUSTOM.y;
 	float dust=INSTANCE_CUSTOM.z;
-	float time=breeze_stamp(INV_VIEW_MATRIX[3].xyz);
-	float sway=species==3.?1.41:(species==4.?.56:.95);
-	float lag=.19+age*.22;
-	vec3 normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
-	vec2 wind;
-	if(d<45.){
-		wind=stem_air(root,d,.4+age,openness(root),time);
+	// Each primitive shares a phase and pigment. The two geometric
+	// resolutions use the very same tags for each leaf. Distant sprays
+	// pack the atlas column into the phase, so unpack it before ranking.
+	// Keep the decision glued to the plant in every view and shadow pass.
+	bool show=d<end_m;
+	if(stature>=lod_fade.x && d<46.){
+		float branch=(layer>1.5 && tag<8.)?fract(phase*5.)/.9:phase;
+		float rank=fract(branch*7.13+fract(UV2.x)*5.31+age);
+		vec2 edge=lod_edges.xz+lod_edges.yw*stature-lod_fade.yz*rank;
+		show=layer<.5?d<edge.x:(layer<1.5?d>=edge.x && d<edge.y:d>=edge.y);
+	}
+	// All vertices of a leaf, twig or spray agree. Collapse rejected
+	// primitives before sampling habitat, wind, pressure and terrain.
+	if(!show){
+		POSITION=vec4(2.,2.,2.,1.);
 	}else{
-		vec2 q=root.xz-breeze_frame.xy*time;
-		float wave=.94+.23*sin(dot(q,vec2(.033,.056))-time*.28);
-		wind=elastic(breeze_frame.xy)*(breeze_frame.w>.5?1.:wave)*openness(root);
-	}
-	// The same low-frequency motion in all tiers. Slow branches,
-	// independent terminal oscillation, no movement at zero flow.
-	vec2 lean=wind*(.036+.022*h)*sway*h;
-	if(d<33.) {
-		vec2 trail=elastic(breeze_at(root,lag,time));
-		lean+=trail*(.019*sin(phase*6.28+time*2.15+h))*h*sway*(1.-smoothstep(17.,33.,d));
-	}
-	if(INSTANCE_CUSTOM.a>.001 && d<15. && h>.006){
-		vec2 push=pressure(rest.xz+vec2(.00003),h,INSTANCE_CUSTOM.a);
-		lean+=push*(1.-smoothstep(10.,14.,d))*(.81+.47*h);
-		// Wheel path comes only from the actual loaded tyre contacts. Its
-		// longer release time remains visible after a reversing body clears.
-		vec2 q=(root.xz+.37*rest.xz-press_rect.xy)*press_rect.z;
-		if(stature<1.38 && min(q.x,q.y)>.01 && max(q.x,q.y)<.99){
-			vec4 bed=textureLod(press_field,q,0.);
-			float since=breeze_frame.z-bed.b/max(bed.a,.0001);
-			float weight=bed.a*(1.-smoothstep(.72,19.,since))*(1.-smoothstep(.48,1.38,stature));
-			lean=mix(lean,bed.rg/max(length(bed.rg),.0001)*1.48,weight);
+		float time=breeze_stamp(INV_VIEW_MATRIX[3].xyz);
+		float sway=species==3.?1.41:(species==4.?.56:.95);
+		float lag=.19+age*.22;
+		vec3 normal=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+		vec2 wind=vec2(0.);
+		float shelter=openness(root);
+		if(d<45.)wind=stem_air(root,d,.4+age,shelter,time);
+		if(d>39.){
+			vec2 q=root.xz-breeze_frame.xy*time;
+			float wave=.94+.23*sin(dot(q,vec2(.033,.056))-time*.28);
+			vec2 distant=elastic(breeze_frame.xy)*(breeze_frame.w>.5?1.:wave)*shelter;
+			wind=d>=45.?distant:mix(wind,distant,smoothstep(39.,45.,d));
 		}
+		// The same low-frequency motion in all tiers. Slow branches,
+		// independent terminal oscillation, no movement at zero flow.
+		vec2 lean=wind*(.036+.022*h)*sway*h;
+		if(d<33.) {
+			vec2 trail=elastic(breeze_at(root,lag,time));
+			lean+=trail*(.019*sin(phase*6.28+time*2.15+h))*h*sway*(1.-smoothstep(17.,33.,d));
+		}
+		if(INSTANCE_CUSTOM.a>.001 && d<15. && h>.006){
+			vec2 push=pressure(rest.xz+vec2(.00003),h,INSTANCE_CUSTOM.a);
+			lean+=push*(1.-smoothstep(10.,14.,d))*(.81+.47*h);
+			// Wheel path comes only from the actual loaded tyre contacts. Its
+			// longer release time remains visible after a reversing body clears.
+			vec2 q=(root.xz+.37*rest.xz-press_rect.xy)*press_rect.z;
+			if(stature<1.38 && min(q.x,q.y)>.01 && max(q.x,q.y)<.99){
+				vec4 bed=textureLod(press_field,q,0.);
+				float since=breeze_frame.z-bed.b/max(bed.a,.0001);
+				float weight=bed.a*(1.-smoothstep(.72,19.,since))*(1.-smoothstep(.48,1.38,stature));
+				lean=mix(lean,bed.rg/max(length(bed.rg),.0001)*1.48,weight);
+			}
+		}
+		// Rotate about the rooted axis instead of lengthening tip chords.
+		float amount=min(1.48,length(lean))*smoothstep(.0,.24,h);
+		vec3 dir=vec3(lean.x,0.,lean.y)/max(length(lean),.00001);
+		float sn=sin(amount),cc=cos(amount)-1.;
+		float side=dot(dir,rest);
+		vec3 offset=dir*(sn*rest.y+cc*side);
+		offset.y=cc*rest.y-sn*side;
+		offset.y=max(offset.y,-rest.y*.91);
+		float nx=dot(dir,normal);
+		vec3 correction=dir*(sn*normal.y+cc*nx);
+		correction.y=cc*normal.y-sn*nx;
+		world_n=normalize(normal+correction);
+		if(!bark && tag<8. && d<19.) {
+			float flutter=.097*sin(time*6.2+phase*18.+dot(rest,vec3(13.,6.,.4)))*min(1.8,length(wind));
+			flutter*=UV.y*(1.-smoothstep(8.,19.,d));
+			offset+=world_n*flutter*.057;
+			world_n=normalize(world_n+vec3(flutter,.0,flutter*.68));
+		}
+		world_p=root+rest+offset;
+		if(layer>1.5 && d>span*.72)world_p.y+=root_drop(root,false);
+		float end_fade=smoothstep(end_m*.77,end_m-1.,d);
+		world_p.y-=stature*1.14*end_fade;
+		// Never project a whole plant into the cabin or clear a whole clump
+		// when the chase camera briefly passes through an outer branch.
+		tint=vec4(tag,age,wet,dust);
+		shoot=vec4(fract(UV2.x),h,layer,phase);
+		local_state=vec3(d,stature,clamp(length(rest.xz)/stature,.0,.95));
+		VERTEX=(VIEW_MATRIX*vec4(world_p,1.)).xyz;
+		POSITION=PROJECTION_MATRIX*vec4(VERTEX,1.);
 	}
-	// Rotate about the rooted axis instead of lengthening tip chords.
-	float amount=min(1.48,length(lean))*smoothstep(.0,.24,h);
-	vec3 dir=vec3(lean.x,0.,lean.y)/max(length(lean),.00001);
-	float sn=sin(amount),cc=cos(amount)-1.;
-	float side=dot(dir,rest);
-	vec3 offset=dir*(sn*rest.y+cc*side);
-	offset.y=cc*rest.y-sn*side;
-	offset.y=max(offset.y,-rest.y*.91);
-	float nx=dot(dir,normal);
-	vec3 correction=dir*(sn*normal.y+cc*nx);
-	correction.y=cc*normal.y-sn*nx;
-	world_n=normalize(normal+correction);
-	if(!bark && tag<8. && d<19.) {
-		float flutter=.097*sin(time*6.2+phase*18.+dot(rest,vec3(13.,6.,.4)))*min(1.8,length(wind));
-		flutter*=UV.y*(1.-smoothstep(8.,19.,d));
-		offset+=world_n*flutter*.057;
-		world_n=normalize(world_n+vec3(flutter,.0,flutter*.68));
-	}
-	world_p=root+rest+offset;
-	if(layer>1.5 && d>span*.72)world_p.y+=root_drop(root,false);
-	float end_fade=smoothstep(end_m*.77,end_m-1.,d);
-	world_p.y-=stature*1.14*end_fade;
-	// Never project a whole plant into the cabin or clear a whole clump
-	// when the chase camera briefly passes through an outer branch.
-	tint=vec4(tag,age,wet,dust);
-	shoot=vec4(fract(UV2.x),h,layer,phase);
-	local_state=vec3(d,stature,clamp(length(rest.xz)/stature,.0,.95));
-	VERTEX=(VIEW_MATRIX*vec4(world_p,1.)).xyz;
-	// The distance fade has finished before the final metre of the tile.
-	POSITION=d>=end_m?vec4(2.,2.,2.,1.):PROJECTION_MATRIX*vec4(VERTEX,1.);
 }
 
 void fragment(){

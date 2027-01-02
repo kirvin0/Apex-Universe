@@ -5,6 +5,7 @@ const Motion=preload("res://scripts/roam/brush_pressure.gd")
 const Wake=preload("res://scripts/presentation/wake_field.gd")
 const Bounds=preload("res://scripts/roam/obstacles.gd")
 const Forest=preload("res://scripts/roam/forest.gd")
+const Brush=preload("res://scripts/roam/brush.gd")
 var checks:=0
 var errors:=0
 
@@ -66,7 +67,51 @@ func sample(hz:int,reverse:bool)->float:
 	check(field.plants.is_empty() and field.available.size()==Motion.SLOTS,"Release on reset")
 	return half
 
+func check_stream():
+	# One surveyed root. Exercise the real cell, upload and pressure paths
+	# through both transitions, without a camera or a changing terrain.
+	var scrub:=Brush.new()
+	scrub.brushes.resize(54)
+	scrub.brushes.fill(ArrayMesh.new())
+	scrub.bins[64+128*64]=[Vector3i(3,0,1)]
+	for mat in [scrub.wood,scrub.foliage]:
+		mat.shader=preload("res://scripts/roam/brush.gdshader")
+	for height:float in [.72,Brush.TALL,2.485]:
+		scrub.bank=PackedFloat32Array([1,0,0,0,0,height,0,0,0,0,1,0,.4,.2,.1,0]).to_byte_array()
+		for tier in 4:
+			scrub.configure(tier,84.)
+			var scale:float=Brush.SCALE[tier]
+			var near:float=(Brush.EDGES.x+height*Brush.EDGES.y)*scale
+			var mid:float=(Brush.EDGES.z+height*Brush.EDGES.w)*scale
+			var covered:=true
+			var compact:=true
+			var shared:=true
+			for i in 201:
+				var d:=absf(i-100)*.5
+				scrub.follow(Vector2(-d,0.),0. if i<100 else 44.)
+				var visible:=0
+				for id:int in scrub.active:
+					visible|=1<<((id%54)/18)
+					var obj:MultiMeshInstance3D=scrub.active[id]
+					compact=compact and obj.multimesh.instance_count==1 and scrub.previous_batch[id].size()==64
+				shared=shared and scrub.live_count==1 and scrub.pressure.plants.size()<=1
+				if height<Brush.TALL:
+					covered=covered and scrub.active.size()==1
+					continue
+				var need:=0
+				if d<near:need|=1
+				if d>=near-Brush.FADE_M.x*scale and d<mid:need|=2
+				if d>=mid-Brush.FADE_M.y*scale:need|=4
+				covered=covered and (visible&need)==need and scrub.active.size()<=2
+				if visible==3:
+					shared=shared and scrub.previous_batch[3]==scrub.previous_batch[21]
+			check(covered,"Resident meshes cover both rings and the return trip")
+			check(compact,"Upload exact rows without spare capacity")
+			check(shared,"A blended root keeps one pressure record")
+	scrub.free()
+
 func _initialize():
+	check_stream()
 	var base:=sample(60,false)
 	for hz in [30,60,120]:
 		check(absf(sample(hz,true)-base)<.002,"Analytic time step and pose order")
@@ -100,6 +145,15 @@ func _initialize():
 	var hashes:Dictionary={}
 	for i in 18:
 		var positions:PackedVector3Array=geo[i*2][Mesh.ARRAY_VERTEX]
+		# Each folded leaf and its middle-distance kite must switch at
+		# the same rank, independent of vertex count.
+		var folded:PackedVector2Array=geo[i*2+1][Mesh.ARRAY_TEX_UV2]
+		var kites:PackedVector2Array=geo[i*2+37][Mesh.ARRAY_TEX_UV2]
+		var matched:=folded.size()*4==kites.size()*18
+		for leaf in folded.size()/18:
+			if not matched:break
+			matched=(folded[leaf*18]+Vector2.DOWN).is_equal_approx(kites[leaf*4])
+		check(matched,"Stable per-leaf tags across geometry levels")
 		hashes[hash(positions)]=true
 		var top:float=-10.
 		var low:float=10.

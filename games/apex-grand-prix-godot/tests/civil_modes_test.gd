@@ -105,6 +105,101 @@ func population():
 	check(flow.fleet.size()==Traffic.COUNTS[1],"Sparse population")
 	print("DENSITY visible retained, ",ids.size()," -> ",reduced," -> off -> ",flow.fleet.size())
 
+class TrafficSettings:
+	var settings:={}
+	var saves:=0
+	func _save_settings():
+		saves+=1
+
+func traffic_menu():
+	const Planner=preload("res://scripts/roam/planner.gd")
+	var prefs:=TrafficSettings.new()
+	var panel:=Control.new()
+	root.add_child(panel)
+	var area:=Rect2(0,0,277,55)
+	var menu:=Planner.density_selector(panel,prefs,null,area)
+	check(menu.item_count==4 and menu.selected==2,"Planner defaults to normal")
+	menu.select(3)
+	menu.item_selected.emit(3)
+	check(prefs.settings.traffic==3 and prefs.saves==1,"Choose dense before departure")
+	menu.free()
+	var manager:=Traffic.new()
+	manager.density=3
+	manager.fleet=[{"id":1001}]
+	var paused:=Planner.density_selector(panel,prefs,{"sim":{"civil":manager}},area)
+	for mode in [1,2,3]:
+		paused.select(mode)
+		paused.item_selected.emit(mode)
+		check(manager.density==mode and manager.fleet.size()==1,"Choosing a mode must bypass Off")
+	manager.authoritative=false
+	manager.density=1
+	paused._process(DT)
+	check(paused.disabled and paused.selected==1,"Follow the room leader with the map open")
+	paused.item_selected.emit(0)
+	check(manager.density==1 and prefs.settings.traffic==3 and prefs.saves==4,"Guest cannot change traffic or local preference")
+	manager.authoritative=true
+	paused._process(DT)
+	check(not paused.disabled,"A promoted leader can choose traffic")
+	panel.free()
+
+func live_density_switches():
+	var traffic:=Traffic.new()
+	traffic.prepare(world,2,471128)
+	var host:=Drive.new()
+	var spec:Dictionary=career.car("aurora")
+	host.civil=traffic
+	host.open(world,spec,world.spawn("factory"))
+	traffic.begin(host.player)
+	var original:={}
+	for c in traffic.fleet:original[c.id]=c.seed
+	traffic.set_density(3)
+	for i in 120:host.step(DT,BRAKE)
+	var grown:=traffic.fleet.size()
+	check(grown>original.size(),"Normal to dense did not admit any cars")
+	for c in traffic.fleet:
+		if original.get(c.id)==c.seed:original.erase(c.id)
+		else:check(c.pos.distance_to(host.player.pos)>700.,"Dense increase spawned in sight")
+	check(original.is_empty(),"Normal to dense replaced existing cars")
+	traffic.set_density(1)
+	for i in 120:host.step(DT,BRAKE)
+	check(traffic.fleet.size()<grown and traffic.fleet.size()>=Traffic.COUNTS[1],"Dense to sparse did not retire distant cars")
+
+	# Resume through the planner without a world reload. Three spread-out
+	# drivers together cover every old route entrance within 1530 metres.
+	var seats:=[Traffic.Contact.player(host.player,true)]
+	for shared in [false,true]:
+		traffic.set_density(0)
+		check(traffic.fleet.is_empty(),"Off retained the previous population")
+		if shared:
+			for site in ["strip","fen"]:
+				var peer:=Drive.new()
+				peer.open(world,spec,world.spawn(site))
+				var seat:=Traffic.Contact.player(peer.player,true)
+				seat.id=seats.size()+1
+				seats.append(seat)
+				traffic.peers.append(seat)
+		else:
+			traffic.set_density(1)
+			traffic.set_density(2)
+		traffic.set_density(3)
+		var seen:={}
+		var nearest:=INF
+		for i in 120:
+			host.step(DT,BRAKE)
+			for c in traffic.fleet:
+				if seen.has(c.id):continue
+				seen[c.id]=true
+				for seat in seats:nearest=minf(nearest,c.pos.distance_to(seat.pos))
+		var label:="Resume (%d players)"%seats.size() if shared else "Solo resume"
+		check(traffic.fleet.size()==Traffic.COUNTS[3] and seen.size()==traffic.fleet.size(),label+" missing dense fleet")
+		check(nearest>=110. and nearest<700.,label+" unsafe or distant spawn")
+		check(traffic.impacts==0,label+" unexpected contact")
+		print(label," cars=",traffic.fleet.size()," nearest=",nearest)
+	var before_guest:=traffic.fleet.size()
+	traffic.authoritative=false
+	traffic.set_density(0)
+	check(traffic.density==3 and traffic.fleet.size()==before_guest,"Guest changed host traffic")
+
 func events():
 	var journey=drive.journey
 	var population_before:=flow.fleet.size()
@@ -207,8 +302,10 @@ func _initialize():
 		quit(1)
 		return
 	flow.prepare(world,0,471128)
+	traffic_menu()
 	identical_inputs()
 	population()
+	live_density_switches()
 	events()
 	stations()
 	racing()

@@ -9,6 +9,10 @@ const FORMS:=18
 const PAGE:=32.
 const SCALE:=[.66,.79,.91,1.]
 const RANGES:=[67.,88.,106.,128.]
+const REFRESH_M:=2.8
+const TALL:=1.5
+const EDGES:=Vector4(7.1,3.1,18.,8.6)
+const FADE_M:=Vector2(4.5,7.5)
 var foliage:=ShaderMaterial.new()
 var wood:=ShaderMaterial.new()
 var brushes:Array[ArrayMesh]=[]
@@ -109,13 +113,16 @@ func build(terrain,models:Array[Array],clearings:Dictionary)->bool:
 func configure(tier:int,limit:float):
 	quality=tier
 	span=RANGES[tier]
+	var scale:float=SCALE[tier]
 	for mat in [wood,foliage]:
 		mat.set_shader_parameter("span",limit)
 		mat.set_shader_parameter("end_m",span)
+		mat.set_shader_parameter("lod_edges",EDGES*scale)
+		mat.set_shader_parameter("lod_fade",Vector3(TALL,FADE_M.x*scale,FADE_M.y*scale))
 	last=Vector2.INF
 	previous_batch.clear()
 
-func _batch(id:int,data:PackedByteArray)->void:
+func _batch(id:int,data:PackedByteArray,temporal:bool)->void:
 	var obj:MultiMeshInstance3D=active.get(id)
 	if not obj:
 		if spare.is_empty():
@@ -138,6 +145,9 @@ func _batch(id:int,data:PackedByteArray)->void:
 	if mm.mesh!=brushes[slot]:
 		mm.instance_count=0
 		mm.mesh=brushes[slot]
+	# A repack may replace an old plant with a different one in the same
+	# row. Do not feed that unrelated pose to temporal reconstruction.
+	if temporal and mm.instance_count==count:mm.instance_count=0
 	if count and mm.instance_count!=count:mm.instance_count=count
 	mm.buffer=data.to_float32_array()
 	obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if quality>0 and slot<36 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -146,7 +156,7 @@ func _batch(id:int,data:PackedByteArray)->void:
 func follow(p:Vector2,speed:float):
 	if brushes.is_empty():return
 	for m in [wood,foliage]:m.set_shader_parameter("focus",p)
-	if p.distance_squared_to(last)<7.84:return
+	if p.distance_squared_to(last)<REFRESH_M*REFRESH_M:return
 	var begin:=Time.get_ticks_usec()
 	var reach:=span+4.
 	var lo:=Vector2i(((p+Vector2.ONE*(2048.-reach))/PAGE).floor()).max(Vector2i.ZERO)
@@ -177,22 +187,35 @@ func follow(p:Vector2,speed:float):
 					var d2:=root.distance_squared_to(p)
 					if d2>reach*reach:continue
 					var h:=bank.decode_float(b+20)
-					var old:int=levels.get(b,-1)
-					var near:float=(7.1+h*3.1)*scale+ahead+(2.6 if old==0 else .0)
-					var mid:float=(18.+h*8.6)*scale+ahead+(5. if old==1 else .0)
-					var tier:=0 if d2<near*near else (1 if d2<mid*mid else 2)
-					next[b]=tier
-					# Keep remote groups in separate 128 m regions for frustum
-					# rejection in every view, including the driver's mirrors.
-					var id:=info.x+tier*FORMS
-					if tier==2:id+=54*(1+(x>>2)+(z>>2)*32)
-					if not groups.has(id):groups[id]=PackedByteArray()
+					var near:float=(EDGES.x+h*EDGES.y)*scale
+					var mid:float=(EDGES.z+h*EDGES.w)*scale
+					var first:int
+					var final:int
+					if h>=TALL:
+						# Let the shader switch each shoot continuously. Include
+						# both meshes only where the next 2.8 m can touch a fade.
+						var d:=sqrt(d2)
+						first=0 if d<near+REFRESH_M else (1 if d<mid+REFRESH_M else 2)
+						final=2 if d>mid-FADE_M.y*scale-REFRESH_M else (1 if d>near-FADE_M.x*scale-REFRESH_M else 0)
+					else:
+						var old:int=levels.get(b,-1)
+						near+=ahead+(2.6 if old==0 else .0)
+						mid+=ahead+(5. if old==1 else .0)
+						first=0 if d2<near*near else (1 if d2<mid*mid else 2)
+						final=first
+						next[b]=first
 					var row:=bank.slice(b,b+64)
 					var y:=row.decode_float(28)+.022
 					if d2<225.:
 						var index:=pressure.retain(b,root,h,y,info.x/3)
 						row.encode_float(60,(index+.5)/128. if index>=0 else 0.)
-					groups[id].append_array(row)
+					for tier in range(first,final+1):
+						# Preserve the distant 128 m regions and the same pressure
+						# slot across both draws, including the driver's mirrors.
+						var id:=info.x+tier*FORMS
+						if tier==2:id+=54*(1+(x>>2)+(z>>2)*32)
+						if not groups.has(id):groups[id]=PackedByteArray()
+						groups[id].append_array(row)
 					live_count+=1
 	pressure.finish()
 	for id in active.keys():
@@ -201,7 +224,9 @@ func follow(p:Vector2,speed:float):
 			spare.append(active[id])
 			active.erase(id)
 			previous_batch.erase(id)
-	for id in groups:_batch(id,groups[id])
+	var view:=get_viewport() if is_inside_tree() else null
+	var temporal:=view!=null and preload("res://scripts/presentation/render_profile.gd").temporal(view)
+	for id in groups:_batch(id,groups[id],temporal)
 	levels=next
 	last=p
 	refresh_us=Time.get_ticks_usec()-begin
