@@ -66,6 +66,67 @@ func _geometry(civil:View)->void:
 			else:expect(lights.points==stations,"Brake, reverse and forward lamps remain in place")
 	expect(livery.size()==8,"Stable identity variation")
 
+func _motion(stage:Stage,civil:View)->void:
+	# Compare the actual mesh with the player's fixed-step presentation
+	# clock. An NPC at identical velocity must not surge back and forth.
+	for period in [1,3,9]:
+		var car:=Driver.make(1200+period,1,77,0,0.)
+		car.speed=24.
+		car.dir=Vector2.RIGHT
+		car.vel=car.dir*car.speed
+		var previous:=.0
+		var worst:=.0
+		var repeated:=0
+		for i in range(240):
+			var step:=i/2
+			car.age=step*DT
+			car.update=(step/period)*period*DT
+			car.pos=Vector3(car.update*car.speed,0.,-27.*period)
+			var source:Vector3=car.pos
+			var phase:float=(i%2)*DT*.5
+			civil.update(stage,[car],DT*.5,phase-DT)
+			var x:float=civil.active[car.id].node.global_position.x
+			if i>1:
+				worst=maxf(worst,absf(x-previous-car.speed*DT*.5))
+				if x==previous:repeated+=1
+			previous=x
+			if car.pos!=source:
+				expect(false,"Collision pose is read-only")
+				break
+		print("Civil 120 Hz / ",period," ticks, repeated ",repeated,", max stride error m ",worst)
+		expect(worst<.0001 and not repeated,"Continuous fixed-step mesh motion, cadence "+str(period))
+		expect(absf(previous-car.speed*(car.age+DT*.5-DT))<.0001,"Player and traffic share a presentation clock")
+		car.erase("update")
+		car._at=car.age
+		civil.update(stage,[car],DT*.5,-DT)
+		expect(civil.active[car.id].node.global_position==car.pos,"Do not extrapolate a guest pose twice")
+
+func _bend(stage:Stage,civil:View)->void:
+	# Include a crossing of the heading angle wrap on a sparse bend.
+	var car:=Driver.make(1222,1,77,0,0.)
+	car.speed=18.
+	var turn:=.27
+	var radius:float=car.speed/turn
+	var error:=0.
+	var facing:=0.
+	for i in 240:
+		car.age=(i/2)*DT
+		car.update=(i/18)*.15
+		var angle:float=2.9+turn*car.update
+		car.dir=Vector2.from_angle(angle)
+		car.pos=Vector3(car.dir.y*radius,0.,-250.-car.dir.x*radius)
+		car.vel=car.dir.rotated(-turn*.075)*car.speed
+		var offset:float=(i%2)*DT*.5-DT
+		civil.update(stage,[car],DT*.5,offset)
+		if i<36:continue
+		var expected:=Vector2.from_angle(2.9+turn*(car.age+offset))
+		var pose:Transform3D=civil.active[car.id].node.global_transform
+		var target:=Vector3(expected.y*radius,0.,-250.-expected.x*radius)
+		error=maxf(error,pose.origin.distance_to(target))
+		facing=maxf(facing,absf(expected.angle_to(Vector2(-pose.basis.z.x,-pose.basis.z.z))))
+	print("Civil bend, max position error m ",error,", yaw error rad ",facing)
+	expect(error<.012 and facing<.0001,"Sparse bend coasts continuously through heading wrap")
+
 func _test()->void:
 	var stage:=Stage.new()
 	root.add_child(stage)
@@ -92,6 +153,8 @@ func _test()->void:
 	expect(civil.warm.size()==3,"All LODs can warm on the actual viewport")
 	civil.unprime()
 	_geometry(civil)
+	_motion(stage,civil)
+	_bend(stage,civil)
 	var car:=Driver.make(1001,6,1234567,0,0.)
 	car.pos=Vector3(0,0,-8)
 	car.dir=Vector2.DOWN

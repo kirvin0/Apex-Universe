@@ -58,6 +58,30 @@ func identical_inputs():
 	print("CONTROLS 540 fixed steps, stock/off/on, distance ",stock.distance_m)
 	flow.set_density(0)
 
+func approach_coverage():
+	var counts:=[0,0,0,0]
+	for distance in [Traffic.HIGHWAY,3490.,6450.,10500.]:
+		var here:=flow.roads.sample(0,distance)
+		for mode in [1,2,3]:
+			var traffic:=Traffic.new()
+			traffic.roads=flow.roads
+			traffic.density=mode
+			traffic._rng.seed=471128
+			traffic._seats=[{"dir":here.dir,"pos":here.pos}]
+			traffic._populate(2200.)
+			var ahead:=0
+			var unique:={}
+			for c:Dictionary in traffic.fleet:
+				unique[c.id]=true
+				var dv:Vector3=c.pos-here.pos
+				if c.sample.road==here.road and dv.length_squared()<250.*250. and here.dir.dot(Vector2(dv.x,dv.z))>0.:
+					ahead+=1
+			counts[mode]+=ahead
+			check(unique.size()==Traffic.COUNTS[mode] and unique.size()==traffic.fleet.size() and unique.size()<=180,"Population or ID budget")
+			if mode==3:check(ahead>0,"Empty dense start at "+str(distance))
+	check(counts[3]>counts[2] and counts[2]>counts[1],"Local densities indistinguishable")
+	print("TRAFFIC ahead across four starts ",counts)
+
 func population():
 	drive.civil=flow
 	flow.set_density(3)
@@ -304,6 +328,7 @@ func _initialize():
 	flow.prepare(world,0,471128)
 	traffic_menu()
 	identical_inputs()
+	approach_coverage()
 	population()
 	live_density_switches()
 	events()

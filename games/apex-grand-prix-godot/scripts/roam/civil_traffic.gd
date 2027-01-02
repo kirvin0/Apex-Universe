@@ -4,7 +4,7 @@ extends RefCounted
 const Roads=preload("res://scripts/roam/civil_roads.gd")
 const Driver=preload("res://scripts/roam/civil_driver.gd")
 const Contact=preload("res://scripts/roam/civil_impact.gd")
-const COUNTS=[0,39,88,156]
+const COUNTS=[0,39,88,176]
 const NAMES=["Выкл.","Редкий","Обычный","Плотный"]
 const CELL:=74.
 const HIDDEN2:=1530.*1530.
@@ -50,6 +50,8 @@ var _awake_until:=0.
 var _load:=.0
 var _entry:=0
 var _corridor:=0
+var _turn:=0
+var _next_supply:=0.
 
 func prepare(world,options:int,initial_seed:int,host:=true):
 	density=clampi(options,0,3)
@@ -127,13 +129,96 @@ func begin(car):
 	_seats.append_array(peers)
 	_populate(2200.)
 
+# Seed the roads that are actually occupied first. Work outwards in rings,
+# taking turns between pilots so that two ends of the map share one budget.
+# An anchor is a station on a connected route, never a camera-space offset.
+func _seed_approaches(amount:int,clearance2:float):
+	var streams:=[]
+	for seat:Dictionary in _seats:
+		var pair:=roads.approaches(seat.pos,seat.dir)
+		for anchor:Vector2 in pair:
+			for sense in [1.,-1.]:
+				var s:=sqrt(clearance2)+_rng.randf_range(14.,55.)
+				streams.append([int(anchor.x),anchor.y,sense,s])
+	var budget:=roundi(amount*(.51 if density==3 else .34))
+	for ring in 27:
+		var more:=false
+		for stream:Array in streams:
+			if fleet.size()>=budget:return
+			var offset:float=stream[3]
+			if offset>[0.,740.,1100.,1520.][density]:continue
+			more=true
+			var r:int=stream[0]
+			var s:=fposmod(stream[1]+offset*stream[2],roads.routes[r].length)
+			var q:=roads.sample(r,s)
+			var lane:=int(q.change and _rng.randf()<(.36 if density==3 else .19))
+			var kind:=_kind(r,lane)
+			_try_add(r,s,lane,kind,clearance2)
+			# Short platoons, plus gaps for merging and passing. Leave room
+			# to brake at a bend and don't bunch both lanes side by side.
+			var spacing:float=[0.,305.,142.,56.][density]
+			var interval:=spacing*_rng.randf_range(.80,1.26)
+			if q.lanes==1:interval*=1.24
+			if _rng.randf()<.17:interval*=1.54
+			stream[3]+=interval
+		if not more:break
+
+# Feed the next unobserved part of a live corridor. Only retire a distant
+# through car, never a stopped, merging or damaged car near another driver.
+# One bounded batch per second keeps network keyframes and CPU work bounded.
+func _supply(limit:int,recycle:bool)->int:
+	if density<2 or _seats.is_empty():return 0
+	var seat:Dictionary=_seats[_turn%_seats.size()]
+	_turn+=1
+	var streams:=roads.approaches(seat.pos,seat.dir)
+	if streams.is_empty():return 0
+	var donor:=-1
+	if recycle:
+		var far:=HIDDEN2
+		for i in fleet.size():
+			var c:Dictionary=fleet[i]
+			if c.recover>0. or c.target!=-1 or c.bay!="" or c.speed<3. or c.damage>0.:continue
+			var d:=_distance2(c.pos)
+			if d>far and d>pow(790.*c.height,2):
+				far=d
+				donor=i
+		if donor<0:return 0
+	var added:=0
+	var first:=_rng.randi_range(0,streams.size()-1)
+	for i in (6 if recycle else 14):
+		var anchor:Vector2=streams[(i+first)%streams.size()]
+		var r:=int(anchor.x)
+		var sense:=1. if _rng.randf()<.65 else -1.
+		var offset:=_rng.randf_range(1060.,1740.)
+		var s:=fposmod(anchor.y+sense*offset,roads.routes[r].length)
+		var q:=roads.sample(r,s)
+		var lane:=int(q.change and _rng.randf()<.34)
+		var kind:=_kind(r,lane)
+		var exclusion:=maxf(970.,Driver.CARS[kind][2]*655.+15.)
+		# Do not pump extra cars into a queue. Check both directions of
+		# approach on a shared lane regardless of the itinerary identifier.
+		var space:=68. if density==3 else 157.
+		var available:=true
+		for c:Dictionary in fleet:
+			if c.sample.road==q.road and c.sample.reverse==q.reverse and c.lane==lane and absf(c.sample.station-q.station)<space:
+				available=false
+				break
+		if not available or not _try_add(r,s,lane,kind,exclusion*exclusion):continue
+		if recycle:fleet.remove_at(donor)
+		_next_grid=time
+		added+=1
+		if recycle or added>=limit:break
+	return added
+
 # Initial load or an explicit switch from Off. Never replace an active fleet.
 func _populate(clearance2:float):
 	var amount:int=COUNTS[density]
+	_seed_approaches(amount,clearance2)
+	_next_supply=time+1.
 	# Convoys separated by stretches of open highway.
 	var length:=6000.
 	for direction in 2:
-		var count:=roundi(amount*(.31 if direction==0 else .19))
+		var count:=roundi(amount*(.20 if direction==0 else .16))
 		var group:=0
 		var s:=145.+_rng.randf_range(0.,75.)
 		var spacing:=length/count
@@ -151,6 +236,34 @@ func _populate(clearance2:float):
 				s+=maxf(53.,spacing*_rng.randf_range(.43,.88))
 				group-=1
 			if s>6150.:s-=5820.
+	# Populate both sides of the branching flyover if a pilot is about
+	# to take it. The main through itineraries never use these ramps.
+	if density==3 and roads.routes.size()>=4:
+		var forks:={}
+		for seat:Dictionary in _seats:
+			for leg:Vector3 in roads.feeder_lanes(seat.pos):
+				if forks.has(leg):continue
+				forks[leg]=true
+				var n:=maxi(1,roundi((leg.z-leg.y)/116.))
+				for j in n:
+					if fleet.size()>=amount:break
+					var t:float=(j+_rng.randf_range(.2,.8))/n
+					var r:=int(leg.x)
+					_try_add(r,lerpf(leg.y,leg.z,t),0,_kind(r,0),clearance2)
+	# Reserve both directions through the long mountain roads even on
+	# a highway start. Random route origins alone strongly favour yards.
+	if roads.routes.size()>=2:
+		var quota:=roundi(amount*.065)
+		for r in 2:
+			var p:=roads._paths[r]
+			for leg in p.legs:
+				if leg.road not in ["timberline","pass"]:continue
+				var n:=maxi(1,roundi(quota*(.31 if leg.road=="timberline" else .69)))
+				for j in n:
+					if fleet.size()>=amount:break
+					var t:float=(j+_rng.randf_range(.15,.85))/n
+					var s:=lerpf(leg.s,leg.last,t)+p.offset
+					_try_add(r,s,0,_kind(r,0),clearance2)
 	var tries:=0
 	while fleet.size()<amount and tries<amount*5:
 		tries+=1
@@ -220,6 +333,8 @@ func _admit():
 		# Sample the entire route, retaining the exclusion zone of *each*
 		# driver. Batch insertions to avoid sending one full snapshot per car.
 		var pending:=mini(5,target-fleet.size())
+		pending-=_supply(pending,false)
+		if pending==0:return
 		for attempt in 20:
 			var r:=_entry%roads.routes.size()
 			_entry+=1
@@ -230,6 +345,10 @@ func _admit():
 				_next_grid=time
 				pending-=1
 				if pending==0:break
+
+	elif density==3 and time>=_next_supply:
+		_next_supply=time+1.05
+		_supply(1,true)
 
 func safe_start(world,where:Vector3)->Vector3:
 	if density==0:return where
@@ -611,7 +730,13 @@ func _advance(c:Dictionary,dt:float):
 	if c.recover>0.:
 		c.recover=maxf(0.,c.recover-dt)
 		demand=minf(demand,-6.)
-	c.accel=move_toward(c.accel,demand,dt*(48. if demand< -3.25 else 3.25))
+	# A sudden stop needs immediate brake authority. Once the leader
+	# moves away, release hard braking smoothly instead of keeping an
+	# emergency deceleration for another two seconds.
+	var jerk:=3.25
+	if demand< -3.25 and demand<c.accel:jerk=48.
+	elif c.accel< -2. and demand>c.accel:jerk=10.
+	c.accel=move_toward(c.accel,demand,dt*jerk)
 	c.speed=maxf(.0,old+dt*c.accel)
 	if c.speed==0. and c.accel<0.:c.accel=0.
 	c.stop_time=c.stop_time+dt if c.speed<.31 else 0.
@@ -632,6 +757,7 @@ func _advance(c:Dictionary,dt:float):
 	var yaw:=0.
 	if c.target>=0 and c.phase>.0:
 		var slope:float=(c.target-c.lane)*6.*c.phase*(1.-c.phase)*Roads.SPACING/c.change_time
+		slope*=clampf(c.speed*.17,.23,1.)
 		yaw=atan2(slope*(1. if c.abort else -1.),maxf(5.9,c.speed))
 	c.sample=q
 	var p:Vector3=q.pos
@@ -660,13 +786,48 @@ func _advance(c:Dictionary,dt:float):
 	elif q.turn and q.stop<50. and q.stop> -6.:c.lamps|=2 if q.turn<0 else 4
 	if c.horn>c.age:c.lamps|=32
 
+func _guest_contacts(car,dt:float):
+	# Snapshot rows can also be the next host's checkpoint. Read only.
+	var a:=Contact.player(car,true)
+	for c:Dictionary in fleet:
+		if c.pos.distance_squared_to(a.pos)>100.:continue
+		var face:=Contact.boundary(a,c,dt,dt)
+		if face.is_empty():continue
+		var velocity:Vector2=c.get("vel",Vector2.ZERO)
+		car.hold_traffic(face.n,face.current,.0 if c.parked>0. else velocity.dot(face.n),dt,int(c.id))
+		a=Contact.player(car,true)
+
 func _contacts(c:Dictionary,car,dt:float):
 	for a:Dictionary in _seats:
 		if not a.solid or c.pos.distance_squared_to(a.pos)>100.:continue
+		var local:=is_same(a,_seats[0])
 		var token:int=c.id*2048+a.id
-		var hit:=Contact.sweep(a,c,dt if a.id==1 else .065)
-		if hit.is_empty():continue
-		if time-_pairs.get(token,-1.)<(.145 if a.id==1 else .36):
+		var hit:=Contact.sweep(a,c,dt,dt) if local else Contact.sweep(a,c,.065)
+		var repeated:bool=local and time-_pairs.get(token,-1.)<.145
+		if hit.is_empty():
+			if repeated and Contact.still_close(a,c,dt):_pairs[token]=time
+			continue
+		if local:
+			var kick:Vector2=c.kick
+			if not repeated and hit.speed>=.04:
+				var packet:=Contact.packet(a,c,hit)
+				packet.offset=0 # The local boundary handles the full overlap below.
+				if not car.accept_contact(packet):continue
+				Contact.knock(c,-hit.j,hit.rb,-hit.n,0.)
+				if c.parked>0.:
+					c.kick=Vector2.ZERO
+					c.omega=0.
+				_awake_until=time+.25
+				impacts+=1
+				if diagnostic:diagnostic.hit(a,c,hit)
+			if repeated or hit.speed>=.04:_pairs[token]=time
+			var velocity:Vector2=c.vel+c.kick-kick
+			car.hold_traffic(hit.n,hit.overlap,.0 if c.parked>0. else velocity.dot(hit.n),dt)
+			a.vel=Vector2(car.vx,car.vz)
+			a.pos=car.pos+Vector3(a.shift.x,0.,a.shift.y)
+			a.omega=car.omega
+			continue
+		if time-_pairs.get(token,-1.)<.36:
 			# One impulse for a continuous touch. Resolve persistent overlap on
 			# the yielding shell, without re-sending a second damage event.
 			if hit.depth>.002:
@@ -675,10 +836,7 @@ func _contacts(c:Dictionary,car,dt:float):
 				c.recover=maxf(c.recover,.34)
 			continue
 		if hit.speed<.04 and hit.depth<.045:continue
-		var packet:=Contact.packet(a,c,hit)
-		if a.id==1:
-			if not car.accept_contact(packet):continue
-		elif hits.size()<24:hits.append(packet)
+		if hits.size()<24:hits.append(Contact.packet(a,c,hit))
 		_pairs[token]=time
 		Contact.knock(c,-hit.j,hit.rb,-hit.n,hit.depth*c.mass/(a.mass+c.mass))
 		_awake_until=time+.25
@@ -740,7 +898,10 @@ func step(car,dt:float,event:bool):
 		if resume_grace<=0.:
 			for c:Dictionary in fleet:
 				if c.pos.distance_squared_to(car.pos)<64.:resume_grace=.35
-	if not authoritative or not density:return
+	if not density:return
+	if not authoritative:
+		if not exempt and resume_grace<=0.:_guest_contacts(car,dt)
+		return
 	time+=dt
 	_frame+=1
 	_seats=[Contact.player(car,not exempt and resume_grace<=0.)]

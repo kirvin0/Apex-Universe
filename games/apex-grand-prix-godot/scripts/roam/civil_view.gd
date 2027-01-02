@@ -21,6 +21,12 @@ class Slot:
 	var phase:=0.
 	var last_lights:=-1
 	var lean:=Vector2.ZERO
+	var sampled:=-1.
+	var facing:=Vector2.ZERO
+	var tilt:=Vector2.ZERO
+	var tilt_rate:=Vector2.ZERO
+	var turn:=0.
+	var span:=0.
 
 var sound:=preload("res://scripts/roam/civil_audio.gd").new()
 var bank:Array[ArrayMesh]=[]
@@ -105,28 +111,50 @@ func _dress(slot:Slot,kind:int,key:int,level:int)->void:
 	slot.node.set_instance_shader_parameter(&"finish",finish(kind,key))
 	if level==2:slot.node.set_instance_shader_parameter(&"spring",Vector4.ZERO)
 
-func _present(car:Dictionary,distance2:float,dt:float)->void:
+func _present(car:Dictionary,distance2:float,dt:float,offset:float)->void:
 	var slot:Slot=active.get(car.id)
-	if not slot:
-		slot=spare.pop_back() if not spare.is_empty() else _reserve()
+	if not slot or slot.seed!=car.seed or slot.kind!=car.kind:
+		if not slot:slot=spare.pop_back() if not spare.is_empty() else _reserve()
 		slot.id=car.id
 		slot.level=-1
 		slot.phase=fposmod(car.seed*.073,TAU)
 		slot.lean=Vector2.ZERO
+		slot.sampled=-1.
 		active[car.id]=slot
 	slot.stamp=tick
 	var lod:=detail(distance2*(1.+pressure*.78 if distance2>4900. else 1.),slot.level)
-	if lod!=slot.level or slot.kind!=car.kind or slot.seed!=car.seed:
-		_dress(slot,car.kind,car.seed,lod)
+	if lod!=slot.level:_dress(slot,car.kind,car.seed,lod)
 	var dir:Vector2=car.dir
-	var pose:=Basis(Vector3(-dir.y,0.,dir.x),Vector3.UP,Vector3(-dir.x,0.,-dir.y))
+	var tilt:=Vector2(car.pitch,car.roll)
 	var at:Vector3=car.pos
-	# Between sparse route samples the far rig coasts. The network feed
-	# already supplies interpolated poses and must not be extrapolated twice.
-	if car.has("update") and car.age>car.update:
-		var t:=minf(.15,car.age-car.update)
-		at+=Vector3(car.vel.x,car.speed*sin(car.pitch),car.vel.y)*t
-	slot.node.global_transform=Transform3D(pose*Basis.from_euler(Vector3(car.pitch,0.,car.roll)),at)
+	# The player's carrier blends from the previous tick. vel is the actual
+	# displacement over the latest route sample, including lane changes.
+	# Only sparse cars need to coast beyond that sample. Guest poses have
+	# their own relay clock and must never be extrapolated a second time.
+	if car.has("update"):
+		if slot.sampled!=car.update:
+			slot.span=car.update-slot.sampled
+			if slot.sampled>=0. and slot.span>.001 and slot.span<.25:
+				slot.turn=clampf(slot.facing.angle_to(dir)/slot.span,-2.,2.)
+				slot.tilt_rate=(tilt-slot.tilt)/slot.span
+			else:
+				slot.turn=0.
+				slot.tilt_rate=Vector2.ZERO
+			slot.facing=dir
+			slot.tilt=tilt
+			slot.sampled=car.update
+		var t:=minf(.15,car.age-car.update+offset)
+		if t!=0. and car.parked<=0.:
+			var planar:Vector2=car.vel
+			if slot.turn!=0.:
+				# The last chord points halfway back along a bend.
+				if t>0.:planar=planar.rotated(.5*slot.turn*(slot.span+t))
+				dir=dir.rotated(slot.turn*t)
+			tilt+=slot.tilt_rate*t
+			at+=Vector3(planar.x,car.speed*sin(tilt.x),planar.y)*t
+	else:slot.sampled=-1.
+	var pose:=Basis(Vector3(-dir.y,0.,dir.x),Vector3.UP,Vector3(-dir.x,0.,-dir.y))
+	slot.node.global_transform=Transform3D(pose*Basis.from_euler(Vector3(tilt.x,0.,tilt.y)),at)
 	var v:float=car.speed
 	var steer:float=car.steer
 	slot.phase=fposmod(slot.phase+v*dt/Art.RADIUS[slot.kind],TAU)
@@ -141,7 +169,7 @@ func _present(car:Dictionary,distance2:float,dt:float)->void:
 		slot.node.set_instance_shader_parameter(&"spring",Vector4(slot.lean.x,slot.lean.y,0,0))
 	if not slot.node.visible:slot.node.show()
 
-func update(view,fleet:Array,dt:float)->void:
+func update(view,fleet:Array,dt:float,offset:=0.)->void:
 	if not is_instance_valid(root):return
 	# Timed events have a private clear road. Fade before the countdown
 	# while the rest of the room continues to drive the very same traffic.
@@ -169,7 +197,7 @@ func update(view,fleet:Array,dt:float)->void:
 		var height:float=car.height
 		var horizon:=range2*height*height
 		if distance2>horizon and (distance2>horizon*1.41 or not active.has(car.id)):continue
-		_present(car,distance2,dt)
+		_present(car,distance2,dt,offset)
 		if camera.is_position_in_frustum(at+Vector3.UP):shown+=1
 	voices=0 if paused else sound.update(view,fleet,dt)
 	if active.is_empty():return

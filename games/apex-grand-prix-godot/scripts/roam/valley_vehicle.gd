@@ -24,6 +24,48 @@ var _separation:=Vector2.ZERO
 var _before_contact:=Vector2.ZERO
 var _before_yaw:=0.
 var _contacts:Array[Dictionary]=[]
+var _traffic_wait:Dictionary={}
+var _traffic_planes:Array[Vector3]=[]
+
+# A crash impulse is a one-off event. The unilateral constraint remains
+# active while pushing into the bumper, even with no new damage or sound.
+func hold_traffic(n:Vector2,depth:float,surface_speed:float,dt:float,guest_id:=0):
+	if guest_id:
+		# Keep reporting the actual approach speed during the round trip.
+		# A matching host packet ends this window. A lost packet must not
+		# leave a guest driving indefinitely against a stationary obstacle.
+		var now:float=dynamics.seconds
+		var wait:Vector2=_traffic_wait.get(guest_id,Vector2(now+.18,now))
+		if now-wait.y>.3:wait.x=now+.18
+		wait.y=now
+		_traffic_wait[guest_id]=wait
+		if now<wait.x:
+			_traffic_planes.append(Vector3(n.x,n.y,n.dot(Vector2(pos.x,pos.z))+depth))
+			return
+	var closing:=surface_speed-n.dot(Vector2(vx,vz))
+	if closing>0.:
+		vx+=n.x*closing
+		vz+=n.y*closing
+	# Advance to the point of impact, allowing for the normal travel
+	# that will still be integrated with the post-impact velocity.
+	var travel:=n.dot(Vector2(vx,vz))*dt
+	if depth<0.:
+		depth=maxf(.0,-depth+minf(.0,travel))
+		n=-n
+	else:
+		depth=maxf(.0,depth-maxf(.0,travel))
+	_move_traffic(n,depth)
+
+func _move_traffic(n:Vector2,depth:float):
+	# Don't let a correction against traffic cross a wall. Stay on the
+	# original side of the solid if the full displacement is unavailable.
+	var axis:=Vector2(forward.x,forward.z)
+	while depth>.001:
+		var p:=Vector2(pos.x,pos.z)+n*minf(depth,.35)
+		if overlap_depth(p,axis)>.001:break
+		pos.x=p.x
+		pos.z=p.y
+		depth-=.35
 
 func accept_contact(hit:Dictionary)->bool:
 	var v:Array=hit.v
@@ -32,6 +74,8 @@ func accept_contact(hit:Dictionary)->bool:
 	var impulse:=Vector2(v[8],v[9])*.001
 	if absf(normal.length()-1.)>.005 or arm.length()>3.5 or impulse.length()>62000.:return false
 	if not (hit.get("offset") is float or hit.get("offset") is int) or absf(hit.offset)>550.:return false
+	if hit.other>=1001 and hit.has("q"):
+		_traffic_wait[int(hit.other)]=Vector2(0.,dynamics.seconds)
 	var delta_v:=impulse/maxf(650.,dynamics.mass)
 	vx+=delta_v.x
 	vz+=delta_v.y
@@ -44,6 +88,8 @@ func accept_contact(hit:Dictionary)->bool:
 
 func place_at(x:float,z:float,heading:float) -> void:
 	_contacts.clear()
+	_traffic_wait.clear()
+	_traffic_planes.clear()
 	_separation=Vector2.ZERO
 	track.prepare(INF)
 	clearance=Wheel.tray_height(spec.id,setup.values)
@@ -85,6 +131,10 @@ func step(dt:float,input:Dictionary) -> void:
 	_ready_wheels=true
 	clearance=Wheel.tray_height(spec.id,setup.values)
 	super(dt,input)
+	for plane:Vector3 in _traffic_planes:
+		var n:=Vector2(plane.x,plane.y)
+		_move_traffic(n,plane.z-n.dot(Vector2(pos.x,pos.z)))
+	_traffic_planes.clear()
 	for hit in _contacts:
 		dynamics.record(self,"car:"+str(hit.other),hit.other,"car",Vector2(pos.x,pos.z)+hit.arm,
 			ride_y+dynamics.shell.cg,hit.n,hit.before,hit.after,hit.j)

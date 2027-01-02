@@ -71,6 +71,14 @@ func update_phase(t:float):
 	if segment==phase:return
 	phase=segment
 	car.set_meta("visual_placement",phase+10)
+	if phase==2:
+		# Use the closed runway for the simultaneous broadside test. A
+		# highway passer-by can legitimately take the first contact/ACK.
+		var strip:Vector3=field.spawn("strip")
+		var forward:=Vector2(-sin(strip.y),cos(strip.y))
+		var at:=Vector2(strip.x,strip.z)+forward*120.
+		van_at.pos=Vector3(at.x,field.field_height(at),at.y)
+		van_at.dir=forward
 	if phase==2 and index==0:
 		# Deliberate, stationary crash-test fixture, never part of gameplay.
 		var van:=find_car(VAN)
@@ -84,6 +92,10 @@ func update_phase(t:float):
 		van.parked=10.
 		van.speed=0.
 		van.vel=Vector2.ZERO
+		van.kick=Vector2.ZERO
+		van.drift=Vector2.ZERO
+		van.omega=0.
+		van.spin=0.
 		van.lamps=6
 		traffic._next_grid=0.
 		session.net.civil._next_full=0.

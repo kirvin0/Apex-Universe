@@ -140,6 +140,22 @@ func receive(net,data:Dictionary,source:int):
 		_cars[id]=incoming[id]
 	latest={"time":stamp,"density":int(data.mode),"seed":int(data.seed),"next_id":int(data.next),"fleet":_cars.values()}
 
+static func _snapshot(rows:Array,traffic,full:bool)->String:
+	# All rows carry the same simulation timestamp. A distant driver's
+	# position may be up to eight ticks older. Advance the transmitted
+	# copy only, including its route station for a future host election.
+	var samples:Array=[]
+	for car:Dictionary in rows:
+		var lag:=clampf(car.age-car.update,0.,.15)
+		if lag<=.00001 or car.parked>0.:
+			samples.append(car)
+			continue
+		var row:=car.duplicate()
+		row.pos+=Vector3(car.vel.x,car.speed*sin(car.pitch),car.vel.y)*lag
+		row.s=fposmod(car.s+car.speed*lag,traffic.roads.routes[car.route].length)
+		samples.append(row)
+	return Codec.encode(samples,full)
+
 func _send(net,traffic,player):
 	if net.sources.is_empty() or (net.now<_due and net.now<_next_full and traffic.density==_last_density):return
 	if net.link.socket and net.link.socket.get_current_outbound_buffered_amount()>3500:return
@@ -163,7 +179,7 @@ func _send(net,traffic,player):
 	if rows.is_empty() and not full:return
 	var packet:={"k":CHANNEL,"seq":_seq+1,"full":full,"key":_seq+1 if full else _key,"mode":traffic.density,
 		"seed":traffic.seed,"next":traffic.next_id,"ms":roundi(traffic.time*1000.),"utc":_now(net),
-		"data":Codec.encode(rows,full)}
+		"data":_snapshot(rows,traffic,full)}
 	if not net.link.send(packet):return
 	_seq+=1
 	if wide or full:_distant=net.now+.22
@@ -183,7 +199,12 @@ func _present(net,traffic,dt:float):
 	var delay:=clampf(.035+_jitter,.035,.15)
 	var target:float=latest.time+clampf((_now(net)-_stamp)*.001,0.,.42)-delay
 	if _sample_at<0. or absf(target-_sample_at)>.4:_sample_at=target
-	else:_sample_at=clampf(target,_sample_at,_sample_at+dt*1.14)
+	else:
+		# Follow the simulation clock at frame cadence. Packet timestamps
+		# are rounded to ticks, so snapping to each target repeats a frame
+		# even on a perfect link. Slew gradually and still stop on outage.
+		var next:=move_toward(_sample_at+dt,target,dt*.06)
+		_sample_at=clampf(next,_sample_at,maxf(_sample_at,latest.time+.42-delay))
 	traffic.time=maxf(0.,_sample_at)
 	traffic.density=latest.density
 	traffic.seed=latest.seed

@@ -18,10 +18,23 @@ static func support(a:Dictionary,n:Vector2)->float:
 	var f:Vector2=a.dir
 	return .5*(absf(f.dot(n))*a.length+absf(f.cross(n))*a.width)
 
-static func sweep(a:Dictionary,b:Dictionary,dt:float)->Dictionary:
+# Hysteresis for damage only. A small bounce while locked bumper to
+# bumper must not create another collision event or expand either hull.
+static func still_close(a:Dictionary,b:Dictionary,dt:float)->bool:
+	var p:Vector2=flat(a.pos-b.pos)+a.vel*dt
+	for n:Vector2 in [a.dir,a.dir.orthogonal(),b.dir,b.dir.orthogonal()]:
+		if absf(p.dot(n))>support(a,n)+support(b,n)+.12:return false
+	return true
+
+# Guests have only a display pose and no mass/inertia. They can enforce
+# the same swept boundary without manufacturing a second crash impulse.
+static func boundary(a:Dictionary,b:Dictionary,dt:float,lead:=.0)->Dictionary:
 	var p:Vector2=flat(a.pos-b.pos)
 	if p.length_squared()>121. or a.pos.y-b.pos.y>b.height-.12 or b.pos.y-a.pos.y>a.get("height",1.5)-.12:return {}
-	var v:Vector2=a.vel-b.vel
+	# Traffic is already at the end of the fixed tick, the local vehicle
+	# has yet to integrate. Sweep both over the same time interval.
+	p+=a.vel*lead
+	var v:Vector2=a.vel-b.get("vel",Vector2.ZERO)
 	var entry:=-dt
 	var exit:=0.
 	var smallest:=-INF
@@ -47,8 +60,16 @@ static func sweep(a:Dictionary,b:Dictionary,dt:float)->Dictionary:
 		if exit<entry:return {}
 	if normal.is_zero_approx():normal=axis
 	if normal.is_zero_approx():normal=a.dir
+	var depth:=support(a,normal)+support(b,normal)-p.dot(normal)
+	if lead>0. and depth<0. and normal.dot(v)>=0.:return {}
+	return {"n":normal,"delta":p+v*entry,"depth":maxf(.0,depth),"current":depth+a.vel.dot(normal)*lead}
+
+static func sweep(a:Dictionary,b:Dictionary,dt:float,lead:=.0)->Dictionary:
+	var face:=boundary(a,b,dt,lead)
+	if face.is_empty():return {}
+	var normal:Vector2=face.n
 	var tangent:=normal.orthogonal()
-	var delta:=p+v*entry
+	var delta:Vector2=face.delta
 	var mid:=-support(a,normal)
 	var edge:=support(a,tangent)
 	var x:=-delta.dot(tangent)
@@ -68,7 +89,7 @@ static func sweep(a:Dictionary,b:Dictionary,dt:float)->Dictionary:
 	# points. A stopped car can be hit, while a nose-to-tail queue can have
 	# high world velocity but almost no closing speed.
 	return {"j":normal*j+tangent*friction,"n":normal,"ra":ra,"rb":rb,"before":rel,"speed":closing,
-		"depth":clampf(support(a,normal)+support(b,normal)-p.dot(normal),0.,1.4)}
+		"depth":minf(face.depth,1.4),"overlap":face.current}
 
 static func packet(a:Dictionary,b:Dictionary,c:Dictionary)->Dictionary:
 	var after:Vector2=c.before+c.j*(1./maxf(650.,a.mass)+1./b.mass)

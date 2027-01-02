@@ -87,7 +87,9 @@ def run(options):
             if options.drop and sent[stream] % options.drop == 0:
                 dropped["traffic" if civil else "pilot"] += 1
                 return True
-        if options.delay and (civil or packet.get("t") == "valley-frame"):
+        # Apply latency to the entire ordered connection. Otherwise the host
+        # handover overtakes the last keyframe and tests a non-TCP transport.
+        if options.delay:
             pending.put((time.monotonic()+options.delay*.001, peer, packet))
             return True
         return send(peer, packet)

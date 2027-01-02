@@ -487,7 +487,8 @@ func _update_visuals(delta:float)->void:
 	if sim.civil:
 		civil_view.pressure=sim.civil.feedback(delta)
 		civil_view.trial=sim.civil.exempt
-		civil_view.update(self,sim.civil.fleet,delta)
+		var phase:=clampf(sim.accumulator,0.,NativeRace.FIXED_STEP)
+		civil_view.update(self,sim.civil.fleet,delta,phase-NativeRace.FIXED_STEP)
 
 func _build_hud():
 	overlay=Control.new()

@@ -13,6 +13,8 @@ var _paths:Array[Path]=[]
 var _survey:Dictionary={}
 var _world
 var _decks:Dictionary={}
+var _corridors:Dictionary={}
+const PATCH:=160.
 
 class Leg:
 	var road:String
@@ -169,6 +171,76 @@ func build(world)->void:
 	_interchange()
 	_districts()
 	_world=null
+	# A sparse spatial index over the actual lane ribbons. Reusing the
+	# sampled positions avoids projecting drivers on every path every tick.
+	_corridors.clear()
+	for r in _paths.size():
+		var p:=_paths[r]
+		for i in range(0,p.pos.size()-1,10):
+			if p.line[i].priority<=0:continue
+			var key:=patch(p.pos[i])
+			if not _corridors.has(key):_corridors[key]=[]
+			_corridors[key].append(Vector2i(r,i))
+
+static func patch(at:Vector3)->Vector2i:
+	return Vector2i(floori(at.x/PATCH),floori(at.z/PATCH))
+
+# Pick a through itinerary in each available direction, not a lane on
+# the road overhead. Positive offsets always follow the chosen itinerary.
+func approaches(at:Vector3,heading:Vector2)->Array:
+	var center:=patch(at)
+	var cost:=[INF,INF]
+	var found:=[null,null]
+	var trunk:=[null,null]
+	var nearest:=[INF,INF]
+	for x in range(center.x-1,center.x+2):
+		for z in range(center.y-1,center.y+2):
+			for point:Vector2i in _corridors.get(Vector2i(x,z),[]):
+				var p:=_paths[point.x]
+				var i:=point.y
+				var delta:=at-p.pos[i]
+				var dir:=p.dir[i]
+				var along:=clampf(dir.dot(Vector2(delta.x,delta.z)),-20.,20.)
+				var side:=dir.cross(Vector2(delta.x,delta.z))
+				var rise:=delta.y-along*tan(p.pitch[i])
+				if absf(rise)>4.+.16*absf(side):continue
+				var dot:=heading.dot(dir)
+				var axis:=int(dot<0.)
+				if point.x<2 and delta.length_squared()<nearest[point.x]:
+					nearest[point.x]=delta.length_squared()
+					trunk[point.x]=Vector2(point.x,p.distance[i]+p.offset+along)
+				var score:=delta.length_squared()-along*along+rise*rise*4.+(1.-absf(dot))*310.
+				# Prefer the through service over a short spur sharing
+				# this exact stretch of road, e.g. the Oak exit to Central.
+				if point.x>1:score+=64.
+				if score>=cost[axis] or score>PATCH*PATCH:continue
+				cost[axis]=score
+				found[axis]=Vector2(point.x,p.distance[i]+p.offset+along)
+	var streams:=[]
+	for axis in 2:
+		if found[axis]!=null and cost[axis]<minf(cost[0],cost[1])+2100.:
+			streams.append(found[axis])
+	# At a roundabout both directions turn the same way, but often
+	# leave on opposite arms. Keep both itineraries through the junction.
+	if streams.size()==1 and streams[0].x<2:
+		var other:=1-int(streams[0].x)
+		if nearest[other]<12100.:streams.append(trunk[other])
+	return streams
+
+# A trunk station can precede both arms of the grade-separated exit.
+# Return actual lane intervals along the ramp and along the return viaduct.
+func feeder_lanes(at:Vector3)->Array:
+	var lanes:=[]
+	for route in [2,3]:
+		var p:=_paths[route]
+		for leg in p.legs:
+			if leg.road!="trumpet":continue
+			var start:float=p.offset+leg.s
+			var end:float=p.offset+leg.last
+			var mouth:=sample(route,end if leg.sign<0. else start)
+			if at.distance_squared_to(mouth.pos)<610.*610.:
+				lanes.append(Vector3(route,start,end))
+	return lanes
 
 func _highway()->void:
 	# Positive winding = anticlockwise around the three island kerbs. Ring

@@ -7,6 +7,61 @@ const Driver=preload("res://scripts/roam/civil_driver.gd")
 var checks:=0
 var failures:=0
 
+class Clock:
+	var ms:=0
+	func at(_time:int):return ms
+
+class Link:
+	var socket
+	var server_time:=Clock.new()
+	var sent:Dictionary={}
+	func send(packet:Dictionary):
+		sent=packet
+		return true
+
+func _motion():
+	# Host renders at 120 Hz. Far cars refresh their route every ninth
+	# physics step and share the same packet timestamp as the near car.
+	var link:=Link.new()
+	var net:={"role":"client","link":link,"sources":{1:1},"now":0.}
+	var sender:=Sync.new()
+	var receiver:=Sync.new()
+	var car:=Driver.make(1012,1,77,0,0.)
+	car.speed=24.
+	car.dir=Vector2.RIGHT
+	car.vel=car.dir*car.speed
+	var far:=car.duplicate()
+	far.id+=1
+	var host:={"fleet":[car,far],"peers":[],"density":2,"seed":3,"time":0.,"next_id":1100,
+		"roads":{"routes":[{"length":1000.}]}}
+	var guest:={"fleet":[]}
+	var worst:=[0.,0.]
+	var previous:=[0.,0.]
+	for i in 480:
+		net.now=i/120.
+		link.server_time.ms=roundi(net.now*1000.)
+		host.time=(i/2)/60.
+		car.age=host.time
+		car.update=car.age
+		car.s=car.speed*car.update
+		car.pos=Vector3(car.s,0,0)
+		far.age=host.time
+		far.update=(i/18)*.15
+		far.s=far.speed*far.update
+		far.pos=Vector3(far.s,0,-300.)
+		sender._send(net,host,{"pos":Vector3.ZERO})
+		if not link.sent.is_empty():
+			receiver.receive(net,link.sent,0)
+			link.sent={}
+		receiver._present(net,guest,1./120.)
+		for j in 2:
+			var x:float=guest.fleet[j].pos.x
+			if i>36:worst[j]=maxf(worst[j],absf(x-previous[j]-.2))
+			previous[j]=x
+	print("Client 120 Hz, max stride error m, near / distant ",worst)
+	check(worst[0]<.05 and worst[1]<.05,"Near and distant cars coast on a single clock")
+	check(absf(far.pos.x-far.s)<.001 and far.update<far.age,"Sending leaves physics rows unchanged")
+
 func check(result:bool,label:String):
 	checks+=1
 	if not result:
@@ -14,6 +69,7 @@ func check(result:bool,label:String):
 		push_error(label)
 
 func _initialize():
+	_motion()
 	var car:=Driver.make(1041,6,1819916,0,391.72)
 	car.pos=Vector3(-612.451,301.73,1234.56)
 	car.dir=Vector2.from_angle(2.42)
